@@ -218,11 +218,14 @@ async function onAddress() {
 }
 
 const live = startLive({ open: () => stock.symbol, rows: table.visible, show: showLive });
-makeTree($("#tree"), lists.picker, $<HTMLSelectElement>("#reports"));
+makeTree({
+  root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
+  ofList: [$("#rename-list"), $("#delete-list")], newScreen: () => $("#screens").click(),
+});
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
 makeMenu("#more-button", "#more");
 makeMenu("#table-button", "#table-menu");
-document.addEventListener("arrangement-changed", makeLayouts($("#tree"), {
+document.addEventListener("arrangement-changed", makeLayouts($("#table-menu"), {
   known: {
     panel: ["", ...panels.ids], timeframe: FRAMES.map(String), type: NAMES,
   },
@@ -241,5 +244,7 @@ if (asked.day) await past.go(asked.day);
 if (!pastDay()) lookUpRankings();
 window.addEventListener("hashchange", () => void onAddress());
 if (asked.symbol) void stock.select(asked.symbol);
+// First, so that the list leaves the table to it.
+reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
