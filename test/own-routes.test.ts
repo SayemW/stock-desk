@@ -34,8 +34,11 @@ function signedIn(name: string) {
   return { cookie: `__Host-session=${token}`, "x-person": String(personOf(db, token, ruleOf(online))!.id) };
 }
 
+let visitors = 0;
 function as(name: string | null, at = desk, origin = ADDRESS) {
   const headers: Record<string, string> = { origin, "content-type": "application/json" };
+  // Each from an address of its own, as there's a limit to what one may ask.
+  if (at === desk) headers["x-forwarded-for"] = `10.0.0.${++visitors}`;
   if (name) Object.assign(headers, signedIn(name));
   return async (method: string, path: string, value?: unknown) => {
     const res = await fetch(`${at}/api/${path}`, { method, headers, body: value === undefined ? undefined : JSON.stringify(value) });
@@ -133,7 +136,7 @@ test("at home the lists are there without signing in, and the rest stays in the 
 });
 
 test("a visitor can change nothing, at any address by any method, and sees nothing that is somebody's", async () => {
-  const ann = as("ann"), nobody = as(null);
+  const ann = as("ann"), visitor = new Map(NAMES.map((name) => [name, as(null)]));
   await ann("PUT", "own/note/SECRET", "SECRET");
   await ann("PUT", "watch?name=SECRET");
   const tables = ["own", "own_forgotten", "watchlists", "watchlist_members", "people", "sessions"];
@@ -142,7 +145,7 @@ test("a visitor can change nothing, at any address by any method, and sees nothi
   const asked = NAMES.flatMap((name) => ["GET", "POST", "PUT", "DELETE"].flatMap((method) => [name, `${name}/1`, `${name}/note/SECRET`].map((path) => [method, path] as const)));
   // All at once, as each that asks for the list of stocks waits for it to fail.
   await Promise.all(asked.map(async ([method, path]) => {
-    const { body } = await nobody(method, path, method === "GET" ? undefined : {});
+    const { body } = await visitor.get(path.split("/")[0]!)!(method, path, method === "GET" ? undefined : {});
     assert.ok(!JSON.stringify(body).includes("SECRET"), `${method} ${path}`);
   }));
   assert.equal(kept(), before);
