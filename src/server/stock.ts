@@ -5,11 +5,12 @@ import { estimated } from "../shared/eps-estimate.ts";
 import { INDEXES } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
+import { ratedBefore, type Rated } from "../shared/strength.ts";
 import type { Company, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
 import { storedCompany } from "./companies.ts";
 import { cached } from "./db.ts";
 import { HttpError } from "./fetch.ts";
-import { stockValues } from "./measures.ts";
+import { stockValues, type Ranks } from "./measures.ts";
 import { INDEX, ranks, storedIndex } from "./refresh.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { adjustedShown } from "./shown.ts";
@@ -84,6 +85,9 @@ export async function numbers(symbol: string, day?: string) {
   const index = await history(INDEX).then((h) => h.bars, () => []);
   return companyNumbers(withAdjusted(company, adjustedShown(symbol), day), prices, index, receipt, day ? Date.parse(day) : undefined);
 }
+
+export const ratedOf = (symbol: string, { prices, grades }: Ranks): Rated =>
+  ({ before: ratedBefore(prices?.prior ?? [], symbol), unrated: grades?.unrated[symbol] ?? null });
 
 export async function measured(symbol: string) {
   return stockValues(symbol, ranks(), async () => {

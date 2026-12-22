@@ -5,6 +5,7 @@ import { parseKey } from "./measures.ts";
 import type { TableValues } from "./measure-types.ts";
 import { allFigures, type ShortFigures } from "./older-figures.ts";
 import type { OwnersShown } from "./owners.ts";
+import type { Rated } from "./strength.ts";
 import type { Company, Financials, History, Market, SymbolInfo } from "./types.ts";
 
 export interface StockFile extends SymbolInfo {
@@ -24,7 +25,9 @@ export interface StockFile extends SymbolInfo {
   /** As the Owners panel shows them. */
   owners: OwnersShown;
   /** The RS Rating on some earlier days, the latest first. */
-  strengthBefore: { date: string; rank: number | null }[];
+  strengthBefore: Rated["before"];
+  /** Why it has no rating for its earnings. */
+  unrated?: string;
 }
 
 /** Two years, as everything over all stocks looks at. The older bars are asked for when somebody looks at them. */

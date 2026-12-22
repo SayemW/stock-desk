@@ -20,7 +20,7 @@ import { onPastDay } from "./past-routes.ts";
 import { figureStatus, priceStatus, ranks, status, storedIndex } from "./refresh.ts";
 import { market, report } from "./reports.ts";
 import type { Person } from "./sessions.ts";
-import { figures, known, measured, numbers, row } from "./stock.ts";
+import { figures, known, measured, numbers, ratedOf, row } from "./stock.ts";
 import { allSymbols } from "./symbols.ts";
 import { history } from "./yahoo.ts";
 
@@ -89,6 +89,7 @@ const OF_SYMBOL: Record<string, (symbol: string) => unknown> = { news, industry:
 const OF_STOCK: Record<string, (symbol: string) => unknown> = {
   company: numbers,
   values: measured,
+  rated: (symbol) => ratedOf(symbol, ranks()),
   financials: async (symbol) => figures(symbol, await history(symbol)),
 };
 

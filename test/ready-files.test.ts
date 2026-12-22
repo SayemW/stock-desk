@@ -22,7 +22,7 @@ test("a stock's history comes back from its file as it was stored, and a stock w
   assert.deepEqual(historyOf(file, "now"), stored);
   assert.deepEqual([file.name, file.strengthBefore], ["AAA Inc.", [{ date: "2026-12-14", rank: 88 }, { date: "2026-11-20", rank: null }]]);
   assert.deepEqual([file.measured.values.price, file.measured.priceDay], [5, "2026-12-21"]);
-  assert.match(financialsOf(file).note!, /no figures/);
+  assert.match(financialsOf(file)!.note!, /no figures/);
 });
 
 test("dividends that weren't fetched aren't none", async () => {

@@ -17,6 +17,9 @@ const STOCKS = 8;
 /** The files are of different nights, or those of this night are gone. */
 class Moved extends Error {}
 
+/** This one the files don't have, and the server is asked. */
+export class NotInFiles extends Error {}
+
 /** What has been read of one night. */
 export class Night {
   #get: GetFile;

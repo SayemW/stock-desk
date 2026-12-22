@@ -11,6 +11,7 @@ import type { Value } from "../shared/measure-types.ts";
 import { MEASURES, ruleKey } from "../shared/measures.ts";
 import { TREND_REPORTS } from "../shared/trend-reports.ts";
 import { BEFORE, values, type Stocks } from "../shared/stocks.ts";
+import { ratedBefore } from "../shared/strength.ts";
 import type { ListedReports, PastFile, SplitsFile } from "../shared/ready-past.ts";
 import type { Bar, History, Market, Split, SymbolInfo } from "../shared/types.ts";
 
@@ -23,12 +24,12 @@ function measuredOf(stocks: Stocks, symbols: readonly string[]): About["measured
 }
 
 /** Null for a stock that the last pass hasn't measured. */
-function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate }: Omit<History, "symbol" | "fetchedAt">, { alike, announced, ranks: { prices }, measured }: About): StockFile | null {
+function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate }: Omit<History, "symbol" | "fetchedAt">, { alike, announced, ranks: { prices, grades }, measured }: About): StockFile | null {
   const { symbol } = info, own = measured.get(symbol);
   return own ? stockFile({
     ...info, bars, splits, dividends: dividends ?? null, firstTrade: firstTradeDate, measured: own,
     company: storedCompany(symbol) ?? null, older: olderFigures(symbol), owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
-    strengthBefore: (prices?.prior ?? []).flatMap(({ date, ranks }) => (date ? [{ date, rank: ranks[symbol] ?? null }] : [])),
+    strengthBefore: ratedBefore(prices?.prior ?? [], symbol), unrated: grades?.unrated[symbol],
   }) : null;
 }
 

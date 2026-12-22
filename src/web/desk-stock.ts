@@ -5,8 +5,9 @@ import { INDEXES } from "../shared/market.ts";
 import { daysBetween } from "../shared/periods.ts";
 import { financialsOf, historyOf, type MarketFile } from "../shared/ready.ts";
 import { priceFigures } from "../shared/series.ts";
-import type { Bar, History, Row } from "../shared/types.ts";
-import type { byNight, Night } from "./night.ts";
+import type { Rated } from "../shared/strength.ts";
+import type { Bar, Financials, History, Row } from "../shared/types.ts";
+import { NotInFiles, type byNight, type Night } from "./night.ts";
 
 const INDEX = "^GSPC";
 const isIndex = (symbol: string) => INDEXES.some((index) => index.symbol === symbol);
@@ -42,14 +43,24 @@ async function numbers(night: Night, symbol: string) {
   return file.company && companyNumbers(file.company, historyOf(file, ""), index, file.receipt ?? false);
 }
 
+async function figures(night: Night, symbol: string): Promise<Financials> {
+  const found = financialsOf(await night.stock(symbol));
+  if (!found) throw new NotInFiles();
+  return found;
+}
+
 export function makeAbout(ask: ReturnType<typeof byNight>) {
   const of = <T>(question: (night: Night, symbol: string) => Promise<T>) => (symbol: string) => ask((night) => question(night, symbol));
   return {
     /** By the first part of the address. */
     answers: {
       history: of(history),
-      financials: of(async (night, symbol) => financialsOf(await night.stock(symbol))),
+      financials: of(figures),
       company: of(numbers),
+      rated: of(async (night, symbol): Promise<Rated> => {
+        const { strengthBefore, unrated } = await night.stock(symbol);
+        return { before: strengthBefore, unrated: unrated ?? null };
+      }),
       market: () => ask(async (night) => (await night.file<MarketFile>("market")).market),
     },
     indexRow: ({ symbol, name }: { symbol: string; name: string }): Promise<Row> =>

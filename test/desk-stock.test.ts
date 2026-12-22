@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shortBars, shortTable } from "../src/shared/files.ts";
+import { shortFigures, type ShortFigures } from "../src/shared/older-figures.ts";
 import { stockFile, type MarketFile } from "../src/shared/ready.ts";
 import type { Bar, Company, Financials, History, Market, Row } from "../src/shared/types.ts";
 import type { CompanyNumbers } from "../src/shared/company-numbers.ts";
 import { makeDesk } from "../src/web/desk.ts";
+import { NotInFiles } from "../src/web/night.ts";
 import { Refused } from "../src/web/own.ts";
 
 const END = "2026-12-21", DAY = 86_400_000;
@@ -18,8 +20,10 @@ const company: Company = {
   quarters: ["2026-03-31", "2026-06-30", "2026-09-30"].map((end) => ({ end, eps: 1, sales: 100, epsChange: 10, salesChange: 5, filed: end })) as unknown as Company["quarters"],
   annual: { netIncome: null, grossProfit: null, operatingIncome: null, equity: null, operatingCashFlow: null, longTermDebt: null },
 };
-const stock = (symbol: string, days: number, firstTrade: string | null, more: { company?: Company; receipt?: boolean } = {}) =>
-  stockFile({ symbol, name: symbol, exchange: "NYSE", bars: bars(days), splits: [], dividends: [], firstTrade, company: null, announced: null, strengthBefore: [], ...more,
+/** One quarter more than the company is stored with. */
+const older = shortFigures({ quarters: [{ ...company.quarters[0]!, start: "2025-10-01", end: "2025-12-31", announced: "2026-02-01" }], years: [] });
+const stock = (symbol: string, days: number, firstTrade: string | null, more: { company?: Company; older?: ShortFigures | null; receipt?: boolean } = {}) =>
+  stockFile({ symbol, name: symbol, exchange: "NYSE", bars: bars(days), splits: [], dividends: [], firstTrade, company: null, older: null, announced: null, strengthBefore: [], ...more,
     owners: { quarters: [], largest: [] }, measured: { symbol, name: symbol, values: {}, priceDay: END, partial: false, before: null } });
 
 const symbols = ["OLD", "NEW", "ABR", "HALF"], blank = symbols.map(() => null);
@@ -32,7 +36,7 @@ const files: Record<string, unknown> = {
   market: { day: END, market, indexes: { "^GSPC": shortBars(bars(730)) } } satisfies MarketFile,
   "index/^IXIC": shortBars(bars(700)),
   "weeks/^GSPC": shortBars(bars(1500)),
-  "stock/OLD": stock("OLD", 730, "1999-01-04", { company }),
+  "stock/OLD": stock("OLD", 730, "1999-01-04", { company, older }),
   "stock/NEW": stock("NEW", 30, "2026-11-20"),
   "stock/ABR": stock("ABR", 730, null, { company, receipt: true }),
   "stock/HALF": stock("HALF", 300, null),
@@ -51,7 +55,8 @@ test("a stock's prices, figures and numbers come from one file, fetched once", a
   const { ask, fetched } = desk();
   const [prices, figures, numbers] = await Promise.all([ask<History>("history/OLD"), ask<Financials>("financials/OLD"), ask<CompanyNumbers>("company/OLD")]);
   assert.deepEqual([prices.bars.length, prices.bars.at(-1)!.close, prices.bars.at(-1)!.time], [730, 829, END]);
-  assert.deepEqual([figures.quarters.length, figures.note], [3, null]);
+  assert.deepEqual([figures.quarters.length, figures.note], [4, null]);
+  assert.deepEqual(figures.quarters.map((q) => q.end), ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"]);
   assert.equal(numbers.marketValue, 829_000);
   assert.deepEqual(fetched.toSorted(), ["first", "market", "stock/OLD"]);
 });
@@ -68,6 +73,10 @@ test("a company without figures has none, and a receipt has no market value", as
   assert.equal((await ask<CompanyNumbers>("company/ABR")).marketValue, null);
 });
 
+test("quarters and years that aren't all in the file are the server's to answer", async () => {
+  await assert.rejects(desk().ask("financials/ABR"), NotInFiles);
+});
+
 test("rows, the market and the indexes", async () => {
   const { ask } = desk();
   const row = await ask<Row>("row/OLD"), index = await ask<Row>("row/^IXIC");
@@ -75,6 +84,12 @@ test("rows, the market and the indexes", async () => {
   assert.deepEqual([index.name, index.price, index.epsChange], ["Nasdaq Composite", 799, null]);
   assert.deepEqual(await ask("market"), market);
   assert.deepEqual((await ask<{ symbol: string }[]>("search?q=nasdaq")).map((s) => s.symbol), ["^IXIC"]);
+});
+
+test("the ratings before, and why there is none", async () => {
+  const { ask } = desk(), before = [{ date: "2026-12-14", rank: 80 }];
+  files["stock/NEW"] = { ...stock("NEW", 30, "2026-11-20"), strengthBefore: before, unrated: "Too few quarters" };
+  assert.deepEqual([await ask("rated/NEW"), await ask("rated/OLD")], [{ before, unrated: "Too few quarters" }, { before: [], unrated: null }]);
 });
 
 test("a stock that isn't in the table isn't asked for", async () => {
