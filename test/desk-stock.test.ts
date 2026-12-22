@@ -76,6 +76,12 @@ test("rows, the market and the indexes", async () => {
   assert.deepEqual((await ask<{ symbol: string }[]>("search?q=nasdaq")).map((s) => s.symbol), ["^IXIC"]);
 });
 
+test("the ratings before, and why there is none", async () => {
+  const { ask } = desk(), before = [{ date: "2026-12-14", rank: 80 }];
+  files["stock/NEW"] = { ...stock("NEW", 30, "2026-11-20"), strengthBefore: before, unrated: "Too few quarters" };
+  assert.deepEqual([await ask("rated/NEW"), await ask("rated/OLD")], [{ before, unrated: "Too few quarters" }, { before: [], unrated: null }]);
+});
+
 test("a stock that isn't in the table isn't asked for", async () => {
   const { ask, fetched } = desk();
   for (const path of ["history/NOPE", "row/NOPE", "company/NOPE"]) await assert.rejects(ask(path), (error) => error instanceof Refused && error.status === 404);

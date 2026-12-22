@@ -137,9 +137,19 @@ body.help dd { margin: 0; }
 #tablewrap th .flagging { color: var(--dim); }
 #tablewrap th .flagging[aria-pressed=true] { color: var(--bg); background: var(--accent); border-radius: 3px; padding: 0 3px; }
 #tablewrap .flagging:focus-visible { outline: 2px solid var(--accent); }
+/* Rows selected, beside the one whose chart is open. */
+.pick { width: 12px; height: 12px; margin: 0 5px 0 0; vertical-align: middle; accent-color: var(--accent); cursor: pointer; }
+#tablewrap tbody tr.picked, #tablewrap tr.picked .locked { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
+#tablewrap tr.picked[aria-selected=true], #tablewrap tr.picked[aria-selected=true] .locked { background: color-mix(in srgb, var(--accent) 16%, var(--pick)); }
+#selection { white-space: nowrap; }
+#said { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+#said span { overflow: hidden; text-overflow: ellipsis; }
+#said:empty { display: none; }
 .flag { display: inline-block; vertical-align: top; box-sizing: border-box; width: 14px; height: 14px; border-radius: 3px; color: #fff; font: 700 10px/14px system-ui, sans-serif; text-align: center; }
 .flag:empty { border: 1px solid var(--line); }
 #tablewrap tr:hover .flag:empty { border-color: var(--dim); }
 .flags { position: fixed; margin: 0; padding: 4px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
 .flags button { display: flex; gap: 6px; align-items: center; width: 100%; padding: 3px 8px; font-size: 12px; text-align: left; border: 0; background: none; }
 .flags button:hover, .flags button[aria-pressed=true] { background: var(--pick); color: var(--ink); }
+.menu .flag { margin-right: 7px; }
+.menu [aria-checked="true"]::after { content: "✓"; float: right; }

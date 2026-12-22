@@ -3,7 +3,7 @@ import { evaluate, levels, rests, type StockAlert } from "../shared/alerts.ts";
 import { currentBase, findBases } from "../shared/bases.ts";
 import type { Bar } from "../shared/types.ts";
 import { makeAlertMenu } from "./alert-menu.ts";
-import { put, unheard } from "./alert-set.ts";
+import { put, unheard, without } from "./alert-set.ts";
 import { makeAlertStore, type AlertStore } from "./alert-store.ts";
 import { clockTime } from "../shared/live.ts";
 import { newYork } from "../shared/calendar.ts";
@@ -77,7 +77,7 @@ function line(store: AlertStore, item: StockAlert, select: (symbol: string) => v
     button(item.symbol, "Open", () => select(item.symbol), "name"), about,
     el("b", met ? price(met.price) : "", { class: "up" }),
     ...(met ? [button("↻", "Set again", () => again(store, item))] : []),
-    button("×", "Remove", () => save(store, store.all().filter((a) => a !== item))),
+    button("×", "Remove", () => save(store, without(store.all(), item))),
   );
   return row;
 }
@@ -155,7 +155,7 @@ export function makeAlerts(select: (symbol: string) => void) {
         form.hidden = !form.hidden;
         if (!form.hidden) form.querySelector<HTMLElement>("select")?.focus();
       });
-      root.append(list, set, form, el("p", "Or right-click the chart at the price. Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York, while Stock desk is open."));
+      root.append(list, set, form, el("p", "Or right-click the chart at the price. Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York, while Stock Desk is open."));
       redraw = () => {
         if (!list.isConnected) return;
         list.replaceChildren(...listed(store, select, () => redraw()));

@@ -2,6 +2,7 @@
 import { isGroup } from "../shared/industry.ts";
 import { INDEXES } from "../shared/market.ts";
 import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
+import type { Rated } from "../shared/strength.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import { joined, type Every, type Intraday } from "../shared/intraday.ts";
 import type { Bar, Financials, History, SymbolInfo } from "../shared/types.ts";
@@ -11,13 +12,12 @@ import type { makeChart } from "./chart.ts";
 import { dayText } from "./format.ts";
 import { $ } from "./dom.ts";
 import { makeHeader } from "./header.ts";
-import { enc, get, getHistory, getIndex } from "./kept.ts";
+import { enc, get, getGroups, getHistory, getIndex } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
-import { getGroups } from "./industry-panel.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
 import { addressOf } from "./past.ts";
-import type { Rankings } from "./rankings.ts";
+import { NONE, type Rankings } from "./rankings.ts";
 import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
 
 interface Parts {
@@ -64,7 +64,9 @@ export class StockView {
   #header = makeHeader($("#masthead"));
   #current: Current | null = null;
   #values: StockValues | string | null = null;
-  #rankings: Rankings = { prices: null, ratings: null, grades: null };
+  #rankings = NONE;
+  /** Why there is no earnings rating, once that was asked for. */
+  #unrated: string | null = null;
 
   constructor(parts: Parts) {
     this.#parts = parts;
@@ -214,12 +216,12 @@ export class StockView {
   }
 
   #showRanks() {
-    const { prices, ratings, grades } = this.#rankings;
+    const { prices, scores } = this.#rankings;
     const values = this.#values;
     const measured = typeof values === "object" ? values?.values : undefined;
-    this.#parts.chart.setStrength(this.symbol, ratings?.ratings[this.symbol] ?? null);
+    this.#parts.chart.setStrength(this.symbol, scores(this.symbol).strength);
     const waiting = prices && !prices.complete && typeof values !== "string" && measured?.strength12 == null;
-    showRatings($("#ratings"), values, waiting ? ratingsMessage(prices) : "", grades?.unrated?.[this.symbol]);
+    showRatings($("#ratings"), values, waiting ? ratingsMessage(prices) : "", this.#unrated ?? undefined);
     this.#header.measured(measured ?? {});
   }
 
@@ -231,6 +233,12 @@ export class StockView {
       : await api<StockValues>(`values/${enc(asked)}`).catch((error: Error) => error.message);
     if (this.symbol !== asked) return;
     this.#values = found;
+    this.#unrated = null;
+    this.#showRanks();
+    if (typeof found === "string" || found.values.earnings != null) return;
+    const rated = await api<Rated>(`rated/${enc(asked)}`).catch(() => null);
+    if (this.symbol !== asked || this.#values !== found || !rated?.unrated) return;
+    this.#unrated = rated.unrated;
     this.#showRanks();
   }
 

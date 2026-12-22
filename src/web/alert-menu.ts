@@ -3,7 +3,7 @@ import { evaluate, levels, type StockAlert } from "../shared/alerts.ts";
 import { isGroup } from "../shared/industry.ts";
 import type { AlertStore } from "./alert-store.ts";
 import type { ChartAlerts, Clicked } from "./alert-lines.ts";
-import { hearing, put, type Average } from "./alert-set.ts";
+import { hearing, put, reasons, without, type Average } from "./alert-set.ts";
 import { choice, closeMenu, openMenu, type Spot } from "./context-menu.ts";
 import { el, price } from "./format.ts";
 import { pastDay } from "./past.ts";
@@ -40,7 +40,7 @@ export function makeAlertMenu(store: AlertStore) {
     const name = alert.kind === "price" ? price(level) : averageText(alert.kind as Average);
     openMenu(at, `Alert at ${name}`, [
       ...(alert.met ? [choice(`Set again at ${name}`, () => set(at, alert, alert))] : []),
-      choice(`Remove alert at ${name}`, () => { if (!store.save(store.all().filter((a) => a !== alert))) say(at, "Could not save alerts in this browser."); }),
+      choice(`Remove alert at ${name}`, () => { if (!store.save(without(store.all(), alert))) say(at, "Could not save alerts in this browser."); }),
     ]);
   }
 
@@ -67,12 +67,12 @@ export function makeAlertMenu(store: AlertStore) {
 
   /** Sets one kind of alert on many stocks, and says for how many it couldn't be. */
   async function setAll(at: Spot, symbols: readonly string[], kind: StockAlert["kind"], target: number | null) {
-    const latest = await store.look(symbols).catch(() => null);
+    // Asked before the prices have come: some browsers want that right after the click.
+    const [latest, silent] = await Promise.all([store.look(symbols).catch(() => null), hearing()]);
     if (!latest) return say(at, "The prices couldn't be had. Try again in a moment.");
     const refused = symbols.flatMap((symbol) => put(store, { symbol, kind, target }, undefined, latest[symbol] ?? null) || []);
-    const silent = refused.length < symbols.length ? await hearing() : "";
     const count = symbols.length - refused.length;
-    if (refused.length || silent) say(at, ...(count && symbols.length > 1 ? [`${count} alerts set.`] : []), ...refused.slice(0, 5), ...(refused.length > 5 ? [`And ${refused.length - 5} more.`] : []), ...(silent ? [silent] : []));
+    if (refused.length || silent) say(at, ...(count && symbols.length > 1 ? [`${count} alerts set.`] : []), ...reasons(refused), ...(count && silent ? [silent] : []));
   }
 
   /** The lines about alerts for a menu on rows of the table; `at` is where the menu is. */
