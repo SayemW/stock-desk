@@ -1,5 +1,6 @@
+import { newYork } from "../shared/calendar.ts";
 import { choices, editColumns, layout, type Layout } from "./columns.ts";
-import type { ScreenResult, Value } from "../shared/measure-types.ts";
+import type { TableValues, Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { amount, direction, el, price, signed } from "./format.ts";
 
@@ -50,6 +51,14 @@ export function tableCsv(rows: Rated[], ids = layout(null).visible): string {
 
 
 type Quote = { price: number; change: number | null };
+type TimedQuote = Quote & { at: number; day: string };
+type Stored = Pick<TableValues["rows"][number], "priceDay" | "partial">;
+
+export function superseded(day: string, stored?: Stored) {
+  if (!stored) return false;
+  return stored.priceDay > day || (stored.priceDay === day && !stored.partial);
+}
+
 type Column = ReturnType<typeof columns>[number];
 type Sort = { key: Key; down: boolean };
 const HEIGHT = 25;
@@ -108,8 +117,8 @@ class StockTable {
   scores: (symbol: string) => Partial<Scores> = () => ({});
   view = layout(localStorage.getItem("stock-columns"));
   fields = columns(this.view.visible);
-  extra = new Map<string, ScreenResult["rows"][number]>();
-  quotes = new Map<string, Quote>();
+  extra = new Map<string, TableValues["rows"][number]>();
+  quotes = new Map<string, TimedQuote>();
   generation = 0;
   count = document.querySelector<HTMLElement>("#row-count")!;
   table: HTMLTableElement;
@@ -167,9 +176,12 @@ class StockTable {
     try {
       const response = await fetch("/api/values", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbols, ids }) });
       if (!response.ok) throw new Error();
-      const result: Pick<ScreenResult, "updated" | "rows"> = await response.json();
+      const result: TableValues = await response.json();
       if (this.generation !== request) return;
       this.extra = new Map(result.rows.map(row => [row.symbol, row]));
+      for (const [symbol, quote] of this.quotes) {
+        if (superseded(quote.day, this.extra.get(symbol))) this.quotes.delete(symbol);
+      }
       if (result.updated && result.rows.length) this.count.textContent += " · updated " + new Date(result.updated).toLocaleString();
       this.draw();
     } catch {
@@ -250,20 +262,26 @@ class StockTable {
     }
   }
 
-  chartPrice(symbol: string, fetchedAt: string, quote: Quote) {
-    if (Date.parse(fetchedAt) >= (this.live.get(symbol) ?? 0)) this.overlay({ [symbol]: quote });
+  chartPrice(symbol: string, day: string, fetchedAt: string, quote: Quote) {
+    this.overlay({ [symbol]: { ...quote, at: Date.parse(fetchedAt), day } });
   }
 
-  live = new Map<string, number>();
   setLive = (quotes: Record<string, Quote & { at: number }>) => {
-    for (const [symbol, quote] of Object.entries(quotes)) this.live.set(symbol, quote.at);
-    this.overlay(quotes);
+    this.overlay(Object.fromEntries(Object.entries(quotes).map(([symbol, quote]) =>
+      [symbol, { ...quote, day: newYork(quote.at).day }])));
   };
 
-  overlay(quotes: Record<string, Quote>) {
-    for (const [symbol, quote] of Object.entries(quotes)) this.quotes.set(symbol, quote);
+  overlay(quotes: Record<string, TimedQuote>) {
+    const accepted = new Map<string, TimedQuote>();
+    for (const [symbol, quote] of Object.entries(quotes)) {
+      const previous = this.quotes.get(symbol);
+      if (previous && (quote.day < previous.day || (quote.day === previous.day && quote.at < previous.at))) continue;
+      if (superseded(quote.day, this.extra.get(symbol))) continue;
+      this.quotes.set(symbol, quote);
+      accepted.set(symbol, quote);
+    }
     for (const row of this.table.tBodies[0]?.rows ?? []) {
-      const quote = quotes[row.dataset.symbol ?? ""];
+      const quote = accepted.get(row.dataset.symbol ?? "");
       if (!quote) continue;
       for (const [i, c] of this.fields.entries()) {
         if (c.key === "price" || c.key === "change") fill(row.cells[i]!, c, quote[c.key]);

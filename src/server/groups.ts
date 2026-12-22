@@ -5,7 +5,7 @@ import { GROUP_SESSIONS } from "../shared/formulas.ts";
 import { assignGroups } from "../shared/groupings.ts";
 import { leaders, listingShares, rankGroups, type Group } from "../shared/groups.ts";
 import { percentChange } from "../shared/series.ts";
-import type { Bar, IndustryView } from "../shared/types.ts";
+import type { Bar, Company, IndustryView } from "../shared/types.ts";
 
 /** Sessions back: now, a week ago and three months ago. */
 const BACK = [0, 5, 63];
@@ -24,53 +24,78 @@ let days = new Map<string, Day>();
 const PRICE = 5;
 const TRADED = 2e6;
 
-/** The return over the last `GROUP_SESSIONS` up to the index's last day; null without a price on both days. */
-function sixMonths(bars: Bar[], index: Bar[]): number | null {
-  const [from, to] = [index.at(-1 - GROUP_SESSIONS)?.time, index.at(-1)?.time];
-  const before = bars.findLast((b) => b.time === from), now = bars.findLast((b) => b.time === to);
-  return before && now ? now.close / before.close - 1 : null;
+/** The first and last day of the `GROUP_SESSIONS` up to `back` sessions ago. */
+function span(index: readonly Bar[], back: number) {
+  const last = index.length - 1 - back;
+  return { from: index[last - GROUP_SESSIONS]?.time, to: index[last]?.time };
+}
+
+/** The return over those days; null without a price on both. */
+function returned(bars: readonly Bar[], { from, to }: ReturnType<typeof span>): number | null {
+  const now = bars.findLast((b) => b.time === to), before = now && bars.findLast((b) => b.time === from);
+  return before ? now.close / before.close - 1 : null;
+}
+
+/** What the latest day did to the stock's price and its year's high and low. */
+function latestDay(bars: readonly Bar[]): Day {
+  const last = bars.at(-1)!, previous = bars.at(-2);
+  const year = bars.slice(-252, -1);
+  return {
+    change: previous ? percentChange(last.close, previous.close) : null,
+    high: year.length === 251 && year.every((b) => b.high < last.high),
+    low: year.length === 251 && year.every((b) => b.low > last.low),
+  };
+}
+
+/** The stock's size, and whether it speaks for its group. */
+function standing(bars: readonly Bar[], shares: number | null) {
+  const last = bars.at(-1), recent = bars.slice(-50);
+  const traded = recent.reduce((sum, b) => sum + b.close * b.volume, 0) / (recent.length || 1);
+  return { marketValue: shares && last ? shares * last.close : null, traded, counts: !!last && last.close >= PRICE && traded >= TRADED };
+}
+
+/** Collects the groups one stock at a time; `finish` puts the new ranking in place of the old. */
+export function groupsBuilder(companies: ReadonlyMap<string, Company>, index: readonly Bar[]) {
+  const spans = BACK.map((back) => span(index, back));
+  const today = index.at(-1)?.time;
+  const scored: (ReturnType<typeof standing> & { symbol: string; sic: string; scores: (number | null)[] })[] = [];
+  const nextDays = new Map<string, Day>();
+  return {
+    /** Stocks without a company are in no group. */
+    add(symbol: string, bars: readonly Bar[]) {
+      const company = companies.get(symbol);
+      if (!company) return;
+      scored.push({ symbol, sic: company.sic, ...standing(bars, company.shares), scores: spans.map((days) => returned(bars, days)) });
+      // A stock that hasn't traded on the latest day says nothing about it.
+      if (bars.length && bars.at(-1)!.time === today) nextDays.set(symbol, latestDay(bars));
+    },
+    finish() {
+      const nextIndustries = assignGroups(scored);
+      // Only stocks with prices: a listing without any takes nothing from the other.
+      const part = listingShares(scored.map((s) => companies.get(s.symbol)!));
+      ranked = BACK.map((_, i) => rankGroups(scored.map(({ symbol, marketValue, counts, scores }) => ({
+        symbol,
+        industry: nextIndustries.get(symbol) ?? "",
+        score: scores[i]!,
+        size: marketValue === null ? null : marketValue * part.get(symbol)!,
+        counts,
+      }))));
+      industries = nextIndustries;
+      days = nextDays;
+    },
+  };
 }
 
 export async function buildGroups(symbols: string[], index: Bar[]): Promise<void> {
   const companies = new Map([...allCompanies(symbols)].map((c) => [c.symbol, c]));
-  const scored: { symbol: string; sic: string; marketValue: number | null; traded: number; counts: boolean; scores: (number | null)[] }[] = [];
-  const nextDays = new Map<string, Day>();
+  const builder = groupsBuilder(companies, index);
   let done = 0;
   for (const [symbol, bars] of allBars(companies.keys())) {
-    const { sic, shares } = companies.get(symbol)!;
-    const last = bars.at(-1);
-    const previous = bars.at(-2);
-    const recent = bars.slice(-50);
-    const traded = recent.reduce((sum, b) => sum + b.close * b.volume, 0) / (recent.length || 1);
-    scored.push({
-      symbol,
-      sic,
-      marketValue: shares && last ? shares * last.close : null,
-      traded,
-      counts: !!last && last.close >= PRICE && traded >= TRADED,
-      scores: BACK.map((back) => sixMonths(bars, index.slice(0, index.length - back))),
-    });
-    // A stock that hasn't traded on the latest day says nothing about it.
-    if (last && last.time === index.at(-1)?.time) {
-      const year = bars.slice(-252, -1);
-      nextDays.set(symbol, {
-        change: previous ? percentChange(last.close, previous.close) : null,
-        high: year.length === 251 && year.every((b) => b.high < last.high),
-        low: year.length === 251 && year.every((b) => b.low > last.low),
-      });
-    }
+    builder.add(symbol, bars);
     // Let requests through between batches.
     if (++done % 50 === 0) await new Promise((r) => setImmediate(r));
   }
-  const nextIndustries = assignGroups(scored);
-  // Only stocks with prices: a listing without any takes nothing from the other.
-  const part = listingShares(scored.map((s) => companies.get(s.symbol)!));
-  const members = BACK.map((_, i) =>
-    scored.map((c) => ({ symbol: c.symbol, industry: nextIndustries.get(c.symbol) ?? "", score: c.scores[i]!, size: c.marketValue === null ? null : c.marketValue * part.get(c.symbol)!, counts: c.counts })),
-  );
-  ranked = members.map(rankGroups);
-  industries = nextIndustries;
-  days = nextDays;
+  builder.finish();
 }
 
 /** Today's groups, strongest first; empty until they're built. */

@@ -150,3 +150,10 @@ test("figures read the old way are fetched again without waiting a day", async (
   await downloadCompanies(["OLD"], { source, each: 0 });
   assert.equal(fetched, 2);
 });
+
+test("companies that fail are paced like those that don't", async () => {
+  const source = { state: async () => { throw new Error("down"); }, record: async () => { throw new Error("down"); } };
+  const started = Date.now();
+  await downloadCompanies(["F1", "F2", "F3"], { source, each: 40, workers: 1 });
+  assert.ok(Date.now() - started >= 115);
+});

@@ -75,3 +75,8 @@ export interface ScreenResult extends Snapshot {
   after: number[];
   rows: { symbol: string; name: string; values: Record<string, Value> }[];
 }
+
+/** Per-symbol dates matter when a stored result includes stocks from different sessions. */
+export type TableValues = Snapshot & {
+  rows: (ScreenResult["rows"][number] & { priceDay: string; partial: boolean })[];
+};
