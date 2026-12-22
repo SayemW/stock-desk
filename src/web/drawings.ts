@@ -119,9 +119,8 @@ export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolba
     clear: () => {
       if (confirm(`Remove all drawings on ${symbol}?`)) change([]);
     },
-    cancel: () => {
-      if (state.tool) choose(null);
-    },
+    inHand: () => state.tool !== null,
+    cancel: () => choose(null),
     click({ time, price: value }) {
       const { tool, start, drawings } = state;
       if (tool === "level") return change([...drawings, { kind: "level", price: value }]);
@@ -152,6 +151,8 @@ interface Actions {
   press: (tool: Drawing["kind"]) => void;
   undo: () => void;
   clear: () => void;
+  /** Whether a tool is in use. */
+  inHand: () => boolean;
   cancel: () => void;
   click: (at: At) => void;
   move: (at: At | null) => void;
@@ -163,7 +164,10 @@ function listen(chart: IChartApi, series: ISeriesApi<"Bar">, buttons: Buttons, a
   buttons.undo.onclick = actions.undo;
   buttons.clear.onclick = actions.clear;
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") actions.cancel();
+    if (e.key !== "Escape" || !actions.inHand()) return;
+    actions.cancel();
+    // Used up, or it would also leave the past day.
+    e.preventDefault();
   });
   /** Where a click or the pointer is, if that's on the price pane. */
   const at = (event: MouseEventParams): At | null => {

@@ -58,6 +58,8 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
   }
 
   return {
+    /** Draws the open panel again, whatever it's about: the page shows another day. */
+    redraw: draw,
     refresh(id: string) {
       if (open?.id === id) draw();
     },

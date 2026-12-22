@@ -27,6 +27,9 @@ export function get<T>(path: string): Promise<T> {
   return answer;
 }
 
+/** Everything kept is about the day the page shows, so it goes when that changes. */
+export const forget = () => kept.clear();
+
 export const getHistory = (symbol: string) => get<History>(`history/${enc(symbol)}`);
 
 /** Asks for a stock that is likely to be opened next, whose first prices and figures come from other sites. */

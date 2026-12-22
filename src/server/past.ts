@@ -1,6 +1,6 @@
 // All stocks as they were on a past day, worked out from what's stored when someone asks for that day.
 import { reportBuilder } from "../shared/reports.ts";
-import { strengthBuilder } from "../shared/strength.ts";
+import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import type { Company } from "../shared/types.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies } from "./companies.ts";
@@ -10,6 +10,7 @@ import { giveWay, readPrices, type Collector } from "./pass.ts";
 import { rankingsDone, storedIndex } from "./refresh.ts";
 import { pastReport } from "./reports.ts";
 import { allSymbols } from "./symbols.ts";
+import { KEPT } from "./yahoo.ts";
 
 /** The 12-month rating looks this many sessions back, and two years of prices are stored. */
 const REACH = 252;
@@ -27,7 +28,8 @@ export interface PastDay {
 
 /** The latest session by `asked`, among those that can be shown: the last year's, without the latest one. */
 export function sessionBy(asked: string, sessions: readonly string[]): PastDay {
-  const shown = sessions.slice(REACH, -1);
+  // The index is stored from its beginning, the stocks only for so long.
+  const shown = sessions.slice(-KEPT).slice(REACH, -1);
   const at = shown.findLastIndex((day) => day <= asked);
   if (!shown.length) throw new HttpError(404, "There aren't enough prices stored to go back");
   if (at < 0) throw new HttpError(404, `Days before ${shown[0]} can't be shown: a year of prices before them is needed`);
@@ -54,9 +56,14 @@ const upTo = (day: string, collectors: readonly Collector[]): Collector => ({
   },
 });
 
+/** The ratings of before that day, without those that would need older prices than are stored. */
+function withEnoughBefore(report: RatingReport, first: string): RatingReport {
+  return report && { ...report, prior: report.prior.map((p) => (p.date && p.date >= first ? p : { date: p.date, ranks: {} })) };
+}
+
 async function workOut(day: string) {
   const stocks = await allSymbols(), symbols = stocks.map((s) => s.symbol);
-  const index = (await storedIndex(false)).filter((b) => b.time <= day);
+  const sessions = await storedIndex(false), index = sessions.filter((b) => b.time <= day);
   const companies = new Map<string, Company>(), pause = giveWay();
   for (const company of allCompanies(symbols, day)) {
     companies.set(company.symbol, company);
@@ -68,7 +75,7 @@ async function workOut(day: string) {
   const measures = measuresBuilder(stocks, companies, index, day), reports = reportBuilder();
   await readPrices(symbols, [upTo(day, [strength, measures, { add: (symbol, bars) => reports.add(symbol, names.get(symbol)!, bars) }])]);
   // The ratings of companies and groups are only stored as of now.
-  const ranks: Ranks = { grades: null, prices: strength.finish(), groups: new Map() };
+  const ranks: Ranks = { grades: null, prices: withEnoughBefore(strength.finish(), sessionBy(day, sessions.map((b) => b.time)).first), groups: new Map() };
   return { ranks, measured: measures.result(), reports: reports.finish() };
 }
 
