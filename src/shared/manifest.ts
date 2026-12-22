@@ -7,8 +7,8 @@ export const MANIFEST_FORMAT = 1;
 export const FILE_KINDS = ["companies", "ratings", "prices"] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
-export interface PublishedFile {
-  kind: FileKind;
+/** A file of a release, and what it has to be once downloaded. */
+export interface Packed {
   /** Beside the manifest, gzipped. */
   name: string;
   size: number;
@@ -16,6 +16,10 @@ export interface PublishedFile {
   /** Of what's inside. */
   rawSize: number;
   rawSha256: string;
+}
+
+export interface PublishedFile extends Packed {
+  kind: FileKind;
 }
 
 export interface Manifest {
@@ -37,12 +41,14 @@ export const releaseTag = (day: string) => `data-${day}`;
 const isSize = (x: unknown) => Number.isSafeInteger(x) && (x as number) > 0;
 const isHash = (x: unknown) => typeof x === "string" && /^[0-9a-f]{64}$/.test(x);
 
-function isFile(input: unknown): input is PublishedFile {
-  const f = (input ?? {}) as Partial<PublishedFile>;
+export function isPacked(input: unknown): input is Packed {
+  const f = (input ?? {}) as Partial<Packed>;
   // The name goes into an address and a path.
-  return FILE_KINDS.includes(f.kind!) && typeof f.name === "string" && /^[a-z0-9][a-z0-9.-]*$/.test(f.name) &&
+  return typeof f.name === "string" && /^[a-z0-9][a-z0-9.-]*$/.test(f.name) &&
     isSize(f.size) && isSize(f.rawSize) && isHash(f.sha256) && isHash(f.rawSha256);
 }
+
+const isFile = (f: unknown): f is PublishedFile => isPacked(f) && FILE_KINDS.includes((f as Partial<PublishedFile>).kind!);
 
 function hasFiles(files: unknown): boolean {
   if (!Array.isArray(files) || files.length === 0 || !files.every(isFile)) return false;

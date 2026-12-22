@@ -8,6 +8,7 @@ import type { Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import type { Frame } from "./arrangement.ts";
 import type { makeChart } from "./chart.ts";
+import { dayText } from "./format.ts";
 import { $ } from "./dom.ts";
 import { makeHeader } from "./header.ts";
 import { enc, get, getHistory, getIndex } from "./kept.ts";
@@ -31,8 +32,6 @@ interface Parts {
 
 const isIndex = (symbol: string) => symbol.startsWith("^");
 
-export const dayText = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 const infoOf = async (symbol: string) => {
   if (isGroup(symbol)) return { name: (await getGroups()).groups.find((g) => g.symbol === symbol)?.name ?? "", exchange: "industry group" };
