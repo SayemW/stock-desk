@@ -35,7 +35,7 @@ const isIndex = (symbol: string) => symbol.startsWith("^");
 
 
 const infoOf = async (symbol: string) => {
-  if (isGroup(symbol)) return { name: (await getGroups()).groups.find((g) => g.symbol === symbol)?.name ?? "", exchange: "industry group" };
+  if (isGroup(symbol)) return { name: (await getGroups().catch(() => null))?.groups.find((g) => g.symbol === symbol)?.name ?? "", exchange: "industry group" };
   const index = INDEXES.find((i) => i.symbol === symbol);
   if (index) return { name: index.name, exchange: "index" };
   const found = await get<SymbolInfo[]>(`search?q=${enc(symbol)}`).catch(() => []);

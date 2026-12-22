@@ -44,7 +44,7 @@ export function chartColors() {
   return {
     ...readColours(own.getItem(KEPT)),
     background: BACKGROUND, market: MARKET, grid: "#f4f5f6",
-    text: color("--dim"), ink: color("--ink"), border: color("--line"), base: "#7a7f1f",
+    text: color("--dim"), ink: color("--ink"), border: color("--line"), base: "#7a7f1f", alert: "#a15c00",
   };
 }
 export type ChartColors = ReturnType<typeof chartColors>;
