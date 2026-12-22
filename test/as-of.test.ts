@@ -27,6 +27,10 @@ test("an announcement right after the period's end, or the one of the period bef
   assert.deepEqual([...daysOut([period("2026-06-30", "2026-10-13"), period("2026-09-30", "2026-10-13")], reports).values()], ["2026-10-13", "2026-11-16"]);
 });
 
+test("a guess for one period doesn't hold back the announcement of the next", () => {
+  assert.deepEqual([...daysOut([period("2025-09-30"), period("2025-12-31", "2026-02-26")]).values()], ["2026-04-18", "2026-02-26"]);
+});
+
 test("a report later than 200 days counts when the reports before it are known", () => {
   assert.deepEqual([...daysOut([period("2025-12-31")], [{ from: "2025-11-10", shares: 1 }, { from: "2026-10-16", shares: 1 }]).values()], ["2026-10-16"]);
 });

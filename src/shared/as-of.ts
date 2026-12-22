@@ -21,11 +21,13 @@ const later = (day: string, days: number) => new Date(Date.parse(day) + days * 8
 /** The day each period's figures were out, by the period's end. `periods` and `counts` are oldest first. */
 export function daysOut(periods: readonly Period[], counts: readonly ShareCount[] = []): Map<string, string> {
   const result = new Map<string, string>();
-  let before = "";
+  let before = "", last = "";
   for (const { end, announced } of periods) {
     const surely = later(end, SURELY_OUT), soonest = later(end, REPORT_TIME);
-    // An announcement or a report that came with an earlier period's figures isn't this one's.
-    const results = announced && announced > before && daysBetween(end, announced) >= RESULTS_TIME ? announced : null;
+    // The announcement of the period before isn't this one's. `before` may be a guess, and too late to compare with.
+    const results = announced && announced !== last && daysBetween(end, announced) >= RESULTS_TIME ? announced : null;
+    last = announced ?? last;
+    // Nor is a report that came with an earlier period's figures.
     const report = counts.find(({ from }) => from > end && from > before)?.from;
     // Really that late, if the counts reach back to before the period's end; else reports in between may be missing.
     const isKnown = report !== undefined && (report <= surely || counts[0]!.from <= end);
