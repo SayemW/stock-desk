@@ -1,7 +1,19 @@
 // The picker that puts a report in the table in place of the list.
 import { lastScreenDates, setupScreens } from "./screens.ts";
 import type { Report, Row } from "../shared/types.ts";
-import { api } from "./api.ts";
+import type { ScreenResult, Rule } from "../shared/measure-types.ts";
+import { api, post } from "./api.ts";
+
+async function runScreen(name: string, rules: Rule[]): Promise<Report> {
+  const columns = ["price", "change", "volumeVsAverage", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0"];
+  const result = await post<ScreenResult>("screen", { rules, columns });
+  const rows = result.rows.map(({ symbol, name, values }) => {
+    const number = (key: string) => typeof values[key] === "number" ? values[key] : null;
+    return { symbol, name, price: number("price")!, change: number("change"), volumeVsAverage: number("volumeVsAverage"),
+      offHigh: number("offHigh"), yearChange: number("changeOver:12:m"), epsChange: number("epsChange0"), salesChange: number("salesChange0") };
+  });
+  return { title: name, rows, asOf: result.asOf, covered: result.total, expected: result.total, complete: !!result.asOf };
+}
 
 export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[]) => void, leave: () => void) {
   const findScreen = setupScreens(picker);
@@ -22,9 +34,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
     show([]);
     title.textContent = "Loading…";
     try {
-      const path = screen ? `screen?rules=${encodeURIComponent(JSON.stringify(screen.rules))}` : `reports/${name}`;
-      const report = await api<Report>(path);
-      if (screen) report.title = screen.name;
+      const report = screen ? await runScreen(screen.name, screen.rules) : await api<Report>(`reports/${name}`);
       if (current !== request) return;
       if (screen) {
         if (report.asOf) lastScreenDates.set(screen.id, report.asOf);
@@ -32,7 +42,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
         document.dispatchEvent(new Event("screens-changed"));
       }
       show(report.rows);
-      const coverage = report.eligible === undefined
+      const coverage = screen ? `of ${report.covered} with prices` : report.eligible === undefined
         ? `in ${report.covered} of ${report.expected} stocks`
         : `among ${report.eligible} with all required values · ${report.covered} of ${report.expected} with prices`;
       title.textContent = report.asOf
