@@ -2,8 +2,11 @@
 import { allBars, bulkSplits, storedExtras } from "./bulk.ts";
 import { announcedDays, storedCompany } from "./companies.ts";
 import type { Ranks } from "./measures.ts";
-import { stockFile, type MarketFile, type StockFile } from "../shared/ready.ts";
-import { shortBars } from "../shared/files.ts";
+import { LENGTH_FILES, stockFile, type MarketFile, type StockFile } from "../shared/ready.ts";
+import { shortBars, shortTable, type ShortTable } from "../shared/files.ts";
+import type { Value } from "../shared/measure-types.ts";
+import { MEASURES } from "../shared/measures.ts";
+import { BEFORE, type Stocks } from "../shared/stocks.ts";
 import type { History, Market, SymbolInfo } from "../shared/types.ts";
 
 /** The file of each of the stocks that has prices, one at a time. */
@@ -24,4 +27,35 @@ export function* stockFiles(stocks: readonly SymbolInfo[], { prices }: Ranks): G
 /** `indexes` are whole histories; the file has the days that the stocks' files have. */
 export function marketFile(day: string, market: Market, indexes: readonly History[], days: number): MarketFile {
   return { day, market, indexes: Object.fromEntries(indexes.map(({ symbol, bars }) => [symbol, shortBars(bars.slice(-days))])) };
+}
+
+/** What the page shows before anybody picks a column or a screen; the rest is in `table`. */
+const FIRST = [
+  "priceDay", "partial", "epsEstimated", "companyRead", "exchange", "description",
+  "combined", "strength12", "earnings", "industryRating", "pressure", "business",
+  "price", "change", "volume", "volumeVsAverage", "avgVolume", "marketValue", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0",
+];
+
+/** What `Stocks.value` doesn't answer, and `fromTable` reads. */
+const BESIDE: Record<string, (stocks: Stocks, i: number) => Value> = {
+  companyRead: (stocks, i) => stocks.value(i, "epsChange0") !== undefined,
+  ...Object.fromEntries(Object.entries(BEFORE).map(([key, of]) => [key, (stocks: Stocks, i: number) => { const before = stocks.before(i); return before && of(before); }])),
+};
+
+/** Only `first` names the stocks. The others are in its order, and of the same `updated`. */
+function columnsOf(stocks: Stocks, keys: readonly string[], named = false): ShortTable {
+  const { asOf, updated, symbols, names } = stocks;
+  if (!asOf || !updated || symbols.some((_, i) => !stocks.value(i, "priceDay"))) throw new Error("Not every stock has the day of its price");
+  const column = (key: string) => symbols.map((_, i) => (BESIDE[key] ? BESIDE[key](stocks, i) : stocks.value(i, key) ?? null));
+  return shortTable({ asOf, updated, symbols: named ? [...symbols] : [], names: named ? [...names] : [], columns: Object.fromEntries(keys.map((key) => [key, column(key)])) });
+}
+
+export const firstTable = (stocks: Stocks): ShortTable => columnsOf(stocks, FIRST, true);
+/** Every measure that isn't in `first`. */
+export const restTable = (stocks: Stocks): ShortTable =>
+  columnsOf(stocks, [...MEASURES.map((m) => m.id), ...Object.keys(BEFORE)].filter((key) => !FIRST.includes(key)));
+
+/** One measure over one length, for each of `LENGTH_FILES`. */
+export function* lengthTables(stocks: Stocks): Generator<{ name: string; table: ShortTable }> {
+  for (const { name, key } of LENGTH_FILES) yield { name, table: columnsOf(stocks, [key]) };
 }
