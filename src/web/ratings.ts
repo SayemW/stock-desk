@@ -1,9 +1,21 @@
+import type { BulkStatus } from "../server/bulk.ts";
 import type { RatingReport } from "../shared/ratings.ts";
 import { el } from "./format.ts";
 
-export function showRatings(root: HTMLElement, symbol: string, report: RatingReport) {
+export function ratingsMessage(status: BulkStatus): string {
+  if (status.complete) return "Prices are ready, but rankings are unavailable.";
+  if (status.running) return "Rankings will appear after the full price download.";
+  const pending = status.expected - status.loaded - status.noData;
+  if (pending <= 0) return "Waiting for the stock list.";
+  return `Rankings need a complete download. ${pending.toLocaleString()} of ${status.expected.toLocaleString()} stocks pending.`;
+}
+
+export function showRatings(root: HTMLElement, symbol: string, report: RatingReport, status: BulkStatus | null) {
   root.replaceChildren();
-  if (!report) return;
+  if (!report) {
+    if (status) root.append(el("h2", "Relative strength"), el("p", ratingsMessage(status)));
+    return;
+  }
   const table = el("table");
   const head = table.createTHead().insertRow();
   const scores = table.createTBody().insertRow();

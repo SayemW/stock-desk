@@ -16,6 +16,7 @@ const table = makeTable($<HTMLTableElement>("#tablewrap table"), select);
 const status = $("#status");
 const enc = encodeURIComponent;
 
+let priceStatus: BulkStatus | null = null;
 let ratings: RatingReport = null;
 let symbol = "";
 let timeframe: Timeframe = "D";
@@ -45,7 +46,7 @@ function showKeep() {
 
 async function select(next: string) {
   symbol = next;
-  showRatings($("#ratings"), symbol, ratings);
+  showRatings($("#ratings"), symbol, ratings, priceStatus);
   location.hash = next;
   table.select(next);
   showKeep();
@@ -248,7 +249,8 @@ async function showDownload() {
   const s = await api<BulkStatus>("status").catch(() => null);
   if (s) {
     ratings = s.complete ? await api<RatingReport>("ratings").catch(() => null) : null;
-      showRatings($("#ratings"), symbol, ratings);
+    priceStatus = s;
+    showRatings($("#ratings"), symbol, ratings, priceStatus);
     const done = s.loaded + s.noData;
     $("#download").textContent = s.complete || !s.running ? "" : `Downloading all stocks: ${done} of ${s.expected}`;
   }
