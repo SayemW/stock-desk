@@ -25,8 +25,8 @@ export function patient(get: Get, clock: () => number) {
 
   function failed(error: Error) {
     console.error("Live prices:", error.message);
-    // A stock Yahoo doesn't know says nothing about the others.
-    if (error instanceof HttpError && [400, 404].includes(error.status)) return;
+    // A stock Yahoo doesn't know, or has no such days of, says nothing about the others.
+    if (error instanceof HttpError && [400, 404, 422].includes(error.status)) return;
     // Requests refused together count as one refusal.
     if (clock() < resume) return;
     resume = clock() + pause;
