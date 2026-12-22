@@ -7,6 +7,16 @@ interface Fact {
   end: string;
   val: number;
   filed: string;
+  accn?: string;
+}
+
+/** A yearly or quarterly report in SEC's filing index. */
+export interface Report {
+  form: string;
+  accn: string;
+  /** The end of the period it covers, and the day it was filed. */
+  end: string;
+  filed: string;
 }
 
 export interface CompanyFacts {
@@ -18,6 +28,7 @@ const EPS_TAGS = [
   "us-gaap:EarningsPerShareDiluted",
   "us-gaap:EarningsPerShareBasicAndDiluted",
   "us-gaap:EarningsPerShareBasic",
+  "us-gaap:NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted",
   "ifrs-full:DilutedEarningsLossPerShare",
   "ifrs-full:BasicAndDilutedEarningsLossPerShare",
 ];
@@ -25,6 +36,7 @@ const SALES_TAGS = [
   "us-gaap:Revenues",
   "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
   "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+  "us-gaap:RegulatedAndUnregulatedOperatingRevenue",
   "us-gaap:SalesRevenueNet",
   "us-gaap:SalesRevenueGoodsNet",
   "us-gaap:RevenuesNetOfInterestExpense",
@@ -114,16 +126,99 @@ function periods(eps: Value[], sales: Value[], announcements: string[]): Period[
   });
 }
 
+/**
+ * One company's facts under two SEC numbers, as when a new holding company takes over. Null unless
+ * the two report the same figures, other than zero, for periods ending on at least two days, and
+ * seldom different ones: a name alone doesn't make them one company. Only what the old company
+ * reports for periods up to `succeeded` is taken: it may go on reporting on its own.
+ */
+export function joinFacts(former: CompanyFacts, newer: CompanyFacts, succeeded: string): CompanyFacts | null {
+  const older = upTo(former, succeeded);
+  const same = new Set<string>();
+  let equal = 0;
+  let different = 0;
+  const facts: NonNullable<CompanyFacts["facts"]> = {};
+  for (const data of [older, newer]) {
+    for (const [taxonomy, tags] of Object.entries(data.facts ?? {})) {
+      for (const [tag, { units }] of Object.entries(tags)) {
+        const into = ((facts[taxonomy] ??= {})[tag] ??= { units: {} });
+        for (const [unit, list] of Object.entries(units)) into.units[unit] = (into.units[unit] ?? []).concat(list);
+      }
+    }
+  }
+  for (const tag of [...EPS_TAGS, ...SALES_TAGS, "us-gaap:Assets"]) {
+    const [taxonomy, name] = tag.split(":") as [string, string];
+    for (const [unit, list] of Object.entries(newer.facts?.[taxonomy]?.[name]?.units ?? {})) {
+      const before = new Map<string, number>();
+      for (const f of older.facts?.[taxonomy]?.[name]?.units[unit] ?? []) before.set(`${f.start} ${f.end}`, f.val);
+      for (const f of new Map(list.map((f) => [`${f.start} ${f.end}`, f])).values()) {
+        const value = before.get(`${f.start} ${f.end}`);
+        if (value === undefined || (value === 0 && f.val === 0)) continue;
+        if (value === f.val) {
+          equal++;
+          same.add(f.end);
+        } else different++;
+      }
+    }
+  }
+  return same.size >= 2 && different <= equal / 4 ? { facts } : null;
+}
+
+/** The facts about periods ending no later than `day`. */
+function upTo(data: CompanyFacts, day: string): CompanyFacts {
+  const facts: NonNullable<CompanyFacts["facts"]> = {};
+  for (const [taxonomy, tags] of Object.entries(data.facts ?? {})) {
+    for (const [tag, { units }] of Object.entries(tags)) {
+      (facts[taxonomy] ??= {})[tag] = {
+        units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, list.filter((f) => f.end <= day)])),
+      };
+    }
+  }
+  return { facts };
+}
+
+/** Reports in the index from which the facts hold nothing at all. */
+function missingReports(data: CompanyFacts, reports: Report[]): Report[] {
+  const held = new Set<string>();
+  for (const tags of Object.values(data.facts ?? {})) {
+    for (const { units } of Object.values(tags)) for (const list of Object.values(units)) for (const f of list) held.add(f.accn ?? "");
+  }
+  // With no facts at all the company doesn't file them this way: nothing in particular is missing.
+  return held.size === 0 ? [] : reports.filter((r) => !held.has(r.accn));
+}
+
+/** An empty period where a report is missing, so that the gap shows. */
+function withGaps(list: Period[], ends: string[]): Period[] {
+  for (const end of ends) {
+    // Only within the figures shown or after them, and only if no other filing gave the period.
+    if (!list[0] || end < list[0].end || list.some((p) => Math.abs(days(p.end, end)) <= 20)) continue;
+    list.push({
+      start: "", end, eps: null, sales: null, epsChange: null, salesChange: null,
+      epsDerived: false, salesDerived: false, announced: null,
+    });
+  }
+  return list.sort((a, b) => a.end.localeCompare(b.end));
+}
+
 /** `announcements` are the days of results announcements, oldest first. */
-export function financials(data: CompanyFacts, splits: Split[], announcements: string[] = []): Financials {
+export function financials(
+  data: CompanyFacts,
+  splits: Split[],
+  announcements: string[] = [],
+  reports: Report[] = [],
+): Financials {
   const eps = collect(data, EPS_TAGS, "USD/shares", splits);
   const sales = collect(data, SALES_TAGS, "USD", null);
   const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), announcements);
   const years = periods(eps.filter(isYear), sales.filter(isYear), announcements);
   const none = quarters.length === 0 && years.length === 0;
+  const missing = none ? [] : missingReports(data, reports);
+  const annual = (r: Report) => r.form === "10-K";
   return {
-    quarters,
-    years,
+    // A year's report is also where the fourth quarter comes from.
+    quarters: withGaps(quarters, missing.map((r) => r.end)),
+    years: withGaps(years, missing.filter(annual).map((r) => r.end)),
+    missing: missing.map((r) => ({ end: r.end, filed: r.filed, form: r.form })),
     note: none ? "SEC's filings give no US-dollar earnings or sales for this company." : null,
   };
 }

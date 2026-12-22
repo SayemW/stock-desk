@@ -47,6 +47,8 @@ export interface Period {
 export interface Financials {
   quarters: Period[];
   years: Period[];
+  /** Reports SEC lists as filed whose figures its data doesn't hold. */
+  missing?: { form: string; end: string; filed: string }[];
   /** Why figures are missing, for the screen to show. */
   note: string | null;
 }
