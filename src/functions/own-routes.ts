@@ -4,8 +4,8 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import type { Database } from "./d1.ts";
-import { changeLists, readLists, starterList, STARTER, type Change } from "./lists.ts";
-import { changes, drop, keep, LIMITS, startOwn, take, type Given } from "./own.ts";
+import { changeLists, readLists, STARTER, type Change } from "./lists.ts";
+import { changes, drop, keep, LIMITS, take, type Given } from "./own.ts";
 import { Refused } from "./refused.ts";
 import { sessionToken, type Asking, type whoAsks } from "./who.ts";
 
@@ -13,17 +13,6 @@ import { sessionToken, type Asking, type whoAsks } from "./who.ts";
 const most = (characters: number) => bodyLimit({ maxSize: 4 * characters, onError: () => { throw new Refused(413, "Too much at once"); } });
 
 const readBody = (c: Context) => c.req.json<unknown>().catch(() => { throw new Refused(400, "Not JSON"); });
-
-/** `work`, and on a person's first visit the row and the list that everybody begins with before it. */
-async function started<T>(db: Database, person: string, work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (!(error instanceof Refused) || error.status !== 401) throw error;
-    await startOwn(db, person, [starterList]);
-    return work();
-  }
-}
 
 function readSince(text = "0"): number {
   const since = Number(text);
@@ -59,37 +48,32 @@ export function ownRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["b
 
   app.get("/own", bySession, async (c) => {
     const person = c.get("person"), since = readSince(c.req.query("since"));
-    return c.json(await started(db, person, () => changes(db, person, since)));
+    return c.json(await changes(db, person, since));
   });
   app.post("/own", bySession, most(LIMITS.all), async (c) => {
     const person = c.get("person"), items = (await readBody(c) as { items?: unknown } | null)?.items;
     if (!Array.isArray(items) || items.some((i) => typeof i !== "object" || i === null)) throw new Refused(400, "Send the items");
-    const { left } = await started(db, person, () => take(db, person, items as Given[]));
+    const { left } = await take(db, person, items as Given[]);
     return c.json({ ...(await changes(db, person)), left });
   });
   app.put("/own/:kind/:item", bySession, most(LIMITS.value), async (c) => {
     const person = c.get("person"), given = { ...c.req.param(), value: await readBody(c) };
-    return c.json(await started(db, person, () => keep(db, person, given)));
+    return c.json(await keep(db, person, given));
   });
   app.delete("/own/:kind/:item", bySession, async (c) => {
     const person = c.get("person"), { kind, item } = c.req.param();
-    return c.json(await started(db, person, () => drop(db, person, kind, item)));
+    return c.json(await drop(db, person, kind, item));
   });
 
   // Without a session it's a visitor, who sees the list that everybody begins with.
   app.get("/watch", async (c, next) => (sessionToken(c) ? next() : c.json([{ id: 0, ...STARTER }])), bySession, async (c) => {
     const person = c.get("person");
-    // A person always has a list, so none means a first visit.
-    let lists = await readLists(db, person);
-    if (!lists.length) {
-      await startOwn(db, person, [starterList]);
-      lists = await readLists(db, person);
-    }
+    const lists = await readLists(db, person);
     return c.json(lists.map(({ id, name, symbols }) => ({ id, name, symbols })));
   });
   app.on(["PUT", "DELETE"], ["/watch", "/watch/:id{[0-9]+}"], bySession, async (c) => {
     const person = c.get("person"), change = changeOf(c.req.method, Number(c.req.param("id") ?? 0), c.req.query());
-    return c.json(await started(db, person, () => changeLists(db, person, change)));
+    return c.json(await changeLists(db, person, change));
   });
   return app;
 }

@@ -6,8 +6,10 @@ import { makeGoogle } from "../server/google.ts";
 import { readOnline, ruleOf } from "../server/online.ts";
 import type { Database } from "./d1.ts";
 import { forgetDays, makeLimits, type Limiter } from "./limits.ts";
-import { forgetOwn } from "./own.ts";
+import { starterList } from "./lists.ts";
 import { ownRoutes } from "./own-routes.ts";
+import { forgetOwn, startOwn } from "./own.ts";
+import { forgetPush, pushRoutes } from "./push.ts";
 import { sessionsIn, type Parts } from "./sessions.ts";
 import { signInRoutes } from "./sign-in.ts";
 import { makeTickets } from "./ticket.ts";
@@ -16,6 +18,8 @@ import { fromOwnPage, whoAsks } from "./who.ts";
 /** What the host gives the functions: its settings and the database. */
 export interface Env {
   DB: Database;
+  /** The ready-made files. */
+  ASSETS: { fetch(address: string): Promise<Response> };
   /** Calls a minute, by person and by address. */
   LIMITER?: Limiter;
   GOOGLE_CLIENT_ID: string;
@@ -27,7 +31,7 @@ export interface Env {
 }
 
 /** What each part that keeps something of a person does when an account is made, or deleted. */
-const PARTS: Parts = { starting: [], forgetting: [forgetDays, forgetOwn] };
+const PARTS: Parts = { starting: [(db, person) => startOwn(db, person, [starterList])], forgetting: [forgetDays, forgetOwn, forgetPush] };
 
 /** Throws where the settings are missing or don't add up: then nothing is answered at all. */
 export function makeApp({ DB, LIMITER, ...settings }: Env) {
@@ -42,6 +46,7 @@ export function makeApp({ DB, LIMITER, ...settings }: Env) {
   } }));
   app.use(fromOwnPage(online.address));
   app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online), sessions, checks }));
+  app.route("/api/push", pushRoutes(DB, checks.bySession));
   app.route("/api", ownRoutes(DB, checks.bySession));
   return { app, limits, ...checks };
 }
