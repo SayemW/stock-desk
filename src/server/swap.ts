@@ -19,6 +19,9 @@ const BATCH = 100;
 /** Fewer than this share of the stocks held now means something went wrong where the file was made. */
 const ENOUGH = 0.9;
 
+/** Not in files made before these were kept. They stay empty until the next ones. */
+const NEWER = new Set(["older"]);
+
 const staged = (table: SwapTable) => `${table}_incoming`;
 const replaced = (table: SwapTable) => `${table}_outgoing`;
 const countOk = (table: SwapTable) => Number(db.prepare(`SELECT count(*) AS n FROM ${table} WHERE outcome = 'ok'`).get()!.n);
@@ -43,12 +46,11 @@ function makeStaged(table: SwapTable): void {
 
 async function stage({ table, path, rows }: Incoming): Promise<void> {
   makeStaged(table);
-  const columns = columnsOf(db, table);
   let have = 0;
   const file = new DatabaseSync(path, { readOnly: true });
   try {
     const has = new Set(columnsOf(file, table));
-    const missing = columns.filter((c) => !has.has(c));
+    const columns = columnsOf(db, table).filter((c) => has.has(c) || !NEWER.has(c)), missing = columns.filter((c) => !has.has(c));
     if (missing.length) throw new Error(`The published ${table} have no ${missing.join(", ")}`);
     const insert = db.prepare(`INSERT INTO ${staged(table)} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`);
     const source = file.prepare(`SELECT ${columns.join(", ")} FROM ${table}`).iterate();

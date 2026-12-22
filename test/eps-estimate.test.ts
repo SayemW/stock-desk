@@ -55,3 +55,8 @@ test("counts of next to nothing aren't used", () => {
   assert.deepEqual(countsOf({ counts: [{ from: "2025-02-20", shares: 1 }, { from: "2026-02-20", shares: 50_000_000 }], shares: 50_000_000 }).map((c) => c.from), ["2026-02-20"]);
   assert.deepEqual(countsOf({ shares: 0 }), []);
 });
+
+test("an estimate goes by the profit for common shares where that differs", () => {
+  const quarters = withEstimates([{ ...quarter("2026-09-30", 2000, 15), common: 200 }], [{ from: "", shares: 100 }]);
+  assert.equal(quarters[0]!.eps, 2);
+});
