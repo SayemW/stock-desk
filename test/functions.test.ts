@@ -6,7 +6,7 @@ import { SignJWT } from "jose";
 import { makeApp } from "../src/functions/app.ts";
 import { sessionsIn, SESSION_DAYS } from "../src/functions/sessions.ts";
 import { makeTickets, TICKET_SECONDS } from "../src/functions/ticket.ts";
-import { madeUp } from "./d1.ts";
+import { testD1 } from "./d1.ts";
 import { fakeGoogle, listen } from "./google.ts";
 
 const servers: Server[] = [];
@@ -21,7 +21,7 @@ const OWN = { origin: DESK };
 
 /** The app with a file, `/file`, and something of one's own, `/mine`. */
 function open(settings: Record<string, string> = {}) {
-  const asked: string[] = [], d1 = madeUp((sql) => asked.push(sql)), { sqlite } = d1;
+  const asked: string[] = [], { d1, sqlite } = testD1({ asked });
   const { app, bySession, byTicket } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
   app.on(["GET", "PUT"], "/mine", bySession, (c) => c.text(c.get("person")));
@@ -195,7 +195,7 @@ test("deleting an account takes everything of that person, in all browsers, and 
 });
 
 test("two browsers that come first at the same time make one account, with its beginnings", async () => {
-  const d1 = madeUp(), { sqlite } = d1, started: string[] = [];
+  const { d1, sqlite } = testD1(), started: string[] = [];
   const sessions = sessionsIn(d1, "one", { starting: [(_, person) => { started.push(person); return []; }] });
   const tokens = await Promise.all([1, 2, 3].map(() => sessions.begin({ google: "5", name: "Eve" }, "")));
   const ids = await Promise.all(tokens.map(async (t) => (await sessions.find(t))?.id));
@@ -221,6 +221,6 @@ test("every statement goes by an index", async () => {
 });
 
 test("without the settings nothing is answered", () => {
-  assert.throws(() => makeApp({ DB: madeUp() } as never), /missing/);
+  assert.throws(() => makeApp({ DB: testD1().d1 } as never), /missing/);
   assert.throws(() => open({ ADDRESS: "https://desk.example.com" }), /GOOGLE_STAND_IN/);
 });
