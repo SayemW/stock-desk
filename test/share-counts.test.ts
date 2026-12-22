@@ -56,6 +56,18 @@ test("classes at very different prices have no count, and those at about the sam
   assert.deepEqual([...unequalClasses(symbols, (s) => prices[s] ?? null)], ["BRK.A", "BRK.B"]);
 });
 
+test("Berkshire's count is in class A shares, and each class gets it on its own", async () => {
+  const symbols = [listed("BRK.A", "Berkshire Hathaway Inc."), listed("BRK.B", "Berkshire Hathaway Inc."), listed("GEF", "Greif Inc."), listed("GEF.B", "Greif Inc.")];
+  for (const [symbol, close] of [["BRK.A", 868_527], ["BRK.B", 577.74], ["GEF", 58], ["GEF.B", 85]] as const) {
+    company(symbol, null);
+    price(symbol, close);
+  }
+  await downloadShareCounts(symbols, { fetch: async () => count(1_418_900) });
+  const found = new Map([...allCompanies(symbols.map((s) => s.symbol))].map((c) => [c.symbol, c.shares]));
+  assert.deepEqual([...found], [["BRK.A", 1_418_900], ["BRK.B", 2_128_350_000], ["GEF", null], ["GEF.B", null]]);
+  assert.equal(why("GEF"), "unequal classes");
+});
+
 test("only what SEC has no count for is asked, once a month, and SEC's own count stays", async () => {
   company("SEC", 10);
   company("GAP", null);

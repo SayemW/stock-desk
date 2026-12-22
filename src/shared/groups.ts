@@ -27,11 +27,18 @@ export function leaders({ members }: Pick<Group, "members">) {
 }
 
 /**
+ * How many of a listing's shares one share in its company's count is worth, for classes with a fixed
+ * rate between them. Berkshire counts in class A shares, each worth 1,500 of class B:
+ * https://www.sec.gov/Archives/edgar/data/1067983/000119312526452412/brka-20260930.htm
+ */
+export const WORTH: ReadonlyMap<string, number> = new Map([["BRK.A", 1], ["BRK.B", 1500]]);
+
+/**
  * Each listing's share of its company: two share classes, which have the same industry and share
  * count in the filings, must not count the company twice.
  */
 export function listingShares<T extends { symbol: string; sic: string; shares: number | null }>(companies: readonly T[]): Map<string, number> {
-  const key = (c: T) => (c.shares ? `${c.sic} ${c.shares}` : c.symbol);
+  const key = (c: T) => (c.shares ? `${c.sic} ${c.shares / (WORTH.get(c.symbol) ?? 1)}` : c.symbol);
   const listings = Map.groupBy(companies, key);
   return new Map(companies.map((c) => [c.symbol, 1 / listings.get(key(c))!.length]));
 }

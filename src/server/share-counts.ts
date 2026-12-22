@@ -5,6 +5,7 @@ import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { bulk, yahooName } from "./yahoo.ts";
 import { REPORT_TIME } from "../shared/as-of.ts";
+import { WORTH } from "../shared/groups.ts";
 import type { SymbolInfo } from "../shared/types.ts";
 
 // Without a count, `why` says what stands in its way.
@@ -116,9 +117,10 @@ export async function downloadShareCounts(
 ): Promise<number> {
   const unequal = unequalClasses(symbols, lastClose);
   const look = async (info: SymbolInfo) => {
-    const why = unlike(info) ?? (unequal.has(info.symbol) ? "unequal classes" : null);
+    const worth = WORTH.get(info.symbol);
+    const why = unlike(info) ?? (unequal.has(info.symbol) && !worth ? "unequal classes" : null);
     if (why) return save(info.symbol, null, why);
-    const count = await fetch(info.symbol);
+    const found = await fetch(info.symbol), count = found && { ...found, shares: found.shares * (worth ?? 1) };
     save(info.symbol, count, wrong(info, count));
   };
   const queue = due(symbols, since);
