@@ -90,6 +90,7 @@ function showKeep() {
 let values: StockValues | string | null = null;
 
 function showRanks() {
+  chart.setStrength(symbol, ratings?.ratings[symbol]?.months12 ?? null);
   const note = priceStatus && typeof values !== "string" && values?.values.strength12 == null && !priceStatus.complete
     ? ratingsMessage(priceStatus) : "";
   showRatings($("#ratings"), values, note, grades?.unrated?.[symbol]);

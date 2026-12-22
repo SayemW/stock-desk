@@ -43,6 +43,8 @@ export interface Period {
   /** Percent change from the same period a year before; null when it can't be worked out. */
   epsChange: number | null;
   salesChange: number | null;
+  /** After-tax margin: net income as a percent of sales. Absent from figures stored before it was kept. */
+  margin?: number | null;
   /** True when worked out as the difference of two reported totals (usually the fourth quarter). */
   epsDerived: boolean;
   salesDerived: boolean;
