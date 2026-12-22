@@ -113,3 +113,5 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
 #panel > div > input[type="search"] { width: 100%; margin-bottom: 6px; }
 #panel details table td { vertical-align: top; }
 #panel details button { text-align: left; border: 0; padding: 0; white-space: normal; }
+/* A pair like "2,431 / 2,173" stays on one line; its label wraps instead. */
+#panel dl.figures dd { white-space: nowrap; }

@@ -62,7 +62,8 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
       if (open?.id === id) draw();
     },
     show(next: Stock) {
-      if (open?.general || (open?.symbolOnly && stock.symbol === next.symbol)) {
+      // Only once it's on screen: the first call is what draws a remembered panel.
+      if (!box.hidden && (open?.general || (open?.symbolOnly && stock.symbol === next.symbol))) {
         stock = next;
         return;
       }
