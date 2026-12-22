@@ -29,5 +29,5 @@ test("text of a release, a person's address and other columns don't, and aren't 
 test("the address goes to one step of the workflow, which no pull request can start", () => {
   const workflow = readFileSync(new URL("../.github/workflows/releases-trial.yml", import.meta.url), "utf8");
   assert.equal(workflow.match(/secrets\./g)?.length, 1);
-  assert.match(workflow, /^on:\n {2}workflow_dispatch:\npermissions:\n {2}contents: read\n/m);
+  assert.match(workflow, /^on:\n {2}workflow_dispatch:\n( {4}.*\n)+permissions:\n {2}contents: read\n/m);
 });
