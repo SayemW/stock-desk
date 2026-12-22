@@ -101,14 +101,14 @@ function unchanged() {
 }
 
 test("a newer day replaces everything at once, and lists stay", async () => {
-  const lists = readLists(db);
+  const lists = readLists(db, 0);
   publish("2026-12-22", { companies: companies("new", ["BBB", "CCC"]), prices: prices(20), ratings: ratings(2) });
   assert.equal(await updatePublished(), true);
   assert.deepEqual(industries(), ["BBB new", "CCC new"]);
   assert.equal([...allBars(["AAA"])][0]![1][0]!.close, 20);
   assert.deepEqual([publishedState(), combined()],
     [{ day: "2026-12-22", built: "2026-12-22T22:00:00Z", kinds: ["companies", "prices", "ratings"] }, 2]);
-  assert.deepEqual(readLists(db), lists);
+  assert.deepEqual(readLists(db, 0), lists);
   tidy();
   // The keys came along: storing a company again must replace it.
   assert.throws(() => db.exec("INSERT INTO companies (symbol, outcome, checked_at) VALUES ('BBB', 'ok', 1)"), /UNIQUE/);

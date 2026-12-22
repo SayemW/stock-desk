@@ -2,6 +2,8 @@
 // never the e-mail address; of a session only the hash of what the browser holds.
 import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { deleteItems, together } from "./own.ts";
+import { deleteLists, startLists } from "./watchlists.ts";
 
 export interface Person {
   /** Our own number, never given twice. */
@@ -25,13 +27,29 @@ export function initSessions(db: DatabaseSync) {
   `);
 }
 
+/** The number of who came; someone new gets one, and a first list. */
+function numberOf(db: DatabaseSync, { google, name }: { google: string; name: string }): number {
+  return together(db, () => {
+    const known = db.prepare("SELECT id FROM people WHERE google = ?").get(google);
+    if (known) {
+      db.prepare("UPDATE people SET name = ? WHERE id = ?").run(name, known.id!);
+      return Number(known.id);
+    }
+    const id = Number(db.prepare("INSERT INTO people (google, name) VALUES (?, ?)").run(google, name).lastInsertRowid);
+    startLists(db, id);
+    return id;
+  });
+}
+
+/** Whether the account is still there: it may have been deleted since the request came in. */
+export const isPerson = (db: DatabaseSync, id: number) => db.prepare("SELECT 1 FROM people WHERE id = ?").get(id) !== undefined;
+
 /** Begins a session and returns what the browser is to keep. */
 export function beginSession(db: DatabaseSync, who: { google: string; name: string }, rule: string, now = Date.now()): string {
   const token = randomBytes(32).toString("base64url");
-  db.prepare("INSERT INTO people (google, name) VALUES (?, ?) ON CONFLICT(google) DO UPDATE SET name = excluded.name").run(who.google, who.name);
-  const { id } = db.prepare("SELECT id FROM people WHERE google = ?").get(who.google)!;
+  const id = numberOf(db, who);
   db.prepare("DELETE FROM sessions WHERE ends <= ? OR rule <> ?").run(now, rule);
-  db.prepare("INSERT INTO sessions VALUES (?, ?, ?, ?)").run(hashOf(token), id!, rule, now + SESSION_DAYS * DAY);
+  db.prepare("INSERT INTO sessions VALUES (?, ?, ?, ?)").run(hashOf(token), id, rule, now + SESSION_DAYS * DAY);
   return token;
 }
 
@@ -47,8 +65,12 @@ export function endSession(db: DatabaseSync, token: string) {
   db.prepare("DELETE FROM sessions WHERE hash = ?").run(hashOf(token));
 }
 
-/** Removes a person and signs them out everywhere. What they kept is own.ts's to remove, in the same transaction. */
+/** Removes a person with all they kept, and signs them out everywhere. */
 export function forget(db: DatabaseSync, id: number) {
-  db.prepare("DELETE FROM sessions WHERE person = ?").run(id);
-  db.prepare("DELETE FROM people WHERE id = ?").run(id);
+  together(db, () => {
+    deleteLists(db, id);
+    deleteItems(db, id);
+    db.prepare("DELETE FROM sessions WHERE person = ?").run(id);
+    db.prepare("DELETE FROM people WHERE id = ?").run(id);
+  });
 }

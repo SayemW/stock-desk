@@ -1,7 +1,8 @@
-import { initLists } from "./watchlists.ts";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { DATA_DIR } from "./config.ts";
+import { initOwn } from "./own.ts";
+import { initLists, STARTER } from "./watchlists.ts";
 
 export const db = new DatabaseSync(join(DATA_DIR, "stock-desk.sqlite"));
 db.exec(`
@@ -35,8 +36,6 @@ export async function cached<T>(key: string, maxAge: number, fetchValue: () => P
   return job;
 }
 
-const STARTER = ["NVDA", "AAPL", "MSFT", "AMZN", "META", "GOOGL", "AVGO", "TSLA", "LLY", "COST", "NFLX", "PLTR"];
-
 if (db.prepare("PRAGMA user_version").get()!.user_version === 0) {
   db.exec("BEGIN; CREATE TABLE IF NOT EXISTS watch (symbol TEXT PRIMARY KEY, position INTEGER NOT NULL)");
   const insert = db.prepare("INSERT OR IGNORE INTO watch VALUES (?, ?)");
@@ -44,3 +43,4 @@ if (db.prepare("PRAGMA user_version").get()!.user_version === 0) {
   db.exec("PRAGMA user_version = 1; COMMIT");
 }
 initLists(db);
+initOwn(db);
