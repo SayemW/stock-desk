@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { after, test } from "node:test";
 import { bulkStatus, download } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
+import { buildGroups } from "../src/server/groups.ts";
 import { buildMeasures } from "../src/server/measures.ts";
 import { reaches } from "../src/server/ready-home.ts";
 import { makeServer } from "../src/server/server.ts";
@@ -34,6 +35,7 @@ test("there is no set before there are prices, and then one whose files are made
   assert.equal((await get("current")).status, 404);
   await download(["AAA", "BRK.B"], async (symbol) => history(symbol));
   assert.equal(bulkStatus(["AAA", "BRK.B"], false).complete, true);
+  await buildGroups([], history("^GSPC").bars);
   await buildMeasures(symbols, history("^GSPC").bars);
   const night = await nameNow();
   assert.match(night, new RegExp(`^home-${LAST}-`));
@@ -45,7 +47,7 @@ test("there is no set before there are prices, and then one whose files are made
   assert.match((await get(`${night}/stock/AAA`)).headers.get("cache-control")!, /immutable/);
   assert.equal((await get("current")).headers.get("cache-control"), "no-store");
   assert.deepEqual(historyOf(await read<StockFile>(`${night}/stock/BRK.B`), "").bars, history("BRK.B").bars);
-  for (const path of ["table", "reports", "splits", "period/changeOver-3m", "weeks/%5EGSPC", "index/%5EIXIC"]) assert.equal((await get(`${night}/${path}`)).status, 200, path);
+  for (const path of ["table", "groups", "reports", "splits", "period/changeOver-3m", "weeks/%5EGSPC", "index/%5EIXIC"]) assert.equal((await get(`${night}/${path}`)).status, 200, path);
   for (const path of ["stock/NOPE", "period/changeOver-37d", "toString", "stock/", "known"]) assert.equal((await get(`${night}/${path}`)).status, 404, path);
 });
 
