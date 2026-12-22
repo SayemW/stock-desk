@@ -4,8 +4,8 @@ import type { StockFile } from "../shared/ready.ts";
 import { Refused } from "./own.ts";
 
 /**
- * Fetches one file by its name, and says so with a `Refused` of 404 where there is none. "first" is of
- * the newest night, and every other file of the same night as the "first" fetched last.
+ * Fetches one file by its name, and says so with a `Refused` of 404 where there is none. All are of the
+ * same night, until "first" is asked for again, which is then of the newest.
  */
 export type GetFile = (name: string) => Promise<unknown>;
 
@@ -22,6 +22,8 @@ export class Night {
   #get: GetFile;
   #files = new Map<string, Promise<unknown>>();
   #first: Promise<Table> | null = null;
+  /** The stocks, once the first part is there. */
+  #symbols: readonly string[] | null = null;
 
   constructor(get: GetFile) {
     this.#get = get;
@@ -46,16 +48,27 @@ export class Night {
     });
   }
 
+  /** It doesn't wait for the first part, which is some forty times as large: whoever opens a link sees the stock first. */
   async stock(symbol: string): Promise<StockFile> {
-    if (!(await this.table()).symbols.includes(symbol)) throw new Refused(404, `There are no prices of ${symbol}`);
+    const unknown = () => new Refused(404, `There are no prices of ${symbol}`);
+    if (symbol.startsWith("^") || this.#symbols?.includes(symbol) === false) throw unknown();
     const name = `stock/${symbol}`, held = [...this.#files.keys()].filter((other) => other.startsWith("stock/") && other !== name);
     if (held.length >= STOCKS) this.#files.delete(held[0]!);
-    return this.file<StockFile>(name);
+    try {
+      return await this.#file<StockFile>(name);
+    } catch (error) {
+      if (!(error instanceof Refused && error.status === 404)) throw error;
+      throw (await this.table()).symbols.includes(symbol) ? new Moved() : unknown();
+    }
   }
 
   /** The first part has the stocks, the ratings and the usual columns. The others' columns are added to it. */
   table(): Promise<Table> {
-    this.#first ??= this.#file<ShortTable>("first").then(readTable);
+    this.#first ??= this.#file<ShortTable>("first").then((short) => {
+      const table = readTable(short);
+      this.#symbols = table.symbols;
+      return table;
+    });
     this.#first.catch(() => { this.#first = null; });
     return this.#first;
   }

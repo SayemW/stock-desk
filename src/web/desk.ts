@@ -1,7 +1,7 @@
 // The one place that knows in which ready-made file a figure is, and works out from the files what the
 // home server would answer. The rest of the page asks by the same addresses, wherever it runs.
 import { INDEXES } from "../shared/market.ts";
-import type { Rule, StockValues, Value } from "../shared/measure-types.ts";
+import type { Rule } from "../shared/measure-types.ts";
 import { AVERAGE_RISING, IN, MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
 import { lengthName } from "../shared/ready.ts";
 import { REPORTS as TITLES } from "../shared/reports.ts";
@@ -9,7 +9,7 @@ import { search } from "../shared/search.ts";
 import { fromTable, justReported, readAsked, readScreen, resultsExpected, rowOf, screen, topRated, trendReport, values, type Stocks } from "../shared/stocks.ts";
 import { isTrend, TREND_REPORTS } from "../shared/trend-reports.ts";
 import type { SymbolInfo } from "../shared/types.ts";
-import { makeAbout } from "./desk-stock.ts";
+import { isGroup, makeAbout } from "./desk-stock.ts";
 import { byNight, type GetFile, type Night } from "./night.ts";
 import { Refused } from "./own.ts";
 
@@ -20,11 +20,9 @@ interface Wanted {
   keys: readonly string[];
   /** Without one of these there is no answer: a rule can't be left out. */
   needed?: readonly string[];
-  /** Whether files of a single length are worth fetching. */
-  lengths?: boolean;
 }
 
-async function stocksOf(night: Night, { keys, needed = [], lengths = true }: Wanted): Promise<Stocks> {
+async function stocksOf(night: Night, { keys, needed = [] }: Wanted): Promise<Stocks> {
   const table = await night.table();
   // The usual length of a period may be named or left out.
   const missing = (of: readonly string[]) => {
@@ -33,12 +31,10 @@ async function stocksOf(night: Night, { keys, needed = [], lengths = true }: Wan
   };
   const all = [...new Set([...keys, ...needed])];
   if (missing(all).length) Object.assign(table.columns, await night.columns("table"));
-  if (lengths) {
-    await Promise.all(missing(all).map(async (key) => {
-      const name = lengthName(key);
-      if (name) table.columns[key] = Object.values(await night.columns(`period/${name}`))[0]!;
-    }));
-  }
+  await Promise.all(missing(all).map(async (key) => {
+    const name = lengthName(key);
+    if (name) table.columns[key] = Object.values(await night.columns(`period/${name}`))[0]!;
+  }));
   for (const key of missing(needed)) {
     const asked = parseKey(key);
     if (asked?.measure.period) throw new Error(`“${asked.measure.name}” isn't worked out for ${asked.n} ${UNITS[asked.unit]}. Please choose another length.`);
@@ -106,19 +102,11 @@ export function makeDesk(get: GetFile) {
     return screen(await stocks({ keys: [...ROW, ...asked.columns], needed: ruled }), asked);
   }
 
-  async function some(payload: unknown, lengths = true) {
+  async function some(payload: unknown) {
     const asked = readAsked(payload);
     if (typeof asked === "string") throw new Refused(400, asked);
     // With `beforeDay` come the last full day's sums, by which a row's volume moves with the live price.
-    return values(await stocks({ keys: [...ROW, "beforeDay", ...asked.ids], lengths }), asked);
-  }
-
-  /** Every measure of one stock. */
-  async function one(symbol: string): Promise<StockValues> {
-    const ids = MEASURES.map((m) => m.id), found = await some({ symbols: [symbol], ids }, false), [row] = found.rows;
-    if (!row) throw new Refused(404, `There are no prices of ${symbol}`);
-    const blank: Record<string, Value> = Object.fromEntries(ids.map((id) => [id, null]));
-    return { asOf: row.priceDay, updated: found.updated, symbol, name: row.name, values: { ...blank, ...row.values } };
+    return values(await stocks({ keys: [...ROW, "beforeDay", ...asked.ids] }), asked);
   }
 
   /** A row of a list, for a stock that isn't among those a screen or a report gave. */
@@ -132,10 +120,11 @@ export function makeDesk(get: GetFile) {
 
   /** By the first part of the address, with what follows it and what is sent. Null where no file has it. */
   const answers: Record<string, (arg: string, payload: unknown, query: URLSearchParams) => Promise<unknown> | null> = {
-    ...about.answers, row,
+    ...about.answers,
+    row: (symbol) => (isGroup(symbol) ? null : row(symbol)),
     whole: about.whole,
     reports: (name) => (Object.hasOwn(REPORTS, name) || isTrend(name) ? reportOf(stocks, name) : null),
-    values: (symbol, payload) => (symbol ? one(symbol) : some(payload)),
+    values: (symbol, payload) => (symbol ? about.measures(symbol) : some(payload)),
     screen: (_, payload) => runScreen(payload),
     search: (_, _payload, query) => stocks({ keys: [] }).then((found) => search(listOf(found), query.get("q") ?? "")),
     measures: () => Promise.resolve(MEASURES),

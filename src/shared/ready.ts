@@ -12,6 +12,8 @@ import type { Company, Financials, History, Market, SymbolInfo } from "./types.t
 export const HOME = "home-";
 
 export interface StockFile extends SymbolInfo {
+  /** When the figures of the whole set were ready, as the tables say too. */
+  updated: string | null;
   bars: ShortBars;
   splits: History["splits"];
   /** Null where they weren't fetched, which isn't the same as none paid. */

@@ -15,7 +15,7 @@ import { ratedBefore } from "../shared/strength.ts";
 import type { ListedReports, PastFile, SplitsFile } from "../shared/ready-past.ts";
 import type { Bar, History, Market, Split, SymbolInfo } from "../shared/types.ts";
 
-interface About { alike: ReadonlyMap<string, readonly string[]>; announced: ReadonlyMap<string, string>; ranks: Ranks; measured: ReadonlyMap<string, StockFile["measured"]> }
+interface About { alike: ReadonlyMap<string, readonly string[]>; announced: ReadonlyMap<string, string>; ranks: Ranks; measured: ReadonlyMap<string, StockFile["measured"]>; updated: string | null }
 
 /** Every measure of these stocks, a row for each. */
 function measuredOf(stocks: Stocks, symbols: readonly string[]): About["measured"] {
@@ -24,10 +24,10 @@ function measuredOf(stocks: Stocks, symbols: readonly string[]): About["measured
 }
 
 /** Null for a stock that the last pass hasn't measured. */
-function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate }: Omit<History, "symbol" | "fetchedAt">, { alike, announced, ranks: { prices, grades }, measured }: About): StockFile | null {
+function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate }: Omit<History, "symbol" | "fetchedAt">, { alike, announced, ranks: { prices, grades }, measured, updated }: About): StockFile | null {
   const { symbol } = info, own = measured.get(symbol);
   return own ? stockFile({
-    ...info, bars, splits, dividends: dividends ?? null, firstTrade: firstTradeDate, measured: own,
+    ...info, updated, bars, splits, dividends: dividends ?? null, firstTrade: firstTradeDate, measured: own,
     company: storedCompany(symbol) ?? null, older: olderFigures(symbol), owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
     strengthBefore: ratedBefore(prices?.prior ?? [], symbol), unrated: grades?.unrated[symbol],
   }) : null;
@@ -36,7 +36,7 @@ function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate }: O
 /** The file of each of the `stocks`, one at a time. */
 export function* stockFiles(all: readonly SymbolInfo[], stocks: Stocks, ranks: Ranks): Generator<StockFile> {
   const infos = new Map(all.map((s) => [s.symbol, s])), extras = storedExtras();
-  const about = { alike: namesakes(all), announced: announcedDays(), ranks, measured: measuredOf(stocks, stocks.symbols) };
+  const about = { alike: namesakes(all), announced: announcedDays(), ranks, measured: measuredOf(stocks, stocks.symbols), updated: stocks.updated };
   for (const [symbol, bars] of allBars(stocks.symbols)) {
     const own = extras.get(symbol), info = infos.get(symbol);
     const file = info && fileOf(info, { bars, splits: bulkSplits(symbol), dividends: own?.dividends, firstTradeDate: own?.firstTradeDate ?? null }, about);
@@ -47,7 +47,7 @@ export function* stockFiles(all: readonly SymbolInfo[], stocks: Stocks, ranks: R
 /** One stock's file, without going through all that is stored; null where it has none. */
 export function oneStockFile(info: SymbolInfo, stocks: Stocks, { alike, ranks }: Pick<About, "alike" | "ranks">): StockFile | null {
   const { symbol } = info, history = storedHistory(symbol);
-  return history && fileOf(info, history, { alike, ranks, announced: announcedDays(symbol), measured: measuredOf(stocks, [symbol]) });
+  return history && fileOf(info, history, { alike, ranks, announced: announcedDays(symbol), measured: measuredOf(stocks, [symbol]), updated: stocks.updated });
 }
 
 /** `indexes` are whole histories; the file has the days that the stocks' files have. */
