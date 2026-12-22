@@ -169,6 +169,7 @@ export async function fetchAhead(symbols: readonly string[]) {
   // Another night has come meanwhile, or nobody is signed in any more: nothing of this one may be left over.
   if (localStorage.getItem(NIGHT) !== night) return;
   await Promise.all([...found].map(([symbol, text]) => text === null ? null : files.put(address(symbol), new Response(text, { headers: { "content-type": "application/json" } }))));
+  if (gone.has(night!)) await Promise.all(symbols.map((symbol) => files.delete(address(symbol))));
 }
 
 /** Whether the files come from this computer, where fetching many costs nobody anything. */
