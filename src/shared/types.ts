@@ -125,10 +125,22 @@ export interface Company {
   /** Newest last. */
   quarters: Period[];
   years: Period[];
+  /** The latest four quarters against the same four years earlier; missing in figures stored before this was kept. */
+  trailing?: { eps: Trailing | null; sales: Trailing | null };
   /** The latest fiscal year, in US dollars; null where not filed. */
   annual: AnnualFigures;
   /** The latest count of shares outstanding. */
   shares: number | null;
+}
+
+/** Four quarters' total, and the total of the same four `years` before. */
+export interface Trailing {
+  /** The last day of the latest of the quarters. */
+  end: string;
+  now: number;
+  then: number;
+  /** 3, or 2 where that's as far back as the quarters go. */
+  years: number;
 }
 
 export interface AnnualFigures {

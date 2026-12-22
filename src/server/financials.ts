@@ -1,6 +1,6 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
 import { percentChange } from "../shared/series.ts";
-import type { AnnualFigures, Financials, Period, Split } from "../shared/types.ts";
+import type { AnnualFigures, Financials, Period, Split, Trailing } from "../shared/types.ts";
 
 interface Fact {
   start?: string;
@@ -225,6 +225,27 @@ export function financials(
     missing: missing.map((r) => ({ end: r.end, filed: r.filed, form: r.form })),
     note: none ? "SEC's filings give no US-dollar earnings or sales for this company." : null,
   };
+}
+
+const DAYS = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+
+/** The latest four quarters' total beside that of the same four three years before, or two. */
+export function trailing(quarters: readonly Period[], key: "eps" | "sales"): Trailing | null {
+  const reported = quarters.filter((q) => q[key] !== null);
+  const last = reported.at(-1);
+  if (!last) return null;
+  // Four in a row: a missing quarter would let five quarters' time pass.
+  const total = (end: number) => {
+    const four = reported.slice(Math.max(0, end - 3), end + 1);
+    return four.length === 4 && DAYS(four[0]!.end, four[3]!.end) < 300 ? four.reduce((sum, q) => sum + q[key]!, 0) : null;
+  };
+  const now = total(reported.length - 1);
+  if (now === null) return null;
+  for (const years of [3, 2]) {
+    const then = total(reported.findIndex((q) => Math.abs(DAYS(q.end, last.end) - years * 365.25) <= 25));
+    if (then !== null) return { end: last.end, now, then, years };
+  }
+  return null;
 }
 
 const ANNUAL: Record<keyof AnnualFigures, string[]> = {
