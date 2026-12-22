@@ -9,9 +9,13 @@ import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
 
 // SEC allows ten requests a second.
-const get = politeClient(150, SEC_CONTACT ? `${USER_AGENT} ${SEC_CONTACT}` : USER_AGENT);
+const polite = politeClient(150, SEC_CONTACT ? `${USER_AGENT} ${SEC_CONTACT}` : USER_AGENT);
+/** Everything asked of SEC goes through here. Node's own errors can hold the contact address, so they stay here. */
+export const askSec = (url: string) => polite(url).catch((error) => {
+  throw error instanceof HttpError ? error : new Error(`${new URL(url).host} couldn't be reached`);
+});
 const HOUR = 3_600_000;
-const json = async <T>(url: string) => (await (await get(url)).json()) as T;
+const json = async <T>(url: string) => (await (await askSec(url)).json()) as T;
 const pad = (cik: number) => String(cik).padStart(10, "0");
 
 interface Filings {
