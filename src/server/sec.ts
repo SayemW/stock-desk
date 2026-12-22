@@ -76,7 +76,7 @@ const ALIKE = 5;
  * before the wording about the share, or with one that is longer or shorter at the end.
  */
 export function namedLike(listed: string, names: Names): number[] {
-  const name = listed.replace(/^d\/b\/a\s+/i, "");
+  const name = listed.replace(/^d\/?b\/?a\s+/i, "");
   const key = companyKey(name.replace(SHARE_WORDING, ""));
   const same = [...(names[companyKey(name)] ?? []), ...(names[key] ?? [])];
   const alike = key.length < SURE ? [] : Object.keys(names).filter((k) => k !== key && k.length >= SURE && (k.startsWith(key) || key.startsWith(k)));
