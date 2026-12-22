@@ -27,14 +27,14 @@ export const COMPANY_ONLY: ReadonlySet<string> = new Set(["epsChange0", "salesCh
 /** A table's columns for `Stocks.before`, which only whoever makes the table and `fromTable` need to know. */
 export const BEFORE: Readonly<Record<string, (before: Before) => Value>> = {
   beforeDay: (b) => b.day, beforeClose: (b) => b.close, beforeRanges: (b) => b.ranges, beforeAverage: (b) => b.fifty?.average ?? null,
-  beforeDollars: (b) => b.fifty?.dollars ?? null, beforeUp: (b) => b.fifty?.up ?? null, beforeDown: (b) => b.fifty?.down ?? null,
+  beforeVolume: (b) => b.fifty?.volume ?? null, beforeDollars: (b) => b.fifty?.dollars ?? null, beforeUp: (b) => b.fifty?.up ?? null, beforeDown: (b) => b.fifty?.down ?? null,
 };
 
 function beforeIn(columns: Table["columns"], i: number): Before | null {
   const of = <T extends Value>(key: string) => (columns[key]?.[i] ?? null) as T | null;
-  const day = of<string>("beforeDay"), average = of<number>("beforeAverage");
+  const day = of<string>("beforeDay"), average = of<number>("beforeAverage"), volume = of<number>("beforeVolume");
   if (day === null) return null;
-  const fifty = average === null ? null : { average, dollars: of<number>("beforeDollars")!, up: of<number>("beforeUp")!, down: of<number>("beforeDown")! };
+  const fifty = average === null || volume === null ? null : { average, volume, dollars: of<number>("beforeDollars")!, up: of<number>("beforeUp")!, down: of<number>("beforeDown")! };
   return { day, close: of<number>("beforeClose")!, fifty, ranges: of<number>("beforeRanges") };
 }
 

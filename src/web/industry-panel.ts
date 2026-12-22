@@ -2,12 +2,9 @@
 import { groupSymbol, isGroup, ofSector, stocksOfGroup, stocksOfSector, type GroupRow, type Groups, type InGroup, type Place } from "../shared/industry.ts";
 import { NAMES } from "../shared/names.ts";
 import { amount, direction, el, signed } from "./format.ts";
-import { enc, get } from "./kept.ts";
+import { ALL_GROUPS, enc, get, getGroups } from "./kept.ts";
 import { figures, section, wideButton, type Line } from "./panel-parts.ts";
 import type { Panel } from "./panels.ts";
-
-export const ALL_GROUPS = "all-groups";
-export const getGroups = () => get<Groups>("groups");
 
 interface Doing {
   /** Shows a stock, or a group's index, on the chart. */

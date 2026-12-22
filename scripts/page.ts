@@ -1,21 +1,27 @@
 // How the page's script is made, for the build and for the test of its size.
-import type { BuildOptions } from "esbuild";
+import type { BuildOptions, Metafile } from "esbuild";
 
+const MADE = { bundle: true, format: "esm", minify: true, logLevel: "warning" } as const satisfies BuildOptions;
+
+/** What `import()` asks for in the page is a file of its own, fetched only then. */
 export const PAGE = {
-  entryPoints: ["src/web/main.ts"],
-  bundle: true,
-  format: "esm",
-  outfile: "dist/main.js",
-  minify: true,
-  sourcemap: true,
-  logLevel: "warning",
+  ...MADE, entryPoints: ["src/web/main.ts"], outdir: "dist", splitting: true, chunkNames: "part-[hash]", sourcemap: true, metafile: true,
 } as const satisfies BuildOptions;
+/** The names of those files. They change with what is in them. */
+export const isPart = (file: string) => /^part-[A-Z0-9]+\.js(\.map)?$/.test(file);
 
 /** The small script of the page before signing in. */
-export const SIGN_IN = { ...PAGE, entryPoints: ["src/web/sign-in.ts"], outfile: "dist/sign-in.js", sourcemap: false } as const satisfies BuildOptions;
+export const SIGN_IN = { ...MADE, entryPoints: ["src/web/sign-in.ts"], outfile: "dist/sign-in.js" } as const satisfies BuildOptions;
 
 /** All of the page's styles in one file: a third to a half less to fetch than each by itself. */
-export const STYLES = { ...PAGE, entryPoints: ["src/web/page.css"], outfile: "dist/page.css", sourcemap: false } as const satisfies BuildOptions;
+export const STYLES = { ...MADE, entryPoints: ["src/web/page.css"], outfile: "dist/page.css" } as const satisfies BuildOptions;
+
+/** The script that opens the page, with all that it can't start without. */
+export function atOnce({ outputs }: Metafile): string[] {
+  const found = new Set(["dist/main.js"]);
+  for (const file of found) for (const { path, kind } of outputs[file]!.imports) if (kind === "import-statement") found.add(path);
+  return [...found];
+}
 
 /** What isn't made but copied from src/web. */
 export const isCopied = (file: string) => file.endsWith(".html") || file === "style.css";
