@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { companyKey } from "../src/server/sec.ts";
 import { parseChart } from "../src/server/yahoo.ts";
 import { parseSymbols, search } from "../src/server/symbols.ts";
-import { aggregate, priceFigures, sma } from "../src/shared/series.ts";
+import { aggregate, priceFigures, sma, turns } from "../src/shared/series.ts";
 
 const bar = (time: string, close: number, volume = 100) => ({ time, open: close, high: close + 1, low: close - 1, close, volume });
 
@@ -67,4 +67,9 @@ test("spin-offs that Yahoo lists as splits aren't counted", () => {
     indicators: { quote: [{ open: [1], high: [1], low: [1], close: [1], volume: [1] }] },
   }] } });
   assert.deepEqual(history.splits.map((s) => s.ratio), [4, 1.5, 1.05, 0.125]);
+});
+
+test("turns are the highs and lows of the bars around them, not the latest ones", () => {
+  const bars = [5, 9, 6, 4, 4, 7, 8, 12].map((v, i) => ({ time: String(i), open: v, high: v, low: v, close: v, volume: 1 }));
+  assert.deepEqual(turns(bars, 2), { highs: [1], lows: [0, 3] });
 });

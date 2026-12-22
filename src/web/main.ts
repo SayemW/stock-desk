@@ -59,7 +59,7 @@ let priceStatus: BulkStatus | null = null;
 let ratings: RatingReport = null;
 let grades: Grades | null = null;
 let symbol = "";
-let timeframe: Timeframe = "D";
+let timeframe = (["D", "W", "M"] as const).find((t) => t === localStorage.getItem("timeframe")) ?? "D" as Timeframe;
 let watched: string[] = [];
 let current: { history: History; figures: Financials | null } | null = null;
 
@@ -230,6 +230,7 @@ $("#timeframes").onclick = (e) => {
   const t = (e.target as HTMLElement).dataset.t as Timeframe | undefined;
   if (!t) return;
   timeframe = t;
+  localStorage.setItem("timeframe", t);
   press("#timeframes", "t", t);
   void draw();
 };
