@@ -2,7 +2,8 @@ import { layout, choices } from "../src/web/columns.ts";
 import { parseKey } from "../src/shared/measures.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compare, percentText, rowWindow, superseded, tableCsv } from "../src/web/table.ts";
+import { rowWindow, superseded } from "../src/web/table.ts";
+import { compare, percentText, tableCsv } from "../src/web/table-cells.ts";
 
 test("CSV preserves row order, precision, zero and empty fields", () => {
   const header = tableCsv([]);

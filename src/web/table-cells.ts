@@ -1,0 +1,91 @@
+// What the table's cells say: which value a column shows, how it is written, sorted and exported.
+import { GRADES } from "../shared/measures.ts";
+import type { Value } from "../shared/measure-types.ts";
+import type { Row } from "../shared/types.ts";
+import { choices, layout } from "./columns.ts";
+import { amount, direction, price, signed } from "./format.ts";
+
+/** A stock's ratings from 1 to 99; null where there is none. */
+export interface Scores {
+  combined: number | null;
+  strength: number | null;
+  earnings: number | null;
+  industry: number | null;
+}
+
+export type Entry = Partial<Row> & Partial<Scores> & { symbol: string; loadFailed?: boolean; flag?: number | null };
+type Key = string;
+const fallback: Record<string, keyof Entry> = {
+  strength12: "strength", industryRating: "industry", epsChange0: "epsChange", salesChange0: "salesChange", "changeOver:12:m": "yearChange",
+};
+const titles: Record<string, string> = { symbol: "Symbol", name: "Company", combined: "Combined", earnings: "EPS rating", industryRating: "Group", change: "Change", flag: "Flag" };
+// Where a stock stands, not how far it moved: no plus sign, and no color for up or down.
+const LEVELS = new Set(["range", "closingRange", "netMargin", "operatingMargin", "grossMargin", "returnOnEquity", "dividendYield"]);
+export const percentText = (key: string, x: number) => (LEVELS.has(key) ? signed(x).replace("+", "") : signed(x));
+export function columns(ids: string[]) {
+  return ids.map(key => {
+    const m = choices.get(key);
+    return { key, title: titles[key] ?? m!.short + (m!.period && key !== "changeOver:12:m" ? " " + key.split(":").slice(1).join("") : ""),
+      text: !m || m.kind === "text", percent: m?.unit === "%", unit: m?.unit };
+  });
+}
+export type Rated = Entry & { values?: Record<string, Value> };
+export function read(row: Rated, key: string) {
+  // The stored growth is from before the results this row is listed for.
+  if (row.awaiting && (key === "epsChange0" || key === "salesChange0")) return null;
+  if (row.values && key in row.values) return row.values[key];
+  return row[fallback[key] ?? key as keyof Entry];
+}
+
+// Keep numbers at source precision and label percentages in the header.
+export function tableCsv(rows: Rated[], ids = layout(null).visible): string {
+  const COLUMNS = columns(ids);
+  const header = COLUMNS.map(c => (c.title + (c.percent ? " (%)" : "")).replace(/.*,.*/, t => '"' + t + '"')).join(",");
+  const lines = rows.map(row => COLUMNS.map(c => {
+    const value = read(row, c.key);
+    if (value == null) return "";
+    if (typeof value !== "string") return String(value);
+    // Company names are external text. Keep formula-like strings literal in spreadsheets.
+    const text = /^\s*[=+@-]/.test(value) ? "'" + value : value;
+    return `"${text.replaceAll('"', '""')}"`;
+  }).join(","));
+  return [header, ...lines].join("\r\n") + "\r\n";
+}
+
+export type Column = ReturnType<typeof columns>[number];
+export type Sort = { key: Key; down: boolean };
+
+function format(c: Column, value: Value | undefined) {
+  if (value == null) return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string") return value;
+  if (c.percent) return percentText(c.key, value);
+  if (c.key === "price") return price(value);
+  if (c.unit === "shares") return amount(value);
+  if (c.unit === "$") return "$" + (Math.abs(value) >= 1000 ? amount(value) : price(value));
+  return String(+value.toFixed(2)) + (c.unit === "x" ? "×" : "");
+}
+
+/** What rests on earnings per share, and so on an estimate where a company files none. */
+const ON_EPS = /^(epsChange\d|epsGrowth|priceEarnings|peVsMarket)$/;
+
+export function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined, estimated = false) {
+  const text = format(c, value);
+  const mark = estimated && value != null && ON_EPS.test(c.key);
+  cell.textContent = mark ? `~${text}` : text;
+  cell.title = mark ? `${text}, estimated from profit and share count` : text;
+  if (c.text) cell.classList.add("text");
+  if (c.percent && !LEVELS.has(c.key)) {
+    cell.classList.remove("up", "down");
+    const color = direction((value as number) ?? null);
+    if (color) cell.classList.add(color);
+  }
+}
+
+export function compare(a: Rated, b: Rated, { key, down }: Sort) {
+  const x = read(a, key), y = read(b, key);
+  if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+  const order = choices.get(key)?.kind === "grade" ? GRADES.indexOf(String(x)) - GRADES.indexOf(String(y))
+    : typeof x === "string" ? x.localeCompare(String(y)) : Number(x) - Number(y);
+  return down ? -order : order;
+}

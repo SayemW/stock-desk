@@ -9,6 +9,7 @@ import { basesPanel } from "./bases-panel.ts";
 import { makeChart } from "./chart.ts";
 import { checklist } from "./checklist.ts";
 import { $ } from "./dom.ts";
+import { makeFlags } from "./flags.ts";
 import { el } from "./format.ts";
 import { industryPanel } from "./industry-panel.ts";
 import { expect, forget, getHistory, getIndex } from "./kept.ts";
@@ -66,7 +67,8 @@ const panels = makePanels($("#strip"), $("#panel"), [
   notesPanel(player.stop),
   marketPanel({ prices: getHistory, market: () => api<Market>("market"), open }),
 ]);
-const table = makeTable($<HTMLTableElement>("#tablewrap table"), (symbol) => void stock.select(symbol));
+const flags = makeFlags();
+const table = makeTable($<HTMLTableElement>("#tablewrap table"), (symbol) => void stock.select(symbol), flags);
 const rows = makeRowLoader(table.update);
 const frames = makeTimeframes(() => void stock.redraw());
 const stock = new StockView({
@@ -132,6 +134,7 @@ const KEYS: Record<string, () => void> = {
   ArrowDown: () => void step(1),
   ArrowUp: () => void step(-1),
   Escape: () => { if (pastDay()) void past.go(null); },
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => flags.put(stock.symbol, flag)])),
 };
 
 function onKey(event: KeyboardEvent) {
