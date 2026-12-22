@@ -130,3 +130,7 @@ body.help main { display: block; max-width: 680px; margin: 0 auto; padding: 16px
 body.help h2 { font-size: 14px; margin-top: 24px; }
 body.help dt { font-weight: 600; margin-top: 10px; }
 body.help dd { margin: 0; }
+#company { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 1px 10px 2px; min-height: 19px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#company small { color: var(--dim); font-size: 12px; }
+#company b { font-weight: 600; }
+#company .last { font-size: 14px; }

@@ -21,6 +21,7 @@ import { marketPanel } from "./market-panel.ts";
 import { INDEXES } from "../shared/market.ts";
 import { makePanels } from "./panels.ts";
 import { makeReports } from "./reports.ts";
+import { makeHeader } from "./header.ts";
 import { el } from "./format.ts";
 import { makeTable } from "./table.ts";
 
@@ -55,6 +56,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
 ]);
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), select);
 const status = $("#status");
+const header = makeHeader($("#company"));
 const enc = encodeURIComponent;
 
 let priceStatus: BulkStatus | null = null;
@@ -94,6 +96,7 @@ function showRanks() {
   const note = priceStatus && typeof values !== "string" && values?.values.strength12 == null && !priceStatus.complete
     ? ratingsMessage(priceStatus) : "";
   showRatings($("#ratings"), values, note, grades?.unrated?.[symbol]);
+  header.measured(typeof values === "object" && values?.symbol === symbol ? values.values : {});
 }
 
 async function loadRanks() {
@@ -115,6 +118,7 @@ async function select(next: string) {
   location.hash = next;
   table.select(next);
   showKeep();
+  header.show(next, null);
   status.textContent = "";
   $("#title").textContent = `${next} …`;
   showYears($("#years"), "Getting the company's figures…");
@@ -123,6 +127,7 @@ async function select(next: string) {
     const history = await get<History>(`history/${enc(next)}`);
     if (symbol !== next) return;
     current = { history, figures: null };
+    header.show(next, history);
     // After the prices, which the server measures from where it hasn't yet.
     void loadRanks();
     panels.show({ symbol, history });
