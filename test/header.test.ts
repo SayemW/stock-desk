@@ -14,6 +14,8 @@ test("the header writes what is known and leaves out what isn't", () => {
     "Mkt value $4.2B", "RS 91", "Group Software · 4 of 150",
   ]);
   assert.deepEqual(words(facts({ price: 10, toPivot: 2, marketValue: null }, { partial: true })), ["10.00", "Buy point 2.0% to go"]);
+  // At 160 with the buy point at 100: 60% past it, though it would take a fall of 37.5% to be back there.
+  assert.deepEqual(words(facts({ toPivot: -37.5 })), ["Buy point 60.0% past"]);
   assert.deepEqual(words(facts({ volumeVsAverage: 5, avgVolume: 9 }, { partial: true, index: true })), ["Prior vol +5.0%"]);
 });
 
