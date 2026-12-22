@@ -33,8 +33,14 @@ export interface MarketFile {
   /** The session that the whole set is of. */
   day: string;
   market: Market;
-  /** The indexes, two years of each. */
+  /** Two years of the S&P 500. The other indexes have a file each, as `ShortBars`: "index/^IXIC". */
   indexes: Record<string, ShortBars>;
+}
+
+/** Of each stock its last close, the means of its latest 49 and 199 closes, and its splits of the last year. */
+export interface KnownFile {
+  day: string;
+  stocks: Record<string, [close: number, mean49: number | null, mean199: number | null, splits?: [date: string, ratio: number][]]>;
 }
 
 /** The lengths there is a file for, in sessions and in months. A week is five sessions. */
