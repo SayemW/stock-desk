@@ -115,7 +115,8 @@ th.text, td.text { text-align: left; }
 body[data-size="small"] #bottom { height: max(165px, 24vh); }
 body[data-size="half"] #bottom { height: 50%; }
 body[data-size="full"] #top { display: none; }
-body[data-size="full"] #bottom { height: auto; flex: 1; }
+/* Without the least height a long list would stretch the page, and its titles and buttons scroll away. */
+body[data-size="full"] #bottom { height: auto; min-height: 0; flex: 1; }
 #lists { max-width: 180px; }
 #tools { flex-wrap: wrap; display: flex; gap: 5px; align-items: center; padding: 4px 10px; background: var(--panel); }
 #sizes { margin-left: auto; }
