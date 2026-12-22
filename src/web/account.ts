@@ -56,7 +56,8 @@ function visiting() {
 }
 
 async function leave(path: string) {
-  const response = await fetch(path, { method: "POST" }).catch(() => null);
+  const response = await fetch(path, { method: "POST", headers: { "X-Person": own.person! } }).catch(() => null);
+  if (response?.status === 412) return ended();
   // Without a session there's nothing left to end.
   if (!response || (!response.ok && response.status !== 401)) return alert("The server didn't answer. Please try again.");
   own.signedOut();

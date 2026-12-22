@@ -36,8 +36,8 @@ async function answered<T>(response: Response): Promise<T> {
 
 /** Asks about the day the page shows. */
 export const api = <T>(path: string, method = "GET") =>
-  // A change is meant for the lists of the person on this page: the server compares.
-  ask<T>(path, { method, ...(method !== "GET" && own.person !== null && { headers: { "X-Person": own.person } }) });
+  // Lists are those of the person on this page: the server compares, as another tab may have signed in as someone else.
+  ask<T>(path, { method, ...(own.person !== null && { headers: { "X-Person": own.person } }) });
 
 export const post = <T>(path: string, payload: unknown) =>
   ask<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
