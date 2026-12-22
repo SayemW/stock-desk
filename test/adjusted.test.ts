@@ -124,14 +124,14 @@ test("the earnings rating takes them only when told to, and the official figure 
   await bringUpToDate("ONE", company(17).source);
   const grade = (uses?: boolean) => companyGrades([stock("ONE"), stock("TWO")], undefined, uses).ranks;
   assert.equal(grade().ONE!.adjusted, undefined);
-  assert.deepEqual([grade(true).ONE!.adjusted, grade(true).TWO!.adjusted], [["latest", "before", "earlier", "years3"], undefined]);
+  assert.deepEqual([grade(true).ONE!.adjusted, grade(true).TWO!.adjusted], [["latest", "before", "earlier", "years3", "profit"], undefined]);
   // Its official growth is from a smaller amount, so faster.
   assert.ok(grade(true).ONE!.earnings! < grade(true).TWO!.earnings!);
 
   const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'ONE'").get()!.data)) as { rows: { adjusted: { before: number | null } }[] };
   kept.rows[0]!.adjusted.before = null;
   db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'ONE'").run(JSON.stringify(kept));
-  assert.deepEqual(grade(true).ONE!.adjusted, ["before", "earlier", "years3"]);
+  assert.deepEqual(grade(true).ONE!.adjusted, ["before", "earlier", "years3", "profit"]);
 });
 
 test("a split puts what is kept on today's shares, once", async () => {
