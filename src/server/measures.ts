@@ -7,7 +7,6 @@ import { HttpError } from "./fetch.ts";
 import { readPrices } from "./pass.ts";
 import { yahooShares } from "./share-counts.ts";
 import { announcedBy } from "../shared/as-of.ts";
-import { currentBase, findBases } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
@@ -108,12 +107,10 @@ function commonFrom(index: readonly Bar[], day?: string): Common {
 
 function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras, { index, closes, intern, day, today }: Common): Stock {
   const series = pack(bars, intern);
-  const base = currentBase(findBases(bars), bars);
   const price = bars.at(-1)!.close, quarters = company?.quarters ?? [], results = latestResults(quarters, announced);
   const values: Record<string, Value> = {
     ...priceValues(series, closes),
     pressure: volumePressure(bars.filter((b) => !b.partial))?.grade ?? null,
-    toPivot: base ? percentChange(base.pivot, price) : null,
     firstTrade: extras.firstTradeDate,
     exchange: info.exchange,
     description: company?.industry || null,

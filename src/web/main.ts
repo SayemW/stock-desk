@@ -5,7 +5,6 @@ import type { History, Market } from "../shared/types.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api, wholeHistory } from "./api.ts";
 import { FRAMES, makeTimeframes, setFolded, setSize, setupArrangement } from "./arrangement.ts";
-import { basesPanel } from "./bases-panel.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
 import { checklist } from "./checklist.ts";
@@ -59,7 +58,6 @@ const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw")
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
-  basesPanel,
   industryPanel(open),
   checklist,
   numbersPanel,

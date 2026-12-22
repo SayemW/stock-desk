@@ -1,6 +1,6 @@
 import { GROUPS, type Measure, type Rule } from "../shared/measure-types.ts";
 import { MAX_RULES } from "../shared/measures.ts";
-import { decodeRule, describe, evaluateScreen } from "./screen-rules.ts";
+import { decodeRule, describe, evaluateScreen, stillKnown } from "./screen-rules.ts";
 import { editCriterion } from "./criterion.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
@@ -23,8 +23,8 @@ export function readScreens(): SavedScreen[] {
     typeof s.name === "string" && typeof s.folder === "string" && Array.isArray(s.rules) && s.rules.length > 0 && s.rules.length <= MAX_RULES)) {
     throw new Error("Couldn't read saved screens");
   }
-  for (const s of screens) s.rules = s.rules.map(decodeRule);
-  return screens.sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
+  for (const s of screens) s.rules = stillKnown(s.rules).map(decodeRule);
+  return screens.filter((s) => s.rules.length).sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
 }
 
 export function groupScreens(picker: HTMLSelectElement, screens: SavedScreen[]) {

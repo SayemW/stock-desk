@@ -1,12 +1,12 @@
 import type { Bar } from "./types.ts";
 
-export const levels = { price: "Price", sma50: "50-day average", sma200: "200-day average", pivot: "Buy point" };
+export const levels = { price: "Price", sma50: "50-day average", sma200: "200-day average" };
 
 export interface StockAlert {
   symbol: string;
   kind: keyof typeof levels;
   above: boolean;
-  /** Fixed when created for price and buy point alerts. */
+  /** Fixed when created for price alerts. */
   target: number | null;
 }
 

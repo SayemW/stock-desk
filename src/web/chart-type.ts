@@ -34,7 +34,7 @@ export function makeTypePicker(box: HTMLElement, changed: () => void) {
 }
 
 /**
- * `bars` always holds the prices: the drawings, marks and buy points hang on it, and its highs and
+ * `bars` always holds the prices: the drawings and marks hang on it, and its highs and
  * lows set the scale. For another type it's see-through, and a series of that type lies over it.
  */
 export function makeTypeSeries(chart: IChartApi, bars: ISeriesApi<"Bar">, { up, down, ink }: { up: string; down: string; ink: string }) {

@@ -63,7 +63,6 @@ export const MEASURES: Measure[] = [
   flag("price", "longAverages", "Averages in order: 50 over 150 over 200 days", "50>150>200"),
   number("price", "offHigh", "From the 52-week high", "Off high", percent),
   number("price", "aboveLow", "Above the 52-week low", "Off low", percent),
-  number("price", "toPivot", "Left to the buy point (below 0 is past it)", "To buy pt", percent),
   number("price", "lineOffHigh", "Strength line from its 52-week high", "Line off high", percent),
   flag("price", "lineHigh", "Strength line at a 52-week high", "Line high"),
   number("price", "volume", "Volume, last full day", "Volume", shares),

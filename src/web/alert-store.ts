@@ -10,11 +10,15 @@ function valid(a: Partial<StockAlert> | null): a is StockAlert {
     typeof a.above === "boolean" && (a.target === null || Number.isFinite(a.target));
 }
 
+/** An alert at a buy point, from when the chart had them, goes on at its price. */
+export const carriedOver = (a: { kind?: unknown } | null) => (a?.kind === "pivot" ? { ...a, kind: "price" as const } : a) as Partial<StockAlert> | null;
+
 /** Null if what is stored can't be read, so that it's never written over. */
 function stored(): StockAlert[] | null {
   try {
-    const found: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    return Array.isArray(found) && found.every(valid) ? found : null;
+    const kept: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    const found = Array.isArray(kept) ? kept.map(carriedOver) : null;
+    return found?.every(valid) ? found : null;
   } catch {
     return null;
   }

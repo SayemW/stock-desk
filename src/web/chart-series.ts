@@ -13,7 +13,7 @@ export function chartColors() {
   return {
     background: color("--bg"), text: color("--dim"), ink: color("--ink"), border: color("--line"), accent: color("--accent"),
     up: color("--up"), down: color("--down"),
-    grid: "#ecebe5", market: "#a9abb3", strength: "#d08a00", base: "#7a7f1f", news: "#8a5cc2",
+    grid: "#ecebe5", market: "#a9abb3", strength: "#d08a00", news: "#8a5cc2",
   };
 }
 export type ChartColors = ReturnType<typeof chartColors>;

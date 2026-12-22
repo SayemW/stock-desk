@@ -9,33 +9,15 @@ export interface PriceMark {
   above: boolean;
 }
 
-/** A level line across the chart, or between two bars; the labels keep off it. */
-export interface Level {
-  price: number;
-  from?: string;
-  to?: string;
-}
-
 /** From the bar to the middle of the label. */
 const GAP = 8;
 const HEIGHT = 12;
 /** What the chart's own markers take up beside their bar: a small shape, and text in this font past it. */
 const MARKER = { height: 20, least: 12, font: "12px system-ui, sans-serif" };
 
-interface Line { y: number; left: number; right: number }
 export interface Box { left: number; right: number; top: number; bottom: number }
 
 const overlap = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-
-/** The label's height on the screen, past any line that would cross it out. `lines` go from the bottom up. */
-function clearOf(lines: Line[], above: boolean, y: number, left: number, right: number): number {
-  const away = above ? -1 : 1;
-  // In the order it meets them.
-  for (const line of above ? lines : lines.toReversed()) {
-    if (line.left < right && line.right > left && Math.abs(line.y - y) <= HEIGHT / 2) y = line.y + away * (HEIGHT / 2 + 2);
-  }
-  return y;
-}
 
 /** The label's height on the screen, past the markers it would be written over, its own bar's or a neighbour's. */
 export function pastMarkers(markers: readonly Box[], above: boolean, y: number, left: number, right: number): number {
@@ -56,17 +38,8 @@ function markerBox(context: CanvasRenderingContext2D, { text, above }: PriceMark
 
 export function makePriceMarks(chart: IChartApi, series: ISeriesApi<"Bar">, color: string) {
   let marks: PriceMark[] = [];
-  let levels: Level[] = [];
   let written: PriceMark[] = [];
   const x = (time: string) => chart.timeScale().timeToCoordinate(time as Time);
-
-  /** Where the lines are on the screen, nearest the bottom first. */
-  const linesIn = (width: number): Line[] => levels.flatMap((level) => {
-    const y = series.priceToCoordinate(level.price);
-    const left = level.from === undefined ? 0 : x(level.from);
-    const right = level.to === undefined ? width : x(level.to);
-    return y === null || left === null || right === null ? [] : [{ y, left, right }];
-  }).sort((a, b) => b.y - a.y);
 
   /** Where the chart's own markers are on the screen. */
   const markersIn = (context: CanvasRenderingContext2D, width: number): Box[] => written.flatMap((mark) => {
@@ -80,7 +53,6 @@ export function makePriceMarks(chart: IChartApi, series: ISeriesApi<"Bar">, colo
     context.textBaseline = "middle";
     context.textAlign = "center";
     context.fillStyle = color;
-    const lines = linesIn(width);
     const taken: Box[] = [];
     // Newest first: where two would run into each other the older one is left out.
     for (const mark of marks.toReversed()) {
@@ -92,8 +64,7 @@ export function makePriceMarks(chart: IChartApi, series: ISeriesApi<"Bar">, colo
       // A bar near an edge has its label moved inwards, to be read whole.
       const middle = Math.max(half, Math.min(width - half, at));
       const left = middle - half, right = middle + half;
-      const beside = pastMarkers(markers, mark.above, mark.above ? price - GAP : price + GAP, left, right);
-      const y = clearOf(lines, mark.above, beside, left, right);
+      const y = pastMarkers(markers, mark.above, mark.above ? price - GAP : price + GAP, left, right);
       const box = { left, right, top: y - HEIGHT / 2, bottom: y + HEIGHT / 2 };
       if (taken.some((other) => overlap(box, other))) continue;
       taken.push(box);
@@ -105,10 +76,9 @@ export function makePriceMarks(chart: IChartApi, series: ISeriesApi<"Bar">, colo
 
   return {
     /** `next` must be oldest first. `others` are the chart's own markers, which the prices keep off. */
-    show(next: PriceMark[], across: Level[] = [], others: PriceMark[] = []) {
+    show(next: PriceMark[], others: PriceMark[] = []) {
       written = others;
       marks = next;
-      levels = across;
       redraw();
     },
   };
