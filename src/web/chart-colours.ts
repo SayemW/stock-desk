@@ -1,4 +1,6 @@
 // The chart's colours: ours, and the five that can be changed over the chart, which are kept.
+import type { Timeframe } from "../shared/series.ts";
+import { AVERAGES } from "./chart-series.ts";
 import { el } from "./format.ts";
 import { iconButton } from "./icons.ts";
 import { own } from "./keep.ts";
@@ -14,9 +16,17 @@ export type Own = typeof OURS;
 export const BACKGROUND = "#ffffff";
 /** The S&P 500: the faintest line, but still one. */
 export const MARKET = "#b4b8bf";
-const NAMES: Record<keyof Own, string> = {
-  up: "Rising bars", down: "Falling bars", short: "Shorter average", long: "Longer average", strength: "Strength against the S&P 500",
-};
+
+/** What each colour is for. The averages' lengths go by the timeframe, "" for minutes; null if there is none. */
+export function colourNames(timeframe: Timeframe | ""): Record<keyof Own, string | null> {
+  const lengths = timeframe ? AVERAGES[timeframe] : [[50, "short"]] as const, unit = { D: "day", W: "week", M: "month", "": "bar" }[timeframe];
+  const average = (which: "short" | "long") => {
+    const found = lengths.find(([, key]) => key === which);
+    return found ? `${found[0]}-${unit} average` : null;
+  };
+  return { up: "Rising bars", down: "Falling bars", short: average("short"), long: average("long"), strength: "RS line" };
+}
+
 const KEYS = Object.keys(OURS) as (keyof Own)[];
 const KEPT = "chart-colours";
 
@@ -40,7 +50,7 @@ export function chartColors() {
 export type ChartColors = ReturnType<typeof chartColors>;
 
 /** The settings: the button and what it opens. `colors` themselves are changed, then `changed` is called. */
-export function makeColourPicker(box: HTMLElement, colors: ChartColors, changed: () => void) {
+export function makeColourPicker(box: HTMLElement, colors: ChartColors, timeframe: () => Timeframe | "", changed: () => void) {
   const button = iconButton("colours", "Colours");
   const list = el("div", "", { class: "indicators colours", role: "dialog", "aria-label": "The chart's colours" });
   function choose(next: Partial<Own>) {
@@ -54,15 +64,24 @@ export function makeColourPicker(box: HTMLElement, colors: ChartColors, changed:
     input.oninput = () => choose({ [key]: input.value });
     return input;
   });
-  const show = () => inputs.forEach((input, i) => { input.value = colors[KEYS[i]!]; });
+  const names = KEYS.map(() => el("span"));
+  const show = () => {
+    const called = colourNames(timeframe());
+    inputs.forEach((input, i) => {
+      const key = KEYS[i]!;
+      input.value = colors[key];
+      names[i]!.textContent = called[key];
+      input.parentElement!.hidden = called[key] === null;
+    });
+  };
   const back = el("button", "Back to ours", { type: "button" });
   back.onclick = () => {
     choose(OURS);
     show();
   };
   list.append(...inputs.map((input, i) => {
-    const label = el("label", NAMES[KEYS[i]!]);
-    label.prepend(input);
+    const label = el("label");
+    label.append(input, names[i]!);
     return label;
   }), back);
   opensUnder(button, list, show);

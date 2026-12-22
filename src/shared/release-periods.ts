@@ -72,10 +72,13 @@ function days(text: string): { days: string[]; years: number[] } {
   return { days: found, years: also };
 }
 
+/** "Q3'23 YTD" is the year up to that quarter, not the quarter. */
+const UP_TO = /(?:\bq[1-4]|\b[1-4]q)[ '’\d]{0,8}(?:ytd|year[- ]to[- ]date)\b/i;
+
 /** Null for a column that doesn't hold what was earned in a period. */
 export function readHeading(text: string): Heading | null {
   if (NOT_ACTUAL.test(text)) return null;
-  const quarter = QUARTER.test(text), longer = LONGER.test(text), found = days(text);
+  const quarter = QUARTER.test(text) && !UP_TO.test(text), longer = LONGER.test(text), found = days(text);
   return {
     length: quarter === longer ? null : quarter ? "quarter" : "other",
     months: quarter === longer ? null : quarter ? 3 : monthsOf(text),
