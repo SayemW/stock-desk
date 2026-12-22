@@ -1,48 +1,47 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { earningsGrowth, earningsScores } from "../src/shared/earnings-rating.ts";
+import { earningsGrowth } from "../src/shared/earnings-rating.ts";
 import type { Company, Period } from "../src/shared/types.ts";
 
-const p = (end: string, eps: number | null) => ({ end, eps }) as Period;
+const p = (end: string, eps: number | null) => ({ end, eps, sales: null }) as Period;
 const ends = ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"];
-const company = (symbol: string, quarters: number[], years: number[] = []) =>
-  ({
-    symbol,
-    quarters: ends.map((end, i) => p(end, quarters[i]!)),
-    years: years.map((eps, i) => p(`${2026 - years.length + i}-12-31`, eps)),
-  }) as Company;
+const company = (quarters: (number | null)[], years: number[] = []) => ({
+  symbol: "A", quarters: quarters.map((eps, i) => p(ends[i]!, eps)), years: years.map((eps, i) => p(`${2026 - years.length + i}-12-31`, eps)),
+}) as Company;
+const today = Date.parse("2026-12-22");
+const growth = (c: Company) => {
+  const found = earningsGrowth(c, today);
+  assert.ok(typeof found !== "string", String(found));
+  return found;
+};
 
-test("two quarters on a year before and three years a year, defined after a loss too", () => {
-  const g = earningsGrowth(company("A", [1, -1, 1, 1, 1, 1, 2], [1, 2, 3, 8]), "2026-12-22");
-  assert.ok(typeof g !== "string");
-  assert.deepEqual([g.latest, g.before, g.years, g.losing], [1, 2, 1, false]);
+test("three quarters on a year before, and growth over three and five years", () => {
+  const g = growth(company([1, -1, 1, 1, 1.5, 1, 2], [0.25, 0.5, 1, 2, 4, 8]));
+  assert.deepEqual([g.latest, g.before, g.earlier, g.years3, g.years5], [1, 2, 0.5, 1, 1]);
 });
 
-test("steady growth ranks above a shrinking loss, and the unrated say why", () => {
-  const { scores, unrated } = earningsScores([
-    company("STEADY", [1, 1, 1, 1, 1.1, 1.15, 1.15], [3, 3.5, 4, 4.5]),
-    company("LOSING", [-4, -4, -4, -4, -1, -1, -1]),
-    company("FALLING", [2, 2, 2, 2, 1, 1, 1], [8, 8, 7, 5]),
-    { symbol: "YEARLY", quarters: [], years: [p("2025-12-31", 1)] } as unknown as Company,
-    { symbol: "OLD", quarters: [p("2025-03-31", 1)], years: [] } as unknown as Company,
-  ], "2026-12-22");
-  assert.ok(scores.get("STEADY")! > scores.get("LOSING")!);
-  assert.ok(scores.get("LOSING")! <= 0.5);
-  assert.deepEqual([...unrated.keys()], ["YEARLY", "OLD"]);
+test("the latest four quarters come before fiscal years where they reach back", () => {
+  const c = company([1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1]);
+  const four = (then: number, years: number) => ({ eps: { end: "2026-09-30", now: 8, then, years }, sales: null });
+  const g = growth({ ...c, trailing: four(1, 3), trailing5: four(-1, 5) });
+  assert.deepEqual([g.years3, g.years5], [1, null]);
+  // Two years where that's all there is, but never for five.
+  const short = growth(company([1, 1, 1, 1, 1, 1, 1], [1, 2, 4]));
+  assert.deepEqual([short.years3, short.years5], [1, null]);
 });
 
-test("the quarter before is enough to rate on", () => {
-  const nothingToCompare = company("Z", [1, 0, 1, 1, 1, 1, 1]);
-  nothingToCompare.quarters = [p("2025-06-30", 1), p("2025-09-30", 0), p("2026-06-30", 2), p("2026-09-30", 1)];
-  const g = earningsGrowth(nothingToCompare, "2026-12-22");
-  assert.ok(typeof g !== "string");
-  assert.deepEqual([g.latest, g.before], [null, 1]);
+test("steadier earnings are higher, and need five totals of four quarters", () => {
+  const quarters = (list: number[]) => list.map((eps, i) => p(new Date(Date.UTC(2024, 9 + 3 * i, 0)).toISOString().slice(0, 10), eps));
+  const steady = (list: number[]) => growth({ ...company([]), quarters: quarters(list) }).steady;
+  assert.ok(steady([1, 1, 1, 1, 1.1, 1.1, 1.1, 1.1, 1.2])! > steady([1, 3, 0, 1, 4, 0, 1, 5, 0])!);
+  assert.equal(growth(company([1, 1, 1, 1, 1, 1, 1])).steady, null);
 });
 
-test("with no three-year rate a company stands low on it, so two strong quarters don't lead", () => {
-  const short = company("SHORT", [1, 1, 1, 1, 3, 3, 3]);
-  const long = company("LONG", [1, 1, 1, 1, 3, 3, 3], [1, 2, 4, 8]);
-  const slow = company("SLOW", [1, 1, 1, 1, 1.1, 1.1, 1.1], [8, 8.2, 8.4, 8.6]);
-  const { scores } = earningsScores([short, long, slow], "2026-12-22");
-  assert.ok(scores.get("LONG")! > scores.get("SHORT")!);
+test("a quarter missing leaves the others, and the unrated say why", () => {
+  const g = growth(company([1, 0, null, 1, 1, 2, 1]));
+  assert.deepEqual([g.latest, g.before, g.earlier], [null, null, 0]);
+  assert.match(String(earningsGrowth(company([]), today)), /no earnings per share/);
+  assert.match(String(earningsGrowth(company([], [1]), today)), /only by the year/);
+  assert.match(String(earningsGrowth(company([1]), today)), /over 200 days old/);
+  assert.match(String(earningsGrowth({ ...company([]), quarters: [p("2026-09-30", 1)] }, today)), /no earlier earnings/);
 });

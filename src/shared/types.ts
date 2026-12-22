@@ -178,6 +178,8 @@ export interface IndustryView {
   name: string;
   /** Null where the group has too few stocks to rank. */
   rank: number | null;
+  /** The rank as a letter, A+ to E. */
+  letter: string | null;
   weekAgo: number | null;
   quarterAgo: number | null;
   of: number;
