@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 import { after, test } from "node:test";
 import { SignJWT } from "jose";
 import { makeApp, type Env } from "../src/functions/app.ts";
-import { DAY_CALLS, DAY_STOCKS, DAY_THINGS, makeLimits, MOST_STOCKS, pastDays } from "../src/functions/limits.ts";
+import { DAY_CALLS, DAY_PAST, DAY_STOCKS, DAY_THINGS, makeLimits, MOST_STOCKS, pastDays } from "../src/functions/limits.ts";
 import { sessionsIn, SESSION_DAYS } from "../src/functions/sessions.ts";
 import { makeTickets, TICKET_SECONDS } from "../src/functions/ticket.ts";
 import { testD1, wholeTables } from "./d1.ts";
@@ -259,6 +259,7 @@ test("a ticket that outlives the account leaves nothing behind", async () => {
   await limits.person("gone");
   assert.equal((await thrown(limits.stocks("gone", ["AAPL"]))).status, 401);
   assert.equal((await thrown(limits.things("gone", 3))).status, 401);
+  assert.equal((await thrown(limits.past("gone", "2026-12-01"))).status, 401);
   assert.equal(sqlite.prepare("SELECT count(*) n FROM days").get()!.n, 0);
 });
 
@@ -294,6 +295,24 @@ test("a person opens so many different stocks a day, each as often as they like"
   assert.deepEqual(sqlite.prepare("SELECT day, person, symbols FROM days").all().map((r) => ({ ...r })), [{ day: "2026-12-23", person: "1", symbols: " S " }]);
 });
 
+test("a person looks at so many past days a day, each as often as they like", async () => {
+  const { d1, sqlite } = testD1(), now = Date.parse("2026-12-22T23:00:00Z"), limits = makeLimits(d1, undefined, { now: () => now });
+  addPeople(sqlite, "1", "2");
+  await limits.stocks("1", ["A"]);
+  const days = Array.from({ length: DAY_PAST + 1 }, (_, i) => new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10)), last = days.pop()!;
+  for (const day of days) await limits.past("1", day);
+  const written = () => Number(sqlite.prepare("SELECT total_changes() n").get()!.n), before = written();
+  for (const day of days) await limits.past("1", day);
+  const refused = await thrown(limits.past("1", last));
+  assert.equal(written(), before, "neither what counts already nor what is refused is a write");
+  assert.deepEqual([refused.status, refused.retry], [429, 3600]);
+  assert.match(refused.error, /30 different past days/);
+  for (const text of ["", "2026-12-1", "2026-12-01 ", "%"]) assert.equal((await thrown(limits.past("2", text))).status, 400, text);
+  await limits.past("2", last);
+  assert.deepEqual(sqlite.prepare("SELECT symbols, past FROM days ORDER BY person").all().map((r) => ({ ...r })), [{ symbols: " A ", past: ` ${days.join(" ")} ` }, { symbols: " ", past: ` ${last} ` }]);
+  await makeLimits(d1, undefined, { now: () => now + 3_600_000 }).past("1", last);
+});
+
 test("a person changes so many things a day in requests that take many", async () => {
   const { d1, sqlite } = testD1(), limits = makeLimits(d1, undefined);
   addPeople(sqlite, "1", "2");
@@ -321,6 +340,7 @@ test("every statement goes by an index", async () => {
   addPeople(sqlite, "1");
   await limits.person("1");
   await limits.stocks("1", ["A"]);
+  await limits.past("1", "2026-12-01");
   await ann.signIn("ann");
   await ann.ask("/file");
   await change(ann, "/auth/forget", (await me(ann)).id!);
