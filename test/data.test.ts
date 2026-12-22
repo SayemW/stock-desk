@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { companyKey, namedLike } from "../src/server/sec.ts";
 import { KNOWN_NUMBERS } from "../src/server/sec-numbers.ts";
 import { parseChart } from "../src/server/yahoo.ts";
-import { parseSymbols, search } from "../src/server/symbols.ts";
+import { parseSymbols } from "../src/server/symbols.ts";
+import { search } from "../src/shared/search.ts";
 import { aggregate, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
 
 const bar = (time: string, close: number, volume = 100) => ({ time, open: close, high: close + 1, low: close - 1, close, volume });
