@@ -28,6 +28,12 @@ and a few hundred MB of disk. After the prices it gets every company's figures f
 first time takes about an hour or two more (slow on purpose, as SEC refuses fast callers) and a few
 GB of download, little of it kept; later only new filings are fetched.
 
+Once a day's data is published in this project's releases, the app takes it from there instead:
+every company's figures in one small download, checked against its checksums and put in place all at
+once. It looks every hour. If that fails the data already here stays in use, and the app does its
+own download only when the published data is missing or more than two sessions late. Your lists are
+never touched. `PUBLISHED=0` turns this off.
+
 SEC asks automated clients to say who to contact. Most company figures come through without it, but
 if some are missing, start with your own address, which is sent to SEC and nowhere else:
 
@@ -35,7 +41,12 @@ if some are missing, start with your own address, which is sent to SEC and nowhe
 SEC_CONTACT=you@example.com ./start
 ```
 
-Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`).
+While the market is open, the open stock and the table rows in view follow the price about once a
+minute, from a few Yahoo requests that all tabs share; the top bar says when the newest price is
+from. Nothing is asked for while the page is hidden or the market is closed. Ratings stay as of the
+last download's close.
+
+Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISHED` (this project's releases).
 
 Earnings per share are GAAP diluted EPS as filed with SEC, not adjusted ("non-GAAP") EPS: SEC's data
 doesn't carry adjusted figures, and we haven't found a free source for them that needs no key.
@@ -55,6 +66,10 @@ to 400 lines and each function to 60 lines, complexity 15, 5 arguments and nesti
 any warning. `eslint-suppressions.json` lists what is still to be brought within the limits: fix an
 entry, run `npx eslint . --prune-suppressions`, and never add one. `src/server` gets and serves the data, `src/web` is the screen, and
 `src/shared` is what both use: the types and the arithmetic on price bars.
+
+Every rating's formula is in `src/shared/formulas.ts`. To see what a change there does to all stocks,
+run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
+it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 
 ## What it does
 

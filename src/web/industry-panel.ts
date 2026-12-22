@@ -18,32 +18,63 @@ function facts(view: IndustryView): [string, string, string?][] {
   ];
 }
 
-/** The table of all groups, fetched when first opened. */
+interface Group { rank: number; name: string; stocks: number; strongest: string }
+
+/** Left open while going from group to group, though the panel is drawn again for each stock. */
+let listing = false;
+/** The last answer, shown at once while a new one is on its way. */
+let groups: Group[] = [];
+/** How far down the panel was when a group in the list was chosen. */
+let place = 0;
+
+function groupTable(pick: (symbol: string) => void) {
+  const table = el("table");
+  const head = table.createTHead().insertRow();
+  head.append(el("th", "#"), el("th", "Group", { class: "text" }), el("th", "Stocks"));
+  const body = table.createTBody();
+  for (const group of groups) {
+    const row = body.insertRow();
+    const button = el("button", group.name, { title: `Show ${group.strongest}, its strongest` });
+    button.onclick = () => {
+      place = table.closest("#panel")?.scrollTop ?? 0;
+      pick(group.strongest);
+    };
+    const name = el("td", "", { class: "text" });
+    name.append(button);
+    row.append(el("td", String(group.rank)), name, el("td", String(group.stocks)));
+  }
+  return table;
+}
+
+/** The table of all groups, fetched when opened. */
 function allGroups(pick: (symbol: string) => void) {
   const details = el("details");
-  details.append(el("summary", "All groups, ranked"));
-  details.ontoggle = async () => {
-    if (!details.open || details.querySelector("table, p")) return;
+  const summary = el("summary", "All groups, ranked");
+  const show = () => {
+    const panel = details.closest("#panel");
+    const at = panel?.scrollTop || place;
+    details.replaceChildren(summary, groups.length ? groupTable(pick) : el("p", "No groups ranked yet."));
+    if (panel) panel.scrollTop = at;
+    place = 0;
+  };
+  const load = async () => {
+    if (groups.length) show();
     try {
-      const groups = await api<{ rank: number; name: string; stocks: number; strongest: string }[]>("groups");
-      if (!groups.length) return details.append(el("p", "No groups ranked yet."));
-      const table = el("table");
-      const head = table.createTHead().insertRow();
-      head.append(el("th", "#"), el("th", "Group", { class: "text" }), el("th", "Stocks"));
-      const body = table.createTBody();
-      for (const group of groups) {
-        const row = body.insertRow();
-        const button = el("button", group.name, { title: `Show ${group.strongest}, its strongest` });
-        button.onclick = () => pick(group.strongest);
-        const name = el("td", "", { class: "text" });
-        name.append(button);
-        row.append(el("td", String(group.rank)), name, el("td", String(group.stocks)));
-      }
-      details.append(table);
+      groups = await api<Group[]>("groups");
+      show();
     } catch (error) {
-      details.append(el("p", (error as Error).message));
+      details.replaceChildren(summary, el("p", (error as Error).message));
     }
   };
+  let asked = false;
+  details.append(summary);
+  details.ontoggle = () => {
+    listing = details.open;
+    if (!details.open || asked) return;
+    asked = true;
+    void load();
+  };
+  details.open = listing;
   return details;
 }
 
@@ -60,19 +91,16 @@ export const industryPanel = (pick: (symbol: string) => void): Panel => ({
       if (!view) return root.replaceChildren(el("p", "No industry available for this symbol."), allGroups(pick), ...unfinished);
       const list = el("dl");
       for (const [label, value, className] of facts(view)) list.append(el("dt", label), el("dd", value, className ? { class: className } : {}));
-      const strongest = el("ol");
+      const strongest = el("div");
       for (const other of view.strongest) {
         const button = el("button", other);
         button.onclick = () => pick(other);
-        const item = el("li");
-        item.append(button);
-        strongest.append(item);
+        strongest.append(button, " ");
       }
       root.replaceChildren(
         el("h3", view.name),
         list,
-        ...(view.strongest.length ? [el("h3", "Strongest in the group"), strongest] : []),
-        el("p", "Our own groups: related SEC industry codes put together, a few companies placed by hand, with companies worth $10B or more apart from smaller ones where both sides have enough (with no share count from SEC, $200M traded a day counts as large). A group's strength is the return over 6 months of its stocks priced $5 or more that trade at least $2M a day, weighted by market value, with no one company more than a quarter of the group where it has four or more; 1 is the strongest. Only those stocks are listed as strongest or given a place. Groups with fewer than 3 of them aren't ranked."),
+        ...(view.strongest.length ? [el("h3", "Strongest first"), strongest] : []),
         allGroups(pick),
         ...unfinished,
       );
