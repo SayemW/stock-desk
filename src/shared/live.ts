@@ -54,6 +54,14 @@ export function withToday(history: History, bar: Bar): History | null {
   return { ...history, bars: [...history.bars, bar] };
 }
 
+/** The index with its latest price put in; null where `withToday` is. A quote has no volume or opening price. */
+export function withPrice(history: History, { price, at }: LiveQuote): History | null {
+  const { day: time } = newYork(at);
+  const last = history.bars.at(-1);
+  const so = last?.time === time ? last : { time, open: price, high: price, low: price, volume: 0 };
+  return withToday(history, { ...so, high: Math.max(so.high, price), low: Math.min(so.low, price), close: price, partial: true });
+}
+
 const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
 
 /** "12:41 in New York", for the newest of the prices; "" if there are none. */

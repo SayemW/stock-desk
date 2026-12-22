@@ -1,9 +1,11 @@
-// What is written beside the bars: highs and lows, splits, selling days, news days and the strength rating.
+// What is written beside the bars: highs and lows, splits, selling days, news days and the strength ratings.
 import type { ISeriesMarkersPluginApi, SeriesMarker, Time } from "lightweight-charts";
 import { turns, type Timeframe } from "../shared/series.ts";
 import type { Bar, History } from "../shared/types.ts";
+import type { Rating } from "../shared/strength.ts";
 import type { ChartColors } from "./chart-series.ts";
 import { price } from "./format.ts";
+import type { makeStrengthLabel } from "./strength-label.ts";
 import type { Level, makePriceMarks, PriceMark } from "./price-marks.ts";
 
 /** How many bars either side a high or low must beat to have its price written. */
@@ -67,20 +69,20 @@ interface Marked {
   firstDay: string;
   markers: SeriesMarker<Time>[];
   levels: Level[];
-  /** The last bar the strength line has. */
-  lastStrength: string | undefined;
+  /** The end of the strength line. */
+  strengthEnd: { time: string; value: number } | undefined;
 }
 
 interface Writers {
   markers: ISeriesMarkersPluginApi<Time>;
-  strength: ISeriesMarkersPluginApi<Time>;
+  strength: ReturnType<typeof makeStrengthLabel>;
   prices: ReturnType<typeof makePriceMarks>;
 }
 
 export function makeMarks(write: Writers, colors: ChartColors) {
-  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], lastStrength: undefined };
+  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], strengthEnd: undefined };
   let news = { symbol: "", days: [] as string[] };
-  let strength = { symbol: "", value: null as number | null };
+  let strength = { symbol: "", rating: null as Rating | null };
 
   function mark() {
     const headlines = newsMarkers(news.symbol === on.symbol ? news.days : [], on.bars, colors.news);
@@ -90,17 +92,11 @@ export function makeMarks(write: Writers, colors: ChartColors) {
     write.prices.show(on.bars.length ? priceMarks(on.bars, on.timeframe, on.firstDay, all).filter((m) => m.time >= first) : [], on.levels);
   }
 
-  /** The 12-month strength rating, at the end of its line. */
-  function rate() {
-    const value = strength.symbol === on.symbol ? strength.value : null;
-    write.strength.setMarkers(value === null || !on.lastStrength ? [] : [
-      { time: on.lastStrength as Time, position: "aboveBar", shape: "circle", size: 0, color: colors.strength, text: `RS ${value}` },
-    ]);
-  }
+  const rate = () => write.strength.show(strength.symbol === on.symbol ? strength.rating : null, on.strengthEnd);
 
   return {
-    setStrength(symbol: string, value: number | null) {
-      strength = { symbol, value };
+    setStrength(symbol: string, rating: Rating | null) {
+      strength = { symbol, rating };
       rate();
     },
     /** Days to mark with "N". Leaves the chart where it's scrolled to. */

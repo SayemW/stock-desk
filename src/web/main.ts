@@ -108,7 +108,7 @@ function setRankings(next: Rankings, progress: string) {
 }
 
 function showLive(answer: LiveAnswer) {
-  stock.update(answer.today);
+  stock.update(answer);
   table.setLive(answer.quotes);
   const prices = pricesAsOf(answer);
   const day = rankings.ratings?.date;
