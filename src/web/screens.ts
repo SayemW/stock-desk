@@ -10,6 +10,9 @@ export interface SavedScreen {
 
 const key = "stock-desk:screens";
 
+// Remember the actual response date. A later bulk refresh can change the available session.
+export const lastScreenDates = new Map<string, string>();
+
 export function readScreens(): SavedScreen[] {
   const screens = JSON.parse(localStorage.getItem(key) ?? "[]");
   if (!Array.isArray(screens) || !screens.every(s => s && typeof s.id === "string" &&
@@ -99,6 +102,7 @@ export function setupScreens(picker: HTMLSelectElement) {
     const active = picker.value;
     refresh();
     dialog.close();
+    if (item) lastScreenDates.delete(item.id);
     document.dispatchEvent(new Event("screens-changed"));
     if (!item && active !== saved.value && active === picker.value) return;
     picker.value = item?.id ?? "";
