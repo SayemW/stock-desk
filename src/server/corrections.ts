@@ -35,6 +35,7 @@ export const CORRECTIONS: readonly Correction[] = [
   { symbol: "RUBI", date: "2026-12-18", ratio: 1 / 84.9, jump: 67.86, source: "https://www.sec.gov/Archives/edgar/data/0001943421/000117184326008120/exh_991.htm" },
   // A stock dividend of 8%.
   { symbol: "VABK", date: "2026-11-20", ratio: 1.08, jump: 0.9161, source: "https://www.sec.gov/Archives/edgar/data/0001572334/000119312526454539/vabk-ex99_1.htm" },
+  { symbol: "ZBAO", date: "2026-12-22", ratio: 1 / 30, jump: 2.98 / 0.106, source: "https://www.sec.gov/Archives/edgar/data/1966750/000121390026130763/ea0315968-6k_zhibao.htm" },
   { symbol: "ZYN", date: "2026-12-18", ratio: 1 / 12, jump: 12.41, source: "https://www.sec.gov/Archives/edgar/data/2016337/000121390026129929/ea0315703-6k_ptlltd.htm" },
 ];
 
