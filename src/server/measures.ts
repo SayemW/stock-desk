@@ -7,13 +7,13 @@ import { HttpError } from "./fetch.ts";
 import { currentBase, findBases } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
-import { groupRating, type Grades } from "../shared/combined.ts";
-import { letter } from "../shared/company-ratings.ts";
+import type { Grades } from "../shared/combined.ts";
+import { businessScore, groupRating, letter } from "../shared/formulas.ts";
 import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics, type RatingReport } from "../shared/ratings.ts";
 import { percentChange } from "../shared/series.ts";
-import type { Rule, ScreenResult, Snapshot, StockValues, Value } from "../shared/measure-types.ts";
+import type { Rule, ScreenResult, Snapshot, TableValues, StockValues, Value } from "../shared/measure-types.ts";
 import type { Bar, Company, History, SymbolInfo } from "../shared/types.ts";
 
 interface Stock {
@@ -146,10 +146,7 @@ const businessGrades = new WeakMap<Grades, Map<string, string>>();
 function business(grades: Grades) {
   let found = businessGrades.get(grades);
   if (!found) {
-    const means = Object.entries(grades.ranks).map(([symbol, r]) => {
-      const have = [r.sales, r.margin, r.roe].filter((x) => x !== null);
-      return { symbol, mean: have.length ? have.reduce((a, b) => a + b, 0) / have.length : null };
-    });
+    const means = Object.entries(grades.ranks).map(([symbol, r]) => ({ symbol, mean: businessScore([r.sales, r.margin, r.roe]) }));
     found = new Map([...rankMetrics(means, ["mean"])].flatMap(([s, r]) => (r.mean === null ? [] : [[s, letter(r.mean)] as const])));
     businessGrades.set(grades, found);
   }
@@ -224,7 +221,7 @@ export function screenStocks(input: unknown, ranks: Ranks): ScreenResult {
  * Values for some stocks; those without stored prices are left out. So is a figure of a company not
  * read yet, where null would say that there is none.
  */
-export function values(input: unknown, ranks: Ranks): Snapshot & { rows: ScreenResult["rows"] } {
+export function values(input: unknown, ranks: Ranks): TableValues {
   const { symbols, ids } = (input ?? {}) as { symbols?: unknown; ids?: unknown };
   if (!Array.isArray(symbols) || symbols.length > 10_000) throw new HttpError(400, "Choose symbols");
   const keys = checked(ids);
@@ -233,7 +230,8 @@ export function values(input: unknown, ranks: Ranks): Snapshot & { rows: ScreenR
     const stock = stocks.get(String(symbol));
     if (!stock) return [];
     const have = keys.filter((k) => !COMPANY_ONLY.has(k) || k in stock.values);
-    return [{ symbol: stock.symbol, name: stock.name, values: pick(read(stock), have) }];
+    return [{ symbol: stock.symbol, name: stock.name, values: pick(read(stock), have),
+      priceDay: stock.series.time.at(-1)!, partial: stock.series.partial }];
   });
   return { ...snapshot, rows };
 }

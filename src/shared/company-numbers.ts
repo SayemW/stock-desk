@@ -1,5 +1,7 @@
 // A company's numbers beside its quarters: what it's valued at, how it has grown and what it owes.
-import type { Bar, Company, History } from "./types.ts";
+import { yearlyRate } from "./formulas.ts";
+import { daysBetween, hasFigures, isRecent } from "./periods.ts";
+import type { Bar, Company, History, Period } from "./types.ts";
 
 export interface CompanyNumbers {
   marketValue: number | null;
@@ -29,8 +31,6 @@ export interface CompanyNumbers {
   dividendYield: number | null;
 }
 
-const DAY = 86_400_000;
-
 export function beta(bars: readonly Bar[], index: readonly Bar[]): number | null {
   const prices = new Map(bars.map((b) => [b.time, b.close]));
   const pairs: [number, number][] = [];
@@ -48,62 +48,86 @@ export function beta(bars: readonly Bar[], index: readonly Bar[]): number | null
   return alone ? together / alone : null;
 }
 
+type Figure = "eps" | "sales";
+
+const percentOf = (part: number | null | undefined, whole: number | null | undefined) =>
+  part != null && whole != null && whole > 0 ? (100 * part) / whole : null;
+
+/** What `part` is of an amount that has to be above 0 to say anything. */
+const over = (part: number | null, whole: number | null) => (part !== null && whole !== null && whole > 0 ? part / whole : null);
+
+/** Four quarters' total; null unless they are in a row and the last one is recent, as otherwise their sum isn't a year's. */
+function lastFour(quarters: readonly Period[], today: number) {
+  const four = quarters.slice(-4);
+  const inARow = four.length === 4 && isRecent(four[3]!.end, today, 200) && daysBetween(four[0]!.end, four[3]!.end) < 300;
+  return (key: Figure) => (inARow && four.every((q) => q[key] !== null) ? four.reduce((total, q) => total + q[key]!, 0) : null);
+}
+
+/** Percent a year over three years, and whether it had to be worked out from fiscal years. */
+function threeYearGrowth(company: Company, year: Period | null, today: number) {
+  const then = year && company.years.find((y) => hasFigures(y) && Math.abs(daysBetween(y.end, year.end) - 3 * 365) < 45);
+  return (key: Figure) => {
+    const found = company.trailing?.[key];
+    const quarterly = found?.years === 3 && isRecent(found.end, today, 200) ? found : null;
+    const now = quarterly ? quarterly.now : year?.[key], before = quarterly ? quarterly.then : then?.[key];
+    return {
+      rate: now != null && before != null && now > 0 && before > 0 ? 100 * yearlyRate(before, now, 3) : null,
+      byYear: !quarterly,
+    };
+  };
+}
+
+/** Compares only years next to each other: a missing one isn't bridged. */
+function yearsUp(years: readonly Period[]): CompanyNumbers["yearsUp"] {
+  const compared = years.slice(1).flatMap((y, i) => {
+    const before = years[i]!;
+    const apart = Math.abs(daysBetween(before.end, y.end) - 365);
+    return y.eps === null || before.eps === null || apart > 45 ? [] : [y.eps > before.eps];
+  });
+  return compared.length ? { up: compared.filter(Boolean).length, of: compared.length } : null;
+}
+
+/** What the last fiscal year's figures give; nothing without a recent one. */
+function yearFigures(company: Company, year: Period | null) {
+  const annual = year && company.annual;
+  return {
+    grossMargin: percentOf(annual?.grossProfit, year?.sales),
+    operatingMargin: percentOf(annual?.operatingIncome, year?.sales),
+    netMargin: percentOf(annual?.netIncome, year?.sales),
+    returnOnEquity: percentOf(annual?.netIncome, annual?.equity),
+    operatingCashFlow: annual?.operatingCashFlow ?? null,
+    longTermDebt: annual?.longTermDebt ?? null,
+    debtToEquity: over(annual?.longTermDebt ?? null, annual?.equity ?? null),
+  };
+}
+
+function dividendYield(dividends: History["dividends"], price: number | null, today: number): number | null {
+  if (!dividends || !price) return null;
+  const paid = dividends.filter((d) => isRecent(d.date, today, 365)).reduce((total, d) => total + d.amount, 0);
+  return (100 * paid) / price;
+}
+
 /** `receipt` withholds what needs the price and the share count to be of the same thing. */
 export function companyNumbers(company: Company, history: History, index: readonly Bar[], receipt: boolean, today = Date.now()): CompanyNumbers {
   const price = history.bars.at(-1)?.close ?? null;
-  // Not after today either: a date in the future is a slip in the data.
-  const recent = (end: string, days: number) => Date.parse(end) <= today && today - Date.parse(end) <= days * DAY;
-  const four = company.quarters.slice(-4);
-  // Four quarters in a row, the last one lately: otherwise their sum isn't a year's.
-  const inARow = four.length === 4 && recent(four[3]!.end, 200) && Date.parse(four[3]!.end) - Date.parse(four[0]!.end) < 300 * DAY;
-  const sum = (key: "eps" | "sales") =>
-    inARow && four.every((q) => q[key] !== null) ? four.reduce((total, q) => total + q[key]!, 0) : null;
-  const eps = sum("eps"), sales = sum("sales");
-  const marketValue = !receipt && company.shares && price ? company.shares * price : null;
-
-  const years = company.years.filter((y) => y.eps !== null || y.sales !== null);
-  const last = years.at(-1);
-  const year = last && recent(last.end, 550) ? last : null;
-  const then = year && years.find((y) => Math.abs((Date.parse(year.end) - Date.parse(y.end)) / DAY - 3 * 365) < 45);
-  const quarterly = (key: "eps" | "sales") => {
-    const found = company.trailing?.[key];
-    return found && found.years === 3 && recent(found.end, 200) ? found : null;
-  };
-  const growth = (key: "eps" | "sales") => {
-    const found = quarterly(key);
-    const now = found ? found.now : year?.[key], before = found ? found.then : then?.[key];
-    return now != null && before != null && now > 0 && before > 0 ? 100 * ((now / before) ** (1 / 3) - 1) : null;
-  };
-  // Only years next to each other: a missing one isn't bridged.
-  const compared = company.years.slice(1).flatMap((y, i) => {
-    const before = company.years[i]!;
-    const apart = (Date.parse(y.end) - Date.parse(before.end)) / DAY;
-    return y.eps === null || before.eps === null || Math.abs(apart - 365) > 45 ? [] : [y.eps > before.eps];
-  });
-
-  const annual = year ? company.annual : null;
-  const percent = (part: number | null | undefined, whole: number | null | undefined) =>
-    part != null && whole != null && whole > 0 ? (100 * part) / whole : null;
-  const paid = history.dividends
-    ?.filter((d) => recent(d.date, 365))
-    .reduce((total, d) => total + d.amount, 0);
+  const shares = receipt ? null : company.shares;
+  const marketValue = shares && price ? shares * price : null;
+  const total = lastFour(company.quarters, today);
+  const last = company.years.findLast(hasFigures);
+  const year = last && isRecent(last.end, today, 550) ? last : null;
+  const growth = threeYearGrowth(company, year, today);
+  const eps = growth("eps"), sales = growth("sales");
   return {
     marketValue,
-    shares: receipt ? null : company.shares,
-    priceEarnings: !receipt && price && eps !== null && eps > 0 ? price / eps : null,
-    priceSales: marketValue !== null && sales !== null && sales > 0 ? marketValue / sales : null,
-    epsGrowth: growth("eps"),
-    salesGrowth: growth("sales"),
-    byYear: { eps: !quarterly("eps"), sales: !quarterly("sales") },
-    yearsUp: compared.length ? { up: compared.filter(Boolean).length, of: compared.length } : null,
-    grossMargin: percent(annual?.grossProfit, year?.sales),
-    operatingMargin: percent(annual?.operatingIncome, year?.sales),
-    netMargin: percent(annual?.netIncome, year?.sales),
-    returnOnEquity: percent(annual?.netIncome, annual?.equity),
-    operatingCashFlow: annual?.operatingCashFlow ?? null,
-    longTermDebt: annual?.longTermDebt ?? null,
-    debtToEquity: annual?.longTermDebt != null && annual.equity != null && annual.equity > 0 ? annual.longTermDebt / annual.equity : null,
+    shares,
+    priceEarnings: receipt ? null : over(price || null, total("eps")),
+    priceSales: over(marketValue, total("sales")),
+    epsGrowth: eps.rate,
+    salesGrowth: sales.rate,
+    byYear: { eps: eps.byYear, sales: sales.byYear },
+    yearsUp: yearsUp(company.years),
+    ...yearFigures(company, year),
     beta: beta(history.bars, index),
-    dividendYield: paid !== undefined && price ? (100 * paid) / price : null,
+    dividendYield: dividendYield(history.dividends, price, today),
   };
 }
