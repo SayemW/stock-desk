@@ -1,0 +1,130 @@
+// What the headings over a column of a results release say: which period it is of, and on which basis.
+
+export interface Heading {
+  /** Null where the words say neither, or both. */
+  length: "quarter" | "other" | null;
+  /** "09-30", if a day is named. */
+  day: string | null;
+  year: number | null;
+  /** The number of the fiscal quarter, where it's named instead of the day. */
+  number: number | null;
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const NAMED_DAY = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(\d{1,2})(?!\d)/gi;
+const DAY_FIRST = /\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi;
+const NUMBERS = /\b(\d{1,2})\/(\d{1,2})\/(20)?(\d\d)\b/g;
+
+const QUARTER = /\b(?:three|3)[- ]months?\b|\b(?:1[2-7]|twelve|thirteen|fourteen|sixteen|seventeen)[- ]weeks?\b|\bquarter(?:s|ly)?\b|\bq[1-4]\b|\bq[1-4](?=['’ ]?(?:fy)?\d\d)|\b[1-4]q/i;
+const LONGER = /\b(?:six|nine|twelve|6|9|12)[- ]months?\b|\b(?:2[4-8]|3[6-9]|40|5[23]|twenty|thirty|forty|fifty)[- ](?:\w+[- ])?weeks?\b|\b(?:fiscal |full[- ]?|calendar )?years?[- ]ended\b|\bfull[- ]?(?:fiscal )?year\b|\byear[- ]to[- ]date\b|\bytd\b|\btrailing\b|\bannual\b/i;
+/** Not what was earned: a change, or what's hoped for. */
+const NOT_ACTUAL = /%|\bchange\b|\bvariance\b|\bvs\b|\bincrease\b|\bgrowth\b|\bguidance\b|\boutlook\b|\bforecast|\bestimate|\bexpected\b|\bprojected\b|\bpro forma\b|\blow\b|\bhigh\b|\brange\b|\bmidpoint\b/i;
+
+const ORDINALS = ["first", "second", "third", "fourth"];
+const pad = (n: number) => String(n).padStart(2, "0");
+const only = <T>(found: Iterable<T>): T | null => {
+  const [first, ...more] = new Set(found);
+  return first !== undefined && !more.length ? first : null;
+};
+
+function fiscalNumber(text: string): number | null {
+  const found = [...text.matchAll(/\bq([1-4])(?!\d)|\b([1-4])q|\b(first|second|third|fourth)(?: fiscal)?[- ]quarter/gi)];
+  return only(found.map(([, after, before, word]) => (word ? ORDINALS.indexOf(word.toLowerCase()) + 1 : Number(after ?? before))));
+}
+
+function years(text: string): number[] {
+  const full = [...text.matchAll(/(?<![\d,.$])(20[1-4]\d)(?![\d,]|\.\d)/g)].map(([, y]) => Number(y));
+  if (full.length) return full;
+  // "Q3'26", "3Q26", "FY26"
+  return [...text.matchAll(/(?:\bq[1-4]|\b[1-4]q|\bfy)\s*(?:fy)?\s*['’]?\s?(\d\d)\b/gi)].map(([, y]) => 2000 + Number(y));
+}
+
+function days(text: string): { days: string[]; years: number[] } {
+  const found: string[] = [], also: number[] = [];
+  for (const [, month, day] of text.matchAll(NAMED_DAY)) found.push(`${pad(MONTHS.indexOf(month!.toLowerCase()) + 1)}-${pad(Number(day))}`);
+  if (!found.length) for (const [, day, month] of text.matchAll(DAY_FIRST)) found.push(`${pad(MONTHS.indexOf(month!.toLowerCase()) + 1)}-${pad(Number(day))}`);
+  for (const [, month, day, , year] of text.matchAll(NUMBERS)) {
+    found.push(`${pad(Number(month))}-${pad(Number(day))}`);
+    also.push(2000 + Number(year));
+  }
+  return { days: found, years: also };
+}
+
+/** Null for a column that doesn't hold what was earned in a period. */
+export function readHeading(text: string): Heading | null {
+  if (NOT_ACTUAL.test(text)) return null;
+  const quarter = QUARTER.test(text), longer = LONGER.test(text), found = days(text);
+  return {
+    length: quarter === longer ? null : quarter ? "quarter" : "other",
+    day: only(found.days), year: only([...years(text), ...found.years]), number: fiscalNumber(text),
+  };
+}
+
+/** `heading` with what it lacks taken from the text beside or before the table. */
+export function completed(heading: Heading, ...others: string[]): Heading {
+  let { length, day, year, number } = heading;
+  for (const text of others) {
+    const other = readHeading(text.replace(/[%]/g, "").replace(new RegExp(NOT_ACTUAL.source, "gi"), ""));
+    if (!other) continue;
+    length ??= other.length;
+    // A day beside the table is only about the quarter's end if nothing in the column says which quarter.
+    if (number === null) day ??= other.day;
+    year ??= other.year;
+    if (day === null) number ??= other.number;
+  }
+  return { length, day, year, number };
+}
+
+export type Basis = "adjusted" | "official" | "neither";
+const ADJUSTED = /\bnon[- ]?gaap\b|\badjusted\b|\bcore\b|\bnormali[sz]ed\b|\bas adjusted\b|\bcash eps\b/i;
+
+/** The basis a column's heading names; null if it names none. */
+export function columnBasis(text: string): Basis | null {
+  const official = /\bas reported\b|(?<!non[- ]?)\bgaap\b|\bifrs\b|\breported\b/i.test(text), adjusted = ADJUSTED.test(text);
+  if (/\b(?:adjustments?|reconciling|items|impact|effect)\b/i.test(text)) return "neither";
+  return official === adjusted ? null : adjusted ? "adjusted" : "official";
+}
+
+const PER_SHARE = /\bper\b[^.;]*\bshares?\b|\beps\b|\bper ads\b|\bper unit\b/i;
+const PROFIT = /\bearnings?\b|\bincome\b|\bloss(?:es)?\b|\beps\b|\bprofit\b/i;
+/** Per share too, but of something else, or only one of the items between the two figures. */
+const OTHER = /\bdividends?\b|\bdistribut|\bbook value\b|\bfunds from\b|\bn?a?ffo\b|\bebitda\b|\bcash flow|\brevenues?\b|\bsales\b|\btangible\b|\bnet asset|\brepurchase|\bweighted[- ]average\b|\bdiscontinued\b|\bundistributed\b|\bpre-?tax\b|\bper ads\b|\bper unit\b|\bbefore (?:income )?tax|\bnet investment income\b|\bguidance\b|\boutlook\b|\btarget|\bexpected\b|\bestimated\b|\bcurrency[- ]neutral\b|\bconstant[- ]currenc/i;
+const ITEM = /\badjustments?\b|\bimpact\b|\beffects?\b|\bamorti[sz]ation\b|\brestructuring\b|\bcharges?\b|\bcosts?\b|\bexpenses?\b|\bcompensation\b|\bimpairments?\b|\bacquisition|\blitigation\b|\btax(?:es)?\b|\bgains?\b|\bunreali[sz]ed\b|\bcumulative\b|\ballocat|\bdilutive\b|\bspecial\b|\bchange\b|\bgrowth\b/i;
+/** A figure without some items, whether it's called adjusted or not. */
+const WITHOUT = /\bexcluding\b|\bexcludes\b|\bexclusive of\b|\bbefore\b|\bex-|\bexcl\b/i;
+const OPERATING = /\boperating (?:earnings|eps|income|loss|\(loss\)|profit|net income)\b/i;
+
+export interface RowKind {
+  basis: "adjusted" | "official";
+  /** Null where the words say neither, or both, as of a loss. */
+  diluted: boolean | null;
+  /** It names what it leaves out, so another adjusted figure beside it goes before it. */
+  narrower: boolean;
+  /** Of what goes on; the figure of everything goes before it. */
+  continuing: boolean;
+}
+
+/** What a row holds by its label; null if not earnings per share. */
+export function rowKind(label: string): RowKind | null {
+  if (!PER_SHARE.test(label) || !PROFIT.test(label) || OTHER.test(label)) return null;
+  const without = WITHOUT.test(label), adjusted = ADJUSTED.test(label) || OPERATING.test(label) || without;
+  // "Restructuring charges per share" is an item; "Adjusted earnings per share excluding restructuring charges" isn't.
+  const item = (without ? label.slice(0, label.search(WITHOUT)) : label).replace(/\bnon-?gaap adjustments? to\b/i, "adjustment");
+  if (ITEM.test(item)) return null;
+  const diluted = /\bdilut|\bassuming dilution\b/i.test(label), basic = /\bbasic\b/i.test(label);
+  return {
+    basis: adjusted ? "adjusted" : "official", diluted: diluted === basic ? null : diluted,
+    narrower: without, continuing: /\bcontinuing\b/i.test(label),
+  };
+}
+
+/**
+ * What a figure holds where "per share" is over its column and the row only names the basis, as
+ * "Adjusted" or "Reported earnings". Every other row there is an item between the two.
+ */
+export function kindByColumn(label: string, over: readonly string[]): RowKind | null {
+  const column = over.map(rowKind).find((k) => k !== null);
+  if (!column || ITEM.test(label) || OTHER.test(label) || label.length > 80) return null;
+  if (/^(?:as )?(?:adjusted|non-?gaap)\b/i.test(label)) return { ...column, basis: "adjusted" };
+  return /^(?:as )?(?:reported|gaap)\b/i.test(label) ? { ...column, basis: "official" } : null;
+}

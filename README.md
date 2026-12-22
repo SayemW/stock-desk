@@ -26,6 +26,8 @@ page, which took a few seconds in our test. `Ctrl+C` in the terminal stops the a
 again, and `git pull` before that gets the newest version. Without a Unix shell, as on Windows, use
 `npm install` and then `npm start`; we haven't tried it there.
 
+Tried in Chromium 161 and Firefox 153, both on Linux. Not tried: Safari, and any browser on Windows or a Mac.
+
 **What you see, and when:**
 
 - **Within seconds:** the chart, earnings, sales and ratings of any stock you open. The ratings are the
