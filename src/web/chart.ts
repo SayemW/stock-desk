@@ -6,6 +6,7 @@ import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
+import { holdSize, pictureOf } from "./chart-picture.ts";
 import { AVERAGES, chartColors, makeSeries, openChart, type ChartColors } from "./chart-series.ts";
 import { makeTypePicker, type ChartType } from "./chart-type.ts";
 import { makeCompare, type CompareSource } from "./compare.ts";
@@ -181,6 +182,22 @@ class StockChart {
   /** The same with newer bars: the view stays where it is. */
   updateIntraday(prices: Intraday, daily: readonly Bar[]) {
     if (this.#within) this.#intraday?.update({ prices, daily }, this.#type(), this.#chosen());
+  }
+
+  /** Keeps the chart's size while the page is printed. */
+  hold = (on: boolean) => {
+    holdSize(this.#chart, on);
+    this.#intraday?.hold(on);
+  };
+
+  /** What the chart shows, for paper. Its size has to be held. */
+  picture(): HTMLCanvasElement {
+    if (this.#within && this.#intraday) return this.#intraday.picture();
+    // The view jumps about meanwhile.
+    this.#drawing = true;
+    const picture = pictureOf(this.#chart, this.#colors, this.#over.strip.fitNow);
+    this.#drawing = false;
+    return picture;
   }
 
   #setWithin(within: boolean) {

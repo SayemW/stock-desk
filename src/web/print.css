@@ -1,0 +1,20 @@
+/* The sheet that print.ts puts together. On the screen it's only there to be measured. */
+#paper { --bg: #fff; --ink: #000; --dim: #333; --line: #bbb; position: fixed; top: 0; left: 0; visibility: hidden; background: #fff; color: #000; }
+#paper table { width: min-content; }
+#paper th { width: auto !important; white-space: normal; vertical-align: bottom; }
+#paper tr { height: auto !important; }
+#paper td { border-bottom: 1px solid #ddd; }
+#paper td.text { max-width: 190px; }
+#paper h2 { font-size: 14px; margin: 0 0 6px; }
+
+@page { size: landscape; margin: 10mm; }
+@media print {
+  body { display: block; height: auto; min-height: 0; background: #fff; box-shadow: none; }
+  body:has(#paper) > :not(#paper) { display: none; }
+  #paper { position: static; visibility: visible; print-color-adjust: exact; }
+  #paper table { width: 100%; zoom: var(--shrink, 1); }
+  #paper tr { break-inside: avoid; }
+  /* A little less than the page, or an empty second one follows. */
+  #paper.chart { height: 99vh; overflow: hidden; display: flex; flex-direction: column; }
+  #paper canvas { flex: 1; min-height: 0; width: 100%; object-fit: contain; object-position: top; margin-top: 4px; }
+}

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stock desk</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/print.css">
 </head>
 <body>
   <header>
@@ -55,7 +56,7 @@
         <aside id="figures"><section id="years"></section><section id="ratings"></section></aside>
         <button id="fold" aria-controls="figures"></button>
         <div id="chartside">
-          <div id="titlebar"><div id="type" role="group" aria-label="Chart type"></div><div id="indicators"></div><div id="compare" role="group" aria-label="Compare"></div><div id="draw" role="group" aria-label="Drawing tools"></div></div>
+          <div id="titlebar"><div id="type" role="group" aria-label="Chart type"></div><div id="indicators"></div><div id="compare" role="group" aria-label="Compare"></div><div id="draw" role="group" aria-label="Drawing tools"></div><button id="print-chart" title="The chart as it stands, with its header, on one page">Print</button></div>
           <div id="legend"></div>
           <div id="chart"></div>
         </div>
@@ -82,6 +83,7 @@
         <span id="report-title" role="status"></span>
         <span id="row-count"></span><button id="columns">Columns…</button>
         <button id="export-csv" title="Download current rows in sort order. Missing or pending values are blank.">Export CSV</button>
+        <button id="print-table" title="All rows in sort order, with the columns shown">Print</button>
         <div id="sizes" role="group" aria-label="Table size">
           <button data-s="small">Small</button><button data-s="half">Half</button><button data-s="full">Full</button>
         </div>

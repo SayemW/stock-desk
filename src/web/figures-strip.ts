@@ -157,6 +157,8 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
   return {
     /** To be called when other panes have come or gone. */
     fit: fitSoon,
+    /** The same at once, for a chart that has its new size already. */
+    fitNow: () => fit(chart, series),
     /** `periods` oldest first; null takes the strip away, as for an index. */
     show(periods: readonly Period[] | null, times: string[], unit: string) {
       if (!periods) {
