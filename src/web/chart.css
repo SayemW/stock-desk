@@ -1,14 +1,17 @@
 /* The chart's tools and what it says. */
-#titlebar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-#draw { display: flex; gap: 4px; align-items: center; }
-#draw span { color: var(--dim); margin-right: 4px; }
-#draw button { padding: 1px 8px; font-size: 12px; }
-#draw button:disabled { opacity: 0.45; cursor: default; }
-#compare, #type, #indicators { display: flex; gap: 4px; align-items: center;  }
-#print-chart { padding: 1px 8px; font-size: 12px; }
+#titlebar, #titlebar > div { display: flex; gap: 2px; align-items: center; }
+#titlebar { padding: 1px; border-radius: 4px; background: var(--bg); }
+#titlebar button { display: flex; padding: 4px; border: 0; border-radius: 3px; background: none; color: var(--dim); }
+#titlebar button:is(:hover, :focus-visible, .on, [aria-pressed="true"]) { background: var(--pick); color: var(--accent); }
+#titlebar [hidden] { display: none; }
+#draw span { color: var(--dim); margin-right: 4px; font-size: 12px; }
+.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+/* The figures of the bar under the pointer: in one line between the block and the tools. */
+#legend { top: 7px; bottom: auto; left: 420px; right: 370px; width: fit-content; padding: 2px 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.block-away #legend { left: 34px; }
+.charttools-away #legend { right: 100px; }
+#paper #legend { display: block; position: static; }
 .indicator { display: inline-block; margin-right: 12px; }
-#compare span { display: contents; }
-#compare button, #type button, #indicators button { padding: 1px 8px; font-size: 12px; }
 .indicators { position: fixed; margin: 0; width: 340px; padding: 8px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
 .indicators .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-bottom: 6px; }
 .indicators .row > button { margin-left: auto; }
@@ -17,11 +20,16 @@
 .indicators .adds { display: flex; flex-wrap: wrap; gap: 4px; }
 .indicators button:disabled { opacity: 0.45; cursor: default; }
 .swatch { display: inline-block; width: 12px; height: 3px; margin-right: 4px; vertical-align: middle; }
-#compare input { width: 130px; padding: 1px 6px; font-size: 12px; }
 /* The chart has a plain white ground, and what lies over it too. */
 #chartside { --bg: #fff; background: var(--bg); }
 .indicators .extras { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
 .indicators .extras label, .colours label { display: flex; gap: 8px; align-items: center; padding: 3px 0; color: var(--ink); }
 .indicators .extras input { width: auto; margin: 0; }
-.indicators.colours { left: auto; width: 250px; }
+.indicators.colours { width: 250px; }
+/* In a list, buttons have words again. */
+#titlebar .indicators button { padding: 1px 8px; font-size: 12px; border: 1px solid var(--line); color: var(--ink); }
+#compare .indicators { width: 220px; }
+#compare .indicators input { width: 100%; margin: 0 0 6px; }
+#titlebar .indicators:not(:popover-open) { display: none; }
+#titlebar .indicators:popover-open { display: block; }
 .colours input[type="color"] { width: 34px; height: 22px; margin: 0; padding: 1px; }
