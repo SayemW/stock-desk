@@ -41,7 +41,7 @@ export function shareOf(text: string | null): number {
 
 /** A price written over a bar. */
 const LABEL = 14;
-/** The S&P 500's name over the end of its line. */
+/** The S&P 500's name over its line. */
 const NAME = 20;
 
 /** How far the row of tools reaches down over the chart, in pixels. */
