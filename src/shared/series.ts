@@ -61,6 +61,25 @@ export function lastFullDay(daily: Bar[]): Bar {
   return daily.findLast((b) => !b.partial) ?? daily.at(-1)!;
 }
 
+/** Sessions in the average daily range. */
+export const RANGE_DAYS = 21;
+
+/**
+ * How far the stock usually moves in a day, as a percent of its latest close: the average true
+ * range, each day's high less low, stretched to the close before where the day opened beyond it.
+ * A day still trading is left out.
+ */
+export function dailyRange(daily: readonly Bar[]): number | null {
+  const full = daily.filter((b) => !b.partial).slice(-RANGE_DAYS - 1);
+  const last = full.at(-1);
+  if (full.length <= RANGE_DAYS || !last || last.close <= 0) return null;
+  const total = full.slice(1).reduce((sum, b, i) => {
+    const before = full[i]!.close;
+    return sum + Math.max(b.high, before) - Math.min(b.low, before);
+  }, 0);
+  return (100 * total) / RANGE_DAYS / last.close;
+}
+
 /** Figures for a table row, from daily bars. */
 export function priceFigures(daily: Bar[]) {
   const last = daily.at(-1)!;

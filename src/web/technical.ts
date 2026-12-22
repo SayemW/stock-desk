@@ -1,5 +1,5 @@
 import { priorSessions, type RatingReport } from "../shared/ratings.ts";
-import { percentChange } from "../shared/series.ts";
+import { dailyRange, percentChange } from "../shared/series.ts";
 import type { History } from "../shared/types.ts";
 import { direction, el, signed } from "./format.ts";
 import type { Panel } from "./panels.ts";
@@ -21,6 +21,9 @@ export function technicalPanel(getRatings: () => RatingReport, index: () => Prom
         changes.append(el("dt", name), el("dd", signed(value), { class: direction(value) }));
       }
       root.append(el("h3", "Price change · " + last.time), changes, el("p", "Over 1, 5, 21, 63, 126 and 252 trading sessions."));
+      const range = dailyRange(bars);
+      root.append(el("h3", "Daily range"), el("p", range === null ? "—" : `${range.toFixed(1)}% of the price`),
+        el("p", "The average true range of the last 21 full sessions: each day's high less low, counting any gap from the close before, as a percent of the latest full day's close."));
       const report = getRatings();
       const benchmark = (await index())?.bars ?? [];
       if (!root.isConnected) return;

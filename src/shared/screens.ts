@@ -1,4 +1,4 @@
-import { lastFullDay, priceFigures } from "./series.ts";
+import { dailyRange, lastFullDay, priceFigures } from "./series.ts";
 import type { Bar, Row } from "./types.ts";
 
 export const fields = {
@@ -9,6 +9,7 @@ export const fields = {
   volume: "Full-day volume (shares)",
   volumeVsAverage: "Full-day volume vs 50-day (%)",
   offHigh: "Off 52-week high (%, ≤ 0)",
+  range: "Average daily range, 21 days (% of price)",
   yearChange: "1 year (%)",
 };
 
@@ -33,7 +34,7 @@ export function validRules(input: unknown): input is Rule[] {
 }
 
 export function screenValues(bars: Bar[]) {
-  return { ...priceFigures(bars), volume: lastFullDay(bars).volume };
+  return { ...priceFigures(bars), volume: lastFullDay(bars).volume, range: dailyRange(bars) };
 }
 
 export function matches(rule: Rule, value: number | null): boolean | null {
@@ -44,7 +45,7 @@ export function matches(rule: Rule, value: number | null): boolean | null {
 /** Compare only stocks trading on the latest date in this snapshot. */
 export function screenBuilder() {
   let asOf: string | null = null;
-  const rows: (Row & { volume: number })[] = [];
+  const rows: (Row & { volume: number; range: number | null })[] = [];
   return {
     add(symbol: string, name: string, bars: Bar[]) {
       const day = bars.at(-1)?.time;
