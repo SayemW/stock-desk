@@ -21,6 +21,9 @@ export interface Stocks extends Snapshot {
   before(i: number): Before | null;
 }
 
+/** Quarterly changes: missing for a company that hasn't been read yet, where null would say that it has none. */
+export const COMPANY_ONLY: ReadonlySet<string> = new Set(["epsChange0", "salesChange0"]);
+
 /** A table's columns for `Stocks.before`, which only whoever makes the table and `fromTable` need to know. */
 export const BEFORE: Readonly<Record<string, (before: Before) => Value>> = {
   beforeDay: (b) => b.day, beforeClose: (b) => b.close, beforeRanges: (b) => b.ranges, beforeAverage: (b) => b.fifty?.average ?? null,
@@ -58,8 +61,9 @@ export function fromTable({ asOf, updated, symbols, names, columns }: Table, clo
   function value(i: number, key: string) {
     const own = column(key), shown = shownKey(key);
     if (!own) return overOwnPeriod(symbols[i]!, key);
+    const unread = own[i] === null && COMPANY_ONLY.has(key) && columns.companyRead?.[i] === false;
     // A table has the shown value itself where it isn't by adjusted earnings.
-    return shown !== key && own[i] === column(shown)?.[i] ? undefined : own[i];
+    return unread || (shown !== key && own[i] === column(shown)?.[i]) ? undefined : own[i];
   }
   return { asOf, updated, symbols, names, value, before: (i) => beforeIn(columns, i) };
 }
