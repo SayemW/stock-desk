@@ -29,7 +29,7 @@ export function checklistValue(rule: Rule, value: NonNullable<Value>) {
   if (typeof value !== "number") return value;
   const unit = parseKey(rule.measure)!.measure.unit;
   if (unit !== "$" && unit !== "shares") return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
-  const rounded = Math.abs(value) >= 1e6 ? Number(value.toPrecision(5)) : value;
+  const rounded = Math.abs(value) >= 1e3 ? Number(value.toPrecision(5)) : Number(value.toFixed(4));
   return (rounded === value ? "" : "≈ ") + limit(rounded, unit);
 }
 

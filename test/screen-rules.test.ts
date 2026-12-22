@@ -45,4 +45,6 @@ test("Checklist marks rounded amounts while preserving exact screen limits", () 
   assert.equal(checklistValue(rule, 9999999999), "≈ $10B");
   assert.equal(meets(rule, 9999999999), false);
   assert.equal(checklistValue({ measure: "shares" }, 500e6), "500M shares");
+  assert.equal(checklistValue({ measure: "avgVolume" }, 91234.56), "≈ 91.235K shares");
+  assert.equal(checklistValue({ measure: "dollarVolume" }, 482913.2371428), "≈ $482.91K");
 });
