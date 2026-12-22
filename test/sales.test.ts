@@ -34,6 +34,10 @@ test("a company with a small finance arm keeps its usual line", () => {
   assert.deepEqual(sales({ InterestIncomeExpenseNet: [60, 61, 62], NoninterestIncome: [10, 10, 10], Revenues: [10000, 10100, 10200] }), [10000, 10100, 10200]);
 });
 
+test("one figure far too large, and none since, doesn't take a bank's sales away", () => {
+  assert.deepEqual(sales({ InterestIncomeExpenseNet: [14, 15, 16], NoninterestIncome: [4, 4, 4], Revenues: [1235, null, null] }), [18, 19, 20]);
+});
+
 test("a company that reported like a bank only long ago keeps its usual line", () => {
   assert.deepEqual(sales({ InterestIncomeExpenseNet: [5, null, null], NoninterestIncome: [1, null, null], Revenues: [30, 31, 32] }), [30, 31, 32]);
 });
