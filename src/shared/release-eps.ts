@@ -121,7 +121,7 @@ function withoutParts(figures: Figure[]): Figure[] {
 /** "(Selected percentage changes, unaudited)" over the whole table: its figures are no dollars, though nothing beside them says so. */
 const isOfChanges = (table: Table) => table.rows.slice(0, 4).some((cells) => {
   const row = filled(cells);
-  return row.length === 1 && row[0]!.text.length <= TITLE && /\b(?:percentage|percent|%) changes?\b/i.test(row[0]!.text);
+  return row.length === 1 && row[0]!.from === 0 && row[0]!.text.length <= TITLE && /\b(?:percentage|percent|%) changes?\b/i.test(row[0]!.text);
 });
 
 /** Walks down one table, keeping the headings that hold for the rows below them. */

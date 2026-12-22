@@ -326,4 +326,8 @@ test("a table of percentage changes holds no earnings per share", () => {
   const html = table("|2:Three Months Ended September 30,", "|2026|2025", "Adjusted earnings per diluted share|2.43|2.49")
     + `<p>for the three months ended September 30, 2026</p>${table("4:(SELECTED PERCENTAGE CHANGES, UNAUDITED)", "|Including Currency Changes|Excluding Currency Changes", "Adjusted earnings per diluted share|(2.4)|(1.2)")}`;
   assert.deepEqual(releaseEps(html, { end: "2026-09-30", official: { now: null, before: null }, number: 3 }).adjusted, { now: 2.43, before: 2.49 });
+  // A heading alone in its row over the last column is only about that one.
+  const column = table("|||Percent Change", "|Three Months Ended September 30, 2026|Three Months Ended September 30, 2025|", "Adjusted diluted EPS|$2.40|$1.80|33%");
+  const read = releaseEps(column, { end: "2026-09-30", official: { now: null, before: null }, number: 3 });
+  assert.deepEqual([read.adjusted, read.how.startsWith("In the text")], [{ now: 2.4, before: 1.8 }, false]);
 });
