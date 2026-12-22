@@ -3,8 +3,7 @@ import { test } from "node:test";
 import { clearBaseline, strengthText } from "../src/web/end-label.ts";
 
 test("the RS Rating stands at the end of its line with its name, and nothing where there is none", () => {
-  assert.deepEqual(strengthText({ months12: 83, months6: 80, months3: 70 }), { words: "RS Rating", main: "83" });
-  assert.equal(strengthText({ months12: null, months6: null, months3: 95 }), null);
+  assert.deepEqual(strengthText(83), { words: "RS Rating", main: "83" });
   assert.equal(strengthText(null), null);
 });
 

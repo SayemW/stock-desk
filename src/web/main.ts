@@ -33,7 +33,7 @@ import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
 import { setupPrinting } from "./print.ts";
-import { followRankings, type Rankings } from "./rankings.ts";
+import { followRankings, NONE, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
 import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
@@ -48,7 +48,7 @@ hearOtherTabs();
 backToPlace();
 void startAccount();
 
-let rankings: Rankings = { prices: null, ratings: null, grades: null };
+let rankings = NONE;
 
 /** Chosen by hand, which stops the player. */
 function open(symbol: string) {
@@ -76,7 +76,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   checklist,
   numbersPanel,
   ownersPanel,
-  technicalPanel(() => rankings.ratings),
+  technicalPanel(),
   newsPanel((symbol, days) => chart.setNews(symbol, days)),
   notesPanel(player.stop),
   marketPanel({ prices: getHistory, market: () => api<Market>("market"), open }),
@@ -141,23 +141,17 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
 
 function setRankings(next: Rankings, progress: string) {
   rankings = next;
-  const { ratings, grades } = next;
   $("#download").textContent = progress;
   panels.refresh("technical");
   stock.setRankings(next);
-  table.setScores((symbol) => ({
-    combined: grades?.strength?.combined[symbol] ?? null,
-    strength: ratings?.ratings[symbol]?.months12 ?? null,
-    earnings: grades?.ranks[symbol]?.earnings ?? null,
-    industry: grades?.strength?.industry[symbol] ?? null,
-  }));
+  table.setScores(next.scores);
 }
 
 function showLive(answer: LiveAnswer) {
   stock.update(answer);
   table.setLive(answer.quotes);
   const prices = pricesAsOf(answer);
-  const day = rankings.ratings?.date;
+  const day = rankings.day;
   $("#asof").textContent = prices && `Prices ${prices}${day ? ` · ratings ${dayText(day)}` : ""}`;
 }
 

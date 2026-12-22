@@ -5,6 +5,7 @@ import { INDEXES } from "../shared/market.ts";
 import { daysBetween } from "../shared/periods.ts";
 import { financialsOf, historyOf, type MarketFile } from "../shared/ready.ts";
 import { priceFigures } from "../shared/series.ts";
+import type { Rated } from "../shared/strength.ts";
 import type { Bar, History, Row } from "../shared/types.ts";
 import type { byNight, Night } from "./night.ts";
 
@@ -50,6 +51,10 @@ export function makeAbout(ask: ReturnType<typeof byNight>) {
       history: of(history),
       financials: of(async (night, symbol) => financialsOf(await night.stock(symbol))),
       company: of(numbers),
+      rated: of(async (night, symbol): Promise<Rated> => {
+        const { strengthBefore, unrated } = await night.stock(symbol);
+        return { before: strengthBefore, unrated: unrated ?? null };
+      }),
       market: () => ask(async (night) => (await night.file<MarketFile>("market")).market),
     },
     indexRow: ({ symbol, name }: { symbol: string; name: string }): Promise<Row> =>
