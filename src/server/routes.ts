@@ -5,6 +5,7 @@ import { MEASURES } from "../shared/measures.ts";
 import { alertQuotes } from "./alerts.ts";
 import { HttpError } from "./fetch.ts";
 import { groupTable, industryOf } from "./groups.ts";
+import { intraday, readEvery } from "./intraday.ts";
 import { lists } from "./list-routes.ts";
 import { live, readRequest } from "./live.ts";
 import { screenStocks, values } from "./measures.ts";
@@ -67,6 +68,12 @@ const ABOUT: Record<string, (arg: string, request: Request) => unknown> = {
   reports: async (name) => report(name, await priceStatus(), (await figureStatus()).complete),
   watch: (id, { req, query }) => lists(req, id, query),
   owners,
+  /** `since`, in seconds, leaves out the bars before it, for the page's once-a-minute look. */
+  intraday: async (symbol, { query }) => {
+    const answer = await intraday(await known(symbol), readEvery(query.get("every")));
+    const since = Number(query.get("since"));
+    return { ...answer, bars: answer.bars.filter((b) => b.at >= since) };
+  },
 };
 
 /** The same, for a stock or an index that has to exist. */

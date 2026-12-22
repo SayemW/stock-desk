@@ -82,9 +82,11 @@ test("prices that aren't to be published leave nothing behind in the file that i
   const path = join(mkdtempSync(join(tmpdir(), "daily-")), "app.sqlite");
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA journal_mode = WAL; CREATE TABLE prices (bars TEXT, dividends TEXT, splits TEXT, fetched_at INTEGER); CREATE TABLE cache (key TEXT, value TEXT);
+    CREATE TABLE share_counts (why TEXT); INSERT INTO share_counts VALUES ('SECRETBARS');
     INSERT INTO prices VALUES ('SECRETBARS', 'SECRETBARS', '[2]', 9); INSERT INTO cache VALUES ('history:^GSPC', 'SECRETBARS'), ('cik:2:A', 'kept')`);
   withoutPrices(db);
   assert.ok(!readFileSync(path).includes("SECRETBARS") && !readFileSync(`${path}-wal`).includes("SECRETBARS"));
   assert.deepEqual({ ...db.prepare("SELECT * FROM prices").get() }, { bars: null, dividends: null, splits: "[2]", fetched_at: 0 });
+  assert.equal(db.prepare("SELECT count(*) AS n FROM share_counts").get()!.n, 0);
   assert.deepEqual(db.prepare("SELECT value FROM cache").all().map((r) => r.value), ["kept"]);
 });

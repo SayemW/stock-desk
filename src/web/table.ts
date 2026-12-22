@@ -175,6 +175,7 @@ class StockTable {
     const request = ++this.generation;
     const symbols = this.entries.map(e => e.symbol);
     const ids = this.view.visible.filter(id => choices.has(id));
+    this.count.removeAttribute("title");
     this.count.textContent = symbols.length + (symbols.length === 1 ? " stock" : " stocks");
     if (!symbols.length) return;
     try {
@@ -186,7 +187,13 @@ class StockTable {
       for (const [symbol, quote] of this.quotes) {
         if (superseded(quote.day, this.extra.get(symbol))) this.quotes.delete(symbol);
       }
-      if (result.updated && result.rows.length) this.count.textContent += " · updated " + new Date(result.updated).toLocaleString();
+      if (result.updated && result.rows.length) {
+        const updated = new Date(result.updated);
+        const stamp = updated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const today = updated.toDateString() === new Date().toDateString();
+        this.count.textContent += " · updated " + (today ? stamp : updated.toLocaleDateString());
+        this.count.title = "Measures updated " + updated.toLocaleString();
+      }
       this.draw();
     } catch {
       if (this.generation === request) this.count.textContent += " · measures unavailable";
