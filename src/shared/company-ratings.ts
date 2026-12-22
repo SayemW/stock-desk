@@ -1,6 +1,6 @@
 // Rates companies against each other on their earnings and on their business.
-import { earningsGrowth, type Growth } from "./earnings-rating.ts";
-import { BUSINESS_WEIGHTS, EARNINGS_MISSING, EARNINGS_WEIGHTS, fifth, ratingAmong } from "./formulas.ts";
+import { adjustedParts, earningsGrowth, type Growth } from "./earnings-rating.ts";
+import { ADJUSTED, BUSINESS_WEIGHTS, EARNINGS_MISSING, EARNINGS_WEIGHTS, fifth, ratingAmong } from "./formulas.ts";
 import { growthOver, hasFigures, isRecent } from "./periods.ts";
 import { countRated, gradeScores, scoresByPlace } from "./ratings.ts";
 import type { Company, Period } from "./types.ts";
@@ -35,22 +35,37 @@ export function businessFigures(company: Company, today: number): Record<keyof t
 
 const percent = (share: number | null) => share && 100 * share;
 
-export function companyRatings(companies: Iterable<Company>, asOf = new Date().toISOString().slice(0, 10)) {
+/** A company's two ratings, and the figures behind the first that are from its adjusted earnings, if any are. */
+export interface CompanyRank {
+  earnings: number | null;
+  business: string | null;
+  adjusted?: (keyof Growth)[];
+}
+
+export function companyRatings(companies: Iterable<Company>, asOf = new Date().toISOString().slice(0, 10), usesAdjusted = ADJUSTED) {
   const today = Date.parse(asOf);
   const growth = new Map<string, Growth>();
   const business = new Map<string, ReturnType<typeof businessFigures>>();
   const unrated: Record<string, string> = {};
+  const adjusted = new Map<string, (keyof Growth)[]>();
   for (const company of companies) {
     if (business.has(company.symbol)) throw new Error("Duplicate symbol " + company.symbol);
     business.set(company.symbol, businessFigures(company, today));
-    const found = earningsGrowth(company, today);
-    if (typeof found === "string") unrated[company.symbol] = found;
-    else growth.set(company.symbol, found);
+    const found = earningsGrowth(company, today, usesAdjusted);
+    if (typeof found === "string") {
+      unrated[company.symbol] = found;
+      continue;
+    }
+    growth.set(company.symbol, found);
+    const parts = adjustedParts(company, today, usesAdjusted);
+    if (parts.length) adjusted.set(company.symbol, parts);
   }
   const earnings = gradeScores(scoresByPlace(growth, EARNINGS_WEIGHTS, EARNINGS_MISSING), ratingAmong);
   const letters = gradeScores(scoresByPlace(business, BUSINESS_WEIGHTS), fifth);
-  const ranks = Object.fromEntries([...business.keys()].map((symbol) =>
-    [symbol, { earnings: earnings.get(symbol) ?? null, business: letters.get(symbol) ?? null }]));
+  const ranks: Record<string, CompanyRank> = Object.fromEntries([...business.keys()].map((symbol) => {
+    const parts = adjusted.get(symbol);
+    return [symbol, { earnings: earnings.get(symbol) ?? null, business: letters.get(symbol) ?? null, ...(parts && { adjusted: parts }) }];
+  }));
   const rows = Object.values(ranks);
   return { ranks, counts: countRated<"earnings" | "business", number | string>(rows, ["earnings", "business"]), unrated };
 }
