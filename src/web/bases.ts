@@ -1,12 +1,14 @@
 // Draws the bases on the chart: a line at each buy point, the breakouts, and the current zones.
-import { LineSeries, LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type SeriesMarker, type Time } from "lightweight-charts";
+import { LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { currentBase, findBases, isLight, STOP, type Base } from "../shared/bases.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { price, signed } from "./format.ts";
+import { overlay } from "./overlay.ts";
 import type { Level } from "./price-marks.ts";
 
 const DRAWN = 8;
+
 function summary(base: Base, close: number): string {
   const size = `${base.depth.toFixed(0)}% deep, ${base.weeks} weeks, stage ${base.stage}`;
   const name = base.type[0]!.toUpperCase() + base.type.slice(1);
@@ -18,10 +20,17 @@ function summary(base: Base, close: number): string {
 }
 
 export function makeBases(chart: IChartApi, bars: ISeriesApi<"Bar">, color: string) {
-  const lines = Array.from({ length: DRAWN }, () =>
-    chart.addSeries(LineSeries, { color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }),
-  );
+  let lines: { price: number; from: string; to: string }[] = [];
   let zones: IPriceLine[] = [];
+  const x = (time: string) => chart.timeScale().timeToCoordinate(time as Time);
+  // Not a series for each: the library works every series through again whenever one changes.
+  const redraw = overlay(bars, ({ context }) => {
+    context.fillStyle = color;
+    for (const line of lines) {
+      const from = x(line.from), to = x(line.to), y = bars.priceToCoordinate(line.price);
+      if (from !== null && to !== null && y !== null) context.fillRect(from, Math.round(y) - 1, to - from, 2);
+    }
+  });
 
   return {
     /** Draws, and gives back the markers to add and a line of text about the current base. */
@@ -33,17 +42,16 @@ export function makeBases(chart: IChartApi, bars: ISeriesApi<"Bar">, color: stri
       const drawn = all.slice(-DRAWN);
       const barOn = (day: string) => shown.find((b) => b.time >= day)!.time;
       const markers: SeriesMarker<Time>[] = [];
-      const levels: Level[] = [];
-      lines.forEach((line, i) => {
-        const base = drawn[i];
-        if (!base) return line.setData([]);
+      lines = [];
+      for (const base of drawn) {
         const from = barOn(base.start);
         const to = barOn(base.end);
-        if (from < to) levels.push({ price: base.pivot, from, to });
-        line.setData(from < to ? [{ time: from, value: base.pivot }, { time: to, value: base.pivot }] : []);
+        if (from < to) lines.push({ price: base.pivot, from, to });
         markers.push({ time: barOn(base.lowDay), position: "belowBar", shape: "square", size: 0, color, text: `${base.type} ${base.depth.toFixed(0)}%` });
         if (base.status !== "forming") markers.push({ time: to, position: "belowBar", shape: "arrowUp", color });
-      });
+      }
+      redraw();
+      const levels: Level[] = [...lines];
 
       const base = currentBase(all, daily);
       if (!base) return { markers, levels, text: "" };

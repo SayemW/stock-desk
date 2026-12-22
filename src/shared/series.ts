@@ -77,20 +77,15 @@ export function yearExtremes(daily: readonly Bar[]): { high: boolean; low: boole
 /** Sessions in the average daily range. */
 export const RANGE_DAYS = 21;
 
-/**
- * How far the stock usually moves in a day, as a percent of its latest close: the average true
- * range, each day's high less low, stretched to the close before where the day opened beyond it.
- * A day still trading is left out.
- */
+/** A day's true range as a percent of its close: high less low, stretched to the close before (`before`) where that is outside. */
+export const trueRange = (high: number, low: number, close: number, before: number) =>
+  (100 * (Math.max(high, before) - Math.min(low, before))) / close;
+
+/** How far the stock usually moves in a day: the mean of 21 days' true ranges, each a percent of its own close. A day still trading is left out. */
 export function dailyRange(daily: readonly Bar[]): number | null {
   const full = daily.filter((b) => !b.partial).slice(-RANGE_DAYS - 1);
-  const last = full.at(-1);
-  if (full.length <= RANGE_DAYS || !last || last.close <= 0) return null;
-  const total = full.slice(1).reduce((sum, b, i) => {
-    const before = full[i]!.close;
-    return sum + Math.max(b.high, before) - Math.min(b.low, before);
-  }, 0);
-  return (100 * total) / RANGE_DAYS / last.close;
+  if (full.length <= RANGE_DAYS || full.some((b) => b.close <= 0)) return null;
+  return full.slice(1).reduce((sum, b, i) => sum + trueRange(b.high, b.low, b.close, full[i]!.close), 0) / RANGE_DAYS;
 }
 
 /** Figures for a table row, from daily bars. */
