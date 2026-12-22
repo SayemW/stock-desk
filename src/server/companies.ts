@@ -1,6 +1,7 @@
 // Every company's figures and industry, for ratings, screens and industry groups.
 import { bulkSplits } from "./bulk.ts";
 import { db } from "./db.ts";
+import { HttpError } from "./fetch.ts";
 import { companyRecord, filingState } from "./sec.ts";
 import type { Growth } from "../shared/screens.ts";
 import type { Company } from "../shared/types.ts";
@@ -8,6 +9,13 @@ import type { Company } from "../shared/types.ts";
 db.exec(`CREATE TABLE IF NOT EXISTS companies (
   symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL
 )`);
+
+/** SEC refused after about 1,800 companies at four a second. */
+const EACH = 1000;
+/** SEC lets a caller it has refused back in after ten minutes. */
+const PAUSE = 10 * 60_000;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** How often to look for a new filing. */
 const FRESH = 24 * 3_600_000;
@@ -63,7 +71,7 @@ export interface Source {
 /** Brings each company up to date. Figures are fetched again after a new filing or a split. */
 export async function downloadCompanies(
   symbols: string[],
-  { source = { state: filingState, record: companyRecord } as Source, workers = 4, progress = (_done: number, _total: number) => {} } = {},
+  { source = { state: filingState, record: companyRecord } as Source, workers = 2, each = EACH, pause = PAUSE, progress = (_done: number, _total: number) => {} } = {},
 ): Promise<void> {
   const before = new Map(
     db.prepare("SELECT symbol, outcome, filed, checked_at FROM companies").all().map((r) => [String(r.symbol), r]),
@@ -75,10 +83,20 @@ export async function downloadCompanies(
   const total = queue.length;
   let done = 0;
   let inARow = 0;
+  let holdUntil = 0;
+  let shutOut = false;
+  // Another worker may lengthen the wait while this one sleeps.
+  const waitOut = async () => {
+    while (Date.now() < holdUntil) await sleep(holdUntil - Date.now());
+  };
   await Promise.all(
     Array.from({ length: workers }, async () => {
       for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
-        try {
+        const started = Date.now();
+        let fetched = false;
+        for (let attempt = 1; ; attempt++) try {
+          await waitOut();
+          if (shutOut) return;
           const state = await source.state(symbol);
           const old = before.get(symbol);
           // Earnings depend on the splits known, as well as on what was filed.
@@ -88,17 +106,36 @@ export async function downloadCompanies(
           else if (old?.outcome === "ok" && old.filed === basis) {
             db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
           } else {
+            // The look at what was filed may have taken long enough for another to be refused.
+            await waitOut();
+            if (shutOut) return;
+            fetched = true;
             const { cik, sic, industry } = state;
             const record = await source.record(symbol, cik, splits);
             save(symbol, "ok", basis, { symbol, sic, industry, ...record });
           }
           inARow = 0;
+          break;
         } catch (error) {
+          // 403 is also how SEC turns away a caller that asks too much.
+          const refused = error instanceof HttpError && (error.status === 429 || error.status === 403);
+          if (refused && attempt <= 2) {
+            holdUntil = Math.max(holdUntil, Date.now() + pause);
+            continue;
+          }
+          // Still refused after waiting: more asking would only keep us shut out.
+          if (refused) {
+            shutOut = true;
+            queue.length = 0;
+          }
           save(symbol, "failed", null, null);
           // Offline or shut out: stop asking, and carry on another time.
           if (++inARow >= 25) queue.length = 0;
           if (inARow === 1) console.error(`Figures for ${symbol}:`, (error as Error).message);
+          break;
         }
+        // Only the companies that needed a download are paced; an unchanged one costs one request.
+        if (fetched) await sleep(each - (Date.now() - started));
         progress(++done, total);
       }
     }),
