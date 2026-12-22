@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Stock desk</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/header.css">
+  <link rel="stylesheet" href="/chart.css">
+  <link rel="stylesheet" href="/block.css">
+  <link rel="stylesheet" href="/lower.css">
   <link rel="stylesheet" href="/print.css">
 </head>
 <body>
@@ -15,15 +19,21 @@
       <ul hidden></ul>
     </div>
     <div id="timeframes" role="group" aria-label="Timeframe">
-      <button data-t="1" title="1 minute a bar">1m</button><button data-t="5" title="5 minutes a bar">5m</button><button data-t="15" title="15 minutes a bar">15m</button><button data-t="30" title="30 minutes a bar">30m</button><button data-t="60" title="An hour a bar">1h</button>
-      <button data-t="D">Daily</button><button data-t="W">Weekly</button><button data-t="M">Monthly</button>
+      <button data-t="D">Days</button><button data-t="W">Weeks</button><button data-t="M">Months</button>
+      <button id="minutes-button" title="Bars of minutes or an hour"></button>
+      <div id="minutes">
+        <button data-t="1">1 minute</button><button data-t="5">5 minutes</button><button data-t="15">15 minutes</button><button data-t="30">30 minutes</button><button data-t="60">1 hour</button>
+      </div>
     </div>
-    <button id="keep"></button>
     <span id="status" role="status"></span>
     <span id="download"></span>
     <button id="today" title="Latest day of prices for this stock. Click to see everything as it was on a past day"></button>
-    <span id="asof" title="When the newest price on the screen traded, and the close the ratings were worked out from"></span>
-    <a id="help" href="/help.html" target="_blank">Help</a>
+    <button id="more-button" title="More" aria-label="More">⋯</button>
+    <div id="more">
+      <button id="keep"></button>
+      <a id="help" href="/help.html" target="_blank">Help</a>
+      <span id="asof" title="When the newest price on the screen traded, and the close the ratings were worked out from"></span>
+    </div>
   </header>
   <div id="past" hidden></div>
   <main>
@@ -53,23 +63,24 @@
             </section>
           </div>
         </dialog>
-        <aside id="figures"><section id="years"></section><section id="ratings"></section></aside>
-        <button id="fold" aria-controls="figures"></button>
         <div id="chartside">
-          <div id="titlebar"><div id="type" role="group" aria-label="Chart type"></div><div id="indicators"></div><div id="compare" role="group" aria-label="Compare"></div><div id="draw" role="group" aria-label="Drawing tools"></div><button id="print-chart" title="The chart as it stands, with its header, on one page">Print</button></div>
-          <div id="legend"></div>
           <div id="chart"></div>
+          <div id="legend"></div>
+          <div id="block"><aside id="figures"><section id="years"></section><section id="ratings"></section></aside><button id="fold" aria-controls="figures"></button></div>
+          <div id="charttools">
+            <div id="titlebar"><div id="type" role="group" aria-label="Chart type"></div><div id="indicators"></div><div id="compare" role="group" aria-label="Compare"></div><div id="draw" role="group" aria-label="Drawing tools"></div><button id="print-chart" title="The chart as it stands, with its header, on one page">Print</button></div>
+            <button id="charttools-fold" aria-controls="titlebar"></button>
+          </div>
         </div>
       </div>
+      <div id="panel-line" class="line" aria-label="Width of the side panel"></div>
       <aside id="panel" hidden></aside>
-      <nav id="strip" aria-label="Side panels"></nav>
+      <nav id="strip" aria-label="Side panels"><button id="strip-fold"></button></nav>
     </section>
+    <div id="table-line" class="line" title="Drag for a higher or lower table; a double click puts it away and back" aria-label="Height of the table"></div>
     <section id="bottom">
       <div id="tools">
         <select id="lists" aria-label="Watchlist"></select>
-        <button data-list id="new-list">New list</button>
-        <button data-list id="rename-list">Rename</button>
-        <button data-list id="delete-list">Delete</button>
         <select id="reports" aria-label="Report or screen">
           <option value="">List</option>
           <option value="flagged" data-as-list>All flagged stocks</option>
@@ -81,17 +92,21 @@
           <option value="expected">Earnings expected</option>
           <option value="top-rated">Top ratings</option>
         </select>
-        <button id="screens">Screens…</button>
-        <button id="play">▶ Play</button>
         <span id="report-title" role="status"></span>
-        <span id="row-count"></span><button id="columns">Columns…</button>
-        <button id="export-csv" title="Download current rows in sort order. Missing or pending values are blank.">Export CSV</button>
-        <button id="print-table" title="All rows in sort order, with the columns shown">Print</button>
-        <div id="sizes" role="group" aria-label="Table size">
-          <button data-s="small">Small</button><button data-s="half">Half</button><button data-s="full">Full</button>
+        <span id="row-count"></span>
+        <button id="play">▶ Play</button>
+        <button id="table-button" title="Lists, columns, export and print" aria-label="More for the table">⋯</button>
+        <div id="table-menu">
+          <button data-list id="new-list">New list</button>
+          <button data-list id="rename-list">Rename list</button>
+          <button data-list id="delete-list">Delete list</button>
+          <button id="screens">Screens…</button>
+          <button id="columns">Columns…</button>
+          <button id="export-csv" title="Download current rows in sort order. Missing or pending values are blank.">Export CSV</button>
+          <button id="print-table" title="All rows in sort order, with the columns shown">Print table</button>
         </div>
       </div>
-      <div id="lower"><nav id="tree" aria-label="Screens, lists and reports"></nav><div id="tablewrap"><table></table></div></div>
+      <div id="lower"><nav id="tree" aria-label="Screens, lists and reports"></nav><div id="tree-line" class="line" title="Drag for a wider or narrower part; a double click puts it away and back" aria-label="Width of screens, lists and reports"></div><div id="tablewrap"><table></table></div></div>
     </section>
   </main>
   <script type="module" src="/main.js"></script>
