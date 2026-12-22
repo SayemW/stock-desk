@@ -65,7 +65,7 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", bars: Bar[] | n
 
 interface Options {
   workers?: number;
-  /** How long to hold off after being told to slow down. */
+  /** How long every worker holds off after one is told to slow down. */
   pause?: number;
   progress?: (done: number, total: number) => void;
 }
@@ -82,22 +82,26 @@ export async function download(
   const total = queue.length;
   let done = 0;
   let inARow = 0;
+  let holdUntil = 0;
   await Promise.all(
     Array.from({ length: workers }, async () => {
       for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
         for (let attempt = 1; ; attempt++) {
+          while (Date.now() < holdUntil) await new Promise((r) => setTimeout(r, holdUntil - Date.now()));
           try {
             save(symbol, "ok", (await fetchHistory(symbol)).bars);
             inARow = 0;
           } catch (error) {
             const status = error instanceof HttpError ? error.status : 0;
             if (status === 429 && attempt <= 3) {
-              await new Promise((r) => setTimeout(r, pause * attempt));
+              holdUntil = Math.max(holdUntil, Date.now() + pause * attempt);
               continue;
             }
             const none = status === 404 || (error as Error).message.startsWith("No prices for");
             save(symbol, none ? "none" : "failed", null);
             inARow = none ? 0 : inARow + 1;
+            // Still refused after waiting: more asking would only keep us shut out.
+            if (status === 429) queue.length = 0;
             // Offline or shut out: stop asking, and carry on another time.
             if (inARow >= 25) queue.length = 0;
           }

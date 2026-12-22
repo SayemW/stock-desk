@@ -50,3 +50,12 @@ test("symbols no longer listed are left out, and a failed refresh shows", async 
   assert.deepEqual([status.loaded, status.failed, status.complete], [0, 1, false]);
   assert.equal([...allBars(["NEW"])].length, 1);
 });
+
+test("when waiting doesn't help, the download stops rather than keep asking", async () => {
+  let asked = 0;
+  await download(["E1", "E2", "E3", "E4", "E5"], async () => {
+    asked++;
+    throw new HttpError(429, "slow down");
+  }, { workers: 1, pause: 1 });
+  assert.equal(asked, 4);
+});
