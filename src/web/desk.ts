@@ -1,6 +1,7 @@
 // The one place that knows in which ready-made file a figure is, and works out from the files what the
 // home server would answer. The rest of the page asks by the same addresses, wherever it runs.
 import { INDEXES } from "../shared/market.ts";
+import { isGroup } from "../shared/industry.ts";
 import type { Rule, StockValues, Value } from "../shared/measure-types.ts";
 import { AVERAGE_RISING, IN, MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
 import { lengthName } from "../shared/ready.ts";
@@ -146,6 +147,8 @@ export function makeDesk(get: GetFile) {
   /** The answer to what the page asks at `path`, or null where no file has it and a function is to be asked. */
   return function answer(path: string, payload?: unknown): Promise<unknown> | null {
     const [address = "", query = ""] = path.split("?"), [name = "", ...rest] = address.split("/").map(decodeURIComponent);
+    // No file has an industry group's index.
+    if (isGroup(rest[0] ?? "")) return null;
     return Object.hasOwn(answers, name) ? answers[name]!(rest.join("/"), payload, new URLSearchParams(query)) : null;
   };
 }
