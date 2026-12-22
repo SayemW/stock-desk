@@ -6,12 +6,14 @@ import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import { createGunzip } from "node:zlib";
 import { DATA_DIR, PUBLISHED, USER_AGENT } from "./config.ts";
 // Makes the tables this replaces, and through it those of the prices.
 import "./companies.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
+import type { Ranks } from "./measures.ts";
 import { swapTables, type Incoming } from "./swap.ts";
 import { lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { readManifest, releaseTag, type FileKind, type Manifest, type PublishedFile } from "../shared/manifest.ts";
@@ -33,10 +35,11 @@ export function publishedState(): PublishedState | null {
   return row ? { day: String(row.day), built: String(row.built), kinds: JSON.parse(String(row.kinds)) as FileKind[] } : null;
 }
 
-/** The published ratings as they came, for whoever knows their shape. */
-export function publishedRatings(): unknown {
-  const row = db.prepare("SELECT ratings FROM published").get();
-  return row?.ratings ? JSON.parse(String(row.ratings)) : null;
+/** Null unless both kinds of rating are there, for the same day: one without the other can't be combined. */
+function readRanks(input: unknown): Ranks | null {
+  const { prices, grades } = (input ?? {}) as Partial<Ranks>;
+  const whole = prices?.ratings && prices.prior && grades?.ranks && grades.unrated && grades.strength?.combined;
+  return whole && grades.strength!.date === prices.date ? { prices, grades } : null;
 }
 
 /** How long after the close a day's build may take before it counts as missed, in minutes. */
@@ -65,6 +68,19 @@ export function lateSince(now = Date.now()): string | null {
   const state = publishedState();
   // Older still, and our own download has taken over.
   return state && covered("companies", now) && state.day < due(now, 1) ? state.day : null;
+}
+
+let parsed: { built: string; ranks: Ranks | null } | null = null;
+
+/** The published ratings while they are recent, read once for each build; null without any. */
+export function publishedRanks(now = Date.now()): Ranks | null {
+  const state = covered("ratings", now) ? publishedState() : null;
+  if (!state) return null;
+  if (parsed?.built !== state.built) {
+    const row = db.prepare("SELECT ratings FROM published").get();
+    parsed = { built: state.built, ranks: row?.ratings ? readRanks(JSON.parse(String(row.ratings))) : null };
+  }
+  return parsed.ranks;
 }
 
 async function request(path: string, timeout: number): Promise<Response> {
@@ -111,7 +127,7 @@ async function apply(manifest: Manifest, folder: string): Promise<void> {
     const path = await fetchFile(manifest.day, file, folder);
     if (file.kind === "ratings") {
       ratings = await readFile(path, "utf8");
-      JSON.parse(ratings);
+      if (!readRanks(JSON.parse(ratings))) throw new Error("the published ratings aren't whole");
     } else {
       tables.push({ table: file.kind, path, rows: manifest.counts[file.kind] });
     }
@@ -123,18 +139,24 @@ async function apply(manifest: Manifest, folder: string): Promise<void> {
   });
 }
 
+/** Between tries for the manifest: a moment offline mustn't start an hour of downloads of our own. */
+const WAITS = [10_000, 40_000];
+
 /** The newest build's manifest as it came; null while nothing has been published. */
-async function newest(): Promise<unknown> {
-  try {
-    return await (await request("latest/download/manifest.json", 30_000)).json();
-  } catch (error) {
-    if (error instanceof HttpError && error.status === 404) return null;
-    throw error;
+async function newest(waits: readonly number[]): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await (await request("latest/download/manifest.json", 30_000)).json();
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 404) return null;
+      if (attempt >= waits.length) throw error;
+      await sleep(waits[attempt]);
+    }
   }
 }
 
-async function update(): Promise<boolean> {
-  const latest = await newest();
+async function update(waits: readonly number[]): Promise<boolean> {
+  const latest = await newest(waits);
   if (latest === null) return false;
   const manifest = readManifest(latest);
   if (!manifest) throw new Error("the newest build is of a kind this version can't read; updating the app may help");
@@ -158,9 +180,9 @@ let running: Promise<boolean> | null = null;
  * Takes the newest published data if it's newer than what is here; true if anything changed.
  * Whatever goes wrong, what was here stays as it was, and the next call tries again.
  */
-export function updatePublished(): Promise<boolean> {
+export function updatePublished(waits = WAITS): Promise<boolean> {
   if (!PUBLISHED) return Promise.resolve(false);
-  running ??= update()
+  running ??= update(waits)
     .catch((error: unknown) => {
       console.error("Kept the data there was; couldn't use the published:", (error as Error).message);
       return false;

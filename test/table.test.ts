@@ -54,3 +54,10 @@ test("the stored close supersedes an intraday quote for that stock, even after a
   assert.equal(superseded(day, { priceDay: day, partial: false }), true);
   assert.equal(superseded(day, { priceDay: "2026-12-22", partial: true }), true);
 });
+
+test("growth from before the latest results stays blank until their figures are in", () => {
+  const values = { epsChange0: 40, salesChange0: 30 };
+  const csv = (awaiting?: boolean) => tableCsv([{ symbol: "X", awaiting, values }], ["symbol", "epsChange0", "salesChange0"]).split("\r\n")[1];
+  assert.equal(csv(), '"X",40,30');
+  assert.equal(csv(true), '"X",,');
+});

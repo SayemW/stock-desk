@@ -8,11 +8,12 @@ export const REPORTS: Record<ReportName, string> = {
   "breaking-out": "Breaking out today",
   "new-highs": "New highs vs prior 252 sessions",
   "volume-leaders": "Volume increases vs prior 50 sessions",
+  "just-reported": "Results announced in the past week",
 };
 
 /** Thinner or cheaper stocks than this are left out: their patterns say little. */
-const MIN_PRICE = 10;
-const MIN_VOLUME = 100_000;
+export const MIN_PRICE = 10;
+export const MIN_VOLUME = 100_000;
 /** How far under the buy point still counts as near. */
 const NEAR = 0.05;
 

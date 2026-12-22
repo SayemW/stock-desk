@@ -1,0 +1,70 @@
+// Downloads one session's data for all stocks, works out the ratings and writes the files to publish:
+//   DATA_DIR=... node scripts/daily.ts OUT_DIR
+// What DATA_DIR holds from the day before is added to. Ends with an error unless the day is whole.
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { checkDay, type Downloaded } from "./daily-facts.ts";
+import { jsonFile, tableFile } from "./daily-files.ts";
+import { download, keptPrices } from "../src/server/bulk.ts";
+import { downloadCompanies } from "../src/server/companies.ts";
+import { db } from "../src/server/db.ts";
+import { rankAll } from "../src/server/rankings.ts";
+import { allSymbols } from "../src/server/symbols.ts";
+import { history, updatedHistory } from "../src/server/yahoo.ts";
+import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
+import { MANIFEST_FORMAT, type Manifest } from "../src/shared/manifest.ts";
+import type { History } from "../src/shared/types.ts";
+
+/** Minutes after the close by which late trades are in the day's bar. */
+const SETTLED = 60;
+/** Published only when the project's owner has turned it on: the prices are Yahoo's. */
+const WITH_PRICES = process.env.PUBLISH_PRICES === "yes";
+
+const progress = (what: string) => (done: number, total: number) => {
+  if (done % 500 === 0 || done === total) console.log(`${what}: ${done} of ${total}`);
+};
+
+/** Prices up to `session`: a run that starts late may also be given a later day. */
+async function pricesUpTo(symbol: string, session: string): Promise<History> {
+  const all = await updatedHistory(symbol, keptPrices(symbol));
+  return { ...all, bars: all.bars.filter((b) => b.time <= session) };
+}
+
+/** Brings the stored prices and figures up to `session`. Those that failed are tried once more. */
+async function bringUpToDate(symbols: string[], session: string) {
+  const since = closedAt(session) + SETTLED * 60_000;
+  for (const name of ["Prices", "Prices, again"]) {
+    await download(symbols, (s) => pricesUpTo(s, session), { since, progress: progress(name) });
+  }
+  // After the prices: earnings per share depend on the splits.
+  for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { since, progress: progress(name) });
+}
+
+async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const files = await Promise.all([
+    tableFile(db, "companies", day.symbols, out),
+    jsonFile("ratings", { day: day.session, ...day.rankings }, out),
+    ...(WITH_PRICES ? [tableFile(db, "prices", day.symbols, out)] : []),
+  ]);
+  const { prices, companies } = day.facts;
+  return {
+    format: MANIFEST_FORMAT, day: day.session, built: new Date().toISOString(),
+    counts: { symbols: day.symbols.length, prices: prices.ok, companies: companies.ok }, failed: day.failed, files,
+  };
+}
+
+const out = process.argv[2];
+if (!out) throw new Error("Say where to write the files");
+const session = lastClosedSession(Date.now(), SETTLED);
+console.log(`Building ${session}${WITH_PRICES ? ", prices included" : ", without the prices"}.`);
+// Yesterday's list may still be stored, without the day's new listings.
+const symbols = (await allSymbols(3_600_000)).map((s) => s.symbol);
+await bringUpToDate(symbols, session);
+const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
+const day = checkDay(db, { session, symbols, index, rankings: await rankAll(symbols, index) });
+// Last, so that a folder with a manifest is a whole day.
+const manifest = await writeFiles(day, out);
+writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 2));
+console.log(JSON.stringify({ ...manifest, failed: manifest.failed.length }, null, 2));
