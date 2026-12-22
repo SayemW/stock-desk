@@ -11,6 +11,7 @@ import { lastClosedSession } from "../src/shared/calendar.ts";
 import { INDEXES } from "../src/shared/market.ts";
 import type { PastFile } from "../src/shared/ready-past.ts";
 import { historyOf, type MarketFile, type StockFile } from "../src/shared/ready.ts";
+import { readFiles } from "../src/shared/several.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const LAST = lastClosedSession(Date.now(), 0);
@@ -49,6 +50,16 @@ test("there is no set before there are prices, and then one whose files are made
   assert.deepEqual(historyOf(await read<StockFile>(`${night}/stock/BRK.B`), "").bars, history("BRK.B").bars);
   for (const path of ["table", "groups", "reports", "splits", "period/changeOver-3m", "weeks/%5EGSPC", "index/%5EIXIC"]) assert.equal((await get(`${night}/${path}`)).status, 200, path);
   for (const path of ["stock/NOPE", "period/changeOver-37d", "toString", "stock/", "known"]) assert.equal((await get(`${night}/${path}`)).status, 404, path);
+});
+
+test("several stocks come in one answer, each as it is by itself", async () => {
+  const night = await nameNow(), answer = await get(`${night}/stocks/AAA,NOPE,BRK.B`);
+  assert.deepEqual([answer.status, answer.headers.get("content-encoding"), answer.headers.get("cache-control")], [200, null, "no-store"]);
+  const files = await readFiles(new Uint8Array(await answer.arrayBuffer()));
+  assert.deepEqual([...files.keys()], ["AAA", "NOPE", "BRK.B"]);
+  assert.equal(files.get("NOPE"), null);
+  for (const symbol of ["AAA", "BRK.B"]) assert.deepEqual(JSON.parse(files.get(symbol)!), await read(`${night}/stock/${symbol}`));
+  assert.deepEqual([(await get(`${night}/stocks/first`)).status, (await get("home-gone/stocks/AAA")).status], [400, 404]);
 });
 
 test("another pass over the stocks makes another set, and the one before it is gone", async () => {

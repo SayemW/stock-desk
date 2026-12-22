@@ -1,4 +1,6 @@
 // The same ready-made files on one's own computer, each made when the page asks for it.
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { bulkSplits } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
 import { stocksOf, type Ranks } from "./measures.ts";
@@ -15,6 +17,7 @@ import { phaseAt } from "../shared/live.ts";
 import { INDEXES } from "../shared/market.ts";
 import { splitsFile, type SplitsFile } from "../shared/ready-past.ts";
 import { HOME } from "../shared/ready.ts";
+import { joinFiles, MOST_AT_ONCE, readSeveral } from "../shared/several.ts";
 import type { SymbolInfo } from "../shared/types.ts";
 
 /** The set that the page reads now: another pass over the stocks makes another. */
@@ -44,6 +47,8 @@ async function current() {
   return held;
 }
 
+/** Not all at once, so that the open stock is answered in between. */
+const zipped = promisify(gzip) as (text: string) => Promise<Buffer>;
 const notHere = () => new HttpError(404, "Not found");
 
 async function splitsAfter(day: string): Promise<SplitsFile> {
@@ -66,6 +71,18 @@ export function reaches(day: string, now: number): boolean {
 export const currentNight = (): Promise<string | null> =>
   current().then(({ name, makers }) => (reaches(makers.day, Date.now()) ? name : null), () => null);
 
+/** The files of several stocks in one, as the host gives them out. */
+async function severalOf(set: Held, list: string): Promise<Uint8Array> {
+  const symbols = readSeveral(list);
+  if (!symbols) throw new HttpError(400, `Choose up to ${MOST_AT_ONCE} stocks`);
+  const files: Parameters<typeof joinFiles>[0][number][] = [];
+  for (const symbol of symbols) {
+    const info = set.infos.get(symbol), file = info && oneStockFile(info, set.makers.stocks, set);
+    files.push({ symbol, file: file ? await zipped(JSON.stringify(file)) : null });
+  }
+  return joinFiles(files);
+}
+
 /** What is at /n/NIGHT/PATH, or at /n/past/DAY. */
 export async function homeFile(night: string, path: string): Promise<unknown> {
   if (night === "past") return pastOf(path);
@@ -75,6 +92,7 @@ export async function homeFile(night: string, path: string): Promise<unknown> {
   const make = makers.made.get(path);
   if (make) return make();
   if (path === "splits") return splitsAfter((await pastDays()).first);
+  if (path.startsWith("stocks/")) return severalOf(set, path.slice("stocks/".length));
   const info = path.startsWith("stock/") ? set.infos.get(path.slice("stock/".length)) : undefined;
   // From the same data as the rest: the page keeps it as long as the set, and asks for prices of this moment by themselves.
   const file = info && oneStockFile(info, makers.stocks, set);
