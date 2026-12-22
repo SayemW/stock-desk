@@ -3,6 +3,7 @@
 import { readTables, textOf, type Cell, type Table } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
 import { columnBasis, completed, isOf, kindByColumn, readHeading, rowKind, speaksOfAdjusted, speaksOfDistributable, type Heading, type RowKind } from "./release-periods.ts";
+import { joined } from "./release-tables.ts";
 import { pairInText } from "./release-text.ts";
 
 export interface Pair {
@@ -55,7 +56,7 @@ function amount(cell: Cell, next: Cell | undefined): number | null {
 const covers = (over: Cell, under: Cell) => over.from < under.to && over.to > under.from;
 const filled = (row: readonly Cell[]) => row.filter((c) => c.text && !/^[$€£)%\s]+$/.test(c.text));
 /** Words that only headings over columns have. */
-const HEADS = /(?:\b|fy)20[1-4]\d\b|\bmonths?\b|\bweeks?\b|\bquarter|\bq[1-4]\b|\b[1-4]q|\bgaap\b|\badjust|\breported\b|\byears?\b|\bchange\b|\bper\b.*\bshare\b|\beps\b|\bcurrency[- ]neutral\b|\bconstant[- ]currenc|^(?:low|high)\b|\d\/\d+\/\d|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d/i;
+const HEADS = /(?:\b|fy)20[1-4]\d\b|\bfy ?['’]?\d\d\b|\bmonths?\b|\bweeks?\b|\bquarter|\bq[1-4]\b|\b[1-4]q|\bgaap\b|\badjust|\breported\b|\byears?\b|\bchange\b|\bper\b.*\bshare\b|\beps\b|\bcurrency[- ]neutral\b|\bconstant[- ]currenc|^(?:low|high)\b|\d\/\d+\/\d|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d/i;
 
 /** The figures of a row, by the cell each is in. */
 function valuesOf(cells: readonly Cell[]): { cell: Cell; value: number }[] {
@@ -74,7 +75,9 @@ function isPeriod(text: string): boolean {
 /** Whether a row without figures is one of headings over the columns. */
 function isHeading(row: readonly Cell[]): boolean {
   const over = row.filter((c) => c !== row[0] || c.from > 0 || c.to - c.from > 3);
-  return (over.some((c) => HEADS.test(c.text)) || (row.length > 1 && isPeriod(row[0]!.text))) && !row.some((c) => /^\(?\d{1,3}(,\d{3})+\)?$/.test(c.text));
+  // Two short numbers, or dashes, beside a label are its figures.
+  if (row.filter((c) => /^\(?\d{1,3}\)?$|^[—–-]$/.test(c.text)).length > 1 || row.some((c) => /^\(?\d{1,3}(,\d{3})+\)?$/.test(c.text))) return false;
+  return over.some((c) => HEADS.test(c.text)) || (row.length > 1 && isPeriod(row[0]!.text));
 }
 
 /** Between headings, a row of single words over the columns, like "Per" over "Share", is one too. */
@@ -177,6 +180,9 @@ function sectionBasis(text: string): Section {
 const tooShort = (heads: readonly Cell[][], cell: Cell) =>
   heads.flatMap((row) => (row.length === 1 && row[0]!.from > 0 && !covers(row[0]!, cell) ? [row[0]!.text] : []));
 
+/** "FY26" or "Fiscal 2026" alone over a column. */
+const FISCAL_YEAR = /^(?:fy|fiscal(?: year)?) ?['’]?(?:20)?\d\d$/i;
+
 /** Beside columns such as "4Q22" and "3Q22" a bare "2022" is the whole year. */
 function isWholeYear(heads: readonly Cell[][], cell: Cell): boolean {
   return heads.some((row) => row.some((c) => c.from > 0 && covers(c, cell) && /^20\d\d$/.test(c.text)) && row.some((c) => {
@@ -204,6 +210,8 @@ function figureAt(cell: Cell, label: string, { heads, before, section }: Place):
   const named = columnBasis(over.filter((t) => t.length <= TITLE && !/reconcil/i.test(t)).join(" "));
   if (named === "neither" || (named === "official" && kind.basis === "adjusted")) return null;
   const whole = completed(heading, ...titles, corner, ...tooShort(heads, cell), before.slice(-250));
+  // Nothing around it says that it's only a part of the year.
+  if (whole.length === null && over.some((t) => FISCAL_YEAR.test(t))) Object.assign(whole, { length: "other", months: 12 });
   return { ...asAdjusted(kind, label, named, section ?? sectionBasis(titles.join(" "))), heading: whole, unit: [label, ...over].some(inCents) ? 0.01 : 1 };
 }
 
@@ -304,7 +312,7 @@ function datedOfficial(figures: readonly Figure[], expected: Expected): number |
 /** Reads one release, whose text is `html`. */
 export function releaseEps(html: string, expected: Expected): ReleaseEps {
   let rows = 0;
-  const figures = readTables(html).flatMap((table) => {
+  const figures = joined(readTables(html)).flatMap((table) => {
     const found = figuresOf(table, rows);
     rows += table.rows.length;
     return found;
