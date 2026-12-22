@@ -162,7 +162,7 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
 #draw button:disabled { opacity: 0.45; cursor: default; }
 #compare, #type, #indicators { display: flex; gap: 4px; align-items: center; margin-left: 10px; padding-top: 4px; }
 #draw { margin-left: auto; }
-.indicator { display: inline-block; }
+.indicator { display: inline-block; margin-right: 12px; }
 #compare span { display: contents; }
 #compare button, #type button, #indicators button { padding: 1px 8px; font-size: 12px; }
 .indicators { position: fixed; margin: 0; width: 340px; padding: 8px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }

@@ -41,7 +41,7 @@ function describe({ indicator, lines }: Drawn, at: number): HTMLElement {
   const show = (value: number | null | undefined) => (value == null ? "—" : indicator.kind === "rsi" ? value.toFixed(1) : price(value));
   const values = lines.filter((line) => line.as !== "columns").map((line) => show(line.values[at])).join(" / ");
   const part = el("span", "", { class: "indicator" });
-  part.append(swatch(indicator), `${labelOf(indicator)}  ${values}   `);
+  part.append(swatch(indicator), `${labelOf(indicator)}  ${values}`);
   return part;
 }
 
