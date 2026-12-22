@@ -1,12 +1,13 @@
 // The picker that puts a report in the table in place of the list.
 import { lastScreenDates, setupScreens } from "./screens.ts";
 import type { Report, Row } from "../shared/types.ts";
-import type { ScreenResult, Rule } from "../shared/measure-types.ts";
-import { api, post } from "./api.ts";
+import { evaluateScreen } from "./screen-rules.ts";
+import type { Rule } from "../shared/measure-types.ts";
+import { api } from "./api.ts";
 
-async function runScreen(name: string, rules: Rule[]): Promise<Report> {
+async function runScreen(name: string, rules: Rule[], active: () => boolean): Promise<Report> {
   const columns = ["price", "change", "volumeVsAverage", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0"];
-  const result = await post<ScreenResult>("screen", { rules, columns });
+  const result = await evaluateScreen(rules, columns, active);
   const rows = result.rows.map(({ symbol, name, values }) => {
     const number = (key: string) => typeof values[key] === "number" ? values[key] : null;
     return { symbol, name, price: number("price")!, change: number("change"), volumeVsAverage: number("volumeVsAverage"),
@@ -34,7 +35,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
     show([]);
     title.textContent = "Loading…";
     try {
-      const report = screen ? await runScreen(screen.name, screen.rules) : await api<Report>(`reports/${name}`);
+      const report = screen ? await runScreen(screen.name, screen.rules, () => current === request) : await api<Report>(`reports/${name}`);
       if (current !== request) return;
       if (screen) {
         if (report.asOf) lastScreenDates.set(screen.id, report.asOf);

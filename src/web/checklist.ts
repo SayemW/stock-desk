@@ -1,5 +1,7 @@
-import { fields, matches, screenValues, needsGrowth, type Growth } from "../shared/screens.ts";
-import { api } from "./api.ts";
+import { ruleKey, meets } from "../shared/measures.ts";
+import type { ScreenResult } from "../shared/measure-types.ts";
+import { describe } from "./screen-rules.ts";
+import { post } from "./api.ts";
 import { el } from "./format.ts";
 import type { Panel } from "./panels.ts";
 import { groupScreens, lastScreenDates, readScreens } from "./screens.ts";
@@ -26,46 +28,41 @@ export const checklist: Panel = {
     picker.style.width = "100%";
     const results = el("div", "", { "aria-live": "polite" });
     root.append(picker, results);
-    const bars = stock.history?.bars;
-    if (!bars?.length) {
-      results.append(el("p", stock.error ?? (bars ? "No prices available." : "Loading prices…")));
-    }
     let request = 0;
     const draw = async () => {
       const id = ++request;
       localStorage.setItem("checklist", picker.value);
-      if (!bars?.length) return;
       const { rules } = screens.find(s => s.id === picker.value)!;
-      let growth: Growth | null = null;
-      if (needsGrowth(rules)) {
-        results.textContent = "Checking cached figures…";
-        growth = await api<Growth | null>(`growth/${encodeURIComponent(stock.symbol)}`).catch(() => null);
+      results.textContent = "Checking…";
+      try {
+        const data = await post<Omit<ScreenResult, "after" | "total">>("values", {
+          symbols: [stock.symbol], ids: rules.map(ruleKey),
+        });
         if (id !== request) return;
+        const values = data.rows[0]?.values;
+        if (!values) return results.replaceChildren(el("p", "No stored values for this stock."));
+        const items = el("div");
+        let count = 0;
+        for (const rule of rules) {
+          const value = values[ruleKey(rule)] ?? null;
+          const met = meets(rule, value);
+          if (met) count++;
+          const shown = typeof value === "boolean" ? value ? "Yes" : "No"
+            : typeof value === "number" ? value.toLocaleString(undefined, { maximumFractionDigits: 4 }) : value;
+          items.append(el("h3", describe(rule)), el("div", value === null ? "Unavailable" :
+            (met ? "Met" : "Missed") + " · " + shown, { class: value === null ? "" : met ? "up" : "down" }));
+        }
+        const day = lastScreenDates.get(picker.value);
+        const chart = stock.history?.bars.at(-1)?.time;
+        const dates = el("p", "Stored prices · " + (data.asOf ?? "—"));
+        if (day && day !== data.asOf) dates.append(el("br"), "Last screen · " + day);
+        if (chart && chart !== data.asOf) dates.append(el("br"), "Chart · " + chart);
+        results.replaceChildren(el("h3", `${count} of ${rules.length} met`), dates, items);
+      } catch (error) {
+        if (id === request) results.textContent = (error as Error).message;
       }
-      const values = { ...screenValues(bars), epsChange: growth?.epsChange ?? null, salesChange: growth?.salesChange ?? null };
-      let count = 0;
-      const items = el("div");
-      for (const rule of rules) {
-        const value = values[rule.field];
-        const met = matches(rule, value);
-        if (met) count++;
-        const op = rule.op === ">=" ? "≥" : "≤";
-        const label = el("h3", `${fields[rule.field]} ${op} ${rule.value}`);
-        const detail = met === null ? "Unavailable" :
-          `${met ? "Met" : "Missed"} · ${value!.toLocaleString(undefined, { maximumFractionDigits: 4 })}`;
-        items.append(label, el("div", detail, { class: met === null ? "" : met ? "up" : "down" }));
-      }
-      if (growth?.end) items.prepend(el("p", `Quarter ended ${growth.end}`));
-      const chartDay = bars.at(-1)!.time;
-      const screenDay = lastScreenDates.get(picker.value);
-      const dates = el("p", `Chart · ${chartDay}`);
-      if (screenDay) {
-        dates.append(el("br"), `Last screen · ${screenDay}`);
-        if (screenDay !== chartDay) dates.append(el("br"), el("strong", "Dates differ. Checks use chart prices."));
-      }
-      results.replaceChildren(el("h3", `${count} of ${rules.length} met`), dates, items);
     };
     picker.onchange = draw;
-    draw();
+    void draw();
   },
 };
