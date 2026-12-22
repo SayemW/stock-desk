@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 
 mkdirSync("dist", { recursive: true });
 await build({
@@ -11,4 +11,4 @@ await build({
   sourcemap: true,
   logLevel: "warning",
 });
-for (const f of ["index.html", "help.html", "style.css", "print.css"]) copyFileSync(`src/web/${f}`, `dist/${f}`);
+for (const f of readdirSync("src/web")) if (/\.(html|css)$/.test(f)) copyFileSync(`src/web/${f}`, `dist/${f}`);

@@ -16,31 +16,39 @@ export function csvLine({ symbol, quarter, adjusted, official, filing, how }: Re
 
 const WORKERS = 4;
 
-async function readAll(symbols: readonly string[]): Promise<ReleaseRow[]> {
-  const queue = [...symbols], found = new Map<string, ReleaseRow[]>();
-  const none = { now: null, before: null };
+const NONE = { now: null, before: null };
+const failedRow = (symbol: string, how: string): ReleaseRow[] => [{ symbol, quarter: null, adjusted: NONE, official: NONE, filing: null, how }];
+
+/** What `read` gives for each company, in their order; `failedOne` stands in where it couldn't be read. */
+export async function readEach<T>(symbols: readonly string[], read: (symbol: string) => Promise<T>, failedOne: (symbol: string, how: string) => T): Promise<T[]> {
+  const queue = [...symbols], found = new Map<string, T>();
   let failed = 0;
   const work = async () => {
     for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
       try {
-        found.set(symbol, await resultsReleases(symbol));
+        found.set(symbol, await read(symbol));
       } catch (error) {
         failed++;
         const how = error instanceof HttpError ? `failed: answer ${error.status}` : "failed";
-        found.set(symbol, [{ symbol, quarter: null, adjusted: none, official: none, filing: null, how }]);
+        found.set(symbol, failedOne(symbol, how));
       }
       if (found.size % 25 === 0) console.log(`${found.size} of ${symbols.length} companies, ${failed} failed`);
     }
   };
   await Promise.all(Array.from({ length: WORKERS }, work));
   console.log(`${found.size} companies read, ${failed} failed`);
-  return symbols.flatMap((s) => found.get(s)!);
+  return symbols.map((s) => found.get(s)!);
+}
+
+/** The companies in the file named first, and the file for the table. */
+export function given() {
+  const [list, out] = process.argv.slice(2);
+  if (!list || !out) throw new Error("Which file has the symbols, and where should the table go?");
+  return { symbols: [...new Set(readFileSync(list, "utf8").split(/\s+/).filter(Boolean))], out };
 }
 
 if (import.meta.main) {
-  const [list, out] = process.argv.slice(2);
-  if (!list || !out) throw new Error("Which file has the symbols, and where should the table go?");
-  const symbols = [...new Set(readFileSync(list, "utf8").split(/\s+/).filter(Boolean))];
-  const rows = await readAll(symbols);
+  const { symbols, out } = given();
+  const rows = (await readEach(symbols, resultsReleases, failedRow)).flat();
   writeFileSync(out, [COLUMNS.map(([name]) => name).join(","), ...rows.map(csvLine)].join("\n") + "\n");
 }

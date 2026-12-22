@@ -1,40 +1,10 @@
-// How the page is arranged: the table's height, the block beside the chart, and the timeframe.
-// Each stays as it was left.
+// The timeframe, which stays as it was left. The page's sizes are in parts.ts.
 import { EVERY, type Every } from "../shared/intraday.ts";
 import type { Timeframe } from "../shared/series.ts";
 import { $, press } from "./dom.ts";
+import { makeMenu } from "./menu.ts";
+import { rearranged } from "./parts.ts";
 import { pastDay } from "./past.ts";
-
-/** Says that the page is arranged another way, for the layout that is marked as the one in use. */
-export const rearranged = () => void document.dispatchEvent(new Event("arrangement-changed"));
-
-export function setSize(size: string) {
-  document.body.dataset.size = size;
-  localStorage.setItem("size", size);
-  press("#sizes", "s", size);
-  rearranged();
-}
-
-export function setFolded(folded: boolean) {
-  document.body.classList.toggle("folded", folded);
-  localStorage.setItem("folded", folded ? "1" : "");
-  const button = $("#fold");
-  button.textContent = folded ? "›" : "‹";
-  button.title = folded ? "Show ratings and fiscal years" : "Fold ratings and fiscal years away";
-  button.setAttribute("aria-label", button.title);
-  button.setAttribute("aria-expanded", String(!folded));
-  rearranged();
-}
-
-export function setupArrangement() {
-  $("#sizes").onclick = (event) => {
-    const size = (event.target as HTMLElement).dataset.s;
-    if (size) setSize(size);
-  };
-  $("#fold").onclick = () => setFolded(!document.body.classList.contains("folded"));
-  setSize(localStorage.getItem("size") ?? "small");
-  setFolded(localStorage.getItem("folded") === "1");
-}
 
 /** Days, weeks or months, or the minutes in a bar. */
 export type Frame = Timeframe | Every;
@@ -44,15 +14,19 @@ const frameNamed = (name: string | null | undefined) => FRAMES.find((frame) => S
 /** What a timeframe shows as: a past day has only whole days. */
 export const frameOn = (past: boolean, frame: Frame): Frame => (past && typeof frame === "number" ? "D" : frame);
 
+const minutesText = (every: Every) => (every === 60 ? "1 h" : `${every} min`);
+
 /** The timeframe in use; `changed` is called when another is chosen. */
 export function makeTimeframes(changed: () => void) {
   let timeframe = frameNamed(localStorage.getItem("timeframe")) ?? "D";
   const inUse = () => frameOn(!!pastDay(), timeframe);
+  const opener = $<HTMLButtonElement>("#minutes-button");
   function show() {
-    press("#timeframes", "t", String(inUse()));
-    for (const button of document.querySelectorAll<HTMLButtonElement>("#timeframes button")) {
-      button.disabled = !!pastDay() && typeof frameNamed(button.dataset.t) === "number";
-    }
+    const frame = inUse();
+    press("#timeframes", "t", String(frame));
+    opener.textContent = `${typeof frame === "number" ? minutesText(frame) : "Minutes"} ▾`;
+    opener.setAttribute("aria-pressed", String(typeof frame === "number"));
+    opener.disabled = !!pastDay();
   }
   function choose(name: string | undefined) {
     const next = frameNamed(name);
@@ -63,6 +37,7 @@ export function makeTimeframes(changed: () => void) {
     changed();
     rearranged();
   }
+  makeMenu("#minutes-button", "#minutes");
   show();
   $("#timeframes").onclick = (event) => choose((event.target as HTMLElement).dataset.t);
   /** `chosen` is also what a past day can't show. */
