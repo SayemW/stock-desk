@@ -96,8 +96,10 @@ export class StockView {
 
   /** The bars since the last one held, which was still trading. On another day all of them, as a split may have come. */
   async #moveIntraday(asked: Current, held: Intraday) {
+    // The first request failed, or found nothing: it's made again, which also clears its message.
+    if (!held.bars.length) return this.#drawIntraday(asked, held.every);
     const path = intradayPath(held.symbol, held.every);
-    let newer = await api<Intraday>(`${path}&since=${held.bars.at(-1)?.at ?? 0}`).catch(() => null);
+    let newer = await api<Intraday>(`${path}&since=${held.bars.at(-1)!.at}`).catch(() => null);
     const whole = anotherDay(held.bars, newer?.bars ?? []);
     if (whole) newer = await api<Intraday>(path).catch(() => null);
     if (!newer?.bars.length || asked !== this.#current || asked.within !== held || held.every !== this.#parts.timeframe()) return;
