@@ -16,8 +16,10 @@ import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEndLabel } from "./end-label.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
+import { markOf } from "./eps-mark.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
+import { own } from "./keep.ts";
 import { makeIndicators } from "./indicators.ts";
 import { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
@@ -46,6 +48,7 @@ function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: Retur
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
+  own.watch(drawings.heard);
   const earnings = makeEarningsMarks(chart, bars, colors.text, colors.background);
   const strength = makeEndLabel(chart, relative, "600 20px system-ui, sans-serif", () => ({ color: colors.strength, background: colors.background }), bars);
   // The line's own colour is too faint to read.
@@ -69,7 +72,7 @@ function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLEl
 function earningsMarks(figures: Financials | null, bars: readonly Bar[]): EarningsMark[] {
   return (figures?.quarters ?? []).flatMap((q) => {
     const bar = q.announced ? barFrom(bars, q.announced) : undefined;
-    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${q.epsEstimated ? "~" : ""}${signed(q.epsChange)}` }] : [];
+    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${markOf(q)}${signed(q.epsChange)}` }] : [];
   });
 }
 

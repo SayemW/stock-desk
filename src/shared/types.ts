@@ -16,13 +16,13 @@ export interface Split {
   ratio: number;
 }
 
-/** A quarter's earnings per share as the company adjusts them, from its results release, on today's shares. */
+/** A quarter's (or a year's) earnings per share as the company adjusts them, from its results release, on today's shares. */
 export interface AdjustedQuarter {
   end: string;
   /** The day the release came out. */
   filed: string;
   now: number;
-  /** The same quarter a year before, as the same release has it. */
+  /** The same period a year before, as the same release has it. */
   before: number | null;
   /** The release's address at SEC. */
   filing: string;
@@ -34,6 +34,10 @@ export interface AdjustedQuarter {
 export interface AdjustedEps {
   /** Newest first. */
   quarters: AdjustedQuarter[];
+  /** Those of the two years before: with `quarters` 12 in a row where none is missing, each with its own `before`. */
+  older: AdjustedQuarter[];
+  /** The latest four full fiscal years. */
+  years: AdjustedQuarter[];
   /** The last four quarters together, and the same three years before. */
   growth: { end: string; now: number; then: number; how: string } | null;
 }
@@ -73,6 +77,8 @@ export interface Period {
   epsDerived: boolean;
   /** Not filed, but worked out from the profit and the share count. */
   epsEstimated?: true;
+  /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too, and the official figures. */
+  adjusted?: { before: number } & Pick<Period, "eps" | "epsChange" | "epsEstimated">;
   salesDerived: boolean;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;
@@ -101,6 +107,8 @@ export interface Row {
   awaiting?: boolean;
   /** `epsChange` is of estimates, not of filed figures. */
   epsEstimated?: true;
+  /** There where `epsChange` is of the company's adjusted earnings: the change of the official ones. */
+  epsOfficial?: number | null;
   /** Shown until the measures of all stocks have them; missing while the company isn't stored. */
   marketValue?: number | null;
   description?: string | null;
@@ -112,7 +120,7 @@ export interface Watchlist {
   symbols: string[];
 }
 
-export type ReportName = "near-buy-point" | "breaking-out" | "new-highs" | "volume-leaders" | "just-reported" | "expected" | "top-rated";
+export type ReportName = "near-buy-point" | "breaking-out" | "new-highs" | "volume-leaders" | "just-reported" | "expected" | "top-rated" | "trend-5-months" | "trend-1-month";
 
 /** Stocks picked out of all of them. */
 export interface Report {
@@ -203,6 +211,8 @@ export interface Trailing {
   then: number;
   /** 5 in `trailing5`; else 3, or 2 where that's as far back as the quarters go. */
   years: number;
+  /** There where these are adjusted earnings: the official ones. */
+  official?: Trailing | null;
 }
 
 export interface AnnualFigures {

@@ -7,7 +7,7 @@ import { faults, FIRST_VISIT, HOST, PARTS, SHARE, zipped, type ReadyFile } from 
 import { isCopied, PAGE } from "../scripts/page.ts";
 
 /** What isn't fetched on the first visit of someone who is signed in. */
-const LATER = new Set(["help.html", "sign-in.html"]);
+const LATER = new Set(["help.html", "sign-in.html", "privacy.html"]);
 
 test("script, styles and page keep to their part of the first visit", async () => {
   const { outputFiles } = await build({ ...PAGE, sourcemap: false, write: false });

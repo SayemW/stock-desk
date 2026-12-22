@@ -1,7 +1,6 @@
 import { shortAmount } from "./screen-amount.ts";
-import { api, post } from "./api.ts";
-import type { ScreenResult } from "../shared/measure-types.ts";
-import { parseKey, validRule } from "../shared/measures.ts";
+import { nameOf } from "./sources.ts";
+import { IN, parseKey, validRule } from "../shared/measures.ts";
 import type { Rule, Value } from "../shared/measure-types.ts";
 import { validRules } from "../shared/screens.ts";
 
@@ -28,12 +27,19 @@ export function checklistValue(rule: Rule, value: NonNullable<Value>) {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value !== "number") return value;
   const unit = parseKey(rule.measure)!.measure.unit;
+  if (unit === "%") return value.toFixed(1) + "%";
   if (unit !== "$" && unit !== "shares") return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
   const rounded = Math.abs(value) >= 1e3 ? Number(value.toPrecision(5)) : Number(value.toFixed(4));
   return (rounded === value ? "" : "≈ ") + limit(rounded, unit);
 }
 
+function membership({ of, is }: Rule): string {
+  const name = nameOf(of!);
+  return `${is ? "In" : "Not in"} ${name === null ? "something that is gone" : `“${name}”`}`;
+}
+
 export function describe(rule: Rule): string {
+  if (rule.measure === IN) return membership(rule);
   const { measure, n, unit } = parseKey(rule.measure)!;
   const period = measure.period ? ` · ${rule.n ?? n}${rule.unit ?? unit}` : "";
   const low = limit(rule.min ?? rule.from, measure.unit);
@@ -41,16 +47,4 @@ export function describe(rule: Rule): string {
   const range = low === undefined ? "≤ " + high : high === undefined ? "≥ " + low : low + " – " + high;
   const bound = rule.grades?.join(", ") ?? (rule.is === undefined ? range : rule.is ? "Yes" : "No");
   return measure.name + period + " · " + bound;
-}
-
-/** During startup the first measures snapshot can lag behind the page. */
-export async function evaluateScreen(rules: Rule[], columns: string[], active: () => boolean) {
-  for (let attempt = 0; ; attempt++) {
-    const result = await post<ScreenResult>("screen", { rules, columns });
-    if (result.asOf || attempt >= 8 || !active()) return result;
-    const state = await api<{ ranking: boolean }>("status");
-    if (!state.ranking || !active()) return result;
-    await new Promise(resolve => setTimeout(resolve, 750));
-    if (!active()) return result;
-  }
 }

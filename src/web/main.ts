@@ -1,7 +1,9 @@
+import { backToPlace } from "./place.ts";
 import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
 import type { History, Market } from "../shared/types.ts";
+import { startAccount } from "./account.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api, wholeHistory } from "./api.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
@@ -10,10 +12,10 @@ import { makeChart } from "./chart.ts";
 import { checklist } from "./checklist.ts";
 import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
-import { el } from "./format.ts";
+import { dayText, el } from "./format.ts";
 import { industryPanel } from "./industry-panel.ts";
 import { hearOtherTabs, own } from "./keep.ts";
-import { expect, forget, getHistory, getIndex } from "./kept.ts";
+import { expect, forget, getHistory } from "./kept.ts";
 import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
@@ -34,7 +36,7 @@ import { followRankings, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
 import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
-import { dayText, StockView } from "./stock-view.ts";
+import { StockView } from "./stock-view.ts";
 import { makeTable } from "./table.ts";
 import { technicalPanel } from "./technical.ts";
 import { makeTree } from "./tree.ts";
@@ -42,6 +44,8 @@ import { makeTree } from "./tree.ts";
 // Before the chart, which is drawn as big as its place is.
 setupParts();
 hearOtherTabs();
+backToPlace();
+void startAccount();
 
 let rankings: Rankings = { prices: null, ratings: null, grades: null };
 
@@ -71,7 +75,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   checklist,
   numbersPanel,
   ownersPanel,
-  technicalPanel(() => rankings.ratings, getIndex),
+  technicalPanel(() => rankings.ratings),
   newsPanel((symbol, days) => chart.setNews(symbol, days)),
   notesPanel(player.stop),
   marketPanel({ prices: getHistory, market: () => api<Market>("market"), open }),

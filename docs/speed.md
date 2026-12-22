@@ -1,8 +1,8 @@
 # Speed
 
 `npm run speed` builds the app, starts it on the stored data, drives it in a real browser at 1440x900
-and prints a table. It needs Chromium (`BROWSER` names another program of that family) and takes about
-a minute. Point `DATA_DIR` at a copy of the full data, not at the one you use:
+and prints a table. It needs Chrome or Chromium installed (`BROWSER` names another program of that family),
+as `npm run test:page` does, the tests of the page on made-up stocks. It takes about a minute. Point `DATA_DIR` at a copy of the full data, not at the one you use:
 
 ```sh
 DATA_DIR=/path/to/copy npm run speed

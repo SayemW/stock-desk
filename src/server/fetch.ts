@@ -29,12 +29,12 @@ const refusal = outgoing();
 /** Requests to one host, spaced at least `gap` ms apart. */
 export function politeClient(gap: number, userAgent = USER_AGENT) {
   let next = 0;
-  return async function get(url: string): Promise<Response> {
+  return async function get(url: string, timeout = 30_000): Promise<Response> {
     const at = Math.max(Date.now(), next), refused = refusal(new URL(url).host, at - Date.now());
     if (refused) throw new Limited(refused.status, refused.seconds);
     next = at + gap;
     await new Promise((r) => setTimeout(r, at - Date.now()));
-    const res = await fetch(url, { headers: { "user-agent": userAgent }, signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(url, { headers: { "user-agent": userAgent }, signal: AbortSignal.timeout(timeout) });
     if (!res.ok) throw new HttpError(res.status, `${new URL(url).host} answered ${res.status}`);
     return res;
   };

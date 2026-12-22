@@ -2,10 +2,11 @@
 // run on the server from its memory, and in the browser from a ready-made table.
 import type { Table } from "./files.ts";
 import type { Before } from "./full-day.ts";
-import type { Rule, ScreenResult, Snapshot, TableValues, Value } from "./measure-types.ts";
-import { MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
+import { officialKey, shownKey, type Rule, type ScreenResult, type Snapshot, type TableValues, type Value } from "./measure-types.ts";
+import { IN, MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
 import { MIN_PRICE, MIN_VOLUME, TOP } from "./reports.ts";
 import { isComing, justOut } from "./results.ts";
+import { TREND_REPORTS, type TrendReport } from "./trend-reports.ts";
 import type { Report, Row } from "./types.ts";
 
 export interface Stocks extends Snapshot {
@@ -13,12 +14,15 @@ export interface Stocks extends Snapshot {
   names: readonly string[];
   /**
    * A measure by "id" or "id:n:unit", or what is known beside them: "priceDay", "partial"
-   * and "epsEstimated". Undefined where it isn't known yet, while null says that there is none.
+   * and "epsEstimated"; under `officialKey` the official value, where the one shown is by adjusted earnings. Undefined where it isn't known yet, while null says that there is none.
    */
   value(i: number, key: string): Value | undefined;
   /** What today's whole-day figures are worked out from, once the day is over. */
   before(i: number): Before | null;
 }
+
+/** Quarterly changes: missing for a company that hasn't been read yet, where null would say that it has none. */
+export const COMPANY_ONLY: ReadonlySet<string> = new Set(["epsChange0", "salesChange0"]);
 
 /** A table's columns for `Stocks.before`, which only whoever makes the table and `fromTable` need to know. */
 export const BEFORE: Readonly<Record<string, (before: Before) => Value>> = {
@@ -54,39 +58,73 @@ export function fromTable({ asOf, updated, symbols, names, columns }: Table, clo
     const asked = parseKey(key), own = asked?.measure.period && closes(symbol);
     return own ? overPeriod(own, asked!.measure.id, asked!.n, asked!.unit) : undefined;
   }
-  return { asOf, updated, symbols, names, value: (i, key) => { const own = column(key); return own ? own[i] : overOwnPeriod(symbols[i]!, key); }, before: (i) => beforeIn(columns, i) };
+  function value(i: number, key: string) {
+    const own = column(key), shown = shownKey(key);
+    if (!own) return overOwnPeriod(symbols[i]!, key);
+    const unread = own[i] === null && COMPANY_ONLY.has(key) && columns.companyRead?.[i] === false;
+    // A table has the shown value itself where it isn't by adjusted earnings.
+    return unread || (shown !== key && own[i] === column(shown)?.[i]) ? undefined : own[i];
+  }
+  return { asOf, updated, symbols, names, value, before: (i) => beforeIn(columns, i) };
 }
 
 const areKeys = (keys: unknown): keys is string[] =>
   Array.isArray(keys) && keys.length <= 200 && keys.every((k) => typeof k === "string" && parseKey(k));
 
-function pick(stocks: Stocks, i: number, keys: readonly string[]): Record<string, Value> {
+/** These of a stock's values, and what the page has to know of them: that they are estimates, or the official ones. */
+export function pick(stocks: Stocks, i: number, keys: readonly string[]): Record<string, Value> {
   const values: Record<string, Value> = Object.fromEntries(keys.map((k) => [k, stocks.value(i, k) ?? null]));
   if (stocks.value(i, "epsEstimated")) values.epsEstimated = true;
+  for (const key of keys.map(officialKey)) {
+    const official = stocks.value(i, key);
+    if (official !== undefined) values[key] = official;
+  }
   return values;
 }
 
 /** The places of the stocks that traded on the latest day. Only those can be compared. */
 const current = (stocks: Stocks) => stocks.symbols.flatMap((_, i) => (stocks.asOf !== null && stocks.value(i, "priceDay") === stocks.asOf ? [i] : []));
 
-/** What a screen asks for, or in words what is wrong with it. */
-export function readScreen(input: unknown): { rules: Rule[]; columns: string[] } | string {
-  const { rules, columns = [] } = (input ?? {}) as { rules?: unknown; columns?: unknown };
-  if (!Array.isArray(rules) || rules.length > MAX_RULES || !rules.every(validRule)) return "Invalid screen rules";
-  return areKeys(columns) ? { rules, columns } : "Unknown measure";
+export interface Asked {
+  rules: readonly Rule[];
+  columns: readonly string[];
+  /** The symbols in each list, report or screen that a rule names. */
+  sets?: Readonly<Record<string, readonly string[]>>;
 }
 
-export function screen(stocks: Stocks, { rules, columns }: { rules: readonly Rule[]; columns: readonly string[] }): ScreenResult {
-  const keys = [...new Set([...columns, ...rules.map(ruleKey)])];
-  let left = current(stocks);
-  const total = left.length;
+const isSet = (set: unknown): set is string[] => Array.isArray(set) && set.length <= 10_000 && set.every((s) => typeof s === "string");
+
+/** What a screen asks for, or in words what is wrong with it. */
+export function readScreen(input: unknown): Asked | string {
+  const { rules, columns = [], sets = {} } = (input ?? {}) as { rules?: unknown; columns?: unknown; sets?: unknown };
+  if (!Array.isArray(rules) || rules.length > MAX_RULES || !rules.every(validRule)) return "Invalid screen rules";
+  const given = (rule: Rule) => rule.measure !== IN || (Object.hasOwn(sets as object, rule.of!) && isSet((sets as Record<string, unknown>)[rule.of!]));
+  if (!sets || typeof sets !== "object" || !rules.every(given)) return "A rule names stocks that weren't sent along";
+  return areKeys(columns) ? { rules, columns, sets: sets as Record<string, string[]> } : "Unknown measure";
+}
+
+/** What a rule compares, for each stock. */
+function valueOf(stocks: Stocks, rule: Rule, sets: NonNullable<Asked["sets"]>): (i: number) => Value {
+  if (rule.measure === IN) {
+    const set = new Set(sets[rule.of!]);
+    return (i) => set.has(stocks.symbols[i]!);
+  }
+  const key = ruleKey(rule);
+  return (i) => stocks.value(i, key) ?? null;
+}
+
+export function screen(stocks: Stocks, { rules, columns, sets = {} }: Asked): ScreenResult {
+  const keys = [...new Set([...columns, ...rules.filter((rule) => rule.measure !== IN).map(ruleKey)])];
+  const all = current(stocks), known: number[] = [];
+  let left = all;
   const after = rules.map((rule) => {
-    const key = ruleKey(rule);
-    left = left.filter((i) => meets(rule, stocks.value(i, key) ?? null));
+    const value = valueOf(stocks, rule, sets);
+    known.push(all.filter((i) => value(i) !== null).length);
+    left = left.filter((i) => meets(rule, value(i)));
     return left.length;
   });
   const rows = left.map((i) => ({ symbol: stocks.symbols[i]!, name: stocks.names[i]!, values: pick(stocks, i, keys) }));
-  return { asOf: stocks.asOf, updated: stocks.updated, total, after, rows };
+  return { asOf: stocks.asOf, updated: stocks.updated, total: all.length, after, known, rows };
 }
 
 /** Which values of which stocks are asked for, or in words what is wrong with that. */
@@ -109,6 +147,12 @@ export function values(stocks: Stocks, { symbols, ids }: { symbols: readonly str
   return { asOf: stocks.asOf, updated: stocks.updated, rows };
 }
 
+/** How earnings and sales grew in the latest quarter, for a row. */
+export function growthIn(value: (key: string) => Value | undefined): Pick<Row, "epsChange" | "salesChange" | "epsOfficial"> {
+  const number = (found: Value | undefined) => (typeof found === "number" ? found : null), official = value(officialKey("epsChange0"));
+  return { epsChange: number(value("epsChange0")), salesChange: number(value("salesChange0")), ...(official !== undefined && { epsOfficial: number(official) }) };
+}
+
 type Picked = Pick<Report, "asOf" | "covered" | "rows">;
 
 /** The stocks with a price of the latest session that trade enough for a report; `covered` counts the others too. */
@@ -122,12 +166,12 @@ function traded(stocks: Stocks) {
   const row = (i: number): Row => ({
     symbol: stocks.symbols[i]!, name: stocks.names[i]!, price: number(i, "price")!, change: number(i, "change"),
     volumeVsAverage: number(i, "volumeVsAverage"), offHigh: number(i, "offHigh"), yearChange: number(i, "changeOver:12:m"),
-    epsChange: number(i, "epsChange0"), salesChange: number(i, "salesChange0"),
+    ...growthIn((key) => stocks.value(i, key)),
     ...(stocks.value(i, "epsEstimated") ? { epsEstimated: true } : {}),
   });
   const enough = all.filter((i) => (number(i, "price") ?? 0) >= MIN_PRICE && (number(i, "avgVolume") ?? 0) >= MIN_VOLUME);
   const byName = (a: number, b: number) => stocks.symbols[a]!.localeCompare(stocks.symbols[b]!);
-  return { covered: all.length, enough, number, text, row, byName };
+  return { all, covered: all.length, enough, number, text, row, byName };
 }
 
 /** Stocks whose results came out in the days up to the latest session, newest first, then the largest rise. */
@@ -137,7 +181,7 @@ export function justReported(stocks: Stocks): Picked {
   const found = enough.filter((i) => day(i) && justOut(day(i)!, asOf!));
   found.sort((a, b) => day(b)!.localeCompare(day(a)!) || since(b) - since(a) || byName(a, b));
   // Until the new figures are in, the stored growth is an older quarter's.
-  const rows = found.map((i) => (stocks.value(i, "resultsFiled") ? row(i) : { ...row(i), epsChange: null, salesChange: null, awaiting: true }));
+  const rows = found.map((i) => (stocks.value(i, "resultsFiled") ? row(i) : { ...row(i), epsChange: null, salesChange: null, epsOfficial: undefined, awaiting: true }));
   return { asOf, covered, rows };
 }
 
@@ -157,5 +201,14 @@ export function topRated(stocks: Stocks): Picked {
   const combined = rating("combined"), strength = rating("strength12"), earnings = rating("earnings");
   const found = enough.filter((i) => combined(i) >= TOP.combined && strength(i) >= TOP.parts && earnings(i) >= TOP.parts);
   found.sort((a, b) => combined(b) - combined(a) || strength(b) - strength(a) || byName(a, b));
+  return { asOf: stocks.asOf, covered, rows: found.map(row) };
+}
+
+/** The stocks that meet all rules of a trend report, the strongest first. It has limits of its own for price and volume. */
+export function trendReport(stocks: Stocks, name: TrendReport): Picked {
+  const { all, covered, number, row, byName } = traded(stocks), { rules } = TREND_REPORTS[name];
+  const strength = (i: number) => number(i, "strength12") ?? 0;
+  const found = all.filter((i) => rules.every((rule) => meets(rule, stocks.value(i, ruleKey(rule)) ?? null)));
+  found.sort((a, b) => strength(b) - strength(a) || byName(a, b));
   return { asOf: stocks.asOf, covered, rows: found.map(row) };
 }
