@@ -15,14 +15,15 @@ export interface Rankings {
 
 /** `index` ends on the day to rank for. Null without that day's prices. */
 export async function rankAll(symbols: string[], index: Bar[]): Promise<Rankings | null> {
-  const strength = strengthBuilder(index, await listed()), others = priceParts();
+  const companies = [...allCompanies(symbols)];
+  const strength = strengthBuilder(index, await listed(companies)), others = priceParts();
   for (const [symbol, bars] of allBars(symbols)) {
     strength.add(symbol, bars);
     others.add(symbol, bars);
   }
   const prices = strength.finish();
   if (!prices) return null;
-  const grades: Grades = companyRatings(allCompanies(symbols), prices.date);
+  const grades: Grades = companyRatings(companies, prices.date);
   await buildGroups(symbols, index);
   grades.strength = combine(currentGroups(), prices, grades, others.parts);
   return { prices, grades };

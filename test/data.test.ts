@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { companyKey } from "../src/server/sec.ts";
+import { companyKey, namedLike } from "../src/server/sec.ts";
 import { parseChart } from "../src/server/yahoo.ts";
 import { parseSymbols, search } from "../src/server/symbols.ts";
 import { aggregate, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
@@ -119,4 +119,24 @@ test("a new high or low is over the 252 sessions before, whole", () => {
   // One session further back doesn't, and one fewer is too short a record.
   assert.deepEqual(yearExtremes(days(253, { high: 7, low: 3 })), { high: true, low: true });
   assert.deepEqual(yearExtremes(days(251, { high: 10, low: 1 })), { high: false, low: false });
+});
+
+test("a listed name finds the company also with wording about the share, or where one is longer", () => {
+  const filers = ["Iron Mountain Inc", "Johnson Controls International plc", "SAP SE", "First American Financial Corp", "Sempra", "Boise Cascade Co", "Brookfield Asset Management Ltd.", "Eastman Kodak Co"];
+  const names = Object.fromEntries(filers.map((name, i) => [companyKey(name), [i]]));
+  const found = (listed: string) => namedLike(listed, names).map((i) => filers[i]);
+  assert.deepEqual(found("Iron Mountain Incorporated (Delaware)Common Stock REIT"), ["Iron Mountain Inc"]);
+  assert.deepEqual(found("Johnson Controls International plc Ordinary Share"), ["Johnson Controls International plc"]);
+  assert.deepEqual(found("SAP  SE ADS"), ["SAP SE"]);
+  assert.deepEqual(found("First American Corporation (New)"), ["First American Financial Corp"]);
+  assert.deepEqual(found("DBA Sempra"), ["Sempra"]);
+  assert.deepEqual(found("Boise Cascade, L.L.C."), ["Boise Cascade Co"]);
+  assert.deepEqual(found("Brookfield Asset Management Inc Class A Limited Voting Shares"), ["Brookfield Asset Management Ltd."]);
+  assert.deepEqual(found("Eastman Kodak Company Common New"), ["Eastman Kodak Co"]);
+  assert.deepEqual(found("Commonwealth Bankshares"), []);
+});
+
+test("a start that many names share says nothing", () => {
+  const names = Object.fromEntries(["American Tower", "American Water", "American Express", "American Eagle", "American Homes", "American Assets"].map((n, i) => [companyKey(n), [i]]));
+  assert.deepEqual(namedLike("American Corp", names), []);
 });

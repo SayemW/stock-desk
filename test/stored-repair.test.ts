@@ -41,7 +41,7 @@ test("prices stored before the rules are put right once, and only then added to"
 test("a correction reaches the stored prices, and days left out before it was known are asked for again", async () => {
   const [{ symbol, date, ratio, jump }, other] = [CORRECTIONS[0]!, CORRECTIONS[1]!];
   const start = new Date(Date.parse(date) - 10 * 86_400_000).toISOString().slice(0, 10);
-  store(symbol, bars(start, [10, 10, 1000], [10, 10 * jump, 1000]));
+  store(symbol, bars(start, [10, 10, 1000], [10, 10 * jump!, 1000]));
   store(other.symbol, bars(other.date, [10, 8, 1000]));
   assert.deepEqual(await repairStored(), [symbol]);
   assert.equal(closes(symbol)[0], Math.round(10 / ratio * 10_000) / 10_000);

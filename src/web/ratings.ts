@@ -20,6 +20,9 @@ const ratio = (v: Value, digits: number) => (typeof v === "number" ? v.toFixed(v
 /** The label, the value as text, and a class for its color. */
 function lines(v: StockValues["values"]): [string, string, string?][] {
   const growth = (value: Value) => [change(value), direction(typeof value === "number" ? value : null)] as const;
+  /** A mark on what rests on estimated earnings. */
+  const by = (value: Value) => (v.epsEstimated && value !== null ? "~" : "");
+  const [epsGrowth, color] = growth(v.epsGrowth!);
   return [
     ["Combined", rank(v.combined!)],
     ["Earnings", rank(v.earnings!)],
@@ -27,10 +30,10 @@ function lines(v: StockValues["values"]): [string, string, string?][] {
     ["Buying / selling", grade(v.pressure!)],
     ["Sales and profits", grade(v.business!)],
     ["Earnings steadiness", rank(v.steadiness!)],
-    ["EPS growth, 3 years", ...growth(v.epsGrowth!)],
+    ["EPS growth, 3 years", by(v.epsGrowth!) + epsGrowth, color],
     ["Sales growth, 3 years", ...growth(v.salesGrowth!)],
-    ["P/E", (v.epsEstimated && v.priceEarnings !== null ? "~" : "") + ratio(v.priceEarnings!, 1)],
-    ["P/E vs big companies", typeof v.peVsMarket === "number" ? `${v.epsEstimated ? "~" : ""}${ratio(v.peVsMarket, 2)}×` : "—"],
+    ["P/E", by(v.priceEarnings!) + ratio(v.priceEarnings!, 1)],
+    ["P/E vs big companies", typeof v.peVsMarket === "number" ? `${by(v.peVsMarket)}${ratio(v.peVsMarket, 2)}×` : "—"],
   ];
 }
 
@@ -72,7 +75,7 @@ export function showYears(root: HTMLElement, figures: Financials | string) {
     const sales = p.sales === null ? "" : `Sales $${amount(p.sales)}`;
     row.append(
       el("td", month(p.end)),
-      el("td", p.eps === null ? "—" : p.eps.toFixed(2)),
+      el("td", p.eps === null ? "—" : (p.epsEstimated ? "~" : "") + p.eps.toFixed(2)),
       el("td", signed(p.epsChange), { class: direction(p.epsChange) }),
       el("td", signed(p.salesChange), { class: direction(p.salesChange), ...(sales && { title: sales }) }),
     );

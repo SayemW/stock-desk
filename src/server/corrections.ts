@@ -6,12 +6,14 @@ interface Correction extends Split {
   /**
    * The day's open over the close before it, as Yahoo has them. Once Yahoo puts its prices right the
    * jump is another one, and the row no longer applies. Later splits don't change it.
+   * Null where the prices are right already and only the split isn't listed: older earnings per share
+   * and share counts need it too.
    */
-  jump: number;
+  jump: number | null;
   source: string;
 }
 
-/** Changes of the share count that Yahoo left out of the days before them. */
+/** Changes of the share count that Yahoo left out of the days before them, or doesn't list as a split. */
 export const CORRECTIONS: readonly Correction[] = [
   // It was Rallybio, and also paid out $13.90 a share that day, which stays in the prices as a drop.
   { symbol: "AVZO", date: "2026-11-23", ratio: 1 / 2, jump: 0.3135, source: "https://www.sec.gov/Archives/edgar/data/0001739410/000119312526478423/d128039d8k.htm" },
@@ -22,6 +24,8 @@ export const CORRECTIONS: readonly Correction[] = [
   { symbol: "DKI", date: "2026-05-11", ratio: 1 / 16, jump: 15.54, source: "https://www.manilatimes.net/2026/05/07/tmt-newswire/globenewswire/darkiris-inc-announces-16-for-1-share-consolidation/2338369" },
   { symbol: "DUKR", date: "2026-03-06", ratio: 1 / 25, jump: 25.53, source: "https://www.sec.gov/Archives/edgar/data/1638911/000121390026024093/ea0279505-8k_duke.htm" },
   { symbol: "GNS", date: "2026-11-20", ratio: 1 / 10, jump: 8, source: "https://www.investing.com/news/company-news/genius-group-executes-1for10-reverse-stock-split-93CH-5041893" },
+  // One day with the spin-off of Honeywell Aerospace: Yahoo lists both together, as 1907:2000.
+  { symbol: "HON", date: "2026-06-29", ratio: 1 / 2, jump: null, source: "https://investor.honeywell.com/reverse-stock-split" },
   { symbol: "MI", date: "2026-05-18", ratio: 1 / 80, jump: 75.26, source: "https://www.sec.gov/Archives/edgar/data/1958713/000121390026105247/ea030024301ex99-1.htm" },
   { symbol: "MTEK", date: "2026-12-21", ratio: 1 / 15, jump: 12.91, source: "https://stockhouse.com/news/press-releases/2026/12/16/maris-tech-announces-1-for-15-reverse-split-of-ordinary-shares-and-tradable" },
   // It was Jeffs' Brands.
@@ -60,8 +64,11 @@ export function corrected(all: History, table: readonly Correction[] = CORRECTIO
   for (const { symbol, date, ratio, jump } of table) {
     if (symbol !== all.symbol) continue;
     const at = bars.findIndex((b) => b.time === date);
-    if (at < 1 || Math.abs(bars[at]!.open / bars[at - 1]!.close / jump - 1) > SAME) continue;
-    bars = bars.map((b, i) => i < at ? onCountAfter(b, ratio) : b);
+    if (at < 1) continue;
+    if (jump !== null) {
+      if (Math.abs(bars[at]!.open / bars[at - 1]!.close / jump - 1) > SAME) continue;
+      bars = bars.map((b, i) => i < at ? onCountAfter(b, ratio) : b);
+    }
     if (!splits.some((s) => s.date === date)) {
       splits = [...splits, { date, ratio }].sort((a, b) => a.date.localeCompare(b.date));
     }
