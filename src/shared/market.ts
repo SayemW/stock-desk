@@ -41,6 +41,8 @@ interface Count {
   down: number;
   highs: number;
   lows: number;
+  /** Stocks with a year of bars before this day. */
+  ofYear: number;
 }
 
 /** Counts, for each of the latest sessions, where every stock stood; one stock at a time. */
@@ -62,7 +64,7 @@ export function breadthBuilder() {
         while (lows.length && lows[0]! < i - YEAR) lows.shift();
         if (i >= bars.length - YEAR) {
           let day = days.get(bar.time);
-          if (!day) days.set(bar.time, (day = { above50: 0, of50: 0, above200: 0, of200: 0, up: 0, down: 0, highs: 0, lows: 0 }));
+          if (!day) days.set(bar.time, (day = { above50: 0, of50: 0, above200: 0, of200: 0, up: 0, down: 0, highs: 0, lows: 0, ofYear: 0 }));
           if (i >= 49) {
             day.of50++;
             if (bar.close > sum50 / 50) day.above50++;
@@ -74,6 +76,7 @@ export function breadthBuilder() {
           if (i > 0 && bar.close > bars[i - 1]!.close) day.up++;
           if (i > 0 && bar.close < bars[i - 1]!.close) day.down++;
           if (i >= YEAR) {
+            day.ofYear++;
             if (bar.high > bars[highs[0]!]!.high) day.highs++;
             if (bar.low < bars[lows[0]!]!.low) day.lows++;
           }
@@ -99,8 +102,8 @@ export function breadthBuilder() {
           up: d.up,
           down: d.down,
           // Too few bars to know a year's high or low is not the same as none.
-          highs: d.of200 ? d.highs : null,
-          lows: d.of200 ? d.lows : null,
+          highs: d.ofYear ? d.highs : null,
+          lows: d.ofYear ? d.lows : null,
           stocks: d.of50,
         }));
     },

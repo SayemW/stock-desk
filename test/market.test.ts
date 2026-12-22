@@ -41,6 +41,10 @@ test("a young stock isn't counted for what it's too young for, nor a day few sto
   builder.add(bars(Array.from({ length: 60 }, (_, i) => [100 + i, 10])));
   const last = builder.finish().at(-1)!;
   assert.deepEqual([last.above200, last.highs, last.above50], [null, null, 100]);
+  // 200 bars make a 200-day average, but not yet a year to be at a new high of.
+  const half = breadthBuilder();
+  half.add(bars(Array.from({ length: 220 }, (_, i) => [100 + i, 10])));
+  assert.deepEqual([half.finish().at(-1)!.above200, half.finish().at(-1)!.highs], [100, null]);
   const two = breadthBuilder();
   for (let i = 0; i < 3; i++) two.add(bars(Array.from({ length: 60 }, () => [10, 1])));
   two.add(bars(Array.from({ length: 61 }, () => [10, 1])));
