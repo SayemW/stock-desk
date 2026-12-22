@@ -155,20 +155,27 @@ export function growthIn(value: (key: string) => Value | undefined): Pick<Row, "
 
 type Picked = Pick<Report, "asOf" | "covered" | "rows">;
 
-/** The stocks with a price of the latest session that trade enough for a report; `covered` counts the others too. */
-function traded(stocks: Stocks) {
-  const all = current(stocks);
-  const number = (i: number, key: string) => {
-    const value = stocks.value(i, key);
-    return typeof value === "number" ? value : null;
-  };
-  const text = (i: number, key: string) => (stocks.value(i, key) ?? null) as string | null;
-  const row = (i: number): Row => ({
+const numberIn = (stocks: Stocks) => (i: number, key: string) => {
+  const value = stocks.value(i, key);
+  return typeof value === "number" ? value : null;
+};
+
+/** A stock as a list or a report shows it. */
+export function rowOf(stocks: Stocks, i: number): Row {
+  const number = numberIn(stocks);
+  return {
     symbol: stocks.symbols[i]!, name: stocks.names[i]!, price: number(i, "price")!, change: number(i, "change"),
     volumeVsAverage: number(i, "volumeVsAverage"), offHigh: number(i, "offHigh"), yearChange: number(i, "changeOver:12:m"),
     ...growthIn((key) => stocks.value(i, key)),
     ...(stocks.value(i, "epsEstimated") ? { epsEstimated: true } : {}),
-  });
+  };
+}
+
+/** The stocks with a price of the latest session that trade enough for a report; `covered` counts the others too. */
+function traded(stocks: Stocks) {
+  const all = current(stocks), number = numberIn(stocks);
+  const text = (i: number, key: string) => (stocks.value(i, key) ?? null) as string | null;
+  const row = (i: number) => rowOf(stocks, i);
   const enough = all.filter((i) => (number(i, "price") ?? 0) >= MIN_PRICE && (number(i, "avgVolume") ?? 0) >= MIN_VOLUME);
   const byName = (a: number, b: number) => stocks.symbols[a]!.localeCompare(stocks.symbols[b]!);
   return { all, covered: all.length, enough, number, text, row, byName };
