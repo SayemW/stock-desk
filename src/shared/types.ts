@@ -71,6 +71,8 @@ export interface Row {
   yearChange: number | null;
   epsChange: number | null;
   salesChange: number | null;
+  /** New results are out, but their figures aren't in SEC's data yet. */
+  awaiting?: boolean;
 }
 
 export interface Watchlist {
@@ -79,7 +81,7 @@ export interface Watchlist {
   symbols: string[];
 }
 
-export type ReportName = "near-buy-point" | "breaking-out" | "new-highs" | "volume-leaders";
+export type ReportName = "near-buy-point" | "breaking-out" | "new-highs" | "volume-leaders" | "just-reported";
 
 /** Stocks picked out of all of them. */
 export interface Report {

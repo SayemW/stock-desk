@@ -203,7 +203,10 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     return screen(url.searchParams.get("rules"), bulkStatus(symbols, downloading),
       () => companyStatus(symbols, fetchingCompanies).complete);
   }
-  if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
+  if (what === "reports") {
+    const symbols = await stockSymbols();
+    return report(arg ?? "", bulkStatus(symbols, downloading), () => companyStatus(symbols, fetchingCompanies).complete);
+  }
   if (what === "market") return market(bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {
     if (req.method === "GET") return readLists(db);
