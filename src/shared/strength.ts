@@ -1,0 +1,118 @@
+// Rates every stock's price strength over 3, 6 and 12 months, now and as it was before.
+import { countBelow, RANKED, ratingAmong, STRENGTH, type Weighted } from "./formulas.ts";
+import { countRated } from "./ratings.ts";
+import type { Bar } from "./types.ts";
+
+const PERIODS = ["months3", "months6", "months12"] as const;
+export type Rating = Record<(typeof PERIODS)[number], number | null>;
+
+type PriceBar = Pick<Bar, "time" | "close" | "volume">;
+
+/** One of the things rated against each other: its change over each period, in the order of the weights. */
+export interface Changes {
+  key: string;
+  changes: readonly number[];
+  /** False for one that gets a rating, but that others aren't placed against. */
+  ranked: boolean;
+}
+
+/**
+ * Each one's place on every period's change, weighted and added up. Places are how many of the ranked
+ * ones changed less, so the sums are whole numbers and equal ones are really equal.
+ */
+export function placeSums(rows: readonly Changes[], rule: Weighted): Map<string, number> {
+  const sums = new Map(rows.map((row) => [row.key, 0]));
+  rule.forEach(([, weight], i) => {
+    const sorted = Float64Array.from(rows.filter((row) => row.ranked), (row) => row.changes[i]!).sort();
+    for (const row of rows) sums.set(row.key, sums.get(row.key)! + weight * countBelow(sorted, row.changes[i]!));
+  });
+  return sums;
+}
+
+/** 1 to 99 by those sums; nothing without others to compare with. */
+export function strengthRatings(rows: readonly Changes[], rule: Weighted): Map<string, number> {
+  const sums = placeSums(rows, rule);
+  const sorted = Float64Array.from(rows.filter((row) => row.ranked), (row) => sums.get(row.key)!).sort();
+  return sorted.length < 2 ? new Map() : new Map([...sums].map(([key, sum]) => [key, ratingAmong(countBelow(sorted, sum), sorted.length)]));
+}
+
+/** How far back the earlier ratings of the side panel are, in trading days. */
+export const priorSessions = [5, 21, 126, 252] as const;
+/** All the days that any of the ratings looks at. */
+const REACH = priorSessions.at(-1)! + RANKED.sessions + 1;
+
+/** A stock's closes and volumes on the benchmark's days: a day it missed has the last close and no volume. */
+function onDays(bars: readonly PriceBar[], days: ReadonlyMap<string, number>) {
+  const close = new Float64Array(days.size), volume = new Float64Array(days.size);
+  let first = -1;
+  for (const bar of bars) {
+    const at = days.get(bar.time);
+    if (at === undefined || !Number.isFinite(bar.close) || bar.close <= 0) continue;
+    if (first < 0 || at < first) first = at;
+    close[at] = bar.close;
+    volume[at] = bar.volume;
+  }
+  if (first < 0) return null;
+  for (let i = first + 1; i < close.length; i++) close[i] ||= close[i - 1]!;
+  return { close, volume, first };
+}
+type Days = NonNullable<ReturnType<typeof onDays>>;
+
+/** The close over the close of each period before; for a stock younger than that, over its first. */
+function changesOver({ close, first }: Days, last: number, rule: Weighted): number[] {
+  return rule.map(([sessions]) => close[last]! / close[Math.max(first, last - sessions)]!);
+}
+
+/** Whether others are placed against it on a day: old enough, not nearly worthless and really traded. */
+function ranksOn({ close, volume, first }: Days, last: number): boolean {
+  if (close[last]! < RANKED.price || last - first < RANKED.sessions) return false;
+  let dollars = 0;
+  for (let i = last - 49; i <= last; i++) dollars += close[i]! * volume[i]!;
+  return dollars / 50 >= RANKED.dollarsADay;
+}
+
+/**
+ * Takes one stock's bars at a time and keeps only its changes. `shares` says which stocks are
+ * companies' shares, which all are rated against; `benchmark` says which days there were.
+ */
+export function strengthBuilder(benchmark: readonly { time: string }[], shares: ReadonlySet<string>) {
+  const calendar = benchmark.slice(-REACH).map((b) => b.time);
+  const days = new Map(calendar.map((day, i) => [day, i]));
+  const now = PERIODS.map(() => [] as Changes[]);
+  const before = priorSessions.map(() => [] as Changes[]);
+
+  function add(symbol: string, bars: readonly PriceBar[]) {
+    const own = onDays(bars, days);
+    if (!own) return;
+    const row = (last: number, rule: Weighted): Changes =>
+      ({ key: symbol, changes: changesOver(own, last, rule), ranked: shares.has(symbol) && ranksOn(own, last) });
+    const today = calendar.length - 1;
+    PERIODS.forEach((period, i) => now[i]!.push(row(today, STRENGTH[period])));
+    priorSessions.forEach((back, i) => {
+      if (today - back >= own.first) before[i]!.push(row(today - back, STRENGTH.months12));
+    });
+  }
+
+  function finish() {
+    const date = calendar.at(-1);
+    if (!date) return null;
+    const rated = PERIODS.map((period, i) => strengthRatings(now[i]!, STRENGTH[period]));
+    const ratings: Record<string, Rating> = Object.fromEntries(now[0]!.map(({ key }) =>
+      [key, { months3: rated[0]!.get(key) ?? null, months6: rated[1]!.get(key) ?? null, months12: rated[2]!.get(key) ?? null }]));
+    const prior = priorSessions.map((back, i) => {
+      const ranks: Record<string, number | null> = Object.fromEntries(strengthRatings(before[i]!, STRENGTH.months12));
+      return { date: calendar.at(-1 - back) ?? null, ranks };
+    });
+    const ranked = now[0]!.filter((row) => row.ranked).length;
+    return { date, ranked, counts: countRated(Object.values(ratings), PERIODS), prior, ratings };
+  }
+
+  return { add, finish };
+}
+
+export function ratingReport(histories: Iterable<readonly [string, readonly PriceBar[]]>, benchmark: readonly { time: string }[], shares: ReadonlySet<string>) {
+  const builder = strengthBuilder(benchmark, shares);
+  for (const [symbol, bars] of histories) builder.add(symbol, bars);
+  return builder.finish();
+}
+export type RatingReport = ReturnType<typeof ratingReport>;

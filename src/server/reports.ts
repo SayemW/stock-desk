@@ -2,8 +2,8 @@ import { quarterlyGrowth } from "./companies.ts";
 // Works the reports and market breadth out once after each download and keeps them.
 import type { BulkStatus } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
-import { readPrices } from "./pass.ts";
 import { justReported } from "./measures.ts";
+import { readPrices } from "./pass.ts";
 import { breadthBuilder } from "../shared/market.ts";
 import { REPORTS, reportBuilder } from "../shared/reports.ts";
 import type { Bar, Market, Report, ReportName, SymbolInfo } from "../shared/types.ts";

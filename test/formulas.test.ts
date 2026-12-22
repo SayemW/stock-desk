@@ -8,12 +8,9 @@ test("positions become ratings from 1 to 99", () => {
   assert.deepEqual([0, 1, 1.5, 2].map((p) => f.ratingAt(p, 3)), [1, 50, 75, 99]);
 });
 
-test("strength is the close against its average, or a year's changes with the last quarter counting twice", () => {
-  assert.equal(f.againstAverage((ago) => [12, 10, 8][ago] ?? null, 3), 1.2);
-  assert.equal(f.againstAverage((ago) => [12, 10][ago] ?? null, 3), null);
-  const prices: Record<number, number> = { 0: 100, 63: 50, 126: 200, 189: 25, 252: 400 };
-  near(f.yearStrength((ago) => prices[ago] ?? null), (2 * 1 - 0.5 + 3 - 0.75) / 5);
-  assert.equal(f.yearStrength((ago) => (ago === 189 ? null : 100)), null);
+test("a place is how many are smaller, and the rating starts at 1 and stops at 99", () => {
+  assert.deepEqual([0, 1, 2, 9].map((x) => f.countBelow([1, 2, 2, 5], x)), [0, 0, 1, 4]);
+  assert.deepEqual([0, 1, 50, 99, 100].map((below) => f.ratingAmong(below, 100)), [1, 1, 50, 99, 99]);
 });
 
 test("a yearly rate compounds, and nothing left is all of it lost", () => {
