@@ -97,3 +97,6 @@ export function readTables(html: string): Table[] {
   }
   return done;
 }
+
+/** A page's text without its tags. */
+export const textOf = (html: string) => tidy(decode(html.replace(/<!--[\s\S]*?-->|<(script|style|head)\b[\s\S]*?<\/\1\s*>|<[^>]*>/gi, " ")));

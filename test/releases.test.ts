@@ -3,7 +3,7 @@ import { beforeEach, test, type TestContext } from "node:test";
 
 const CONTACT = "nobody@example.com";
 process.env.SEC_CONTACT = CONTACT;
-const { exhibits, quarterOf, resultsReleases } = await import("../src/server/releases.ts");
+const { exhibits, fiscalNumber, quarterOf, resultsReleases } = await import("../src/server/releases.ts");
 const { askSec } = await import("../src/server/sec.ts");
 const { db } = await import("../src/server/db.ts");
 const { csvLine } = await import("../scripts/releases-trial.ts");
@@ -17,6 +17,12 @@ test("results are of the last quarter that had ended, also if SEC's data doesn't
   assert.equal(quarterOf("2026-07-02", ends), "2026-03-31");
   assert.ok(Math.abs(Date.parse(quarterOf("2026-10-27", ends)!) - Date.parse("2026-09-30")) <= 2 * 86_400_000);
   assert.equal(quarterOf("2026-01-20", ends), null);
+});
+
+test("a quarter's number counts from the end of the fiscal year", () => {
+  const years = [{ end: "2025-06-30" }];
+  assert.deepEqual(["2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map((end) => fiscalNumber(end, years)), [1, 2, 3, 4, 1]);
+  assert.deepEqual([fiscalNumber("2025-08-15", years), fiscalNumber("2025-09-30", [])], [null, null]);
 });
 
 const INDEX = `<table><tr><th>Seq</th><th>Description</th><th>Document</th><th>Type</th></tr>

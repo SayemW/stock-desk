@@ -115,3 +115,44 @@ test("a line above doesn't make official figures adjusted", () => {
   // Without SEC's figure the name alone still doesn't do it.
   for (const html of tables.slice(0, 3)) assert.deepEqual(read(html).adjusted, UNKNOWN, html);
 });
+
+test("a heading alone in its row holds for columns it should have covered", () => {
+  const { adjusted } = read(table("|2:For the Three Months Ended September 30,|&nbsp;|&nbsp;", "|&nbsp;|2026|&nbsp;|2025", "Adjusted diluted EPS|$|0.52|$|0.41"));
+  assert.deepEqual(adjusted, { now: 0.52, before: 0.41 });
+});
+
+test("without an official figure, the right number of the fiscal quarter is enough, but it's unchecked", () => {
+  const html = table("|Q4 FY26|Q4 FY25", "Non-GAAP diluted EPS|2.91|2.08"), expected = { end: "2026-06-30", official: UNKNOWN };
+  assert.equal(releaseEps(html, { ...expected, number: 4 }).how, "Unchecked: Non-GAAP diluted EPS");
+  assert.match(releaseEps(html, { ...expected, number: 3 }).how, /^not sure: no date/);
+});
+
+test("a fourth quarter that was only worked out can differ from the release's", () => {
+  const html = table("|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|2.40|1.70", "Adjusted diluted EPS|4.15|3.26"), expected = { end: END, official: { now: 2.5, before: 1.72 } };
+  assert.match(releaseEps(html, expected).how, /^not sure: its official EPS/);
+  const { adjusted, how } = releaseEps(html, { ...expected, derived: true });
+  assert.deepEqual([adjusted, how], [{ now: 4.15, before: 3.26 }, "Unchecked: Adjusted diluted EPS"]);
+});
+
+test("a release without tables is read where both official figures show the places", () => {
+  const text = (adjusted: string) => `<div>Diluted shares 39.3 47.5 (17) 41.0 48.1 (15) Earnings per diluted common share (EPS) $ 3.82 $ 3.96 (4) $ 11.54 $ 9.65 20
+    Adjusted earnings per diluted common share(1) ${adjusted} Adjusted PPNR(1) $ 531 $ 498 7</div>`;
+  const known = { now: 3.82, before: 3.96 }, row = "$ 3.84 $&nbsp;4.02 (4) $ 11.60 $ 9.96 16";
+  const found = read(text(row), known);
+  assert.deepEqual(found.adjusted, { now: 3.84, before: 4.02 });
+  assert.match(found.how, /^In the text: Adjusted earnings per diluted common share/);
+  // Not with only one official figure, nor when the rows don't have as many figures.
+  for (const html of [read(text(row), { now: 3.82, before: null }), read(text("$ 3.84 and more"), known)]) assert.match(html.how, /^not sure: it speaks of/);
+});
+
+test("without tables, a pair is taken only where nothing else could be meant", () => {
+  const none = (text: string, known = { now: 3.82, before: 3.96 }) => assert.equal(read(`<div>${text}</div>`, known).adjusted.now, null, text);
+  const official = "Earnings per diluted share 3.82 3.96 11.54 9.65";
+  // A row of whole numbers isn't part of the next row's label.
+  none(`${official} Adjusted net income $ 531 $ 498 7 $ 1,500 $ 1,400 7 Earnings per share from continuing operations 3.80 3.90 (3) 11.50 9.60 20`);
+  // The quarter before has the same official figure as the year before.
+  none("Earnings per diluted share 3.82 3.96 3.96 Adjusted earnings per diluted share 3.84 3.99 4.02 end");
+  none("Diluted earnings per share $ 1.00 $ 0.80 $ 0.75 $ 0.70 $ 0.80 Adjusted diluted earnings per share $ 1.20 $ 0.95 $ 0.85 $ 0.75 $ 0.90", { now: 1, before: 0.8 });
+  const loss = read("<div>Loss per diluted share $ ( 0.05 ) $ ( 0.12 ) Adjusted loss per diluted share $ ( 0.02 ) $ ( 0.09 ) end</div>", { now: -0.05, before: -0.12 });
+  assert.deepEqual(loss.adjusted, { now: -0.02, before: -0.09 });
+});

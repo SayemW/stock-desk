@@ -4,7 +4,7 @@ import { askSec, companyFinancials, filingState } from "./sec.ts";
 import { history } from "./yahoo.ts";
 import { readTables } from "../shared/html-tables.ts";
 import { daysBetween } from "../shared/periods.ts";
-import { releaseEps, type Pair, type ReleaseEps } from "../shared/release-eps.ts";
+import { releaseEps, type Expected, type Pair, type ReleaseEps } from "../shared/release-eps.ts";
 import type { Period, Split } from "../shared/types.ts";
 
 export interface ReleaseRow {
@@ -65,13 +65,21 @@ const times = ({ now, before }: Pair, factor: number): Pair => {
   return { now: by(now), before: by(before) };
 };
 
-/** What is known of a quarter from SEC's data, on today's shares. An estimate is nothing to check by. */
-function officialOf(quarters: readonly Period[], end: string): Pair {
-  const eps = (back: number) => {
-    const found = quarters.find((q) => Math.abs(daysBetween(q.end, end) - back) <= 11);
-    return found && !found.epsEstimated ? found.eps : null;
-  };
-  return { now: eps(0), before: eps(364.5) };
+const YEAR = 364.5, NEAR = 11;
+
+/** Which quarter of the fiscal year ends on `end`, by the end of an earlier year; null if that's in doubt. */
+export function fiscalNumber(end: string, years: readonly { end: string }[]): number | null {
+  const last = years.at(-1)?.end;
+  if (!last) return null;
+  const since = daysBetween(last, end), into = ((since % YEAR) + YEAR) % YEAR, number = Math.round(into / QUARTER);
+  return Math.abs(into - number * QUARTER) <= NEAR ? number || 4 : null;
+}
+
+/** What is known of a quarter from SEC's data, on the shares of when one of today's was `factor`. An estimate is nothing to check by. */
+function expectedOf({ quarters, years }: Known, end: string, factor: number): Expected {
+  const at = (back: number) => quarters.find((q) => Math.abs(daysBetween(q.end, end) - back) <= NEAR && !q.epsEstimated);
+  const now = at(0), before = at(YEAR);
+  return { end, official: times({ now: now?.eps ?? null, before: before?.eps ?? null }, factor), derived: now?.epsDerived ?? false, number: fiscalNumber(end, years) };
 }
 
 const folderOf = (cik: number, accn: string) => `https://www.sec.gov/Archives/edgar/data/${cik}/${accn.replaceAll("-", "")}`;
@@ -80,7 +88,7 @@ const text = async (url: string) => (await askSec(url)).text();
 const worth = (r: ReleaseEps) => (r.adjusted.now !== null ? 3 : r.how.startsWith("not sure") ? 2 : r.official.now !== null ? 1 : 0);
 
 /** The exhibit of a filing that says most; null if it has none. */
-async function readFiling(cik: number, { accn }: Filing, expected: { end: string; official: Pair }): Promise<ReleaseEps | null> {
+async function readFiling(cik: number, { accn }: Filing, expected: Expected): Promise<ReleaseEps | null> {
   const folder = folderOf(cik, accn);
   let best: ReleaseEps | null = null;
   for (const url of exhibits(await text(`${folder}/${accn}-index.htm`), folder).slice(0, 3)) {
@@ -92,11 +100,12 @@ async function readFiling(cik: number, { accn }: Filing, expected: { end: string
 }
 
 /** What one quarter's filings say, by the one that says most. More than one is a first estimate, a correction, or about something else. */
-async function readQuarter({ symbol, cik, quarters, splits }: Known, end: string, filings: readonly Filing[]): Promise<ReleaseRow> {
+async function readQuarter(known: Known, end: string, filings: readonly Filing[]): Promise<ReleaseRow> {
+  const { symbol, cik, splits } = known;
   let best: ReleaseRow | null = null, most = -1;
   for (const filing of filings.slice(0, 3)) {
     const factor = sinceSplit(splits, filing.filed);
-    const found = await readFiling(cik, filing, { end, official: times(officialOf(quarters, end), factor) });
+    const found = await readFiling(cik, filing, expectedOf(known, end, factor));
     const much = found ? worth(found) : -1;
     if (best && much <= most) continue;
     most = much;
@@ -113,6 +122,7 @@ interface Known {
   symbol: string;
   cik: number;
   quarters: readonly Period[];
+  years: readonly Period[];
   splits: readonly Split[];
 }
 
@@ -121,14 +131,14 @@ export async function resultsReleases(symbol: string, count = 3, now = Date.now(
   const none = (how: string): ReleaseRow[] => [{ symbol, quarter: null, adjusted: NONE, official: NONE, filing: null, how }];
   const state = await filingState(symbol);
   if (!state) return none("not found at SEC");
-  const { splits } = await history(symbol), { quarters } = await companyFinancials(symbol, splits);
+  const { splits } = await history(symbol), { quarters, years } = await companyFinancials(symbol, splits);
   const filings = await announcements(state.cik, now), ends = quarters.map((q) => q.end);
   if (!filings.length) return none("no results release in its filings");
   if (!ends.length) return none("no quarters in SEC data to go by");
   const byQuarter = [...Map.groupBy(filings, (f) => quarterOf(f.filed, ends))].flatMap(([end, of]) => (end ? [{ end, of }] : []));
   const rows: ReleaseRow[] = [];
   for (const { end, of } of byQuarter.sort((a, b) => b.end.localeCompare(a.end)).slice(0, count)) {
-    rows.push(await readQuarter({ symbol, cik: state.cik, quarters, splits }, end, of));
+    rows.push(await readQuarter({ symbol, cik: state.cik, quarters, years, splits }, end, of));
   }
   return rows;
 }
