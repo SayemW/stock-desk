@@ -2,6 +2,7 @@ import { initLists } from "./watchlists.ts";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { DATA_DIR } from "./config.ts";
+import { Limited } from "./fetch.ts";
 
 export const db = new DatabaseSync(join(DATA_DIR, "stock-desk.sqlite"));
 db.exec(`
@@ -18,20 +19,20 @@ const running = new Map<string, Promise<unknown>>();
 export async function cached<T>(key: string, maxAge: number, fetchValue: () => Promise<T>): Promise<T> {
   const hit = db.prepare("SELECT value, fetched_at FROM cache WHERE key = ?").get(key);
   if (hit && Date.now() - Number(hit.fetched_at) < maxAge) return JSON.parse(String(hit.value)) as T;
-  let job = running.get(key) as Promise<T> | undefined;
-  if (!job) {
-    job = fetchValue()
-      .then((value) => {
-        db.prepare("INSERT OR REPLACE INTO cache VALUES (?, ?, ?)").run(key, JSON.stringify(value), Date.now());
-        return value;
-      })
-      .catch((error) => {
-        if (hit) return JSON.parse(String(hit.value)) as T;
-        throw error;
-      })
-      .finally(() => running.delete(key));
-    running.set(key, job);
-  }
+  const shared = running.get(key) as Promise<T> | undefined;
+  // Whoever asked first may have asked too much; that isn't the others' fault, so they ask for themselves.
+  if (shared) return shared.catch((error) => { if (error instanceof Limited) return cached(key, maxAge, fetchValue); throw error; });
+  const job = fetchValue()
+    .then((value) => {
+      db.prepare("INSERT OR REPLACE INTO cache VALUES (?, ?, ?)").run(key, JSON.stringify(value), Date.now());
+      return value;
+    })
+    .catch((error) => {
+      if (hit) return JSON.parse(String(hit.value)) as T;
+      throw error;
+    })
+    .finally(() => running.delete(key));
+  running.set(key, job);
   return job;
 }
 

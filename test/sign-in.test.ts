@@ -77,9 +77,10 @@ test("one signs in, is known, and is unknown again after signing out", async () 
 test("under \"invited\" nothing but the sign-in page answers without a session", async () => {
   const desk = await open();
   assert.ok(NAMES.length > 15);
-  for (const name of NAMES) for (const path of [name, `${name}/AAPL`, `${name}/1?day=2026-03-13`]) {
+  // Each name as another visitor, as one may not ask that much.
+  for (const [i, name] of NAMES.entries()) for (const path of [name, `${name}/AAPL`, `${name}/1?day=2026-03-13`]) {
     for (const method of ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"]) {
-      const res = await fetch(`${desk}/api/${path}`, { method, headers: { origin: desk } });
+      const res = await fetch(`${desk}/api/${path}`, { method, headers: { origin: desk, "x-forwarded-for": `192.0.2.${i}` } });
       assert.equal(res.status, 401, `${method} ${path}`);
       await res.arrayBuffer();
     }

@@ -1,6 +1,6 @@
 // Asking Yahoo for prices of right now: one pace and one pause for all that does.
 import { phaseAt, settledAt } from "../shared/live.ts";
-import { HttpError, politeClient } from "./fetch.ts";
+import { HttpError, Limited, politeClient } from "./fetch.ts";
 
 export const HOST = "https://query1.finance.yahoo.com/v8/finance";
 /** Just under the page's minute, so that its next request gets new prices. */
@@ -24,6 +24,8 @@ export function patient(get: Get, clock: () => number) {
   let pause = PAUSE;
 
   function failed(error: Error) {
+    // Not Yahoo's answer: the other visitors' requests go on.
+    if (error instanceof Limited) return;
     console.error("Live prices:", error.message);
     // A stock Yahoo doesn't know, or has no such days of, says nothing about the others.
     if (error instanceof HttpError && [400, 404, 422].includes(error.status)) return;
