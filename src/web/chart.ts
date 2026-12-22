@@ -55,23 +55,13 @@ function makeOverlays(chart: IChartApi, { bars, relative, index }: ReturnType<ty
   return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, index: name, prices }, colors) };
 }
 
-interface Legend {
-  timeframe: Timeframe;
-  hasIndex: boolean;
-}
-
 /** The line over the chart: a bar's prices, and what each line is. */
-function legendOf(bar: Bar, previous: Bar | undefined, { timeframe, hasIndex }: Legend, colors: ChartColors): HTMLElement[] {
+function legendOf(bar: Bar, previous: Bar | undefined, timeframe: Timeframe, colors: ChartColors): HTMLElement[] {
   const change = previous ? percentChange(bar.close, previous.close) : null;
   const prices = `O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
   return [
     el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${amount(bar.volume)}${bar.partial ? " so far today" : ""}   `),
-    ...AVERAGES[timeframe].map(([length, color]) => el("span", `${length}-bar avg  `, { style: `color:${colors[color]}` })),
-    // Neither line is there on the S&P 500's own chart.
-    ...(hasIndex ? [
-      el("span", "RS vs S&P 500  ", { style: `color:${colors.strength}` }),
-      el("span", "S&P 500 (own scale)", { style: `color:${colors.market}` }),
-    ] : []),
+    ...AVERAGES[timeframe].map(([length, color]) => el("span", `${length} avg  `, { style: `color:${colors[color]}` })),
   ];
 }
 
@@ -126,7 +116,6 @@ class StockChart {
   #shown: Bar[] = [];
   #hidden = 0;
   #places = new Map<string, number>();
-  #about: Legend = { timeframe: "D", hasIndex: false };
   #drawing = false;
   #view: ChartView;
 
@@ -287,8 +276,7 @@ class StockChart {
     // Against itself the S&P 500 would be a flat line.
     const against = index && symbol !== index.symbol ? aggregate(index.bars, timeframe) : [];
     this.#series.showVolumeAverage(this.#picker.has("volume"));
-    const { strengthEnd, indexEnd } = this.#series.show(bars, this.#hidden, against, timeframe);
-    this.#series.setType(this.#shown, this.#type());
+    const { strengthEnd, indexEnd } = this.#series.show(bars, this.#hidden, against, timeframe, this.#type());
     this.#over.drawings.show(symbol, [...this.#places.keys()]);
     // Bases and buy points are for stocks.
     const found = this.#over.bases.show(market ? [] : history.bars, this.#shown, timeframe);
@@ -302,7 +290,6 @@ class StockChart {
         ...splitMarkers(this.#picker.has("splits") ? history.splits : [], bars, this.#colors.text),
       ],
     });
-    this.#about = { timeframe, hasIndex: !!indexEnd };
   }
 
   /** Writes the legend for the bar at a place, or the latest. */
@@ -310,7 +297,7 @@ class StockChart {
     // Changing a series moves the crosshair, when the bars and what is compared don't match yet.
     if (this.#drawing || this.#within) return;
     const bar = this.#shown[at];
-    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#about, this.#colors), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
+    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#now!.timeframe, this.#colors), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
   }
 }
 

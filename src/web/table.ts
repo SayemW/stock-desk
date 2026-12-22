@@ -3,6 +3,7 @@ import { choices, editColumns, layout, withColumn, type Layout } from "./columns
 import type { TableValues } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { post } from "./api.ts";
+import { own } from "./keep.ts";
 import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
 import { el } from "./format.ts";
@@ -45,7 +46,7 @@ class StockTable {
   sort: Sort | null = null;
   scores: (symbol: string) => Partial<Scores> = () => ({});
   /** The columns chosen, and those shown: a report can bring one of its own. */
-  view = layout(localStorage.getItem("stock-columns"));
+  view = layout(own.getItem("stock-columns"));
   shown = this.view;
   own: string | undefined;
   fields = columns(this.shown.visible);

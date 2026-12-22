@@ -3,7 +3,7 @@ import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceSc
 import { relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import type { ChartColors } from "./chart-colours.ts";
-import { makeTypeSeries } from "./chart-type.ts";
+import { rose, makeTypeSeries, type ChartType } from "./chart-type.ts";
 import { align } from "./compare.ts";
 import { axisFormat } from "./format.ts";
 
@@ -49,7 +49,7 @@ function addSeries(chart: IChartApi, colors: ChartColors) {
   const typed = makeTypeSeries(chart, bars, colors);
   // The S&P 500 in a band along the top, on a scale of its own: its course, without squeezing the prices.
   const index = chart.addSeries(LineSeries, { ...QUIET, color: market, priceScaleId: "spx", crosshairMarkerVisible: false });
-  chart.priceScale("spx").applyOptions({ mode: PriceScaleMode.Logarithmic, scaleMargins: { top: 0.02, bottom: 0.72 } });
+  chart.priceScale("spx").applyOptions({ mode: PriceScaleMode.Logarithmic, scaleMargins: { top: 0.09, bottom: 0.7 } });
   // Relative strength has a scale of its own, along the lower part of the price pane.
   const relative = chart.addSeries(LineSeries, { ...QUIET, color: strength, priceScaleId: "rs" });
   chart.priceScale("rs").applyOptions({ scaleMargins: { top: 0.65, bottom: 0.08 } });
@@ -87,18 +87,18 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
      * Draws the bars but the first `hidden`, and what is worked out from all of them, with the
      * index's bars (none for no index).
      */
-    show(all: Bar[], hidden: number, market: Bar[], timeframe: Timeframe) {
+    show(all: Bar[], hidden: number, market: Bar[], timeframe: Timeframe, type: ChartType) {
       const shown = all.slice(hidden);
       const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null || i < hidden ? [] : [{ time: all[i]!.time, value }]));
       const closes = all.map((b) => b.close);
       bars.applyOptions({ priceFormat: axisFormat(closes.at(-1) ?? 1) });
-      bars.setData(shown);
+      typed.show(shown, type, closes[hidden - 1] ?? null);
       averages.forEach((series, i) => {
         const average = AVERAGES[timeframe][i];
         series.setData(average ? line(sma(closes, average[0])) : []);
         if (average) series.applyOptions({ color: colors[average[1]] });
       });
-      volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: b.close >= (closes[hidden + i - 1] ?? b.open) ? paler(colors.up) : paler(colors.down) })));
+      volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: rose(b.close, closes[hidden + i - 1], b.open) ? paler(colors.up) : paler(colors.down) })));
       volumeAverage.setData(line(sma(all.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
       const strength = relativeStrength(shown, market);
       relative.setData(strength);
