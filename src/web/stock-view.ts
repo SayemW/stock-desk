@@ -77,6 +77,15 @@ export class StockView {
     await this.#open(this.symbol);
   }
 
+  /** A new night's figures are there: they take the place of the others without anything going blank. */
+  async renew() {
+    const current = this.#current, history = await getHistory(this.symbol).catch(() => null);
+    if (!history || !current || current !== this.#current) return;
+    current.history = history;
+    this.#showPrices(history);
+    await Promise.all([this.redraw(), this.#loadFigures(history)]);
+  }
+
   async select(next: string) {
     location.hash = addressOf(next);
     await this.#open(next);
