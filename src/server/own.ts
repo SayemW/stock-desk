@@ -57,6 +57,19 @@ export function together<T>(db: DatabaseSync, work: () => T): T {
   }
 }
 
+/**
+ * `together`, and what is deleted or replaced in it is overwritten in the file too. Not for everything
+ * the app does: the daily data would take much longer to replace.
+ */
+export function wiping<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("PRAGMA secure_delete = ON");
+  try {
+    return together(db, work);
+  } finally {
+    db.exec("PRAGMA secure_delete = OFF");
+  }
+}
+
 const one = (db: DatabaseSync, sql: string, ...values: (string | number)[]) => Number(Object.values(db.prepare(sql).get(...values) ?? {})[0] ?? 0);
 
 /** The latest change of a person's things, also of those whose marks are gone. */
@@ -88,7 +101,7 @@ function withinLimits(db: DatabaseSync, owner: number, kinds: Iterable<Kind>) {
 /** Keeps one item, in place of what it was. */
 export function keep(db: DatabaseSync, owner: number, given: { kind: unknown; item: unknown; value: unknown }, now = Date.now()): { changed: number } {
   const { kind, item, text } = checked(given.kind, given.item, given.value);
-  return together(db, () => {
+  return wiping(db, () => {
     const changed = tick(db, owner, now);
     db.prepare(`INSERT INTO own (owner, kind, item, changed, size, value) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT (owner, kind, item) DO UPDATE SET changed = excluded.changed, size = excluded.size, value = excluded.value`)
@@ -110,7 +123,7 @@ function forgetMarks(db: DatabaseSync, owner: number, now: number) {
 
 /** Deletes one item, and leaves a mark, or another browser would bring it back. */
 export function drop(db: DatabaseSync, owner: number, kind: string, item: string, now = Date.now()): { changed: number } {
-  return together(db, () => {
+  return wiping(db, () => {
     const changed = tick(db, owner, now);
     const { changes } = db.prepare("UPDATE own SET changed = ?, size = 0, value = NULL WHERE owner = ? AND kind = ? AND item = ? AND value IS NOT NULL").run(changed, owner, kind, item);
     if (!changes) return { changed: latest(db, owner) };

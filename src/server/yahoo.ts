@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "./corrections.ts";
 import { findSplit, foundSplits } from "./found-splits.ts";
 import { cached } from "./db.ts";
-import { HttpError, politeClient } from "./fetch.ts";
+import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { repairSplits } from "../shared/split-repair.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 
@@ -177,6 +177,6 @@ export function history(symbol: string): Promise<History> {
   return cached(`history:2:${symbol}`, 15 * 60_000, async () => {
     const raw = await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999");
     // The chart shows even if the look for a split fails.
-    return looked(get, raw).catch(() => repaired(raw));
+    return looked(get, raw).catch(unlessLimited(() => repaired(raw)));
   });
 }

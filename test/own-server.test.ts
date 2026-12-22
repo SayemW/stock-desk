@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -135,6 +135,25 @@ function folder(t: TestContext) {
   t.after(() => rmSync(at, { recursive: true }));
   return at;
 }
+
+test("what is deleted or replaced isn't left in the database's file", (t) => {
+  const file = join(folder(t), "app.sqlite"), db = new DatabaseSync(file);
+  db.exec("CREATE TABLE watch (symbol TEXT PRIMARY KEY, position INTEGER NOT NULL); PRAGMA user_version = 1");
+  initLists(db);
+  initOwn(db);
+  initSessions(db);
+  const id = idOf(db, beginSession(db, ann, "rule")), long = (word: string) => `${word} `.repeat(2000);
+  keep(db, id, note("A", long("REPLACED")));
+  keep(db, id, note("A", "short"));
+  keep(db, id, note("B", long("DROPPED")));
+  drop(db, id, "note", "B");
+  keep(db, id, note("C", long("FORGOTTEN")));
+  const there = () => ["REPLACED", "DROPPED", "FORGOTTEN", "g-ann"].filter((word) => readFileSync(file).includes(word));
+  assert.deepEqual(there(), ["FORGOTTEN", "g-ann"]);
+  forget(db, id);
+  assert.deepEqual(there(), []);
+  db.close();
+});
 
 test("a copy put back brings everything as it was, ends the sessions, and tells each browser afresh", (t) => {
   const db = open(t), file = join(folder(t), "copy.sqlite");

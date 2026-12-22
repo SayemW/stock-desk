@@ -68,7 +68,7 @@ export const MEASURES: Measure[] = [
   number("price", "lineOffHigh", "Strength line from its 52-week high", "Line off high", percent),
   flag("price", "lineHigh", "Strength line at a 52-week high", "Line high"),
   number("price", "volume", "Volume, last full day", "Volume", shares),
-  number("price", "volumeVsAverage", "Volume against its 50-day average", "Vol vs avg", percent),
+  number("price", "volumeVsAverage", "Volume against its 50-day average, last full day", "Vol vs avg", percent),
   number("price", "avgVolume", "Average volume, 50 days", "Avg vol", shares),
   number("price", "dollarVolume", "Average dollar volume, 50 days", "Avg $ vol", dollars),
   number("price", "upDownVolume", "Up volume over down volume, 50 days", "Up/down vol", times),
