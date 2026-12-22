@@ -4,6 +4,7 @@ import { companyKey } from "./sec.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { bulk, yahooName } from "./yahoo.ts";
+import { REPORT_TIME } from "../shared/as-of.ts";
 import type { SymbolInfo } from "../shared/types.ts";
 
 // Without a count, `why` says what stands in its way.
@@ -138,12 +139,15 @@ export async function downloadShareCounts(
 
 /**
  * Yahoo's count of a stock's shares; null without one that can be used. After a split Yahoo changes
- * some counts and not others, so one from before the latest split isn't used.
+ * some counts and not others, so one from before the latest split isn't used. On a past `day` the count
+ * has to have been out: its own day is the end of a quarter.
  */
-export function yahooShares(symbol: string, now = Date.now()): number | null {
+export function yahooShares(symbol: string, day?: string, now = day ? Date.parse(day) : Date.now()): number | null {
   const row = db.prepare(`SELECT c.shares, c.day, p.splits FROM share_counts c LEFT JOIN prices p ON p.symbol = c.symbol
     WHERE c.symbol = ? AND c.shares IS NOT NULL`).get(symbol);
-  if (!row || now - Date.parse(String(row.day)) > USED_FOR) return null;
+  if (!row) return null;
+  const age = now - Date.parse(String(row.day));
+  if (age > USED_FOR || (day && age < REPORT_TIME * DAY)) return null;
   const splits = row.splits ? (JSON.parse(String(row.splits)) as { date: string }[]) : [];
   return splits.some((s) => s.date > String(row.day)) ? null : Number(row.shares);
 }

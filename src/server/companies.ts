@@ -4,6 +4,7 @@ import { db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
 import { yahooShares } from "./share-counts.ts";
 import { companyRecord, filingState } from "./sec.ts";
+import { companyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
 import { isRecent } from "../shared/periods.ts";
 import type { Growth } from "../shared/screens.ts";
@@ -53,24 +54,25 @@ export function companyStatus(symbols: string[], running: boolean): CompanyStatu
 }
 
 /** SEC's share count comes before Yahoo's, and earnings per share are estimated where none are filed. */
-function fromStored(symbol: string, data: string): Company {
-  const company = JSON.parse(data) as Company;
-  return estimated({ ...company, shares: company.shares ?? yahooShares(symbol) });
+function fromStored(symbol: string, data: string, day: string | undefined): Company {
+  const stored = JSON.parse(data) as Company;
+  const company = day ? companyOn(stored, day) : stored;
+  return estimated({ ...company, shares: company.shares ?? yahooShares(symbol, day) });
 }
 
-/** Each of `symbols` whose figures are here, one at a time. */
-export function* allCompanies(symbols: Iterable<string>): Generator<Company> {
+/** Each of `symbols` whose figures are here, one at a time; with a past `day`, as they were known then. */
+export function* allCompanies(symbols: Iterable<string>, day?: string): Generator<Company> {
   const wanted = new Set(symbols);
   for (const row of db.prepare("SELECT symbol, data FROM companies WHERE data IS NOT NULL ORDER BY symbol").iterate()) {
     const symbol = String(row.symbol);
-    if (wanted.has(symbol)) yield fromStored(symbol, String(row.data));
+    if (wanted.has(symbol)) yield fromStored(symbol, String(row.data), day);
   }
 }
 
 /** One company's figures, without going through all of them. */
-export function storedCompany(symbol: string): Company | undefined {
+export function storedCompany(symbol: string, day?: string): Company | undefined {
   const row = db.prepare("SELECT data FROM companies WHERE symbol = ? AND data IS NOT NULL").get(symbol);
-  return row && fromStored(symbol, String(row.data));
+  return row && fromStored(symbol, String(row.data), day);
 }
 
 /** A failure keeps the figures there already. */

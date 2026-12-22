@@ -2,7 +2,7 @@ import { quarterlyGrowth } from "./companies.ts";
 // Works the reports and market breadth out once after each download and keeps them.
 import type { BulkStatus } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
-import { justReported } from "./measures.ts";
+import { justReported, type Measured } from "./measures.ts";
 import { readPrices } from "./pass.ts";
 import { breadthBuilder } from "../shared/market.ts";
 import { REPORTS, reportBuilder } from "../shared/reports.ts";
@@ -52,6 +52,19 @@ export function report(name: string, status: BulkStatus, figuresComplete: boolea
     return quarter ? { ...row, epsChange: quarter.epsChange, salesChange: quarter.salesChange } : row;
   });
   return { ...snapshot, rows, expected: status.expected, complete: status.complete };
+}
+
+type Found = ReturnType<ReturnType<typeof reportBuilder>["finish"]>;
+
+/** A report of a past day, from what was found and measured for it. */
+export function pastReport(name: string, found: Found, measured: Measured): Report {
+  if (!Object.hasOwn(REPORTS, name)) throw new HttpError(404, "No such report");
+  const all = { expected: measured.stocks.size, complete: true };
+  if (name === "just-reported") return { ...justReported(measured), title: REPORTS[name], ...all };
+  const snapshot = found(name as ReportName);
+  const change = (symbol: string, key: string) => (measured.stocks.get(symbol)?.values[key] ?? null) as number | null;
+  const rows = snapshot.rows.map((row) => ({ ...row, epsChange: change(row.symbol, "epsChange0"), salesChange: change(row.symbol, "salesChange0") }));
+  return { ...snapshot, rows, ...all };
 }
 
 export function market(status: BulkStatus): Market {
