@@ -16,9 +16,10 @@ A version on the host holds tonight's set and last night's. If a file is gone, t
 | `/n/current` | the name of the current set, never kept | tiny |
 | `NIGHT/first` | symbols, names, all ratings and the usual columns: what a first visit ends with | about 230 KB |
 | `NIGHT/table` | every other measure, also the 50- and 200-day averages, "new high" and the last full day's sums for `atPrice` | about 400 KB |
-| `NIGHT/stock/SYMBOL` | **two years** of bars, splits, dividends, first trading day, results days, the company's figures, earlier RS Ratings, owners | about 6 KB |
+| `NIGHT/stock/SYMBOL` | **two years** of bars, splits, dividends, first trading day, results days, all quarters and years of the company in a short form, earlier RS Ratings, owners | about 8 KB |
 | `NIGHT/market` | breadth, groups, S&P 500 for two years, status | about 20 KB |
 | `NIGHT/period/MEASURE-LENGTH` | one of the two measures that take a period, for one length, all stocks | about 45 KB |
+| `NIGHT/group/NAME` | two years of one industry group's index | about 130 files, small |
 | `past/DAY` | the table of one past day; never changed | about 0.6 MB |
 | `NIGHT/splits` | splits since each past day, which the browser applies | small |
 
@@ -31,7 +32,9 @@ A version on the host holds tonight's set and last night's. If a file is gone, t
 
 ## The functions
 
-Hono with `zod/mini` for routes and checks, Kysely on D1, Better Auth for signing in, if its processor time holds.
+Hono with `zod/mini` for routes and checks, `openid-client` and `jose` for signing in, `@block65/webcrypto-web-push` for notifications, and D1's own
+calls with numbered SQL files. Better Auth was tried and measured: it works, but takes several times the 10 ms of processor time that the free plan
+allows on a first call. Google is asked for no e-mail address.
 
 | Function | Notes |
 |---|---|
@@ -40,7 +43,7 @@ Hono with `zod/mini` for routes and checks, Kysely on D1, Better Auth for signin
 | own things | by person and time, asked for on coming back and every five minutes |
 | live prices | 20 stocks a request to Yahoo, one answer for everybody for a minute; never asked while the market is closed |
 | long history, minutes, news | the answer handed on unread; the browser reads it |
-| alerts | once a minute in trading hours; one row for everybody says up to when prices were checked |
+| alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked |
 
 ## What it has to keep to
 
