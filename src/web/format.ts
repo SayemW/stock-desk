@@ -22,3 +22,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", att
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
   return node;
 }
+
+export const dayText = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
