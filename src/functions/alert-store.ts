@@ -1,7 +1,7 @@
 // What the check of the alerts reads and writes, once a minute for everybody. An alert is one of its
 // person's things; once met, it says so itself, and the page gets that as any other change.
-import { rows, type Database } from "./d1.ts";
-import { keep, STALE } from "./own.ts";
+import type { Database } from "./d1.ts";
+import { keep, rows, STALE } from "./own.ts";
 import { Refused } from "./refused.ts";
 
 /** What an alert waits for, as `shared/alert-check.ts` wants it. */

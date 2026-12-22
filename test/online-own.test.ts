@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { madeUp } from "./d1.ts";
+import { testD1 } from "./d1.ts";
 import { alertChecks, markMet, saveChecked, waitingAlerts } from "../src/functions/alert-store.ts";
 import type { Database } from "../src/functions/d1.ts";
 import { changeLists, readLists, starterList, STARTER } from "../src/functions/lists.ts";
+import { sessionsIn } from "../src/functions/sessions.ts";
 import { changes, drop, forgetOwn, keep, LIMITS, startOwn, take } from "../src/functions/own.ts";
 
-const statements = new Set<string>();
+const asked: string[] = [];
 async function withPeople(...people: string[]) {
-  const db = madeUp((sql) => statements.add(sql));
-  for (const person of people) await db.batch(startOwn(db, person, [starterList], 1));
+  const { d1, sqlite } = testD1({ asked }), db = { ...d1, sqlite };
+  for (const person of people) {
+    sqlite.prepare("INSERT INTO people (id, google, name) VALUES (?, ?, 'Someone')").run(Number(person), `google-${person}`);
+    await startOwn(db, person, [starterList], 1);
+  }
   return db;
 }
 const note = (item: string, value: unknown = "a note") => ({ kind: "note", item, value });
@@ -86,8 +90,8 @@ test("a change that comes between is seen, and what fits worked out again", asyn
   let between = true;
   const racing: Database = {
     prepare: (sql) => db.prepare(sql),
-    async batch(all) {
-      const answer = await db.batch(all);
+    async batch<T>(all: Parameters<Database["batch"]>[0]) {
+      const answer = await db.batch<T>(all);
       if (between) { between = false; await keep(db, "1", note("A", "first")); }
       return answer;
     },
@@ -121,11 +125,13 @@ test("a deleted account leaves nothing, and nothing can be kept for it afterward
   await keep(db, "1", alert("AAPL"));
   await keep(db, "2", alert("MSFT"));
   const { version } = await alertChecks(db);
-  await db.batch(forgetOwn(db, "1"));
+  await sessionsIn(db, "", [forgetOwn]).forget("1");
+  // A visit that was under way.
+  await startOwn(db, "1", [starterList]);
   assert.notEqual((await alertChecks(db)).version, version);
   const tables = db.sqlite.prepare("SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND c.name = 'person'").all().map((r) => String(r.name));
-  assert.deepEqual(tables.sort(), ["own", "own_people"]);
-  for (const table of tables) assert.deepEqual(db.sqlite.prepare(`SELECT DISTINCT person FROM ${table}`).all().map((r) => r.person), ["2"]);
+  assert.deepEqual(tables.sort(), ["own", "own_people", "sessions"]);
+  for (const table of tables) assert.deepEqual(db.sqlite.prepare(`SELECT DISTINCT person FROM ${table}`).all().map((r) => r.person), table === "sessions" ? [] : ["2"]);
   for (const late of [() => keep(db, "1", note("A")), () => drop(db, "1", "note", "A"), () => take(db, "1", [note("A")]), () => changes(db, "1"), () => changeLists(db, "1", { make: "A" })]) {
     await assert.rejects(late, status(401));
   }
@@ -189,7 +195,7 @@ test("an alert goes to the check as a price or an average, from when it was set"
 });
 
 test("no statement goes through a whole table", () => {
-  const { sqlite } = madeUp();
+  const { sqlite } = testD1(), statements = new Set(asked);
   assert.ok(statements.size > 15);
   for (const sql of statements) {
     const plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => String(r.detail));

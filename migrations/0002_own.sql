@@ -11,7 +11,7 @@ CREATE INDEX own_alerts ON own (kind) WHERE kind = 'alert' AND value IS NOT NULL
 
 -- A person's sums, so that no change has to go through all their things: the latest change, up to when marks were let go,
 -- characters of all values, items of each kind (JSON), and marks. `stamp` is the change that was let in last.
--- Made with the account, never by a change: what comes in for a deleted account finds none, and nothing is kept.
+-- Made only while the account is there, never by a change: what comes in for a deleted one finds none, and nothing is kept.
 CREATE TABLE own_people (
   person TEXT NOT NULL PRIMARY KEY, changed INTEGER NOT NULL DEFAULT 0, forgotten INTEGER NOT NULL DEFAULT 0,
   size INTEGER NOT NULL DEFAULT 0, counts TEXT NOT NULL DEFAULT '{}', marks INTEGER NOT NULL DEFAULT 0, stamp TEXT
