@@ -19,9 +19,10 @@ A version on the host holds tonight's set and last night's. If a file is gone, t
 | `NIGHT/first` | symbols, names, all ratings and the usual columns: what a first visit ends with | about 230 KB |
 | `NIGHT/table` | every other measure, also the 50- and 200-day averages, "new high" and the last full day's sums for `atPrice` | about 400 KB |
 | `NIGHT/stock/SYMBOL` | **two years** of bars, splits, dividends, first trading day, results days, all quarters and years of the company in a short form, earlier RS Ratings, owners | about 8 KB |
-| `NIGHT/market` | breadth, groups, S&P 500 for two years, status | about 20 KB |
+| `NIGHT/market` | breadth, S&P 500 for two years, status | about 20 KB |
+| `NIGHT/groups` | the industry groups with their ranks and changes; which stocks are in one is in `table`, as `groupName` | about 11 KB |
 | `NIGHT/period/MEASURE-LENGTH` | one of the two measures that take a period, for one length, all stocks | about 45 KB |
-| `NIGHT/group/NAME` | two years of one industry group's index | about 130 files, small |
+| `NIGHT/group/SYMBOL` | two years of one industry group's index, by its symbol: `^G-PAYMENTS` | about 130 files of 3 KB |
 | `past/DAY` | the table of one past day; never changed | about 0.6 MB |
 | `NIGHT/splits` | splits since each past day, which the browser applies | small |
 
