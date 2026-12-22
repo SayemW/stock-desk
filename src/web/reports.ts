@@ -1,9 +1,13 @@
 // The picker that puts a report in the table in place of the list.
+import { setupScreens } from "./screens.ts";
 import type { Report, Row } from "../shared/types.ts";
 import { api } from "./api.ts";
 
 export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[]) => void, leave: () => void) {
+  const findScreen = setupScreens(picker);
+  let request = 0;
   const close = () => {
+    request++;
     picker.value = "";
     title.textContent = "";
   };
@@ -13,16 +17,21 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
       close();
       return leave();
     }
+    const current = ++request;
+    const screen = findScreen(name);
+    show([]);
     title.textContent = "Loading…";
     try {
-      const report = await api<Report>(`reports/${name}`);
-      if (picker.value !== name) return;
+      const path = screen ? `screen?rules=${encodeURIComponent(JSON.stringify(screen.rules))}` : `reports/${name}`;
+      const report = await api<Report>(path);
+      if (screen) report.title = screen.name;
+      if (current !== request) return;
       show(report.rows);
       title.textContent = report.asOf
         ? `${report.title}: ${report.rows.length} found in ${report.covered} of ${report.expected} stocks, prices to ${report.asOf}${report.complete ? "" : " (download not complete)"}`
         : `${report.title}: no prices to look at yet. Try again when the download is further on.`;
     } catch (error) {
-      if (picker.value === name) title.textContent = (error as Error).message;
+      if (current === request) title.textContent = (error as Error).message;
     }
   };
   return { close, showing: () => picker.value !== "" };
