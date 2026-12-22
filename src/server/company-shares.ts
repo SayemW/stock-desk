@@ -1,5 +1,6 @@
 // What the strength ratings need to know of each stock, from the symbol list and the stored companies.
 import { db } from "./db.ts";
+import { yahooShares } from "./share-counts.ts";
 import { allSymbols } from "./symbols.ts";
 import { isBlankCheck, isCompanyShare, isOtherShare, type Listed } from "../shared/company-shares.ts";
 
@@ -14,6 +15,9 @@ export async function listed(): Promise<Listed> {
     companies: those((s, sic) => !isOtherShare(s.symbol, symbols) && isCompanyShare(s, sic)),
     blankChecks: those((s, sic) => isBlankCheck(s.name, sic)),
     // A receipt stands for some number of shares that we don't know.
-    outstanding: new Map(stocks.flatMap(({ symbol, receipt }) => (!receipt && counts.get(symbol) ? [[symbol, counts.get(symbol)!] as const] : []))),
+    outstanding: new Map(stocks.flatMap(({ symbol, receipt }) => {
+      const shares = receipt ? null : counts.get(symbol) || yahooShares(symbol);
+      return shares ? [[symbol, shares] as const] : [];
+    })),
   };
 }

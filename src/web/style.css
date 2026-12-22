@@ -204,6 +204,22 @@ body.help dd { margin: 0; }
 #column-editor > div { height: 55vh; overflow: auto; margin: 10px 0; }
 #column-editor > div > div { display: flex; align-items: center; gap: 4px; min-height: 30px; border-bottom: 1px solid var(--line); }
 #column-editor label { flex: 1; }
-#report-title { max-width: 23vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#report-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 1024px) {
+  #tools { flex-wrap: nowrap; white-space: nowrap; }
+  #report-title { flex: 1; }
+  #tools > strong { min-width: 6ch; }
+}
+@media (min-width: 761px) and (max-width: 1360px) {
+  #tools { gap: 4px; padding-inline: 6px; font-size: 12px; }
+  #tools button { padding-inline: 6px; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  #tools button { padding-inline: 4px; }
+  #tools > strong { flex-basis: 10ch; }
+}
+@media (max-width: 1023px) {
+  #report-title:not(:empty) { order: 1; flex: 1 1 210px; }
+}
 #tablewrap th.locked { z-index: 3; }
 #column-editor button { margin: 2px; }

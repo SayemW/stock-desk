@@ -1,5 +1,6 @@
 // Daily prices, volume and splits.
-import { corrected } from "./corrections.ts";
+import { createHash } from "node:crypto";
+import { corrected, CORRECTIONS } from "./corrections.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient } from "./fetch.ts";
 import { repairSplits } from "../shared/split-repair.ts";
@@ -9,6 +10,8 @@ const get = politeClient(200);
 // The bulk download has its own pace, so that it never holds up the stock being looked at.
 // Yahoo refused everything for a while after about 2,000 stocks at eight a second.
 const getInBulk = politeClient(400);
+/** For anything else asked about all stocks: they share one pace. */
+export const bulk = getInBulk;
 
 interface ChartAnswer {
   chart: {
@@ -86,8 +89,14 @@ async function fetchChart(client: typeof get, symbol: string, range: string): Pr
   return parseChart(symbol, (await (await client(url)).json()) as ChartAnswer);
 }
 
-/** With old prices on today's share count where Yahoo's own aren't. */
-function repaired(raw: History): History {
+/**
+ * How prices are put right: raise the number when the rules change. A new correction changes it by
+ * itself. Stored prices read another way are put right again (see stored-repair.ts).
+ */
+export const PRICE_READING = `1 ${createHash("sha256").update(JSON.stringify(CORRECTIONS)).digest("hex").slice(0, 8)}`;
+
+/** With old prices on today's share count where Yahoo's own aren't. Doing it again changes nothing. */
+export function repaired(raw: History): History {
   // What is known goes first: the repair leaves out days whose jump it can't explain.
   const all = corrected(raw);
   const { bars, splits } = repairSplits(all.bars, all.splits);

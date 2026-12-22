@@ -2,7 +2,7 @@
 import { BULK } from "./config.ts";
 import { db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
-import type { Kept } from "./yahoo.ts";
+import { PRICE_READING, type Kept } from "./yahoo.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS prices (
@@ -11,7 +11,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS prices (
 
 // Added after the first databases were made. Splits put older earnings on today's shares.
 const columns = new Set(db.prepare("PRAGMA table_info(prices)").all().map((c) => c.name));
-for (const column of ["splits", "first_trade", "dividends"]) {
+// `reading` says how the prices were put right.
+for (const column of ["splits", "first_trade", "dividends", "reading"]) {
   if (!columns.has(column)) db.exec(`ALTER TABLE prices ADD COLUMN ${column} TEXT`);
 }
 
@@ -93,15 +94,16 @@ export function* allBars(symbols: Iterable<string>): Generator<[string, Bar[]]> 
 
 function save(symbol: string, outcome: "ok" | "none" | "failed", history: History | null): void {
   // A failed refresh is recorded as one, and keeps the bars there already.
-  db.prepare(`INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, first_trade, dividends)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+  db.prepare(`INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, first_trade, dividends, reading)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (symbol) DO UPDATE SET outcome = excluded.outcome, fetched_at = excluded.fetched_at,
       bars = CASE WHEN excluded.outcome = 'failed' THEN prices.bars ELSE excluded.bars END,
       splits = CASE WHEN excluded.outcome = 'failed' THEN prices.splits ELSE excluded.splits END,
       first_trade = CASE WHEN excluded.outcome = 'failed' THEN prices.first_trade ELSE excluded.first_trade END,
-      dividends = CASE WHEN excluded.outcome = 'failed' THEN prices.dividends ELSE excluded.dividends END`)
+      dividends = CASE WHEN excluded.outcome = 'failed' THEN prices.dividends ELSE excluded.dividends END,
+      reading = CASE WHEN excluded.outcome = 'failed' THEN prices.reading ELSE excluded.reading END`)
     .run(symbol, outcome, history && JSON.stringify(history.bars), Date.now(), history && JSON.stringify(history.splits),
-      history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null);
+      history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null, PRICE_READING);
 }
 
 interface Options {
@@ -163,9 +165,9 @@ export async function download(
   );
 }
 
-/** One stock's stored prices, to add new days to; null without any. */
+/** One stock's stored prices, to add new days to; null without any, or if they were put right another way. */
 export function keptPrices(symbol: string): Kept | null {
-  const row = db.prepare("SELECT bars, splits, dividends FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+  const row = db.prepare("SELECT bars, splits, dividends FROM prices WHERE symbol = ? AND bars IS NOT NULL AND reading = ?").get(symbol, PRICE_READING);
   if (!row) return null;
   return {
     bars: JSON.parse(String(row.bars)) as Bar[],
