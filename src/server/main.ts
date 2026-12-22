@@ -16,6 +16,7 @@ import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts"
 import { owners } from "./owners.ts";
 import { buildMeasures, screenStocks, stockValues, values } from "./measures.ts";
 import { news } from "./news.ts";
+import { covered, updatePublished } from "./published.ts";
 import { buildReports, market, report, screen } from "./reports.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
@@ -282,8 +283,17 @@ createServer(handle).listen(PORT, HOST, () => {
   // And the rankings, the same way.
   void rank().catch((error) => console.error("Couldn't work out the rankings:", error.message));
   if (BULK) {
-    // Prices first: their splits are needed for the earnings.
-    const refresh = () => refreshAll().then(refreshCompanies);
+    const refresh = async () => {
+      // Our own downloads are only for what the published data doesn't have, or has too old.
+      let changed = await updatePublished();
+      // Prices first: their splits are needed for the earnings.
+      if (!covered("prices")) {
+        await refreshAll();
+        changed = true;
+      }
+      if (!covered("companies")) await refreshCompanies();
+      else if (changed) await rank().catch((error) => console.error("Couldn't work out the rankings:", error.message));
+    };
     void refresh();
     setInterval(refresh, 3_600_000).unref();
   }
