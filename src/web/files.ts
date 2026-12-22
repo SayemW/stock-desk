@@ -30,7 +30,9 @@ export function makeFiles(read: Read, now = Date.now) {
     // Asked for a second time, the first part of this night has turned out to be over.
     if (name === "first" && begun) night = look();
     if (name === "first") begun = true;
-    return read(`/n/${await (night ??= look())}/${name.split("/").map(encodeURIComponent).join("/")}`, "json");
+    const tonight = await (night ??= look());
+    if (tonight === null) throw new Refused(404, "The figures are just being replaced. Please try again in a moment.");
+    return read(`/n/${tonight}/${name.split("/").map(encodeURIComponent).join("/")}`, "json");
   };
   let answer = makeDesk(get);
 
@@ -48,6 +50,8 @@ export function makeFiles(read: Read, now = Date.now) {
     if ((await (night ??= look())) === null) return null;
     // How far everything is, the page asks every few minutes. What it has stays good if this fails.
     if (path === "status" && seen && now() - looked >= LOOK) await renew().catch(() => {});
+    // Meanwhile the server may have stopped giving out files.
+    if ((await night) === null) return null;
     const found = answer(path, payload);
     return found && { answer: await (found as Promise<T>) };
   };
