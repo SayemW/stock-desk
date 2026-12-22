@@ -1,0 +1,10 @@
+/* The block with fiscal years and ratings, over the chart's top left corner. */
+#years, #ratings { font-size: 11.5px; line-height: 16px; font-variant-numeric: tabular-nums; }
+#years table { width: auto; }
+#years :is(th, td) { padding: 0 0 0 9px; border: 0; font-weight: 400; }
+#years :is(th, td):first-child { padding-left: 0; text-align: left; color: var(--dim); }
+#ratings dl { display: grid; grid-template-columns: auto auto; gap: 0 10px; margin: 0; }
+#ratings dt { color: var(--dim); white-space: nowrap; }
+#ratings dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
+/* One line whatever it says; the pointer brings up the rest. */
+:is(#years, #ratings) p { margin: 0; max-width: 220px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
