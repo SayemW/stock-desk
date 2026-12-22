@@ -23,7 +23,7 @@ export function facts(values: Values, { index = false, partial = false } = {}): 
   const offHigh = fact("offHigh", "Off high", "From the 52-week high", signed);
   const range = fact("range", "Daily range", "Average over 21 days", (x) => `${x.toFixed(1)}%`);
   // While a day is trading, its volume isn't a whole day's, so the one before is compared.
-  const volume = fact("volumeVsAverage", partial ? "Volume, day before" : "Volume", "Against its 50-day average", signed);
+  const volume = fact("volumeVsAverage", partial ? "Prior volume vs average" : "Volume vs average", "Against the average of 50 days", signed);
   if (index) return [[offHigh, range], [volume]];
   return [
     [fact("marketValue", "Market value", "Price times shares outstanding", (x) => `$${amount(x)}`), offHigh, range],
