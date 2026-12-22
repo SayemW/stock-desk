@@ -91,7 +91,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
     const previous = shown[i - 1];
     const change = previous ? ((bar.close - previous.close) / previous.close) * 100 : null;
     legend.replaceChildren(
-      el("span", `${bar.time}  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}  ${signed(change)}  Vol ${amount(bar.volume)}   `),
+      el("span", `${bar.time}  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}  ${signed(change)}  Vol ${amount(bar.volume)}${bar.partial ? " so far today" : ""}   `),
       ...lengths.map(([length, c]) => el("span", `${length}-bar avg  `, { style: `color:${c}` })),
       el("span", "RS vs S&P 500", { style: "color:#d08a00" }),
       el("div", baseText, { style: "color:#7a7f1f" }),

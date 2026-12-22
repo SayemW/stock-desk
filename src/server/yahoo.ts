@@ -11,7 +11,12 @@ const getInBulk = politeClient(400);
 interface ChartAnswer {
   chart: {
     result?: {
-      meta: { exchangeTimezoneName: string; firstTradeDate?: number | null };
+      meta: {
+        exchangeTimezoneName: string;
+        firstTradeDate?: number | null;
+        /** Today's session, or the last one, in seconds. */
+        currentTradingPeriod?: { regular?: { end: number } };
+      };
       timestamp?: number[];
       events?: {
         splits?: Record<string, { date: number; numerator: number; denominator: number }>;
@@ -32,7 +37,7 @@ function isShareSplit(numerator: number, denominator: number): boolean {
   return Math.min(numerator, denominator) / a <= 20 + 1e-6;
 }
 
-export function parseChart(symbol: string, answer: ChartAnswer): History {
+export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()): History {
   const result = answer.chart.result?.[0];
   if (!result?.timestamp) throw new Error(`No prices for ${symbol}`);
   const format = new Intl.DateTimeFormat("en-CA", { timeZone: result.meta.exchangeTimezoneName });
@@ -48,6 +53,11 @@ export function parseChart(symbol: string, answer: ChartAnswer): History {
       time, open: round(open), high: round(high), low: round(low), close: round(close), volume: quote.volume[i] ?? 0,
     });
   });
+  const end = result.meta.currentTradingPeriod?.regular?.end;
+  if (end && now < end * 1000) {
+    const today = bars.get(day(end));
+    if (today) today.partial = true;
+  }
   const splits: Split[] = Object.values(result.events?.splits ?? {})
     .filter((s) => isShareSplit(s.numerator, s.denominator))
     .map((s) => ({ date: day(s.date), ratio: s.numerator / s.denominator }))

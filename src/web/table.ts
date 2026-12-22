@@ -21,7 +21,7 @@ const COLUMNS: { key: Key; title: string; text?: boolean; percent?: boolean; sco
   { key: "industry", title: "Group", score: true },
   { key: "price", title: "Price" },
   { key: "change", title: "Change", percent: true },
-  { key: "volumeVsAverage", title: "Volume vs 50-day", percent: true },
+  { key: "volumeVsAverage", title: "Full-day volume vs 50-day", percent: true },
   { key: "offHigh", title: "Off 52-week high", percent: true },
   { key: "yearChange", title: "1 year", percent: true },
   { key: "epsChange", title: "Last qtr GAAP EPS", percent: true },
