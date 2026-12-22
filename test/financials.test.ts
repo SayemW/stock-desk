@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { financials, type CompanyFacts } from "../src/server/financials.ts";
+import { financials, joinFacts, type CompanyFacts } from "../src/server/financials.ts";
 
 const f = (start: string, end: string, val: number, filed: string) => ({ start, end, val, filed });
 const facts = (eps: object[], sales: object[] = []) =>
@@ -51,4 +51,24 @@ test("announcement days go to the quarter before them", () => {
 
 test("a company with nothing filed says so", () => {
   assert.match(financials({}, []).note!, /no US-dollar/);
+});
+
+test("a new holding company's figures join the old company's only if they agree", () => {
+  const older = facts([], year(2025, [10, 11, 12, 13], "2025-08-01"));
+  const newer = facts([], [f("2025-07-01", "2025-09-30", 20, "2026-10-30"), ...year(2025, [10, 11, 12, 13], "2026-10-30")]);
+  const joined = joinFacts(older, newer)!;
+  assert.equal(financials(joined, []).quarters.length, 5);
+  assert.deepEqual(financials(joined, []).years.map((y) => y.sales), [46]);
+  assert.equal(joinFacts(older, facts([], year(2025, [1, 2, 3, 4], "2026-10-30"))), null);
+});
+
+test("a report that SEC's data lacks leaves a row that says so, not a silent gap", () => {
+  const data = facts([], [
+    { ...f("2026-01-01", "2026-03-31", 1, "2026-05-01"), accn: "a" },
+    { ...f("2026-07-01", "2026-09-30", 2, "2026-11-01"), accn: "c" },
+  ]);
+  const report = (accn: string, end: string) => ({ form: "10-Q", accn, end, filed: end });
+  const result = financials(data, [], [], [report("a", "2026-03-31"), report("b", "2026-06-30"), report("c", "2026-09-30")]);
+  assert.deepEqual(result.quarters.map((q) => [q.end, q.sales]), [["2026-03-31", 1], ["2026-06-30", null], ["2026-09-30", 2]]);
+  assert.deepEqual(result.missing!.map((m) => m.end), ["2026-06-30"]);
 });

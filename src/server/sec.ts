@@ -2,7 +2,7 @@
 import { SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient } from "./fetch.ts";
-import { financials, type CompanyFacts } from "./financials.ts";
+import { financials, joinFacts, type CompanyFacts, type Report } from "./financials.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
 
@@ -15,6 +15,8 @@ const pad = (cik: number) => String(cik).padStart(10, "0");
 interface Filings {
   form: string[];
   filingDate: string[];
+  reportDate: string[];
+  accessionNumber: string[];
   items: string[];
 }
 interface Submissions {
@@ -23,17 +25,27 @@ interface Submissions {
 }
 
 const submissions = (cik: number) =>
-  cached(`submissions:${cik}`, 6 * HOUR, async () => {
+  cached(`submissions:2:${cik}`, 6 * HOUR, async () => {
     const all = await json<Submissions>(`https://data.sec.gov/submissions/CIK${pad(cik)}.json`);
-    const { form, filingDate, items } = all.filings.recent;
+    const { form, filingDate, reportDate, accessionNumber, items } = all.filings.recent;
     const announcements = form.flatMap((f, i) => (f === "8-K" && items[i]!.includes("2.02") ? [filingDate[i]!] : []));
-    return { tickers: all.tickers, announcements: announcements.sort() };
+    // SEC's data can trail its index by some days, so the newest reports aren't called missing.
+    const settled = new Date(Date.now() - 7 * 24 * HOUR).toISOString().slice(0, 10);
+    const reports: Report[] = form.flatMap((f, i) =>
+      (f === "10-Q" || f === "10-K") && filingDate[i]! < settled
+        ? [{ form: f, accn: accessionNumber[i]!, end: reportDate[i]!, filed: filingDate[i]! }]
+        : [],
+    );
+    // An 8-K12B is how a company announces that it has taken another's place.
+    const succeeded = filingDate[form.findIndex((f) => f === "8-K12B" || f === "8-K12G3")] ?? null;
+    return { tickers: all.tickers, announcements: announcements.sort(), reports, succeeded };
   });
 
 export function companyKey(name: string): string {
   return name
     .toLowerCase()
-    .replace(/\/.*$/, "")
+    .replace(/\([^)]*\)/g, "") // the exchange's "(REIT)", "(New)", "(D/B/A)"
+    .replace(/\/.*$/, "") // SEC's "/MA/" for the state
     .replace(/&/g, "and")
     .replace(/[.']/g, "") // "N.V." is one word,
     .replace(/[^a-z0-9]+/g, " ") // but "Networks,Inc" is two.
@@ -41,27 +53,31 @@ export function companyKey(name: string): string {
     .replace(/\s+/g, "");
 }
 
-/** Company numbers by name, from the filers of one balance-sheet figure in recent quarters. */
+type Names = Record<string, number[]>;
+
+/** Adds the filers of one balance-sheet figure in the quarter `back` quarters before `day`. */
+async function addFilers(names: Names, day: Date, back: number): Promise<void> {
+  const q = new Date(Date.UTC(day.getUTCFullYear(), Math.floor(day.getUTCMonth() / 3) * 3 - 3 * back));
+  const frame = `CY${q.getUTCFullYear()}Q${q.getUTCMonth() / 3 + 1}I`;
+  // Foreign companies mostly file under the international (IFRS) names.
+  for (const taxonomy of ["us-gaap", "ifrs-full"]) {
+    const url = `https://data.sec.gov/api/xbrl/frames/${taxonomy}/Assets/USD/${frame}.json`;
+    const answer = await json<{ data: { cik: number; entityName: string }[] }>(url).catch((error) => {
+      if (error instanceof HttpError && error.status === 404) return { data: [] };
+      throw error;
+    });
+    for (const { cik, entityName } of answer.data) {
+      const list = (names[companyKey(entityName)] ??= []);
+      if (!list.includes(cik)) list.push(cik);
+    }
+  }
+}
+
+/** Company numbers by name, from recent quarters. */
 const filersByName = () =>
   cached("sec:filers:2", 7 * 24 * HOUR, async () => {
-    const names: Record<string, number[]> = {};
-    const now = new Date();
-    for (let back = 1; back <= 4; back++) {
-      const q = new Date(Date.UTC(now.getUTCFullYear(), Math.floor(now.getUTCMonth() / 3) * 3 - 3 * back));
-      const frame = `CY${q.getUTCFullYear()}Q${q.getUTCMonth() / 3 + 1}I`;
-      // Foreign companies mostly file under the international (IFRS) names.
-      for (const taxonomy of ["us-gaap", "ifrs-full"]) {
-        const url = `https://data.sec.gov/api/xbrl/frames/${taxonomy}/Assets/USD/${frame}.json`;
-        const answer = await json<{ data: { cik: number; entityName: string }[] }>(url).catch((error) => {
-          if (error instanceof HttpError && error.status === 404) return { data: [] };
-          throw error;
-        });
-        for (const { cik, entityName } of answer.data) {
-          const list = (names[companyKey(entityName)] ??= []);
-          if (!list.includes(cik)) list.push(cik);
-        }
-      }
-    }
+    const names: Names = {};
+    for (let back = 1; back <= 4; back++) await addFilers(names, new Date(), back);
     return names;
   });
 
@@ -99,12 +115,8 @@ const NOT_FOUND: Financials = {
   note: "Couldn't match this stock to a company at SEC. Starting with SEC_CONTACT set to your email address may help (see the README). Companies that report in other currencies aren't handled yet.",
 };
 
-export async function companyFinancials(symbol: string, splits: Split[]): Promise<Financials> {
-  // The number is remembered for a week; a miss for an hour.
-  let cik = await cached(`cik:${symbol}`, 7 * 24 * HOUR, () => findCik(symbol));
-  if (cik === null) cik = await cached(`cik:${symbol}`, HOUR, () => findCik(symbol));
-  if (cik === null) return NOT_FOUND;
-  const facts = await cached(`facts:${cik}`, 12 * HOUR, async () => {
+const companyFacts = (cik: number) =>
+  cached(`facts:${cik}`, 12 * HOUR, async () => {
     try {
       return await json<CompanyFacts>(`https://data.sec.gov/api/xbrl/companyfacts/CIK${pad(cik)}.json`);
     } catch (error) {
@@ -112,5 +124,43 @@ export async function companyFinancials(symbol: string, splits: Split[]): Promis
       throw error;
     }
   });
-  return financials(facts, splits, (await submissions(cik)).announcements);
+
+/**
+ * A new holding company gets a new number and leaves its history under the old one. Finds the old
+ * one by name, among companies that no longer list a ticker, and checks that the figures agree.
+ */
+async function withPredecessor(cik: number, symbol: string, facts: CompanyFacts) {
+  const current = await submissions(cik);
+  const alone = { facts, announcements: current.announcements, reports: current.reports };
+  if (!current.succeeded) return alone;
+  const name = (await allSymbols()).find((s) => s.symbol === symbol)?.name;
+  if (!name) return alone;
+  const key = companyKey(name);
+  const candidates = await cached(`predecessors:${cik}`, 7 * 24 * HOUR, async () => {
+    // Long after the change the old company is only in the quarters from before it.
+    const then: Names = {};
+    await addFilers(then, new Date(current.succeeded!), 1);
+    return [...new Set([...((await filersByName())[key] ?? []), ...(then[key] ?? [])])].filter((c) => c !== cik);
+  });
+  for (const old of candidates.slice(0, 5)) {
+    const former = await submissions(old);
+    if (former.tickers.length > 0) continue;
+    const joined = joinFacts(await companyFacts(old), facts);
+    if (!joined) continue;
+    return {
+      facts: joined,
+      announcements: [...new Set([...former.announcements, ...current.announcements])].sort(),
+      reports: [...former.reports, ...current.reports],
+    };
+  }
+  return alone;
+}
+
+export async function companyFinancials(symbol: string, splits: Split[]): Promise<Financials> {
+  // The number is remembered for a week; a miss for an hour.
+  let cik = await cached(`cik:2:${symbol}`, 7 * 24 * HOUR, () => findCik(symbol));
+  if (cik === null) cik = await cached(`cik:2:${symbol}`, HOUR, () => findCik(symbol));
+  if (cik === null) return NOT_FOUND;
+  const { facts, announcements, reports } = await withPredecessor(cik, symbol, await companyFacts(cik));
+  return financials(facts, splits, announcements, reports);
 }
