@@ -7,6 +7,7 @@ import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
+import { buildReports, report } from "./reports.ts";
 import { companyFinancials } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
@@ -27,13 +28,18 @@ async function refreshAll() {
   downloading = true;
   ratings = null;
   try {
-    const symbols = await stockSymbols();
+    const stocks = await allSymbols();
+    const symbols = stocks.map((s) => s.symbol);
     await download(symbols, recentHistory, {
       progress: (done, total) => {
         if (done % 500 === 0 || done === total) console.log(`Prices: ${done} of ${total} stocks.`);
+        // A first download is long: let the reports fill as it goes.
+        if (done % 500 === 0 && done < total) void buildReports(stocks);
       },
     });
     const { loaded, noData, failed, complete } = bulkStatus(symbols, false);
+    // Before the ratings: those ask for the S&P 500, and a failure there must not cost the reports.
+    await buildReports(stocks);
     ratings = complete ? ratingReport(allBars(symbols), (await history(INDEX)).bars) : null;
     console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
   } catch (error) {
@@ -62,6 +68,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
   if (what === "ratings") return ratings && bulkStatus(await stockSymbols(), downloading).complete ? ratings : null;
   if (what === "status") return bulkStatus(await stockSymbols(), downloading);
+  if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {
     if (req.method === "GET") return readLists(db);
     if (req.method !== "PUT" && req.method !== "DELETE") throw new HttpError(405, "Not allowed");
@@ -126,6 +133,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 createServer(handle).listen(PORT, HOST, () => {
   console.log(`Stock desk is at http://localhost:${PORT}`);
   if (!SEC_CONTACT) console.log("Tip: set SEC_CONTACT to your email address if company figures are missing (see the README).");
+  // From the prices kept from last time, so the reports don't wait for the download.
+  void allSymbols().then(buildReports, () => {});
   if (process.env.BULK !== "0") {
     void refreshAll();
     setInterval(refreshAll, 3_600_000).unref();

@@ -1,0 +1,31 @@
+// Works the reports out once after each download and keeps them.
+import { allBars, type BulkStatus } from "./bulk.ts";
+import { HttpError } from "./fetch.ts";
+import { REPORTS, reportBuilder } from "../shared/reports.ts";
+import type { Report, ReportName, SymbolInfo } from "../shared/types.ts";
+
+let results = reportBuilder().finish();
+let queue = Promise.resolve();
+
+async function build(stocks: SymbolInfo[]) {
+  const names = new Map(stocks.map((s) => [s.symbol, s.name]));
+  const builder = reportBuilder();
+  let done = 0;
+  for (const [symbol, bars] of allBars(names.keys())) {
+    builder.add(symbol, names.get(symbol)!, bars);
+    // Let requests through between batches.
+    if (++done % 50 === 0) await new Promise((r) => setImmediate(r));
+  }
+  results = builder.finish();
+}
+
+/** One build at a time; the last one asked for wins. */
+export function buildReports(stocks: SymbolInfo[]): Promise<void> {
+  queue = queue.then(() => build(stocks)).catch((error) => console.error("Couldn't work out the reports:", error));
+  return queue;
+}
+
+export function report(name: string, status: BulkStatus): Report {
+  if (!Object.hasOwn(REPORTS, name)) throw new HttpError(404, "No such report");
+  return { ...results(name as ReportName), expected: status.expected, complete: status.complete };
+}

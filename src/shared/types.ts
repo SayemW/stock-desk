@@ -70,3 +70,18 @@ export interface Watchlist {
   name: string;
   symbols: string[];
 }
+
+export type ReportName = "near-buy-point" | "breaking-out";
+
+/** Stocks picked out of all of them. */
+export interface Report {
+  title: string;
+  rows: Row[];
+  /** Stocks that had prices to look at, of how many there are. */
+  covered: number;
+  expected: number;
+  /** False while the download is unfinished or some prices are missing or old. */
+  complete: boolean;
+  /** The latest trading day among the prices; null before there are any. */
+  asOf: string | null;
+}
