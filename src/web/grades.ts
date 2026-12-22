@@ -1,7 +1,8 @@
-import { letter, type CompanyRatings } from "../shared/company-ratings.ts";
+import type { Grades } from "../shared/combined.ts";
+import { letter } from "../shared/company-ratings.ts";
 import { el } from "./format.ts";
 
-export function showGrades(root: HTMLElement, symbol: string, report: CompanyRatings | null) {
+export function showGrades(root: HTMLElement, symbol: string, report: Grades | null) {
   root.replaceChildren();
   if (!report) return;
   const ranks = report.ranks[symbol];
@@ -22,5 +23,16 @@ export function showGrades(root: HTMLElement, symbol: string, report: CompanyRat
   details.append(el("summary", "How company ratings work"),
     el("p", "EPS and sales use the latest quarter’s year-over-year growth, with a positive prior value. EPS is GAAP. Net margin and return on equity divide annual net income by annual sales and year-end equity respectively. Both require positive denominators. We exclude quarters ending over 200 days ago and fiscal years ending over 550 days ago."),
     el("p", "Each measure ranks from 1 to 99 across stocks with available figures. Ties share the midpoint. Sales, margin and ROE use A (81–99), B (61–80), C (41–60), D (21–40) and E (1–20). A dash means insufficient data."));
-  root.append(el("h2", "Company ratings"), table, details);
+  root.append(el("h2", "Company ratings"));
+  const strength = report.strength;
+  if (strength) {
+    const group = strength.industry[symbol] ?? "—";
+    const combined = strength.combined[symbol] ?? "—";
+    root.append(el("div", `Industry ${group} · Combined ${combined}`));
+    details.append(
+      el("p", "Industry ranks the median 12M strength score of each SEC industry with at least three scored stocks. We scale industry positions from 1 to 99, strongest at 99."),
+      el("p", `Combined ranks ${strength.count.toLocaleString()} stocks as of ${strength.date}. It gives equal weight to 12M relative strength, EPS growth rank and industry rating. All three are required.`),
+    );
+  }
+  root.append(table, details);
 }

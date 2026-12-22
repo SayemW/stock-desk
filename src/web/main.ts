@@ -1,5 +1,5 @@
 import { showGrades } from "./grades.ts";
-import type { CompanyRatings } from "../shared/company-ratings.ts";
+import type { Grades } from "../shared/combined.ts";
 import { checklist } from "./checklist.ts";
 import { showPressure } from "./pressure.ts";
 import { showRatings } from "./ratings.ts";
@@ -36,7 +36,7 @@ const enc = encodeURIComponent;
 
 let priceStatus: BulkStatus | null = null;
 let ratings: RatingReport = null;
-let grades: CompanyRatings | null = null;
+let grades: Grades | null = null;
 let symbol = "";
 let timeframe: Timeframe = "D";
 let watched: string[] = [];
@@ -281,7 +281,8 @@ async function showDownload() {
     showRatings($("#ratings"), symbol, ratings, priceStatus);
     const done = s.loaded + s.noData;
     const c = s.companies;
-    grades = c.complete ? await api<CompanyRatings>("company-ratings").catch(() => null) : null;
+    grades = c.complete ? await api<Grades>("company-ratings").catch(() => null) : null;
+    if (grades && (!ratings || ratings.date !== grades.strength?.date)) delete grades.strength;
     showGrades($("#grades"), symbol, grades);
     $("#download").textContent = s.running
       ? `Downloading all stocks: ${done} of ${s.expected}`

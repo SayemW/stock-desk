@@ -1,4 +1,5 @@
-import { companyRatings, type CompanyRatings } from "../shared/company-ratings.ts";
+import { combine, type Grades } from "../shared/combined.ts";
+import { companyRatings } from "../shared/company-ratings.ts";
 import { ratingReport, type RatingReport } from "../shared/ratings.ts";
 import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -9,7 +10,7 @@ import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
-import { buildGroups, industryOf } from "./groups.ts";
+import { buildGroups, currentGroups, industryOf } from "./groups.ts";
 import { buildReports, report, screen } from "./reports.ts";
 import { companyFinancials } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
@@ -52,7 +53,7 @@ async function refreshAll() {
   }
 }
 
-let grades: CompanyRatings | null = null;
+let grades: Grades | null = null;
 let fetchingCompanies = false;
 
 /** Then every company's figures; only new filings are fetched after the first time. */
@@ -69,7 +70,11 @@ async function refreshCompanies() {
     });
     const { loaded, noData, failed, complete } = companyStatus(symbols, false);
     if (complete) grades = companyRatings(allCompanies(symbols));
-    await buildGroups(symbols, (await history(INDEX)).bars);
+    const index = (await history(INDEX)).bars;
+    await buildGroups(symbols, index);
+    if (grades && ratings && ratings.date === index.at(-1)?.time && bulkStatus(symbols, downloading).complete) {
+      grades.strength = combine(currentGroups(), ratings, grades);
+    }
     console.log(`Figures for ${loaded} companies; none for ${noData}; ${failed} failed.`);
   } catch (error) {
     console.error("Couldn't download company figures:", (error as Error).message);

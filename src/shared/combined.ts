@@ -21,3 +21,28 @@ export function combinedRatings(rows: Iterable<Components>) {
       ? null : strength + earnings + industry,
   })), ["combined"]);
 }
+
+import type { CompanyRatings } from "./company-ratings.ts";
+import type { Group } from "./groups.ts";
+import type { RatingReport } from "./ratings.ts";
+
+export function combine(groups: readonly Group[], prices: NonNullable<RatingReport>, companies: CompanyRatings) {
+  const industry = new Map<string, number | null>();
+  for (const group of groups) {
+    const rating = groupRating(group.rank, group.of);
+    for (const member of group.members) industry.set(member.symbol, rating);
+  }
+  const scores = combinedRatings(Object.entries(companies.ranks).map(([symbol, row]) => ({
+    symbol, earnings: row.earnings, strength: prices.ratings[symbol]?.months12 ?? null,
+    industry: industry.get(symbol) ?? null,
+  })));
+  const combined = Object.fromEntries(Array.from(scores, ([symbol, row]) => [symbol, row.combined]));
+  return {
+    date: prices.date,
+    industry: Object.fromEntries(industry),
+    combined,
+    count: Object.values(combined).filter(rank => rank !== null).length,
+  };
+}
+
+export type Grades = CompanyRatings & { strength?: ReturnType<typeof combine> };
