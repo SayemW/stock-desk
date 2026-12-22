@@ -5,8 +5,10 @@ import { HttpError } from "./fetch.ts";
 import { stocksOf, type Measured, type Ranks } from "./measures.ts";
 import { readPrices } from "./pass.ts";
 import { breadthBuilder } from "../shared/market.ts";
+import { AVERAGE_RISING } from "../shared/measures.ts";
 import { isReport, REPORTS, reportBuilder } from "../shared/reports.ts";
-import { justReported, resultsExpected, topRated } from "../shared/stocks.ts";
+import { justReported, resultsExpected, topRated, trendReport } from "../shared/stocks.ts";
+import { isTrend } from "../shared/trend-reports.ts";
 import type { Bar, Market, Report, SymbolInfo } from "../shared/types.ts";
 
 let results = reportBuilder().finish();
@@ -43,6 +45,7 @@ export function buildReports(stocks: SymbolInfo[]): Promise<void> {
 /** The reports that go by measures and ratings, of the latest day or of a past one; null for the others. */
 function picked(name: string, ranks: Ranks, measured?: Measured) {
   if (name === "just-reported") return justReported(stocksOf(ranks, measured));
+  if (isTrend(name)) return { ...trendReport(stocksOf(ranks, measured), name), column: AVERAGE_RISING };
   if (name === "expected") return { ...resultsExpected(stocksOf(ranks, measured)), column: "expected" };
   return name === "top-rated" ? topRated(stocksOf(ranks, measured)) : null;
 }
@@ -51,7 +54,7 @@ export function report(name: string, status: BulkStatus, figuresComplete: boolea
   if (!isReport(name)) throw new HttpError(404, "No such report");
   const found = picked(name, ranks);
   if (found) {
-    const complete = status.complete && figuresComplete && (name !== "top-rated" || !!ranks.grades?.strength);
+    const complete = status.complete && figuresComplete && (name !== "top-rated" || !!ranks.grades?.strength) && (!isTrend(name) || !!ranks.prices);
     return { ...found, title: REPORTS[name], expected: status.expected, complete };
   }
   const snapshot = results(name);
