@@ -96,3 +96,11 @@ test("the server refuses what isn't a list of alerts", async () => {
     await assert.rejects(checkSent({ alerts }), /at most 100/);
   }
 });
+
+test("an alert on an industry group doesn't keep the others from being checked", async () => {
+  const group = alert({ symbol: "^G-CONSUMER-ELECTRONICS-AND-APPLIANCES" });
+  await assert.rejects(checkSent({ alerts: [alert(), group].map(({ symbol, kind, above, target, since }) => ({ symbol, kind, above, target, since })) }), /at most/);
+  const { state, checker } = page([group, alert()], all);
+  assert.deepEqual((await checker.check()).map((a) => a.symbol), ["A"]);
+  assert.deepEqual(state.asked[0]!.map((a) => a.symbol), ["A"]);
+});
