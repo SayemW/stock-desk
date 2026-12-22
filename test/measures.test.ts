@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { growthValues, MEASURES, meets, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule } from "../src/shared/measures.ts";
+import type { Bar, Period } from "../src/shared/types.ts";
+
+const bar = (i: number, close: number): Bar => ({
+  time: new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10),
+  open: close, high: close + 1, low: close - 1, close, volume: 1000,
+});
+const rising = Array.from({ length: 300 }, (_, i) => bar(i, 100 + i));
+
+test("each measure has its own id, and periods are read from the key", () => {
+  assert.equal(new Set(MEASURES.map((m) => m.id)).size, MEASURES.length);
+  assert.equal(parseKey("changeOver:3:w")?.n, 3);
+  assert.equal(parseKey("changeOver")?.n, 4);
+  assert.equal(parseKey("vsAverage:3:m"), null);
+  assert.equal(parseKey("price:3:d"), null);
+  assert.equal(parseKey("nothing"), null);
+  assert.equal(ruleKey({ measure: "changeOver", n: 2, unit: "m" }), "changeOver:2:m");
+});
+
+test("a rule needs the limits its measure takes, and a missing value fails it", () => {
+  assert.ok(validRule({ measure: "price", min: 10 }));
+  assert.ok(validRule({ measure: "pressure", grades: ["A", "B"] }));
+  assert.ok(validRule({ measure: "longAverages", is: false }));
+  assert.ok(validRule({ measure: "firstTrade", from: "2025-01-01" }));
+  assert.ok(!validRule({ measure: "price" }));
+  assert.ok(!validRule({ measure: "pressure", min: 1 }));
+  assert.ok(!validRule({ measure: "description", min: 1 }));
+  assert.ok(!meets({ measure: "longAverages", is: false }, null));
+  assert.ok(meets({ measure: "longAverages", is: false }, false));
+  assert.ok(meets({ measure: "price", min: 10, max: 20 }, 20));
+  assert.ok(!meets({ measure: "firstTrade", to: "2020-01-01" }, "2021-05-04"));
+});
+
+test("price measures from daily bars", () => {
+  const series = pack(rising);
+  const v = priceValues(series, new Map(rising.map((b) => [b.time, 50])));
+  assert.equal(v.price, 399);
+  assert.equal(v.longAverages, true);
+  assert.equal(v.lineHigh, true);
+  assert.equal(v.avgVolume, 1000);
+  assert.equal(v.dollarVolume, 1000 * (349 + 398) / 2);
+  assert.equal(v.closingRange, 50);
+  assert.equal(overPeriod(series, "changeOver", 1, "w"), ((399 - 394) / 394) * 100);
+  assert.equal(overPeriod(series, "vsAverage", 3, "d"), ((399 - 398) / 398) * 100);
+  assert.equal(overPeriod(series, "changeOver", 24, "m"), null);
+});
+
+const quarter = (i: number, eps: number): Period => ({
+  start: "", end: new Date(Date.UTC(2024, 3 * i + 3, 0)).toISOString().slice(0, 10), eps, sales: 1,
+  epsChange: i, salesChange: null, epsDerived: false, salesDerived: false, announced: null,
+});
+
+test("quarters are counted back from the latest, and only while it is recent", () => {
+  const list = [1, 2, 3, 4, 5].map((e, i) => quarter(i, e));
+  const today = Date.parse(list.at(-1)!.end);
+  const v = growthValues(list, [], today);
+  assert.deepEqual([v.epsChange0, v.epsChange1, v.epsSpeeding], [4, 3, true]);
+  assert.equal(growthValues(list, [], today + 201 * 86_400_000).epsChange0, null);
+});
+
+test("steadier earnings stray less from their line", () => {
+  const steady = unsteadiness(Array.from({ length: 9 }, (_, i) => quarter(i, 1 + i / 10)))!;
+  const jumpy = unsteadiness([1, 3, 1, 1, 0, 4, 1, 5, 0].map((e, i) => quarter(i, e)))!;
+  assert.ok(steady < 0.01 && jumpy > steady);
+  assert.equal(unsteadiness(Array.from({ length: 7 }, (_, i) => quarter(i, 1))), null);
+});

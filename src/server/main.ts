@@ -14,14 +14,16 @@ import { cached, db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts";
 import { owners } from "./owners.ts";
+import { buildMeasures, screenStocks, stockValues, values } from "./measures.ts";
 import { news } from "./news.ts";
 import { buildReports, market, report, screen } from "./reports.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
 import { INDEXES } from "../shared/market.ts";
+import { MEASURES } from "../shared/measures.ts";
 import { priceFigures } from "../shared/series.ts";
-import type { Row } from "../shared/types.ts";
+import type { Company, History, Row } from "../shared/types.ts";
 
 const INDEX = "^GSPC";
 const DIST = resolve(import.meta.dirname, "../../dist");
@@ -56,7 +58,9 @@ async function refreshAll() {
     const { loaded, noData, failed, complete } = bulkStatus(symbols, false);
     // Before the ratings: those ask for the S&P 500, and a failure there must not cost the reports.
     await buildReports(stocks);
-    ratings = complete ? ratingReport(allBars(symbols), await storedIndex()) : null;
+    const index = await storedIndex();
+    ratings = complete ? ratingReport(allBars(symbols), index) : null;
+    await buildMeasures(stocks, index);
     console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
   } catch (error) {
     console.error("Couldn't download prices:", (error as Error).message);
@@ -75,7 +79,8 @@ let ranking = false;
 async function rank() {
   ranking = true;
   try {
-    const symbols = await stockSymbols();
+    const stocks = await allSymbols();
+    const symbols = stocks.map((s) => s.symbol);
     // The company ratings need no prices, so a missing S&P 500 mustn't cost them.
     const next: Grades | null = companyStatus(symbols, false).complete ? companyRatings(allCompanies(symbols)) : null;
     grades = next;
@@ -84,6 +89,7 @@ async function rank() {
     ratings = prices;
     await buildGroups(symbols, index);
     if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next);
+    await buildMeasures(stocks, index);
   } finally {
     ranking = false;
   }
@@ -126,19 +132,53 @@ async function row(symbol: string): Promise<Row> {
 }
 
 /** The stored company, or its figures fetched now if the pass hasn't reached it. Null if SEC has none. */
+async function companyOf(symbol: string, prices: History): Promise<Company | null> {
+  const [stored] = allCompanies([symbol]);
+  if (stored) return stored;
+  const state = await filingState(symbol);
+  if (!state) return null;
+  const record = await cached(`record:3:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
+  return { symbol, sic: state.sic, industry: state.industry, ...record };
+}
+
 async function numbers(symbol: string) {
-  let [company] = allCompanies([symbol]);
   const prices = await history(symbol);
-  if (!company) {
-    const state = await filingState(symbol);
-    if (!state) return null;
-    const record = await cached(`record:3:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
-    company = { symbol, sic: state.sic, industry: state.industry, ...record };
-  }
+  const company = await companyOf(symbol, prices);
+  if (!company) return null;
   const receipt = (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ?? false;
   // Only beta needs the S&P 500.
   const index = await history(INDEX).then((h) => h.bars, () => []);
   return companyNumbers(company, prices, index, receipt);
+}
+
+const MAX_BODY = 200_000;
+
+async function body(req: IncomingMessage): Promise<unknown> {
+  // Only the app's own page sends JSON without the browser asking first.
+  if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) throw new HttpError(405, "Send JSON by POST");
+  let text = "";
+  for await (const chunk of req.setEncoding("utf8")) {
+    text += chunk;
+    if (text.length > MAX_BODY) throw new HttpError(413, "Too much at once");
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new HttpError(400, "Not JSON");
+  }
+}
+
+async function measured(symbol: string) {
+  return stockValues(symbol, { grades, prices: ratings }, async () => {
+    const prices = await history(symbol);
+    return {
+      info: (await allSymbols()).find((s) => s.symbol === symbol) ?? { symbol, name: symbol, exchange: "" },
+      history: prices,
+      // The price measures still show if SEC can't be reached.
+      company: await companyOf(symbol, prices).catch(() => null),
+      index: await storedIndex().catch(() => []),
+    };
+  });
 }
 
 async function api(req: IncomingMessage, url: URL): Promise<unknown> {
@@ -154,6 +194,9 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     const symbols = await stockSymbols();
     return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies), ranking };
   }
+  if (what === "measures") return MEASURES;
+  if (what === "screen" && req.method === "POST") return screenStocks(await body(req), { grades, prices: ratings });
+  if (what === "values" && !arg) return values(await body(req), { grades, prices: ratings });
   if (what === "growth" && arg) return quarterlyGrowth(arg).get(arg) ?? null;
   if (what === "screen") {
     const symbols = await stockSymbols();
@@ -196,6 +239,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     return { view: industryOf(symbol), complete: bulkStatus(await stockSymbols(), downloading).complete && companyStatus(await stockSymbols(), fetchingCompanies).complete };
   }
   if (what === "company" && !symbol.startsWith("^")) return numbers(symbol);
+  if (what === "values" && !symbol.startsWith("^")) return measured(symbol);
   if (what === "history") return history(symbol);
   if (what === "row") return row(symbol);
   if (what === "financials" && !symbol.startsWith("^")) return companyFinancials(symbol, (await history(symbol)).splits);

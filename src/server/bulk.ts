@@ -9,8 +9,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS prices (
 )`);
 
 // Added after the first databases were made. Splits put older earnings on today's shares.
-if (!db.prepare("PRAGMA table_info(prices)").all().some((c) => c.name === "splits")) {
-  db.exec("ALTER TABLE prices ADD COLUMN splits TEXT");
+const columns = new Set(db.prepare("PRAGMA table_info(prices)").all().map((c) => c.name));
+for (const column of ["splits", "first_trade", "dividends"]) {
+  if (!columns.has(column)) db.exec(`ALTER TABLE prices ADD COLUMN ${column} TEXT`);
 }
 
 export function bulkSplits(symbol: string): Split[] {
@@ -91,11 +92,15 @@ export function* allBars(symbols: Iterable<string>): Generator<[string, Bar[]]> 
 
 function save(symbol: string, outcome: "ok" | "none" | "failed", history: History | null): void {
   // A failed refresh is recorded as one, and keeps the bars there already.
-  db.prepare(`INSERT INTO prices (symbol, outcome, bars, fetched_at, splits) VALUES (?, ?, ?, ?, ?)
+  db.prepare(`INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, first_trade, dividends)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (symbol) DO UPDATE SET outcome = excluded.outcome, fetched_at = excluded.fetched_at,
       bars = CASE WHEN excluded.outcome = 'failed' THEN prices.bars ELSE excluded.bars END,
-      splits = CASE WHEN excluded.outcome = 'failed' THEN prices.splits ELSE excluded.splits END`)
-    .run(symbol, outcome, history && JSON.stringify(history.bars), Date.now(), history && JSON.stringify(history.splits));
+      splits = CASE WHEN excluded.outcome = 'failed' THEN prices.splits ELSE excluded.splits END,
+      first_trade = CASE WHEN excluded.outcome = 'failed' THEN prices.first_trade ELSE excluded.first_trade END,
+      dividends = CASE WHEN excluded.outcome = 'failed' THEN prices.dividends ELSE excluded.dividends END`)
+    .run(symbol, outcome, history && JSON.stringify(history.bars), Date.now(), history && JSON.stringify(history.splits),
+      history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null);
 }
 
 interface Options {
@@ -147,4 +152,13 @@ export async function download(
       }
     }),
   );
+}
+
+/** What is kept of each history besides its bars: missing for prices stored before it was. */
+export function storedExtras(): Map<string, Pick<History, "firstTradeDate" | "dividends">> {
+  const rows = db.prepare("SELECT symbol, first_trade, dividends FROM prices WHERE bars IS NOT NULL").all();
+  return new Map(rows.map((r) => [String(r.symbol), {
+    firstTradeDate: r.first_trade ? String(r.first_trade) : null,
+    dividends: r.dividends ? (JSON.parse(String(r.dividends)) as History["dividends"]) : undefined,
+  }]));
 }

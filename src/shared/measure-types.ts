@@ -21,8 +21,8 @@ export interface Measure {
   name: string;
   /** For a column heading or a tight line. */
   short: string;
-  /** A grade is a letter from A to E; a flag is yes or no; a date is YYYY-MM-DD. */
-  kind: "number" | "grade" | "flag" | "date";
+  /** A grade is a letter from A to E; a flag is yes or no; a date is YYYY-MM-DD; text can't be screened on. */
+  kind: "number" | "grade" | "flag" | "date" | "text";
   unit?: "%" | "$" | "x" | "shares";
   /** Set where the measure takes a period, and can be in a screen more than once. */
   period?: { units: PeriodUnit[]; n: number; unit: PeriodUnit };
@@ -63,6 +63,10 @@ export interface StockValues extends Snapshot {
   values: Record<string, Value>;
 }
 
+/**
+ * A column, or an id to ask values for, is a measure's id, or "id:n:unit" for a measure with a
+ * period (as "changeOver:3:w"); values come back under the same string.
+ */
 /** POST /api/screen {rules, columns}. */
 export interface ScreenResult extends Snapshot {
   /** Stocks looked at. */
