@@ -61,6 +61,7 @@ export const checklist: Panel = {
   id: "checklist",
   title: "Checklist",
   render(root, stock) {
+    if (stock.symbol.startsWith("^")) return void root.append(el("p", "An index has no ratings to check. Choose a stock."));
     let screens: SavedScreen[] = [], unread = false;
     try {
       screens = readScreens();
