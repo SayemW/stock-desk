@@ -6,6 +6,8 @@ import { makeGoogle } from "../server/google.ts";
 import { readOnline, ruleOf } from "../server/online.ts";
 import type { Database } from "./d1.ts";
 import { forgetDays, makeLimits, type Limiter } from "./limits.ts";
+import { forgetOwn } from "./own.ts";
+import { ownRoutes } from "./own-routes.ts";
 import { sessionsIn, type Parts } from "./sessions.ts";
 import { signInRoutes } from "./sign-in.ts";
 import { makeTickets } from "./ticket.ts";
@@ -25,7 +27,7 @@ export interface Env {
 }
 
 /** What each part that keeps something of a person does when an account is made, or deleted. */
-const PARTS: Parts = { starting: [], forgetting: [forgetDays] };
+const PARTS: Parts = { starting: [], forgetting: [forgetDays, forgetOwn] };
 
 /** Throws where the settings are missing or don't add up: then nothing is answered at all. */
 export function makeApp({ DB, LIMITER, ...settings }: Env) {
@@ -40,5 +42,6 @@ export function makeApp({ DB, LIMITER, ...settings }: Env) {
   } }));
   app.use(fromOwnPage(online.address));
   app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online), sessions, checks }));
+  app.route("/api", ownRoutes(DB, checks.bySession));
   return { app, limits, ...checks };
 }
