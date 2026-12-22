@@ -2,7 +2,6 @@ import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } fro
 import { isGroup } from "../shared/industry.ts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
-import type { Rating } from "../shared/strength.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
@@ -167,7 +166,7 @@ class StockChart {
     if (this.#now) this.#redraw(this.#now);
   }
 
-  setStrength(symbol: string, rating: Rating | null) {
+  setStrength(symbol: string, rating: number | null) {
     this.#over.marks.setStrength(symbol, rating);
   }
 
@@ -272,7 +271,7 @@ class StockChart {
   /** The strip under the chart, and the announcements. */
   #drawFigures({ history, figures, timeframe }: Request) {
     const { periods, unit } = stripFigures(figures, timeframe);
-    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit);
+    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, figures?.currency);
     this.#over.earnings.show(earningsMarks(figures, this.#shown));
   }
 

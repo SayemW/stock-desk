@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { testD1 } from "./d1.ts";
+import { makeLimits } from "../src/functions/limits.ts";
 import { STARTER, starterList } from "../src/functions/lists.ts";
 import { forgetOwn, startOwn } from "../src/functions/own.ts";
 import { ownRoutes } from "../src/functions/own-routes.ts";
@@ -11,7 +12,7 @@ import { whoAsks } from "../src/functions/who.ts";
 function open() {
   const { d1: db, sqlite } = testD1();
   const sessions = sessionsIn(db, "anyone", { starting: [(d, person) => startOwn(d, person, [starterList])], forgetting: [forgetOwn] });
-  const app = ownRoutes(db, whoAsks(sessions, makeTickets("trial")).bySession);
+  const app = ownRoutes(db, whoAsks(sessions, makeTickets("trial"), makeLimits(db, undefined)).bySession);
   async function signIn(name: string) {
     const token = await sessions.begin({ google: name, name }, ""), { id } = (await sessions.find(token))!;
     return async (method: string, path: string, body?: unknown, meant = id) => {
@@ -50,6 +51,11 @@ test("lists as the page asks for them", async () => {
   await ben("GET", "/watch");
   assert.equal((await ben("PUT", `${at}?symbol=AAPL`)).status, 404);
   assert.deepEqual((await ann("DELETE", `${at}?symbol=BRK.B`)).body[1]!.symbols, []);
+  assert.deepEqual((await ann("PUT", `${at}?symbol=A,B,b,C`)).body[1]!.symbols, ["A", "B", "C"]);
+  assert.deepEqual((await ann("DELETE", `${at}?symbol=A,C`)).body[1]!.symbols, ["B"]);
+  assert.deepEqual((await ann("PUT", `${at}?symbol=C,A&first`)).body[1]!.symbols, ["C", "A", "B"]);
+  assert.equal((await ann("PUT", `${at}?symbol=D,%3Cb%3E`)).status, 400);
+  assert.deepEqual((await ann("DELETE", `${at}?symbol=A,B,C`)).body[1]!.symbols, []);
   assert.equal((await ann("DELETE", at)).body.length, 1);
   assert.equal((await ann("DELETE", "/watch/1")).status, 409);
 });

@@ -1,4 +1,5 @@
 // Recent answers are kept, so that going back and forth between stocks is immediate.
+import type { Groups } from "../shared/industry.ts";
 import type { History } from "../shared/types.ts";
 import { api } from "./api.ts";
 
@@ -40,3 +41,7 @@ export function expect(symbol: string) {
 
 /** The S&P 500; null if it can't be had, which only costs what is compared with it. */
 export const getIndex = () => getHistory("^GSPC").catch(() => null);
+
+/** All industry groups, and the name of the report that lists them. */
+export const getGroups = () => get<Groups>("groups");
+export const ALL_GROUPS = "all-groups";

@@ -32,10 +32,10 @@ interface Needs {
   address: string;
   google: Google;
   sessions: Sessions;
-  bySession: ReturnType<typeof whoAsks>["bySession"];
+  checks: Pick<ReturnType<typeof whoAsks>, "byAddress" | "byLeaving">;
 }
 
-export function signInRoutes({ address, google, sessions, bySession }: Needs) {
+export function signInRoutes({ address, google, sessions, checks: { byAddress, byLeaving } }: Needs) {
   const app = new Hono<Asking>();
   app.use(async (c, next) => {
     await next();
@@ -44,7 +44,7 @@ export function signInRoutes({ address, google, sessions, bySession }: Needs) {
   /** Back to the page, which has a sentence for each reason. */
   const failed = (c: Context, why: Message) => c.redirect(`/?sign-in=${why}`, 303);
 
-  app.get("/start", async (c) => {
+  app.get("/start", byAddress, async (c) => {
     try {
       const { at, way } = await google.begin();
       const begun: Begun = { ...way, to: placeWithin(address, c.req.query("to")) };
@@ -56,7 +56,7 @@ export function signInRoutes({ address, google, sessions, bySession }: Needs) {
     }
   });
 
-  app.get("/back", async (c) => {
+  app.get("/back", byAddress, async (c) => {
     const begun = readBegun(getCookie(c, UNDER_WAY, "host") ?? "");
     // Used once, whatever comes of it.
     deleteCookie(c, UNDER_WAY, COOKIE);
@@ -74,18 +74,18 @@ export function signInRoutes({ address, google, sessions, bySession }: Needs) {
     }
   });
 
-  app.get("/me", async (c) => {
+  app.get("/me", byAddress, async (c) => {
     const { id, name } = await sessions.find(sessionToken(c)) ?? { id: null, name: null };
     return c.json({ signIn: true, id, name });
   });
 
-  app.post("/out", bySession, async (c) => {
+  app.post("/out", byLeaving, async (c) => {
     await sessions.end(sessionToken(c));
     dropCookies(c);
     return c.body(null, 204);
   });
 
-  app.post("/forget", bySession, async (c) => {
+  app.post("/forget", byLeaving, async (c) => {
     await sessions.forget(c.get("person"));
     dropCookies(c);
     return c.body(null, 204);
