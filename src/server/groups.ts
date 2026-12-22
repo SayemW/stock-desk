@@ -48,6 +48,11 @@ export async function buildGroups(symbols: string[], index: Bar[]): Promise<void
   days = nextDays;
 }
 
+/** Today's groups, strongest first; empty until they're built. */
+export function currentGroups(): readonly Group[] {
+  return ranked[0]!;
+}
+
 /** Null when the stock's industry isn't known. */
 export function industryOf(symbol: string): IndustryView | null {
   const name = industries.get(symbol);

@@ -167,12 +167,12 @@ createServer(handle).listen(PORT, HOST, () => {
   if (!SEC_CONTACT) console.log("Tip: set SEC_CONTACT to your email address if company figures are missing (see the README).");
   // From the prices kept from last time, so the reports don't wait for the download.
   void allSymbols().then(buildReports, () => {});
+  void Promise.all([stockSymbols(), history(INDEX)])
+    .then(([symbols, index]) => buildGroups(symbols, index.bars))
+    .catch((error) => console.error("Couldn't rank the industry groups:", error.message));
   if (process.env.BULK !== "0") {
     // Prices first: their splits are needed for the earnings.
     const refresh = () => refreshAll().then(refreshCompanies);
-    void Promise.all([stockSymbols(), history(INDEX)])
-      .then(([symbols, index]) => buildGroups(symbols, index.bars))
-      .catch((error) => console.error("Couldn't rank the industry groups:", error.message));
     void refresh();
     setInterval(refresh, 3_600_000).unref();
   }
