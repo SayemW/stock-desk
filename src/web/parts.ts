@@ -152,7 +152,7 @@ export function setupParts() {
   const high = () => window.innerHeight, wide = () => window.innerWidth;
   canDrag({ name: "table", line: $("#table-line"), grows: "up", least: 90, usual: () => high() / 4, most: () => high() * 0.8 });
   canDrag({ name: "tree", line: $("#tree-line"), grows: "right", least: 120, usual: () => 190, most: () => wide() / 3 });
-  canDrag({ name: "panel", line: $("#panel-line"), grows: "left", least: 200, usual: () => 250, most: () => wide() / 2, stays: true });
+  canDrag({ name: "panel", line: $("#panel-line"), grows: "left", least: 240, usual: () => 300, most: () => wide() / 2, stays: true });
   canPutAway("block", $("#fold"), ["Put ratings and years away", "Show ratings and years"], ["‹", "›"]);
   canPutAway("charttools", $("#charttools-fold"), ["Put the chart's tools away", "Show the chart's tools"], ["›", "‹"]);
   canPutAway("strip", $("#strip-fold"), ["Put the side strip away", "Show the side strip"], ["›", "‹"]);
