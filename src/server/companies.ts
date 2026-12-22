@@ -3,6 +3,7 @@ import { bulkSplits, covers } from "./bulk.ts";
 import { db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
 import { companyRecord, filingState } from "./sec.ts";
+import { isRecent } from "../shared/periods.ts";
 import type { Growth } from "../shared/screens.ts";
 import type { Company } from "../shared/types.ts";
 
@@ -187,16 +188,14 @@ export async function downloadCompanies(
 }
 
 /** Only successful records, and only the newest quarter, even when that quarter has gaps. */
-export function quarterlyGrowth(symbol?: string): Map<string, Growth> {
+export function quarterlyGrowth(): Map<string, Growth> {
   const result = new Map<string, Growth>();
   const today = Date.parse(new Date().toISOString().slice(0, 10));
-  const query = db.prepare(`SELECT symbol, json_extract(data, '$.quarters[#-1]') AS quarter
-    FROM companies WHERE outcome = 'ok'${symbol === undefined ? "" : " AND symbol = ?"}`);
-  for (const row of query.iterate(...(symbol === undefined ? [] : [symbol]))) {
+  const query = db.prepare("SELECT symbol, json_extract(data, '$.quarters[#-1]') AS quarter FROM companies WHERE outcome = 'ok'");
+  for (const row of query.iterate()) {
     if (!row.quarter) continue;
     const { end, epsChange, salesChange } = JSON.parse(String(row.quarter));
-    const age = today - Date.parse(end);
-    if (!(age >= 0 && age <= 200 * 86_400_000)) continue;
+    if (!isRecent(end, today, 200)) continue;
     result.set(String(row.symbol), { end, epsChange, salesChange });
   }
   return result;

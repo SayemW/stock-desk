@@ -1,10 +1,10 @@
 // Ranks the industry groups from the stored prices and companies, now and in the past.
-import { allBars } from "./bulk.ts";
 import { allCompanies } from "./companies.ts";
+import { readPrices } from "./pass.ts";
 import { GROUP_SESSIONS } from "../shared/formulas.ts";
 import { assignGroups } from "../shared/groupings.ts";
 import { leaders, listingShares, rankGroups, type Group } from "../shared/groups.ts";
-import { percentChange } from "../shared/series.ts";
+import { percentChange, yearExtremes } from "../shared/series.ts";
 import type { Bar, Company, IndustryView } from "../shared/types.ts";
 
 /** Sessions back: now, a week ago and three months ago. */
@@ -39,12 +39,7 @@ function returned(bars: readonly Bar[], { from, to }: ReturnType<typeof span>): 
 /** What the latest day did to the stock's price and its year's high and low. */
 function latestDay(bars: readonly Bar[]): Day {
   const last = bars.at(-1)!, previous = bars.at(-2);
-  const year = bars.slice(-252, -1);
-  return {
-    change: previous ? percentChange(last.close, previous.close) : null,
-    high: year.length === 251 && year.every((b) => b.high < last.high),
-    low: year.length === 251 && year.every((b) => b.low > last.low),
-  };
+  return { change: previous ? percentChange(last.close, previous.close) : null, ...yearExtremes(bars) };
 }
 
 /** The stock's size, and whether it speaks for its group. */
@@ -89,12 +84,7 @@ export function groupsBuilder(companies: ReadonlyMap<string, Company>, index: re
 export async function buildGroups(symbols: string[], index: Bar[]): Promise<void> {
   const companies = new Map([...allCompanies(symbols)].map((c) => [c.symbol, c]));
   const builder = groupsBuilder(companies, index);
-  let done = 0;
-  for (const [symbol, bars] of allBars(companies.keys())) {
-    builder.add(symbol, bars);
-    // Let requests through between batches.
-    if (++done % 50 === 0) await new Promise((r) => setImmediate(r));
-  }
+  await readPrices(companies.keys(), [builder]);
   builder.finish();
 }
 

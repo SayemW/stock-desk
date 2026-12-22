@@ -2,7 +2,7 @@ import { layout, choices } from "../src/web/columns.ts";
 import { parseKey } from "../src/shared/measures.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { percentText, rowWindow, superseded, tableCsv } from "../src/web/table.ts";
+import { compare, percentText, rowWindow, superseded, tableCsv } from "../src/web/table.ts";
 
 test("CSV preserves row order, precision, zero and empty fields", () => {
   const header = tableCsv([]);
@@ -60,4 +60,11 @@ test("growth from before the latest results stays blank until their figures are 
   const csv = (awaiting?: boolean) => tableCsv([{ symbol: "X", awaiting, values }], ["symbol", "epsChange0", "salesChange0"]).split("\r\n")[1];
   assert.equal(csv(), '"X",40,30');
   assert.equal(csv(true), '"X",,');
+});
+
+test("letters sort best first, with stocks that have none last either way", () => {
+  const rows = ["A", "E", null, "B+", "A+", "B-", "A-", "B"].map((pressure) => ({ symbol: String(pressure), values: { pressure } }));
+  const sorted = (down: boolean) => rows.toSorted((a, b) => compare(a, b, { key: "pressure", down })).map((r) => r.symbol).join(" ");
+  assert.equal(sorted(false), "A+ A A- B+ B B- E null");
+  assert.equal(sorted(true), "E B- B B+ A- A A+ null");
 });

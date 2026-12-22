@@ -22,6 +22,8 @@ test("each measure has its own id, and periods are read from the key", () => {
 test("a rule needs the limits its measure takes, and a missing value fails it", () => {
   assert.ok(validRule({ measure: "price", min: 10 }));
   assert.ok(validRule({ measure: "pressure", grades: ["A", "B"] }));
+  assert.ok(!validRule({ measure: "pressure", grades: ["F"] }));
+  assert.ok(!validRule({ measure: "business", grades: ["A+"] }));
   assert.ok(validRule({ measure: "longAverages", is: false }));
   assert.ok(validRule({ measure: "firstTrade", from: "2025-01-01" }));
   assert.ok(!validRule({ measure: "price" }));
@@ -65,4 +67,9 @@ test("steadier earnings stray less from their line", () => {
   const jumpy = unsteadiness([1, 3, 1, 1, 0, 4, 1, 5, 0].map((e, i) => quarter(i, e)))!;
   assert.ok(steady < 0.01 && jumpy > steady);
   assert.equal(unsteadiness(Array.from({ length: 7 }, (_, i) => quarter(i, 1))), null);
+});
+
+test("a whole letter in a rule takes in its + and -", () => {
+  const rule = { measure: "pressure", grades: ["A", "C"] };
+  assert.deepEqual(["A+", "A", "A-", "B+", "C-", "E", null].map((v) => meets(rule, v)), [true, true, true, false, true, false, false]);
 });

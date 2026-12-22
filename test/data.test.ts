@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { companyKey } from "../src/server/sec.ts";
 import { parseChart } from "../src/server/yahoo.ts";
 import { parseSymbols, search } from "../src/server/symbols.ts";
-import { aggregate, priceFigures, sma, turns } from "../src/shared/series.ts";
+import { aggregate, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
 
 const bar = (time: string, close: number, volume = 100) => ({ time, open: close, high: close + 1, low: close - 1, close, volume });
 
@@ -90,4 +90,17 @@ test("a day still trading is marked, and volume is compared by the last full day
   const closed = parseChart("X", answer, (at(52) + 7200) * 1000).bars;
   assert.equal(closed.at(-1)!.partial, undefined);
   assert.ok(priceFigures(closed).volumeVsAverage! < -80);
+});
+
+test("a new high or low is over the 252 sessions before, whole", () => {
+  const days = (count: number, last: { high: number; low: number }) => [
+    ...Array.from({ length: count }, (_, i) => ({ time: String(i), open: 5, close: 5, volume: 1, high: i === 0 ? 9 : 6, low: i === 0 ? 2 : 4 })),
+    { time: "last", open: 5, close: 5, volume: 1, ...last },
+  ];
+  assert.deepEqual(yearExtremes(days(252, { high: 10, low: 1 })), { high: true, low: true });
+  // The oldest of the 252 counts, and an equal price is not a new one.
+  assert.deepEqual(yearExtremes(days(252, { high: 9, low: 2 })), { high: false, low: false });
+  // One session further back doesn't, and one fewer is too short a record.
+  assert.deepEqual(yearExtremes(days(253, { high: 7, low: 3 })), { high: true, low: true });
+  assert.deepEqual(yearExtremes(days(251, { high: 10, low: 1 })), { high: false, low: false });
 });
