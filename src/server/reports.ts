@@ -9,6 +9,7 @@ import { AVERAGE_RISING } from "../shared/measures.ts";
 import { isReport, REPORTS, reportBuilder } from "../shared/reports.ts";
 import { justReported, resultsExpected, topRated, trendReport } from "../shared/stocks.ts";
 import { isTrend } from "../shared/trend-reports.ts";
+import { LISTED, type ListedReports } from "../shared/ready-past.ts";
 import type { Bar, Market, Report, SymbolInfo } from "../shared/types.ts";
 
 let results = reportBuilder().finish();
@@ -81,6 +82,10 @@ export function pastReport(name: string, found: Found, { measured, ranks }: { me
   const rows = snapshot.rows.map((row) => ({ ...row, epsChange: change(row.symbol, "epsChange0"), salesChange: change(row.symbol, "salesChange0") }));
   return { ...snapshot, rows, ...all };
 }
+
+/** The stocks of the reports that no table answers, of the latest day or of what was `found` on a past one. */
+export const listedReports = (found: Found = results): ListedReports =>
+  Object.fromEntries(LISTED.map((name) => [name, found(name).rows.map((r) => r.symbol)])) as ListedReports;
 
 export function market(status: BulkStatus): Market {
   return { days: breadth, expected: status.expected, complete: status.complete };

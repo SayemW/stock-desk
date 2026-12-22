@@ -7,8 +7,10 @@ import { daysAfter } from "../shared/periods.ts";
 import { LENGTH_FILES, stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
 import { shortBars, shortTable, type ShortTable } from "../shared/files.ts";
 import type { Value } from "../shared/measure-types.ts";
-import { MEASURES } from "../shared/measures.ts";
+import { MEASURES, ruleKey } from "../shared/measures.ts";
+import { TREND_REPORTS } from "../shared/trend-reports.ts";
 import { BEFORE, type Stocks } from "../shared/stocks.ts";
+import type { ListedReports, PastFile } from "../shared/ready-past.ts";
 import type { Bar, History, Market, Split, SymbolInfo } from "../shared/types.ts";
 
 /** The file of each of the stocks that has prices, one at a time. */
@@ -38,6 +40,9 @@ const FIRST = [
   "price", "change", "volume", "volumeVsAverage", "avgVolume", "marketValue", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0",
 ];
 
+/** Every measure, and the lengths that reports go by. */
+const EVERY = [...MEASURES.map((m) => m.id), ...new Set(Object.values(TREND_REPORTS).flatMap(({ rules }) => rules.map(ruleKey)))].filter((key, i, all) => all.indexOf(key) === i);
+
 /** What `Stocks.value` doesn't answer, and `fromTable` reads. */
 const BESIDE: Record<string, (stocks: Stocks, i: number) => Value> = {
   companyRead: (stocks, i) => stocks.value(i, "epsChange0") !== undefined,
@@ -55,7 +60,14 @@ function columnsOf(stocks: Stocks, keys: readonly string[], named = false): Shor
 export const firstTable = (stocks: Stocks): ShortTable => columnsOf(stocks, FIRST, true);
 /** Every measure that isn't in `first`. */
 export const restTable = (stocks: Stocks): ShortTable =>
-  columnsOf(stocks, [...MEASURES.map((m) => m.id), ...Object.keys(BEFORE)].filter((key) => !FIRST.includes(key)));
+  columnsOf(stocks, [...EVERY, ...Object.keys(BEFORE)].filter((key) => !FIRST.includes(key)));
+
+/** All that is known of a past day, in one: whoever looks at one asks for this alone. */
+export function pastFile(stocks: Stocks, reports: ListedReports, splitsTo: string): PastFile {
+  const table = columnsOf(stocks, [...new Set([...FIRST, ...EVERY])], true);
+  const columns = Object.entries(table.columns).filter(([, column]) => !Array.isArray(column) || column.some((value) => value !== null));
+  return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splitsTo };
+}
 
 /** One measure over one length, for each of `LENGTH_FILES`. */
 export function* lengthTables(stocks: Stocks): Generator<{ name: string; table: ShortTable }> {

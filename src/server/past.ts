@@ -41,6 +41,12 @@ export async function pastDay(asked: string): Promise<PastDay> {
   return sessionBy(asked, (await storedIndex(false)).map((b) => b.time));
 }
 
+/** The first and the last past day that can be shown, and all between them. */
+export async function pastDays() {
+  const sessions = (await storedIndex(false)).map((b) => b.time), { first, last } = sessionBy(sessions.at(-1)!, sessions);
+  return { first, last, days: sessions.filter((day) => day >= first && day <= last) };
+}
+
 /** The day last asked for. Someone stepping from day to day leaves most of them before they're worked out. */
 let wanted = "";
 function giveUpUnlessWanted(day: string) {
