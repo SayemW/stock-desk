@@ -120,7 +120,7 @@ const filersByName = () =>
     return names;
   });
 
-/** SEC's own ticker list; it wants a contact address, so null without one. */
+/** SEC's own ticker list, or null where it can't be had: it wants a contact address, and the other ways do without it. */
 const tickerList = () =>
   cached("sec:tickers", 24 * HOUR, async () => {
     try {
@@ -128,9 +128,8 @@ const tickerList = () =>
         "https://www.sec.gov/files/company_tickers.json",
       );
       return Object.fromEntries(Object.values(all).map((c) => [c.ticker, c.cik_str]));
-    } catch (error) {
-      if (error instanceof HttpError && error.status === 403) return null;
-      throw error;
+    } catch {
+      return null;
     }
   });
 
@@ -138,11 +137,9 @@ const tickerList = () =>
 async function findCik(symbol: string): Promise<number | null> {
   const ticker = symbol.replace(".", "-");
   const listed = SEC_CONTACT ? await tickerList() : null;
-  if (listed?.[ticker]) return listed[ticker];
   // The list and a name only suggest a company; its filings record must have the ticker too.
   const isIt = async (cik: number) => (await submissions(cik)).tickers.includes(ticker);
-  const known = KNOWN_NUMBERS.get(symbol);
-  if (known && (await isIt(known))) return known;
+  for (const cik of [listed?.[ticker], KNOWN_NUMBERS.get(symbol)]) if (cik && (await isIt(cik))) return cik;
   const name = (await allSymbols()).find((s) => s.symbol === symbol)?.name;
   if (!name) return null;
   for (const cik of namedLike(name, await filersByName())) if (await isIt(cik)) return cik;
