@@ -4,8 +4,7 @@ import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import type { Company } from "../shared/types.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies } from "./companies.ts";
-import { HttpError, Limited } from "./fetch.ts";
-import { visitor } from "./limits.ts";
+import { HttpError } from "./fetch.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay, readPrices, type Collector } from "./pass.ts";
 import { rankingsDone, storedIndex } from "./refresh.ts";
@@ -15,14 +14,8 @@ import { KEPT } from "./yahoo.ts";
 
 /** The 12-month rating looks this many sessions back, and two years of prices are stored. */
 const REACH = 252;
-/** How long past days are kept after the last question about any: each takes as much memory as the latest one. */
+/** How long a past day nobody asks about is kept: it takes as much memory as the latest one. */
 const KEPT_FOR = 20 * 60_000;
-/** So many finished days are kept, the ones asked for last. */
-const DAYS_KEPT = 2;
-/** So many different days may be waited for at once, with the one being worked out. */
-const MOST_WAITING = 5;
-/** Seconds after which to ask again when there are more: about what one day takes. */
-const ASK_AGAIN = 10;
 
 export interface PastDay {
   day: string;
@@ -48,14 +41,10 @@ export async function pastDay(asked: string): Promise<PastDay> {
   return sessionBy(asked, (await storedIndex(false)).map((b) => b.time));
 }
 
-/**
- * The day each visitor waits for. Someone stepping from day to day leaves most of them before they're
- * worked out, so asking for the next gives up the one before, unless somebody else waits for it too.
- */
-const wanted = new Map<string, string>();
+/** The day last asked for. Someone stepping from day to day leaves most of them before they're worked out. */
+let wanted = "";
 function giveUpUnlessWanted(day: string) {
-  for (const one of wanted.values()) if (one === day) return;
-  throw new HttpError(409, "Another day was asked for meanwhile");
+  if (day !== wanted) throw new HttpError(409, "Another day was asked for meanwhile");
 }
 
 /** Passes on only the bars up to the day. */
@@ -73,7 +62,6 @@ function withEnoughBefore(report: RatingReport, first: string): RatingReport {
 }
 
 async function workOut(day: string) {
-  giveUpUnlessWanted(day);
   const stocks = await allSymbols(), symbols = stocks.map((s) => s.symbol);
   const sessions = await storedIndex(false), index = sessions.filter((b) => b.time <= day);
   const companies = new Map<string, Company>(), pause = giveWay();
@@ -98,36 +86,18 @@ interface Held {
   /** How many rankings there had been: after another the stored data may differ, by a split for one. */
   after: number;
 }
-/** The one asked for last at the end. */
-let held: Held[] = [];
+let held: Held | null = null;
 let forget: NodeJS.Timeout | undefined;
-/** Ends with the last of those being worked out: one at a time, in the order they were asked for. */
-let last: Promise<unknown> = Promise.resolve();
 
-function begin(day: string): Held {
-  const found = last.then(() => workOut(day)), mine: Held = { day, found, done: false, after: rankingsDone() };
-  last = found.then(() => {
-    mine.done = true;
-    const finished = held.filter((one) => one.done), tooMany = finished.slice(0, -DAYS_KEPT);
-    held = held.filter((one) => !tooMany.includes(one));
-  }, () => { held = held.filter((one) => one !== mine); });
-  return mine;
-}
-
-/** Everything of a past session. The last few are kept; the first question about another day works that one out. */
+/** Everything of a past session. One is kept; the first question about another day works that one out. */
 export function past(day: string) {
   clearTimeout(forget);
-  forget = setTimeout(() => { held = held.filter((one) => !one.done); }, KEPT_FOR).unref();
-  const me = visitor();
-  wanted.set(me, day);
-  const before = held.find((one) => one.day === day && !(one.done && one.after !== rankingsDone()));
-  if (!before && new Set(wanted.values()).size > MOST_WAITING) {
-    wanted.delete(me);
-    throw new Limited(503, ASK_AGAIN);
-  }
-  const mine = before ?? begin(day), settled = () => { if (wanted.get(me) === day) wanted.delete(me); };
-  held = [...held.filter((one) => one.day !== day), mine];
-  mine.found.then(settled, settled);
+  forget = setTimeout(() => { held = null; }, KEPT_FOR).unref();
+  wanted = day;
+  if (held?.day === day && !(held.done && held.after !== rankingsDone())) return held.found;
+  const mine: Held = { day, found: workOut(day), done: false, after: rankingsDone() };
+  held = mine;
+  mine.found.then(() => { mine.done = true; }, () => { if (held === mine) held = null; });
   return mine.found;
 }
 

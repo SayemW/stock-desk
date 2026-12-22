@@ -40,9 +40,6 @@ const visiting = new AsyncLocalStorage<readonly string[]>();
 /** Runs `job` for a visitor: whatever it asks of other servers counts for all of the names. */
 export const asVisitor = <T>(names: readonly string[], job: () => T): T => visiting.run(names, job);
 
-/** Who is behind the request being answered: the person if there is one, else the address. At home everybody is the same. */
-export const visitor = (): string => visiting.getStore()?.at(-1) ?? "";
-
 export interface Refusal { status: 429 | 503; seconds: number }
 
 export function outgoing(clock = () => Date.now()) {
