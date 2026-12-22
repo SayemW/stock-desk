@@ -1,0 +1,41 @@
+// The functions at the host, all behind one address. Each part has a file of its own; this one puts
+// the checks before them, so that nothing is open that isn't named here.
+import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
+import { makeGoogle } from "../server/google.ts";
+import { readOnline, ruleOf } from "../server/online.ts";
+import type { Database } from "./d1.ts";
+import { sessionsIn, type Forgetting } from "./sessions.ts";
+import { signInRoutes } from "./sign-in.ts";
+import { makeTickets } from "./ticket.ts";
+import { fromOwnPage, whoAsks } from "./who.ts";
+
+/** What the host gives the functions: its settings and the database. */
+export interface Env {
+  DB: Database;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
+  ADDRESS: string;
+  WHO?: string;
+  INVITED?: string;
+  GOOGLE_STAND_IN?: string;
+}
+
+/** What removes a person's things: one from each part that keeps some. */
+const FORGETTING: Forgetting[] = [];
+
+/** Throws where the settings are missing or don't add up: then nothing is answered at all. */
+export function makeApp({ DB, ...settings }: Env) {
+  const online = readOnline(settings);
+  if (!online) throw new Error("The settings for signing in are missing.");
+  const sessions = sessionsIn(DB, ruleOf(online), FORGETTING);
+  const { bySession, byTicket } = whoAsks(sessions, makeTickets(online.secret));
+
+  const app = new Hono();
+  app.use(secureHeaders({ xFrameOptions: "DENY", referrerPolicy: "same-origin", contentSecurityPolicy: {
+    defaultSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", "data:", "blob:"], objectSrc: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"],
+  } }));
+  app.use(fromOwnPage(online.address));
+  app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online), sessions, bySession }));
+  return { app, bySession, byTicket };
+}
