@@ -56,6 +56,6 @@ test("when waiting doesn't help, the download stops rather than keep asking", as
   await download(["E1", "E2", "E3", "E4", "E5"], async () => {
     asked++;
     throw new HttpError(429, "slow down");
-  }, { workers: 1, pause: 1 });
+  }, { pause: 1 });
   assert.equal(asked, 4);
 });

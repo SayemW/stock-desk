@@ -64,6 +64,7 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", bars: Bar[] | n
 }
 
 interface Options {
+  // More than one has requests already waiting their turn, which a pause can't call back.
   workers?: number;
   /** How long every worker holds off after one is told to slow down. */
   pause?: number;
@@ -73,7 +74,7 @@ interface Options {
 export async function download(
   symbols: string[],
   fetchHistory: (symbol: string) => Promise<History>,
-  { workers = 4, pause = 60_000, progress }: Options = {},
+  { workers = 1, pause = 60_000, progress }: Options = {},
 ): Promise<void> {
   const fresh = new Set(
     db.prepare("SELECT symbol FROM prices WHERE outcome != 'failed' AND fetched_at > ?").all(Date.now() - FRESH).map((r) => String(r.symbol)),
