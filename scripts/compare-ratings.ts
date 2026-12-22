@@ -9,12 +9,12 @@ import { allCompanies } from "../src/server/companies.ts";
 import { buildGroups, currentGroups } from "../src/server/groups.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
-import { combine } from "../src/shared/combined.ts";
+import { combine, priceParts } from "../src/shared/combined.ts";
 import { companyRatings } from "../src/shared/company-ratings.ts";
 import { unsteadiness } from "../src/shared/measures.ts";
 import { volumePressure } from "../src/shared/pressure.ts";
 import { rankMetrics } from "../src/shared/ratings.ts";
-import { ratingReport } from "../src/shared/strength.ts";
+import { strengthBuilder } from "../src/shared/strength.ts";
 import { ratingChanges, type Saved } from "./rating-changes.ts";
 
 async function allRatings(): Promise<{ day: string; ratings: Saved }> {
@@ -30,16 +30,16 @@ async function allRatings(): Promise<{ day: string; ratings: Saved }> {
     return { symbol, steadiness: strays === null ? null : -strays };
   }), ["steadiness"]);
   const pressure = new Map<string, number | null>();
-  function* bars() {
-    for (const [symbol, list] of allBars(symbols)) {
-      pressure.set(symbol, volumePressure(list)?.score ?? null);
-      yield [symbol, list] as [string, typeof list];
-    }
+  const strength = strengthBuilder(index, await listed()), others = priceParts();
+  for (const [symbol, bars] of allBars(symbols)) {
+    pressure.set(symbol, volumePressure(bars)?.score ?? null);
+    strength.add(symbol, bars);
+    others.add(symbol, bars);
   }
-  const prices = ratingReport(bars(), index, await listed());
+  const prices = strength.finish();
   if (!prices) throw new Error("No S&P 500 prices to compare with.");
   await buildGroups(symbols, index);
-  const { combined, industry } = combine(currentGroups(), prices, companies);
+  const { combined, industry } = combine(currentGroups(), prices, companies, others.parts);
   const ratings = Object.fromEntries([...pressure].map(([symbol, score]) => [symbol, {
     combined: combined[symbol] ?? null,
     earnings: companies.ranks[symbol]?.earnings ?? null,

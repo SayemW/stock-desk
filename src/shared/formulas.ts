@@ -171,20 +171,34 @@ export function pressureLetter(score: number): string {
 // ---- Combined ----
 
 export interface Components {
-  strength: number | null;
-  earnings: number | null;
-  industry: number | null;
-  business: number | null;
+  /** 1 to 99, over 12 months. */
+  strength: number;
+  /** 1 to 99. */
+  earnings: number;
+  /** A letter from A+ to E; null where the stock has none. */
+  buying: string | null;
+  /** A letter from A to E, or null. */
+  quality: string | null;
+  /** The group's rank, 1 being the strongest of `of`; null for a stock in no ranked group. */
+  industry: { rank: number; of: number } | null;
+  /** How far the price is from its highest in 52 weeks, as a share: -0.1 for 10% below. */
+  offHigh: number;
 }
 
-/** Price strength and earnings count twice what the industry and the rest of the business do. */
-export const COMBINED_WEIGHTS = { strength: 2, earnings: 2, industry: 1, business: 1 };
-/** Where a company with no sales, margin or return figures stands on them. */
-const NO_BUSINESS = 33;
+/** What each one counts, once it is put on a scale from 0 to 1. */
+export const COMBINED_WEIGHTS = { earnings: 0.84, strength: 1, buying: 0.34, quality: 0.275, industry: 0.4, offHigh: 0.145 };
+/** Where a stock without a letter or a group stands: in the middle. */
+const MISSING = 0.5;
 
-/** The weighted sum of a stock's ratings, not rounded; null without one of the first three. */
-export function combinedScore({ strength, earnings, industry, business }: Components): number | null {
-  if (strength === null || earnings === null || industry === null) return null;
-  return COMBINED_WEIGHTS.strength * strength + COMBINED_WEIGHTS.earnings * earnings + COMBINED_WEIGHTS.industry * industry +
-    COMBINED_WEIGHTS.business * (business ?? NO_BUSINESS);
+/** Where a letter is among `letters`, best first: 1 for the best, 0 for the last. */
+const letterScale = (letter: string | null, letters: readonly string[]) =>
+  (letter === null ? MISSING : 1 - letters.indexOf(letter) / (letters.length - 1));
+const BUYING = [...PRESSURE_LETTERS.map(([, letter]) => letter), "E"];
+
+/** The sum that stocks are ranked by for the combined rating. */
+export function combinedScore({ strength, earnings, buying, quality, industry, offHigh }: Components): number {
+  return COMBINED_WEIGHTS.earnings * (earnings / 100) + COMBINED_WEIGHTS.strength * (strength / 100) +
+    COMBINED_WEIGHTS.buying * letterScale(buying, BUYING) + COMBINED_WEIGHTS.quality * letterScale(quality, [..."ABCDE"]) +
+    COMBINED_WEIGHTS.industry * (industry ? (industry.of + 1 - industry.rank) / industry.of : MISSING) +
+    COMBINED_WEIGHTS.offHigh * offHigh;
 }
