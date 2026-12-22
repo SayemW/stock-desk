@@ -1,5 +1,5 @@
 // The indicators' lines: over the prices, or in panes of their own between the volume and the figures.
-import { HistogramSeries, LineSeries, LineStyle, PriceScaleMode, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
+import { HistogramSeries, LineSeries, LineStyle, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { KINDS, labelOf, linesOf, type Indicator, type Line } from "../shared/indicators.ts";
 import { el, price } from "./format.ts";
 import { COLORS, swatch } from "./indicator-picker.ts";
@@ -16,14 +16,24 @@ interface Drawn { indicator: Indicator; lines: Line[]; series: Series[] }
 
 const hasPane = ({ kind }: Indicator) => KINDS[kind].pane;
 
+/**
+ * What a line over the prices adds to their scale: nothing once it falls to zero or under, as wide
+ * bands do. The scale is logarithmic, and would press the prices flat to reach there.
+ */
+export function overZero(own: () => AutoscaleInfo | null): AutoscaleInfo | null {
+  const info = own();
+  return info?.priceRange && info.priceRange.minValue > 0 ? info : null;
+}
+
 /** A series for each line, all in the pane at `place`. */
 function addSeries(chart: IChartApi, { kind, color }: Indicator, lines: readonly Line[], place: number): Series[] {
-  const quiet = { priceLineVisible: false, lastValueVisible: false };
+  const { pane } = KINDS[kind];
+  const quiet = { priceLineVisible: false, lastValueVisible: false, ...(pane ? {} : { autoscaleInfoProvider: overZero }) };
   return lines.map(({ as }): Series => {
     if (as === "columns") return chart.addSeries(HistogramSeries, { ...quiet, color: COLUMNS }, place);
     return chart.addSeries(LineSeries, {
       ...quiet, color: COLORS[color]!, lineWidth: 1, lineStyle: as === "side" ? LineStyle.Dashed : LineStyle.Solid,
-      lastValueVisible: KINDS[kind].pane && as === "main", crosshairMarkerVisible: false,
+      lastValueVisible: pane && as === "main", crosshairMarkerVisible: false,
     }, place);
   });
 }
