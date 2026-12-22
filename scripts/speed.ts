@@ -112,7 +112,7 @@ async function tables(page: Page) {
       const from = performance.now(), picker = document.querySelector("#reports");
       picker.value = id;
       picker.dispatchEvent(new Event("change"));
-      return until(() => text("#report-title").includes(" found ") && document.querySelector("#tablewrap tbody tr"), from);
+      return until(() => document.querySelector("#report-title").title.includes(" found ") && document.querySelector("#tablewrap tbody tr"), from);
     };
     await until(() => named("AAPL") && rated() && years());`);
   for (let i = 0; i < 3; i++) {
@@ -133,7 +133,7 @@ async function tables(page: Page) {
       }
       return slowest;`);
   }
-  const rows = await page.run<string>(`return text("#report-title")`);
+  const rows = await page.run<string>(`return document.querySelector("#report-title").title`);
   console.log(rows);
 }
 

@@ -37,11 +37,10 @@ export function makeTypePicker(box: HTMLElement, changed: () => void) {
  * `bars` always holds the prices: the drawings, marks and buy points hang on it, and its highs and
  * lows set the scale. For another type it's see-through, and a series of that type lies over it.
  */
-export function makeTypeSeries(chart: IChartApi, bars: ISeriesApi<"Bar">, { up, down, ink }: { up: string; down: string; ink: string }) {
-  const candles = chart.addSeries(CandlestickSeries, {
-    upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, visible: false,
-  });
-  const line = chart.addSeries(LineSeries, { color: ink, lineWidth: 2, visible: false });
+export function makeTypeSeries(chart: IChartApi, bars: ISeriesApi<"Bar">, colors: { up: string; down: string; ink: string }) {
+  const candleColors = ({ up, down } = colors) => ({ upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down });
+  const candles = chart.addSeries(CandlestickSeries, { ...candleColors(), priceLineVisible: false, visible: false });
+  const line = chart.addSeries(LineSeries, { color: colors.ink, lineWidth: 2, priceLineVisible: false, visible: false });
   let drawn: ChartType = "bars";
 
   /** Only a series that holds something is emptied: the library takes its time over each change. */
@@ -52,11 +51,13 @@ export function makeTypeSeries(chart: IChartApi, bars: ISeriesApi<"Bar">, { up, 
   }
   return {
     clear,
+    /** The candles; bars have their colours from `show`. */
+    recolour: () => candles.applyOptions(candleColors()),
     show(shown: readonly Candle[], type: ChartType) {
       clear();
       const own = type === "bars";
-      const color = own ? { upColor: up, downColor: down } : { upColor: "transparent", downColor: "transparent" };
-      bars.applyOptions({ ...color, lastValueVisible: own, priceLineVisible: own });
+      const color = own ? { upColor: colors.up, downColor: colors.down } : { upColor: "transparent", downColor: "transparent" };
+      bars.applyOptions({ ...color, lastValueVisible: own });
       candles.applyOptions({ visible: type === "candles" });
       line.applyOptions({ visible: type === "closes" });
       if (type === "candles") candles.setData([...shown]);

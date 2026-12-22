@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Financials, Period } from "../src/shared/types.ts";
-import { lacking, ratingLines } from "../src/web/ratings.ts";
+import { lacking, ratingLines, unknown } from "../src/web/ratings.ts";
 
 const valueOf = (label: string, lines: ReturnType<typeof ratingLines>) => lines.find((l) => l.label === label);
 
@@ -24,4 +24,10 @@ test("only reports missing within the years shown are named", () => {
   const figures: Financials = { quarters: [], years, note: null, missing };
   assert.equal(lacking(figures), "SEC's data lacks the 10-Q for Mar 2026 (filed 2026-05-08).");
   assert.equal(lacking({ ...figures, missing: undefined! }), "");
+});
+
+test("a line counts as unknown only when none of its figures is there", () => {
+  const known = (values: Parameters<typeof ratingLines>[0]) => ratingLines(values).filter((l) => !unknown(l)).map((l) => l.label);
+  assert.deepEqual(known({}), []);
+  assert.deepEqual(known({ strength3: 40, pressure: "B-", business: "A" }), ["6 / 3 months", "Buying / selling", "Sales and profits"]);
 });

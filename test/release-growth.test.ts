@@ -123,3 +123,18 @@ test("months so far without a day are told by the newest fiscal year and the off
     <tr><td>Diluted EPS</td><td>0.40</td><td>0.30</td><td>1.10</td><td>0.90</td></tr><tr><td>Adjusted diluted EPS</td><td>0.52</td><td>0.41</td><td>1.55</td><td>1.20</td></tr></table>`;
   assert.deepEqual(releaseEps(html, { end: "2026-03-31", months: 9, official: { now: 1.1, before: 0.9 }, number: 3 }).adjusted, { now: 1.55, before: 1.2 });
 });
+
+const rowsOf = (...rows: string[]) => `<table>${rows.map((r) => `<tr>${r.split("|").map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+
+test("earnings per share in cents are put in dollars", () => {
+  const html = rowsOf("Twelve Months Ended June 30, 2023||", "($ million)|Net Income|EPS (Diluted US cents)", "Adjusted Net income and EPS|1,089|73.3")
+    .replace("<td>Twelve Months Ended June 30, 2023</td><td></td><td></td>", '<td></td><td colspan="2">Twelve Months Ended June 30, 2023</td>');
+  assert.equal(releaseEps(html, { end: "2023-06-30", months: 12, official: { now: null, before: null } }).adjusted.now, 0.733);
+});
+
+test("a bare year beside numbered quarters is the whole year, and never a quarter", () => {
+  const html = rowsOf("|4Q22|3Q22|4Q21|2022|2021", "Diluted net income per share|0.88|1.17|0.94|4.31|3.36", "Adj. diluted operating income per share|0.90|1.17|0.95|4.34|3.38");
+  const read = (months: number, now: number, before: number) => releaseEps(html, { end: "2022-12-31", months, official: { now, before }, number: 4 }).adjusted;
+  assert.deepEqual(read(12, 4.31, 3.36), { now: 4.34, before: 3.38 });
+  assert.deepEqual(read(3, 0.88, 0.94), { now: 0.9, before: 0.95 });
+});

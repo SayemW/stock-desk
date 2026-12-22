@@ -30,7 +30,7 @@ function fakeChart() {
   };
   return { chart: chart as unknown as IChartApi, panes, order: () => panes.map((pane) => (pane[0] as { is: string }).is) };
 }
-const RSI = "#e8590c", MACD_COLUMNS = "#b9bbc2", ATR = "#008a17";
+const RSI = "#662200", MACD_COLUMNS = "#b9bbc2", ATR = "#4da6ff";
 const bars = Array.from({ length: 60 }, (_, i) => ({ high: i + 2, low: i, close: i + 1 }));
 const times = bars.map((_, i) => String(i));
 
