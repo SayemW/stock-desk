@@ -28,6 +28,13 @@ export const serverFor = (person: string): Server => ({
   along: (items) => call(person, "POST", "", { items }),
 });
 
+/** Signs out or deletes the account. Without a session there's nothing left to end. */
+export async function endSession(path: string, person: string): Promise<"done" | "someone else" | "no answer"> {
+  const response = await fetch(path, { method: "POST", headers: { "X-Person": person } }).catch(() => null);
+  if (response?.status === 412) return "someone else";
+  return response && (response.ok || response.status === 401) ? "done" : "no answer";
+}
+
 interface Says {
   /** The session has ended, or is someone else's now; what isn't sent waits. */
   ended(): void;

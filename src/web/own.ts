@@ -103,9 +103,9 @@ export class Own {
   }
 
   /** What the server doesn't have yet, also after a reload. */
-  unsent(): ItemId[] {
-    if (this.#person === null) return [];
-    try { return JSON.parse(this.#store.getItem(`${this.#start()}unsent`) ?? "[]") as ItemId[]; }
+  unsent(person = this.#person): ItemId[] {
+    if (person === null) return [];
+    try { return JSON.parse(this.#store.getItem(`${this.#start(person)}unsent`) ?? "[]") as ItemId[]; }
     catch { return []; }
   }
 
@@ -250,8 +250,8 @@ export class Own {
     this.#take(answer, true);
   }
 
-  #clear() {
-    const start = this.#start();
+  #clear(person: string) {
+    const start = this.#start(person);
     for (const place of keysOf(this.#store)) if (place.startsWith(start)) this.#store.removeItem(place);
   }
 
@@ -259,10 +259,7 @@ export class Own {
   #clearOthers(person: string) {
     const others = new Set(keysOf(this.#store).flatMap((place) => /^own:([^:]+):/.exec(place)?.[1] ?? []));
     others.delete(person);
-    for (const other of others) {
-      this.#person = other;
-      if (!this.unsent().length) this.#clear();
-    }
+    for (const other of others) if (!this.unsent(other).length) this.#clear(other);
   }
 
   /** The session has ended. The copy stays for when the same person signs in again, but isn't shown any more. */
@@ -274,7 +271,7 @@ export class Own {
   /** Signed out, or the account is deleted: the person's copy leaves this browser. */
   signedOut() {
     if (this.#person === null) return;
-    this.#clear();
+    this.#clear(this.#person);
     this.#store.removeItem(PERSON);
     this.#person = null;
   }

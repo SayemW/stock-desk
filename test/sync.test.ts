@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Refused, type Server } from "../src/web/own.ts";
-import { makeSync, serverFor } from "../src/web/sync.ts";
+import { endSession, makeSync, serverFor } from "../src/web/sync.ts";
 
 const nowhere = {} as Server;
 
@@ -54,4 +54,22 @@ test("every request says whose things it is about, and names the item as the ser
     ["GET", "/api/own", "7", undefined], ["GET", "/api/own?since=5", "7", undefined], ["PUT", "/api/own/note/%5EGSPC", "7", '"text"'],
     ["DELETE", "/api/own/layout/a%2Fb", "7", undefined], ["POST", "/api/own", "7", '{"items":[]}'],
   ]);
+});
+
+test("signing out names the person of the session, whoever's copy is here", async () => {
+  const real = globalThis.fetch, asked: unknown[] = [];
+  let status = 204;
+  globalThis.fetch = (async (path: string, init: RequestInit) => {
+    asked.push([path, init.method, init.headers]);
+    if (!status) throw new TypeError("no connection");
+    return new Response(null, { status });
+  }) as typeof fetch;
+  try {
+    const said: string[] = [];
+    for (status of [204, 401, 412, 503, 0]) said.push(await endSession("/auth/out", "8"));
+    assert.deepEqual(said, ["done", "done", "someone else", "no answer", "no answer"]);
+    assert.deepEqual(asked[0], ["/auth/out", "POST", { "X-Person": "8" }]);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

@@ -4,11 +4,12 @@ import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import { kindOf } from "./own-items.ts";
-import { makeSync, serverFor } from "./sync.ts";
+import { endSession, makeSync, serverFor } from "./sync.ts";
 
 interface Me { signIn: boolean; id: number | null; name: string | null }
 
-const EVERY = 60_000;
+/** Also on coming back to the page. Each time is one of the calls that a day has for everybody. */
+const EVERY = 5 * 60_000;
 /** The stock and day on the page, for coming back to it: Google's way back has no room for them. */
 const PLACE = "own-place";
 const ENDED = "own-ended";
@@ -55,16 +56,16 @@ function visiting() {
   };
 }
 
-async function leave(path: string) {
-  const response = await fetch(path, { method: "POST", headers: { "X-Person": own.person! } }).catch(() => null);
-  if (response?.status === 412) return ended();
-  // Without a session there's nothing left to end.
-  if (!response || (!response.ok && response.status !== 401)) return alert("The server didn't answer. Please try again.");
-  own.signedOut();
+/** `person` is who the session is for: where their things couldn't be fetched, the copy here is nobody's, or another's. */
+async function leave(path: string, person: string) {
+  const left = await endSession(path, person);
+  if (left === "someone else") return ended();
+  if (left === "no answer") return alert("The server didn't answer. Please try again.");
+  if (own.person === person) own.signedOut();
   location.reload();
 }
 
-function showMenu(name: string | null, sync: ReturnType<typeof makeSync>) {
+function showMenu({ id, name }: Me, sync: ReturnType<typeof makeSync>) {
   const box = $("#account");
   box.hidden = false;
   const button = (text: string, act: () => void) => {
@@ -72,17 +73,19 @@ function showMenu(name: string | null, sync: ReturnType<typeof makeSync>) {
     one.onclick = act;
     return one;
   };
-  if (name === null) return box.replaceChildren(button("Sign in", signIn));
+  if (id === null) return box.replaceChildren(button("Sign in", signIn));
+  const person = String(id);
   box.replaceChildren(
-    el("span", name),
+    el("span", name ?? ""),
     button("Sign out", () => void (async () => {
-      await sync.now();
-      const left = own.unsent().length;
+      const here = own.person === person;
+      if (here) await sync.now();
+      const left = here ? own.unsent().length : 0;
       if (left && !confirm(`${left === 1 ? "One change hasn't" : `${left} changes haven't`} reached the server and would be lost. Sign out all the same?`)) return;
-      await leave("/auth/out");
+      await leave("/auth/out", person);
     })()),
     button("Delete account…", () => {
-      if (confirm("Delete your account with all lists, notes, screens, alerts, flags, drawn lines and layouts? This can't be undone. Backups of the server may hold them for a while longer.")) void leave("/auth/forget");
+      if (confirm("Delete your account with all lists, notes, screens, alerts, flags, drawn lines and layouts? This can't be undone. Backups of the server may hold them for a while longer.")) void leave("/auth/forget", person);
     }),
   );
 }
@@ -110,7 +113,7 @@ export async function startAccount() {
     return;
   }
   if (!me.signIn) return;
-  showMenu(me.id === null ? null : me.name ?? "", sync);
+  showMenu(me, sync);
   if (me.id === null) {
     if (own.person !== null) return ended();
     visiting();
