@@ -92,6 +92,12 @@ export function* allBars(symbols: Iterable<string>): Generator<[string, Bar[]]> 
   }
 }
 
+/** One stock's, as stored; none for one without. */
+export function barsOf(symbol: string): Bar[] {
+  const row = db.prepare("SELECT bars FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+  return row ? JSON.parse(String(row.bars)) as Bar[] : [];
+}
+
 function save(symbol: string, outcome: "ok" | "none" | "failed", history: History | null): void {
   // A failed refresh is recorded as one, and keeps the bars there already.
   db.prepare(`INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, first_trade, dividends, reading)

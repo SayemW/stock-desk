@@ -1,7 +1,8 @@
 import { newYork } from "../shared/calendar.ts";
 import { atPrice } from "../shared/live.ts";
-import { choices, editColumns, layout, withColumn, type Layout } from "./columns.ts";
+import { choices, editColumns, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
+import type { StockRow } from "../shared/industry.ts";
 import type { Row } from "../shared/types.ts";
 import { post } from "./api.ts";
 import { own } from "./keep.ts";
@@ -9,7 +10,7 @@ import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
-import { columns, compare, fill, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
+import { columns, compare, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
 
 type Quote = { price: number; change: number | null };
 type TimedQuote = Quote & { at: number; day: string };
@@ -53,6 +54,8 @@ class StockTable {
   view = layout(own.getItem("stock-columns"));
   shown = this.view;
   own: string | undefined;
+  /** The rows are industry groups, which have columns of their own. */
+  groups = false;
   fields = columns(this.shown.visible);
   extra = new Map<string, TableValues["rows"][number]>();
   quotes = new Map<string, TimedQuote>();
@@ -97,8 +100,8 @@ class StockTable {
   /** Sets the columns up again, with the report's `own` if it has one. */
   arrange(own?: string) {
     this.own = own;
-    this.shown = withColumn(this.view, own);
-    this.fields = columns(this.shown.visible);
+    this.shown = this.groups ? { visible: [...GROUP_COLUMNS.keys()], locked: ["rank", "group"] } : withColumn(this.view, own);
+    this.fields = this.groups ? groupColumns() : columns(this.shown.visible);
     if (this.sort && this.sort.key !== "flag" && !this.shown.visible.includes(this.sort.key)) this.sort = null;
     this.header();
   }
@@ -109,7 +112,7 @@ class StockTable {
     for (const c of this.fields) {
       const mark = this.sort?.key === c.key ? (this.sort.down ? " ↓" : " ↑") : "";
       const th = el("th", c.title + mark, c.text ? { class: "text" } : {});
-      th.title = choices.get(c.key)?.name ?? c.title;
+      th.title = (this.groups ? GROUP_COLUMNS : choices).get(c.key)?.name ?? c.title;
       th.style.width = (c.text && c.key !== "symbol" ? 210 : Math.max(82, 28 + c.title.length * 7)) + "px";
       th.onclick = () => this.sortBy({ key: c.key, down: this.sort?.key === c.key ? !this.sort.down : !c.text });
       if (c.key === "symbol") this.flags.heading(th);
@@ -130,9 +133,10 @@ class StockTable {
     const symbols = this.entries.map(e => e.symbol);
     const ids = this.shown.visible.filter(id => choices.has(id));
     this.count.removeAttribute("title");
-    this.counted = symbols.length + (symbols.length === 1 ? " stock" : " stocks");
+    this.counted = symbols.length + (this.groups ? " group" : " stock") + (symbols.length === 1 ? "" : "s");
     this.showCount();
-    if (!symbols.length) return;
+    // Groups come with all their figures.
+    if (!symbols.length || this.groups) return;
     try {
       const result = await post<TableValues>("values", { symbols, ids });
       if (this.generation !== request) return;
@@ -273,7 +277,7 @@ class StockTable {
 
   csv() {
     const flagged = this.ordered.some(row => row.flag);
-    return tableCsv(this.ordered.map(this.priced), [...this.shown.visible, ...(flagged ? ["flag"] : [])]);
+    return tableCsv(this.ordered.map(this.priced), undefined, [...this.fields, ...(flagged ? columns(["flag"]) : [])]);
   }
 
   /** Every row as it stands, in a plain table for paper. */
@@ -307,6 +311,7 @@ class StockTable {
     this.extra.clear();
     this.flags.settle();
     this.wrap.scrollTop = 0;
+    this.leaveGroups();
     if (this.own) this.arrange();
     this.reload();
   }
@@ -319,8 +324,26 @@ class StockTable {
     this.draw();
   }
 
+  leaveGroups() {
+    if (!this.groups) return;
+    this.groups = false;
+    this.sort = null;
+    this.arrange();
+  }
+
+  /** Industry groups in place of stocks, in the order given. */
+  setGroups(rows: readonly StockRow[]) {
+    this.groups = true;
+    this.fillWith(rows);
+  }
+
   setRows(rows: Row[], own?: string) {
-    this.entries = rows;
+    this.groups = false;
+    this.fillWith(rows, own);
+  }
+
+  fillWith(rows: readonly Entry[], own?: string) {
+    this.entries = [...rows];
     this.extra.clear();
     this.flags.settle();
     this.sort = null;

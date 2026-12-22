@@ -26,7 +26,7 @@ export interface GroupIndex {
 /** A stock moves its group's index only from this price, in US dollars. */
 const PRICE = 5;
 /** An index of fewer stocks than this says too little about an industry. */
-const FEWEST = 3;
+export const FEWEST = 3;
 
 /**
  * The count known on each day, or the first one before that. Today's count would be wrong for the
@@ -72,4 +72,9 @@ export function strongestGroups(indexes: ReadonlyMap<string, GroupIndex>, day: n
   }));
   const sums = placeSums(rows, STRENGTH.months6);
   return rows.map((row) => row.key).sort((a, b) => sums.get(b)! - sums.get(a)! || a.localeCompare(b));
+}
+
+/** The index's change from one day to another, in percent; null before its first day, or with too few stocks to say. */
+export function indexChange({ value, stocks }: GroupIndex, from: number, to: number): number | null {
+  return from >= 0 && from < to && stocks[to]! >= FEWEST ? 100 * (value[to]! / value[from]! - 1) : null;
 }

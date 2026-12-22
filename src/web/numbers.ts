@@ -1,7 +1,6 @@
 import type { CompanyNumbers } from "../shared/company-numbers.ts";
 import { api } from "./api.ts";
 import { amount, el, signed } from "./format.ts";
-import { INDEXES } from "../shared/market.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import type { Panel } from "./panels.ts";
 
@@ -14,7 +13,7 @@ export const numbersPanel: Panel = {
   title: "Numbers",
   symbolOnly: true,
   async render(root, { symbol }) {
-    if (INDEXES.some((i) => i.symbol === symbol)) return root.append(el("p", "An index has no company figures."));
+    if (symbol.startsWith("^")) return root.append(el("p", "An index has no company figures."));
     const waiting = el("p", "Getting the company's figures…");
     root.append(waiting);
     try {
