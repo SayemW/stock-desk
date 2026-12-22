@@ -40,9 +40,7 @@ export class Night {
   }
 
   /** A file that each night has: where it is missing, the night is over. */
-  async file<T>(name: string): Promise<T> {
-    // Which night it is, the first part says.
-    await this.table();
+  file<T>(name: string): Promise<T> {
     return this.#file<T>(name).catch((error: unknown) => {
       throw error instanceof Refused && error.status === 404 ? new Moved() : error;
     });
@@ -97,6 +95,8 @@ export function byNight(get: GetFile) {
         if (!(error instanceof Moved)) throw error;
         // Another question may have begun the new night already.
         if (night === asked) night = new Night(get);
+        // By this question the newest night is found.
+        await night.table();
       }
     }
     throw new Error("The figures are just being replaced. Please try again in a moment.");

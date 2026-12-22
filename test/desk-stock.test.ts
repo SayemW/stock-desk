@@ -33,7 +33,7 @@ const files: Record<string, unknown> = {
     priceDay: symbols.map(() => END), price: [829, 129, 829, 400], change: [1, 2, 3, 4], volumeVsAverage: blank, offHigh: blank, epsChange0: blank, salesChange0: blank,
     marketValue: [829_000, null, null, null], description: ["Semiconductors", null, null, null], partial: blank, epsEstimated: blank, avgVolume: blank, "changeOver:12:m": blank,
   } }),
-  market: { day: END, market, indexes: { "^GSPC": shortBars(bars(730)) } } satisfies MarketFile,
+  market: { day: END, updated: `${END}T22:30:00.000Z`, market, indexes: { "^GSPC": shortBars(bars(730)) } } satisfies MarketFile,
   "index/^IXIC": shortBars(bars(700)),
   "weeks/^GSPC": shortBars(bars(1500)),
   "stock/OLD": stock("OLD", 730, "1999-01-04", { company, older }),
@@ -101,13 +101,13 @@ test("a stock that isn't in the table isn't asked for", async () => {
 
 test("a stock opened by a link is there without the table of all stocks", async () => {
   const { ask, fetched } = desk();
-  const [prices, one] = await Promise.all([ask<History>("history/OLD"), ask<StockValues>("values/OLD"), ask("financials/OLD"), ask("rated/OLD")]);
+  const [prices, one] = await Promise.all([ask<History>("history/OLD"), ask<StockValues>("values/OLD"), ask("financials/OLD"), ask("rated/OLD"), ask("history/^GSPC")]);
   assert.deepEqual([one.asOf, one.name, one.values.price, one.values.combined, one.values.beta], [END, "OLD", 829, 91, null]);
   assert.deepEqual([prices.fetchedAt, one.updated], [`${END}T22:30:00.000Z`, `${END}T22:30:00.000Z`]);
-  assert.deepEqual(fetched, ["stock/OLD"]);
+  assert.deepEqual(fetched, ["stock/OLD", "market"]);
   // Of one that has no file, the table says whether there is such a stock.
   await assert.rejects(ask("values/NOPE"), (error) => error instanceof Refused && error.status === 404);
-  assert.deepEqual(fetched, ["stock/OLD", "stock/NOPE", "first"]);
+  assert.deepEqual(fetched, ["stock/OLD", "market", "stock/NOPE", "first"]);
 });
 
 test("an industry group's index is the server's to work out", () => {

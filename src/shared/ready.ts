@@ -52,6 +52,7 @@ export function financialsOf({ company, older }: Pick<StockFile, "company" | "ol
 export interface MarketFile {
   /** The session that the whole set is of. */
   day: string;
+  updated: string | null;
   market: Market;
   /** Two years of the S&P 500. The other indexes have a file each, as `ShortBars`: "index/^IXIC". */
   indexes: Record<string, ShortBars>;

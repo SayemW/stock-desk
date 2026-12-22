@@ -51,8 +51,8 @@ export function oneStockFile(info: SymbolInfo, stocks: Stocks, { alike, ranks }:
 }
 
 /** `indexes` are whole histories; the file has the days that the stocks' files have. */
-export function marketFile(day: string, market: Market, indexes: readonly History[], days: number): MarketFile {
-  return { day, market, indexes: Object.fromEntries(indexes.map(({ symbol, bars }) => [symbol, shortBars(bars.slice(-days))])) };
+export function marketFile({ day, updated }: Pick<MarketFile, "day" | "updated">, market: Market, indexes: readonly History[], days: number): MarketFile {
+  return { day, updated, market, indexes: Object.fromEntries(indexes.map(({ symbol, bars }) => [symbol, shortBars(bars.slice(-days))])) };
 }
 
 /** What the page shows before anybody picks a column or a screen; the rest is in `table`. */

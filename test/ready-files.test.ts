@@ -32,7 +32,7 @@ test("dividends that weren't fetched aren't none", async () => {
 });
 
 test("the market's file has as many days of the indexes as asked for", () => {
-  const file = marketFile("2026-12-21", { days: [], expected: 1, complete: true }, [{ ...stored, symbol: "^GSPC" }], 2);
+  const file = marketFile({ day: "2026-12-21", updated: null }, { days: [], expected: 1, complete: true }, [{ ...stored, symbol: "^GSPC" }], 2);
   assert.deepEqual(readBars(file.indexes["^GSPC"]!), bars.slice(1));
 });
 

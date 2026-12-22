@@ -35,6 +35,8 @@ async function indexBars(night: Night, symbol: string): Promise<Bar[]> {
 const ofIndex = (symbol: string, bars: Bar[], fetchedAt: string): History => ({ symbol, bars, splits: [], firstTradeDate: null, fetchedAt });
 
 async function history(night: Night, symbol: string): Promise<History> {
+  // Most charts have the S&P 500's line, so it doesn't wait for the table either.
+  if (symbol === INDEX) return { ...ofIndex(symbol, await indexBars(night, symbol), (await night.file<MarketFile>("market")).updated ?? ""), older: true };
   if (isIndex(symbol)) return { ...ofIndex(symbol, await indexBars(night, symbol), (await night.table()).updated ?? ""), older: true };
   const file = await night.stock(symbol), found = historyOf(file, file.updated ?? "");
   return hasOlder(found) ? { ...found, older: true } : found;
