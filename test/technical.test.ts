@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { RatingReport } from "../src/shared/strength.ts";
 import type { Bar } from "../src/shared/types.ts";
 import { changes, strengthLines } from "../src/web/technical.ts";
 
@@ -18,9 +17,8 @@ test("this year's change is from the last close of the year before", () => {
 });
 
 test("earlier RS Ratings stand beside when they are from, a dash where there was none", () => {
-  const prior = [80, 70, null, 55].map((rank, i) => ({ date: `2026-0${i + 1}-01`, ranks: { A: rank } }));
-  const report = { date: "2026-12-21", ratings: { A: { months12: 85, months6: 1, months3: 2 } }, prior } as unknown as RatingReport;
-  assert.deepEqual(strengthLines("A", report).map(([name, value]) => `${name} ${value}`),
+  const before = [80, 70, null, 55].map((rank, i) => ({ date: `2026-0${i + 1}-01`, rank }));
+  assert.deepEqual(strengthLines(85, before).map(([name, value]) => `${name} ${value}`),
     ["Now 85", "A week ago 80", "Four weeks ago 70", "Six months ago —", "A year ago 55"]);
-  assert.ok(strengthLines("B", report).every(([, value]) => value === "—"));
+  assert.ok(strengthLines(undefined, []).every(([, value]) => value === "—"));
 });

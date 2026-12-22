@@ -123,4 +123,15 @@ export function ratingReport(histories: Iterable<readonly [string, readonly Pric
   for (const [symbol, bars] of histories) builder.add(symbol, bars);
   return builder.finish();
 }
+/** What the page asks of one stock beside its ratings of today. */
+export interface Rated {
+  /** The RS Rating on some earlier days, the latest first. */
+  before: { date: string; rank: number | null }[];
+  /** Why it has no rating for its earnings, where that is so. */
+  unrated: string | null;
+}
+
+export const ratedBefore = (prior: NonNullable<RatingReport>["prior"], symbol: string): Rated["before"] =>
+  prior.flatMap(({ date, ranks }) => (date ? [{ date, rank: ranks[symbol] ?? null }] : []));
+
 export type RatingReport = ReturnType<typeof ratingReport>;

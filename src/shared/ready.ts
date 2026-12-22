@@ -2,6 +2,7 @@
 // asks a server for about a stock is read out of its file. See docs/ready-made.md.
 import { readBars, shortBars, type ShortBars } from "./files.ts";
 import { parseKey } from "./measures.ts";
+import type { Rated } from "./strength.ts";
 import type { Company, Financials, History, Market, SymbolInfo } from "./types.ts";
 
 export interface StockFile extends SymbolInfo {
@@ -14,7 +15,9 @@ export interface StockFile extends SymbolInfo {
   /** The day of the latest results, which may be out before their figures are. */
   announced: string | null;
   /** The RS Rating on some earlier days, the latest first. */
-  strengthBefore: { date: string; rank: number | null }[];
+  strengthBefore: Rated["before"];
+  /** Why it has no rating for its earnings. */
+  unrated?: string;
 }
 
 /** Two years, as everything over all stocks looks at. The older bars are asked for when somebody looks at them. */

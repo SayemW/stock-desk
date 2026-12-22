@@ -1,7 +1,6 @@
 import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
-import type { Rating } from "../shared/strength.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
@@ -165,7 +164,7 @@ class StockChart {
     if (this.#now) this.#redraw(this.#now);
   }
 
-  setStrength(symbol: string, rating: Rating | null) {
+  setStrength(symbol: string, rating: number | null) {
     this.#over.marks.setStrength(symbol, rating);
   }
 
