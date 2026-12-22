@@ -42,4 +42,6 @@ test("two listings of one company share its weight", () => {
     { symbol: "META", sic: "7370", shares: 25 }, { symbol: "BRK.A", sic: "6331", shares: null }, { symbol: "BRK.B", sic: "6331", shares: null },
   ]);
   assert.deepEqual([...part.values()], [0.5, 0.5, 1, 1, 1]);
+  const berkshire = [{ symbol: "BRK.A", sic: "6331", shares: 1_418_900 }, { symbol: "BRK.B", sic: "6331", shares: 1_418_900 * 1500 }];
+  assert.deepEqual([...listingShares(berkshire).values()], [0.5, 0.5]);
 });
