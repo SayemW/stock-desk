@@ -65,7 +65,6 @@ export function makeIndicators(chart: IChartApi, colors: { text: string }) {
     const series = addSeries(chart, indicator, lines, hasPane(indicator) ? chart.panes().length : 0);
     if (hasPane(indicator)) {
       setScale(series[0]!, indicator.kind === "rsi", colors.text);
-      series[0]!.getPane().setStretchFactor(1);
       // New ones come last, but over the figures. A pane's own `moveTo` fails until it has been painted.
       const place = FIRST_PANE + drawn.filter((d) => hasPane(d.indicator)).length;
       for (let at = chart.panes().length - 1; at > place; at--) chart.swapPanes(at, at - 1);

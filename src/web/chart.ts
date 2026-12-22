@@ -8,7 +8,7 @@ import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
 import { chartColors, makeColourPicker, type ChartColors } from "./chart-colours.ts";
-import { AVERAGES, makeSeries, openChart } from "./chart-series.ts";
+import { averageText, AVERAGES, makeSeries, openChart } from "./chart-series.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypePicker, type ChartType } from "./chart-type.ts";
 import { rearranged } from "./parts.ts";
@@ -42,7 +42,7 @@ const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: nu
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
-function makeOverlays(chart: IChartApi, { bars, relative, index }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
+function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
@@ -51,17 +51,17 @@ function makeOverlays(chart: IChartApi, { bars, relative, index }: ReturnType<ty
   // The line's own colour is too faint to read.
   const name = makeEndLabel(chart, index, "11px system-ui, sans-serif", () => ({ color: colors.text, background: colors.background }));
   const prices = makePriceMarks(chart, bars, colors.text);
-  const strip = makeFiguresStrip(chart, colors);
+  const strip = makeFiguresStrip(chart, colors, fitted);
   return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, index: name, prices }, colors) };
 }
 
 /** The line over the chart: a bar's prices, and what each line is. */
-function legendOf(bar: Bar, previous: Bar | undefined, timeframe: Timeframe, colors: ChartColors): HTMLElement[] {
+function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLElement[]): HTMLElement[] {
   const change = previous ? percentChange(bar.close, previous.close) : null;
   const prices = `O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
   return [
     el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${amount(bar.volume)}${bar.partial ? " so far today" : ""}   `),
-    ...AVERAGES[timeframe].map(([length, color]) => el("span", `${length} avg  `, { style: `color:${colors[color]}` })),
+    ...averages,
   ];
 }
 
@@ -292,12 +292,17 @@ class StockChart {
     });
   }
 
+  #averages(at: number): HTMLElement[] {
+    const values = this.#series.averagesAt(at);
+    return AVERAGES[this.#now!.timeframe].flatMap(([length, color], i) => averageText(length, values[i], this.#colors[color]));
+  }
+
   /** Writes the legend for the bar at a place, or the latest. */
   #describe(at = this.#shown.length - 1) {
     // Changing a series moves the crosshair, when the bars and what is compared don't match yet.
     if (this.#drawing || this.#within) return;
     const bar = this.#shown[at];
-    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#now!.timeframe, this.#colors), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
+    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#averages(at)), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
   }
 }
 
