@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { search } from "../src/server/symbols.ts";
+import { search } from "../src/shared/search.ts";
 
 const list = [
   ["^GSPC", "S&P 500"], ["JPM", "JP Morgan Chase & Co."], ["MCD", "McDonald's Corporation"], ["XOM", "ExxonMobil Corporation"],

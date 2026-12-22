@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
-import { isCopied, PAGE } from "./page.ts";
+import { isCopied, PAGE, SIGN_IN } from "./page.ts";
 
 mkdirSync("dist", { recursive: true });
-await build(PAGE);
+await Promise.all([build(PAGE), build(SIGN_IN)]);
 for (const f of readdirSync("src/web")) if (isCopied(f)) copyFileSync(`src/web/${f}`, `dist/${f}`);

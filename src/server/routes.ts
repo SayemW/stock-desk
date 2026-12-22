@@ -2,6 +2,7 @@
 import type { IncomingMessage } from "node:http";
 import { INDEXES } from "../shared/market.ts";
 import { MEASURES } from "../shared/measures.ts";
+import { search } from "../shared/search.ts";
 import { checkSent } from "./alert-check.ts";
 import { alertQuotes } from "./alerts.ts";
 import { HttpError } from "./fetch.ts";
@@ -18,7 +19,7 @@ import { figureStatus, priceStatus, ranks, status } from "./refresh.ts";
 import { market, report } from "./reports.ts";
 import type { Person } from "./sessions.ts";
 import { figures, known, measured, numbers, row } from "./stock.ts";
-import { allSymbols, search } from "./symbols.ts";
+import { allSymbols } from "./symbols.ts";
 import { history } from "./yahoo.ts";
 
 const MAX_BODY = 200_000;

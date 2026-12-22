@@ -39,3 +39,11 @@ export function testD1({ asked = [] as string[] } = {}): { d1: Database; sqlite:
   };
   return { d1: { prepare: (sql) => statement(sql), batch }, sqlite };
 }
+
+/**
+ * Where a statement goes through a whole table, by the database's own plan. Not counted: what was sent along
+ * (`j`), a row just worked out (`old`), and the index that has only the alerts, which are all read together.
+ */
+export const wholeTables = (sqlite: DatabaseSync, sql: string): string[] =>
+  sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => String(r.detail))
+    .filter((line) => line.startsWith("SCAN") && !/^SCAN (old|j|CONSTANT ROW|own USING .*own_alerts)/.test(line));

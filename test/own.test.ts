@@ -36,6 +36,7 @@ function account() {
     remove: async (id) => { calls.push(`remove ${id}`); items.set(id, { value: null, changed: ++clock }); },
     along: async (parts: ServerItem[]) => {
       for (const { kind, item, value } of parts) if (!items.has(`${kind}/${item}`)) items.set(`${kind}/${item}`, { value, changed: ++clock });
+      return {};
     },
   };
   return { server, items, calls, value: (id: ItemId) => items.get(id)?.value };
@@ -282,4 +283,32 @@ test("a visitor who keeps something is offered to sign in, and nobody else", asy
   await own.signedIn("7", account().server);
   own.setItem("stock-flags", '{"AAPL":2}');
   assert.deepEqual(asked, ["stock-flags"]);
+});
+
+test("what the account has no room for stays in this browser, and goes there once there's room", async () => {
+  const { server, value } = account(), along = server.along;
+  let full = true;
+  server.along = async (items) => {
+    await along(items.filter((one) => one.item !== "MSFT"));
+    return { left: items.filter((one) => one.item === "MSFT") };
+  };
+  const put = server.put;
+  server.put = async (id, one) => {
+    if (full) throw new Refused(413, "There is no more room.");
+    return put(id, one);
+  };
+  const { own } = await signedIn(server, { "stock-flags": '{"AAPL":1,"MSFT":2}' });
+  assert.deepEqual([own.left(), own.unsent()], [["flag/MSFT"], []]);
+  await own.fetch(server);
+  assert.deepEqual(flags(own), { AAPL: 1, MSFT: 2 });
+
+  own.setItem("stock-flags", '{"AAPL":1,"MSFT":3}');
+  assert.equal(await own.send(server), "There is no more room.");
+  assert.deepEqual([own.left(), own.onlyHere()], [["flag/MSFT"], ["flag/MSFT"]]);
+
+  full = false;
+  own.setItem("stock-flags", '{"MSFT":3}');
+  await own.send(server);
+  await own.send(server);
+  assert.deepEqual([own.onlyHere(), value("flag/MSFT"), value("flag/AAPL")], [[], 3, null]);
 });
