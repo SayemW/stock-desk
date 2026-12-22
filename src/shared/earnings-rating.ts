@@ -6,6 +6,12 @@ const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) /
 
 /** How much each growth counts, among those a company has. */
 export const WEIGHTS = { latest: 2, before: 1, years: 2 };
+/**
+ * Where a company stands on the yearly rate when it has none (too short a record, or a loss at the
+ * start): in the lower part, since lasting growth hasn't been shown. Leaving the rate out instead
+ * let a couple of strong quarters put such a company at the top.
+ */
+export const NO_YEARS = 1 / 3;
 /** What a loss over the last year leaves of the score. */
 export const LOSS = 0.5;
 
@@ -97,9 +103,9 @@ export function earningsScores(companies: readonly Company[], asOf: string) {
   ) as Record<Part, Map<string, number>>;
   const scores = new Map<string, number>();
   for (const [symbol, g] of growth) {
-    const have = parts.filter((part) => g[part] !== null);
+    const have = parts.filter((part) => g[part] !== null || part === "years");
     const weight = have.reduce((sum, part) => sum + WEIGHTS[part], 0);
-    const mean = have.reduce((sum, part) => sum + WEIGHTS[part] * standing[part].get(symbol)!, 0) / weight;
+    const mean = have.reduce((sum, part) => sum + WEIGHTS[part] * (standing[part].get(symbol) ?? NO_YEARS), 0) / weight;
     scores.set(symbol, g.losing ? mean * LOSS : mean);
   }
   return { scores, unrated };
