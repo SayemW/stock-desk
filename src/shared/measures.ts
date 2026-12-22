@@ -21,6 +21,10 @@ const quarters = (group: "earnings" | "sales", key: string, what: string) =>
   AGO.map((when, i) => number(group, `${key}Change${i}`, `${what} change, ${when.toLowerCase()}`, i ? `${what} ${i}Q ago` : `${what} chg`, percent));
 const named = (id: keyof typeof NAMES): [string, string, string] => [id, NAMES[id].name, NAMES[id].short];
 
+/** In the trend reports too. */
+export const AVERAGE_RISING = "average200Rising";
+const MOST_RISING = 8;
+
 export const MEASURES: Measure[] = [
   number("ratings", ...named("combined")),
   number("ratings", ...named("earnings")),
@@ -64,6 +68,7 @@ export const MEASURES: Measure[] = [
   number("price", "vsAverage", "Price against its moving average", "Vs avg", { ...percent, period: { units: ["d", "w"], n: 50, unit: "d" } }),
   flag("price", "shortAverages", "Averages in order: 10 over 21 over 50 days", "10>21>50"),
   flag("price", "longAverages", "Averages in order: 50 over 150 over 200 days", "50>150>200"),
+  number("price", AVERAGE_RISING, "200-day average rising, months in a row (up to 8)", "200d rising"),
   number("price", ...named("offHigh"), percent),
   number("price", "aboveLow", "Above the 52-week low", "Off low", percent),
   ...(PATTERNS ? [number("price", PATTERN_MEASURE, "Left to the buy point (below 0 is past it)", "To buy pt", percent)] : []),
@@ -241,6 +246,15 @@ function averagesInOrder(closes: number[], lengths: number[]): boolean | null {
   return found.includes(null) ? null : found.every((v, i) => !i || found[i - 1]! > v!);
 }
 
+/** For how many months in a row the 200-day average has risen, a month being 20 sessions; null before there are two to compare. */
+function averageRising({ close }: Series): number | null {
+  const averages: number[] = [];
+  for (let end = close.length; end >= 200 && averages.length <= MOST_RISING; end -= 20) averages.push(mean(close, end - 200, end));
+  if (averages.length < 2) return null;
+  const stops = averages.findIndex((average, i) => i > 0 && averages[i - 1]! <= average);
+  return (stops < 0 ? averages.length : stops) - 1;
+}
+
 /** How far the stock's price over the index's is from its highest in a year. */
 function lineOffHigh(s: Series, year: number, index: ReadonlyMap<string, number>): number | null {
   const line: number[] = [];
@@ -263,6 +277,7 @@ export function priceValues(s: Series, index: ReadonlyMap<string, number>): Reco
     change: last ? percentChange(price, s.close[last - 1]!) : null,
     shortAverages: averagesInOrder(closes, [10, 21, 50]),
     longAverages: averagesInOrder(closes, [50, 150, 200]),
+    [AVERAGE_RISING]: averageRising(s),
     offHigh: percentChange(price, Math.max(...s.high.subarray(year))),
     aboveLow: percentChange(price, Math.min(...s.low.subarray(year))),
     lineOffHigh: line,

@@ -5,6 +5,7 @@ import { HttpError } from "./fetch.ts";
 import type { Measured, Ranks } from "./measures.ts";
 import { readPrices } from "./pass.ts";
 import { justReported, resultsExpected, topRated } from "./picked-reports.ts";
+import { isTrend, trendReport } from "./trend-reports.ts";
 import { breadthBuilder } from "../shared/market.ts";
 import { isReport, REPORTS, reportBuilder } from "../shared/reports.ts";
 import type { Bar, Market, Report, SymbolInfo } from "../shared/types.ts";
@@ -43,6 +44,7 @@ export function buildReports(stocks: SymbolInfo[]): Promise<void> {
 /** The reports that go by measures and ratings, of the latest day or of a past one; null for the others. */
 function picked(name: string, ranks: Ranks, measured?: Measured) {
   if (name === "just-reported") return justReported(measured);
+  if (isTrend(name)) return trendReport(name, ranks, measured);
   if (name === "expected") return { ...resultsExpected(measured), column: "expected" };
   return name === "top-rated" ? topRated(ranks, measured) : null;
 }
@@ -51,7 +53,7 @@ export function report(name: string, status: BulkStatus, figuresComplete: boolea
   if (!isReport(name)) throw new HttpError(404, "No such report");
   const found = picked(name, ranks);
   if (found) {
-    const complete = status.complete && figuresComplete && (name !== "top-rated" || !!ranks.grades?.strength);
+    const complete = status.complete && figuresComplete && (name !== "top-rated" || !!ranks.grades?.strength) && (!isTrend(name) || !!ranks.prices);
     return { ...found, title: REPORTS[name], expected: status.expected, complete };
   }
   const snapshot = results(name);
