@@ -304,3 +304,8 @@ test("a reading that is a year off is refused, also where older official figures
   const read = (now: number) => releaseEps(html, { end: "2025-11-30", official: { now, before: 3.03 }, derived: true, number: 2 }).adjusted.now;
   assert.deepEqual([read(4.04), read(3.03)], [null, 4.05]);
 });
+
+test("\"1st Qtr.\" over a day is a quarter", () => {
+  const html = table("|1st Qtr.|4th Qtr.|1st Qtr.", "|December 3, 2026|September 3, 2026|November 27, 2025", "GAAP diluted earnings per share|41.19|32.87|4.60", "Non-GAAP diluted earnings per share|39.93|33.34|4.77");
+  assert.deepEqual(releaseEps(html, { end: "2026-12-03", official: { now: 41.19, before: 4.6 }, number: 1 }).adjusted, { now: 39.93, before: 4.77 });
+});
