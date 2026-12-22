@@ -1,0 +1,21 @@
+export const price = (x: number) => x.toFixed(Math.abs(x) < 1 ? 4 : 2);
+export const signed = (x: number | null) => (x === null ? "—" : `${x > 0 ? "+" : ""}${x.toFixed(Math.abs(x) >= 100 ? 0 : 1)}%`);
+export const direction = (x: number | null) => (x === null || x === 0 ? "" : x > 0 ? "up" : "down");
+
+export function amount(x: number): string {
+  for (const [size, letter] of [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]] as const) {
+    if (Math.abs(x) >= size) return `${(x / size).toFixed(Math.abs(x) >= size * 100 ? 0 : 1)}${letter}`;
+  }
+  return String(Math.round(x));
+}
+
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+export const month = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`;
+
+/** An element with text and attributes; text is never read as HTML. */
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", attributes: Record<string, string> = {}) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  return node;
+}

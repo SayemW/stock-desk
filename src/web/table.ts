@@ -1,0 +1,83 @@
+import type { Row } from "../shared/types.ts";
+import { direction, el, price, signed } from "./format.ts";
+
+type Entry = Partial<Row> & { symbol: string };
+
+const COLUMNS: { key: keyof Row; title: string; text?: boolean; percent?: boolean }[] = [
+  { key: "symbol", title: "Symbol", text: true },
+  { key: "name", title: "Company", text: true },
+  { key: "price", title: "Price" },
+  { key: "change", title: "Change", percent: true },
+  { key: "volumeVsAverage", title: "Volume vs 50-day", percent: true },
+  { key: "offHigh", title: "Off 52-week high", percent: true },
+  { key: "yearChange", title: "1 year", percent: true },
+  { key: "epsChange", title: "Last qtr EPS", percent: true },
+  { key: "salesChange", title: "Last qtr sales", percent: true },
+];
+
+export function makeTable(table: HTMLTableElement, pick: (symbol: string) => void) {
+  let entries: Entry[] = [];
+  let selected = "";
+  let sort: { key: keyof Row; down: boolean } | null = null;
+
+  function ordered(): Entry[] {
+    if (!sort) return entries;
+    const { key, down } = sort;
+    // Rows without the value go last either way.
+    return [...entries].sort((a, b) => {
+      const x = a[key], y = b[key];
+      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+      const order = typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y);
+      return down ? -order : order;
+    });
+  }
+
+  function draw() {
+    const head = el("thead");
+    const titles = head.insertRow();
+    for (const c of COLUMNS) {
+      const mark = sort?.key === c.key ? (sort.down ? " ↓" : " ↑") : "";
+      const th = el("th", c.title + mark, c.text ? { class: "text" } : {});
+      th.onclick = () => {
+        sort = { key: c.key, down: sort?.key === c.key ? !sort.down : !c.text };
+        draw();
+      };
+      titles.append(th);
+    }
+    const body = el("tbody");
+    for (const entry of ordered()) {
+      const tr = body.insertRow();
+      tr.setAttribute("aria-selected", String(entry.symbol === selected));
+      tr.onclick = () => pick(entry.symbol);
+      for (const c of COLUMNS) {
+        const value = entry[c.key];
+        const text = value === undefined ? "…" : value === null ? "—" : c.percent ? signed(value as number) : c.key === "price" ? price(value as number) : String(value);
+        const classes = c.text ? "text" : c.percent ? direction((value as number) ?? null) : "";
+        tr.append(el("td", text, classes ? { class: classes } : {}));
+      }
+    }
+    table.replaceChildren(head, body);
+  }
+
+  return {
+    setSymbols(symbols: string[]) {
+      entries = symbols.map((symbol) => entries.find((e) => e.symbol === symbol) ?? { symbol });
+      draw();
+    },
+    update(row: Entry) {
+      entries = entries.map((e) => (e.symbol === row.symbol ? row : e));
+      draw();
+    },
+    select(symbol: string) {
+      selected = symbol;
+      draw();
+      table.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    },
+    /** The symbol `by` rows from the selected one, going round at the ends. */
+    neighbour(by: number): string | undefined {
+      const list = ordered();
+      const at = list.findIndex((e) => e.symbol === selected);
+      return list[at < 0 ? 0 : (at + by + list.length) % list.length]?.symbol;
+    },
+  };
+}

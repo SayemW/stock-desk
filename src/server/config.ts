@@ -1,0 +1,14 @@
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+
+export const PORT = Number(process.env.PORT ?? 4600);
+export const HOST = process.env.HOST ?? "127.0.0.1";
+export const DATA_DIR = resolve(process.env.DATA_DIR ?? "data");
+/**
+ * SEC asks automated clients to say who to contact, and refuses some requests that don't.
+ * Optional: whoever runs the app may set their own address. It is sent to SEC only.
+ */
+export const SEC_CONTACT = process.env.SEC_CONTACT ?? "";
+export const USER_AGENT = "stock-desk/0.1";
+
+mkdirSync(DATA_DIR, { recursive: true });

@@ -1,0 +1,76 @@
+import type { Bar } from "./types.ts";
+
+export type Timeframe = "D" | "W" | "M";
+
+/** The Monday of a day's week, or the first of its month. */
+function bucket(day: string, timeframe: "W" | "M"): string {
+  if (timeframe === "M") return day.slice(0, 7);
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/** Weekly or monthly bars from daily ones. Each is dated by its last trading day. */
+export function aggregate(daily: Bar[], timeframe: Timeframe): Bar[] {
+  if (timeframe === "D") return daily;
+  const out: Bar[] = [];
+  let key = "";
+  for (const bar of daily) {
+    const k = bucket(bar.time, timeframe);
+    const last = out.at(-1);
+    if (!last || k !== key) {
+      out.push({ ...bar });
+      key = k;
+    } else {
+      last.time = bar.time;
+      last.high = Math.max(last.high, bar.high);
+      last.low = Math.min(last.low, bar.low);
+      last.close = bar.close;
+      last.volume += bar.volume;
+    }
+  }
+  return out;
+}
+
+/** Simple moving average; null until there are `length` values. */
+export function sma(values: number[], length: number): (number | null)[] {
+  let sum = 0;
+  return values.map((v, i) => {
+    sum += v;
+    if (i >= length) sum -= values[i - length]!;
+    return i >= length - 1 ? sum / length : null;
+  });
+}
+
+/** The stock's close divided by the index's on the same day; days the index lacks are left out. */
+export function relativeStrength(bars: Bar[], index: Bar[]): { time: string; value: number }[] {
+  const closes = new Map(index.map((b) => [b.time, b.close]));
+  return bars.flatMap((b) => {
+    const c = closes.get(b.time);
+    return c ? [{ time: b.time, value: b.close / c }] : [];
+  });
+}
+
+export function percentChange(now: number, before: number): number {
+  return ((now - before) / Math.abs(before)) * 100;
+}
+
+/** Figures for a table row, from daily bars. */
+export function priceFigures(daily: Bar[]) {
+  const last = daily.at(-1)!;
+  const previous = daily.at(-2);
+  const earlier = daily.slice(-51, -1);
+  const average = earlier.length === 50 ? earlier.reduce((s, b) => s + b.volume, 0) / 50 : null;
+  const yearAgoDay = new Date(`${last.time}T00:00:00Z`);
+  yearAgoDay.setUTCFullYear(yearAgoDay.getUTCFullYear() - 1);
+  const cutoff = yearAgoDay.toISOString().slice(0, 10);
+  const yearAgo = daily.findLast((b) => b.time <= cutoff);
+  const high = Math.max(...daily.filter((b) => b.time > cutoff).map((b) => b.high));
+  return {
+    price: last.close,
+    change: previous ? percentChange(last.close, previous.close) : null,
+    volumeVsAverage: average ? percentChange(last.volume, average) : null,
+    offHigh: percentChange(last.close, high),
+    yearChange: yearAgo ? percentChange(last.close, yearAgo.close) : null,
+  };
+}

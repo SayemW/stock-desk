@@ -1,0 +1,56 @@
+// Every US-listed stock, from Nasdaq Trader's daily file.
+import { cached } from "./db.ts";
+import { politeClient } from "./fetch.ts";
+import type { SymbolInfo } from "../shared/types.ts";
+
+const get = politeClient(1000);
+const EXCHANGES: Record<string, string> = { Q: "Nasdaq", N: "NYSE", A: "NYSE American", P: "NYSE Arca", Z: "Cboe", V: "IEX" };
+const NOT_STOCKS = /\b(warrants?|rights?|units?|preferred|notes? due|debentures?)\b/i;
+
+export function parseSymbols(file: string): SymbolInfo[] {
+  const [head, ...lines] = file.trim().split(/\r?\n/);
+  const columns = head!.split("|");
+  const at = (cells: string[], name: string) => cells[columns.indexOf(name)] ?? "";
+  return lines.flatMap((line) => {
+    const cells = line.split("|");
+    const symbol = at(cells, "Symbol");
+    const security = at(cells, "Security Name").trim();
+    if (at(cells, "Test Issue") !== "N" || at(cells, "ETF") === "Y" || !/^[A-Z]+(\.[A-Z])?$/.test(symbol)) return [];
+    // "American Depositary Shares, each representing ... units" is a stock all the same.
+    if (NOT_STOCKS.test(security) && !/depositary shares?, each representing/i.test(security)) return [];
+    const name = security
+      .replace(/\s+-\s+.*$/, "")
+      .replace(/\s+(Class [A-Z] )?(Common Stock|Common Shares|Ordinary Shares|American Depositary Shares).*$/i, "")
+      .replace(/(Inc\.|Corporation|Company) New$/, "$1");
+    return [{ symbol, name, exchange: EXCHANGES[at(cells, "Listing Exchange")] ?? "" }];
+  });
+}
+
+export function allSymbols(): Promise<SymbolInfo[]> {
+  return cached("symbols", 24 * 3_600_000, async () => {
+    const res = await get("https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt");
+    const list = parseSymbols(await res.text());
+    if (list.length < 3000) throw new Error("The symbol file looks cut short");
+    return list;
+  });
+}
+
+export function search(list: SymbolInfo[], text: string, limit = 12): SymbolInfo[] {
+  const q = text.trim().toLowerCase();
+  if (!q) return [];
+  const rank = (s: SymbolInfo) => {
+    const symbol = s.symbol.toLowerCase();
+    const name = s.name.toLowerCase();
+    if (symbol === q) return 0;
+    if (symbol.startsWith(q)) return 1;
+    if (name.startsWith(q)) return 2;
+    if (name.includes(q)) return 3;
+    return 9;
+  };
+  return list
+    .map((s) => ({ s, r: rank(s) }))
+    .filter((x) => x.r < 9)
+    .sort((a, b) => a.r - b.r || a.s.symbol.length - b.s.symbol.length || a.s.symbol.localeCompare(b.s.symbol))
+    .slice(0, limit)
+    .map((x) => x.s);
+}

@@ -1,0 +1,54 @@
+// Daily prices, volume and splits.
+import { cached } from "./db.ts";
+import { politeClient } from "./fetch.ts";
+import type { Bar, History, Split } from "../shared/types.ts";
+
+const get = politeClient(200);
+
+interface ChartAnswer {
+  chart: {
+    result?: {
+      meta: { exchangeTimezoneName: string; firstTradeDate?: number | null };
+      timestamp?: number[];
+      events?: { splits?: Record<string, { date: number; numerator: number; denominator: number }> };
+      indicators: { quote: Record<"open" | "high" | "low" | "close" | "volume", (number | null)[]>[] };
+    }[];
+  };
+}
+
+export function parseChart(symbol: string, answer: ChartAnswer): History {
+  const result = answer.chart.result?.[0];
+  if (!result?.timestamp) throw new Error(`No prices for ${symbol}`);
+  const format = new Intl.DateTimeFormat("en-CA", { timeZone: result.meta.exchangeTimezoneName });
+  const day = (seconds: number) => format.format(seconds * 1000);
+  const quote = result.indicators.quote[0]!;
+  const bars = new Map<string, Bar>();
+  result.timestamp.forEach((t, i) => {
+    const open = quote.open[i], high = quote.high[i], low = quote.low[i], close = quote.close[i];
+    if (open == null || high == null || low == null || close == null) return;
+    const round = (x: number) => Math.round(x * 10_000) / 10_000;
+    const time = day(t);
+    bars.set(time, {
+      time, open: round(open), high: round(high), low: round(low), close: round(close), volume: quote.volume[i] ?? 0,
+    });
+  });
+  const splits: Split[] = Object.values(result.events?.splits ?? {})
+    .map((s) => ({ date: day(s.date), ratio: s.numerator / s.denominator }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    symbol,
+    bars: [...bars.values()],
+    splits,
+    firstTradeDate: result.meta.firstTradeDate != null ? day(result.meta.firstTradeDate) : null,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+export function history(symbol: string): Promise<History> {
+  return cached(`history:${symbol}`, 15 * 60_000, async () => {
+    const name = encodeURIComponent(symbol.replace(".", "-"));
+    // period1 is before 1970 so that old stocks start at their first trading day.
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?period1=-2208988800&period2=9999999999&interval=1d&events=split`;
+    return parseChart(symbol, (await (await get(url)).json()) as ChartAnswer);
+  });
+}

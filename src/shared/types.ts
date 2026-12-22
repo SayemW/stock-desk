@@ -1,0 +1,64 @@
+/** A day, week or month of trading. `time` is YYYY-MM-DD in New York. Prices are split-adjusted. */
+export interface Bar {
+  time: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface Split {
+  date: string;
+  /** New shares per old share: 4 for a 4-for-1 split, 0.1 for a 1-for-10 reverse split. */
+  ratio: number;
+}
+
+export interface History {
+  symbol: string;
+  bars: Bar[];
+  splits: Split[];
+  firstTradeDate: string | null;
+  fetchedAt: string;
+}
+
+export interface SymbolInfo {
+  symbol: string;
+  name: string;
+  exchange: string;
+}
+
+/** One fiscal quarter or year. A value is null where the filings don't give it. */
+export interface Period {
+  start: string;
+  end: string;
+  eps: number | null;
+  sales: number | null;
+  /** Percent change from the same period a year before; null when it can't be worked out. */
+  epsChange: number | null;
+  salesChange: number | null;
+  /** True when worked out as the difference of two reported totals (usually the fourth quarter). */
+  epsDerived: boolean;
+  salesDerived: boolean;
+  /** The day the results were announced (8-K item 2.02), if found. */
+  announced: string | null;
+}
+
+export interface Financials {
+  quarters: Period[];
+  years: Period[];
+  /** Why figures are missing, for the screen to show. */
+  note: string | null;
+}
+
+export interface Row {
+  symbol: string;
+  name: string;
+  price: number;
+  change: number | null;
+  volumeVsAverage: number | null;
+  offHigh: number | null;
+  yearChange: number | null;
+  epsChange: number | null;
+  salesChange: number | null;
+}
