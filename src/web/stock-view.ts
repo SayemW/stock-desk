@@ -3,7 +3,7 @@ import { INDEXES } from "../shared/market.ts";
 import { withToday, type LiveAnswer } from "../shared/live.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import type { Timeframe } from "../shared/series.ts";
-import type { Financials, History, SymbolInfo } from "../shared/types.ts";
+import type { Bar, Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import type { makeChart } from "./chart.ts";
 import { $ } from "./dom.ts";
@@ -74,20 +74,21 @@ export class StockView {
     const current = this.#current;
     if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;
     const joined = withToday(current.history, today.bar);
-    if (!joined) return void this.#reload();
+    if (!joined) return void this.#reload(today.bar);
     // Changed in place: a drawing still waiting for the S&P 500 then takes the newer prices.
     current.history = joined;
     this.#showLatest(joined);
   }
 
   /** Another day has begun since these prices were loaded, so the days between are fetched and drawn. */
-  async #reload() {
+  async #reload(today: Bar) {
     const current = this.#current;
     const history = await getHistory(this.symbol).catch(() => null);
-    // The next answer tries again if this one failed or is no newer.
-    if (!history || !current || current !== this.#current || history.bars.at(-1)?.time === current.history.bars.at(-1)?.time) return;
-    current.history = history;
-    this.#showPrices(history);
+    const joined = history && withToday(history, today);
+    // Without the days between still, the next answer tries again.
+    if (!joined || !current || current !== this.#current) return;
+    current.history = joined;
+    this.#showPrices(joined);
     await this.redraw();
   }
 

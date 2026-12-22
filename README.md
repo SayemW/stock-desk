@@ -35,8 +35,8 @@ if some are missing, start with your own address, which is sent to SEC and nowhe
 SEC_CONTACT=you@example.com ./start
 ```
 
-While the market is open, the open stock's price moves by itself about once a minute, from a few
-Yahoo requests that all tabs share; the top bar says when the newest price is from. Nothing is asked
+While the market is open, the open stock and the table rows in view follow the price about once a
+minute, from a few Yahoo requests that all tabs share; the top bar says when the newest price is from. Nothing is asked
 for while the page is hidden or the market is closed. Ratings stay as of the last download's close.
 
 Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`).

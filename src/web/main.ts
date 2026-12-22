@@ -109,6 +109,7 @@ function setRankings(next: Rankings, progress: string) {
 
 function showLive(answer: LiveAnswer) {
   stock.update(answer.today);
+  table.setLive(answer.quotes);
   const prices = pricesAsOf(answer);
   const day = rankings.ratings?.date;
   $("#asof").textContent = prices && `Prices ${prices}${day ? ` · ratings ${dayText(day)}` : ""}`;
@@ -148,12 +149,13 @@ function onAddress() {
   void stock.select(symbol);
 }
 
-const live = startLive({ open: () => stock.symbol, rows: () => [], show: showLive });
+const live = startLive({ open: () => stock.symbol, rows: table.visible, show: showLive });
 makeTree($("#tree"), lists.picker, $<HTMLSelectElement>("#reports"));
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
 setupArrangement();
 $("#export-csv").onclick = exportCsv;
 document.addEventListener("keydown", onKey);
+document.addEventListener("visible-rows-changed", live.refresh);
 document.addEventListener("screens-changed", () => panels.refresh("checklist"));
 window.addEventListener("hashchange", onAddress);
 followRankings(setRankings);
