@@ -32,6 +32,8 @@ export interface SymbolInfo {
   exchange: string;
   /** The listing is a depositary receipt: one stands for some other number of the company's shares. */
   receipt?: boolean;
+  /** The exchange calls the listing ordinary, common or registered shares, not just "Common Stock". */
+  ordinary?: boolean;
 }
 
 /** One fiscal quarter or year. A value is null where the filings don't give it. */

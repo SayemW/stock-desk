@@ -1,0 +1,63 @@
+// Prices within the day: what the server answers, and the bars it puts together.
+import { closesAt, isSession, newYork } from "./calendar.ts";
+
+/** Minutes in a bar. */
+export const EVERY = [1, 5, 15, 30, 60] as const;
+export type Every = (typeof EVERY)[number];
+
+export interface IntradayBar {
+  /** When the bar starts, in UTC seconds. */
+  at: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface Intraday {
+  symbol: string;
+  every: Every;
+  /** The close of the session before the first bar; null when that isn't known. */
+  previousClose: number | null;
+  /** Regular hours only, oldest first. The last one may still be trading. */
+  bars: IntradayBar[];
+  fetchedAt: string;
+}
+
+const OPENS = 9 * 60 + 30;
+
+/** The start of the bar that a moment belongs to, counted from the open; null outside regular hours. */
+export function barStart(at: number, every: Every): number | null {
+  const { day, minutes } = newYork(at * 1000);
+  const close = closesAt(day);
+  if (!isSession(day) || minutes < OPENS || minutes > close) return null;
+  // The closing price is stamped with the close itself, and ends the last bar.
+  const within = Math.min(minutes, close - 1) - OPENS;
+  return at - (at % 60) - (minutes - OPENS - (within - (within % every))) * 60;
+}
+
+/** Bars on the grid from entries in order, several of which may fall in one: the latest is a price of just now. */
+export function onGrid(entries: readonly IntradayBar[], every: Every): IntradayBar[] {
+  const bars: IntradayBar[] = [];
+  for (const entry of entries) {
+    const at = barStart(entry.at, every);
+    if (at === null) continue;
+    const last = bars.at(-1);
+    if (last?.at !== at) {
+      bars.push({ ...entry, at });
+      continue;
+    }
+    last.high = Math.max(last.high, entry.high);
+    last.low = Math.min(last.low, entry.low);
+    last.close = entry.close;
+    last.volume += entry.volume;
+  }
+  return bars;
+}
+
+/** The older bars with newer ones in place of those from their start on. */
+export function joined(older: readonly IntradayBar[], newer: readonly IntradayBar[]): IntradayBar[] {
+  const from = newer[0]?.at ?? Infinity;
+  return [...older.filter((b) => b.at < from), ...newer];
+}
