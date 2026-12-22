@@ -29,7 +29,11 @@ export function showRatings(root: HTMLElement, symbol: string, report: RatingRep
     counts.append(el("td", report.counts[key].toLocaleString()));
   }
   const details = el("details");
-  details.append(el("summary", "How ranks work"), el("p",
-    "Higher is stronger. We compare split-adjusted price returns over 63, 126 and 252 S&P 500 sessions. Ties share the middle rank. A dash means missing prices or too few peers."));
+  details.append(
+    el("summary", "How ranks work"),
+    el("p", "3M and 6M divide the latest close by the average close over 63 and 126 trading sessions, including the latest session."),
+    el("p", "12M weights the return since 63 sessions ago at 40% and returns since 126, 189 and 252 sessions ago at 20% each."),
+    el("p", "We use split-adjusted prices and S&P 500 trading dates. Each score ranks from 1 (lowest) to 99 (highest) among stocks with the required prices. Ties share the middle rank. A dash means missing prices or too few peers."),
+  );
   root.append(el("h2", "Relative strength"), table, details);
 }

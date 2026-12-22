@@ -1,11 +1,11 @@
 import { ratingReport } from "../src/shared/ratings.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rankSnapshots, relativeStrengthRatings } from "../src/shared/ratings.ts";
+import { rankSnapshots, relativeStrengthRatings, strengthScores } from "../src/shared/ratings.ts";
 
-const a = { symbol: "A", close: 20, months3: 10, months6: 40, months12: 20 };
-const b = { symbol: "B", close: 100, months3: 100, months6: 50, months12: 100 };
-const c = { symbol: "C", close: 5, months3: 10, months6: 5, months12: null };
+const a = { symbol: "A", months3: 2, months6: 0.5, months12: 0 };
+const b = { symbol: "B", months3: 1, months6: 2, months12: 0 };
+const c = { symbol: "C", months3: 0.5, months6: 1, months12: null };
 
 test("orders by returns independently, including losses and ties", () => {
   const ranks = rankSnapshots([b, c, a]);
@@ -17,8 +17,8 @@ test("orders by returns independently, including losses and ties", () => {
 test("invalid observations and singletons stay unrated", () => {
   const ranks = rankSnapshots([
     a,
-    { ...b, close: NaN },
-    { ...c, months3: 0, months6: Infinity, months12: -1 },
+    { ...b, months3: NaN, months6: null, months12: NaN },
+    { ...c, months3: null, months6: Infinity, months12: -Infinity },
   ]);
   for (const rating of ranks.values()) assert.deepEqual(Object.values(rating), [null, null, null]);
 });
@@ -55,7 +55,7 @@ test("uses benchmark dates across gaps and ignores future prices", () => {
     ]),
     calendar,
   );
-  assert.deepEqual(ranks.get("A"), { months3: null, months6: 1, months12: 99 });
+  assert.deepEqual(ranks.get("A"), { months3: 50, months6: null, months12: null });
   assert.deepEqual(ranks.get("C"), { months3: null, months6: null, months12: null });
 });
 
@@ -64,7 +64,7 @@ test("requires enough benchmark history for each horizon", () => {
     ["A", calendar],
     ["B", calendar],
   ]);
-  assert.deepEqual(relativeStrengthRatings(histories, calendar.slice(-64)).get("A"), {
+  assert.deepEqual(relativeStrengthRatings(histories, calendar.slice(-63)).get("A"), {
     months3: 50,
     months6: null,
     months12: null,
@@ -80,10 +80,32 @@ test("report streams histories and counts rated peers by horizon", () => {
   function* cache(): Generator<[string, typeof calendar]> {
     yield ["A", calendar];
     yield ["B", calendar];
-    yield ["C", calendar.slice(-64)];
+    yield ["C", calendar.slice(-63)];
   }
   const report = ratingReport(cache(), calendar)!;
   assert.equal(report.date, calendar.at(-1)?.time);
   assert.deepEqual(report.counts, { months3: 3, months6: 2, months12: 2 });
   assert.equal(ratingReport(cache(), []), null);
+});
+
+test("short windows include the latest close and use every session in each average", () => {
+  const prices = calendar.map((bar, i) => ({ ...bar, close: i === 252 ? 163 : i === 189 ? 289 : 100 }));
+  const scores = strengthScores(prices, calendar);
+  assert.equal(scores.months3, 163 / 101);
+  assert.equal(scores.months6, 163 / 102);
+});
+
+test("12M weights cumulative returns 40/20/20/20 before ranking", () => {
+  const prices = calendar.map((bar, i) => ({ ...bar, close: i === 189 ? 50 : i === 126 ? 200 : i === 63 ? 25 : i === 0 ? 400 : 100 }));
+  // 40% of +100%, then 20% each of -50%, +300%, -75%.
+  assert.equal(strengthScores(prices, calendar).months12, 0.75);
+  const ranks = relativeStrengthRatings([["A", prices], ["B", calendar]], calendar);
+  assert.equal(ranks.get("A")?.months12, 99);
+});
+
+test("invalid interior close blocks averages but leaves valid return endpoints usable", () => {
+  for (const close of [0, -1, NaN, Infinity]) {
+    const prices = calendar.with(-2, { ...calendar.at(-2)!, close });
+    assert.deepEqual(strengthScores(prices, calendar), { months3: null, months6: null, months12: 0 });
+  }
 });
