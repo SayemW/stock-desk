@@ -43,7 +43,7 @@ interface Range { from: number; to: number }
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
 function makeOverlays(chart: IChartApi, { bars, relative }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
   const markers = createSeriesMarkers(bars);
-  const bases = makeBases(chart, bars, colors.base);
+  const bases = makeBases(chart, bars, colors);
   const drawings = makeDrawings(chart, bars, toolbar);
   const earnings = makeEarningsMarks(chart, bars, colors.accent, colors.background);
   const strength = makeStrengthLabel(chart, relative, colors.strength, colors.background);
@@ -65,8 +65,11 @@ function legendOf(bar: Bar, previous: Bar | undefined, { timeframe, hasIndex, ba
   return [
     el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${amount(bar.volume)}${bar.partial ? " so far today" : ""}   `),
     ...AVERAGES[timeframe].map(([length, color]) => el("span", `${length}-bar avg  `, { style: `color:${color}` })),
-    el("span", "RS vs S&P 500  ", { style: `color:${colors.strength}` }),
-    ...(hasIndex ? [el("span", "S&P 500 (own scale)", { style: `color:${colors.market}` })] : []),
+    // Neither line is there on the S&P 500's own chart.
+    ...(hasIndex ? [
+      el("span", "RS vs S&P 500  ", { style: `color:${colors.strength}` }),
+      el("span", "S&P 500 (own scale)", { style: `color:${colors.market}` }),
+    ] : []),
     el("div", baseText, { style: `color:${colors.base}` }),
   ];
 }
@@ -169,15 +172,15 @@ class StockChart {
   }
 
   /** Prices within the day, in place of the daily chart until `show` is called. */
-  showIntraday(prices: Intraday) {
+  showIntraday(prices: Intraday, daily: readonly Bar[]) {
     this.#setWithin(true);
     this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors);
-    this.#intraday.show(prices, this.#type(), this.#chosen());
+    this.#intraday.show({ prices, daily }, this.#type(), this.#chosen());
   }
 
   /** The same with newer bars: the view stays where it is. */
-  updateIntraday(prices: Intraday) {
-    if (this.#within) this.#intraday?.update(prices, this.#type(), this.#chosen());
+  updateIntraday(prices: Intraday, daily: readonly Bar[]) {
+    if (this.#within) this.#intraday?.update({ prices, daily }, this.#type(), this.#chosen());
   }
 
   #setWithin(within: boolean) {
