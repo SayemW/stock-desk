@@ -14,6 +14,8 @@ export interface Message {
   body: string;
   /** For opening it from the message. */
   symbol: string;
+  /** Another with the same one takes its place. */
+  tag: string;
 }
 
 /** A person's devices that get a message: those signed in last. */

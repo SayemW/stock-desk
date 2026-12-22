@@ -55,7 +55,7 @@ export function makersOf({ ranks, market, reports, indexes }: Omit<Night, "symbo
     ["first", () => firstTable(stocks)],
     ["table", () => restTable(stocks)],
     ["reports", () => reports],
-    ["market", () => marketFile(day, market, [index], DAYS)],
+    ["market", () => marketFile({ day, updated: stocks.updated }, market, [index], DAYS)],
   ]);
   for (const { symbol, bars } of until.values()) {
     if (symbol !== INDEX) made.set(`index/${symbol}`, () => shortBars(bars.slice(-DAYS)));

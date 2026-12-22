@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { download } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
-import { buildGroups } from "../src/server/groups.ts";
+import { groupHistory } from "../src/server/group-routes.ts";
+import { buildGroups, groupRows } from "../src/server/groups.ts";
 import { buildMeasures } from "../src/server/measures.ts";
 import { knownFile } from "../src/server/ready-files.ts";
 import { readyFiles, type Night } from "../src/server/ready-set.ts";
@@ -46,6 +47,13 @@ test("a night's set has every kind of file, all of one day", async () => {
   const weeks = readBars(files.get("weeks/^GSPC") as ShortBars);
   assert.deepEqual([weeks.length > 115, weeks.at(-1)!.close], [true, days.at(-1)!.close]);
   assert.deepEqual(Object.keys(files.get("known").stocks), ["AAA", "BRK.B"]);
+});
+
+test("another pass on the same day makes a group's index anew", async () => {
+  const { bars } = indexes[0]!, until = bars.slice(0, -1), [group] = groupRows(), before = groupHistory(group!.symbol, until);
+  assert.equal(groupHistory(group!.symbol, until), before);
+  await buildGroups(symbols.map((s) => s.symbol), until);
+  assert.notEqual(groupHistory(group!.symbol, until), before);
 });
 
 test("a night that isn't whole makes no set", () => {

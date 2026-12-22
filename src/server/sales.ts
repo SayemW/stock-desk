@@ -63,12 +63,15 @@ function isSame(a: readonly Value[], b: readonly Value[]): boolean {
   return both.length > 0 && both.every(([x, y]) => Math.abs(x - y) <= 0.02 * Math.abs(y));
 }
 
+/** The periods in which a line is small beside another one, if that's most of those that have both; else none. */
+function smallBeside(line: readonly Value[], other: ReadonlyMap<string, Value>): Value[] {
+  const both = line.filter((v) => (other.get(periodOf(v))?.val ?? 0) > 0), small = both.filter((v) => Math.abs(v.val) < SMALL_PART * other.get(periodOf(v))!.val);
+  return small.length > both.length / 2 ? small : [];
+}
+
 /** A line without what is only of a part of the company: from the first period on in which it's small beside another one. */
 function whole(line: readonly Value[], others: readonly ReadonlyMap<string, Value>[]): Value[] {
-  const since = others.flatMap((other) => {
-    const both = line.filter((v) => (other.get(periodOf(v))?.val ?? 0) > 0), small = both.filter((v) => Math.abs(v.val) < SMALL_PART * other.get(periodOf(v))!.val);
-    return small.length > both.length / 2 ? [small.map((v) => v.end).sort()[0]!] : [];
-  }).sort()[0];
+  const since = others.flatMap((other) => smallBeside(line, other)).map((v) => v.end).sort()[0];
   return since === undefined ? [...line] : line.filter((v) => v.end < since);
 }
 
@@ -107,6 +110,8 @@ export function salesOf(data: CompanyFacts, currency: string): Value[] {
   const usual = usualSales(data, currency, lines), lender = lenderSales(data, currency);
   // One that reported this way long ago is judged by what it gives now.
   if (!lender || latest(lender) < latest(usual) || !goesOn(lender, data, currency)) return usual;
+  // A company with a small bank or finance arm is no lender. A single large figure of long ago doesn't say so.
+  if (latest(usual) === latest(lender) && smallBeside(lender, byPeriod(usual)).length) return usual;
   // Earlier years only from a line that means the same: a jump between two kinds of sales is no growth.
   return lines.filter((list) => isSame(list, lender)).reduce(filledIn, lender);
 }
