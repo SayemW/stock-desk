@@ -144,3 +144,21 @@ export async function forgetFiles() {
   localStorage.removeItem(NIGHT);
   await clearBut(null).catch(() => {});
 }
+
+/**
+ * Puts these stocks' files into the browser's store, so that they're there when they're opened. Nothing
+ * is done where there are no files, or no store to put them into. A stock that has no file is left out.
+ */
+export async function fetchAhead(symbols: readonly string[]) {
+  const night = localStorage.getItem(NIGHT), files = night === null ? null : await store();
+  for (const symbol of files ? symbols : []) {
+    const address = addressOf(night!, `stock/${symbol}`);
+    if (await files!.match(address, { ignoreVary: true })) continue;
+    const response = await fetch(address, { cache: "no-store", priority: "low" });
+    if (response.ok) await files!.put(address, response);
+    else if (response.status !== 404) throw new Error(`No ${symbol} ahead: ${response.status}`);
+  }
+}
+
+/** Whether the files come from this computer, where fetching many costs nobody anything. */
+export const areNear = () => atHome(localStorage.getItem(NIGHT));

@@ -5,6 +5,8 @@ import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
 import { isGroup } from "../shared/industry.ts";
 import type { Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
+import { areNear, fetchAhead } from "./files.ts";
+import { likely, makeAhead, onRest } from "./ahead.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api } from "./api.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
@@ -43,6 +45,16 @@ void startAccount();
 
 let rankings = NONE;
 
+const ahead = makeAhead(fetchAhead);
+/** Which way someone went through the table last. */
+let going = 1;
+/** Fetches what is likely to be opened next. Online each stock counts for the person, so whole lists only at home. */
+function lookAhead() {
+  // Indexes and industry groups come from other files.
+  const order = table.ordered.map((row) => row.symbol).filter((symbol) => !symbol.startsWith("^"));
+  if (!pastDay()) ahead.want(likely(order, stock.symbol, going, { ahead: 20, behind: 5, whole: areNear() ? 100 : 0 }));
+}
+
 /** Chosen by hand, which stops the player. */
 function open(symbol: string) {
   player.stop();
@@ -50,6 +62,7 @@ function open(symbol: string) {
 }
 
 async function step(by: number) {
+  going = by;
   const next = table.neighbour(by);
   if (!next) return;
   await stock.select(next);
@@ -88,6 +101,7 @@ const stock = new StockView({
     live.refresh();
   },
   priced({ symbol, bars, fetchedAt }) {
+    lookAhead();
     if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);
     const last = bars.at(-1), previous = bars.at(-2);
     if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: previous ? percentChange(last.close, previous.close) : null, whole: last.partial ? undefined : last });
@@ -192,6 +206,7 @@ document.addEventListener("new-night", () => {
   // A past day stays as it is.
   if (pastDay()) return;
   forget();
+  ahead.forget();
   lookUpRankings(true);
   void table.refresh();
   // The live price goes on top of the new prices.
@@ -270,6 +285,12 @@ $("#export-csv").onclick = exportCsv;
 setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
 document.addEventListener("keydown", onKey);
 document.addEventListener("visible-rows-changed", live.refresh);
+document.addEventListener("visible-rows-changed", lookAhead);
+onRest($("#tablewrap"), (on) => on.closest("tr")?.dataset.symbol, (symbol) => { if (!pastDay() && !symbol.startsWith("^")) ahead.now([symbol]); });
+onRest($("#tree"), (on) => on.closest<HTMLElement>("[data-opens]")?.dataset.opens, (opens) => {
+  const list = lists.all().find(({ id }) => opens === `lists ${id}`);
+  if (list && !pastDay()) ahead.now(list.symbols);
+});
 document.addEventListener("screens-changed", () => panels.refresh("checklist"));
 const asked = readAddress(location.hash);
 // Before anything is asked for: a page opened on a past day never shows today's in between.

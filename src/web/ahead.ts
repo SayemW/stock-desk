@@ -45,11 +45,11 @@ export function makeAhead(load: (symbols: readonly string[]) => Promise<unknown>
       waiting = symbols.slice(0, ENOUGH).every((symbol) => asked.has(symbol)) && !waiting.length ? [] : symbols.filter((symbol) => !asked.has(symbol));
       next();
     },
-    /** This one now, whatever else is on its way. */
-    now(symbol: string) {
-      if (asked.has(symbol)) return;
-      waiting = waiting.filter((other) => other !== symbol);
-      fetchThese([symbol]);
+    /** These now, whatever else is on its way. */
+    now(symbols: readonly string[]) {
+      const missing = symbols.filter((symbol) => !asked.has(symbol)).slice(0, MANY);
+      waiting = waiting.filter((other) => !missing.includes(other));
+      if (missing.length) fetchThese(missing);
     },
     /** The day's data is another. */
     forget() {

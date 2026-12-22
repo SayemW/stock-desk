@@ -52,8 +52,8 @@ test("going on through a table asks again only when few are left", () => {
 test("the one under the pointer doesn't wait for the others", () => {
   const { begun, load } = held(), ahead = makeAhead(load, 1);
   ahead.want([..."AB"]);
-  ahead.now("P");
-  ahead.now("A");
+  ahead.now(["P"]);
+  ahead.now(["A"]);
   assert.deepEqual(begun, ["AB", "P"]);
 });
 
