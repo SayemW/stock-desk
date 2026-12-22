@@ -5,7 +5,6 @@ import { extname, resolve } from "node:path";
 import { BULK, HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { HttpError } from "./fetch.ts";
 import { rank, refresh } from "./refresh.ts";
-import { buildReports } from "./reports.ts";
 import { api } from "./routes.ts";
 import { allSymbols } from "./symbols.ts";
 
@@ -43,9 +42,7 @@ createServer((req, res) => {
 }).listen(PORT, HOST, () => {
   console.log(`Stock desk is at http://localhost:${PORT}`);
   if (!SEC_CONTACT) console.log("Tip: set SEC_CONTACT to your email address if company figures are missing (see the README).");
-  // From the prices kept from last time, so the reports don't wait for the download.
-  void allSymbols().then(buildReports, () => {});
-  // And the rankings, the same way.
+  // From what was kept last time, so that the page doesn't wait for the download.
   void rank().catch((error) => console.error("Couldn't work out the rankings:", error.message));
   if (BULK) {
     void refresh();

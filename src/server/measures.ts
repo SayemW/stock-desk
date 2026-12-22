@@ -1,9 +1,10 @@
 // Every stock's measures, kept in memory so that a screen over all of them takes a moment.
-import { allBars, storedExtras } from "./bulk.ts";
+import { storedExtras } from "./bulk.ts";
 import { allCompanies, announcedDays } from "./companies.ts";
 import { db } from "./db.ts";
 import { standings } from "./groups.ts";
 import { HttpError } from "./fetch.ts";
+import { readPrices } from "./pass.ts";
 import { currentBase, findBases } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
@@ -37,7 +38,6 @@ export interface Ranks {
 
 let stocks = new Map<string, Stock>();
 let snapshot: Snapshot = { asOf: null, updated: null };
-let queue = Promise.resolve();
 /** The P/E of the 500 largest companies together, losses and all. */
 let marketMultiple: number | null = null;
 
@@ -108,9 +108,9 @@ function multipleOf(all: Stock[], part: ReadonlyMap<string, number>): number | n
   return largest.length === LARGEST && earned > 0 ? sum(value) / earned : null;
 }
 
-async function build(symbols: SymbolInfo[], index: Bar[]) {
+/** Every stock's measures, from the bars of each; `finish` puts them in place of the last ones. */
+export function measuresBuilder(symbols: readonly SymbolInfo[], companies: ReadonlyMap<string, Company>, index: readonly Bar[]) {
   const infos = new Map(symbols.map((s) => [s.symbol, s]));
-  const companies = new Map([...allCompanies(infos.keys())].map((c) => [c.symbol, c]));
   const extras = storedExtras();
   const announced = announcedDays();
   const closes = new Map(index.map((b) => [b.time, b.close]));
@@ -118,35 +118,38 @@ async function build(symbols: SymbolInfo[], index: Bar[]) {
   const intern = (day: string) => days.get(day) ?? (days.set(day, day), day);
   const next = new Map<string, Stock>();
   let asOf: string | null = null;
-  for (const [symbol, bars] of allBars(infos.keys())) {
-    if (!bars.length) continue;
-    next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) }, index, closes, intern));
-    const day = bars.at(-1)!.time;
-    if (!asOf || day > asOf) asOf = day;
-    // Let requests through between batches.
-    if (next.size % 50 === 0) await new Promise((r) => setImmediate(r));
-  }
-  const funds = fundCounts();
-  const steadiness = rankMetrics([...next.values()].map((s) => ({ symbol: s.symbol, steady: s.unsteady === null ? null : -s.unsteady })), ["steady"]);
-  const multiple = multipleOf([...next.values()], listingShares([...next.keys()].flatMap((s) => companies.get(s) ?? [])));
-  for (const stock of next.values()) {
-    const pe = stock.values.priceEarnings;
-    Object.assign(stock.values, {
-      steadiness: steadiness.get(stock.symbol)!.steady,
-      peVsMarket: typeof pe === "number" && multiple ? pe / multiple : null,
-      funds: funds.get(stock.symbol)?.funds ?? null,
-      fundsChange: funds.get(stock.symbol)?.change ?? null,
-    });
-  }
-  marketMultiple = multiple;
-  stocks = next;
-  snapshot = { asOf, updated: new Date().toISOString() };
+  return {
+    add(symbol: string, bars: Bar[]) {
+      if (!bars.length) return;
+      next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) }, index, closes, intern));
+      const day = bars.at(-1)!.time;
+      if (!asOf || day > asOf) asOf = day;
+    },
+    finish() {
+      const funds = fundCounts();
+      const steadiness = rankMetrics([...next.values()].map((s) => ({ symbol: s.symbol, steady: s.unsteady === null ? null : -s.unsteady })), ["steady"]);
+      const multiple = multipleOf([...next.values()], listingShares([...next.keys()].flatMap((s) => companies.get(s) ?? [])));
+      for (const stock of next.values()) {
+        const pe = stock.values.priceEarnings;
+        Object.assign(stock.values, {
+          steadiness: steadiness.get(stock.symbol)!.steady,
+          peVsMarket: typeof pe === "number" && multiple ? pe / multiple : null,
+          funds: funds.get(stock.symbol)?.funds ?? null,
+          fundsChange: funds.get(stock.symbol)?.change ?? null,
+        });
+      }
+      marketMultiple = multiple;
+      stocks = next;
+      snapshot = { asOf, updated: new Date().toISOString() };
+    },
+  };
 }
 
-/** One build at a time; the last one asked for wins. */
-export function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promise<void> {
-  queue = queue.then(() => build(symbols, index)).catch((error) => console.error("Couldn't work out the measures:", error));
-  return queue;
+export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promise<void> {
+  const names = symbols.map((s) => s.symbol);
+  const builder = measuresBuilder(symbols, new Map([...allCompanies(names)].map((c) => [c.symbol, c])), index);
+  await readPrices(names, [builder]);
+  builder.finish();
 }
 
 /** What is ranked against other stocks, and can change between builds. */
