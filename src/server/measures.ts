@@ -13,13 +13,14 @@ import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { groupRating } from "../shared/formulas.ts";
-import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
+import { growthValues, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
 import { percentChange } from "../shared/series.ts";
-import type { Rule, ScreenResult, Snapshot, TableValues, StockValues, Value } from "../shared/measure-types.ts";
+import { readAsked, readScreen, screen, values as valuesOf, type Stocks } from "../shared/stocks.ts";
+import type { ScreenResult, Snapshot, TableValues, StockValues, Value } from "../shared/measure-types.ts";
 import type { Bar, Company, History, SymbolInfo } from "../shared/types.ts";
 
 interface Stock {
@@ -52,7 +53,6 @@ export interface Measured {
 
 /** The latest, which everything below reads unless it's given another. */
 let latest: Measured = { stocks: new Map(), snapshot: { asOf: null, updated: null }, marketMultiple: null };
-export const latestMeasured = () => latest;
 
 /** Quarterly changes, which a table row can also have from its own request. */
 const COMPANY_ONLY = new Set(["epsChange0", "salesChange0"]);
@@ -245,63 +245,31 @@ function ranked({ grades, prices, groups = standings() }: Ranks) {
   };
 }
 
-/** `of` reads one value by "id" or "id:n:unit". */
-function reader(ranks: Ranks) {
-  const join = ranked(ranks);
-  return (stock: Stock) => {
-    const joined = join(stock.symbol);
-    return (key: string): Value => {
-      const { measure: m, n, unit } = parseKey(key)!;
-      if (m.period) return overPeriod(stock.series, m.id, n, unit);
-      return (m.id in joined ? joined[m.id] : stock.values[m.id]) ?? null;
-    };
+/** The stocks as screens, the table and reports read them, wherever these run. */
+export function stocksOf(ranks: Ranks, { stocks, snapshot } = latest): Stocks {
+  const all = [...stocks.values()], join = ranked(ranks), joined: Record<string, Value>[] = [];
+  const beside: Record<string, (stock: Stock) => Value> = {
+    priceDay: (s) => s.series.time.at(-1)!, partial: (s) => s.series.partial, epsEstimated: (s) => s.values.epsEstimated ?? null,
   };
-}
-
-function checked(keys: unknown): string[] {
-  if (!Array.isArray(keys) || keys.length > 200 || !keys.every((k) => typeof k === "string" && parseKey(k))) {
-    throw new HttpError(400, "Unknown measure");
+  function value(i: number, key: string): Value | undefined {
+    const stock = all[i]!, asked = parseKey(key);
+    if (!asked) return Object.hasOwn(beside, key) ? beside[key]!(stock) : stock.values[key];
+    const { measure: { id, period }, n, unit } = asked;
+    if (period) return overPeriod(stock.series, id, n, unit);
+    const own = joined[i] ??= join(stock.symbol), found = id in own ? own[id] : stock.values[id];
+    // Of a company not read yet, null would say that it has none.
+    return found ?? (COMPANY_ONLY.has(id) && !(id in stock.values) ? undefined : null);
   }
-  return keys;
+  return { ...snapshot, symbols: all.map((s) => s.symbol), names: all.map((s) => s.name), value };
 }
 
-const pick = ({ values }: Stock, value: (key: string) => Value, keys: string[]): Record<string, Value> =>
-  ({ ...Object.fromEntries(keys.map((k) => [k, value(k)])), ...(values.epsEstimated && { epsEstimated: true }) });
-
-export function screenStocks(input: unknown, ranks: Ranks, { stocks, snapshot } = latest): ScreenResult {
-  const { rules, columns = [] } = (input ?? {}) as { rules?: unknown; columns?: unknown };
-  if (!Array.isArray(rules) || rules.length > MAX_RULES || !rules.every(validRule)) throw new HttpError(400, "Invalid screen rules");
-  const keys = [...new Set([...checked(columns), ...(rules as Rule[]).map(ruleKey)])];
-  const read = reader(ranks);
-  // Only stocks that traded on the latest day can be compared.
-  let left = [...stocks.values()].filter((s) => s.series.time.at(-1) === snapshot.asOf).map((s) => ({ stock: s, value: read(s) }));
-  const total = left.length;
-  const after = (rules as Rule[]).map((rule) => {
-    left = left.filter(({ value }) => meets(rule, value(ruleKey(rule))));
-    return left.length;
-  });
-  const rows = left.map(({ stock, value }) => ({ symbol: stock.symbol, name: stock.name, values: pick(stock, value, keys) }));
-  return { ...snapshot, total, after, rows };
+function valid<T>(read: T | string): T {
+  if (typeof read === "string") throw new HttpError(400, read);
+  return read;
 }
 
-/**
- * Values for some stocks; those without stored prices are left out. So is a figure of a company not
- * read yet, where null would say that there is none.
- */
-export function values(input: unknown, ranks: Ranks, { stocks, snapshot } = latest): TableValues {
-  const { symbols, ids } = (input ?? {}) as { symbols?: unknown; ids?: unknown };
-  if (!Array.isArray(symbols) || symbols.length > 10_000) throw new HttpError(400, "Choose symbols");
-  const keys = checked(ids);
-  const read = reader(ranks);
-  const rows = symbols.flatMap((symbol) => {
-    const stock = stocks.get(String(symbol));
-    if (!stock) return [];
-    const have = keys.filter((k) => !COMPANY_ONLY.has(k) || k in stock.values);
-    return [{ symbol: stock.symbol, name: stock.name, values: pick(stock, read(stock), have),
-      priceDay: stock.series.time.at(-1)!, partial: stock.series.partial }];
-  });
-  return { ...snapshot, rows };
-}
+export const screenStocks = (input: unknown, ranks: Ranks, measured = latest): ScreenResult => screen(stocksOf(ranks, measured), valid(readScreen(input)));
+export const values = (input: unknown, ranks: Ranks, measured = latest): TableValues => valuesOf(stocksOf(ranks, measured), valid(readAsked(input)));
 
 /**
  * Every measure of one stock, from the prices its chart shows, so that the two agree. What needs all
@@ -334,10 +302,13 @@ export async function stockValues(symbol: string, ranks: Ranks,
   return everyValue(fresh, snapshot, ranks);
 }
 
-const everyValue = (stock: Stock, snapshot: Snapshot, ranks: Ranks): StockValues => ({
-  ...snapshot, asOf: stock.series.time.at(-1) ?? null, symbol: stock.symbol, name: stock.name,
-  values: pick(stock, reader(ranks)(stock), MEASURES.map((m) => m.id)),
-});
+function everyValue(stock: Stock, snapshot: Snapshot, ranks: Ranks): StockValues {
+  const own = stocksOf(ranks, { stocks: new Map([[stock.symbol, stock]]), snapshot, marketMultiple: null });
+  return {
+    ...snapshot, asOf: stock.series.time.at(-1) ?? null, symbol: stock.symbol, name: stock.name,
+    values: { ...Object.fromEntries(MEASURES.map(({ id }) => [id, own.value(0, id) ?? null])), ...(stock.values.epsEstimated && { epsEstimated: true }) },
+  };
+}
 
 /** The same on a past day, where the stored prices are all there is. Null for a stock without any by then. */
 export function pastValues(symbol: string, ranks: Ranks, { stocks, snapshot }: Measured): StockValues | null {

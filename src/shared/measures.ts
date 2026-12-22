@@ -153,6 +153,12 @@ export interface Series {
   partial: boolean;
 }
 
+/** As much of a series as a measure with a period needs. */
+export interface Dated {
+  time: readonly string[];
+  close: ArrayLike<number>;
+}
+
 /** About two years, which is as far back as any period goes. */
 export const KEPT = 510;
 
@@ -182,7 +188,7 @@ function monthsBefore(day: string, months: number): string {
 }
 
 /** The measures that take a period. A week is five sessions. */
-export function overPeriod(s: Series, id: string, n: number, unit: PeriodUnit): number | null {
+export function overPeriod(s: Dated, id: string, n: number, unit: PeriodUnit): number | null {
   const count = s.close.length, price = s.close[count - 1];
   if (price === undefined) return null;
   const sessions = unit === "w" ? 5 * n : n;
