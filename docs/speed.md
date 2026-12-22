@@ -22,8 +22,43 @@ switches between, before anything is timed.
 - The work of a switch takes in the 300 ms after it, for whatever the page still does then.
 - "Not seen yet" is a stock's first showing since the page was opened; the server has its data already.
   "Everything" is prices, name, ratings and fiscal years.
+- The six stocks are fetched before anything is timed, so waiting for Yahoo and SEC isn't in the table. A
+  stock the server hasn't fetched lately takes that wait on top: see "Stepping through a list".
 
-## 22 December 2026
+## 22 December 2026, evening
+
+Commit da43514, before the speed work, against 3ce5014. One run of each on a quiet machine (load about 2),
+one on a busy one (load about 11). Each cell has quiet, then busy.
+
+| | Before | After | Work before | Work after |
+|---|---|---|---|---|
+| First page: prices drawn | 724, 1082 ms | 255, 552 ms | | |
+| First page: name, ratings and years too | 850, 1297 ms | 272, 584 ms | 377, 535 ms | 219, 295 ms |
+| Switch to a stock not seen yet: everything | 596, 667 ms | 115, 222 ms | 255, 309 ms | 81, 197 ms |
+| Switch to a stock seen before: everything | 391, 432 ms | 69, 136 ms | 221, 236 ms | 89, 187 ms |
+| Run a screen of seven rules | 108, 163 ms | 45, 54 ms | 103, 131 ms | 11, 24 ms |
+| Open every stock in the table | 925, 1538 ms | 63, 81 ms | 884, 1491 ms | 18, 32 ms |
+| Sort every stock | 695, 891 ms | 17, 17 ms | 699, 901 ms | 8, 15 ms |
+| Scroll a screenful, slowest of 20 (work: all 20) | 34, 41 ms | 23, 25 ms | 210, 333 ms | 47, 113 ms |
+| Server ready, with every rating | 6.3, 12.0 s | 3.7, 5.2 s | 7, 11 s | 3, 6 s |
+| Server memory once ready | 469, 391 MB | 411, 330 MB | | |
+| Script (zipped) | 246 KB (85) | 268 KB (92) | | |
+
+### Stepping through a list
+
+Arrow down through nine stocks the server hadn't fetched, resting 1.5 s on each, with and without asking
+for the next stock ahead. Two runs of each in turn, load 6 to 8, each through its own stretch of a report;
+each cell has the medians of the two. Measured by hand, not by `npm run speed`.
+
+| | Without | Ahead |
+|---|---|---|
+| Prices drawn | 230, 231 ms | 35, 36 ms |
+| Everything | 886, 655 ms | 48, 77 ms |
+
+The first stock, and any that is left before the next one has come, still take as long as without. The page
+keeps its last 60 answers, about fifteen stocks, where it used to keep all of them until it was closed.
+
+## 22 December 2026, morning
 
 Commit da43514, before the speed work, against bba0e1f. Two runs of each in turn, on a shared 10-core
 machine without a graphics card, with load between 10 and 16. Each cell has the medians of the two runs.
