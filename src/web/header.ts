@@ -1,7 +1,5 @@
 // The company header: a few facts about the stock on the chart, in one line under its name.
-import { currentBase, findBases } from "../shared/bases.ts";
 import { pack, priceValues } from "../shared/measures.ts";
-import { percentChange } from "../shared/series.ts";
 import type { Value } from "../shared/measure-types.ts";
 import type { History } from "../shared/types.ts";
 import { amount, direction, el, price, signed } from "./format.ts";
@@ -10,17 +8,8 @@ export interface Fact { label: string; text: string; tone?: string; hint?: strin
 
 /** What follows from the bars on the chart, so that the header never lags behind it. */
 export function barValues(history: History): Record<string, Value> {
-  const bars = history.bars;
-  if (!bars.length) return {};
-  const base = currentBase(findBases(bars), bars);
-  return {
-    ...priceValues(pack(bars), new Map()),
-    toPivot: base ? percentChange(base.pivot, bars.at(-1)!.close) : null,
-  };
+  return history.bars.length ? priceValues(pack(history.bars), new Map()) : {};
 }
-
-/** The measure is a share of the price; how far past the buy point it is goes by the buy point, as on the chart. */
-const pastPivot = (toPivot: number) => 100 * (1 / (1 + toPivot / 100) - 1);
 
 /** The header's facts in order; one whose value is unknown is left out. */
 export function facts(values: Record<string, Value>, { index = false, partial = false } = {}): Fact[] {
@@ -42,7 +31,6 @@ export function facts(values: Record<string, Value>, { index = false, partial = 
   }
   add("offHigh", "Off high", (x) => ({ text: signed(x), hint: "From the 52-week high" }));
   add("range", "Range", (x) => ({ text: `${x.toFixed(1)}%`, hint: "Average daily range, 21 days" }));
-  add("toPivot", "Buy point", (x) => ({ text: x < 0 ? `${pastPivot(x).toFixed(1)}% past` : `${x.toFixed(1)}% to go` }));
   add("marketValue", "Mkt value", (x) => ({ text: `$${amount(x)}` }));
   add("strength12", "RS", (x) => ({ text: String(x), hint: "Relative strength over 12 months, 1 to 99" }));
   if (typeof values.groupName === "string") {
@@ -85,7 +73,7 @@ export function makeHeader(box: HTMLElement) {
     /** What the server measured, for the facts that bars alone don't give. */
     measured(values: Record<string, Value>) {
       stored = values;
-      // Without bars there is nothing to say about the price or a base, stored or not.
+      // Without bars there is nothing to say about the price, stored or not.
       if (history) draw();
     },
   };

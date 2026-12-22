@@ -71,7 +71,7 @@ const times = ({ now, before }: Pair, factor: number): Pair => {
   return { now: by(now), before: by(before) };
 };
 
-const YEAR = 364.5, NEAR = 11;
+const YEAR = 364.5, NEAR = 11, OLD = 700;
 
 /** Which quarter of the fiscal year ends on `end`, by the end of an earlier year; null if that's in doubt. */
 export function fiscalNumber(end: string, years: readonly { end: string }[]): number | null {
@@ -94,10 +94,12 @@ function officialPair({ quarters, years }: Pick<Known, "quarters" | "years">, en
 
 /** What is known of a quarter from SEC's data, on the shares of when one of today's was `factor`. An estimate is nothing to check by. */
 function expectedOf({ quarters, years }: Known, end: string, factor: number, months: number): Expected {
-  if (months !== 3) return { end, months, official: times(officialPair({ quarters, years }, end, months), factor), derived: months !== 12, number: fiscalNumber(end, years) };
+  // The figures of years ago may have been restated since, so a release of that time can differ from them.
+  const old = daysBetween(end, quarters.at(-1)?.end ?? end) > OLD;
+  if (months !== 3) return { end, months, official: times(officialPair({ quarters, years }, end, months), factor), derived: old || months !== 12, number: fiscalNumber(end, years) };
   const at = (back: number) => quarters.find((q) => Math.abs(daysBetween(q.end, end) - back) <= NEAR && !q.epsEstimated);
   const now = at(0), before = at(YEAR);
-  return { end, official: times({ now: now?.eps ?? null, before: before?.eps ?? null }, factor), derived: now?.epsDerived ?? false, number: fiscalNumber(end, years) };
+  return { end, official: times({ now: now?.eps ?? null, before: before?.eps ?? null }, factor), derived: old || (now?.epsDerived ?? false), number: fiscalNumber(end, years) };
 }
 
 const folderOf = (cik: number, accn: string) => `https://www.sec.gov/Archives/edgar/data/${cik}/${accn.replaceAll("-", "")}`;

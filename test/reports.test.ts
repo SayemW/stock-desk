@@ -33,7 +33,7 @@ test("thin and cheap stocks are left out", () => {
 });
 
 test("only stocks that traded in the latest session are listed", () => {
-  const builder = reportBuilder();
+  const builder = reportBuilder(true);
   builder.add("OLD", "Old Co", forming());
   builder.add("NEW", "New Co", breaking());
   const report = builder.finish();
@@ -71,17 +71,17 @@ test("volume increases use 50 prior sessions, skip flat and stale stocks, and so
   assert.equal(result.covered, 4);
 });
 
-test("base reports pick up fresh cached growth without rebuilding or retaining failed figures", async () => {
+test("reports pick up fresh cached growth without rebuilding or retaining failed figures", async () => {
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "desk-report-"));
   const { buildReports, report } = await import("../src/server/reports.ts");
   const { db } = await import("../src/server/db.ts");
-  db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at) VALUES ('A','ok',?,0)").run(JSON.stringify(forming()));
+  db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at) VALUES ('A','ok',?,0)").run(JSON.stringify(path(10, [252, 20])));
   await buildReports([{ symbol: "A", name: "A Co", exchange: "NYSE" }]);
   const status = { expected: 1, loaded: 1, failed: 0, noData: 0, running: false, complete: true };
-  const row = () => report("near-buy-point", status, true, { grades: null, prices: null }).rows[0];
+  const row = () => report("new-highs", status, true, { grades: null, prices: null }).rows[0];
   assert.equal(row().epsChange, null);
   const end = new Date().toISOString().slice(0, 10);
   db.prepare("INSERT INTO companies (symbol, outcome, data, checked_at) VALUES ('A','ok',?,0)")

@@ -1,4 +1,5 @@
 // The list of measures, the arithmetic for those that come from prices, and how a rule is met.
+import { PATTERN_MEASURE, PATTERNS } from "./bases.ts";
 import { unsteadinessOf } from "./formulas.ts";
 import { type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
 import { percentChange, RANGE_DAYS, sma, trueRange } from "./series.ts";
@@ -63,7 +64,7 @@ export const MEASURES: Measure[] = [
   flag("price", "longAverages", "Averages in order: 50 over 150 over 200 days", "50>150>200"),
   number("price", "offHigh", "From the 52-week high", "Off high", percent),
   number("price", "aboveLow", "Above the 52-week low", "Off low", percent),
-  number("price", "toPivot", "Left to the buy point (below 0 is past it)", "To buy pt", percent),
+  ...(PATTERNS ? [number("price", PATTERN_MEASURE, "Left to the buy point (below 0 is past it)", "To buy pt", percent)] : []),
   number("price", "lineOffHigh", "Strength line from its 52-week high", "Line off high", percent),
   flag("price", "lineHigh", "Strength line at a 52-week high", "Line high"),
   number("price", "volume", "Volume, last full day", "Volume", shares),

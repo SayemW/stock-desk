@@ -1,5 +1,5 @@
 // The Alerts panel: a form for the stock on the chart, and every alert with where it stands.
-import { evaluate, levels, type StockAlert } from "../shared/alerts.ts";
+import { evaluate, levels, rests, type StockAlert } from "../shared/alerts.ts";
 import { currentBase, findBases } from "../shared/bases.ts";
 import type { Bar } from "../shared/types.ts";
 import { makeAlertStore, type AlertStore } from "./alert-store.ts";
@@ -25,8 +25,8 @@ export function refusal(alerts: readonly StockAlert[], next: StockAlert): string
 function makeForm(store: AlertStore, symbol: string) {
   let pivot: number | undefined;
   const kind = el("select", "", { "aria-label": "Alert level" });
-  for (const [id, label] of Object.entries(levels)) kind.append(new Option(label, id));
-  const buy = kind.querySelector<HTMLOptionElement>('[value="pivot"]')!;
+  for (const id of Object.keys(levels) as StockAlert["kind"][]) if (!rests({ kind: id })) kind.append(new Option(levels[id], id));
+  const buy = kind.querySelector<HTMLOptionElement>('[value="pivot"]');
   const direction = el("select", "", { "aria-label": "Alert direction" });
   direction.append(new Option("At or above", "above"), new Option("At or below", "below"));
   const amount = el("input", "", { type: "number", step: "any", min: "0", placeholder: "Price ($)", "aria-label": "Price ($)" });
@@ -45,6 +45,7 @@ function makeForm(store: AlertStore, symbol: string) {
   return {
     form,
     setBars(bars: Bar[]) {
+      if (!buy) return;
       pivot = currentBase(findBases(bars), bars)?.pivot;
       buy.text = pivot ? `Buy point · ${price(pivot)}` : "Buy point unavailable";
       buy.disabled = !pivot;

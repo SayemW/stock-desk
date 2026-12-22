@@ -2,8 +2,13 @@
 import { added, canAdd, fitting, KIND_NAMES, KINDS, readIndicators, type Indicator } from "../shared/indicators.ts";
 import { el } from "./format.ts";
 
-/** Told apart by readers who don't see all colours, too. An indicator keeps its own while it's there. */
-export const COLORS = ["#e8590c", "#6a4ce2", "#008a17", "#d6408f", "#257de0", "#a07800"];
+/** Those least like the chart's own lines first. An indicator keeps its colour while it's there. */
+export const COLORS = ["#662200", "#8800cc", "#4da6ff", "#001166", "#d6408f", "#a07800"];
+/** What the chart can also write or draw, each off until it's switched on. */
+export const EXTRAS = { splits: "Splits and the first trading day", selling: "Heavy selling, on an index", volume: "Average volume" };
+type Extra = keyof typeof EXTRAS;
+const KEPT_EXTRAS = "chart-extras";
+const EXTRA_NAMES = Object.keys(EXTRAS) as Extra[];
 /** As wide as the list is, in the stylesheet. */
 const WIDTH = 340;
 
@@ -24,13 +29,34 @@ function inputsOf({ kind, values }: Indicator, set: (place: number, value: numbe
   });
 }
 
+function makeExtras(changed: () => void) {
+  const kept = (localStorage.getItem(KEPT_EXTRAS) ?? "").split(" ");
+  const on = new Set(EXTRA_NAMES.filter((name) => kept.includes(name)));
+  const switches = el("div", "", { class: "extras" });
+  switches.append(...EXTRA_NAMES.map((name) => {
+    const input = el("input", "", { type: "checkbox" });
+    input.checked = on.has(name);
+    input.onchange = () => {
+      if (input.checked) on.add(name);
+      else on.delete(name);
+      localStorage.setItem(KEPT_EXTRAS, [...on].join(" "));
+      changed();
+    };
+    const label = el("label", EXTRAS[name]);
+    label.prepend(input);
+    return label;
+  }));
+  return { switches, has: (extra: Extra) => on.has(extra) };
+}
+
 /** The button, and the list it opens; `changed` is called after every change. The choice stays for the next visit. */
 export function makeIndicatorPicker(box: HTMLElement, changed: () => void) {
   let chosen = readIndicators(localStorage.getItem("indicators"));
+  const extras = makeExtras(changed);
   const button = el("button", "", { type: "button", title: "Averages, bands, RSI, MACD and true range" });
   const list = el("div", "", { class: "indicators", popover: "auto", role: "dialog", "aria-label": "Indicators" });
   const rows = el("div"), adds = el("div", "", { class: "adds" });
-  list.append(rows, adds);
+  list.append(rows, adds, extras.switches);
   box.append(button, list);
   button.popoverTargetElement = list;
   list.addEventListener("beforetoggle", () => {
@@ -76,6 +102,7 @@ export function makeIndicatorPicker(box: HTMLElement, changed: () => void) {
   draw();
   return {
     now: () => chosen,
+    has: extras.has,
     /** All of them at once, in place of those there are. */
     choose(next: Indicator[]) {
       choose(next);
