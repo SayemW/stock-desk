@@ -1,3 +1,4 @@
+import { parseAmount, shortAmount } from "../src/web/screen-amount.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { decodeRule, describe } from "../src/web/screen-rules.ts";
@@ -21,9 +22,19 @@ test("every legacy numeric screen migrates with inclusive limits and no storage 
 
 test("descriptions distinguish periods, bounds, dates, grades and negative flags", () => {
   const rule = { measure: "vsAverage", n: 21, unit: "d", min: -5, max: 0 } as const;
-  assert.match(describe(decodeRule(rule)), /21d.*-5 – 0/);
+  assert.match(describe(decodeRule(rule)), /21d.*-5% – 0%/);
   assert.match(describe(decodeRule({ ...rule, n: 50 })), /50d/);
   assert.match(describe(decodeRule({ measure: "pressure", grades: ["A", "B"] })), /A, B/);
   assert.match(describe(decodeRule({ measure: "lineHigh", is: false })), /No$/);
   assert.match(describe(decodeRule({ measure: "firstTrade", to: "2025-01-01" })), /≤ 2025-01-01/);
+});
+
+test("large screening amounts keep exact inclusive thresholds", () => {
+  assert.equal(parseAmount("10B"), 10_000_000_000);
+  assert.equal(parseAmount(" $1.001b "), 1_001_000_000);
+  assert.equal(parseAmount("500M"), 500_000_000);
+  assert.equal(parseAmount("0"), 0);
+  for (const input of ["1Mfoo", "2 K K", "B", "10.2.5k"]) assert.ok(Number.isNaN(parseAmount(input)));
+  for (const value of [10_000, 123_456_789, 1e12]) assert.equal(parseAmount(shortAmount(value)), value);
+  assert.equal(describe({ measure: "marketValue", min: 1e10 }), "Market value · ≥ $10B");
 });
