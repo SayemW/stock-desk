@@ -4,8 +4,11 @@ import { corrected, CORRECTIONS } from "./corrections.ts";
 import { findSplit, foundSplits } from "./found-splits.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
+import { yahooName } from "../shared/spark.ts";
 import { repairSplits } from "../shared/split-repair.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
+
+export { yahooName };
 
 const get = politeClient(200);
 // The bulk download has its own pace, so that it never holds up the stock being looked at.
@@ -82,9 +85,6 @@ export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()
     fetchedAt: new Date().toISOString(),
   };
 }
-
-/** Yahoo writes BRK.B as BRK-B. */
-export const yahooName = (symbol: string) => symbol.replace(".", "-");
 
 async function fetchChart(client: typeof get, symbol: string, range: string): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));

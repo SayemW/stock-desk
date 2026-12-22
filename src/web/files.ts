@@ -4,6 +4,7 @@ import { HOME } from "../shared/ready.ts";
 import { answered } from "./answer.ts";
 import { makeDesk } from "./desk.ts";
 import type { GetFile } from "./night.ts";
+import { NIGHT, STORE } from "./place.ts";
 
 /** A new night comes once a day, and each look is one of the calls that a day has for everybody. */
 const LOOK = 30 * 60_000;
@@ -101,10 +102,12 @@ export function makeFiles(place: Place, changed: () => void, now = Date.now) {
   };
 }
 
-const NIGHT = "night", STORE = "nights";
 const addressOf = (night: string, name: string) => `/n/${night}/${name.split("/").map(encodeURIComponent).join("/")}`;
 /** None in a private window of some browsers, or at an address without encryption: then each visit fetches what it needs. */
 const store = () => (typeof caches === "undefined" ? Promise.resolve(null) : caches.open(STORE).catch(() => null));
+
+/** Nights that were here and are over. */
+const gone = new Set<string>();
 
 async function clearBut(night: string | null) {
   const files = await store();
@@ -122,13 +125,21 @@ const place: Place = {
     if (held) return held.json();
     // In one store only, and that is the one which can be cleared.
     const response = await fetch(address, files ? { cache: "no-store" } : {});
-    if (response.ok) files?.put(address, response.clone()).catch(() => {});
+    if (response.ok) {
+      // One that was still on its way when its night ended isn't kept either.
+      files?.put(address, response.clone()).then(() => gone.has(night) && files.delete(address)).catch(() => {});
+    }
     return answered(response);
   },
   held: () => localStorage.getItem(NIGHT),
   hold(night) {
+    const before = localStorage.getItem(NIGHT);
+    if (before !== null) gone.add(before);
     if (night === null) localStorage.removeItem(NIGHT);
-    else localStorage.setItem(NIGHT, night);
+    else {
+      gone.delete(night);
+      localStorage.setItem(NIGHT, night);
+    }
     void clearBut(night).catch(() => {});
   },
 };
@@ -138,12 +149,6 @@ export const fromFiles = <T>(path: string, payload?: unknown) => {
   files ??= makeFiles(place, () => document.dispatchEvent(new Event("new-night")));
   return files<T>(path, payload, path !== "status" || !document.hidden);
 };
-
-/** Nothing with a price stays behind in the browser of someone who has signed out. */
-export async function forgetFiles() {
-  localStorage.removeItem(NIGHT);
-  await clearBut(null).catch(() => {});
-}
 
 /**
  * Puts these stocks' files into the browser's store, so that they're there when they're opened. Nothing
@@ -155,6 +160,8 @@ export async function fetchAhead(symbols: readonly string[]) {
     const address = addressOf(night!, `stock/${symbol}`);
     if (await files!.match(address, { ignoreVary: true })) continue;
     const response = await fetch(address, { cache: "no-store", priority: "low" });
+    // Another night has come meanwhile, or nobody is signed in any more: nothing of this one may be left over.
+    if (localStorage.getItem(NIGHT) !== night) return;
     if (response.ok) await files!.put(address, response);
     else if (response.status !== 404) throw new Error(`No ${symbol} ahead: ${response.status}`);
   }

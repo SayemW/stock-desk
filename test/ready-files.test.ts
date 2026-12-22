@@ -60,7 +60,7 @@ test("the first table and the rest together have every measure, and only the fir
 });
 
 test("official values come back for the stocks that have some, also where there is none by official earnings", () => {
-  const official: Record<string, (number | null)[]> = { "official:epsChange0": [12.5, 0], "official:priceEarnings": [0, null] };
+  const official: Record<string, (number | null)[]> = { "official:epsChange0": [12.5, 0], "official:priceEarnings": [0, null] }; // 0 stands for none
   const some: Stocks = { ...stocks, value: (i, key) => (key.startsWith("official:") ? (official[key]?.[i] === 0 ? undefined : official[key]?.[i]) : stocks.value(i, key)) };
   const first = firstTable(some), rest = restTable(some);
   assert.deepEqual(Object.keys({ ...first.columns, ...rest.columns }).filter((key) => key.startsWith("official:")), Object.keys(official));

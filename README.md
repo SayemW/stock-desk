@@ -1,4 +1,4 @@
-# Stock desk
+# <img src="src/web/logo.svg" alt="" width="32" height="32"> Stock Desk
 
 [![Daily data](https://github.com/SayemW/stock-desk/actions/workflows/daily.yml/badge.svg)](https://github.com/SayemW/stock-desk/actions/workflows/daily.yml)
 
@@ -6,8 +6,8 @@ A web app for people who pick US growth stocks: one screen with a chart, the com
 sales beside it, our own ratings, and screens and lists to flip through quickly. It runs on your own
 computer with one command, for your own use, and needs no account or key.
 
-"Stock desk" is a working title. The name, logo, colors, icons, styling and wording are ours to design:
-nothing is copied from another product, in looks, text or data.
+The name, logo, colors, icons, styling and wording are our own: nothing is copied from another
+product, in looks, text or data.
 
 Everything happens on one screen, so nothing has to be opened to compare stocks: the chart on top with
 the company's figures beside it, the table of stocks below, and panels that open at the side.
