@@ -1,6 +1,6 @@
 // What the check of the alerts reads and writes, once a minute for everybody. An alert is one of its
 // person's things; once met, it says so itself, and the page gets that as any other change.
-import { rows, type Database } from "./d1.ts";
+import { rows, type Database, type Statement } from "./d1.ts";
 import { keep, STALE } from "./own.ts";
 import { Refused } from "./refused.ts";
 
@@ -53,11 +53,11 @@ export async function waitingAlerts(db: Database): Promise<Waiting[]> {
 
 /**
  * Marks an alert as met. False if it was changed or deleted since it was read, or is met already: then
- * nobody is to be told, so ask this before sending anything.
+ * nobody is to be told, so what tells them goes in `also`, into the same batch.
  */
-export async function markMet(db: Database, { person, item, value, changed }: Waiting, met: Met, now = Date.now()): Promise<boolean> {
+export async function markMet(db: Database, { person, item, value, changed }: Waiting, met: Met, now = Date.now(), also?: (stamp: string) => Statement[]): Promise<boolean> {
   try {
-    await keep(db, person, { kind: "alert", item, value: { ...value, met } }, { now, seen: changed, anyway: true });
+    await keep(db, person, { kind: "alert", item, value: { ...value, met } }, { now, seen: changed, anyway: true, also });
     return true;
   } catch (error) {
     if (error instanceof Refused && (error.message === STALE || error.status === 401)) return false;

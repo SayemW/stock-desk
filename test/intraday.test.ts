@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HttpError } from "../src/server/fetch.ts";
-import { makeIntraday, parseEntries, readEvery } from "../src/server/intraday.ts";
+import { makeIntraday, readEvery } from "../src/server/intraday.ts";
 import { patient } from "../src/server/patient.ts";
-import { barStart, joined, onGrid, type IntradayBar } from "../src/shared/intraday.ts";
+import { barStart, joined, onGrid, parseEntries, type IntradayBar } from "../src/shared/intraday.ts";
 
 const sec = (text: string) => Date.parse(text) / 1000;
 const bar = (at: string, close: number, volume = 10): IntradayBar => ({ at: sec(at), open: close, high: close + 1, low: close - 1, close, volume });
