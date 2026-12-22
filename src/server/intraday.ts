@@ -3,7 +3,7 @@ import { newYork } from "../shared/calendar.ts";
 import { EVERY, joined, onGrid, type Every, type Intraday, type IntradayBar } from "../shared/intraday.ts";
 import { phaseAt } from "../shared/live.ts";
 import { HttpError } from "./fetch.ts";
-import { dayOf, onLatestShares } from "./first-day.ts";
+import { afterSplit, dayOf, missedSplit } from "./first-day.ts";
 import { HOST, stale, yahooNow, type Patient } from "./patient.ts";
 import { yahooName } from "./yahoo.ts";
 
@@ -43,12 +43,12 @@ export function readEvery(text: string | null): Every {
   return every;
 }
 
-interface Kept {
-  answer: Intraday;
-  fetched: number;
-  /** The latest day whose bars were compared with those before it, for a split. */
-  compared?: string;
-}
+/** Where looking for a split between the latest day and those before it stands. */
+interface Look { day: string; tries: number; done: boolean; running?: Promise<void> }
+/** A look that Yahoo doesn't answer is taken again with a later request, but not all day. */
+const MOST_TRIES = 5;
+
+interface Kept { answer: Intraday; fetched: number; look?: Look }
 
 export function makeIntraday(client: Patient, clock = Date.now) {
   const { ready, ask } = client;
@@ -62,14 +62,23 @@ export function makeIntraday(client: Patient, clock = Date.now) {
     return have && newYork(have.fetched).day === newYork(now).day ? ["1d"] : RANGES[every];
   }
 
-  /** Once a day, as then a split may have come that Yahoo's older bars don't have yet. */
-  async function compare(key: string) {
+  /** On a split's first day Yahoo's older bars don't have it yet. Looked at once a day, by one request for all that wait. */
+  async function mendSplit(key: string) {
     const found = kept.get(key), last = found?.answer.bars.at(-1);
-    if (!found || !last || found.compared === dayOf(last) || !ready()) return;
-    found.compared = dayOf(last);
-    const { symbol, previousClose } = found.answer;
-    const { bars, ratio } = await onLatestShares(client, symbol, found.answer.bars);
-    if (ratio !== 1) found.answer = { ...found.answer, bars, previousClose: previousClose && previousClose * ratio };
+    if (!found || !last) return;
+    const day = dayOf(last);
+    if (found.look?.day !== day) found.look = { day, tries: 0, done: false };
+    const { look } = found;
+    if (look.running) return look.running;
+    if (look.done || look.tries >= MOST_TRIES || !ready()) return;
+    look.tries++;
+    look.running = missedSplit(client, found.answer.symbol, found.answer.bars).then((ratio) => {
+      look.done = ratio !== null;
+      // Newer bars may have come meanwhile, with the same look.
+      const now = kept.get(key);
+      if (ratio !== null && ratio !== 1 && now?.look === look) now.answer = afterSplit(now.answer, day, ratio);
+    }).finally(() => delete look.running);
+    return look.running;
   }
 
   return async function intraday(symbol: string, every: Every): Promise<Intraday> {
@@ -84,12 +93,12 @@ export function makeIntraday(client: Patient, clock = Date.now) {
         const previousClose = all ? have.answer.previousClose : (answer as Answer).chart.result?.[0]?.meta.chartPreviousClose ?? null;
         kept.delete(key);
         const fetched = clock(), fetchedAt = new Date(fetched).toISOString();
-        kept.set(key, { answer: { symbol, every, previousClose, bars: all ? joined(have.answer.bars, bars) : bars, fetchedAt }, fetched, ...(all && { compared: have.compared }) });
+        kept.set(key, { answer: { symbol, every, previousClose, bars: all ? joined(have.answer.bars, bars) : bars, fetchedAt }, fetched, ...(all && { look: have.look }) });
         // The one longest unused by a new answer goes.
         if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
       });
     }
-    await compare(key);
+    await mendSplit(key);
     const found = kept.get(key);
     if (!found) throw new HttpError(502, `No prices within the day for ${symbol} right now`);
     return found.answer;
