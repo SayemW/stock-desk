@@ -33,7 +33,6 @@ async function meanwhileOff(ask: () => Promise<boolean>): Promise<boolean> {
     return false;
   } finally {
     controls.forEach((c) => (c.disabled = false));
-
   }
 }
 
@@ -79,16 +78,7 @@ export function makeLists({ symbol, opened, chosen }: Hooks) {
     picker,
     create: (name: string, source = "") => change(`watch?name=${enc(name)}${source ? "&copy=" + source : ""}`, "PUT", openNew),
     rename: (id: string, name: string) => change(`watch/${id}?name=${enc(name)}`, "PUT"),
-    hide(id: string, hidden: boolean) {
-      if (hidden) pending.add(Number(id));
-      else pending.delete(Number(id));
-      open();
-    },
-    async remove(id: string) {
-      const done = await change("watch/" + id, "DELETE");
-      pending.delete(Number(id));
-      if (!done) open();
-    },
+    ...pendingChanges(pending, open, change),
     showKeep,
     all,
     now,
@@ -99,6 +89,22 @@ export function makeLists({ symbol, opened, chosen }: Hooks) {
       lists = await api<Watchlist[]>("watch");
       open(Number(localStorage.getItem("watchlist")));
       return watched;
+    },
+  };
+}
+
+// During the Undo window the original list and every reference to its ID stay intact.
+function pendingChanges(pending: Set<number>, open: () => void, change: (path: string, method: "DELETE") => Promise<boolean>) {
+  return {
+    hide(id: string, hidden: boolean) {
+      if (hidden) pending.add(Number(id));
+      else pending.delete(Number(id));
+      open();
+    },
+    async remove(id: string) {
+      const done = await change("watch/" + id, "DELETE");
+      pending.delete(Number(id));
+      if (!done) open();
     },
   };
 }

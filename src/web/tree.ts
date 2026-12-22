@@ -199,8 +199,9 @@ function makeFill({ content, search, add, actions, folder }: Fill) {
     // Keep the button under the pointer through a first click so dblclick and focus survive.
     const shape = JSON.stringify([tab, query, found.map(e => [e.folder, e.option.value, e.option.text, e.picker.disabled])]);
     if (shape === rendered) {
+      const current = found.find(isOpen)?.option.value;
       content.querySelectorAll<HTMLElement>("[data-entry]").forEach(b => {
-        if (found.some(e => isOpen(e) && e.option.value === b.dataset.entry)) b.setAttribute("aria-current", "true");
+        if (current === b.dataset.entry) b.setAttribute("aria-current", "true");
         else b.removeAttribute("aria-current");
       });
       return;
