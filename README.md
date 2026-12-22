@@ -1,0 +1,97 @@
+# Stock desk
+
+A web app for people who pick US growth stocks: one screen with a chart, the company's earnings and
+sales beside it, our own ratings, and screens and lists to flip through quickly. It runs on your own
+computer with one command, for your own use, and needs no account or key.
+
+"Stock desk" is a working title. The name, logo, colors, icons, styling and wording are ours to design:
+nothing is copied from another product, in looks, text or data.
+
+Everything happens on one screen, so nothing has to be opened to compare stocks: the chart on top with
+the company's figures beside it, the table of stocks below, and panels that open at the side.
+
+## What it does
+
+### Finding and flipping through stocks
+- Search by symbol or company name.
+- Screens (saved sets of rules, in folders), lists, and reports, each opening as a table.
+- The table sorts, lets you choose, save and lock columns, flags stocks, prints and exports.
+- Selecting a row changes the chart. Play steps through the rows by itself.
+- The table can be small, half the window, or the whole window.
+
+### The chart
+- Daily, weekly and monthly, from the first trading day on, and intraday where the data allows.
+- Price bars and other chart types, volume with its average, moving averages, the S&P 500 for
+  comparison, and a relative strength line: the stock's price divided by the S&P 500.
+- Highs and lows marked with their prices, earnings dates with the change, splits, the first
+  trading day.
+- Bases found and drawn (cup with handle, double bottom, flat base and others) with the buy point,
+  the depth and length, and the zones for buying, taking a profit and cutting a loss.
+- Earnings and sales by quarter lined up with the chart.
+- Drawing tools, comparing stocks, a crosshair, a library of indicators, saved layouts.
+- Seeing everything as it was on a past day.
+
+### The company
+- Yearly and quarterly earnings per share and sales, with the change from a year before.
+- Ratings from 1 to 99 against all US stocks: relative strength (12, 6 and 3 months), earnings,
+  group strength, and one that combines them. Letters for buying and selling pressure, and for sales,
+  margins and return on equity.
+- Growth over 3 years and how steady it is, margins, return on equity, cash flow, debt, price to
+  earnings and to sales, beta, dividend, market value, shares.
+- Its industry group: rank among all groups now, a week and 3 months ago, and its strongest stocks.
+- News headlines as links, alerts, and notes of your own.
+
+### Side panels
+- Alerts: set and manage, for a price, a moving average or a buy point.
+- Owners: how many funds hold the stock by quarter, from filings.
+- Industry: the group's change, rank, size, new highs and lows, and this stock's place in it.
+- News: headlines, a filter, and a switch to mark them on the chart.
+- Checklist: the stock against a chosen screen's rules, each met or not.
+- Bases: the current one and the one before, with type, buy point, distance to it, stage, length,
+  depth and breakout day.
+- Technical: the change over a day to a year, and relative strength now, a week, a month, 6 months
+  and a year ago.
+- Notes.
+
+### The market
+- Index charts, days of heavy selling, and how much of the market is rising.
+- Industry groups ranked in a table.
+- Reports: new highs, stocks near a buy point, breaking out today, top ratings, earnings just
+  reported and coming up, biggest rises in volume.
+
+## Data
+
+These answered without a key on 22 December 2026:
+
+| What | Where |
+|---|---|
+| Daily prices and volume, full history, splits, dividends | `https://query1.finance.yahoo.com/v8/finance/chart/AAPL?period1=0&period2=9999999999&interval=1d` |
+| Company figures from filings | `https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json` |
+| Every US stock and fund, with its exchange | `https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt` |
+
+The prices are for personal use, so downloaded data stays out of this repository. Tests use small
+made-up data or a few recorded answers. Analysts' estimates aren't in any of these; where a number
+can't be had, the app says so instead of showing a made-up one.
+
+## Worth knowing
+
+- [Lightweight Charts](https://github.com/tradingview/lightweight-charts) is TradingView's free chart
+  library (Apache 2.0, with a credit to them).
+- Other open projects do parts of this and show how they solved it, such as
+  [stock-screener](https://github.com/xang1234/stock-screener) and
+  [relative-strength](https://github.com/skyte/relative-strength). Their licenses say what may be
+  reused.
+
+## Good means
+
+- **Right.** Prices, volume, moving averages, highs, earnings, sales and growth match the filings and
+  the exchanges' own numbers for any stock you try, across splits, odd fiscal years and loss-making
+  quarters. Each rating says how it's worked out.
+- **Whole.** Everything above works on all US stocks, not a sample.
+- **Quick.** The next stock shows at once, and a screen over all stocks takes a second or two.
+- **Good to look at** in a small window and a large one.
+- **Easy to start.** One command after cloning, and it says how far the first download is.
+
+## License
+
+MIT.
