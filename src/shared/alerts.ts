@@ -1,5 +1,6 @@
 import { PATTERNS } from "./bases.ts";
 import type { Watched } from "./alert-check.ts";
+import { newYork } from "./calendar.ts";
 import type { Bar } from "./types.ts";
 
 export const levels = { price: "Price", sma50: "50-day average", sma200: "200-day average", pivot: "Buy point" };
@@ -19,8 +20,9 @@ export interface StockAlert {
   met?: { at: number; price: number; level: number };
 }
 
-/** The same for the page's own notification and the message from the server, so that an alert shows once on a device. */
-export const tagOf = ({ symbol, kind, above }: Pick<StockAlert, "symbol" | "kind" | "above">, level: number) => `${symbol} ${kind} ${above ? "above" : "below"} ${level.toFixed(2)}`;
+/** The same for the page's own notification and the message from the server, so that an alert shows once on a device. Met again on another day, it's a new one. */
+export const tagOf = ({ symbol, kind, above }: Pick<StockAlert, "symbol" | "kind" | "above">, { at, level }: { at: number; level: number }) =>
+  `${symbol} ${kind} ${above ? "above" : "below"} ${level.toFixed(2)} ${newYork(at).day}`;
 
 /** POST /api/alert-check {alerts}: which are met, which couldn't be checked, and which wait for an average the stock doesn't have yet, by their place in the list. */
 export interface CheckAnswer {

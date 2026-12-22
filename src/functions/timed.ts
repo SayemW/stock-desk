@@ -48,7 +48,7 @@ const AVERAGES = { sma50: "50-day average", sma200: "200-day average" };
 export function messageOf({ symbol, kind, above }: Waiting, { at, level }: Pick<Met<unknown>, "at" | "level">): Message {
   const way = above ? "above" : "below", price = level.toFixed(2);
   const { minutes: past } = newYork(at), clock = `${Math.floor(past / 60)}:${String(past % 60).padStart(2, "0")}`;
-  return { symbol, tag: tagOf({ symbol, kind, above }, level), title: `${symbol} ${way} ${kind === "price" ? price : `its ${AVERAGES[kind]}, ${price}`}`, body: `At ${clock}, New York time` };
+  return { symbol, tag: tagOf({ symbol, kind, above }, { at, level }), title: `${symbol} ${way} ${kind === "price" ? price : `its ${AVERAGES[kind]}, ${price}`}`, body: `At ${clock}, New York time` };
 }
 
 /** The earliest first, by turns: each person's first, then each one's second. Nobody's many hold up the others. */

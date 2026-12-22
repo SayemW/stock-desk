@@ -20,7 +20,7 @@ export async function notify(alert: StockAlert, select: (symbol: string) => void
   const text = reachedText(alert);
   if (!text || permission() !== "granted") return;
   // The same tag, so that it's there once however many pages show it.
-  const how = { body: text.body, icon: "/icon-512.png", tag: tagOf(alert, alert.met!.level) };
+  const how = { body: text.body, icon: "/icon-512.png", tag: tagOf(alert, alert.met!) };
   // Where this device gets messages, the server's takes the place of this one, or the other way round (push.ts).
   const worker = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
   if (worker?.active) return worker.showNotification(text.title, { ...how, data: alert.symbol });
