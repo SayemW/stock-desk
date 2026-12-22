@@ -6,6 +6,7 @@ import type { Rule, ScreenResult, Snapshot, TableValues, Value } from "./measure
 import { IN, MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
 import { MIN_PRICE, MIN_VOLUME, TOP } from "./reports.ts";
 import { isComing, justOut } from "./results.ts";
+import { TREND_REPORTS, type TrendReport } from "./trend-reports.ts";
 import type { Report, Row } from "./types.ts";
 
 export interface Stocks extends Snapshot {
@@ -158,7 +159,7 @@ function traded(stocks: Stocks) {
   });
   const enough = all.filter((i) => (number(i, "price") ?? 0) >= MIN_PRICE && (number(i, "avgVolume") ?? 0) >= MIN_VOLUME);
   const byName = (a: number, b: number) => stocks.symbols[a]!.localeCompare(stocks.symbols[b]!);
-  return { covered: all.length, enough, number, text, row, byName };
+  return { all, covered: all.length, enough, number, text, row, byName };
 }
 
 /** Stocks whose results came out in the days up to the latest session, newest first, then the largest rise. */
@@ -188,5 +189,14 @@ export function topRated(stocks: Stocks): Picked {
   const combined = rating("combined"), strength = rating("strength12"), earnings = rating("earnings");
   const found = enough.filter((i) => combined(i) >= TOP.combined && strength(i) >= TOP.parts && earnings(i) >= TOP.parts);
   found.sort((a, b) => combined(b) - combined(a) || strength(b) - strength(a) || byName(a, b));
+  return { asOf: stocks.asOf, covered, rows: found.map(row) };
+}
+
+/** The stocks that meet all rules of a trend report, the strongest first. It has limits of its own for price and volume. */
+export function trendReport(stocks: Stocks, name: TrendReport): Picked {
+  const { all, covered, number, row, byName } = traded(stocks), { rules } = TREND_REPORTS[name];
+  const strength = (i: number) => number(i, "strength12") ?? 0;
+  const found = all.filter((i) => rules.every((rule) => meets(rule, stocks.value(i, ruleKey(rule)) ?? null)));
+  found.sort((a, b) => strength(b) - strength(a) || byName(a, b));
   return { asOf: stocks.asOf, covered, rows: found.map(row) };
 }

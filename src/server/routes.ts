@@ -3,6 +3,7 @@ import type { IncomingMessage } from "node:http";
 import { INDEXES } from "../shared/market.ts";
 import { MEASURES } from "../shared/measures.ts";
 import { search } from "../shared/search.ts";
+import { checkSent } from "./alert-check.ts";
 import { alertQuotes } from "./alerts.ts";
 import { HttpError } from "./fetch.ts";
 import { groupTable, industryOf } from "./groups.ts";
@@ -56,6 +57,7 @@ const GENERAL: Record<string, (request: Request) => unknown> = {
   search: ({ query }) => find(query.get("q") ?? ""),
   ratings: () => ranks().prices,
   "alert-quotes": ({ query }) => alertQuotes(query.getAll("symbol")),
+  "alert-check": async ({ req }) => checkSent(await body(req)),
   "company-ratings": () => ranks().grades,
   status,
   measures: () => MEASURES,

@@ -192,26 +192,24 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 
 ## Owners
 
-After the first start, run `npm run owners` in the project folder to import four quarters, or
-`npm run owners -- 1` for just the latest available quarter. Use the same `DATA_DIR` as the app.
-Reopen Owners to see the results. Rerun to add newer quarters. The importer skips saved dates,
-downloads about 300 MB per quarter and deletes the temporary files after each quarter.
+The panel shows how many funds hold a stock, how much of the company they have, and the twenty that
+hold most, from [SEC's files of Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets).
+There is nothing to start: a run of its own counts a quarter once SEC has published it, and the app
+takes the result along with the day's data.
 
-The default install includes DuckDB for this import. Its size varies by platform (roughly
-100–190 MB in our tests). For a smaller first install, run `npm install --omit=optional` and
-then `npm start`. You can still view previously imported counts. Run `npm install --include=optional`
-before importing new data or running the full TypeScript check.
+- **Counted** is each fund's latest report within a month of the quarter's end, as funds report by
+  their own fiscal quarters, and of that the shares it owns. Funds are told apart by their series
+  number, and trusts without one, such as SPY, by the company's.
+- **Which stock it is** comes from the CUSIP, and its ticker from the funds: at least two must give
+  it and nine in ten agree.
+- **The part of the company** is all funds' shares, on today's share count, over the number of shares
+  in the company's report filed nearest to the quarter's end; classes that share one count are added
+  up. It's left out where there is no such report, or where it would be over 100%.
+- **Missing** are all who don't file this form: hedge funds, pension funds, insiders, money market funds.
 
-The [public N-PORT mirror](https://huggingface.co/datasets/trader298/sec-nport) supplies tables from
-[SEC Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets).
-For each calendar quarter end, Owners uses reports in the following quarter's filing archive.
-It takes the last filing per identified fund series and counts that fund once for each US common
-stock held long in shares. At least two series must give the same ticker for a CUSIP. Conflicting
-matches are omitted. That mapping also lets us count positions whose ticker is blank.
-
-Coverage is partial. The counts exclude other reporting dates, later amendments outside the archive,
-funds without series IDs and securities without a reliable mapping. Tickers can change or be reused.
-A dash means the count is unknown.
+`node scripts/owners.ts DIR 8` counts the last eight quarters into `DIR`, downloading about 460 MB for
+each, one after the other. It needs `unzip`, and DuckDB, which is an optional dependency for this alone:
+`npm install --omit=optional` leaves out its 100–190 MB, and the app doesn't miss it.
 
 ## Data
 
