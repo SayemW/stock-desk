@@ -1,6 +1,7 @@
 // The list of measures, the arithmetic for those that come from prices, and how a rule is met.
 import { PATTERN_MEASURE, PATTERNS } from "./bases.ts";
 import { unsteadinessOf } from "./formulas.ts";
+import { NAMES } from "./names.ts";
 import { type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
 import { percentChange, RANGE_DAYS, sma, trueRange } from "./series.ts";
 import type { Bar, Period } from "./types.ts";
@@ -18,17 +19,18 @@ const percent = { unit: "%" } as const, dollars = { unit: "$" } as const, times 
 const AGO = ["Latest quarter", "1 quarter ago", "2 quarters ago", "3 quarters ago"];
 const quarters = (group: "earnings" | "sales", key: string, what: string) =>
   AGO.map((when, i) => number(group, `${key}Change${i}`, `${what} change, ${when.toLowerCase()}`, i ? `${what} ${i}Q ago` : `${what} chg`, percent));
+const named = (id: keyof typeof NAMES): [string, string, string] => [id, NAMES[id].name, NAMES[id].short];
 
 export const MEASURES: Measure[] = [
-  number("ratings", "combined", "Combined rating", "Comb"),
-  number("ratings", "earnings", "Earnings rating", "EPS rtg"),
-  number("ratings", "strength12", "Relative strength, 12 months", "RS 12M"),
-  number("ratings", "strength6", "Relative strength, 6 months", "RS 6M"),
-  number("ratings", "strength3", "Relative strength, 3 months", "RS 3M"),
-  number("ratings", "industryRating", "Industry group rating", "Ind rtg"),
-  grade("ratings", "pressure", "Buying and selling pressure", "Buy/sell", whole),
-  grade("ratings", "business", "Sales, margins and return on equity", "Sales+profit", whole),
-  number("ratings", "steadiness", "Earnings steadiness (99 is steadiest)", "Steady"),
+  number("ratings", ...named("combined")),
+  number("ratings", ...named("earnings")),
+  number("ratings", ...named("strength12")),
+  number("ratings", ...named("strength6")),
+  number("ratings", ...named("strength3")),
+  number("ratings", ...named("industryRating")),
+  grade("ratings", ...named("pressure"), whole),
+  grade("ratings", ...named("business"), whole),
+  number("ratings", ...named("steadiness")),
 
   ...quarters("earnings", "eps", "EPS"),
   flag("earnings", "epsSpeeding", "EPS growth speeding up", "EPS faster"),
@@ -62,18 +64,18 @@ export const MEASURES: Measure[] = [
   number("price", "vsAverage", "Price against its moving average", "Vs avg", { ...percent, period: { units: ["d", "w"], n: 50, unit: "d" } }),
   flag("price", "shortAverages", "Averages in order: 10 over 21 over 50 days", "10>21>50"),
   flag("price", "longAverages", "Averages in order: 50 over 150 over 200 days", "50>150>200"),
-  number("price", "offHigh", "From the 52-week high", "Off high", percent),
+  number("price", ...named("offHigh"), percent),
   number("price", "aboveLow", "Above the 52-week low", "Off low", percent),
   ...(PATTERNS ? [number("price", PATTERN_MEASURE, "Left to the buy point (below 0 is past it)", "To buy pt", percent)] : []),
-  number("price", "lineOffHigh", "Strength line from its 52-week high", "Line off high", percent),
-  flag("price", "lineHigh", "Strength line at a 52-week high", "Line high"),
+  number("price", "lineOffHigh", "RS line from its 52-week high", "RS line off high", percent),
+  flag("price", "lineHigh", "RS line at a 52-week high", "RS line high"),
   number("price", "volume", "Volume, last full day", "Volume", shares),
-  number("price", "volumeVsAverage", "Volume against its 50-day average, last full day", "Vol vs avg", percent),
-  number("price", "avgVolume", "Average volume, 50 days", "Avg vol", shares),
-  number("price", "dollarVolume", "Average dollar volume, 50 days", "Avg $ vol", dollars),
+  number("price", "volumeVsAverage", `${NAMES.volumeVsAverage.name}, last full day`, NAMES.volumeVsAverage.short, percent),
+  number("price", ...named("avgVolume"), shares),
+  number("price", ...named("dollarVolume"), dollars),
   number("price", "upDownVolume", "Up volume over down volume, 50 days", "Up/down vol", times),
   number("price", "closingRange", "Close within the day's range (100 is the high)", "Close range", percent),
-  number("price", "range", "Average daily range, 21 days", "Range 21d", percent),
+  number("price", ...named("range"), percent),
   number("price", "beta", "Beta against the S&P 500", "Beta"),
 
   number("margins", "netMargin", "After-tax margin, last fiscal year", "Net margin", percent),
@@ -140,7 +142,7 @@ export function meets(rule: Rule, value: Value): boolean {
   return value >= (rule.from ?? "") && value <= (rule.to ?? "9999");
 }
 
-/** The daily bars a stock is measured from, packed so that every stock's fit in memory. */
+/** The daily bars a stock is measured from, packed so that every stock's fit in memory. Never written to: a past day's may be a view of the latest ones. */
 export interface Series {
   time: string[];
   close: Float64Array;
@@ -154,12 +156,11 @@ export interface Series {
 /** About two years, which is as far back as any period goes. */
 export const KEPT = 510;
 
-/** `intern` shares one copy of each day's text among all stocks. */
-export function pack(bars: readonly Bar[], intern = (day: string) => day): Series {
+export function pack(bars: readonly Bar[]): Series {
   const kept = bars.slice(-KEPT);
   const column = (key: "close" | "high" | "low" | "volume") => Float64Array.from(kept, (b) => b[key]);
   return {
-    time: kept.map((b) => intern(b.time)),
+    time: kept.map((b) => b.time),
     close: column("close"), high: column("high"), low: column("low"), volume: column("volume"),
     partial: kept.at(-1)?.partial ?? false,
   };

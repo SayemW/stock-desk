@@ -1,6 +1,6 @@
 // Adjusted earnings per share of the last four quarters and of the last fiscal year, each beside the
 // same three years earlier, from the results releases of the time. Adjusted at both ends or at neither.
-import { announcements, fetchText, fiscalNumber, quarterOf, readQuarter, type Known } from "./releases.ts";
+import { announcements, fetchText, fiscalNumber, quarterOf, readQuarter, type Known, type Filing } from "./releases.ts";
 import { companyFinancials, filingState } from "./sec.ts";
 import { history } from "./yahoo.ts";
 import { daysAfter, daysBetween } from "../shared/periods.ts";
@@ -115,7 +115,7 @@ export async function growthFrom(read: Read, end: string, number: number): Promi
 }
 
 /** Reads what's asked for of one company's releases, each page and period once. */
-function reader(known: Omit<Known, "text">, byQuarter: ReadonlyMap<string, { accn: string; filed: string }[]>): Read {
+function reader(known: Omit<Known, "text">, byQuarter: ReadonlyMap<string, Filing[]>): Read {
   const pages = new Map<string, Promise<string>>(), readings = new Map<string, Promise<Reading | null>>();
   const text = (url: string) => pages.get(url) ?? pages.set(url, fetchText(url)).get(url)!;
   const ask = async (end: string, months: number): Promise<Reading | null> => {
@@ -136,14 +136,17 @@ export async function adjustedGrowth(symbol: string, now = Date.now()): Promise<
   const state = await filingState(symbol);
   if (!state) return none("not found at SEC");
   const { splits } = await history(symbol), { quarters, years } = await companyFinancials(symbol, splits);
-  const ends = quarters.map((q) => q.end), byQuarter = new Map<string, { accn: string; filed: string }[]>();
+  const ends = quarters.map((q) => q.end), byQuarter = new Map<string, Filing[]>();
   for (const filing of await announcements(state.cik, now, REACH)) {
     const end = quarterOf(filing.filed, ends);
     if (end) byQuarter.set(end, [...(byQuarter.get(end) ?? []), filing]);
   }
-  const newest = [...byQuarter.keys()].sort().at(-1);
+  const read = reader({ symbol, cik: state.cik, quarters, years, splits }, byQuarter), found = [...byQuarter.keys()].sort();
+  let newest = found.pop();
+  // The newest report may have come out without a release, or before it.
+  if (newest && byQuarter.get(newest)!.every((f) => f.perhaps) && (await read(newest, 3))?.pair.now == null) newest = found.pop();
   if (!newest || now - Date.parse(newest) > 200 * DAY) return none("no results release of late");
   const number = fiscalNumber(newest, years);
   if (!number) return none("not sure: which quarter of its fiscal year the newest is");
-  return growthFrom(reader({ symbol, cik: state.cik, quarters, years, splits }, byQuarter), newest, number);
+  return growthFrom(read, newest, number);
 }

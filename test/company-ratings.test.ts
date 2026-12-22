@@ -58,3 +58,15 @@ test("strong quarters alone, without growth over three years, don't make the bes
   const { ranks } = companyRatings([company("STEADY", 2, 1), company("SLOWER", 1.5, 2), company("LOSS", 3, -1)], "2026-12-22");
   assert.ok(ranks.LOSS!.earnings! < ranks.STEADY!.earnings!);
 });
+
+test("only a company with a rating says that it goes by adjusted earnings", () => {
+  const company = (symbol: string, year: number): Company => ({
+    ...stock(symbol, 10),
+    quarters: [year - 1, year].map((y) => period(`${y}-09-30`, { eps: 1 })),
+    adjusted: { quarters: [{ end: `${year}-09-30`, now: 2, before: 1 }], growth: null },
+  });
+  const { ranks, unrated } = companyRatings([company("NEW", 2026), company("OLD", 2025)], "2026-12-22", true);
+  assert.deepEqual(ranks.NEW!.adjusted, ["latest"]);
+  assert.match(unrated.OLD!, /200 days old/);
+  assert.equal(ranks.OLD!.adjusted, undefined);
+});

@@ -16,6 +16,28 @@ export interface Split {
   ratio: number;
 }
 
+/** A quarter's earnings per share as the company adjusts them, from its results release, on today's shares. */
+export interface AdjustedQuarter {
+  end: string;
+  /** The day the release came out. */
+  filed: string;
+  now: number;
+  /** The same quarter a year before, as the same release has it. */
+  before: number | null;
+  /** The release's address at SEC. */
+  filing: string;
+  /** The row it's from, after what to be careful about, as in "Unchecked: Adjusted EPS". */
+  how: string;
+}
+
+/** What a company calls adjusted. Whatever isn't in here has only its official figure. */
+export interface AdjustedEps {
+  /** Newest first. */
+  quarters: AdjustedQuarter[];
+  /** The last four quarters together, and the same three years before. */
+  growth: { end: string; now: number; then: number; how: string } | null;
+}
+
 export interface History {
   symbol: string;
   bars: Bar[];
@@ -131,6 +153,17 @@ export interface Market {
   complete: boolean;
 }
 
+/**
+ * Earnings per share as a company adjusts them itself, without what it calls one-off, from its results
+ * releases. Both sides of each comparison are adjusted; what a release gives for one side only isn't here.
+ */
+export interface AdjustedEarnings {
+  /** Quarters and the same ones a year before. */
+  quarters: { end: string; now: number; before: number }[];
+  /** The latest four quarters up to `end` and the same four three years earlier; null where a release is missing. */
+  growth: { end: string; now: number; then: number } | null;
+}
+
 /** A company's figures, kept for every stock so that they can be ranked and screened. */
 export interface Company {
   symbol: string;
@@ -152,6 +185,8 @@ export interface Company {
   shares: number | null;
   /** The counts in the last two years' reports, newest last; missing in figures stored before this was kept. */
   counts?: ShareCount[];
+  /** Missing until its releases have been read, and where they give no adjusted figures. */
+  adjusted?: AdjustedEarnings;
 }
 
 /** A company's shares outstanding, on today's shares, and the day the report that says so was filed. */

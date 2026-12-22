@@ -1,6 +1,7 @@
 // The band over the chart: the company and its industry group, a few figures, and the price.
 import { pack, priceValues } from "../shared/measures.ts";
 import type { Value } from "../shared/measure-types.ts";
+import { NAMES } from "../shared/names.ts";
 import type { History } from "../shared/types.ts";
 import { amount, direction, el, price, signed } from "./format.ts";
 
@@ -20,17 +21,17 @@ export function facts(values: Values, { index = false, partial = false } = {}): 
     const x = number(values, id);
     return { label, hint, text: x === null ? "—" : write(x) };
   };
-  const offHigh = fact("offHigh", "Off high", "From the 52-week high", signed);
-  const range = fact("range", "Daily range", "Average over 21 days", (x) => `${x.toFixed(1)}%`);
+  const offHigh = fact("offHigh", NAMES.offHigh.name, "From the 52-week high", signed);
+  const range = fact("range", NAMES.range.name, "The high less the low, in percent of the price", (x) => `${x.toFixed(1)}%`);
   // While a day is trading, its volume isn't a whole day's, so the one before is compared.
-  const volume = fact("volumeVsAverage", partial ? "Prior volume vs average" : "Volume vs average", "Against the average of 50 days", signed);
+  const volume = fact("volumeVsAverage", partial ? "Prior volume against its 50-day average" : NAMES.volumeVsAverage.name, partial ? "Of the last full day, as today still trades" : "Of the day", signed);
   if (index) return [[offHigh, range], [volume]];
   return [
     [fact("marketValue", "Market value", "Price times shares outstanding", (x) => `$${amount(x)}`), offHigh, range],
     [
       volume,
-      fact("avgVolume", "Average volume", "Shares a day over 50 days", amount),
-      fact("dollarVolume", "In dollars", "Average a day over 50 days", (x) => `$${amount(x)}`),
+      fact("avgVolume", NAMES.avgVolume.name, "Shares a day", amount),
+      fact("dollarVolume", NAMES.dollarVolume.name, "Shares times price, a day", (x) => `$${amount(x)}`),
     ],
   ];
 }
