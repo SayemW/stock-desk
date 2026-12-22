@@ -13,7 +13,7 @@ import { fakeGoogle, listen } from "./google.ts";
 
 // The page is there without a build.
 mkdirSync("dist", { recursive: true });
-if (!existsSync("dist/sign-in.html")) writeFileSync("dist/sign-in.html", readFileSync("src/web/sign-in.html"));
+for (const page of ["sign-in.html", "privacy.html"]) if (!existsSync(`dist/${page}`)) writeFileSync(`dist/${page}`, readFileSync(`src/web/${page}`));
 
 const servers: Server[] = [];
 after(() => servers.forEach((s) => { s.closeAllConnections(); s.close(); }));
@@ -85,13 +85,15 @@ test("under \"invited\" nothing but the sign-in page answers without a session",
       await res.arrayBuffer();
     }
   }
-  for (const path of ["/", "/main.js", "/index.html", "/style.css", "/main.js.map", "/%61pi/ratings", "//api/ratings", "/x\"><script>"]) {
+  for (const path of ["/", "/main.js", "/index.html", "/help.html", "/main.js.map", "/%61pi/ratings", "//api/ratings", "/x\"><script>"]) {
     const res = await fetch(desk + path), text = await res.text();
     assert.equal(res.status, 401, path);
     assert.match(text, /Sign in with Google/);
-    assert.doesNotMatch(text, /<script/);
+    assert.equal(text.split("<script").length, 2, "only the page's own");
     assert.equal(res.headers.get("cache-control"), "no-store");
   }
+  assert.match(await (await fetch(`${desk}/ratings?day=2026-03-13`)).text(), /href="\/auth\/start\?to=%2Fratings%3Fday%3D2026-03-13"/);
+  assert.match(await (await fetch(`${desk}/privacy.html`)).text(), /What is kept of you/);
 });
 
 test("who isn't invited, or whose address Google hasn't checked, stays out and isn't kept", async () => {
