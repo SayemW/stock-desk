@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { evaluate, quote, type StockAlert } from "../src/shared/alerts.ts";
+
+const alert: StockAlert = { symbol: "ABC", kind: "price", target: 10, above: true };
+const bar = { time: "2026-01-02", open: 10, high: 10, low: 10, close: 10, volume: 100 };
+
+test("price and saved buy points use inclusive comparisons with missing quotes distinct", () => {
+  assert.equal(evaluate(alert, quote([])).met, null);
+  assert.equal(evaluate(alert, quote([bar])).met, true);
+  assert.equal(evaluate({ ...alert, kind: "pivot", target: 11 }, quote([bar])).met, false);
+  assert.equal(evaluate({ ...alert, above: false }, quote([bar])).met, true);
+});
+
+test("moving alerts need the entire trailing window including the current session", () => {
+  const bars = [...Array(199).fill(bar), { ...bar, close: 20 }];
+  assert.deepEqual(quote(bars), { date: bar.time, price: 20, sma50: 10.2, sma200: 10.05 });
+  const moving: StockAlert = { ...alert, kind: "sma50", target: null };
+  assert.equal(evaluate(moving, quote(bars.slice(-49))).met, null);
+  assert.equal(evaluate(moving, quote(bars)).met, true);
+  assert.equal(evaluate({ ...moving, kind: "sma200", above: false }, quote(bars)).met, false);
+});

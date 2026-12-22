@@ -5,6 +5,7 @@ import type { BulkStatus } from "../server/bulk.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
+import { makeAlerts } from "./alerts.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
 import { makeChart } from "./chart.ts";
@@ -16,7 +17,8 @@ import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const chart = makeChart($("#chart"), $("#legend"));
-const panels = makePanels($("#strip"), $("#panel"), [basesPanel, notesPanel(() => play(false))]);
+const alerts = makeAlerts(select);
+const panels = makePanels($("#strip"), $("#panel"), [basesPanel, alerts.panel, notesPanel(() => play(false))]);
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), select);
 const status = $("#status");
 const enc = encodeURIComponent;
@@ -66,6 +68,7 @@ async function select(next: string) {
     current = { history, figures: null };
     showPressure($("#pressure"), history.bars);
     panels.show({ symbol, history });
+    alerts.observe(symbol, history.bars);
     const found = await get<SymbolInfo[]>(`search?q=${enc(next)}`);
     if (symbol !== next) return;
     const info = found.find((s) => s.symbol === next);

@@ -1,3 +1,4 @@
+import { alertQuotes } from "./alerts.ts";
 import { ratingReport, type RatingReport } from "../shared/ratings.ts";
 import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -68,6 +69,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
   if (what === "ratings") return ratings && bulkStatus(await stockSymbols(), downloading).complete ? ratings : null;
   if (what === "status") return bulkStatus(await stockSymbols(), downloading);
+  if (what === "alert-quotes") return alertQuotes(url.searchParams.getAll("symbol"));
   if (what === "screen") return screen(url.searchParams.get("rules"), bulkStatus(await stockSymbols(), downloading));
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {

@@ -91,3 +91,5 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
 #rules > div { display: grid; grid-template-columns: 2fr 55px 1fr auto; gap: 5px; margin: 8px 0; }
 #editor [type=submit] { margin-left: auto; background: var(--accent); color: white; }
 #pressure summary { font-weight: 600; cursor: pointer; margin: 6px 0; }
+#alert-form { display: grid; gap: 6px; margin: 10px 0; }
+#alert-form > * { min-width: 0; width: 100%; }
