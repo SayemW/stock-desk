@@ -69,24 +69,37 @@ export function whoAsks(sessions: Sessions, tickets: Tickets, limits: Limits) {
     await next();
   };
 
-  /** For files: the database is asked only when the ticket has run out. There's a new one then, unless the day is used up. */
+  /** By the ticket, or else by the session, and then with a new ticket unless the day is used up. */
+  async function known(c: Context): Promise<{ id: string; ticket?: string } | null> {
+    const byTicket = await tickets.read(getCookie(c, TICKET, "host") ?? "");
+    if (byTicket !== null) return { id: byTicket };
+    await limits.address(addressOf(c));
+    const person = await sessions.find(sessionToken(c));
+    if (!person) return null;
+    await limits.day(person.id);
+    return { id: person.id, ticket: await tickets.make(person.id) };
+  }
+
+  /** For files: the database is asked only when the ticket has run out. */
   const byTicket: MiddlewareHandler<Asking> = async (c, next) => {
-    let id = await tickets.read(getCookie(c, TICKET, "host") ?? ""), renewed = "";
-    if (id === null) {
-      await limits.address(addressOf(c));
-      id = (await sessions.find(sessionToken(c)))?.id ?? null;
-      if (id === null) refuse(401, "Please sign in.");
-      await limits.day(id);
-      renewed = await tickets.make(id);
-    }
-    await limits.person(id);
-    c.set("person", id);
+    const found = await known(c);
+    if (!found) refuse(401, "Please sign in.");
+    await limits.person(found.id);
+    c.set("person", found.id);
     await next();
-    if (renewed) keepTicket(c, renewed);
+    if (found.ticket) keepTicket(c, found.ticket);
+  };
+
+  /** Whether someone is signed in, for the first page: a visitor gets another one. */
+  const isIn = async (c: Context): Promise<boolean> => {
+    const found = await known(c);
+    if (found?.ticket) keepTicket(c, found.ticket);
+    return found !== null;
   };
   return {
     byAddress,
     byTicket,
+    isIn,
     /** For a person's own things. */
     bySession: session(false),
     /** For signing out and deleting the account, which one can do however much of the day is used up. */

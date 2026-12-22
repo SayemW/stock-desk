@@ -23,8 +23,9 @@ const OWN = { origin: DESK };
 /** The app with a file, `/file`, and something of one's own, `/mine`. */
 function open(settings: Partial<Env> = {}) {
   const asked: string[] = [], d1 = madeUp((sql) => asked.push(sql)), { sqlite } = d1;
-  const { app, bySession, byTicket } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
+  const { app, bySession, byTicket, isIn } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
+  app.get("/", async (c) => c.text(await isIn(c) ? "the app" : "please sign in"));
   app.on(["GET", "PUT"], "/mine", bySession, (c) => c.text(c.get("person")));
 
   /** A browser as far as signing in needs one. */
@@ -83,7 +84,11 @@ test("one signs in, is known, and is unknown again after signing out", async () 
 test("a ticket opens files without the database, until it runs out", async () => {
   const { browser, asked } = open(), ann = browser();
   assert.equal((await ann.ask("/file")).status, 401);
+  assert.equal(await (await ann.ask("/")).text(), "please sign in");
   await ann.signIn("ann");
+  assert.equal(await (await ann.ask("/")).text(), "the app");
+  assert.ok(ann.jar.has("__Host-ticket"));
+  ann.jar.delete("__Host-ticket");
   const first = await ann.ask("/file");
   assert.deepEqual([await first.text(), first.headers.get("cache-control")], ["prices", "private"]);
   assert.ok(ann.jar.has("__Host-ticket"));
