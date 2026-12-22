@@ -46,3 +46,15 @@ test("five companies get a letter each, and earnings go from 1 to 99", () => {
   assert.match(unrated.S5!, /no earnings per share/);
   assert.throws(() => companyRatings([stocks[0]!, stocks[0]!], "2026-12-22"), /Duplicate/);
 });
+
+test("strong quarters alone, without growth over three years, don't make the best earnings", () => {
+  const ends = ["2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"];
+  /** With EPS of `now` in the latest quarter against 1, and of `then` three fiscal years ago against 4. */
+  const company = (symbol: string, now: number, then: number): Company => ({
+    ...stock(symbol, 10),
+    quarters: ["2025-09-30", "2026-09-30"].map((end, i) => period(end, { eps: i ? now : 1 })),
+    years: ends.map((end, i) => period(end, { eps: i === 3 ? 4 : then })),
+  });
+  const { ranks } = companyRatings([company("STEADY", 2, 1), company("SLOWER", 1.5, 2), company("LOSS", 3, -1)], "2026-12-22");
+  assert.ok(ranks.LOSS!.earnings! < ranks.STEADY!.earnings!);
+});
