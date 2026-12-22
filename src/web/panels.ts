@@ -1,6 +1,7 @@
 // The panels that open at the side of the screen, one at a time, from the strip at its edge.
 // A new panel is one entry in the list given to makePanels.
 import type { History } from "../shared/types.ts";
+import { rearranged } from "./arrangement.ts";
 import { el } from "./format.ts";
 
 /** What a panel is told about: the stock on the chart, and its prices once they're here. */
@@ -49,6 +50,7 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
     open = panel;
     localStorage.setItem("panel", panel?.id ?? "");
     draw();
+    rearranged();
   }
 
   for (const panel of panels) {
@@ -58,6 +60,11 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
   }
 
   return {
+    ids: panels.map((p) => p.id),
+    /** The open one's id; empty with none open. */
+    opened: () => open?.id ?? "",
+    /** Opens it by its id; empty closes the open one. */
+    choose: (id: string) => { if (id !== (open?.id ?? "")) choose(panels.find((p) => p.id === id)); },
     /** Draws the open panel again, whatever it's about: the page shows another day. */
     redraw: draw,
     refresh(id: string) {

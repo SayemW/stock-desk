@@ -9,6 +9,7 @@ import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.
 import { holdSize, pictureOf } from "./chart-picture.ts";
 import { AVERAGES, chartColors, makeSeries, openChart, type ChartColors } from "./chart-series.ts";
 import { makeTypePicker, type ChartType } from "./chart-type.ts";
+import { rearranged } from "./arrangement.ts";
 import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
@@ -115,9 +116,11 @@ class StockChart {
   #series: ReturnType<typeof makeSeries>;
   #over: ReturnType<typeof makeOverlays>;
   #compare: ReturnType<typeof makeCompare>;
-  #type: () => ChartType;
+  #types: ReturnType<typeof makeTypePicker>;
+  #type = (): ChartType => this.#types.now();
   #indicators: ReturnType<typeof makeIndicators>;
-  #chosen: ReturnType<typeof makeIndicatorPicker>;
+  #picker: ReturnType<typeof makeIndicatorPicker>;
+  #chosen = () => this.#picker.now();
   #legend: HTMLElement;
   #now: Request | null = null;
   /** The bars drawn, and how many older ones are left out until they're asked for. */
@@ -143,18 +146,25 @@ class StockChart {
     this.#chart = openChart(container, this.#colors);
     this.#series = makeSeries(this.#chart, this.#colors);
     this.#over = makeOverlays(this.#chart, this.#series, this.#colors, toolbar);
-    this.#type = makeTypePicker(types, () => {
+    this.#types = makeTypePicker(types, () => {
+      rearranged();
       if (this.#within) this.#intraday?.setType(this.#type());
       else this.#series.setType(this.#shown, this.#type());
     });
     this.#compare = makeCompare(this.#chart, comparing, () => this.#describe());
     this.#indicators = makeIndicators(this.#chart, this.#colors);
-    this.#chosen = makeIndicatorPicker(indicators, () => {
+    this.#picker = makeIndicatorPicker(indicators, () => {
+      rearranged();
       if (this.#within) return this.#intraday?.setIndicators(this.#chosen());
       if (this.#now) this.#redraw(this.#now);
     });
     this.#chart.subscribeCrosshairMove((move) => this.#describe(this.#places.get(move.time as string)));
     this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
+  }
+
+  /** What is chosen over the chart: how the prices are drawn, and the indicators. */
+  get choices() {
+    return { type: this.#types, indicators: this.#picker };
   }
 
   setStrength(symbol: string, rating: Rating | null) {

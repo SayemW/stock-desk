@@ -4,8 +4,9 @@ import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
 import type { History, Market } from "../shared/types.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api, wholeHistory } from "./api.ts";
-import { makeTimeframes, setupArrangement } from "./arrangement.ts";
+import { FRAMES, makeTimeframes, setFolded, setSize, setupArrangement } from "./arrangement.ts";
 import { basesPanel } from "./bases-panel.ts";
+import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
 import { checklist } from "./checklist.ts";
 import { $ } from "./dom.ts";
@@ -14,6 +15,7 @@ import { el } from "./format.ts";
 import { industryPanel } from "./industry-panel.ts";
 import { expect, forget, getHistory, getIndex } from "./kept.ts";
 import { startLive } from "./live.ts";
+import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { marketPanel } from "./market-panel.ts";
 import { newsPanel } from "./news-panel.ts";
@@ -175,6 +177,25 @@ function onAnotherDay(stepped: boolean) {
   else lists.open();
 }
 
+const arrangement = (): Arrangement => ({
+  size: document.body.dataset.size!, folded: document.body.classList.contains("folded"), panel: panels.opened(), timeframe: frames.chosen(),
+  type: chart.choices.type.now(), indicators: chart.choices.indicators.now(), columns: table.view,
+});
+
+/** Only what differs, so that no request or drawing is done twice. */
+function arrange({ size, folded, panel, timeframe, type, indicators, columns }: Arrangement) {
+  const now = arrangement(), { choices } = chart;
+  if (size !== now.size) setSize(size);
+  if (folded !== now.folded) setFolded(folded);
+  panels.choose(panel);
+  if (type !== now.type) choices.type.choose(type as ChartType);
+  if (JSON.stringify(indicators) !== JSON.stringify(now.indicators)) choices.indicators.choose(indicators);
+  if (timeframe !== now.timeframe) frames.choose(timeframe);
+  if (JSON.stringify(columns) === JSON.stringify(now.columns)) return;
+  localStorage.setItem("stock-columns", JSON.stringify(columns));
+  table.configure(columns);
+}
+
 function exportCsv() {
   const file = new Blob(["\uFEFF", table.csv()], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(file);
@@ -196,6 +217,13 @@ const live = startLive({ open: () => stock.symbol, rows: table.visible, show: sh
 makeTree($("#tree"), lists.picker, $<HTMLSelectElement>("#reports"));
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
 setupArrangement();
+document.addEventListener("arrangement-changed", makeLayouts($("#tree"), {
+  known: {
+    size: [...document.querySelectorAll<HTMLElement>("#sizes [data-s]")].map((b) => b.dataset.s!),
+    panel: ["", ...panels.ids], timeframe: FRAMES.map(String), type: NAMES,
+  },
+  now: arrangement, arrange,
+}));
 $("#export-csv").onclick = exportCsv;
 setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
 document.addEventListener("keydown", onKey);

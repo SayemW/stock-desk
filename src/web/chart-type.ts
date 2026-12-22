@@ -8,7 +8,7 @@ const TYPES = {
   closes: ["Closes", "A line through the closes"],
 } as const;
 export type ChartType = keyof typeof TYPES;
-const NAMES = Object.keys(TYPES) as ChartType[];
+export const NAMES = Object.keys(TYPES) as ChartType[];
 
 /** What any of the types is drawn from. */
 interface Candle { time: Time | string; open: number; high: number; low: number; close: number }
@@ -17,21 +17,20 @@ interface Candle { time: Time | string; open: number; high: number; low: number;
 export const chartType = (kept: string | null): ChartType => NAMES.find((name) => name === kept) ?? "bars";
 
 /** A button for each type; `changed` is called when another is chosen. The choice stays for the next visit. */
-export function makeTypePicker(box: HTMLElement, changed: () => void): () => ChartType {
+export function makeTypePicker(box: HTMLElement, changed: () => void) {
   let type = chartType(localStorage.getItem("chart-type"));
   const buttons = NAMES.map((name) => el("button", TYPES[name][0], { title: TYPES[name][1] }));
   const press = () => buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(NAMES[i] === type)));
-  buttons.forEach((button, i) => {
-    button.onclick = () => {
-      type = NAMES[i]!;
-      localStorage.setItem("chart-type", type);
-      press();
-      changed();
-    };
-  });
+  function choose(next: ChartType) {
+    type = next;
+    localStorage.setItem("chart-type", type);
+    press();
+    changed();
+  }
+  buttons.forEach((button, i) => { button.onclick = () => choose(NAMES[i]!); });
   box.append(...buttons);
   press();
-  return () => type;
+  return { now: () => type, choose };
 }
 
 /**

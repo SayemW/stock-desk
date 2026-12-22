@@ -137,7 +137,9 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - Over the chart, the company at a glance: last price and change, volume against normal, average
   volume in shares and dollars, distance from the 52-week high and to the buy point, daily range,
   market value, relative strength, and the industry group with its rank among all groups.
-- Drawing tools, comparing stocks, a crosshair, saved layouts.
+- Drawing tools, comparing stocks, a crosshair.
+- Layouts kept under a name, in the tree beside the table: chart type, indicators, timeframe, the table's size
+  and columns, and the open side panel.
 - Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD
   and average true range, each with lengths of your choice.
 - Seeing everything as it was on a past day of the last year: prices, strength ratings, tables, screens

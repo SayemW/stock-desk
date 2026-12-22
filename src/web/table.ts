@@ -3,6 +3,7 @@ import { choices, editColumns, layout, withColumn, type Layout } from "./columns
 import type { TableValues } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { post } from "./api.ts";
+import { rearranged } from "./arrangement.ts";
 import type { Flags } from "./flags.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
@@ -85,6 +86,7 @@ class StockTable {
     this.view = next;
     this.arrange(this.own);
     this.reload();
+    rearranged();
   }
 
   /** Sets the columns up again, with the report's `own` if it has one. */
@@ -92,7 +94,7 @@ class StockTable {
     this.own = own;
     this.shown = withColumn(this.view, own);
     this.fields = columns(this.shown.visible);
-    if (this.sort && !this.shown.visible.includes(this.sort.key)) this.sort = null;
+    if (this.sort && this.sort.key !== "flag" && !this.shown.visible.includes(this.sort.key)) this.sort = null;
     this.header();
   }
 
