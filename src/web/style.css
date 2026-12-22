@@ -78,3 +78,9 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
   #panel { width: auto; border-left: 0; }
   #top:has(#panel:not([hidden])) #figures { display: block; }
 }
+#panel button.index { display: block; width: 100%; text-align: left; margin-top: 8px; }
+#panel .detail { font-variant-numeric: tabular-nums; margin: 2px 2px 0; }
+#panel .detail div { color: var(--dim); }
+#panel .legend { display: flex; gap: 10px; margin-top: 10px; color: var(--dim); font-size: 11px; }
+#panel .legend i { display: inline-block; width: 10px; height: 2px; margin-right: 4px; vertical-align: middle; }
+#panel .readout { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }

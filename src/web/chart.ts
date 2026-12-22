@@ -1,6 +1,7 @@
 import {
   BarSeries, ColorType, createChart, createSeriesMarkers, HistogramSeries, LineSeries, PriceScaleMode, type Time,
 } from "lightweight-charts";
+import { INDEXES, sellingDays } from "../shared/market.ts";
 import { aggregate, relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
@@ -75,12 +76,17 @@ export function makeChart(container: HTMLElement, legend: HTMLElement) {
       });
       volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: b.close >= (shown[i - 1]?.close ?? b.open) ? up : down })));
       volumeAverage.setData(line(sma(shown.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
-      rs.setData(index ? relativeStrength(shown, aggregate(index.bars, timeframe)) : []);
-      const found = bases.show(history.bars, shown, timeframe);
+      const market = INDEXES.find((i) => i.symbol === history.symbol);
+      // Against itself the S&P 500 would be a flat line.
+      rs.setData(index && history.symbol !== index.symbol ? relativeStrength(shown, aggregate(index.bars, timeframe)) : []);
+      // Bases and buy points are for stocks.
+      const found = bases.show(market ? [] : history.bars, shown, timeframe);
+      const selling = market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
       baseText = found.text;
       // Each announcement goes on the first bar on or after its day.
       markers.setMarkers([
         ...found.markers,
+        ...selling.map((day) => ({ time: day as Time, position: "aboveBar" as const, shape: "arrowDown" as const, color: down, size: 0.8 })),
         ...(figures?.quarters ?? []).flatMap((q) => {
           const bar = q.announced ? shown.find((b) => b.time >= q.announced!) : undefined;
           if (!bar) return [];

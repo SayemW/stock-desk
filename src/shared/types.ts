@@ -85,3 +85,25 @@ export interface Report {
   /** The latest trading day among the prices; null before there are any. */
   asOf: string | null;
 }
+
+/** Where all stocks stood on one day. Shares are percents. */
+export interface Breadth {
+  date: string;
+  above50: number | null;
+  above200: number | null;
+  /** Stocks that closed up and down. */
+  up: number;
+  down: number;
+  /** Stocks past their highest and lowest of the year before. */
+  highs: number | null;
+  lows: number | null;
+  stocks: number;
+}
+
+export interface Market {
+  /** Oldest first; empty before there are prices. */
+  days: Breadth[];
+  expected: number;
+  /** False while the download is unfinished or some prices are missing or old. */
+  complete: boolean;
+}

@@ -1,22 +1,27 @@
-// Works the reports out once after each download and keeps them.
+// Works the reports and the market's breadth out once after each download and keeps them.
 import { allBars, type BulkStatus } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
+import { breadthBuilder } from "../shared/market.ts";
 import { REPORTS, reportBuilder } from "../shared/reports.ts";
-import type { Report, ReportName, SymbolInfo } from "../shared/types.ts";
+import type { Market, Report, ReportName, SymbolInfo } from "../shared/types.ts";
 
 let results = reportBuilder().finish();
+let breadth = breadthBuilder().finish();
 let queue = Promise.resolve();
 
 async function build(stocks: SymbolInfo[]) {
   const names = new Map(stocks.map((s) => [s.symbol, s.name]));
   const builder = reportBuilder();
+  const counts = breadthBuilder();
   let done = 0;
   for (const [symbol, bars] of allBars(names.keys())) {
     builder.add(symbol, names.get(symbol)!, bars);
+    counts.add(bars);
     // Let requests through between batches.
     if (++done % 50 === 0) await new Promise((r) => setImmediate(r));
   }
   results = builder.finish();
+  breadth = counts.finish();
 }
 
 /** One build at a time; the last one asked for wins. */
@@ -28,4 +33,8 @@ export function buildReports(stocks: SymbolInfo[]): Promise<void> {
 export function report(name: string, status: BulkStatus): Report {
   if (!Object.hasOwn(REPORTS, name)) throw new HttpError(404, "No such report");
   return { ...results(name as ReportName), expected: status.expected, complete: status.complete };
+}
+
+export function market(status: BulkStatus): Market {
+  return { days: breadth, expected: status.expected, complete: status.complete };
 }
