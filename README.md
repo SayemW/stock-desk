@@ -67,6 +67,7 @@ the latest session. All four reports require a close of at least $10 and an aver
 
 ### The chart
 - Daily, weekly and monthly, from the first trading day on, and intraday where the data allows.
+  The chart reopens on the timeframe last used.
 - Price bars and other chart types, volume with its average, moving averages, the S&P 500 for
   comparison, and a relative strength line: the stock's price divided by the S&P 500.
 - Highs and lows marked with their prices, earnings dates with the change, splits, the first

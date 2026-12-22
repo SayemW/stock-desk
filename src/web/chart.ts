@@ -2,12 +2,13 @@ import {
   BarSeries, ColorType, createChart, createSeriesMarkers, HistogramSeries, LineSeries, PriceScaleMode, type SeriesMarker, type Time,
 } from "lightweight-charts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
-import { aggregate, relativeStrength, sma, type Timeframe } from "../shared/series.ts";
+import { aggregate, relativeStrength, sma, turns, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { makeDrawings } from "./drawings.ts";
 import { makeEarningsMarks } from "./earnings-marks.ts";
 import { amount, el, price, signed } from "./format.ts";
+import { makePriceMarks } from "./price-marks.ts";
 
 const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -18,6 +19,8 @@ const AVERAGES: Record<Timeframe, [number, string][]> = {
   M: [[10, "#2456a6"]],
 };
 const VISIBLE: Record<Timeframe, number> = { D: 250, W: 156, M: 120 };
+/** How many bars either side a high or low must beat to have its price written. */
+const TURN: Record<Timeframe, number> = { D: 10, W: 8, M: 6 };
 
 export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement) {
   const chart = createChart(container, {
@@ -45,7 +48,11 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
   const bases = makeBases(chart, bars, "#7a7f1f");
   const drawings = makeDrawings(chart, bars, toolbar);
   const earnings = makeEarningsMarks(chart, bars, color("--accent"), color("--bg"));
+  const prices = makePriceMarks(chart, bars, color("--dim"));
   let shown: Bar[] = [];
+  let turned: { highs: number[]; lows: number[] } = { highs: [], lows: [] };
+  /** The first bar's day, where it's the stock's first day of trading. */
+  let firstDay = "";
   let baseText = "";
   let news = { symbol: "", days: [] as string[] };
   let onSymbol = "";
@@ -59,7 +66,19 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
     const headlines = [...times].flatMap((time) =>
       time ? [{ time: time as Time, position: "aboveBar" as const, shape: "circle" as const, color: "#8a5cc2", size: 0.6, text: "N" }] : [],
     );
-    markers.setMarkers([...others, ...headlines].sort((a, b) => String(a.time).localeCompare(String(b.time))));
+    const all = [...others, ...headlines].sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    markers.setMarkers(all);
+    // Prices stand clear of whatever the markers write on the same side of a bar.
+    const busy = new Set(all.map((m) => `${m.position} ${String(m.time)}`));
+    const at = (i: number, above: boolean, text?: string) => {
+      const bar = shown[i]!;
+      const value = above ? bar.high : bar.low;
+      return { time: bar.time, price: value, text: text ?? price(value), above, clear: busy.has(`${above ? "aboveBar" : "belowBar"} ${bar.time}`) };
+    };
+    const extremes = [...turned.highs.map((i) => at(i, true)), ...turned.lows.map((i) => at(i, false))];
+    extremes.sort((a, b) => a.time.localeCompare(b.time));
+    // Last, so that it's drawn first and wins over a price it would run into.
+    prices.show(firstDay ? [...extremes, at(0, false, `first trade ${firstDay}`)] : extremes);
   }
 
   function describe(bar: Bar | undefined, lengths: [number, string][]) {
@@ -89,6 +108,8 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
     },
     show(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
       shown = aggregate(history.bars, timeframe);
+      turned = turns(shown, TURN[timeframe]);
+      firstDay = history.bars[0] && history.bars[0].time === history.firstTradeDate ? history.firstTradeDate : "";
       lengths = AVERAGES[timeframe];
       const closes = shown.map((b) => b.close);
       const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null ? [] : [{ time: shown[i]!.time, value }]));
