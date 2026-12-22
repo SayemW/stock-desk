@@ -138,7 +138,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   volume in shares and dollars, distance from the 52-week high, daily range, market value, relative
   strength, and the industry group with its rank among all groups.
 - Drawing tools, comparing stocks, a crosshair.
-- Layouts kept under a name, in the tree beside the table: chart type, indicators, timeframe, columns,
+- Layouts kept under a name, in the table's menu: chart type, indicators, timeframe, columns,
   the open side panel, and what was made smaller or put away.
 - Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD
   and average true range, each with lengths of your choice.
