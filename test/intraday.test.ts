@@ -80,3 +80,19 @@ test("reads the minutes asked for", () => {
   assert.equal(readEvery("60"), 60);
   assert.throws(() => readEvery("7"), HttpError);
 });
+
+test("where Yahoo refuses the longest range, two years are asked for, and nothing is paused", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const urls: string[] = [];
+  const now = Date.parse("2026-12-22T18:00:10Z");
+  const client = patient((url) => {
+    const range = new URL(url).searchParams.get("range")!;
+    urls.push(range);
+    return range === "730d" ? Promise.reject(new HttpError(422, "not available")) : Promise.resolve(Response.json(answer([bar("2026-12-22T17:30:00Z", 100)])));
+  }, () => now);
+  const intraday = makeIntraday(client, () => now);
+  assert.equal((await intraday("ZBAO", 60)).bars.length, 1);
+  await intraday("ZBAO", 60);
+  assert.deepEqual(urls, ["730d", "2y"]);
+  assert.ok(client.ready());
+});
