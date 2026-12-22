@@ -1,6 +1,6 @@
 // Brings all stocks' data up to date, and works out from it what needs every stock.
 import { combine, priceParts, type Grades } from "../shared/combined.ts";
-import { companyRatings } from "../shared/company-ratings.ts";
+import { companyGrades } from "./company-grades.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import { bulkStatus, download, storedDay } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
@@ -98,7 +98,7 @@ async function rankStored() {
   const symbols = stocks.map((s) => s.symbol);
   const companies = await readCompanies(symbols);
   // The company ratings need no prices, so a missing S&P 500 mustn't cost them.
-  const next: Grades | null = companyStatus(symbols, false).complete ? companyRatings(companies.values()) : null;
+  const next: Grades | null = companyStatus(symbols, false).complete ? companyGrades(companies.values()) : null;
   grades = next;
   const index = await storedIndex().catch(async (error: unknown) => {
     // Nor the reports, which don't need it either.
