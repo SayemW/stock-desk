@@ -47,7 +47,7 @@ test("the report lists recent results newest first and holds back an older quart
   });
   const add = (symbol: string, announced: string, quarters: Period[], prices = bars(50)) => {
     db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at) VALUES (?, 'ok', ?, 0)").run(symbol, JSON.stringify(prices));
-    db.prepare("INSERT INTO companies VALUES (?, 'ok', ?, ?, 0)").run(symbol, `3 0001-26-1 ${announced} []`,
+    db.prepare("INSERT INTO companies (symbol, outcome, filed, data, checked_at) VALUES (?, 'ok', ?, ?, 0)").run(symbol, `3 0001-26-1 ${announced} []`,
       JSON.stringify({ symbol, sic: "", industry: "", quarters, years: [], annual: {}, shares: null }));
   };
   add("IN", day(3), [quarter(day(30), day(3))]);
