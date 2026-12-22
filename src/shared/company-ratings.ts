@@ -1,6 +1,6 @@
 // Rates companies against each other on their earnings and on their business.
 import { earningsGrowth, type Growth } from "./earnings-rating.ts";
-import { BUSINESS_WEIGHTS, EARNINGS_WEIGHTS, fifth, ratingAmong } from "./formulas.ts";
+import { BUSINESS_WEIGHTS, EARNINGS_MISSING, EARNINGS_WEIGHTS, fifth, ratingAmong } from "./formulas.ts";
 import { growthOver, hasFigures, isRecent } from "./periods.ts";
 import { countRated, gradeScores, scoresByPlace } from "./ratings.ts";
 import type { Company, Period } from "./types.ts";
@@ -47,7 +47,7 @@ export function companyRatings(companies: Iterable<Company>, asOf = new Date().t
     if (typeof found === "string") unrated[company.symbol] = found;
     else growth.set(company.symbol, found);
   }
-  const earnings = gradeScores(scoresByPlace(growth, EARNINGS_WEIGHTS), ratingAmong);
+  const earnings = gradeScores(scoresByPlace(growth, EARNINGS_WEIGHTS, EARNINGS_MISSING), ratingAmong);
   const letters = gradeScores(scoresByPlace(business, BUSINESS_WEIGHTS), fifth);
   const ranks = Object.fromEntries([...business.keys()].map((symbol) =>
     [symbol, { earnings: earnings.get(symbol) ?? null, business: letters.get(symbol) ?? null }]));

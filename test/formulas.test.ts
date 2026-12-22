@@ -22,7 +22,8 @@ test("a score is the weighted mean of the places there are", () => {
   const places = { latest: 1, before: 0.5, earlier: 0, years3: 0.2, years5: 1, steady: 0.5 };
   near(f.placesScore(places, f.EARNINGS_WEIGHTS), (5 + 2 + 0 + 1 + 1 + 1) / 19);
   near(f.placesScore({ ...places, years3: null, years5: null }, f.EARNINGS_WEIGHTS), (5 + 2 + 0 + 1) / 13);
-  assert.equal(f.placesScore({ a: null, b: null }, { a: 1, b: 2 }), null);
+  near(f.placesScore({ ...places, years3: null, years5: null }, f.EARNINGS_WEIGHTS, { years3: 0.2 }), (5 + 2 + 0 + 1 + 1) / 18);
+  assert.equal(f.placesScore({ a: null, b: null }, { a: 1, b: 2 }, { a: 0.5 }), null);
 });
 
 test("letters are even fifths", () => {

@@ -31,16 +31,21 @@ export function fifth(below: number, count: number): string {
   return "EDCBA"[Math.min(4, Math.floor((5 * below) / count))]!;
 }
 
-/** The places from 0 to 1 that something has, weighted and averaged; null with none. A missing one is left out. */
-export function placesScore<K extends string>(places: Record<K, number | null>, weights: Record<K, number>): number | null {
+/**
+ * The places from 0 to 1 that something has, weighted and averaged; null with none. A missing one
+ * is left out, or stands where `missing` says.
+ */
+export function placesScore<K extends string>(places: Record<K, number | null>, weights: Record<K, number>, missing: Partial<Record<K, number>> = {}): number | null {
+  const parts = Object.keys(weights) as K[];
+  if (parts.every((part) => places[part] === null)) return null;
   let sum = 0, weight = 0;
-  for (const part of Object.keys(weights) as K[]) {
-    const place = places[part];
-    if (place === null) continue;
+  for (const part of parts) {
+    const place = places[part] ?? missing[part];
+    if (place === undefined) continue;
     sum += weights[part] * place;
     weight += weights[part];
   }
-  return weight ? sum / weight : null;
+  return sum / weight;
 }
 
 // ---- Relative strength ----
@@ -74,6 +79,8 @@ export function yearlyRate(then: number, now: number, span: number): number {
  * quarters, the growth a year over three and five years, and how steady its earnings are.
  */
 export const EARNINGS_WEIGHTS = { latest: 5, before: 4, earlier: 2, years3: 5, years5: 1, steady: 2 };
+/** Where a company without a figure stands on it, from 0 to 1, such as `{ years3: 0.2 }`. Those not named are left out. */
+export const EARNINGS_MISSING: Partial<typeof EARNINGS_WEIGHTS> = {};
 
 const average = (list: readonly number[]) => list.reduce((sum, x) => sum + x, 0) / list.length;
 
