@@ -42,24 +42,49 @@ test("a group's letter goes by its rank as a share of all groups", () => {
     ["A+", "A+", "A", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "E", "E"]);
 });
 
-test("pressure weighs each day by its volume and by how new it is", () => {
-  const day = (close: number, volume = 100, before = 10) => ({ high: 11, low: 9, close, volume, before });
-  near(f.pressureScore([day(11)]), 1 + 5 * 0.08);
-  near(f.pressureScore([day(9)]), -1 - 5 * 0.08);
-  near(f.pressureScore([day(10.5)]), 0.5 + 5 * 0.05);
-  // The newer of two equal and opposite days counts twice, and volume counts as it is.
-  near(f.pressureScore([day(9), day(11)]), 1.4 / 3);
-  near(f.pressureScore([day(9, 400), day(11, 100)]), (-1.4 * 4 + 1.4 * 2) / 6);
-  // A gap up belongs to the day's range: closing at its low is still halfway from the close before.
-  near(f.pressureScore([{ high: 14, low: 12, close: 12, volume: 1, before: 10 }]), 0 + 5 * 0.08);
-  assert.equal(f.pressureScore([day(10, 0)]), null);
+const WAVES = Array.from({ length: 400 }, (_, i) => {
+  const before = 50 + 9 * Math.sin((i - 1) / 17) + (i % 5), close = 50 + 9 * Math.sin(i / 17) + ((i + 1) % 5);
+  return { before, close, high: Math.max(before, close) + (i % 3), low: Math.min(before, close) - (i % 4), volume: i % 41 ? 1000 + 300 * (i % 7) : 90_000 };
 });
 
-test("pressure letters start where the reference's do", () => {
-  const starts = [0.52, 0.32, 0.27, 0.21, 0.15, 0.11, 0.09, 0.03, 0, -0.02, -0.09, -0.13];
+test("pressure is the line's distance from its own mean of the year, by the formula written out", () => {
+  // Each average with all its weights, instead of from the one before.
+  const fade = (values: number[], n: number) => values.map((_, at) => {
+    const weights = values.slice(0, at + 1).map((_, i) => (1 - 2 / (n + 1)) ** (at - i));
+    return weights.reduce((sum, w, i) => sum + w * values[i]!, 0) / weights.reduce((sum, w) => sum + w, 0);
+  });
+  const moves = WAVES.map(({ high: h, low: l, close: c, before: p }) => (c - p + 0.7 * (2 * c - h - l)) / p);
+  const usual = fade(moves.map(Math.abs), 42), traded = fade(WAVES.map((d) => d.volume), 20);
+  const days = moves.map((d, i) => Math.max(-5, Math.min(5, d / usual[i]!)) * Math.min(6, WAVES[i]!.volume / traded[i]!) ** (1 / 3));
+  const year = fade(fade(days, 42), 2).slice(-260), mean = year.reduce((a, b) => a + b) / 260;
+  near(f.pressureScore(WAVES)!, (year.at(-1)! - mean) / Math.sqrt(year.reduce((sum, x) => sum + (x - mean) ** 2, 0) / 260));
+});
+
+test("pressure doesn't depend on the price's or the volume's size, and turns round with the days", () => {
+  const score = f.pressureScore(WAVES)!;
+  near(f.pressureScore(WAVES.map((d) => ({ before: d.before * 3, close: d.close * 3, high: d.high * 3, low: d.low * 3, volume: d.volume * 7 })))!, score);
+  const up = { before: 10, close: 10.5, high: 10.5, low: 10, volume: 100 }, down = { before: 10, close: 9.5, high: 10, low: 9.5, volume: 100 };
+  const turned = (first: typeof up, then: typeof up) => f.pressureScore(Array.from({ length: 300 }, (_, i) => (i < 270 ? first : then)))!;
+  assert.ok(turned(down, up) > 1.35);
+  near(turned(up, down), -turned(down, up));
+});
+
+test("there is no pressure in the first ten days, without volume, or where nothing moves", () => {
+  assert.equal(f.pressureScore(WAVES.slice(0, 10)), null);
+  assert.equal(f.pressureScore(WAVES.map((d) => ({ ...d, volume: 0 }))), null);
+  assert.equal(f.pressureScore(WAVES.map((d) => ({ ...d, before: 10, close: 10, high: 10, low: 10 }))), null);
+  for (const way of [1.01, 1.001, 0.99]) {
+    const alike = Array.from({ length: 500 }, (_, i) => ({ before: way ** i, close: way ** (i + 1), high: Math.max(way ** i, way ** (i + 1)), low: Math.min(way ** i, way ** (i + 1)), volume: 100 }));
+    assert.equal(f.pressureScore(alike), null);
+  }
+});
+
+test("pressure letters start at their scores, and a young stock gets C at most", () => {
+  const starts = [1.35, 0.9, 0.75, 0.6, 0.4, 0.25, 0.15, 0, -0.1, -0.2, -0.55, -0.7];
   const letters = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "E"];
-  assert.deepEqual(starts.map(f.pressureLetter), letters.slice(0, -1));
+  assert.deepEqual(starts.map((x) => f.pressureLetter(x)), letters.slice(0, -1));
   assert.deepEqual(starts.map((x) => f.pressureLetter(x - 0.001)), letters.slice(1));
+  assert.deepEqual([f.pressureLetter(2, 360), f.pressureLetter(2, 361), f.pressureLetter(-0.6, 100)], ["C", "A+", "D-"]);
 });
 
 test("the combined score adds up its parts, each from 0 to 1", () => {
