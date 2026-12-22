@@ -41,7 +41,11 @@ interface Open extends Table {
 
 const spanOf = (attributes: string, name: string) => Number(new RegExp(`${name}\\s*=\\s*["']?\\s*(\\d+)`, "i").exec(attributes)?.[1] ?? 1);
 
+/** What a browser leaves out, and a cell's columns with it. Some releases have many such cells, in some rows only. */
+const HIDDEN = /\bdisplay\s*:\s*none\b/i;
+
 function openCell(table: Open, attributes: string) {
+  if (HIDDEN.test(attributes)) return void (table.cell = { text: "", from: 0, to: 0 });
   const row = table.rows.at(-1) ?? table.rows[table.rows.push([]) - 1]!;
   let from = row.at(-1)?.to ?? 0;
   for (let held; (held = table.held.find((h) => h.from <= from && h.to > from)); ) from = held.to;

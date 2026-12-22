@@ -71,6 +71,8 @@ test("the reader takes the longer period when it's asked for, and never twelve m
   assert.deepEqual(read("Year-to-date September 30,", 9), { now: 1.55, before: 1.2 });
   assert.deepEqual(read("Nine Months Ended September 30,"), { now: 0.52, before: 0.41 });
   assert.deepEqual(read("Twelve Months Ended September 30,", 9), NONE);
+  assert.deepEqual(read("Fiscal year-to-date September 30,", 9), { now: 1.55, before: 1.2 });
+  assert.deepEqual(read("Fiscal Year September 30,", 9), NONE);
   assert.deepEqual(read("Trailing Twelve Months Ended September 30,", 12), NONE);
 });
 
@@ -114,4 +116,10 @@ test("four releases give both versions on today's shares, also from SEC's older 
   assert.deepEqual(faults(csv), []);
   assert.equal(summary(csv), "1 companies; both ends of the last four quarters for 1, of the last year for 1.");
   assert.deepEqual(faults(csv.replace("four quarters", "someone@example.com")), ["line 2: how"]);
+});
+
+test("months so far without a day are told by the newest fiscal year and the official figure", () => {
+  const html = `<table><tr><td></td><td>Q3</td><td>Q3</td><td>YTD</td><td>YTD</td></tr><tr><td></td><td>FY2026</td><td>FY2025</td><td>FY2026</td><td>FY2025</td></tr>
+    <tr><td>Diluted EPS</td><td>0.40</td><td>0.30</td><td>1.10</td><td>0.90</td></tr><tr><td>Adjusted diluted EPS</td><td>0.52</td><td>0.41</td><td>1.55</td><td>1.20</td></tr></table>`;
+  assert.deepEqual(releaseEps(html, { end: "2026-03-31", months: 9, official: { now: 1.1, before: 0.9 }, number: 3 }).adjusted, { now: 1.55, before: 1.2 });
 });
