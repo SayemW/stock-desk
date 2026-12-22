@@ -110,8 +110,8 @@ export function salesOf(data: CompanyFacts, currency: string): Value[] {
   const usual = usualSales(data, currency, lines), lender = lenderSales(data, currency);
   // One that reported this way long ago is judged by what it gives now.
   if (!lender || latest(lender) < latest(usual) || !goesOn(lender, data, currency)) return usual;
-  // A company with a small bank or finance arm is no lender.
-  if (smallBeside(lender, byPeriod(usual)).length) return usual;
+  // A company with a small bank or finance arm is no lender. A single large figure of long ago doesn't say so.
+  if (latest(usual) === latest(lender) && smallBeside(lender, byPeriod(usual)).length) return usual;
   // Earlier years only from a line that means the same: a jump between two kinds of sales is no growth.
   return lines.filter((list) => isSame(list, lender)).reduce(filledIn, lender);
 }

@@ -36,7 +36,10 @@ interface Way { person: Person | null; limits: VisitorLimits | null; job: () => 
 async function answer(req: IncomingMessage, res: ServerResponse, url: URL, { person, limits, job, headers }: Way) {
   try {
     // At home there's nobody to hold back.
-    await sendJson(req, res, await (limits ? limits.run(req, person?.id ?? null, job) : job()), { path: url.pathname, headers });
+    const value = await (limits ? limits.run(req, person?.id ?? null, job) : job());
+    // The files of several stocks: the page keeps each by itself.
+    if (value instanceof Uint8Array) return void res.writeHead(200, { "content-type": "application/octet-stream", "content-length": value.length, "cache-control": "no-store" }).end(value);
+    await sendJson(req, res, value, { path: url.pathname, headers });
   } catch (error) {
     const { log, say } = error instanceof HttpError ? { log: error, say: error.message } : unforeseen(error, limits !== null);
     const status = error instanceof HttpError ? error.status : error instanceof URIError ? 400 : 502;
