@@ -15,6 +15,8 @@ export function stale(kept: { fetched: number } | undefined, now: number, fresh 
   return phaseAt(now) === "after" ? kept.fetched < settledAt(now) : now - kept.fetched >= fresh;
 }
 
+const unknown = (error: Error) => error instanceof HttpError && [400, 404, 422].includes(error.status);
+
 type Get = (url: string) => Promise<Response>;
 
 /** Shares a request already on its way, and stops asking for a while when one is refused. */
@@ -28,7 +30,7 @@ export function patient(get: Get, clock: () => number) {
     if (error instanceof Limited) return;
     console.error("Live prices:", error.message);
     // A stock Yahoo doesn't know, or has no such days of, says nothing about the others.
-    if (error instanceof HttpError && [400, 404, 422].includes(error.status)) return;
+    if (unknown(error)) return;
     // Requests refused together count as one refusal.
     if (clock() < resume) return;
     resume = clock() + pause;
@@ -37,7 +39,8 @@ export function patient(get: Get, clock: () => number) {
 
   return {
     ready: () => clock() >= resume,
-    ask(url: string, take: (answer: unknown) => void): Promise<void> {
+    /** `none` is told where there is nothing to be had, as of a stock Yahoo doesn't know. */
+    ask(url: string, take: (answer: unknown) => void, none = () => {}): Promise<void> {
       let job = asked.get(url);
       if (!job) {
         job = get(url)
@@ -45,7 +48,7 @@ export function patient(get: Get, clock: () => number) {
             take(await response.json());
             pause = PAUSE;
           })
-          .catch(failed)
+          .catch((error: Error) => { if (unknown(error)) none(); failed(error); })
           .finally(() => asked.delete(url));
         asked.set(url, job);
       }

@@ -60,7 +60,7 @@ const intradayPath = (symbol: string, every: Every) => `intraday/${enc(symbol)}?
 const MINUTES = 20_000;
 
 /** Whether nothing has traded since. */
-const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low;
+const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low && a.partial === b.partial;
 
 export class StockView {
   symbol = "";
@@ -81,6 +81,7 @@ export class StockView {
 
   /** The same stock, for when the page shows another day. */
   async again() {
+    this.#header.outside(null);
     // The figures of the other day go first, as they'd stay until this day's are here.
     this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
     this.#parts.chart.setNews(this.symbol, []);
@@ -161,11 +162,11 @@ export class StockView {
 
   /** The bars since the last one held, which was still trading. On another day all of them, as a split may have come. */
   async #moveIntraday(asked: Current, held: Intraday) {
-    // The first request failed, or found nothing: it's made again, which also clears its message.
-    if (!held.bars.length) return this.#drawIntraday(asked, held.every);
     // The minutes come from their source once a minute, whatever the price does meanwhile.
     if (Date.now() - this.#minutesAsked < MINUTES) return;
     this.#minutesAsked = Date.now();
+    // The first request failed, or found nothing: it's made again, which also clears its message.
+    if (!held.bars.length) return this.#drawIntraday(asked, held.every);
     const path = intradayPath(held.symbol, held.every);
     let newer = await api<Intraday>(`${path}&since=${held.bars.at(-1)!.at}`).catch(() => null);
     const whole = anotherDay(held.bars, newer?.bars ?? []);
@@ -177,14 +178,26 @@ export class StockView {
   }
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
-  update({ today, quotes }: LiveAnswer) {
-    this.#index = quotes[INDEX] ?? this.#index;
-    const current = this.#current;
+  /** `asked`: the stock whose bar the question was about, null for an answer about the rows. */
+  update({ today, quotes, outside }: LiveAnswer, asked: string | null) {
+    if (asked) this.#header.outside(pastDay() ? null : outside ?? null);
+    const index = quotes[INDEX], indexMoved = !!index && index.price !== this.#index?.price;
+    this.#index = index ?? this.#index;
     this.#today = today ?? this.#today;
-    if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;
+    if (this.#current?.history.symbol !== this.symbol || this.#today?.symbol !== this.symbol) return;
+    if (today) this.#join(this.#current, today, indexMoved);
+    // Only beside today's bar: the strength line would else end on the index's price of now over the stock's of before.
+    else if (indexMoved) void this.#moveChart(this.#index);
+  }
+
+  #join(current: Current, today: Today, indexMoved: boolean) {
     const joined = withToday(current.history, today);
     if (!joined) return void this.#reload(today);
-    if (same(joined.bars.at(-1), current.history.bars.at(-1))) return;
+    if (same(joined.bars.at(-1), current.history.bars.at(-1))) {
+      // Nothing to draw, but minutes that couldn't be had are asked for again.
+      if (current.within || indexMoved) void this.#moveChart(this.#index);
+      return;
+    }
     // Changed in place: a drawing still waiting for the S&P 500 then takes the newer prices.
     current.history = joined;
     this.#showLatest(joined);

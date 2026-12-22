@@ -4,6 +4,7 @@ import { HOME } from "../shared/ready.ts";
 import { answered } from "./answer.ts";
 import { makeDesk } from "./desk.ts";
 import type { GetFile } from "./night.ts";
+import { Refused } from "./own.ts";
 import { NIGHT, STORE } from "./place.ts";
 
 /** A new night comes once a day, and each look is one of the calls that a day has for everybody. */
@@ -29,8 +30,13 @@ function ofNight(night: string, place: Place, again: () => Promise<void>): GetFi
   let begun = false;
   return async (file) => {
     if (file === "first" && begun) await again();
-    if (file === "first") begun = true;
-    return place.file(night, file);
+    if (file !== "first") return place.file(night, file);
+    begun = true;
+    return place.file(night, file).catch(async (error: unknown) => {
+      // It's gone, and the browser hasn't kept it either.
+      if (error instanceof Refused && error.status === 404) await again();
+      throw error;
+    });
   };
 }
 

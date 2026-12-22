@@ -154,8 +154,8 @@ function setRankings(next: Rankings, progress: string) {
 }
 
 let newest = 0;
-function showLive(answer: LiveAnswer) {
-  stock.update(answer);
+function showLive(answer: LiveAnswer, asked: string | null) {
+  stock.update(answer, asked);
   table.setLive(answer.quotes);
   newest = newestAt(answer, newest);
   const day = rankings.day;

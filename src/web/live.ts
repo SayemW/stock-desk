@@ -13,7 +13,8 @@ export interface LiveOptions {
   /** The symbols of the table rows in view. */
   rows: () => string[];
   /** Called with each answer. `today` can be for a stock no longer open: compare its symbol. */
-  show: (answer: LiveAnswer) => void;
+  /** `open` is the stock the question was about, null for the rows. */
+  show: (answer: LiveAnswer, open: string | null) => void;
 }
 
 type Wanted = { symbols: string[]; open: string | null };
@@ -22,7 +23,7 @@ type Wanted = { symbols: string[]; open: string | null };
  * Asks again and again, `every` ms after the last answer. Each failure in a row doubles that, up to the
  * quiet pace: without an answer the last prices stay, with the time they are from.
  */
-function rhythm(every: number, wanted: () => Wanted, show: (answer: LiveAnswer) => void) {
+function rhythm(every: number, wanted: () => Wanted, show: LiveOptions["show"]) {
   let timer: number | undefined, request = 0, failures = 0;
   async function ask() {
     clearTimeout(timer);
@@ -34,7 +35,7 @@ function rhythm(every: number, wanted: () => Wanted, show: (answer: LiveAnswer) 
       // A newer request has its own answer and its own timer.
       if (mine !== request) return;
       failures = answer ? 0 : failures + 1;
-      if (answer) show(answer);
+      if (answer) show(answer, what.open);
       if (!answer || answer.phase === "open") wait = Math.min(PACE.quiet, every * 2 ** failures);
     }
     timer = window.setTimeout(() => void ask(), wait);
@@ -54,7 +55,7 @@ export function startLive({ open, rows, show }: LiveOptions) {
     // The open stock has its own rhythm, but a panel hears of it here.
     if (!also?.symbols.includes(open())) all.delete(open());
     return { symbols: [...all].slice(0, MOST_LIVE), open: null };
-  }, (answer) => { show(answer); also?.act(answer.quotes); });
+  }, (answer) => { show(answer, null); also?.act(answer.quotes); });
   const ask = () => { void askOpen(); void askRows(); };
 
   let soon: number | undefined;

@@ -1,14 +1,19 @@
 // Prices as they move, for the stocks on the screen. One answer from Yahoo serves everybody who looks at the same stock.
-import { newYork } from "../shared/calendar.ts";
+import { isOpen, newYork } from "../shared/calendar.ts";
 import { MOST_LIVE, phaseAt, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
+import { outsideStale, outsideUrl, readOutside, stillOutside, type Outside, type OutsideAnswer } from "../shared/outside-hours.ts";
 import { percentChange } from "../shared/series.ts";
 import { readSpark, SPARK_MOST, sparkUrl, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import { HttpError } from "./fetch.ts";
+import { allowance } from "./limits.ts";
 import { HOST, stale, yahooNow, type Patient } from "./patient.ts";
 import { parseChart, yahooName } from "./yahoo.ts";
 
 /** How old the open stock's price may be, and the others', in ms: just under the page's own pace. */
 export const FRESH = { open: 4500, rows: 19_000 };
+
+/** The most to ask Yahoo for by itself, for everybody together. A page with 80 rows takes about 27 a minute; an arrow key held down would take 200. */
+const MOST = { burst: 30, perSecond: 1 };
 
 export type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: { meta: { chartPreviousClose?: number | null } }[] } };
 
@@ -40,21 +45,44 @@ export function readRequest(body: unknown): { symbols: string[]; open: string | 
   return { symbols: wanted, open: open ?? null };
 }
 
+/** The open stock's price after the close and before the open. An index has none. */
+function makeOutside({ ready, ask }: Patient, clock: () => number) {
+  const beyond = new Map<string, { outside: Outside | null; fetched: number }>();
+  return async function outsideOf(symbol: string | null, now: number): Promise<Pick<LiveAnswer, "outside">> {
+    if (!symbol || symbol.startsWith("^") || isOpen(now)) return {};
+    const kept = beyond.get(symbol);
+    if (ready() && (!kept || outsideStale(kept.fetched, now))) {
+      await ask(outsideUrl(HOST, yahooName(symbol)), (answer) => {
+        beyond.set(symbol, { outside: readOutside(symbol, answer as OutsideAnswer, clock()), fetched: clock() });
+      });
+    }
+    const outside = beyond.get(symbol)?.outside;
+    // Where nothing newer could be had, an old one isn't shown.
+    return outside && stillOutside(outside, now) ? { outside } : {};
+  };
+}
+
 /** Keeps the latest answers, and asks Yahoo only for what has gone stale. */
 export function makeLive(client: Patient, clock = Date.now) {
   const quotes = new Map<string, { quote: LiveQuote | null; fetched: number }>();
   const bars = new Map<string, { today: Today | null; fetched: number }>();
+  const outsideOf = makeOutside(client, clock);
   const { ready, ask } = client;
+  const budget = allowance(MOST, clock), spare = () => ready() && budget("live") === 0;
+  /** The request each row is in already: with other rows in view it would be asked for in another one, too. */
+  const asking = new Map<string, Promise<void>>();
 
   function askQuotes(symbols: string[]) {
     const url = sparkUrl(symbols.map(yahooName));
     // By when it was asked: an answer on its way at the minute the day ends may still miss some.
     const over = phaseAt(clock()) === "after";
-    return ask(url, (answer) => {
+    const job = ask(url, (answer) => {
       const found = parseSpark(symbols, answer as SparkAnswer, over);
       // One Yahoo has no price for is kept as such, or it would be asked for every time.
       for (const s of symbols) quotes.set(s, { quote: found.get(s) ?? null, fetched: clock() });
-    });
+    }).finally(() => { for (const s of symbols) asking.delete(s); });
+    for (const s of symbols) asking.set(s, job);
+    return job;
   }
 
   function askBar(symbol: string) {
@@ -63,20 +91,22 @@ export function makeLive(client: Patient, clock = Date.now) {
       const bar = parseChart(symbol, chart, clock()).bars.at(-1);
       const previousClose = chart.chart.result?.[0]?.meta.chartPreviousClose ?? null;
       bars.set(symbol, { today: bar ? { symbol, bar, previousClose } : null, fetched: clock() });
-    });
+    }, () => bars.set(symbol, { today: null, fetched: clock() }));
   }
 
   return async function live({ symbols, open }: ReturnType<typeof readRequest>): Promise<LiveAnswer> {
     const now = clock();
     const phase = phaseAt(now);
-    if (phase === "closed") return { phase, quotes: {}, today: null };
-    if (ready()) {
-      const old = symbols.filter((s) => stale(quotes.get(s), now, FRESH.rows));
-      const jobs: Promise<void>[] = [];
-      for (let i = 0; i < old.length; i += SPARK_MOST) jobs.push(askQuotes(old.slice(i, i + SPARK_MOST)));
-      if (open && stale(bars.get(open), now, FRESH.open)) jobs.push(askBar(open));
-      await Promise.all(jobs);
-    }
+    const beside = outsideOf(open, now);
+    if (phase === "closed") return { phase, quotes: {}, today: null, ...(await beside) };
+    // The open stock first. With nothing to spare, what's kept is the answer.
+    const jobs: (Promise<void> | undefined)[] = [];
+    if (open && stale(bars.get(open), now, FRESH.open) && spare()) jobs.push(askBar(open));
+    const old = symbols.filter((s) => stale(quotes.get(s), now, FRESH.rows));
+    jobs.push(...old.map((s) => asking.get(s)));
+    const others = old.filter((s) => !asking.has(s));
+    for (let i = 0; i < others.length; i += SPARK_MOST) if (spare()) jobs.push(askQuotes(others.slice(i, i + SPARK_MOST)));
+    await Promise.all(jobs);
     // A stock that hasn't traded today still has yesterday's price, which the stored bars know better.
     const today = newYork(now).day;
     const traded = symbols.flatMap((s) => {
@@ -87,7 +117,7 @@ export function makeLive(client: Patient, clock = Date.now) {
     const answer = Object.fromEntries(traded), quote = open ? answer[open] : undefined;
     // The bar is asked for more often: the row of the open stock shows the same price as its chart.
     if (open && quote && latest) answer[open] = withBar(quote, latest);
-    return { phase, quotes: answer, today: latest };
+    return { phase, quotes: answer, today: latest, ...(await beside) };
   };
 }
 

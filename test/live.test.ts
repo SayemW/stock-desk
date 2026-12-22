@@ -83,6 +83,32 @@ test("asks in batches of 20, for the open stock again after five seconds and for
   assert.equal(state.urls.length, 9);
 });
 
+test("an arrow key held down asks for no more than thirty at once and one a second", async () => {
+  const { state, live } = fake();
+  for (let i = 0; i < 200; i++) {
+    await live({ symbols: [], open: `S${i}` });
+    state.now += 300;
+  }
+  assert.ok(state.urls.length > 80 && state.urls.length <= 91, `${state.urls.length} in a minute`);
+});
+
+test("a stock without a bar is asked for no more often than others", async () => {
+  const { state, live } = fake();
+  state.fail = new HttpError(404, "No data");
+  for (let i = 0; i < 10; i++) {
+    await live({ symbols: [], open: "GONE" });
+    state.now += 1000;
+  }
+  assert.equal(state.urls.length, 2);
+});
+
+test("a row is in one request at a time, whatever else is in view", async () => {
+  const { state, live } = fake();
+  const both = [live({ symbols: ["A", "B"], open: null }), live({ symbols: ["B", "C"], open: null })];
+  assert.deepEqual(Object.keys((await Promise.all(both))[1]!.quotes), ["B", "C"]);
+  assert.deepEqual(state.urls.map((url) => new URL(url).searchParams.get("symbols")), ["A,B", "C"]);
+});
+
 test("two tabs asking at once share the requests", async () => {
   const { state, live } = fake();
   await Promise.all([live({ symbols: ["AAPL"], open: null }), live({ symbols: ["AAPL"], open: null })]);
@@ -91,7 +117,7 @@ test("two tabs asking at once share the requests", async () => {
 
 test("asks nothing while the market is closed, and once after the close", async () => {
   const { state, live } = fake(at("2026-12-22T13:00:00Z"));
-  assert.deepEqual(await live({ symbols: ["AAPL"], open: "AAPL" }), { phase: "closed", quotes: {}, today: null });
+  assert.deepEqual(await live({ symbols: ["AAPL"], open: null }), { phase: "closed", quotes: {}, today: null });
   assert.equal(state.urls.length, 0);
   state.now = at("2026-12-22T21:09:50Z");
   state.traded = at("2026-12-22T21:00:00Z");

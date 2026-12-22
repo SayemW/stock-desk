@@ -9,6 +9,7 @@ const MINUTE = 60_000;
 const table = (day: string, columns: Record<string, unknown[]>) => shortTable({ asOf: day, updated: `${day}T22:30:00.000Z`, symbols: ["AAA"], names: ["A Inc."], columns: columns as Record<string, number[]> });
 const night = (day: string, combined: number) => ({
   first: table(day, { priceDay: [day], combined: [combined], strength12: [90], earnings: [80], industryRating: [null], price: [1] }),
+  "stock/AAA": { measured: { priceDay: day, name: "A Inc.", values: { netMargin: combined } } },
   table: table(day, { beforeDay: [null], netMargin: [combined] }),
 });
 
@@ -97,6 +98,13 @@ test("where a night's file is gone, the question is answered by the next night",
   state.current = "two";
   const found = await files<{ values: Record<string, unknown> }>("values/AAA");
   assert.equal(found!.answer.values.netMargin, 75);
+});
+
+test("where a night is gone that this browser kept only in part, the next one answers", async () => {
+  const { files, state } = host("two", "one");
+  delete state.nights.one;
+  assert.equal((await files<{ values: Record<string, unknown> }>("values/AAA"))!.answer.values.netMargin, 75);
+  assert.equal(state.held, "two");
 });
 
 test("where the files are gone, the server is asked again", async () => {
