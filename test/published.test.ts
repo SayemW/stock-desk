@@ -14,8 +14,14 @@ const folder = mkdtempSync(join(tmpdir(), "stock-desk-"));
 /** What the pretended GitHub answers, by path. */
 const site = new Map<string, Buffer>();
 const asked: string[] = [];
+/** How many of the next requests it fails. */
+let failing = 0;
 const server = createServer((req, res) => {
   asked.push(req.url!);
+  if (failing > 0) {
+    failing--;
+    return void res.writeHead(503).end();
+  }
   const found = site.get(req.url!);
   res.writeHead(found ? 200 : 404).end(found);
 });
@@ -111,6 +117,16 @@ test("a newer day replaces everything at once, and lists stay", async () => {
 test("the same build again costs one small request", async () => {
   assert.equal(await updatePublished(), false);
   assert.deepEqual(asked, ["/latest/download/manifest.json"]);
+});
+
+test("a moment of trouble is waited out, a longer one changes nothing", async () => {
+  publish("2026-12-22", next());
+  failing = 3;
+  assert.equal(await updatePublished([1, 1]), false);
+  unchanged();
+  failing = 2;
+  assert.equal(await updatePublished([1, 1]), true);
+  assert.equal(publishedState()!.day, "2026-12-22");
 });
 
 test("without published prices, our own stay", async () => {
