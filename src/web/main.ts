@@ -155,7 +155,11 @@ const typing = (target: EventTarget | null) =>
   target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== "checkbox");
 
 /** Opens the search, where the next letter takes the place of what was left there. */
-const openSearch = () => $<HTMLInputElement>("#search input").select();
+function openSearch() {
+  const input = $<HTMLInputElement>("#search input");
+  input.focus();
+  input.select();
+}
 
 const KEYS: Record<string, () => void> = {
   "/": openSearch,
