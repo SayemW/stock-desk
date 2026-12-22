@@ -3,6 +3,7 @@ import { epsChangeFrom, percentChange } from "../shared/series.ts";
 import { commonProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
 import { credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
+import { SALES_TAGS, salesOf } from "./sales.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
 
 /** A yearly or quarterly report in SEC's filing index. */
@@ -26,16 +27,6 @@ const EPS_TAGS = [
 const DILUTED_TAGS = EPS_TAGS.slice(0, 2);
 /** The same figure for a company with no discontinued business, and all that many of them give. */
 const CONTINUING_TAGS = ["us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare"];
-const SALES_TAGS = [
-  "us-gaap:Revenues",
-  "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
-  "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
-  "us-gaap:RegulatedAndUnregulatedOperatingRevenue",
-  "us-gaap:SalesRevenueNet",
-  "us-gaap:SalesRevenueGoodsNet",
-  "us-gaap:RevenuesNetOfInterestExpense",
-  "ifrs-full:Revenue",
-];
 
 /** Profit for common shares, and the average number of shares it's spread over. */
 const COMMON_INCOME_TAGS = [
@@ -253,7 +244,7 @@ export function financials(
 ): Financials {
   const currency = currencyOf(data);
   const eps = earnings(data, splits, currency);
-  const sales = collect(data, SALES_TAGS, currency, null);
+  const sales = salesOf(data, currency);
   const income = collect(data, ANNUAL.netIncome, currency, null);
   const common = commonProfit(data, currency);
   const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), withDerivedQuarters(income), common.quarters);
