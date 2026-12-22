@@ -65,8 +65,8 @@ test("growth from before the latest results stays blank until their figures are 
 });
 
 test("letters sort best first, with stocks that have none last either way", () => {
-  const rows = ["A", "E", null, "B+", "A+", "B-", "A-", "B"].map((pressure) => ({ symbol: String(pressure), values: { pressure } }));
-  const sorted = (down: boolean) => rows.toSorted((a, b) => compare(a, b, { key: "pressure", down })).map((r) => r.symbol).join(" ");
+  const rows = ["A", "E", null, "B+", "A+", "B-", "A-", "B"].map((business) => ({ symbol: String(business), values: { business } }));
+  const sorted = (down: boolean) => rows.toSorted((a, b) => compare(a, b, { key: "business", down })).map((r) => r.symbol).join(" ");
   assert.equal(sorted(false), "A+ A A- B+ B B- E null");
   assert.equal(sorted(true), "E B- B B+ A- A A+ null");
 });

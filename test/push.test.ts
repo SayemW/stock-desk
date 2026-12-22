@@ -81,7 +81,7 @@ test("an alert that is met reaches the person's device once, encrypted and signe
   assert.deepEqual(await timed.minute(env, NOW), { stocks: 1, met: 0, later: 0, failed: 0, sent: 0, again: 0, given_up: 0, waited: 0 });
   price("NVDA", 181, NOW + MINUTE);
   assert.deepEqual(await timed.minute(env, NOW + MINUTE), { stocks: 1, met: 1, later: 0, failed: 0, sent: 1, again: 0, given_up: 0, waited: 0 });
-  assert.deepEqual(ann.read(pushed[0]!.body), { symbol: "NVDA", title: "NVDA above 180.50", body: "At 12:31, New York time" });
+  assert.deepEqual(ann.read(pushed[0]!.body), { symbol: "NVDA", tag: "NVDA price above 180.50 2026-12-22", title: "NVDA above 180.50", body: "At 12:31, New York time" });
   assert.deepEqual([pushed[0]!.redirect, count("push_waiting"), (await alertChecks(d1)).checked], ["manual", 0, NOW + MINUTE]);
   assert.ok(!Buffer.from(pushed[0]!.body).includes("NVDA"));
 
