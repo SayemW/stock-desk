@@ -46,7 +46,7 @@ const isWatched = (a: Partial<Watched> | null): a is Watched => !!a && typeof a.
 export async function checkSent(input: unknown, source = FROM_YAHOO, now = Date.now()): Promise<CheckAnswer> {
   const { alerts } = (input ?? {}) as { alerts?: unknown };
   if (!Array.isArray(alerts) || alerts.length > MOST || !alerts.every(isWatched)) throw new HttpError(400, `Send at most ${MOST} alerts`);
-  const { met, failed } = await checkAlerts(alerts, source, now);
+  const { met, failed, unknown } = await checkAlerts(alerts, source, now);
   const place = (alert: Watched) => alerts.indexOf(alert);
-  return { met: met.map(({ alert, at, price, level }) => ({ alert: place(alert), at, price, level })), failed: failed.map(place) };
+  return { met: met.map(({ alert, at, price, level }) => ({ alert: place(alert), at, price, level })), failed: failed.map(place), unknown: unknown.map(place) };
 }

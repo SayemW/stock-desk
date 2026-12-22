@@ -27,6 +27,7 @@ export function refusal(alerts: readonly StockAlert[], next: StockAlert, latest:
   if (next.target !== null && !(next.target > 0)) return "Enter a positive price.";
   const same = (a: StockAlert) => a.symbol === next.symbol && a.kind === next.kind && a.above === next.above && a.target === next.target;
   if (alerts.some(same)) return "This alert already exists.";
+  if (latest && next.kind !== "price" && evaluate(next, latest).target === null) return `${next.symbol} has no ${levels[next.kind].toLowerCase()} yet: it hasn't traded for long enough.`;
   return evaluate(next, latest).met ? `${next.symbol} is there already, at ${price(latest!.price)}. Choose another level.` : "";
 }
 
@@ -83,7 +84,8 @@ function line(store: AlertStore, item: StockAlert, select: (symbol: string) => v
     made.onclick = act;
     return made;
   };
-  const about = el("span", levelText(item, met ? met.level : evaluate(item, last).target));
+  const { target } = evaluate(item, last), about = el("span", levelText(item, met ? met.level : target));
+  if (!met && last && target === null) about.append(el("br"), "Not known yet: the stock hasn't traded for long enough");
   if (met) about.append(el("br"), `${dayText(newYork(met.at).day)}, ${clockTime(met.at)}`);
   const row = el("li", "", last && !met ? { title: `${price(last.price)} on ${last.date}` } : {});
   row.append(

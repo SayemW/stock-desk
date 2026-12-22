@@ -39,7 +39,7 @@ export function makeChecker(shelf: Shelf, send = ask, clock = Date.now) {
       if (!kept) return [];
       shelf.hold(begun(kept));
       const waiting = shelf.all().filter((a) => !a.met);
-      const answer = waiting.length ? await send(waiting).catch(() => null) : { met: [], failed: [] };
+      const answer = waiting.length ? await send(waiting).catch(() => null) : { met: [], failed: [], unknown: [] };
       failing = !answer || answer.failed.length > 0;
       if (!failing) checked = now;
       const reached = new Map(answer?.met.map(({ alert, ...met }) => [waiting[alert], met]));

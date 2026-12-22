@@ -44,15 +44,17 @@ export interface Source {
 export interface Met<W> { alert: W; at: number; price: number; level: number }
 export interface Checked<W> {
   met: Met<W>[];
-  /** Alerts that couldn't be checked this time: no prices to be had, or an average that isn't known. */
+  /** Alerts that couldn't be checked this time: no prices to be had, or an average that's out of date. */
   failed: W[];
+  /** Alerts on an average that the stock doesn't have, as it hasn't traded for so many days. That's no failure. */
+  unknown: W[];
 }
 
 /** Stocks whose minutes are fetched in one check: the host allows 50 requests, of which 1,000 stocks take all. */
 export const MOST_LOOKS = 10;
 
-/** The price an alert waits for, on today's shares; null where it isn't known. */
-export function levelOf({ kind, target, since }: Watched, known: Known | null | undefined, { at, previousClose }: SparkDay): number | null {
+/** The price an alert waits for, on today's shares; "unknown" where the stock has no such average, null where a day is missing for it. */
+export function levelOf({ kind, target, since }: Watched, known: Known | null | undefined, { at, previousClose }: SparkDay): number | "unknown" | null {
   const today = newYork(at).day;
   const follows = known?.day === sessionBefore(today);
   // A split that takes effect today isn't in the closes from before.
@@ -61,10 +63,11 @@ export function levelOf({ kind, target, since }: Watched, known: Known | null | 
     const later = (known?.splits ?? []).filter((s) => s.date > newYork(since).day && s.date <= today);
     const listed = later.reduce((product, s) => product / s.ratio, 1);
     // One from today may be in the list already, whether or not the closes have it.
-    return target === null ? null : target * listed * (later.some((s) => s.date === today) ? 1 : split);
+    return target === null ? "unknown" : target * listed * (later.some((s) => s.date === today) ? 1 : split);
   }
-  const mean = follows ? (kind === "sma50" ? known!.mean49 : known!.mean199) : null;
-  return mean === null ? null : mean * split;
+  const mean = kind === "sma50" ? known?.mean49 : known?.mean199;
+  if (mean == null) return "unknown";
+  return follows ? mean * split : null;
 }
 
 const reached = (above: boolean, price: number, level: number) => (above ? price >= level : price <= level);
@@ -97,7 +100,7 @@ interface Look<W> { alert: W; level: number }
  * the day can still be looked through, for what a check that didn't come has missed.
  */
 export async function checkAlerts<W extends Watched>(alerts: readonly W[], source: Source, now: number): Promise<Checked<W>> {
-  const result: Checked<W> = { met: [], failed: [] };
+  const result: Checked<W> = { met: [], failed: [], unknown: [] };
   if (phaseAt(now) === "closed") return result;
   const today = newYork(now).day, bySymbol = Map.groupBy(alerts, (a) => a.symbol), symbols = [...bySymbol.keys()].sort();
   const looks = new Map<string, Look<W>[]>();
@@ -107,8 +110,8 @@ export async function checkAlerts<W extends Watched>(alerts: readonly W[], sourc
     if (!day || newYork(day.at).day !== today) return;
     for (const alert of bySymbol.get(symbol)!) {
       const level = levelOf(alert, source.known(symbol), day);
-      if (level === null) {
-        result.failed.push(alert);
+      if (level === null || level === "unknown") {
+        result[level ?? "failed"].push(alert);
         continue;
       }
       const said = judge(alert, level, day);

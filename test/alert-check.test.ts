@@ -38,7 +38,7 @@ test("a level touched between two checks counts, above and below", async () => {
 
 test("a high from before the alert was set doesn't count, nor a last trade from before", async () => {
   const high = source({ A: day({ high: 111 }) }, [minute("10:15", 111), minute("11:20", 105)]);
-  assert.deepEqual(await checkAlerts([alert()], high.from, NOW), { met: [], failed: [] });
+  assert.deepEqual(await checkAlerts([alert()], high.from, NOW), { met: [], failed: [], unknown: [] });
   const old = source({ A: day({ price: 111, high: 111, at: clock("10:50") }) });
   assert.deepEqual((await checkAlerts([alert()], old.from, NOW)).met, []);
 });
@@ -63,14 +63,14 @@ test("a split overnight puts the level on today's shares, once", () => {
 test("nothing is asked for on a day without trading or before it begins", async () => {
   const { from, asked } = source({ A: day({ price: 111 }) });
   for (const now of [clock("12:30", "2026-12-25"), clock("12:30", "2026-12-26"), clock("09:00")]) {
-    assert.deepEqual(await checkAlerts([alert({ since: 0 })], from, now), { met: [], failed: [] });
+    assert.deepEqual(await checkAlerts([alert({ since: 0 })], from, now), { met: [], failed: [], unknown: [] });
   }
   assert.equal(asked.days, 0);
 });
 
 test("a stock that hasn't traded today isn't met by yesterday's price", async () => {
   const { from } = source({ A: day({ price: 111, high: 111, at: clock("15:59", "2026-12-21") }) });
-  assert.deepEqual(await checkAlerts([alert({ since: 0 })], from, NOW), { met: [], failed: [] });
+  assert.deepEqual(await checkAlerts([alert({ since: 0 })], from, NOW), { met: [], failed: [], unknown: [] });
 });
 
 test("an alert that couldn't be checked is said to be", async () => {
@@ -78,7 +78,12 @@ test("an alert that couldn't be checked is said to be", async () => {
   assert.deepEqual((await checkAlerts([set], source(null).from, NOW)).failed, [set]);
   assert.deepEqual((await checkAlerts([set], source({ A: day({ high: 111 }) }, null).from, NOW)).failed, [set]);
   const average = alert({ kind: "sma50" });
-  assert.deepEqual((await checkAlerts([average], source({ A: day() }, [], null).from, NOW)).failed, [average]);
+  assert.deepEqual((await checkAlerts([average], source({ A: day() }, [], known({ day: "2026-12-18" })).from, NOW)).failed, [average]);
+});
+
+test("an average that a young stock doesn't have yet is no failure", async () => {
+  const average = alert({ kind: "sma200" }), young = source({ A: day() }, [], known({ mean199: null }));
+  assert.deepEqual(await checkAlerts([average], young.from, NOW), { met: [], failed: [], unknown: [average] });
 });
 
 test("each stock is asked for once, 20 in a request", async () => {

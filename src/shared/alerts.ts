@@ -19,10 +19,11 @@ export interface StockAlert {
   met?: { at: number; price: number; level: number };
 }
 
-/** POST /api/alert-check {alerts}: which are met, and which couldn't be checked, by their place in the list. */
+/** POST /api/alert-check {alerts}: which are met, which couldn't be checked, and which wait for an average the stock doesn't have yet, by their place in the list. */
 export interface CheckAnswer {
   met: { alert: number; at: number; price: number; level: number }[];
   failed: number[];
+  unknown: number[];
 }
 
 /** What the check needs of an alert. A buy point is a price once it's set. */

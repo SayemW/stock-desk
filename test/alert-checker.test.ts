@@ -25,8 +25,8 @@ function page(alerts: StockAlert[], answer: () => CheckAnswer | null) {
   }, () => state.now);
   return { state, checker, keep };
 }
-const all = (): CheckAnswer => ({ met: [{ alert: 0, ...MET }], failed: [] });
-const none = (): CheckAnswer => ({ met: [], failed: [] });
+const all = (): CheckAnswer => ({ met: [{ alert: 0, ...MET }], failed: [], unknown: [] });
+const none = (): CheckAnswer => ({ met: [], failed: [], unknown: [] });
 
 test("a met alert is told once, kept as met, and not asked for again", async () => {
   const { state, checker } = page([alert(), alert({ symbol: "B" })], all);

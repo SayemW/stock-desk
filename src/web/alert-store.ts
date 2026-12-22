@@ -13,9 +13,9 @@ function valid(a: Partial<StockAlert> | null): a is StockAlert {
 }
 
 /** Null if what is stored can't be read, so that it's never written over. */
-function stored(): StockAlert[] | null {
+function read(text: string | null): StockAlert[] | null {
   try {
-    const found: unknown = JSON.parse(own.getItem(KEY) ?? "[]");
+    const found: unknown = JSON.parse(text ?? "[]");
     return Array.isArray(found) && found.every(valid) ? found : null;
   } catch {
     return null;
@@ -28,28 +28,44 @@ function newer(chart: Quote | undefined, bulk: Quote | undefined): Quote | null 
   return chart.fetchedAt > bulk.fetchedAt ? chart : bulk;
 }
 
-export type AlertStore = ReturnType<typeof makeAlertStore>;
-
-/** `changed` is called whenever an alert or a price does. */
-export function makeAlertStore(changed: () => void) {
-  const first = stored();
-  const resting = (first ?? []).filter(rests);
-  let alerts = begun((first ?? []).filter((a) => !rests(a)));
+/** The latest price known for each stock with an alert. */
+function makeQuotes(symbols: () => string[], changed: () => void) {
   let quotes: Record<string, Quote> = {};
   let state: "checking" | "ready" | "failed" = "checking";
   let request = 0;
   const viewed = new Map<string, Quote>();
+  return {
+    state: () => state,
+    latest: (symbol: string) => newer(viewed.get(symbol), quotes[symbol]),
+    async refresh() {
+      const id = ++request, wanted = [...new Set(symbols())];
+      const found = wanted.length ? await api<Record<string, Quote>>(`alert-quotes?${new URLSearchParams(wanted.map((s) => ["symbol", s]))}`).catch(() => null) : {};
+      if (request !== id) return;
+      if (found) quotes = found;
+      state = found ? "ready" : "failed";
+      changed();
+    },
+    /** They are asked for anew: the alerts have changed. */
+    restart() {
+      state = "checking";
+      changed();
+      void this.refresh();
+    },
+    observe(symbol: string, bars: Bar[], fetchedAt: string) {
+      viewed.set(symbol, quote(bars, Date.parse(fetchedAt) || 0));
+      changed();
+    },
+  };
+}
 
-  async function refresh() {
-    const id = ++request;
-    const params = new URLSearchParams();
-    for (const symbol of new Set(alerts.map((a) => a.symbol))) params.append("symbol", symbol);
-    const found = alerts.length ? await api<Record<string, Quote>>(`alert-quotes?${params}`).catch(() => null) : {};
-    if (request !== id) return;
-    if (found) quotes = found;
-    state = found ? "ready" : "failed";
-    changed();
-  }
+export type AlertStore = ReturnType<typeof makeAlertStore>;
+
+/** `changed` is called whenever an alert or a price does. */
+export function makeAlertStore(changed: () => void) {
+  const first = read(own.getItem(KEY));
+  let resting = (first ?? []).filter(rests);
+  let alerts = begun((first ?? []).filter((a) => !rests(a)));
+  const quotes = makeQuotes(() => alerts.map((a) => a.symbol), changed);
 
   function keep(next: StockAlert[]) {
     own.setItem(KEY, JSON.stringify([...next, ...resting]));
@@ -57,7 +73,16 @@ export function makeAlertStore(changed: () => void) {
   }
 
   const { check, unchecked } = makeChecker({
-    read: () => stored()?.filter((a) => !rests(a)) ?? null, all: () => alerts, hold: (next) => { alerts = next; }, keep, changed,
+    read: () => read(own.getItem(KEY))?.filter((a) => !rests(a)) ?? null, all: () => alerts, hold: (next) => { alerts = next; }, keep, changed,
+  });
+
+  // Changed in another tab, or on another device.
+  own.on(KEY, (value) => {
+    const next = read(value);
+    if (!next) return;
+    resting = next.filter(rests);
+    alerts = begun(next.filter((a) => !rests(a)));
+    quotes.restart();
   });
 
   return {
@@ -65,9 +90,10 @@ export function makeAlertStore(changed: () => void) {
     unchecked,
     readable: first !== null,
     all: () => alerts,
-    state: () => state,
-    latest: (symbol: string) => newer(viewed.get(symbol), quotes[symbol]),
-    refresh,
+    state: quotes.state,
+    latest: quotes.latest,
+    refresh: quotes.refresh,
+    observe: quotes.observe,
     /** False if the browser wouldn't store them; then nothing has changed. */
     save(next: StockAlert[]): boolean {
       try {
@@ -75,14 +101,8 @@ export function makeAlertStore(changed: () => void) {
       } catch {
         return false;
       }
-      state = "checking";
-      changed();
-      void refresh();
+      quotes.restart();
       return true;
-    },
-    observe(symbol: string, bars: Bar[], fetchedAt: string) {
-      viewed.set(symbol, quote(bars, Date.parse(fetchedAt) || 0));
-      changed();
     },
   };
 }
