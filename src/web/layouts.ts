@@ -1,4 +1,4 @@
-// Arrangements of the page kept by name in this browser, and the part of the tree where one is chosen.
+// Arrangements of the page kept by name in this browser, and the part of the table's menu where one is chosen.
 import { readIndicators, type Indicator } from "../shared/indicators.ts";
 import { layout, type Layout as Columns } from "./columns.ts";
 import { el } from "./format.ts";
@@ -68,11 +68,10 @@ interface Page {
 }
 
 /** Returns what to call when something of the arrangement may have changed. */
-export function makeLayouts(tree: HTMLElement, page: Page) {
+export function makeLayouts(menu: HTMLElement, page: Page) {
   let layouts = readLayouts(localStorage.getItem(KEPT));
-  const box = el("div", "", { id: "layouts" });
-  const search = tree.querySelector("input")!;
-  tree.append(box);
+  const box = el("div", "", { id: "layouts", role: "group", "aria-label": "Layouts" });
+  menu.append(box);
 
   function keep(next: Layout[]) {
     try { localStorage.setItem(KEPT, JSON.stringify(next)); }
@@ -94,8 +93,6 @@ export function makeLayouts(tree: HTMLElement, page: Page) {
     choose.onclick = () => {
       page.arrange(fitting(one, page.known, page.now()));
       draw();
-      // Drawing again replaced the button that was pressed.
-      box.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
     };
     remove.onclick = () => { if (confirm(`Delete the layout “${one.name}”?`)) keep(layouts.filter((l) => l !== one)); };
     line.append(choose, remove);
@@ -103,18 +100,11 @@ export function makeLayouts(tree: HTMLElement, page: Page) {
   }
 
   function draw() {
-    const query = search.value.trim().toLowerCase(), now = page.now();
-    const found = layouts.filter((l) => `layouts ${l.name}`.toLowerCase().includes(query));
-    const add = el("button", "Save layout…");
+    const now = page.now(), add = el("button", "Save layout…");
     add.onclick = save;
-    const group = el("details");
-    group.open = !!query || localStorage.getItem("layouts-folded") !== "1";
-    group.append(el("summary", "Layouts"), ...found.map((l) => row(l, now)), ...(query ? [] : [add]));
-    group.ontoggle = () => { if (!search.value) localStorage.setItem("layouts-folded", group.open ? "" : "1"); };
-    box.replaceChildren(...(found.length || !query ? [group] : []));
+    box.replaceChildren(el("small", "Layouts"), ...layouts.map((l) => row(l, now)), add);
   }
 
-  search.addEventListener("input", draw);
   window.addEventListener("storage", ({ key, newValue }) => {
     if (key !== KEPT && key !== null) return;
     layouts = readLayouts(newValue);
