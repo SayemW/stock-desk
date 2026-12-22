@@ -2,6 +2,11 @@ name: Trial of adjusted earnings
 # By hand only, and never on pull_request: one step is given the address that SEC asks for.
 on:
   workflow_dispatch:
+    inputs:
+      companies:
+        description: How many of the list to read, from the top
+        type: number
+        default: 20
 permissions:
   contents: read
 concurrency:
@@ -20,10 +25,14 @@ jobs:
         with:
           node-version: 22
       # No packages are installed: the scripts use Node alone.
+      - name: Take the companies to read
+        run: head -n "$COMPANIES" scripts/releases-trial.txt | tee companies.txt | wc -l
+        env:
+          COMPANIES: ${{ inputs.companies }}
       - name: Read the releases at SEC
         shell: bash
         # The log is public. The script prints counts only; should a line hold an address all the same, it is left out.
-        run: node --disable-warning=ExperimentalWarning scripts/releases-trial.ts scripts/releases-trial.txt releases.csv 2>&1 | sed -uE '/@|%40/d'
+        run: node --disable-warning=ExperimentalWarning scripts/releases-trial.ts companies.txt releases.csv 2>&1 | sed -uE '/@|%40/d'
         env:
           DATA_DIR: ${{ runner.temp }}/data
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
