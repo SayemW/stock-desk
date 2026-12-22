@@ -4,7 +4,7 @@
 //   npm run ratings -- compare before.json [SYMBOL ...]
 import { readFileSync, writeFileSync } from "node:fs";
 import { allBars, storedDay } from "../src/server/bulk.ts";
-import { companyShares } from "../src/server/company-shares.ts";
+import { listed } from "../src/server/company-shares.ts";
 import { allCompanies } from "../src/server/companies.ts";
 import { buildGroups, currentGroups } from "../src/server/groups.ts";
 import { allSymbols } from "../src/server/symbols.ts";
@@ -38,7 +38,7 @@ async function allRatings(): Promise<{ day: string; ratings: Saved }> {
       yield [symbol, list] as [string, typeof list];
     }
   }
-  const prices = ratingReport(bars(), index, await companyShares());
+  const prices = ratingReport(bars(), index, await listed());
   if (!prices) throw new Error("No S&P 500 prices to compare with.");
   await buildGroups(symbols, index);
   const { combined, industry } = combine(currentGroups(), prices, companies);
