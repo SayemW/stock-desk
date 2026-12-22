@@ -10,5 +10,7 @@ export const DATA_DIR = resolve(process.env.DATA_DIR ?? "data");
  */
 export const SEC_CONTACT = process.env.SEC_CONTACT ?? "";
 export const USER_AGENT = "stock-desk/0.1";
+/** False with BULK=0: nothing is downloaded for all stocks, and what's stored is what there is. */
+export const BULK = process.env.BULK !== "0";
 
 mkdirSync(DATA_DIR, { recursive: true });

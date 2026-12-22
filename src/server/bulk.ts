@@ -1,4 +1,5 @@
 // Two years of daily bars for every stock, for ratings and screens. Resumes where it stopped.
+import { BULK } from "./config.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
@@ -40,7 +41,8 @@ export function bulkStatus(symbols: string[], running: boolean): BulkStatus {
   const count = { ok: 0, none: 0, failed: 0 };
   for (const row of db.prepare("SELECT symbol, outcome, fetched_at FROM prices").all()) {
     // Old prices not yet refreshed count as neither loaded nor failed.
-    if (row.outcome === "ok" && Date.now() - Number(row.fetched_at) > STALE) continue;
+    // With no refresh to wait for, stored prices are used whatever their age.
+    if (BULK && row.outcome === "ok" && Date.now() - Number(row.fetched_at) > STALE) continue;
     if (wanted.has(String(row.symbol))) count[row.outcome as keyof typeof count]++;
   }
   return {
@@ -49,8 +51,30 @@ export function bulkStatus(symbols: string[], running: boolean): BulkStatus {
     noData: count.none,
     failed: count.failed,
     running,
-    complete: !running && wanted.size > 0 && count.ok + count.none === wanted.size,
+    complete: !running && covers(count.ok + count.none, wanted.size),
   };
+}
+
+/**
+ * Whether enough stocks are accounted for to compare them. After a download that's all of them;
+ * with BULK=0 a few may have been listed since, which must not take the rankings away.
+ */
+export function covers(have: number, wanted: number): boolean {
+  return wanted > 0 && have >= (BULK ? wanted : Math.ceil(wanted * 0.99));
+}
+
+/** The latest day most of `symbols` with stored prices have them for; null with nothing stored. */
+export function storedDay(symbols: Iterable<string>): string | null {
+  const wanted = new Set(symbols);
+  const stocks = new Map<string, number>();
+  const query = db.prepare(`SELECT symbol, json_extract(bars, '$[#-1].time') AS day FROM prices
+    WHERE outcome = 'ok' AND bars IS NOT NULL`);
+  for (const row of query.iterate()) {
+    const day = String(row.day);
+    if (wanted.has(String(row.symbol))) stocks.set(day, (stocks.get(day) ?? 0) + 1);
+  }
+  const [most] = [...stocks].sort(([a, m], [b, n]) => n - m || b.localeCompare(a));
+  return most?.[0] ?? null;
 }
 
 /**
