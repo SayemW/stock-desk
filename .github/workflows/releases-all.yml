@@ -42,6 +42,7 @@ jobs:
           path: data
           key: ${{ env.STORE }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ${{ env.STORE }}-
+      # It ends red when nothing works any more; then there are no tables, but what was read is kept.
       # No packages are installed: the scripts use Node alone.
       - name: Read the releases at SEC
         shell: bash

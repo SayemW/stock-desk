@@ -5,6 +5,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { db } from "../src/server/db.ts";
+import { SEC_CONTACT } from "../src/server/config.ts";
+import { tickerList } from "../src/server/sec.ts";
 import { bringUpToDate, growthRows, outcomes, quarterRows } from "../src/server/adjusted.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { carryOn, counts, stopAt, toRead, type Outcome } from "./releases-carry-on.ts";
@@ -37,6 +39,15 @@ function writeTables(folder: string) {
   table("growth.csv", GROWTH_COLUMNS, growthRows().map(({ symbol, growth }) => growthLine(symbol, growth)));
 }
 
+// Asked anew, so that it lasts for the whole run. Without it most companies would seem unknown to SEC,
+// count as read, and never be tried again.
+db.prepare("DELETE FROM cache WHERE key = 'sec:tickers'").run();
+if (SEC_CONTACT && !(await tickerList())) {
+  db.prepare("DELETE FROM cache WHERE key = 'sec:tickers'").run();
+  console.log("SEC's list of companies can't be had just now, so nothing was read.");
+  process.exit(1);
+}
+
 const only = (process.env.COMPANIES ?? "").split(/\s+/).filter(Boolean);
 const symbols = only.length ? only : (await allSymbols()).map((s) => s.symbol);
 const start = Date.now(), minutes = Number(process.env.MINUTES || 300);
@@ -48,6 +59,7 @@ const end = await carryOn({
 });
 console.log(`Ended as ${end}, after ${Math.round((Date.now() - start) / 60_000)} minutes.`);
 console.log(counts(symbols, standing()));
+console.log(`Of those without a release, not found at SEC: ${quarterRows().filter((r) => r.how === "not found at SEC").length}`);
 writeTables(out);
 // So that the run shows red; what was read is kept all the same.
 if (end === "too many failures") process.exitCode = 1;
