@@ -6,7 +6,7 @@ import { isIP } from "node:net";
 import { extname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
-import { HttpError, Limited } from "./fetch.ts";
+import { Limited } from "./fetch.ts";
 import { allowance, asVisitor, longest } from "./limits.ts";
 
 const THIS_MACHINE = /^(?:::1|(?:::ffff:)?127\..*)$/;
@@ -27,30 +27,33 @@ export function addressOf(req: IncomingMessage): string {
   return plainAddress(isIP(passed) ? passed : direct);
 }
 
-const requests = allowance({ burst: 300, perSecond: 10 });
-const signingIn = allowance({ burst: 20, perSecond: 0.1 });
+const nameOf = (req: IncomingMessage) => `address ${addressOf(req)}`;
 
-/** Runs `job` for a visitor, and the person if known, unless they ask too much. */
-export function forVisitor<T>(req: IncomingMessage, person: string | null, job: () => T): T {
-  const names = [`address ${addressOf(req)}`, ...(person === null ? [] : [`person ${person}`])];
-  const seconds = longest(requests, names) || (/^\/auth\//.test(req.url ?? "") ? longest(signingIn, names) : 0);
-  if (seconds) throw new Limited(429, seconds);
-  return asVisitor(names, job);
+/** What one server allows its visitors. */
+export function visitorLimits() {
+  const requests = allowance({ burst: 300, perSecond: 10 }), signingIn = allowance({ burst: 20, perSecond: 0.1 });
+  return {
+    /** Before anything else is done for a request, also finding the person: refuses an address that asks too much. `path` is the one that the routes go by. */
+    admit(req: IncomingMessage, path: string) {
+      const name = nameOf(req), seconds = requests(name) || (path.startsWith("/auth/") ? signingIn(name) : 0);
+      if (seconds) throw new Limited(429, seconds);
+    },
+    /** Runs `job` for whoever is behind a request. A person is held to the same as an address, wherever they come from. */
+    run<T>(req: IncomingMessage, person: number | null, job: () => T): T {
+      const own = person === null ? [] : [`person ${person}`], seconds = longest(requests, own);
+      if (seconds) throw new Limited(429, seconds);
+      return asVisitor([nameOf(req), ...own], job);
+    },
+  };
 }
+export type VisitorLimits = ReturnType<typeof visitorLimits>;
 
 /** Nobody holds a connection for long by sending slowly. */
-export function hurry(server: Server) {
+export function hurry(server: Server): Server {
   server.headersTimeout = 10_000;
   server.requestTimeout = 30_000;
+  return server;
 }
-
-const HEADERS = {
-  // Styles are set by the page and by the chart's library; scripts come from this server's files only.
-  "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com",
-  "x-content-type-options": "nosniff",
-  "x-frame-options": "DENY",
-  "referrer-policy": "same-origin",
-};
 
 type Encoding = "br" | "gzip";
 /** Smaller answers fit into one packet anyway. */
@@ -75,10 +78,15 @@ const KEEP = "private, no-cache", KEEP_NOT = "no-store";
 /** The answers of /api that are the same for everybody. A name that isn't here is never kept by the browser. */
 const SAME_FOR_ALL = new Set(["ratings", "company-ratings", "measures", "market", "groups", "reports", "history", "company", "financials", "industry", "news", "owners", "row"]);
 
-interface Answer { status?: number; headers?: Record<string, string> }
+interface Answer {
+  /** The path that the routes went by: `req.url` can write the same one in other ways. */
+  path: string;
+  status?: number;
+  headers?: Record<string, string>;
+}
 
 /** Whether an answer of /api may be kept: only what is the same for everybody. */
-const mayKeep = (req: IncomingMessage, status: number) => status === 200 && req.method === "GET" && SAME_FOR_ALL.has((req.url ?? "").split(/[/?]/)[2] ?? "");
+const mayKeep = (req: IncomingMessage, path: string, status: number) => status === 200 && req.method === "GET" && SAME_FOR_ALL.has(path.split("/")[2] ?? "");
 
 /** The encoding for a body, and what says so. */
 function packing(req: IncomingMessage, body: Buffer) {
@@ -87,24 +95,12 @@ function packing(req: IncomingMessage, body: Buffer) {
 }
 
 /** Sends what a route of /api gave. Whoever may not have it has to be turned away before: a 304 is an answer too. */
-export async function sendJson(req: IncomingMessage, res: ServerResponse, value: unknown, { status = 200, headers = {} }: Answer = {}) {
-  const body = Buffer.from(JSON.stringify(value) ?? "null"), tag = mayKeep(req, status) ? tagOf(body) : null;
-  const all = { ...HEADERS, ...headers, vary: "accept-encoding", ...(tag ? { "cache-control": KEEP, etag: tag } : { "cache-control": KEEP_NOT }) };
+export async function sendJson(req: IncomingMessage, res: ServerResponse, value: unknown, { path, status = 200, headers = {} }: Answer) {
+  const body = Buffer.from(JSON.stringify(value) ?? "null"), tag = mayKeep(req, path, status) ? tagOf(body) : null;
+  const all = { ...headers, vary: "accept-encoding", ...(tag ? { "cache-control": KEEP, etag: tag } : { "cache-control": KEEP_NOT }) };
   if (tag && has(req, tag)) return void res.writeHead(304, all).end();
   const { encoding, says } = packing(req, body), sent = encoding ? await compressed(body, encoding, 4) : body;
   res.writeHead(status, { ...all, ...says, "content-type": "application/json", "content-length": sent.length }).end(sent);
-}
-
-/** Ours to say as it is; anything else may name what's no visitor's business. */
-const plain = (error: unknown) => error instanceof HttpError || (error instanceof Error && /^No prices for \S+$/.test(error.message));
-
-/** Sends what went wrong. `online`: to visitors, who get no more than a plain line about what wasn't foreseen. */
-export async function sendError(req: IncomingMessage, res: ServerResponse, error: unknown, online: boolean) {
-  const status = error instanceof HttpError ? error.status : 502, message = error instanceof Error ? error.message : "";
-  // Without the query, and without what an error of Node's carries along, such as the headers of a request.
-  if (status >= 500 && !(error instanceof Limited)) console.error((req.url ?? "").split("?")[0], error instanceof Error ? error.stack : "failed");
-  const text = online && !plain(error) ? "Something went wrong. Please try again in a moment." : message;
-  await sendJson(req, res, { error: text }, { status, headers: error instanceof Limited ? { "retry-after": String(error.seconds) } : {} });
 }
 
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".map": "application/json" };
@@ -128,8 +124,8 @@ export function pageFiles(folder: string) {
   return async (req: IncomingMessage, res: ServerResponse, path: string) => {
     const place = resolve(folder, `.${path === "/" ? "/index.html" : path}`), type = TYPES[extname(place)];
     const file = type && place.startsWith(`${folder}/`) ? await read(place) : null;
-    if (!file) return void res.writeHead(404, HEADERS).end("Not found");
-    const headers = { ...HEADERS, "cache-control": KEEP, etag: file.tag, vary: "accept-encoding" };
+    if (!file) return void res.writeHead(404).end("Not found");
+    const headers = { "cache-control": KEEP, etag: file.tag, vary: "accept-encoding" };
     if (has(req, file.tag)) return void res.writeHead(304, headers).end();
     const { encoding, says } = packing(req, file.body);
     const sent = encoding ? await (file.made[encoding] ??= compressed(file.body, encoding, 9)) : file.body;
