@@ -1,9 +1,10 @@
-import { createSeriesMarkers, type IChartApi } from "lightweight-charts";
+import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
 import type { Rating } from "../shared/strength.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
+import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
 import { AVERAGES, chartColors, makeSeries, openChart, type ChartColors } from "./chart-series.ts";
@@ -33,6 +34,10 @@ export function leftOut(bars: readonly Bar[], needed: string | null): number {
   return first ? Math.min(most, bars.indexOf(first)) : most;
 }
 
+/** A base older than the bars drawn has its marks put on the first of them, where they don't belong. */
+const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: number) =>
+  hidden ? markers.filter((m) => String(m.time) > shown[0]!.time) : markers;
+
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 
 interface Range { from: number; to: number }
@@ -40,12 +45,13 @@ interface Range { from: number; to: number }
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
 function makeOverlays(chart: IChartApi, { bars, relative }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
   const markers = createSeriesMarkers(bars);
+  const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
   const earnings = makeEarningsMarks(chart, bars, colors.accent, colors.background);
   const strength = makeStrengthLabel(chart, relative, colors.strength, colors.background);
   const prices = makePriceMarks(chart, bars, colors.text);
   const strip = makeFiguresStrip(chart, { text: colors.text, up: colors.up, down: colors.down, line: colors.border, background: colors.background });
-  return { drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
+  return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
 }
 
 interface Legend {
@@ -299,11 +305,14 @@ class StockChart {
     const { strengthEnd, hasIndex } = this.#series.show(bars, this.#hidden, against, timeframe);
     this.#series.setType(this.#shown, this.#type());
     this.#over.drawings.show(symbol, [...this.#places.keys()]);
+    // Bases and buy points are for stocks.
+    const found = this.#over.bases.show(market ? [] : history.bars, this.#shown, timeframe);
     const selling = market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
     this.#over.marks.show({
-      symbol, bars, hidden: this.#hidden, timeframe, strengthEnd,
+      symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, levels: found.levels,
       firstDay: firstTrade(history),
       markers: [
+        ...inView(found.markers, this.#shown, this.#hidden),
         ...sellingMarkers(selling, this.#colors.down),
         ...splitMarkers(history.splits, bars, this.#colors.text),
       ],

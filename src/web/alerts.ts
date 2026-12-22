@@ -1,9 +1,11 @@
 // The Alerts panel: a form for the stock on the chart, and every alert with where it stands.
-import { evaluate, levels, type StockAlert } from "../shared/alerts.ts";
+import { evaluate, levels, rests, type StockAlert } from "../shared/alerts.ts";
+import { currentBase, findBases } from "../shared/bases.ts";
 import type { Bar } from "../shared/types.ts";
 import { makeAlertStore, type AlertStore } from "./alert-store.ts";
 import { el, price } from "./format.ts";
 import type { Panel } from "./panels.ts";
+import { pastDay } from "./past.ts";
 
 const MOST = 100;
 const REFRESH = 300_000;
@@ -21,8 +23,10 @@ export function refusal(alerts: readonly StockAlert[], next: StockAlert): string
 }
 
 function makeForm(store: AlertStore, symbol: string) {
+  let pivot: number | undefined;
   const kind = el("select", "", { "aria-label": "Alert level" });
-  for (const [id, label] of Object.entries(levels)) kind.append(new Option(label, id));
+  for (const id of Object.keys(levels) as StockAlert["kind"][]) if (!rests({ kind: id })) kind.append(new Option(levels[id], id));
+  const buy = kind.querySelector<HTMLOptionElement>('[value="pivot"]');
   const direction = el("select", "", { "aria-label": "Alert direction" });
   direction.append(new Option("At or above", "above"), new Option("At or below", "below"));
   const amount = el("input", "", { type: "number", step: "any", min: "0", placeholder: "Price ($)", "aria-label": "Price ($)" });
@@ -32,13 +36,21 @@ function makeForm(store: AlertStore, symbol: string) {
   form.onsubmit = (event) => {
     event.preventDefault();
     const type = kind.value as StockAlert["kind"];
-    const target = type === "price" ? amount.valueAsNumber : null;
+    const target = type === "price" ? amount.valueAsNumber : type === "pivot" ? pivot ?? NaN : null;
     const next = { symbol, kind: type, above: direction.value === "above", target };
     const why = refusal(store.all(), next);
     if (why) return alert(why);
     save(store, [...store.all(), next]);
   };
-  return form;
+  return {
+    form,
+    setBars(bars: Bar[]) {
+      if (!buy) return;
+      pivot = currentBase(findBases(bars), bars)?.pivot;
+      buy.text = pivot ? `Buy point · ${price(pivot)}` : "Buy point unavailable";
+      buy.disabled = !pivot;
+    },
+  };
 }
 
 function standing(store: AlertStore, met: boolean | null): string {
@@ -65,6 +77,7 @@ function lines(store: AlertStore, item: StockAlert, select: (symbol: string) => 
 }
 
 export function makeAlerts(select: (symbol: string) => void) {
+  let setBars: (symbol: string, bars: Bar[]) => void = () => {};
   let redraw = () => {};
   const store = makeAlertStore(() => {
     const count = store.all().filter((a) => evaluate(a, store.latest(a.symbol)).met).length;
@@ -82,8 +95,14 @@ export function makeAlerts(select: (symbol: string) => void) {
         root.append(el("p", "Cannot read saved alerts in this browser."));
         return;
       }
+      const { form, setBars: show } = makeForm(store, stock.symbol);
+      // Alerts are about today: a past day's buy point isn't one to wait for.
+      show(pastDay() ? [] : stock.history?.bars ?? []);
+      setBars = (symbol, bars) => {
+        if (symbol === stock.symbol && root.isConnected) show(bars);
+      };
       const list = el("div");
-      root.append(makeForm(store, stock.symbol), list);
+      root.append(form, list);
       redraw = () => {
         if (!list.isConnected) return;
         list.replaceChildren(
@@ -100,6 +119,7 @@ export function makeAlerts(select: (symbol: string) => void) {
   return {
     panel,
     observe(symbol: string, bars: Bar[], fetchedAt: string) {
+      setBars(symbol, bars);
       store.observe(symbol, bars, fetchedAt);
     },
   };

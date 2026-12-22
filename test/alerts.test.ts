@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluate, quote, type StockAlert } from "../src/shared/alerts.ts";
-import { carriedOver } from "../src/web/alert-store.ts";
 import { refusal } from "../src/web/alerts.ts";
 
 const alert: StockAlert = { symbol: "ABC", kind: "price", target: 10, above: true };
 const bar = { time: "2026-01-02", open: 10, high: 10, low: 10, close: 10, volume: 100 };
 
-test("prices use inclusive comparisons with missing quotes distinct", () => {
+test("price and saved buy points use inclusive comparisons with missing quotes distinct", () => {
   assert.equal(evaluate(alert, quote([])).met, null);
   assert.equal(evaluate(alert, quote([bar])).met, true);
-  assert.equal(evaluate({ ...alert, target: 11 }, quote([bar])).met, false);
+  assert.equal(evaluate({ ...alert, kind: "pivot", target: 11 }, quote([bar])).met, false);
   assert.equal(evaluate({ ...alert, above: false }, quote([bar])).met, true);
 });
 
@@ -29,10 +28,4 @@ test("an alert is refused without a positive price, or when it is there already"
   assert.match(refusal([alert], { ...alert }), /already/);
   assert.equal(refusal([alert], { ...alert, above: false }), "");
   assert.match(refusal(Array(100).fill(alert), { ...alert, target: 5 }), /more than 100/);
-});
-
-test("an alert at a buy point goes on as one at that price", () => {
-  const old = { ...alert, kind: "pivot", target: 11 };
-  assert.deepEqual(carriedOver(old), { ...alert, target: 11 });
-  for (const other of [alert, null]) assert.equal(carriedOver(other), other);
 });

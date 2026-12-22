@@ -1,4 +1,5 @@
 // Reports over all stocks, from cached daily bars.
+import { findBases, PATTERNS } from "./bases.ts";
 import { priceFigures, yearExtremes } from "./series.ts";
 import type { Bar, Report, ReportName, Row } from "./types.ts";
 
@@ -6,6 +7,8 @@ import type { Bar, Report, ReportName, Row } from "./types.ts";
 export const TOP = { combined: 95, parts: 80 };
 
 export const REPORTS: Record<ReportName, string> = {
+  "near-buy-point": "Near a buy point",
+  "breaking-out": "Breaking out today",
   "new-highs": "New highs vs prior 252 sessions",
   "volume-leaders": "Volume increases vs prior 50 sessions",
   "just-reported": "Results announced in the past week",
@@ -13,9 +16,15 @@ export const REPORTS: Record<ReportName, string> = {
   "top-rated": `Combined ${TOP.combined}+, 12-month strength and EPS rating ${TOP.parts}+`,
 };
 
-/** Thinner or cheaper stocks than this are left out: their moves say little. */
+/** Whether there is such a report: two of them only while patterns are switched on. */
+export const isReport = (name: string): name is ReportName =>
+  Object.hasOwn(REPORTS, name) && (PATTERNS || (name !== "near-buy-point" && name !== "breaking-out"));
+
+/** Thinner or cheaper stocks than this are left out: their patterns say little. */
 export const MIN_PRICE = 10;
 export const MIN_VOLUME = 100_000;
+/** How far under the buy point still counts as near. */
+const NEAR = 0.05;
 
 interface Hit {
   report: ReportName;
@@ -29,8 +38,27 @@ function eligible(bars: Bar[]) {
     bars.slice(-51, -1).reduce((sum, b) => sum + b.volume, 0) / 50 >= MIN_VOLUME;
 }
 
+export function judge(symbol: string, name: string, bars: Bar[]): Hit | null {
+  return eligible(bars) ? baseHit(symbol, name, bars) : null;
+}
+
+function baseHit(symbol: string, name: string, bars: Bar[]): Hit | null {
+  const last = bars.at(-1)!;
+  const base = findBases(bars).at(-1);
+  if (!base) return null;
+  // The server adds cached company figures when the report opens.
+  const row = (): Row => ({ symbol, name, ...priceFigures(bars), epsChange: null, salesChange: null });
+  if (base.status === "broken out" && base.end === last.time) {
+    return { report: "breaking-out", rank: base.volumeRatio ?? 0, row: row() };
+  }
+  if (base.status === "forming" && last.close <= base.pivot && last.close >= base.pivot * (1 - NEAR)) {
+    return { report: "near-buy-point", rank: last.close / base.pivot, row: row() };
+  }
+  return null;
+}
+
 /** Collects the reports one stock at a time. */
-export function reportBuilder() {
+export function reportBuilder(patterns = PATTERNS) {
   const hits: Hit[] = [];
   let latest = "";
   let covered = 0;
@@ -45,8 +73,9 @@ export function reportBuilder() {
       }
       covered++;
       if (!eligible(bars)) return;
-      // The server adds cached company figures when the report opens.
-      const row: Row = { symbol, name, ...priceFigures(bars), epsChange: null, salesChange: null };
+      const base = patterns ? baseHit(symbol, name, bars) : null;
+      if (base) hits.push(base);
+      const row = base?.row ?? { symbol, name, ...priceFigures(bars), epsChange: null, salesChange: null };
       const volume = row.volumeVsAverage;
       if (volume !== null && volume > 0) hits.push({ report: "volume-leaders", rank: volume, row });
 

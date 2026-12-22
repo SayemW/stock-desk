@@ -22,6 +22,7 @@ import { notesPanel } from "./notes-panel.ts";
 import { numbersPanel } from "./numbers.ts";
 import { ownersPanel } from "./owners.ts";
 import { makePanels } from "./panels.ts";
+import { offerPatternReports, patternPanels } from "./patterns.ts";
 import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
@@ -58,6 +59,7 @@ const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw")
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
+  ...patternPanels,
   industryPanel(open),
   checklist,
   numbersPanel,
@@ -97,6 +99,7 @@ const lists = makeLists({
   },
   chosen: () => reports.close(),
 });
+offerPatternReports($<HTMLSelectElement>("#reports"));
 const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title"), (found, column) => {
   player.stop();
   rows.cancel();

@@ -6,7 +6,7 @@ import type { Rating } from "../shared/strength.ts";
 import type { ChartColors } from "./chart-series.ts";
 import { price } from "./format.ts";
 import type { makeStrengthLabel } from "./strength-label.ts";
-import type { makePriceMarks, PriceMark } from "./price-marks.ts";
+import type { Level, makePriceMarks, PriceMark } from "./price-marks.ts";
 
 /** How many bars either side a high or low must beat to have its price written. */
 const TURN: Record<Timeframe, number> = { D: 10, W: 8, M: 6 };
@@ -76,6 +76,7 @@ interface Marked {
   /** The first bar's day, where it's the stock's first day of trading. */
   firstDay: string;
   markers: SeriesMarker<Time>[];
+  levels: Level[];
   /** The end of the strength line. */
   strengthEnd: { time: string; value: number } | undefined;
 }
@@ -87,7 +88,7 @@ interface Writers {
 }
 
 export function makeMarks(write: Writers, colors: ChartColors) {
-  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], strengthEnd: undefined };
+  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], strengthEnd: undefined };
   let news = { symbol: "", days: [] as string[] };
   let strength = { symbol: "", rating: null as Rating | null };
 
@@ -97,7 +98,7 @@ export function makeMarks(write: Writers, colors: ChartColors) {
     const all = [...on.markers, ...headlines].filter((m) => String(m.time) >= first).sort((a, b) => String(a.time).localeCompare(String(b.time)));
     write.markers.setMarkers(all);
     const prices = on.bars.length ? priceMarks(on.bars, on.timeframe, on.firstDay).filter((m) => m.time >= first) : [];
-    write.prices.show(prices, markerPlaces(all, on.bars));
+    write.prices.show(prices, on.levels, markerPlaces(all, on.bars));
   }
 
   const rate = () => write.strength.show(strength.symbol === on.symbol ? strength.rating : null, on.strengthEnd);

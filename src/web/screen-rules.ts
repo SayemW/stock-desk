@@ -5,9 +5,6 @@ import { parseKey, validRule } from "../shared/measures.ts";
 import type { Rule, Value } from "../shared/measure-types.ts";
 import { validRules } from "../shared/screens.ts";
 
-/** Without the rules on the distance to a buy point, which there no longer is. */
-export const stillKnown = (rules: readonly unknown[]) => rules.filter((r) => (r as Rule | null)?.measure !== "toPivot");
-
 /** Decode older browser saves without writing them back until the user saves. */
 export function decodeRule(input: unknown): Rule {
   if (validRule(input)) return input;

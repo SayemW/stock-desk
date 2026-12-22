@@ -179,6 +179,10 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   within two weeks. No free source gives the days of coming results, so those are estimates from the
   day each company reported a year before.
 
+### Planned
+- Chart patterns found by the app (cup with handle, double bottom, flat base). The code is there but
+  switched off (`PATTERNS` in `src/shared/bases.ts`) until it goes by the well-known rules.
+
 ## Owners
 
 After the first start, run `npm run owners` in the project folder to import four quarters, or

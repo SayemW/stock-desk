@@ -1,12 +1,16 @@
+import { PATTERNS } from "./bases.ts";
 import type { Bar } from "./types.ts";
 
-export const levels = { price: "Price", sma50: "50-day average", sma200: "200-day average" };
+export const levels = { price: "Price", sma50: "50-day average", sma200: "200-day average", pivot: "Buy point" };
+
+/** An alert on a pattern while those are switched off: kept, but not shown or watched. */
+export const rests = (alert: Pick<StockAlert, "kind">) => !PATTERNS && alert.kind === "pivot";
 
 export interface StockAlert {
   symbol: string;
   kind: keyof typeof levels;
   above: boolean;
-  /** Fixed when created for price alerts. */
+  /** Fixed when created for price and buy point alerts. */
   target: number | null;
 }
 
