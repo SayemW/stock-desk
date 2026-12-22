@@ -118,8 +118,15 @@ function withoutParts(figures: Figure[]): Figure[] {
   return alike && Math.abs(sum - last.value) < 0.006 * figures.length ? [last] : figures;
 }
 
+/** "(Selected percentage changes, unaudited)" over the whole table: its figures are no dollars, though nothing beside them says so. */
+const isOfChanges = (table: Table) => table.rows.slice(0, 4).some((cells) => {
+  const row = filled(cells);
+  return row.length === 1 && row[0]!.from === 0 && row[0]!.text.length <= TITLE && /\b(?:percentage|percent|%) changes?\b/i.test(row[0]!.text);
+});
+
 /** Walks down one table, keeping the headings that hold for the rows below them. */
 function figuresOf(table: Table, rowsBefore: number): Figure[] {
+  if (isOfChanges(table)) return [];
   let heads: Cell[][] = [], above = "", reading = false, section: Section = null;
   const read = (values: ReturnType<typeof valuesOf>, own: string, row: number) => {
     const label = labelOf(own, above, values.every((v) => /\.\d\d(?!\d)/.test(v.cell.text)));
@@ -234,11 +241,14 @@ function asAdjusted(kind: RowKind, label: string, named: Section, line: Section)
 
 const YEAR = 364.5, NEAR = 11;
 
+/** Counts fiscal quarters named without a day. One without a number, as in "Fourth Quarter" over a table's "Fiscal 2026", has that of the newest with one. */
+interface Latest { at: number; number: number }
+
 /** Which side of the change a figure is on; `latest` is the newest fiscal quarter named without a day. */
-function sideOf({ months, day, year, number }: Heading, { end, months: asked = 3 }: Expected, latest: number): keyof Pair | null {
+function sideOf({ months, day, year, number }: Heading, { end, months: asked = 3 }: Expected, latest: Latest): keyof Pair | null {
   if (year === null || !isOf(months, asked)) return null;
   if (day === null) {
-    const back = latest - (year * 4 + (number ?? 0));
+    const back = latest.at - (year * 4 + (number ?? latest.number));
     return back === 0 ? "now" : back === 4 ? "before" : null;
   }
   // The year before a leap day has none.
@@ -249,10 +259,11 @@ function sideOf({ months, day, year, number }: Heading, { end, months: asked = 3
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0151;
 
 /** The fiscal quarter the release is of, by its number: the one with the official EPS that's known, or the newest. */
-function latestOf(figures: readonly Figure[], known: number | null, months = 3): number {
-  const named = figures.flatMap(({ heading: h, basis, value }) =>
-    isOf(h.months, months) && h.day === null && h.year !== null ? [{ at: h.year * 4 + (h.number ?? 0), same: basis === "official" && known !== null && near(value, known) }] : []);
-  return Math.max(...prefer(named, (n) => n.same).map((n) => n.at));
+function latestOf(figures: readonly Figure[], known: number | null, months = 3): Latest {
+  const named = figures.filter(({ heading: h }) => isOf(h.months, months) && h.day === null && h.year !== null);
+  const numbered = named.filter((f) => f.heading.number).map(({ heading: h }) => h.year! * 4 + h.number!), number = numbered.length ? (Math.max(...numbered) - 1) % 4 + 1 : 0;
+  const best = prefer(named, (f) => f.basis === "official" && known !== null && near(f.value, known));
+  return { at: Math.max(...best.map(({ heading: h }) => h.year! * 4 + (h.number ?? number))), number };
 }
 
 type Placed = Figure & { side: keyof Pair };
@@ -320,7 +331,7 @@ function meant(official: readonly Placed[], known: number | null): Pair {
 /** Without a figure from SEC, the official one under a date in the release tells which of its undated columns is meant. */
 function datedOfficial(figures: readonly Figure[], expected: Expected): number | null {
   const found = agreed(figures.flatMap((f): Placed[] => {
-    const side = f.heading.day && f.basis === "official" && sideOf(f.heading, expected, 0);
+    const side = f.heading.day && f.basis === "official" && sideOf(f.heading, expected, { at: 0, number: 0 });
     return side ? [{ ...f, side }] : [];
   }));
   return found && typeof found !== "string" ? found.pair.now : null;
