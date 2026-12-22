@@ -28,7 +28,11 @@ import { el } from "./format.ts";
 import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-const chart = makeChart($("#chart"), $("#legend"), $("#draw"));
+const chart = makeChart($("#chart"), $("#legend"), $("#draw"), {
+  box: $("#compare"),
+  load: (s) => get<History>(`history/${encodeURIComponent(s)}`),
+  search: (text) => api<SymbolInfo[]>(`search?q=${encodeURIComponent(text)}`),
+});
 const alerts = makeAlerts(select);
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
