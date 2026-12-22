@@ -11,6 +11,7 @@ import { starterList } from "./lists.ts";
 import { ownRoutes } from "./own-routes.ts";
 import { forgetOwn, startOwn } from "./own.ts";
 import { forgetPush, pushRoutes } from "./push.ts";
+import { pastRoutes } from "./past.ts";
 import { sessionsIn, type Parts } from "./sessions.ts";
 import { signInRoutes } from "./sign-in.ts";
 import { makeTickets } from "./ticket.ts";
@@ -55,6 +56,7 @@ export function makeApp(env: Env) {
   app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online), sessions, checks }));
   app.route("/api/push", pushRoutes(DB, checks.bySession));
   app.route("/api", ownRoutes(DB, checks.bySession, limits));
+  app.route("/", pastRoutes(DB, checks));
   app.route("/", fileRoutes(env, checks, limits));
   return { app, limits, ...checks };
 }
