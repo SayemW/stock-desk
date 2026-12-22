@@ -38,3 +38,11 @@ test("the quarter before is enough to rate on", () => {
   assert.ok(typeof g !== "string");
   assert.deepEqual([g.latest, g.before], [null, 1]);
 });
+
+test("with no three-year rate a company stands low on it, so two strong quarters don't lead", () => {
+  const short = company("SHORT", [1, 1, 1, 1, 3, 3, 3]);
+  const long = company("LONG", [1, 1, 1, 1, 3, 3, 3], [1, 2, 4, 8]);
+  const slow = company("SLOW", [1, 1, 1, 1, 1.1, 1.1, 1.1], [8, 8.2, 8.4, 8.6]);
+  const { scores } = earningsScores([short, long, slow], "2026-12-22");
+  assert.ok(scores.get("LONG")! > scores.get("SHORT")!);
+});

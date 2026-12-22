@@ -343,7 +343,15 @@ press("#timeframes", "t", timeframe);
 setSize(localStorage.getItem("size") ?? "small");
 lists = await api<Watchlist[]>("watch");
 openList(Number(localStorage.getItem("watchlist")));
-void select(decodeURIComponent(location.hash.slice(1)) || watched[0] || "AAPL");
+const inAddress = () => decodeURIComponent(location.hash.slice(1)).toUpperCase();
+// Choosing a stock writes the address too, so only one typed or followed there is new.
+window.addEventListener("hashchange", () => {
+  if (!inAddress() || inAddress() === symbol) return;
+  // In capitals before it's chosen, or choosing it would add a second step to go Back through.
+  history.replaceState(null, "", "#" + inAddress());
+  void select(inAddress());
+});
+void select(inAddress() || watched[0] || "AAPL");
 
 $("#export-csv").onclick = () => {
   const file = new Blob(["\uFEFF", table.csv()], { type: "text/csv;charset=utf-8" });

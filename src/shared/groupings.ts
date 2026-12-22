@@ -32,6 +32,7 @@ const THEMES: [from: number, to: number, name: string][] = [
   [3200, 3299, "Building materials"],
   [3300, 3399, "Steel and metals"],
   [3400, 3499, "Metal products"],
+  [3572, 3572, "Data storage"],
   [3570, 3579, "Computers and hardware"],
   [3500, 3599, "Machinery"],
   [3661, 3669, "Network and radio equipment"],
@@ -100,6 +101,8 @@ const BY_SYMBOL: Record<string, string> = {
   ...Object.fromEntries(["AMAT", "LRCX", "KLAC", "TER", "ONTO", "NVMI", "CAMT", "ACLS", "VECO", "ACMR", "COHU", "AEHR"].map((s) => [s, "Chip equipment"])),
   // Coded as refiners, they move with the producers.
   ...Object.fromEntries(["XOM", "CVX", "SHEL", "BP", "TTE", "EQNR", "E", "PBR", "SU", "IMO", "CVE"].map((s) => [s, "Oil and gas producers"])),
+  // Coded as beverages, like brewers and distillers.
+  ...Object.fromEntries(["KO", "PEP", "MNST", "KDP", "COKE", "FIZZ", "CELH", "CCEP", "PRMB"].map((s) => [s, "Soft drinks"])),
   V: "Payments",
   MA: "Payments",
   PYPL: "Payments",

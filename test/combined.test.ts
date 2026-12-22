@@ -12,7 +12,7 @@ test("strongest industry gets 99 and singleton or invalid groups have no rating"
 });
 
 test("equal sums share a rank, small differences survive and incomplete rows stay out", () => {
-  const a = { symbol: "A", strength: 80, earnings: 40, industry: 60 };
+  const a = { symbol: "A", strength: 80, earnings: 40, industry: 60, business: 50 };
   const ranks = combinedRatings([
     a, { ...a, symbol: "B", strength: 40, earnings: 80 },
     { ...a, symbol: "C", industry: 61 },
@@ -41,4 +41,10 @@ test("group membership is independent of individual eligibility for the combined
   assert.equal(report.industry.E, 99);
   assert.equal(report.count, 2);
   assert.deepEqual(report.combined, { A: 1, D: null, E: 99 });
+});
+
+test("a company with no sales or return figures is placed low on them, not left out", () => {
+  const a = { symbol: "A", strength: 50, earnings: 50, industry: 50, business: 80 };
+  const ranks = combinedRatings([a, { ...a, symbol: "B", business: null }]);
+  assert.ok(ranks.get("A")!.combined! > ranks.get("B")!.combined!);
 });
