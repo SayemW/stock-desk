@@ -22,6 +22,11 @@ test("a cell has the year before beside it, and the change", () => {
   ]);
 });
 
+test("a change from a loss is marked, that of the sales beside it isn't", () => {
+  const period = { end: "2026-03-31", eps: 0.07, epsChange: 125, epsFromLoss: true, sales: 100, salesChange: 5, margin: null } as Period;
+  assert.deepEqual(stripOf([period], ["2026-03-31"], "Qtr").columns[0]!.cells.map((c) => c.percent), ["L +125%", "+5.0%", ""]);
+});
+
 test("rows never run over each other: a low strip has fewer", () => {
   for (const height of [10, 20, 30, 42, 56, 90]) {
     const middles = rowMiddles(height);
