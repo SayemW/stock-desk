@@ -72,7 +72,7 @@ export const industryPanel = (pick: (symbol: string) => void): Panel => ({
         el("h3", view.name),
         list,
         ...(view.strongest.length ? [el("h3", "Strongest in the group"), strongest] : []),
-        el("p", "Our own groups: related SEC industry codes put together, with companies worth $10B or more apart from smaller ones where both sides have enough (with no share count from SEC, $200M traded a day counts as large). A group's strength is the middle 12-month relative strength score (40% the 3-month return, 20% each the 6, 9 and 12-month) of its stocks priced $5 or more that trade at least $2M a day; 1 is the strongest. Only those stocks are listed as strongest or given a place. Groups with fewer than 3 of them aren't ranked."),
+        el("p", "Our own groups: related SEC industry codes put together, a few companies placed by hand, with companies worth $10B or more apart from smaller ones where both sides have enough (with no share count from SEC, $200M traded a day counts as large). A group's strength is the return over 6 months of its stocks priced $5 or more that trade at least $2M a day, weighted by market value, with no one company more than a quarter of the group where it has four or more; 1 is the strongest. Only those stocks are listed as strongest or given a place. Groups with fewer than 3 of them aren't ranked."),
         allGroups(pick),
         ...unfinished,
       );

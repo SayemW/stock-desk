@@ -2,8 +2,7 @@
 import { allBars } from "./bulk.ts";
 import { allCompanies } from "./companies.ts";
 import { assignGroups } from "../shared/groupings.ts";
-import { leaders, rankGroups, type Group } from "../shared/groups.ts";
-import { strengthScores } from "../shared/ratings.ts";
+import { leaders, listingShares, rankGroups, type Group } from "../shared/groups.ts";
 import { percentChange } from "../shared/series.ts";
 import type { Bar, IndustryView } from "../shared/types.ts";
 
@@ -24,6 +23,13 @@ let days = new Map<string, Day>();
 const PRICE = 5;
 const TRADED = 2e6;
 
+/** The return over the 126 sessions up to the index's last day; null without a price on both days. */
+function sixMonths(bars: Bar[], index: Bar[]): number | null {
+  const [from, to] = [index.at(-127)?.time, index.at(-1)?.time];
+  const before = bars.findLast((b) => b.time === from), now = bars.findLast((b) => b.time === to);
+  return before && now ? now.close / before.close - 1 : null;
+}
+
 export async function buildGroups(symbols: string[], index: Bar[]): Promise<void> {
   const companies = new Map([...allCompanies(symbols)].map((c) => [c.symbol, c]));
   const scored: { symbol: string; sic: string; marketValue: number | null; traded: number; counts: boolean; scores: (number | null)[] }[] = [];
@@ -41,7 +47,7 @@ export async function buildGroups(symbols: string[], index: Bar[]): Promise<void
       marketValue: shares && last ? shares * last.close : null,
       traded,
       counts: !!last && last.close >= PRICE && traded >= TRADED,
-      scores: BACK.map((back) => strengthScores(bars, index.slice(0, index.length - back)).months12),
+      scores: BACK.map((back) => sixMonths(bars, index.slice(0, index.length - back))),
     });
     // A stock that hasn't traded on the latest day says nothing about it.
     if (last && last.time === index.at(-1)?.time) {
@@ -56,8 +62,10 @@ export async function buildGroups(symbols: string[], index: Bar[]): Promise<void
     if (++done % 50 === 0) await new Promise((r) => setImmediate(r));
   }
   const nextIndustries = assignGroups(scored);
+  // Only stocks with prices: a listing without any takes nothing from the other.
+  const part = listingShares(scored.map((s) => companies.get(s.symbol)!));
   const members = BACK.map((_, i) =>
-    scored.map((c) => ({ symbol: c.symbol, industry: nextIndustries.get(c.symbol) ?? "", score: c.scores[i]!, counts: c.counts })),
+    scored.map((c) => ({ symbol: c.symbol, industry: nextIndustries.get(c.symbol) ?? "", score: c.scores[i]!, size: c.marketValue === null ? null : c.marketValue * part.get(c.symbol)!, counts: c.counts })),
   );
   ranked = members.map(rankGroups);
   industries = nextIndustries;
