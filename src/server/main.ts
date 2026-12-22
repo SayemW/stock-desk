@@ -1,5 +1,6 @@
+import { combine, type Grades } from "../shared/combined.ts";
 import { alertQuotes } from "./alerts.ts";
-import { companyRatings, type CompanyRatings } from "../shared/company-ratings.ts";
+import { companyRatings } from "../shared/company-ratings.ts";
 import { ratingReport, type RatingReport } from "../shared/ratings.ts";
 import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -10,7 +11,7 @@ import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
-import { buildGroups, groupTable, industryOf } from "./groups.ts";
+import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts";
 import { news } from "./news.ts";
 import { buildReports, market, report, screen } from "./reports.ts";
 import { companyFinancials } from "./sec.ts";
@@ -55,7 +56,7 @@ async function refreshAll() {
   }
 }
 
-let grades: CompanyRatings | null = null;
+let grades: Grades | null = null;
 let fetchingCompanies = false;
 
 /** Then every company's figures; only new filings are fetched after the first time. */
@@ -70,9 +71,13 @@ async function refreshCompanies() {
         if (done % 500 === 0 || done === total) console.log(`Company figures: ${done} of ${total} stocks.`);
       },
     });
-    await buildGroups(symbols, (await history(INDEX)).bars);
     const { loaded, noData, failed, complete } = companyStatus(symbols, false);
     if (complete) grades = companyRatings(allCompanies(symbols));
+    const index = (await history(INDEX)).bars;
+    await buildGroups(symbols, index);
+    if (complete && grades && ratings && ratings.date === index.at(-1)?.time && bulkStatus(symbols, downloading).complete) {
+      grades.strength = combine(currentGroups(), ratings, grades);
+    }
     console.log(`Figures for ${loaded} companies; none for ${noData}; ${failed} failed.`);
   } catch (error) {
     console.error("Couldn't download company figures:", (error as Error).message);
