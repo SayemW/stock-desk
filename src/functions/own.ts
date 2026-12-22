@@ -67,11 +67,11 @@ const STAMPED = "FROM own_people WHERE person = ?1 AND stamp = ?2";
 const WRITE = `INSERT INTO own (person, kind, item, changed, size, value) SELECT person, ?3, ?4, changed, ?5, ?6 ${STAMPED}
   ON CONFLICT (person, kind, item) DO UPDATE SET changed = excluded.changed, size = excluded.size, value = excluded.value`;
 const ALERTS_CHANGED = `UPDATE alert_checks SET version = version + 1 WHERE id = 1 AND EXISTS (SELECT 1 ${STAMPED})`;
-const SUMS_NOW = "SELECT changed, forgotten, size, counts, marks FROM own_people WHERE person = ?1";
+export const SUMS_NOW = "SELECT changed, forgotten, size, counts, marks FROM own_people WHERE person = ?1";
 const ITEM_NOW = "SELECT changed, value IS NOT NULL AS live FROM own WHERE person = ?1 AND kind = ?2 AND item = ?3";
 
 const countOf = (sums: Row, kind: Kind) => (JSON.parse(String(sums.counts)) as Partial<Record<Kind, number>>)[kind] ?? 0;
-const NOBODY = () => new Refused(401, "Please sign in.");
+export const NOBODY = () => new Refused(401, "Please sign in.");
 export const STALE = "This was changed elsewhere in the meantime";
 
 /** Why a change wasn't let in. Asked afterwards, so in a race it may say another reason than the true one. */
@@ -101,7 +101,7 @@ const MARK = `UPDATE own SET (changed, size, value) = (SELECT changed, 0, NULL $
   WHERE person = ?1 AND kind = ?3 AND item = ?4 AND EXISTS (SELECT 1 ${STAMPED})`;
 
 /** Lets go of the older half of the marks. A browser that last asked before then has to be told everything. */
-async function forgetMarks(db: Database, person: string) {
+export async function forgetMarks(db: Database, person: string) {
   const [middle] = await rows(db, "SELECT changed FROM own WHERE person = ?1 AND value IS NULL ORDER BY changed DESC LIMIT 1 OFFSET ?2", person, LIMITS.marks / 2);
   if (!middle) return;
   const until = middle.changed!;
@@ -173,7 +173,7 @@ function fitting(all: readonly Kept[], there: ReadonlySet<string>, sums: Row) {
 }
 
 const TAKE_IN = "UPDATE own_people SET changed = max(?2, changed + 1), size = ?3, counts = ?4, stamp = ?5 WHERE person = ?1 AND changed = ?6 RETURNING changed";
-const WRITE_ALL = `INSERT INTO own (person, kind, item, changed, size, value)
+export const WRITE_ALL = `INSERT INTO own (person, kind, item, changed, size, value)
   SELECT person, j.value ->> 0, j.value ->> 1, changed, j.value ->> 3, j.value ->> 2 FROM own_people, json_each(?3) j WHERE person = ?1 AND stamp = ?2`;
 
 /** With its length, as the database counts characters in another way. */

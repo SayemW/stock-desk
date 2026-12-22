@@ -3,10 +3,10 @@ import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
 import { isGroup } from "../shared/industry.ts";
-import type { History, Market } from "../shared/types.ts";
+import type { Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
 import { makeAlerts } from "./alerts.ts";
-import { api, wholeHistory } from "./api.ts";
+import { api } from "./api.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
@@ -14,7 +14,7 @@ import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
 import { dayText, el } from "./format.ts";
 import { hearOtherTabs, own } from "./keep.ts";
-import { expect, forget, getGroups, getHistory } from "./kept.ts";
+import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
 import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
@@ -61,7 +61,7 @@ async function step(by: number) {
 const player = makePlayer($("#play"), () => void step(1));
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") },
-  { box: $("#compare"), load: (symbol) => wholeHistory<History>(symbol), search: findSymbols }, alerts.chart);
+  { box: $("#compare"), load: getWhole, search: findSymbols }, alerts.chart);
 alerts.watch(() => chart.refreshAlerts());
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,

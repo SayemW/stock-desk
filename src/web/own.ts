@@ -34,6 +34,8 @@ export interface Server {
   since(time: number | null): Promise<Answer>;
   put(id: ItemId, value: unknown): Promise<unknown>;
   remove(id: ItemId): Promise<unknown>;
+  /** Many changes in one request; null deletes. `left` are those there was no room for, and why. */
+  many(items: ServerItem[]): Promise<{ left: { kind: string; item: string; error: string }[] }>;
   /** Takes only what the account never had. `left` is what it had no room for. */
   along(items: ServerItem[]): Promise<{ left?: ServerItem[] }>;
 }
@@ -45,6 +47,8 @@ type Watcher = (key: string | null, value: string | null) => void;
 const PERSON = "own-person";
 /** As much as goes into one request, with room below the server's 200,000 characters. */
 const PART = 150_000;
+/** The server takes 1,000 things at once. */
+const THINGS = 500;
 
 const itemOf = (id: ItemId, value: unknown): ServerItem => ({ kind: id.slice(0, id.indexOf("/")), item: id.slice(id.indexOf("/") + 1), value });
 
@@ -54,7 +58,7 @@ export function inParts(items: ServerItem[], most = PART): ServerItem[][] {
   let room = 0;
   for (const item of items) {
     const size = JSON.stringify(item).length + 1;
-    if (!parts.length || size > room) {
+    if (!parts.length || size > room || parts.at(-1)!.length === THINGS) {
       parts.push([]);
       room = most;
     }
@@ -166,21 +170,43 @@ export class Own {
   async send(server: Server): Promise<string | null> {
     const person = this.#person;
     let problem: string | null = null;
+    // Alerts go one at a time, as the server has more to do for each.
+    const many = this.unsent().filter((id) => !id.startsWith("alert/")).map((id) => itemOf(id, this.#valueOf(id) ?? null));
+    for (const part of many.length > 1 ? inParts(many) : []) {
+      const refused = await this.#sendMany(server, part);
+      if (this.#person !== person) return null;
+      for (const { kind, item, value } of refused ? part : []) problem = this.#sent(`${kind}/${item}`, value ?? undefined, refused!.get(`${kind}/${item}`) ?? null) ?? problem;
+    }
     for (const id of this.unsent()) {
       const value = this.#valueOf(id), refused = await this.#sendOne(server, id, value);
       if (this.#person !== person) return null;
-      if (refused !== null) {
-        problem = refused;
-        this.#add("left", [id]);
-      } else {
-        this.#drop("left", id);
-        // There may be room now.
-        if (value === undefined) this.#add("unsent", this.left());
-      }
-      // Changed again meanwhile, it still has to go.
-      if (JSON.stringify(this.#valueOf(id)) === JSON.stringify(value)) this.#drop("unsent", id);
+      problem = this.#sent(id, value, refused) ?? problem;
     }
     return problem;
+  }
+
+  /** Notes that the server has it, or `refused` it, and why. */
+  #sent(id: ItemId, value: unknown, refused: string | null): string | null {
+    if (refused !== null) this.#add("left", [id]);
+    else {
+      this.#drop("left", id);
+      // There may be room now.
+      if (value === undefined) this.#add("unsent", this.left());
+    }
+    // Changed again meanwhile, it still has to go.
+    if (JSON.stringify(this.#valueOf(id)) === JSON.stringify(value)) this.#drop("unsent", id);
+    return refused;
+  }
+
+  /** Why some weren't taken; null where they have to go one at a time, as one of them is refused. */
+  async #sendMany(server: Server, items: ServerItem[]): Promise<Map<string, string> | null> {
+    try {
+      const { left } = await server.many(items);
+      return new Map(left.map(({ kind, item, error }) => [`${kind}/${item}`, error]));
+    } catch (error) {
+      if (error instanceof Refused && [400, 404, 405, 413].includes(error.status)) return null;
+      throw error;
+    }
   }
 
   /** Why the server doesn't take it, or null where it has. */
