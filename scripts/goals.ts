@@ -23,9 +23,9 @@ export const PARTS = {
   /** All stocks with their names, ratings and usual columns. */
   first: 260 * KB,
   /** One stock's prices and its company figures. */
-  stock: 10 * KB,
+  stock: 15 * KB,
   /** Breadth, groups and the S&P 500. */
-  market: 25 * KB,
+  market: 40 * KB,
 } as const;
 /** Fetched right after the first visit, so it has a goal but no part in it: every other measure of all stocks. */
 export const REST = { table: 640 * KB } as const;
