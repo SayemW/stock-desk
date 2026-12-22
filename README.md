@@ -108,6 +108,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   that rule. Select a rule to edit it. Save and run stores screens in this browser. Stars save immediately.
   Dollar and share amounts accept K, M, B and T (for example, 500M or 10B). Checklist uses the selected stock’s chart data and shows when the last screen used another date.
 - The table sorts, lets you choose, save and lock columns, and exports as CSV.
+  Not there yet: flags on stocks, and printing.
   Every table shows each stock's Combined, 12-month strength, EPS and industry group ratings
   once all figures are in.
 - Selecting a row changes the chart. Play steps through the rows by itself.
@@ -174,7 +175,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - Index charts, days of heavy selling, and how much of the market is rising.
 - Industry groups ranked in a table.
 - Reports: new highs, stocks near a buy point, breaking out today, earnings just reported, biggest
-  rises in volume. For the top ratings, make a screen with a minimum rating.
+  rises in volume. Not there yet: top ratings (until then, a screen with a minimum rating finds them),
+  and earnings coming up.
 
 ## Owners
 
