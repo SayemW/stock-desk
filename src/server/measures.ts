@@ -5,6 +5,7 @@ import { db } from "./db.ts";
 import { standings } from "./groups.ts";
 import { HttpError } from "./fetch.ts";
 import { readPrices } from "./pass.ts";
+import { packer } from "./series.ts";
 import { yahooShares } from "./share-counts.ts";
 import { announcedBy } from "../shared/as-of.ts";
 import { currentBase, findBases, PATTERNS } from "../shared/bases.ts";
@@ -12,7 +13,7 @@ import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { groupRating } from "../shared/formulas.ts";
-import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
+import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
@@ -84,7 +85,7 @@ function valueWithoutFigures(info: SymbolInfo, company: Company | undefined, pri
 
 const estimates = (company: Company | undefined): Record<string, Value> => (company?.quarters.at(-1)?.epsEstimated ? { epsEstimated: true } : {});
 
-/** What every stock is measured with. `intern` keeps one copy of each day's text. */
+/** What every stock is measured with. */
 interface Common {
   /** The past day that is measured; not there for the latest. */
   day?: string;
@@ -92,22 +93,21 @@ interface Common {
   today: number;
   index: readonly Bar[];
   closes: ReadonlyMap<string, number>;
-  intern: (day: string) => string;
+  packed: ReturnType<typeof packer>;
 }
 
 function commonFrom(index: readonly Bar[], day?: string): Common {
-  const days = new Map<string, string>();
   return {
     day,
     today: day ? Date.parse(day) : Date.now(),
     index,
     closes: new Map(index.map((b) => [b.time, b.close])),
-    intern: (day) => days.get(day) ?? (days.set(day, day), day),
+    packed: packer(day ? (symbol) => latest.stocks.get(symbol)?.series : undefined),
   };
 }
 
-function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras, { index, closes, intern, day, today }: Common): Stock {
-  const series = pack(bars, intern);
+function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras, { index, closes, packed, day, today }: Common): Stock {
+  const series = packed(info.symbol, bars);
   const base = PATTERNS ? currentBase(findBases(bars), bars) : undefined;
   const price = bars.at(-1)!.close, quarters = company?.quarters ?? [], results = latestResults(quarters, announced);
   const values: Record<string, Value> = {
