@@ -90,6 +90,7 @@ export const MEASURES: Measure[] = [
   number("margins", "dividendYield", "Dividend yield", "Yield", percent),
 
   date("general", "firstTrade", "First day of trading", "First traded"),
+  date("general", "ipo", "IPO date, last three years (no spin-offs or direct listings)", "IPO"),
   text("general", "exchange", "Exchange", "Exchange"),
   text("general", "description", "Business, as SEC classes it", "Business"),
 ];

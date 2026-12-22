@@ -30,7 +30,7 @@ after(() => { server.close(); server.closeAllConnections(); });
 
 process.env.DATA_DIR = folder;
 process.env.PUBLISHED = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-const { covered, lateSince, publishedRanks, publishedState, updatePublished } = await import("../src/server/published.ts");
+const { covered, lateSince, publishedIpos, publishedRanks, publishedState, updatePublished } = await import("../src/server/published.ts");
 const { allCompanies } = await import("../src/server/companies.ts");
 const { allBars } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
@@ -134,6 +134,15 @@ test("without published prices, our own stay", async () => {
   assert.equal(await updatePublished(), true);
   assert.equal([...allBars(["AAA"])][0]![1][0]!.close, 10);
   assert.deepEqual(publishedState()!.kinds, ["companies", "ratings"]);
+});
+
+test("the days of IPOs come with the ratings, and an older build has none", async () => {
+  assert.equal(publishedIpos().size, 0);
+  const all = { ...(JSON.parse(String(ratings(2))) as object), ipos: { AAA: "2025-03-28", BBB: "soon", CCC: 5 } };
+  publish("2026-12-22", { companies: companies("new"), ratings: Buffer.from(JSON.stringify(all)) });
+  assert.equal(await updatePublished(), true);
+  assert.deepEqual([...publishedIpos()], [["AAA", "2025-03-28"]]);
+  assert.equal(combined(), 2);
 });
 
 const next = () => ({ companies: companies("new"), prices: prices(20), ratings: ratings(2) });

@@ -10,6 +10,7 @@ import { downloadCompanies } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
 import { foundOn } from "../src/server/found-splits.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
+import { findIpos, ipoDays, recentSince } from "../src/server/ipo.ts";
 import { rankAll } from "../src/server/rankings.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history, updatedHistory } from "../src/server/yahoo.ts";
@@ -45,6 +46,15 @@ async function bringUpToDate(symbols: string[], session: string) {
   // After the prices: earnings per share depend on the splits.
   for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { since, progress: progress(name) });
   await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });
+  await lookForIpos(session);
+}
+
+/** Asks SEC only about new stocks, and never fails the day: those not found out are asked for again the next. */
+async function lookForIpos(session: string) {
+  const since = recentSince(session);
+  const listed = [...storedExtras()].flatMap(([symbol, { firstTradeDate }]) => (firstTradeDate && firstTradeDate >= since ? [{ symbol, firstTrade: firstTradeDate }] : []));
+  const { failed, left } = await findIpos(listed, session);
+  console.log(`IPOs: ${Object.keys(ipoDays(listed.map((l) => l.symbol))).length} among ${listed.length} stocks of the last three years; ${failed} failed, ${left} not asked`);
 }
 
 async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
@@ -52,7 +62,7 @@ async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
   mkdirSync(out, { recursive: true });
   const files = await Promise.all([
     tableFile(db, "companies", day.symbols, out),
-    jsonFile("ratings", { day: day.session, ...day.rankings }, out),
+    jsonFile("ratings", { day: day.session, ...day.rankings, ipos: ipoDays(day.symbols) }, out),
     ...(WITH_PRICES ? [tableFile(db, "prices", day.symbols, out)] : []),
   ]);
   const { prices, companies } = day.facts;

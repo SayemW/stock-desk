@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { findIpos, kindOf, pricedNear, storedIpos } = await import("../src/server/ipo.ts");
+const { findIpos, ipoDays, kindOf, pricedNear, storedIpos } = await import("../src/server/ipo.ts");
 
 const filing = (form: string, filed: string) => ({ form, filed, url: `${form} ${filed}` });
 
@@ -47,6 +47,7 @@ test("what is known isn't asked again, unless it's new or another company's", as
   broken = true;
   assert.deepEqual(await run([{ symbol: "AAA", firstTrade: "2027-01-05" }], "2027-01-12"), [{ failed: 1, left: 0 }, ["AAA"]]);
   assert.deepEqual(storedIpos().map((r) => [r.symbol, r.day]), [["AAA", "2026-12-10"], ["SPUN", null]], "a failure keeps what was there");
+  assert.deepEqual(ipoDays(["AAA", "SPUN", "OTHER"]), { AAA: "2026-12-10" });
   const many = Array.from({ length: 30 }, (_, i) => ({ symbol: `X${i}`, firstTrade: "2027-01-05" }));
   assert.deepEqual((await run(many, "2027-01-12"))[0], { failed: 10, left: 20 });
 });

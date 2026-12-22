@@ -4,11 +4,10 @@
 // The log is public: it gives counts, and never an error's own text.
 import { readFileSync, writeFileSync } from "node:fs";
 import { firstTrades } from "../src/server/first-trades.ts";
-import { findIpos, storedIpos, type Listed } from "../src/server/ipo.ts";
+import { findIpos, recentSince, storedIpos, type Listed } from "../src/server/ipo.ts";
 import { SEC_CONTACT } from "../src/server/config.ts";
 import { tickerList } from "../src/server/sec.ts";
 import { allSymbols } from "../src/server/symbols.ts";
-import { daysAfter } from "../src/shared/periods.ts";
 
 for (const kind of ["uncaughtException", "unhandledRejection"] as const) {
   process.on(kind, () => {
@@ -18,7 +17,7 @@ for (const kind of ["uncaughtException", "unhandledRejection"] as const) {
 }
 
 const today = new Date().toISOString().slice(0, 10);
-const since = daysAfter(today, -3 * 366);
+const since = recentSince(today);
 
 async function writeListed(path: string) {
   const only = (process.env.COMPANIES ?? "").split(/\s+/).filter(Boolean);

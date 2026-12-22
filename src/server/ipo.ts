@@ -1,6 +1,6 @@
 // The day a company went public by an IPO, from what it filed at SEC. The first day of trading alone
 // doesn't tell: a spin-off, a direct listing and a move from another market have one too.
-import { daysBetween } from "../shared/periods.ts";
+import { daysAfter, daysBetween } from "../shared/periods.ts";
 import { db } from "./db.ts";
 import { askSec, filingState } from "./sec.ts";
 
@@ -106,5 +106,15 @@ export async function findIpos(listed: readonly Listed[], today: string, look: L
   }
   return { failed, left: wanted.length - done };
 }
+
+/** How far back IPOs are looked for. */
+const YEARS = 3;
+export const recentSince = (today: string) => daysAfter(today, -YEARS * 366);
+
+/** The days of IPOs among these stocks, by symbol. */
+export const ipoDays = (symbols: Iterable<string>): Record<string, string> => {
+  const wanted = new Set(symbols);
+  return Object.fromEntries(storedIpos().flatMap(({ symbol, day }) => (day && wanted.has(symbol) ? [[symbol, day]] : [])));
+};
 
 export const storedIpos = () => db.prepare("SELECT symbol, first_trade AS firstTrade, day, kind FROM ipos ORDER BY symbol").all() as unknown as (Listed & Ipo)[];

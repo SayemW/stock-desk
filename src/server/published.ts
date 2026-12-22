@@ -70,17 +70,35 @@ export function lateSince(now = Date.now()): string | null {
   return state && covered("companies", now) && state.day < due(now, 1) ? state.day : null;
 }
 
-let parsed: { built: string; ranks: Ranks | null } | null = null;
+/** The days of IPOs by symbol; none in what was published before they were looked up. */
+function readIpos(input: unknown): ReadonlyMap<string, string> {
+  const { ipos } = (input ?? {}) as { ipos?: unknown };
+  const days = ipos && typeof ipos === "object" ? Object.entries(ipos) : [];
+  return new Map(days.filter((d): d is [string, string] => typeof d[1] === "string" && /^\d{4}-\d\d-\d\d$/.test(d[1])));
+}
 
-/** The published ratings while they are recent, read once for each build; null without any. */
+let parsed: { built: string; ranks: Ranks | null; ipos: ReadonlyMap<string, string> } | null = null;
+
+/** The published ratings and IPOs of the build in use, read once. */
+function content({ built }: PublishedState) {
+  if (parsed?.built !== built) {
+    const row = db.prepare("SELECT ratings FROM published").get();
+    const all: unknown = row?.ratings ? JSON.parse(String(row.ratings)) : null;
+    parsed = { built, ranks: all ? readRanks(all) : null, ipos: readIpos(all) };
+  }
+  return parsed;
+}
+
+/** The published ratings while they are recent; null without any. */
 export function publishedRanks(now = Date.now()): Ranks | null {
   const state = covered("ratings", now) ? publishedState() : null;
-  if (!state) return null;
-  if (parsed?.built !== state.built) {
-    const row = db.prepare("SELECT ratings FROM published").get();
-    parsed = { built: state.built, ranks: row?.ratings ? readRanks(JSON.parse(String(row.ratings))) : null };
-  }
-  return parsed.ranks;
+  return state && content(state).ranks;
+}
+
+/** The published days of IPOs, also from an older build: they don't change. */
+export function publishedIpos(): ReadonlyMap<string, string> {
+  const state = PUBLISHED ? publishedState() : null;
+  return state ? content(state).ipos : new Map();
 }
 
 async function request(path: string, timeout: number): Promise<Response> {
