@@ -13,6 +13,7 @@ import { createList, deleteList, readLists, renameList, setMember } from "./watc
 import { cached, db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts";
+import { live, readRequest } from "./live.ts";
 import { owners } from "./owners.ts";
 import { buildMeasures, screenStocks, stockValues, values } from "./measures.ts";
 import { news } from "./news.ts";
@@ -204,6 +205,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   if (what === "measures") return MEASURES;
   if (what === "screen") return screenStocks(await body(req), { grades, prices: ratings });
   if (what === "values" && !arg) return values(await body(req), { grades, prices: ratings });
+  if (what === "live") return live(readRequest(await body(req)));
   if (what === "growth" && arg) return quarterlyGrowth(arg).get(arg) ?? null;
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "market") return market(bulkStatus(await stockSymbols(), downloading));

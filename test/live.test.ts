@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { HttpError } from "../src/server/fetch.ts";
+import { makeLive, parseSpark, readRequest } from "../src/server/live.ts";
+import { phaseAt, pricesAsOf, settledAt, withToday } from "../src/shared/live.ts";
+import type { Bar, History } from "../src/shared/types.ts";
+
+const at = (text: string) => Date.parse(text);
+const TRADING = at("2026-12-22T17:40:00Z"); // a Tuesday, 12:40 in New York
+
+const spark = (price: number, when: number, before = 100) => ({ timestamp: [when / 1000], close: [price], chartPreviousClose: before });
+const chart = (when: number) => ({ chart: { result: [{
+  meta: { exchangeTimezoneName: "America/New_York", currentTradingPeriod: { regular: { end: at("2026-12-22T21:00:00Z") / 1000 } } },
+  timestamp: [when / 1000],
+  indicators: { quote: [{ open: [101], high: [104], low: [99], close: [103], volume: [5000] }] },
+}] } });
+
+/** A stand-in for Yahoo, with a clock that the test moves. */
+function fake(start = TRADING) {
+  const state = { now: start, urls: [] as string[], fail: null as Error | null, traded: null as number | null };
+  const live = makeLive(async (url) => {
+    state.urls.push(url);
+    if (state.fail) throw state.fail;
+    const when = state.traded ?? state.now;
+    if (url.includes("/chart/")) return Response.json(chart(when));
+    const names = new URL(url).searchParams.get("symbols")!.split(",");
+    return Response.json(Object.fromEntries(names.map((n) => [n, spark(105, when)])));
+  }, () => state.now);
+  return { state, live };
+}
+
+test("the phases of a day, a half day and a holiday", () => {
+  assert.equal(phaseAt(at("2026-12-22T14:29:00Z")), "closed");
+  assert.equal(phaseAt(at("2026-12-22T14:30:00Z")), "open");
+  assert.equal(phaseAt(at("2026-12-22T21:09:00Z")), "open", "the closing auction is still printing");
+  assert.equal(phaseAt(at("2026-12-22T21:10:00Z")), "after");
+  assert.equal(phaseAt(at("2026-12-24T18:10:00Z")), "after");
+  assert.equal(phaseAt(at("2026-12-25T17:00:00Z")), "closed");
+  assert.equal(settledAt(at("2026-12-22T23:30:20Z")), at("2026-12-22T21:10:00Z"));
+});
+
+test("reads a price and its change, and leaves out what has none", () => {
+  const quotes = parseSpark(["BRK.B", "GONE", "EMPTY"], { "BRK-B": spark(110, TRADING), EMPTY: { close: [null], timestamp: [1] } });
+  assert.deepEqual([...quotes], [["BRK.B", { price: 110, change: 10, at: TRADING }]]);
+});
+
+test("checks what is asked for", () => {
+  assert.deepEqual(readRequest({ symbols: ["AAPL", "NVDA"], open: "NVDA" }), { symbols: ["NVDA", "AAPL"], open: "NVDA" });
+  for (const bad of [null, {}, { symbols: "AAPL" }, { symbols: ["a&b=c"] }, { symbols: [], open: 5 }, { symbols: Array.from({ length: 81 }, (_, i) => `S${i}`) }]) {
+    assert.throws(() => readRequest(bad), HttpError);
+  }
+});
+
+test("asks in batches of 20, and not again within the minute", async () => {
+  const { state, live } = fake();
+  const symbols = Array.from({ length: 45 }, (_, i) => `S${i}`);
+  const answer = await live({ symbols, open: "S0" });
+  assert.equal(state.urls.length, 4, "three batches and the open stock");
+  assert.equal(Object.keys(answer.quotes).length, 45);
+  assert.deepEqual(answer.today, { symbol: "S0", bar: { time: "2026-12-22", open: 101, high: 104, low: 99, close: 103, volume: 5000, partial: true } });
+  state.now += 30_000;
+  await live({ symbols, open: "S0" });
+  assert.equal(state.urls.length, 4);
+  state.now += 30_000;
+  await live({ symbols, open: "S0" });
+  assert.equal(state.urls.length, 8);
+});
+
+test("two tabs asking at once share the requests", async () => {
+  const { state, live } = fake();
+  await Promise.all([live({ symbols: ["AAPL"], open: null }), live({ symbols: ["AAPL"], open: null })]);
+  assert.equal(state.urls.length, 1);
+});
+
+test("asks nothing while the market is closed, and once after the close", async () => {
+  const { state, live } = fake(at("2026-12-22T13:00:00Z"));
+  assert.deepEqual(await live({ symbols: ["AAPL"], open: "AAPL" }), { phase: "closed", quotes: {}, today: null });
+  assert.equal(state.urls.length, 0);
+  state.now = at("2026-12-22T21:09:50Z");
+  state.traded = at("2026-12-22T21:00:00Z");
+  await live({ symbols: ["AAPL"], open: null });
+  state.now = at("2026-12-22T21:10:20Z");
+  await live({ symbols: ["AAPL"], open: null });
+  assert.equal(state.urls.length, 2);
+  state.now = at("2026-12-23T02:00:00Z");
+  assert.equal((await live({ symbols: ["AAPL"], open: null })).quotes.AAPL?.price, 105);
+  assert.equal(state.urls.length, 2);
+});
+
+test("a stock that hasn't traded today has no live price", async () => {
+  const { state, live } = fake();
+  state.traded = at("2026-12-21T20:59:00Z");
+  assert.deepEqual(await live({ symbols: ["THIN"], open: "THIN" }), { phase: "open", quotes: {}, today: null });
+});
+
+test("a refusal stops requests for five minutes, then ten, and keeps the last prices", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { state, live } = fake();
+  const wanted = { symbols: Array.from({ length: 60 }, (_, i) => `S${i}`), open: null };
+  await live(wanted);
+  state.urls = [];
+  state.fail = new HttpError(429, "refused");
+  state.now += 60_000;
+  assert.equal((await live(wanted)).quotes.S0?.price, 105);
+  assert.equal(state.urls.length, 3);
+  state.now += 4 * 60_000;
+  await live(wanted);
+  assert.equal(state.urls.length, 3);
+  state.now += 60_000;
+  await live(wanted);
+  assert.equal(state.urls.length, 6);
+  state.now += 9 * 60_000;
+  await live(wanted);
+  assert.equal(state.urls.length, 6);
+});
+
+test("a stock Yahoo doesn't know doesn't stop the others", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { state, live } = fake();
+  state.fail = new HttpError(404, "unknown");
+  await live({ symbols: ["GONE"], open: null });
+  state.fail = null;
+  assert.equal((await live({ symbols: ["AAPL"], open: null })).quotes.AAPL?.price, 105);
+});
+
+test("today's bar replaces today's, follows yesterday's, and never goes before a later one", () => {
+  const bar = (time: string, close: number): Bar => ({ time, open: 1, high: 9, low: 1, close, volume: 1 });
+  const history: History = { symbol: "A", bars: [bar("2026-12-21", 5), bar("2026-12-22", 6)], splits: [], firstTradeDate: null, fetchedAt: "" };
+  const closes = (h: History) => h.bars.map((b) => b.close);
+  assert.deepEqual(closes(withToday(history, bar("2026-12-22", 7))), [5, 7]);
+  assert.deepEqual(closes(withToday(history, bar("2026-12-23", 8))), [5, 6, 8]);
+  assert.equal(withToday(history, bar("2026-12-18", 1)), history);
+  assert.deepEqual(closes(history), [5, 6], "the kept history isn't changed");
+});
+
+test("says when the newest price is from, on New York's clock", () => {
+  const quote = (when: number) => ({ price: 1, change: null, at: when });
+  assert.equal(pricesAsOf({ phase: "open", quotes: { A: quote(TRADING - 60_000), B: quote(TRADING) }, today: null }), "12:40 in New York");
+  assert.equal(pricesAsOf({ phase: "closed", quotes: {}, today: null }), "");
+});
