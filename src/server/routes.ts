@@ -1,0 +1,99 @@
+// What answers each /api address. A new one is a line in one of the two lists.
+import type { IncomingMessage } from "node:http";
+import { INDEXES } from "../shared/market.ts";
+import { MEASURES } from "../shared/measures.ts";
+import { alertQuotes } from "./alerts.ts";
+import { quarterlyGrowth } from "./companies.ts";
+import { HttpError } from "./fetch.ts";
+import { groupTable, industryOf } from "./groups.ts";
+import { lists } from "./list-routes.ts";
+import { live, readRequest } from "./live.ts";
+import { screenStocks, values } from "./measures.ts";
+import { news } from "./news.ts";
+import { owners } from "./owners.ts";
+import { figureStatus, priceStatus, ranks, status } from "./refresh.ts";
+import { market, report } from "./reports.ts";
+import { companyFinancials } from "./sec.ts";
+import { known, measured, numbers, row } from "./stock.ts";
+import { allSymbols, search } from "./symbols.ts";
+import { history } from "./yahoo.ts";
+
+const MAX_BODY = 200_000;
+
+async function body(req: IncomingMessage): Promise<unknown> {
+  // Only the app's own page sends JSON without the browser asking first.
+  if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) throw new HttpError(405, "Send JSON by POST");
+  let text = "";
+  for await (const chunk of req.setEncoding("utf8")) {
+    text += chunk;
+    if (text.length > MAX_BODY) throw new HttpError(413, "Too much at once");
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new HttpError(400, "Not JSON");
+  }
+}
+
+async function find(text: string) {
+  const indexes = INDEXES.map(({ symbol, name }) => ({ symbol, name, exchange: "index" }));
+  return search([...indexes, ...(await allSymbols())], text);
+}
+
+async function industry(symbol: string) {
+  const [prices, figures] = [await priceStatus(), await figureStatus()];
+  return { view: industryOf(symbol), complete: prices.complete && figures.complete };
+}
+
+interface Request { req: IncomingMessage; query: URLSearchParams }
+
+/** Addresses by themselves: /api/NAME. */
+const GENERAL: Record<string, (request: Request) => unknown> = {
+  search: ({ query }) => find(query.get("q") ?? ""),
+  ratings: async () => ((await priceStatus()).complete ? ranks().prices : null),
+  "alert-quotes": ({ query }) => alertQuotes(query.getAll("symbol")),
+  "company-ratings": () => ranks().grades,
+  status,
+  measures: () => MEASURES,
+  screen: async ({ req }) => screenStocks(await body(req), ranks()),
+  values: async ({ req }) => values(await body(req), ranks()),
+  live: async ({ req }) => live(readRequest(await body(req))),
+  market: async () => market(await priceStatus()),
+  groups: groupTable,
+  watch: ({ req, query }) => lists(req, undefined, query),
+};
+
+/** Addresses about something: /api/NAME/ARG. */
+const ABOUT: Record<string, (arg: string, request: Request) => unknown> = {
+  growth: (symbol) => quarterlyGrowth(symbol).get(symbol) ?? null,
+  reports: async (name) => report(name, await priceStatus(), (await figureStatus()).complete),
+  watch: (id, { req, query }) => lists(req, id, query),
+  owners,
+};
+
+/** The same, for a stock or an index that has to exist. */
+const OF_SYMBOL: Record<string, (symbol: string) => unknown> = { news, industry, history, row };
+/** The same, for a stock only. */
+const OF_STOCK: Record<string, (symbol: string) => unknown> = {
+  company: numbers,
+  values: measured,
+  financials: async (symbol) => companyFinancials(symbol, (await history(symbol)).splits),
+};
+
+const from = <T>(routes: Record<string, T>, name: string) => (Object.hasOwn(routes, name) ? routes[name] : undefined);
+
+export async function api(req: IncomingMessage, url: URL): Promise<unknown> {
+  const [, , name = "", arg] = url.pathname.split("/").map(decodeURIComponent);
+  const request = { req, query: url.searchParams };
+  if (!arg) {
+    const route = from(GENERAL, name);
+    if (route) return route(request);
+    throw new HttpError(404, "Not found");
+  }
+  const route = from(ABOUT, name);
+  if (route) return route(arg, request);
+  const symbol = await known(arg);
+  const ask = from(OF_SYMBOL, name) ?? (symbol.startsWith("^") ? undefined : from(OF_STOCK, name));
+  if (!ask) throw new HttpError(404, "Not found");
+  return ask(symbol);
+}

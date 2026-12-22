@@ -4,17 +4,6 @@
       "count": 1
     }
   },
-  "src/server/main.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/server/measures.ts": {
     "@typescript-eslint/max-params": {
       "count": 1
