@@ -75,8 +75,11 @@ export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()
   };
 }
 
+/** Yahoo writes BRK.B as BRK-B. */
+export const yahooName = (symbol: string) => symbol.replace(".", "-");
+
 async function fetchChart(client: typeof get, symbol: string, range: string): Promise<History> {
-  const name = encodeURIComponent(symbol.replace(".", "-"));
+  const name = encodeURIComponent(yahooName(symbol));
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=1d&events=div%7Csplit`;
   return parseChart(symbol, (await (await client(url)).json()) as ChartAnswer);
 }
