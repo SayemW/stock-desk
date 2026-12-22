@@ -1,7 +1,7 @@
 // Company figures from SEC filings.
 import { SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
-import { HttpError, politeClient } from "./fetch.ts";
+import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { shareCounts, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
@@ -125,17 +125,10 @@ const filersByName = () =>
   });
 
 /** SEC's own ticker list, or null where it can't be had: it wants a contact address, and the other ways do without it. */
-const tickerList = () =>
-  cached("sec:tickers", 24 * HOUR, async () => {
-    try {
-      const all = await json<Record<string, { cik_str: number; ticker: string }>>(
-        "https://www.sec.gov/files/company_tickers.json",
-      );
-      return Object.fromEntries(Object.values(all).map((c) => [c.ticker, c.cik_str]));
-    } catch {
-      return null;
-    }
-  });
+export const tickerList = () =>
+  cached("sec:tickers", 24 * HOUR, () =>
+    json<Record<string, { cik_str: number; ticker: string }>>("https://www.sec.gov/files/company_tickers.json")
+      .then((all) => Object.fromEntries(Object.values(all).map((c) => [c.ticker, c.cik_str])), unlessLimited(() => null)));
 
 /** The company's SEC number, or null if it can't be told for certain. */
 async function findCik(symbol: string): Promise<number | null> {

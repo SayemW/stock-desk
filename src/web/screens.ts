@@ -1,6 +1,7 @@
 import { GROUPS, type Measure, type Rule } from "../shared/measure-types.ts";
 import { PATTERN_MEASURE, PATTERNS } from "../shared/bases.ts";
 import { MAX_RULES } from "../shared/measures.ts";
+import { own } from "./keep.ts";
 import { decodeRule, describe, evaluateScreen } from "./screen-rules.ts";
 import { editCriterion } from "./criterion.ts";
 import { api } from "./api.ts";
@@ -37,7 +38,7 @@ export function storedScreens(raw: string | null): SavedScreen[] {
 }
 
 export function readScreens(): SavedScreen[] {
-  return storedScreens(localStorage.getItem(key)).filter((s) => s.rules.length)
+  return storedScreens(own.getItem(key)).filter((s) => s.rules.length)
     .sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
 }
 
@@ -121,7 +122,7 @@ class ScreenEditor {
     if (this.dialog.open || !this.refresh()) return;
     try {
       this.measures = (await api<Measure[]>("measures")).filter(m => m.kind !== "text");
-      this.favorites = new Set(JSON.parse(localStorage.getItem(this.stars) ?? "[]"));
+      this.favorites = new Set(JSON.parse(own.getItem(this.stars) ?? "[]"));
     } catch {
       return alert("Could not load measures or favourites.");
     }
@@ -173,7 +174,7 @@ class ScreenEditor {
         if (starred(m)) next.delete(m.id);
         else next.add(m.id);
         try {
-          localStorage.setItem(this.stars, JSON.stringify([...next]));
+          own.setItem(this.stars, JSON.stringify([...next]));
           this.favorites = next;
         } catch {
           return alert("Could not save favourites.");
@@ -254,14 +255,14 @@ class ScreenEditor {
 
   commit(item?: SavedScreen) {
     try {
-      const all = storedScreens(localStorage.getItem(key)), next = all.filter(s => s.id !== this.saved.value);
+      const all = storedScreens(own.getItem(key)), next = all.filter(s => s.id !== this.saved.value);
       if (item) {
         const resting = all.find(s => s.id === item.id)?.resting;
         if (resting) item.resting = resting;
         if (next.some(s => s.rules.length && s.folder === item.folder && s.name === item.name)) return alert("Name already used in this folder.");
         next.push(item);
       }
-      localStorage.setItem(key, JSON.stringify(next));
+      own.setItem(key, JSON.stringify(next));
     } catch {
       return alert("Could not save screens. Check browser storage.");
     }

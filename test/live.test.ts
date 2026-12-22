@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { HttpError } from "../src/server/fetch.ts";
 import { makeLive, parseSpark, readRequest } from "../src/server/live.ts";
 import { patient } from "../src/server/patient.ts";
-import { phaseAt, pricesAsOf, settledAt, splitSince, withPrice, withToday } from "../src/shared/live.ts";
+import { atPrice, phaseAt, pricesAsOf, settledAt, splitSince, withPrice, withToday } from "../src/shared/live.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -183,4 +183,21 @@ test("says when the newest price is from, on New York's clock", () => {
   const quote = (when: number) => ({ price: 1, change: null, at: when });
   assert.equal(pricesAsOf({ phase: "open", quotes: { A: quote(TRADING - 60_000), B: quote(TRADING) }, today: null }), "12:40 in New York");
   assert.equal(pricesAsOf({ phase: "closed", quotes: {}, today: null }), "");
+});
+
+test("what follows from the price moves with it, and the rest stays", () => {
+  const stored = { price: 100, change: 1, marketValue: 5000, priceEarnings: 20, dividendYield: 2, offHigh: -20, aboveLow: 25, volumeVsAverage: 40, epsChange0: null };
+  const now = atPrice(stored, "2026-12-21", { price: 110, change: 10, day: "2026-12-22" });
+  const near = (id: keyof typeof stored, to: number) => assert.ok(Math.abs(Number(now[id]) - to) < 1e-9, `${id} ${String(now[id])}`);
+  near("price", 110); near("change", 10); near("marketValue", 5500); near("priceEarnings", 22); near("dividendYield", 2 / 1.1); near("offHigh", -12); near("aboveLow", 37.5);
+  assert.ok(!("volumeVsAverage" in now) && !("epsChange0" in now));
+});
+
+test("a new high or low counts as the year's, and a split doesn't move the market value", () => {
+  const stored = { price: 100, marketValue: 5000, offHigh: -5, aboveLow: 5 };
+  assert.equal(atPrice(stored, "2026-12-21", { price: 120, change: 20, day: "2026-12-22" }).offHigh, 0);
+  assert.equal(atPrice(stored, "2026-12-21", { price: 80, change: -20, day: "2026-12-22" }).aboveLow, 0);
+  const split = atPrice(stored, "2026-12-21", { price: 25, change: 0, day: "2026-12-22" });
+  assert.deepEqual([split.marketValue, split.offHigh], [5000, -5]);
+  assert.deepEqual(atPrice({ price: null, marketValue: 5 }, "2026-12-21", { price: 25, change: null, day: "2026-12-22" }), { price: 25, change: null });
 });
