@@ -190,7 +190,7 @@ test("one person's many alerts hold up nobody else's, neither marked nor in line
 test("a person is told of so many alerts a day, and the others are marked all the same", async () => {
   const { env, timed, price, person, sqlite } = open(), ann = await person("ann");
   await ann.allow();
-  sqlite.prepare("INSERT INTO days (day, person, calls, told) VALUES ('2026-12-22', ?, 20, ?)").run(ann.id, MOST_TOLD - 1);
+  sqlite.prepare("INSERT OR REPLACE INTO days (day, person, calls, told) VALUES ('2026-12-22', ?, 20, ?)").run(ann.id, MOST_TOLD - 1);
   for (const symbol of ["A", "B"]) {
     await ann.watch(symbol, 100);
     price(symbol, 101);
