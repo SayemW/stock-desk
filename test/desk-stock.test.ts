@@ -6,7 +6,6 @@ import { stockFile, type MarketFile } from "../src/shared/ready.ts";
 import type { Bar, Company, Financials, History, Market, Row } from "../src/shared/types.ts";
 import type { CompanyNumbers } from "../src/shared/company-numbers.ts";
 import { makeDesk } from "../src/web/desk.ts";
-import { NotInFiles } from "../src/web/night.ts";
 import { Refused } from "../src/web/own.ts";
 
 const END = "2026-12-21", DAY = 86_400_000;
@@ -74,7 +73,7 @@ test("a company without figures has none, and a receipt has no market value", as
 });
 
 test("quarters and years that aren't all in the file are the server's to answer", async () => {
-  await assert.rejects(desk().ask("financials/ABR"), NotInFiles);
+  assert.equal(await desk().ask("financials/ABR"), undefined);
 });
 
 test("rows, the market and the indexes", async () => {
