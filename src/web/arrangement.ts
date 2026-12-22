@@ -5,13 +5,17 @@ import type { Timeframe } from "../shared/series.ts";
 import { $, press } from "./dom.ts";
 import { pastDay } from "./past.ts";
 
-function setSize(size: string) {
+/** Says that the page is arranged another way, for the layout that is marked as the one in use. */
+export const rearranged = () => void document.dispatchEvent(new Event("arrangement-changed"));
+
+export function setSize(size: string) {
   document.body.dataset.size = size;
   localStorage.setItem("size", size);
   press("#sizes", "s", size);
+  rearranged();
 }
 
-function setFolded(folded: boolean) {
+export function setFolded(folded: boolean) {
   document.body.classList.toggle("folded", folded);
   localStorage.setItem("folded", folded ? "1" : "");
   const button = $("#fold");
@@ -19,6 +23,7 @@ function setFolded(folded: boolean) {
   button.title = folded ? "Show ratings and fiscal years" : "Fold ratings and fiscal years away";
   button.setAttribute("aria-label", button.title);
   button.setAttribute("aria-expanded", String(!folded));
+  rearranged();
 }
 
 export function setupArrangement() {
@@ -33,27 +38,33 @@ export function setupArrangement() {
 
 /** Days, weeks or months, or the minutes in a bar. */
 export type Frame = Timeframe | Every;
-const FRAMES: Frame[] = ["D", "W", "M", ...EVERY];
+export const FRAMES: readonly Frame[] = ["D", "W", "M", ...EVERY];
 const frameNamed = (name: string | null | undefined) => FRAMES.find((frame) => String(frame) === name);
 
-/** The timeframe in use; `changed` is called when another is chosen. A past day has only whole days. */
+/** What a timeframe shows as: a past day has only whole days. */
+export const frameOn = (past: boolean, frame: Frame): Frame => (past && typeof frame === "number" ? "D" : frame);
+
+/** The timeframe in use; `changed` is called when another is chosen. */
 export function makeTimeframes(changed: () => void) {
   let timeframe = frameNamed(localStorage.getItem("timeframe")) ?? "D";
-  const inUse = () => (pastDay() && typeof timeframe === "number" ? "D" : timeframe);
+  const inUse = () => frameOn(!!pastDay(), timeframe);
   function show() {
     press("#timeframes", "t", String(inUse()));
     for (const button of document.querySelectorAll<HTMLButtonElement>("#timeframes button")) {
       button.disabled = !!pastDay() && typeof frameNamed(button.dataset.t) === "number";
     }
   }
-  show();
-  $("#timeframes").onclick = (event) => {
-    const next = frameNamed((event.target as HTMLElement).dataset.t);
+  function choose(name: string | undefined) {
+    const next = frameNamed(name);
     if (!next) return;
     timeframe = next;
     localStorage.setItem("timeframe", String(next));
     show();
     changed();
-  };
-  return { inUse, show };
+    rearranged();
+  }
+  show();
+  $("#timeframes").onclick = (event) => choose((event.target as HTMLElement).dataset.t);
+  /** `chosen` is also what a past day can't show. */
+  return { inUse, show, choose, chosen: () => String(timeframe) };
 }
