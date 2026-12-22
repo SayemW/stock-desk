@@ -81,7 +81,8 @@ its buy point, and those that broke out in the latest session. Stocks under $10 
 - News headlines as links, alerts, and notes of your own.
 
 ### Side panels
-- Alerts: set and manage, for a price, a moving average or a buy point.
+- Alerts compare cached daily prices with a price, a 50- or 200-day average, or a saved buy point.
+  The in-app count refreshes every five minutes while open. Alerts stay in this browser.
 - Owners: how many funds hold the stock by quarter, from filings.
 - Industry: the group's change, rank, size, new highs and lows, and this stock's place in it.
 - News: headlines, a filter, and a switch to mark them on the chart.

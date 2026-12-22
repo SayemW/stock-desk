@@ -1,3 +1,4 @@
+import { alertQuotes } from "./alerts.ts";
 import { companyRatings, type CompanyRatings } from "../shared/company-ratings.ts";
 import { ratingReport, type RatingReport } from "../shared/ratings.ts";
 import { createReadStream, existsSync } from "node:fs";
@@ -95,6 +96,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , what, arg] = url.pathname.split("/").map(decodeURIComponent);
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
   if (what === "ratings") return ratings && bulkStatus(await stockSymbols(), downloading).complete ? ratings : null;
+  if (what === "alert-quotes") return alertQuotes(url.searchParams.getAll("symbol"));
   if (what === "company-ratings") return grades;
   if (what === "status") {
     const symbols = await stockSymbols();
