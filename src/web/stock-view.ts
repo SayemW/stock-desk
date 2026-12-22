@@ -63,7 +63,6 @@ export class StockView {
 
   /** The same stock, for when the page shows another day. The chart keeps its view. */
   async again() {
-    $("#chartside").classList.add("waiting");
     // The figures of the other day go first, as they'd stay until this day's are here.
     this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
     this.#parts.chart.setNews(this.symbol, []);
@@ -77,6 +76,8 @@ export class StockView {
 
   async #open(next: string, keepView: boolean) {
     this.symbol = next;
+    // The chart is still another stock's or day's. Where the prices can't be had, it stays so.
+    $("#chartside").classList.add("waiting");
     this.#parts.chosen(next);
     this.#clear();
     this.#current = null;
