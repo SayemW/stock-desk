@@ -7,7 +7,7 @@ test("CSV preserves row order, precision, zero and empty fields", () => {
   assert.match(header, /^Symbol,Company,Price,Change \(%\),/);
   const csv = tableCsv([
     { symbol: "Z", name: 'A, "B"\nC', price: 0.12345, change: -2, offHigh: 0, yearChange: null },
-    { symbol: "A" },
+    { symbol: "A", loadFailed: true },
   ]);
   assert.equal(csv, header + '"Z","A, ""B""\nC",0.12345,-2,,0,,,\r\n"A",,,,,,,,\r\n');
 });

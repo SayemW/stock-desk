@@ -1,7 +1,7 @@
 import type { Row } from "../shared/types.ts";
 import { direction, el, price, signed } from "./format.ts";
 
-type Entry = Partial<Row> & { symbol: string };
+type Entry = Partial<Row> & { symbol: string; loadFailed?: boolean };
 
 const COLUMNS: { key: keyof Row; title: string; text?: boolean; percent?: boolean }[] = [
   { key: "symbol", title: "Symbol", text: true },
@@ -65,7 +65,7 @@ export function makeTable(table: HTMLTableElement, pick: (symbol: string) => voi
       tr.onclick = () => pick(entry.symbol);
       for (const c of COLUMNS) {
         const value = entry[c.key];
-        const text = value === undefined ? "…" : value === null ? "—" : c.percent ? signed(value as number) : c.key === "price" ? price(value as number) : String(value);
+        const text = c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : value === undefined ? "…" : value === null ? "—" : c.percent ? signed(value as number) : c.key === "price" ? price(value as number) : String(value);
         const classes = c.text ? "text" : c.percent ? direction((value as number) ?? null) : "";
         tr.append(el("td", text, classes ? { class: classes } : {}));
       }

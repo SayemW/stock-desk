@@ -81,7 +81,7 @@ async function loadRows(symbols: string[]) {
         try {
           table.update(await get<Row>(`row/${enc(s)}`));
         } catch {
-          table.update({ symbol: s, name: "Couldn't be loaded" });
+          table.update({ symbol: s, loadFailed: true });
         }
       }
     }),
