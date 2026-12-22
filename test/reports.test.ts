@@ -81,7 +81,7 @@ test("base reports pick up fresh cached growth without rebuilding or retaining f
   db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at) VALUES ('A','ok',?,0)").run(JSON.stringify(forming()));
   await buildReports([{ symbol: "A", name: "A Co", exchange: "NYSE" }]);
   const status = { expected: 1, loaded: 1, failed: 0, noData: 0, running: false, complete: true };
-  const row = () => report("near-buy-point", status).rows[0];
+  const row = () => report("near-buy-point", status, true).rows[0];
   assert.equal(row().epsChange, null);
   const end = new Date().toISOString().slice(0, 10);
   db.prepare("INSERT INTO companies (symbol, outcome, data, checked_at) VALUES ('A','ok',?,0)")

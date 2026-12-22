@@ -66,6 +66,16 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", filed: string |
     .run(symbol, outcome, filed, data && JSON.stringify(data), Date.now());
 }
 
+/** The day of each company's latest results announcement, from what its figures were read after (`basis` below). */
+export function announcedDays(symbol?: string): Map<string, string> {
+  const rows = db.prepare(`SELECT symbol, filed FROM companies WHERE filed IS NOT NULL${symbol === undefined ? "" : " AND symbol = ?"}`)
+    .all(...(symbol === undefined ? [] : [symbol]));
+  return new Map(rows.flatMap((r) => {
+    const day = String(r.filed).split(" ")[2] ?? "";
+    return /^\d{4}-\d\d-\d\d$/.test(day) ? [[String(r.symbol), day] as const] : [];
+  }));
+}
+
 export interface Source {
   state: typeof filingState;
   record: typeof companyRecord;

@@ -1,6 +1,6 @@
 // Every stock's measures, kept in memory so that a screen over all of them takes a moment.
 import { allBars, storedExtras } from "./bulk.ts";
-import { allCompanies } from "./companies.ts";
+import { allCompanies, announcedDays } from "./companies.ts";
 import { db } from "./db.ts";
 import { standings } from "./groups.ts";
 import { HttpError } from "./fetch.ts";
@@ -12,9 +12,11 @@ import { businessScore, groupRating, letter } from "../shared/formulas.ts";
 import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics, type RatingReport } from "../shared/ratings.ts";
+import { MIN_PRICE, MIN_VOLUME } from "../shared/reports.ts";
+import { justOut, latestResults, resultsValues } from "../shared/results.ts";
 import { percentChange } from "../shared/series.ts";
 import type { Rule, ScreenResult, Snapshot, TableValues, StockValues, Value } from "../shared/measure-types.ts";
-import type { Bar, Company, History, SymbolInfo } from "../shared/types.ts";
+import type { Bar, Company, History, Row, SymbolInfo } from "../shared/types.ts";
 
 interface Stock {
   symbol: string;
@@ -58,7 +60,10 @@ function fundCounts() {
   return result;
 }
 
-function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, extras: Pick<History, "firstTradeDate" | "dividends">,
+/** What is known of a stock besides its bars and figures. `announced` is its latest results day. */
+type Extras = Pick<History, "firstTradeDate" | "dividends"> & { announced?: string | null };
+
+function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras,
   index: readonly Bar[], closes: ReadonlyMap<string, number>, intern: (day: string) => string): Stock {
   const series = pack(bars, intern);
   const base = currentBase(findBases(bars), bars);
@@ -70,6 +75,7 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, ex
     firstTrade: extras.firstTradeDate,
     exchange: info.exchange,
     description: company?.industry || null,
+    ...resultsValues(latestResults(company?.quarters ?? [], announced), series),
   };
   let earned: number | null = null;
   if (company) {
@@ -105,6 +111,7 @@ async function build(symbols: SymbolInfo[], index: Bar[]) {
   const infos = new Map(symbols.map((s) => [s.symbol, s]));
   const companies = new Map([...allCompanies(infos.keys())].map((c) => [c.symbol, c]));
   const extras = storedExtras();
+  const announced = announcedDays();
   const closes = new Map(index.map((b) => [b.time, b.close]));
   const days = new Map<string, string>();
   const intern = (day: string) => days.get(day) ?? (days.set(day, day), day);
@@ -112,7 +119,7 @@ async function build(symbols: SymbolInfo[], index: Bar[]) {
   let asOf: string | null = null;
   for (const [symbol, bars] of allBars(infos.keys())) {
     if (!bars.length) continue;
-    next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), extras.get(symbol) ?? { firstTradeDate: null }, index, closes, intern));
+    next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) }, index, closes, intern));
     const day = bars.at(-1)!.time;
     if (!asOf || day > asOf) asOf = day;
     // Let requests through between batches.
@@ -217,6 +224,29 @@ export function screenStocks(input: unknown, ranks: Ranks): ScreenResult {
   return { ...snapshot, total, after, rows };
 }
 
+/** Stocks whose results came out in the days up to the latest session, newest first, then the largest rise. */
+export function justReported(): { asOf: string | null; covered: number; rows: Row[] } {
+  const { asOf } = snapshot;
+  const traded = [...stocks.values()].filter((s) => asOf !== null && s.series.time.at(-1) === asOf);
+  const number = (s: Stock, id: string) => (typeof s.values[id] === "number" ? s.values[id] : null);
+  const day = (s: Stock) => s.values.reported as string | null;
+  const found = traded.filter((s) => day(s) && justOut(day(s)!, asOf!) &&
+    number(s, "price")! >= MIN_PRICE && (number(s, "avgVolume") ?? 0) >= MIN_VOLUME);
+  found.sort((a, b) => day(b)!.localeCompare(day(a)!) ||
+    (number(b, "sinceResults") ?? -Infinity) - (number(a, "sinceResults") ?? -Infinity) || a.symbol.localeCompare(b.symbol));
+  const rows = found.map((s): Row => {
+    const awaiting = !s.values.resultsFiled;
+    return {
+      symbol: s.symbol, name: s.name, price: number(s, "price")!, change: number(s, "change"),
+      volumeVsAverage: number(s, "volumeVsAverage"), offHigh: number(s, "offHigh"), yearChange: overPeriod(s.series, "changeOver", 12, "m"),
+      // Until the new figures are in, the stored growth is an older quarter's.
+      epsChange: awaiting ? null : number(s, "epsChange0"), salesChange: awaiting ? null : number(s, "salesChange0"),
+      ...(awaiting && { awaiting }),
+    };
+  });
+  return { asOf, covered: traded.length, rows };
+}
+
 /**
  * Values for some stocks; those without stored prices are left out. So is a figure of a company not
  * read yet, where null would say that there is none.
@@ -244,7 +274,7 @@ export async function stockValues(symbol: string, ranks: Ranks,
   load: () => Promise<{ info: SymbolInfo; history: History; company: Company | null; index: Bar[] }>): Promise<StockValues> {
   const built = stocks.get(symbol);
   const fresh = await load().then(({ info, history, company, index }) => {
-    const stock = measure(info, history.bars, company ?? undefined, history, index, new Map(index.map((b) => [b.time, b.close])), (d) => d);
+    const stock = measure(info, history.bars, company ?? undefined, { ...history, announced: announcedDays(symbol).get(symbol) }, index, new Map(index.map((b) => [b.time, b.close])), (d) => d);
     const pe = stock.values.priceEarnings;
     Object.assign(stock.values, {
       peVsMarket: typeof pe === "number" && marketMultiple ? pe / marketMultiple : null,

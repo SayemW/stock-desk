@@ -2,6 +2,7 @@ import { quarterlyGrowth } from "./companies.ts";
 // Works the reports and market breadth out once after each download and keeps them.
 import { allBars, type BulkStatus } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
+import { justReported } from "./measures.ts";
 import { breadthBuilder } from "../shared/market.ts";
 import { REPORTS, reportBuilder } from "../shared/reports.ts";
 import type { Market, Report, ReportName, SymbolInfo } from "../shared/types.ts";
@@ -31,8 +32,11 @@ export function buildReports(stocks: SymbolInfo[]): Promise<void> {
   return queue;
 }
 
-export function report(name: string, status: BulkStatus): Report {
+export function report(name: string, status: BulkStatus, figuresComplete: boolean): Report {
   if (!Object.hasOwn(REPORTS, name)) throw new HttpError(404, "No such report");
+  if (name === "just-reported") {
+    return { ...justReported(), title: REPORTS[name], expected: status.expected, complete: status.complete && figuresComplete };
+  }
   const snapshot = results(name as ReportName);
   // Figures can arrive after prices. Join at read time without changing cached report rows.
   const growth = snapshot.rows.length ? quarterlyGrowth() : null;

@@ -188,6 +188,11 @@ async function measured(symbol: string) {
   });
 }
 
+async function stockReport(name: string) {
+  const symbols = await stockSymbols();
+  return report(name, bulkStatus(symbols, downloading), companyStatus(symbols, fetchingCompanies).complete);
+}
+
 async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , what, arg] = url.pathname.split("/").map(decodeURIComponent);
   if (what === "search") {
@@ -205,7 +210,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   if (what === "screen") return screenStocks(await body(req), { grades, prices: ratings });
   if (what === "values" && !arg) return values(await body(req), { grades, prices: ratings });
   if (what === "growth" && arg) return quarterlyGrowth(arg).get(arg) ?? null;
-  if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
+  if (what === "reports") return stockReport(arg ?? "");
   if (what === "market") return market(bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {
     if (req.method === "GET") return readLists(db);
