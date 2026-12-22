@@ -3,11 +3,12 @@ import type { IChartApi, ISeriesApi, MouseEventParams, Time } from "lightweight-
 import { barFor, parseDrawings, type Drawing, type Point } from "../shared/drawings.ts";
 import { el, price } from "./format.ts";
 import { iconButton } from "./icons.ts";
+import { own } from "./keep.ts";
 import { overlay, type Scope } from "./overlay.ts";
 
 const COLOR = "#8b3f7d";
 const key = (symbol: string) => `stock-desk:drawings:${symbol}`;
-const kept = (symbol: string) => parseDrawings(localStorage.getItem(key(symbol)));
+const kept = (symbol: string) => parseDrawings(own.getItem(key(symbol)));
 
 /** The earliest day a line on the stock's chart reaches back to, or null. */
 export function earliestLine(symbol: string): string | null {
@@ -80,7 +81,7 @@ function showState(buttons: Buttons, { drawings, tool, start }: State) {
 
 function save(symbol: string, drawings: Drawing[]): boolean {
   try {
-    localStorage.setItem(key(symbol), JSON.stringify(drawings));
+    own.setItem(key(symbol), JSON.stringify(drawings));
     return true;
   } catch {
     return false;

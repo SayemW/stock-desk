@@ -2,6 +2,7 @@
 import { added, canAdd, fitting, KIND_NAMES, KINDS, readIndicators, type Indicator } from "../shared/indicators.ts";
 import { el } from "./format.ts";
 import { iconButton, setIcon } from "./icons.ts";
+import { own } from "./keep.ts";
 import { opensUnder } from "./menu.ts";
 
 /** Those least like the chart's own lines first. An indicator keeps its colour while it's there. */
@@ -29,7 +30,7 @@ function inputsOf({ kind, values }: Indicator, set: (place: number, value: numbe
 }
 
 function makeExtras(changed: () => void) {
-  const kept = (localStorage.getItem(KEPT_EXTRAS) ?? "").split(" ");
+  const kept = (own.getItem(KEPT_EXTRAS) ?? "").split(" ");
   const on = new Set(EXTRA_NAMES.filter((name) => kept.includes(name)));
   const switches = el("div", "", { class: "extras" });
   switches.append(...EXTRA_NAMES.map((name) => {
@@ -38,7 +39,7 @@ function makeExtras(changed: () => void) {
     input.onchange = () => {
       if (input.checked) on.add(name);
       else on.delete(name);
-      localStorage.setItem(KEPT_EXTRAS, [...on].join(" "));
+      own.setItem(KEPT_EXTRAS, [...on].join(" "));
       changed();
     };
     const label = el("label", EXTRAS[name]);
@@ -50,7 +51,7 @@ function makeExtras(changed: () => void) {
 
 /** The button, and the list it opens; `changed` is called after every change. The choice stays for the next visit. */
 export function makeIndicatorPicker(box: HTMLElement, changed: () => void) {
-  let chosen = readIndicators(localStorage.getItem("indicators"));
+  let chosen = readIndicators(own.getItem("indicators"));
   const extras = makeExtras(changed);
   const button = iconButton("indicators", "");
   const list = el("div", "", { class: "indicators", role: "dialog", "aria-label": "Indicators" });
@@ -61,7 +62,7 @@ export function makeIndicatorPicker(box: HTMLElement, changed: () => void) {
 
   function choose(next: Indicator[]) {
     chosen = next;
-    localStorage.setItem("indicators", JSON.stringify(chosen));
+    own.setItem("indicators", JSON.stringify(chosen));
     changed();
   }
 

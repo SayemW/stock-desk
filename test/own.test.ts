@@ -1,199 +1,251 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import test, { type TestContext } from "node:test";
-import { adoptLists, restoreOwn, saveOwn } from "../src/server/own-copy.ts";
-import { changes, drop, initOwn, keep, LIMITS, take } from "../src/server/own.ts";
-import { beginSession, forget, initSessions, personOf } from "../src/server/sessions.ts";
-import { createList, initLists, readLists, setMember } from "../src/server/watchlists.ts";
+import { test } from "node:test";
+import { apart, changed, isOwn, joined, keyOf, together, type ItemId } from "../src/web/own-items.ts";
+import { inParts, Own, Refused, type Answer, type Server, type ServerItem } from "../src/web/own.ts";
 
-function open(t: TestContext) {
-  const db = new DatabaseSync(":memory:");
-  t.after(() => db.close());
-  db.exec("CREATE TABLE watch (symbol TEXT PRIMARY KEY, position INTEGER NOT NULL); PRAGMA user_version = 1");
-  initLists(db);
-  initOwn(db);
-  initSessions(db);
-  return db;
-}
-const note = (item: string, value: unknown = item) => ({ kind: "note", item, value });
-const names = (found: { items: { item: string }[] }) => found.items.map((i) => i.item);
-const DAY = 86_400_000;
-
-test("a browser gets what changed since it last asked, deletions too", (t) => {
-  const db = open(t);
-  keep(db, 1, note("AAPL"), 1000);
-  const first = changes(db, 1);
-  assert.deepEqual(first, { now: 1000, whole: true, items: [{ kind: "note", item: "AAPL", value: "AAPL", changed: 1000 }] });
-  // The clock standing still, or going back, hides nothing.
-  keep(db, 1, note("MSFT"), 1000);
-  drop(db, 1, "note", "AAPL", 900);
-  const next = changes(db, 1, first.now);
-  assert.deepEqual([next.whole, next.now, next.items.map((i) => [i.item, i.value])], [false, 1002, [["MSFT", "MSFT"], ["AAPL", null]]]);
-  assert.deepEqual(names(changes(db, 1)), ["MSFT"]);
-  assert.deepEqual(changes(db, 1, next.now).items, []);
-  // A time that was never given out is from before a copy was put back.
-  assert.equal(changes(db, 1, 5000).whole, true);
-});
-
-test("nobody sees, changes or deletes another's things", (t) => {
-  const db = open(t);
-  keep(db, 1, note("AAPL", "mine"), 1000);
-  keep(db, 2, note("AAPL", "theirs"), 2000);
-  drop(db, 2, "note", "AAPL", 3000);
-  drop(db, 2, "note", "MSFT", 3000);
-  assert.deepEqual(changes(db, 1).items.map((i) => i.value), ["mine"]);
-  assert.deepEqual([changes(db, 1).now, changes(db, 2).items, changes(db, 3).items], [1000, [], []]);
-});
-
-test("what is sent has to have a known kind, a name, a value, and a size within the limits", (t) => {
-  const db = open(t);
-  for (const [given, status] of [
-    [{ ...note("A"), kind: "watch" }, 404], [{ ...note("A"), kind: null }, 404], [note(""), 400], [{ ...note("A"), item: 5 }, 400],
-    [note("A".repeat(LIMITS.name + 1), 1), 400], [note("A", null), 400], [{ ...note("A"), value: undefined }, 400], [note("A", "x".repeat(LIMITS.value)), 413],
-  ] as const) assert.throws(() => keep(db, 1, given), { status }, JSON.stringify(given).slice(0, 80));
-  assert.deepEqual(changes(db, 1).items, []);
-});
-
-test("there is a limit to the items of a kind, and to everything of a person; what is over it changes nothing", (t) => {
-  const db = open(t);
-  take(db, 1, Array.from({ length: LIMITS.items }, (_, i) => note(`N${i}`, 1)), 1000);
-  assert.throws(() => keep(db, 1, note("MORE"), 2000), { status: 413 });
-  keep(db, 1, note("N1", 2), 2000);
-  drop(db, 1, "note", "N2", 2000);
-  keep(db, 1, note("MORE"), 3000);
-  keep(db, 1, { ...note("A"), kind: "flag" }, 3000);
-
-  const long = "x".repeat(LIMITS.value - 2), room = Math.floor(LIMITS.all / LIMITS.value);
-  for (let i = 0; i < room; i++) keep(db, 2, note(`L${i}`, long), 1000);
-  assert.throws(() => keep(db, 2, note("MORE", long), 2000), { status: 413 });
-  assert.equal(changes(db, 2).items.length, room);
-});
-
-test("taking along keeps what is there, and doesn't bring back what was deleted", (t) => {
-  const db = open(t);
-  keep(db, 1, note("AAPL", "newer"), 1000);
-  keep(db, 1, note("MSFT"), 1000);
-  drop(db, 1, "note", "MSFT", 1500);
-  take(db, 1, [note("AAPL", "old"), note("MSFT"), note("NVDA")], 2000);
-  assert.deepEqual(changes(db, 1).items.map((i) => i.value).sort(), ["NVDA", "newer"]);
-  assert.throws(() => take(db, 1, [note("LLY"), note("")], 3000), { status: 400 });
-  assert.deepEqual(names(changes(db, 1)).sort(), ["AAPL", "NVDA"]);
-});
-
-test("marks go after a year or beyond their number, and a browser from before then is told everything", (t) => {
-  const db = open(t);
-  keep(db, 1, note("AAPL"), DAY);
-  keep(db, 1, note("MSFT"), DAY);
-  const { now: old } = changes(db, 1);
-  drop(db, 1, "note", "MSFT", 2 * DAY);
-  const { now: told } = changes(db, 1);
-  keep(db, 1, note("LLY"), 400 * DAY);
-  drop(db, 1, "note", "LLY", 400 * DAY);
-  assert.deepEqual([changes(db, 1, old).whole, names(changes(db, 1, old))], [true, ["AAPL"]]);
-  assert.deepEqual([changes(db, 1, told).whole, names(changes(db, 1, told))], [false, ["LLY"]]);
-
-  const insert = db.prepare("INSERT INTO own VALUES (2, 'note', ?, ?, 0, NULL)");
-  for (let i = 1; i <= LIMITS.marks; i++) insert.run(`N${i}`, i);
-  keep(db, 2, note("A"), 9000);
-  drop(db, 2, "note", "A", 9001);
-  assert.equal(db.prepare("SELECT count(*) AS n FROM own WHERE owner = 2").get()!.n, LIMITS.marks);
-  assert.deepEqual([changes(db, 2, 0).whole, changes(db, 2, 1).whole], [true, false]);
-});
-
-const ann = { google: "g-ann", name: "Ann" }, ben = { google: "g-ben", name: "Ben" };
-const idOf = (db: DatabaseSync, token: string) => personOf(db, token, "rule")!.id;
-
-test("someone new begins with one list; a deleted account leaves nothing, and its number isn't used again", (t) => {
-  const db = open(t);
-  const token = beginSession(db, ann, "rule"), id = idOf(db, token), other = idOf(db, beginSession(db, ben, "rule"));
-  assert.deepEqual(readLists(db, id).map((l) => [l.name, l.symbols.length]), [["Watchlist", 12]]);
-  beginSession(db, { ...ann, name: "Ann B" }, "rule");
-  assert.deepEqual([readLists(db, id).length, personOf(db, token, "rule")], [1, { id, name: "Ann B" }]);
-
-  for (const owner of [id, other]) {
-    keep(db, owner, note("AAPL"));
-    keep(db, owner, note("MSFT"));
-    drop(db, owner, "note", "MSFT");
-    db.prepare("INSERT INTO own_forgotten VALUES (?, 1)").run(owner);
-  }
-  forget(db, id);
-  assert.equal(personOf(db, token, "rule"), null);
-  // Every table there is, so that one added later isn't missed.
-  const rows = (owner: number) => db.prepare("SELECT m.name AS tab, c.name AS col FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type = 'table' AND c.name IN ('owner', 'person')").all()
-    .map(({ tab, col }) => [String(tab), Number(db.prepare(`SELECT count(*) AS n FROM ${tab} WHERE ${col} = ?`).get(owner)!.n)] as const);
-  assert.deepEqual(rows(id).map(([tab, n]) => [tab, n]).sort(), [["own", 0], ["own_forgotten", 0], ["sessions", 0], ["watchlists", 0]]);
-  assert.ok(rows(other).every(([, n]) => n > 0));
-  assert.equal(db.prepare("SELECT count(*) AS n FROM watchlist_members").get()!.n, 12);
-  assert.ok(idOf(db, beginSession(db, ann, "rule")) > other);
-});
-
-function folder(t: TestContext) {
-  const at = mkdtempSync(join(tmpdir(), "own-"));
-  t.after(() => rmSync(at, { recursive: true }));
-  return at;
+/** A browser's storage. */
+function storage(at: Record<string, string> = {}) {
+  const kept = new Map(Object.entries(at));
+  return {
+    kept,
+    get length() { return kept.size; },
+    key: (i: number) => [...kept.keys()][i] ?? null,
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+    removeItem: (key: string) => void kept.delete(key),
+  };
 }
 
-test("a copy put back brings everything as it was, ends the sessions, and tells each browser afresh", (t) => {
-  const db = open(t), file = join(folder(t), "copy.sqlite");
-  const token = beginSession(db, ann, "rule"), id = idOf(db, token);
-  keep(db, id, note("AAPL", "before"));
-  const lists = readLists(db, id);
-  assert.deepEqual(saveOwn(db, file), { people: 1, lists: 2, items: 1 });
-  assert.equal(statSync(file).mode & 0o777, 0o600);
-  assert.throws(() => saveOwn(db, file), /EEXIST/);
+/** One account on the server, by the rules agreed for /api/own. */
+function account() {
+  const items = new Map<ItemId, { value: unknown; changed: number }>();
+  let clock = 0;
+  const calls: string[] = [];
+  const answer = (since: number | null): Answer => ({
+    now: clock, whole: since === null,
+    items: [...items].filter(([, i]) => i.changed > (since ?? 0) && (since !== null || i.value !== null))
+      .map(([id, i]) => ({ kind: id.split("/")[0]!, item: id.slice(id.indexOf("/") + 1), value: i.value, changed: i.changed })),
+  });
+  const put = async (id: ItemId, value: unknown) => {
+    calls.push(`put ${id}`);
+    items.set(id, { value: JSON.parse(JSON.stringify(value)) as unknown, changed: ++clock });
+  };
+  const server: Server = {
+    since: async (time) => answer(time),
+    put,
+    remove: async (id) => { calls.push(`remove ${id}`); items.set(id, { value: null, changed: ++clock }); },
+    along: async (parts: ServerItem[]) => {
+      for (const { kind, item, value } of parts) if (!items.has(`${kind}/${item}`)) items.set(`${kind}/${item}`, { value, changed: ++clock });
+    },
+  };
+  return { server, items, calls, value: (id: ItemId) => items.get(id)?.value };
+}
 
-  keep(db, id, note("AAPL", "after"));
-  const { now: told } = changes(db, id);
-  setMember(db, id, lists[0]!.id, "NVDA", false);
-  const later = idOf(db, beginSession(db, ben, "rule"));
-  const undo = `${file}.before`, now = readLists(db, id);
-  assert.deepEqual(restoreOwn(db, file, undo), { people: 1, lists: 2, items: 1 });
-  assert.equal(personOf(db, token, "rule"), null);
-  assert.deepEqual(readLists(db, id), lists);
-  assert.deepEqual([changes(db, id, told).whole, changes(db, id, told).items.map((i) => i.value)], [true, ["before"]]);
-  // A change after that doesn't make the browser's old time good again.
-  keep(db, id, note("MSFT"));
-  assert.equal(changes(db, id, told).whole, true);
-  assert.equal(changes(db, id, changes(db, id).now).whole, false);
-  assert.ok(idOf(db, beginSession(db, ben, "rule")) > later);
+const NOTE = "stock-desk:notes:";
+const flags = (own: Own) => JSON.parse(own.getItem("stock-flags") ?? "{}") as Record<string, number>;
 
-  // What it replaced can be put back in turn, with whoever came after the copy.
-  restoreOwn(db, undo, `${undo}.before`);
-  assert.deepEqual([readLists(db, id), changes(db, id).items.map((i) => i.value), readLists(db, later).length], [now, ["after"], 1]);
+async function signedIn(server: Server, at: Record<string, string> = {}) {
+  const store = storage(at), own = new Own(store);
+  await own.signedIn("7", server);
+  return { store, own };
+}
 
-  // On a new server.
-  const fresh = open(t);
-  restoreOwn(fresh, file, `${file}.empty`);
-  assert.deepEqual(readLists(fresh, id), lists);
-  assert.equal(idOf(fresh, beginSession(fresh, ann, "rule")), id);
-});
-
-test("only a file that `save` made is taken, and another changes nothing", (t) => {
-  const db = open(t), file = join(folder(t), "other.sqlite"), other = new DatabaseSync(file);
-  other.exec("CREATE TABLE x (y)");
-  other.close();
-  const token = beginSession(db, ann, "rule");
-  assert.throws(() => restoreOwn(db, file, `${file}.before`), /isn't a file/);
-  assert.throws(() => adoptLists(db, file), /isn't a file/);
-  assert.equal(personOf(db, token, "rule")!.name, "Ann");
-  assert.equal(existsSync(`${file}.before`), false);
-});
-
-test("the lists from home go to the only account, and to none if there are several", (t) => {
-  const home = open(t), db = open(t), file = join(folder(t), "home.sqlite");
-  setMember(home, 0, readLists(home, 0)[0]!.id, "XYZ", true);
-  setMember(home, 0, createList(home, 0, "Focus"), "ABC", true);
-  saveOwn(home, file);
-  assert.throws(() => adoptLists(db, file), /there are 0/);
-  const id = idOf(db, beginSession(db, ann, "rule"));
-  const all = [["Watchlist", 13], ["Focus", 1]];
-  for (let twice = 0; twice < 2; twice++) {
-    assert.deepEqual(adoptLists(db, file), { lists: 2 });
-    assert.deepEqual(readLists(db, id).map((l) => [l.name, l.symbols.length]), all);
+test("what the page keeps comes apart into items and together again", () => {
+  const texts = {
+    "stock-flags": '{"AAPL":1,"BRK-B":3}',
+    "stock-desk:alerts": '[{"symbol":"AAPL","kind":"sma50","above":true,"target":null},{"symbol":"AAPL","kind":"sma50","above":false,"target":null}]',
+    "stock-desk:screens": '[{"id":"screen-1","folder":"a/b","name":"x","rules":[]}]',
+    "stock-desk:screens:stars": '["eps","sales"]',
+    "stock-layouts": '[{"name":"a/b"}]',
+    "chart-type": "bars",
+    "stock-desk:notes:^GSPC": "a note",
+    "stock-desk:drawings:AAPL": '[{"kind":"level","price":3}]',
+    parts: '{"table":{"size":90,"away":false}}',
+  };
+  for (const [key, text] of Object.entries(texts)) {
+    const items = apart(key, text)!;
+    assert.equal(together(key, items), text, key);
+    for (const id of items.keys()) assert.equal(keyOf(id), key, id);
   }
-  beginSession(db, ben, "rule");
-  assert.throws(() => adoptLists(db, file), /there are 2/);
+  assert.equal(apart("stock-desk:alerts", texts["stock-desk:alerts"])!.size, 2);
+  assert.equal(apart("stock-flags", "{broken"), null);
+  assert.equal(together("stock-flags", new Map()), null);
+});
+
+test("only what belongs to a person counts as such", () => {
+  for (const key of ["timeframe", "panel", "watchlist", "scrolled", "layouts-folded", NOTE, "constructor"]) assert.equal(isOwn(key), false, key);
+  for (const id of ["setting/timeframe", "setting/parts", "part/indicators", "other/x", "note/", "flagAAPL"] as ItemId[]) assert.equal(keyOf(id), null, id);
+});
+
+test("the items that changed are told from those that didn't", () => {
+  assert.deepEqual(changed(new Map<ItemId, unknown>([["flag/A", 1], ["flag/B", 2], ["flag/C", 3]]), new Map<ItemId, unknown>([["flag/A", 1], ["flag/B", 5], ["flag/D", 3]])),
+    ["flag/B", "flag/C", "flag/D"]);
+});
+
+test("without anyone signed in it's the browser's storage and nothing else", () => {
+  const store = storage(), own = new Own(store);
+  own.onChange = () => assert.fail("nothing is to be sent");
+  own.setItem("stock-flags", '{"AAPL":1}');
+  own.setItem("timeframe", "W");
+  own.removeItem("timeframe");
+  assert.deepEqual([...store.kept], [["stock-flags", '{"AAPL":1}']]);
+  assert.deepEqual(own.unsent(), []);
+});
+
+test("two devices that change different flags both keep theirs", async () => {
+  const { server } = account();
+  const one = await signedIn(server), two = await signedIn(server);
+  one.own.setItem("stock-flags", '{"AAPL":1}');
+  two.own.setItem("stock-flags", '{"MSFT":2}');
+  for (const { own } of [one, two, one]) {
+    await own.send(server);
+    await own.fetch(server);
+  }
+  assert.deepEqual(flags(one.own), { AAPL: 1, MSFT: 2 });
+  assert.deepEqual(flags(two.own), { AAPL: 1, MSFT: 2 });
+  one.own.setItem("stock-flags", '{"MSFT":2}');
+  await one.own.send(server);
+  await two.own.fetch(server);
+  assert.deepEqual(flags(two.own), { MSFT: 2 });
+});
+
+test("of two changes to the same thing the later wins, and watchers hear of it", async () => {
+  const { server, value } = account();
+  const one = await signedIn(server), two = await signedIn(server);
+  const heard: [string | null, string | null][] = [];
+  two.own.watch((key, text) => heard.push([key, text]));
+  one.own.setItem(NOTE + "AAPL", "first");
+  await one.own.send(server);
+  two.own.setItem(NOTE + "AAPL", "second");
+  await two.own.fetch(server);
+  assert.equal(two.own.getItem(NOTE + "AAPL"), "second");
+  await two.own.send(server);
+  assert.equal(value("note/AAPL"), "second");
+  one.own.removeItem(NOTE + "AAPL");
+  await one.own.send(server);
+  await two.own.fetch(server);
+  assert.equal(two.own.getItem(NOTE + "AAPL"), null);
+  assert.deepEqual(heard, [[NOTE + "AAPL", null]]);
+});
+
+test("a change that can't be sent waits, also over a reload", async () => {
+  const { server, value } = account();
+  const { store, own } = await signedIn(server);
+  own.setItem(NOTE + "AAPL", "kept");
+  const away: Server = { ...server, put: async () => { throw new TypeError("no connection"); } };
+  await assert.rejects(own.send(away));
+  const again = new Own(store);
+  assert.deepEqual(again.unsent(), ["note/AAPL"]);
+  await again.send(server);
+  assert.equal(value("note/AAPL"), "kept");
+  assert.deepEqual(again.unsent(), []);
+});
+
+test("one refused for good is told of once and doesn't hold up the rest; an ended session does", async () => {
+  const { server, value } = account();
+  const { own } = await signedIn(server);
+  own.setItem(NOTE + "AAPL", "long");
+  own.setItem(NOTE + "MSFT", "short");
+  const strict = (status: number): Server => ({ ...server, put: (id, v) => (id === "note/AAPL" ? Promise.reject(new Refused(status, "no")) : server.put(id, v)) });
+  await assert.rejects(own.send(strict(401)));
+  assert.equal(own.unsent().length, 2);
+  assert.equal(await own.send(strict(413)), "no");
+  assert.equal(value("note/MSFT"), "short");
+  assert.deepEqual(own.unsent(), []);
+  assert.equal(own.getItem(NOTE + "AAPL"), "long");
+});
+
+test("a change made while the last one is on its way is sent too", async () => {
+  const { server, value } = account();
+  const { own } = await signedIn(server);
+  own.setItem(NOTE + "AAPL", "a");
+  await own.send({ ...server, put: async (id, v) => { own.setItem(NOTE + "AAPL", "ab"); await server.put(id, v); } });
+  assert.deepEqual(own.unsent(), ["note/AAPL"]);
+  await own.send(server);
+  assert.equal(value("note/AAPL"), "ab");
+});
+
+test("at the first sign-in what the browser had goes along, once, and the next person doesn't get it", async () => {
+  const { server, value, items } = account();
+  await server.put("note/MSFT", "from the account");
+  await server.put("note/NVDA", "theirs");
+  await server.put("flag/AAPL", 4);
+  await server.remove("note/KO");
+  const { store, own } = await signedIn(server, {
+    "stock-flags": '{"AAPL":1,"KO":2}', [NOTE + "MSFT"]: "from here", [NOTE + "KO"]: "new", timeframe: "W", "stock-layouts": "{broken",
+  });
+  assert.deepEqual(flags(own), { AAPL: 4, KO: 2 });
+  assert.equal(own.getItem(NOTE + "MSFT"), "from the account\n\nfrom here");
+  assert.equal(own.getItem(NOTE + "NVDA"), "theirs");
+  await own.send(server);
+  assert.equal(value("note/MSFT"), "from the account\n\nfrom here");
+  assert.equal(value("note/KO"), "new");
+  assert.equal(value("flag/KO"), 2);
+  // What can't be read isn't thrown away, and what is only this browser's stays.
+  assert.equal(store.getItem("stock-layouts"), "{broken");
+  assert.equal(store.getItem("timeframe"), "W");
+  assert.equal(store.getItem("stock-flags"), null);
+  const size = items.size;
+  await own.signedIn("7", server);
+  assert.equal(items.size, size);
+  assert.equal(own.getItem(NOTE + "MSFT"), "from the account\n\nfrom here");
+  own.signedOut();
+  assert.deepEqual([...store.kept.keys()].sort(), ["stock-layouts", "timeframe"]);
+  const other = account();
+  await own.signedIn("8", other.server);
+  assert.equal(other.items.size, 0);
+});
+
+test("where the server can't be reached at the sign-in, nothing has changed", async () => {
+  const { server } = account(), store = storage({ "stock-flags": '{"AAPL":1}' }), own = new Own(store);
+  await assert.rejects(own.signedIn("7", { ...server, along: () => Promise.reject(new TypeError("no connection")) }));
+  assert.equal(own.person, null);
+  assert.deepEqual([...store.kept], [["stock-flags", '{"AAPL":1}']]);
+});
+
+test("a session that only ended loses nothing that wasn't sent", async () => {
+  const { server, value } = account();
+  const { own } = await signedIn(server);
+  own.setItem(NOTE + "AAPL", "not sent");
+  await own.signedIn("7", server);
+  assert.equal(own.getItem(NOTE + "AAPL"), "not sent");
+  await own.send(server);
+  assert.equal(value("note/AAPL"), "not sent");
+});
+
+test("sizes come along to a browser that has none, and then stay with each", async () => {
+  const { server } = account();
+  const wide = await signedIn(server, { "bar-width": "12" }), fresh = await signedIn(server);
+  assert.equal(fresh.own.getItem("bar-width"), "12");
+  fresh.own.setItem("bar-width", "5");
+  assert.deepEqual(fresh.own.unsent(), []);
+  await wide.own.fetch(server);
+  assert.equal(wide.own.getItem("bar-width"), "12");
+  const own = await signedIn(server, { "bar-width": "8" });
+  assert.equal(own.own.getItem("bar-width"), "8");
+});
+
+test("another tab's changes reach this one under the page's own names, and another person's don't", async () => {
+  const { own } = await signedIn(account().server);
+  const heard: (string | null)[] = [];
+  own.watch((key) => heard.push(key));
+  own.elsewhere("own:7:stock-flags", "{}");
+  own.elsewhere("own:8:stock-flags", "{}");
+  own.elsewhere("own:7:unsent", "[]");
+  own.elsewhere("stock-flags", "{}");
+  own.elsewhere("timeframe", "W");
+  own.elsewhere(null, null);
+  assert.deepEqual(heard, ["stock-flags", "timeframe", null]);
+});
+
+test("what goes along is split into requests that aren't too big", () => {
+  const item = (size: number): ServerItem => ({ kind: "note", item: "A", value: "x".repeat(size) });
+  assert.deepEqual(inParts([item(50), item(50), item(500), item(10)], 200).map((p) => p.length), [2, 1, 1]);
+  assert.deepEqual(inParts([]), []);
+});
+
+test("lines drawn in both places are all kept, and of settings the account's", () => {
+  assert.equal(joined("lines/A", '[{"a":1}]', '[{"a":1},{"b":2}]'), '[{"a":1},{"b":2}]');
+  assert.equal(joined("setting/chart-type", "bars", "candles"), "bars");
+  assert.equal(joined("note/A", "one and two", "two"), "one and two");
 });

@@ -12,6 +12,7 @@ import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
 import { el } from "./format.ts";
 import { industryPanel } from "./industry-panel.ts";
+import { hearOtherTabs, own } from "./keep.ts";
 import { expect, forget, getHistory, getIndex } from "./kept.ts";
 import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
@@ -40,6 +41,7 @@ import { makeTree } from "./tree.ts";
 
 // Before the chart, which is drawn as big as its place is.
 setupParts();
+hearOtherTabs();
 
 let rankings: Rankings = { prices: null, ratings: null, grades: null };
 
@@ -197,7 +199,7 @@ function arrange({ parts, panel, timeframe, type, indicators, columns }: Arrange
   if (JSON.stringify(indicators) !== JSON.stringify(now.indicators)) choices.indicators.choose(indicators);
   if (timeframe !== now.timeframe) frames.choose(timeframe);
   if (JSON.stringify(columns) === JSON.stringify(now.columns)) return;
-  localStorage.setItem("stock-columns", JSON.stringify(columns));
+  own.setItem("stock-columns", JSON.stringify(columns));
   table.configure(columns);
 }
 

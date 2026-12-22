@@ -1,6 +1,7 @@
 // The parts of the page that can be made smaller or put away. Each stays as it was left, over
 // another stock and a reload. CSS has the size as --NAME-size, and the body the class NAME-away.
 import { $ } from "./dom.ts";
+import { own } from "./keep.ts";
 
 export interface Part {
   /** In pixels, as it was dragged; null for as big as it usually is. */
@@ -22,7 +23,7 @@ export function readParts(raw: unknown): Record<string, Part> {
 }
 
 function stored(): Record<string, Part> {
-  try { return readParts(JSON.parse(localStorage.getItem(KEPT) ?? "null")); }
+  try { return readParts(JSON.parse(own.getItem(KEPT) ?? "null")); }
   catch { return {}; }
 }
 
@@ -42,7 +43,7 @@ export function setPart(name: string, change: Partial<Part>, keep = true) {
   part.show();
   if (!keep) return;
   // Another tab may have changed the others meanwhile.
-  try { localStorage.setItem(KEPT, JSON.stringify({ ...stored(), [name]: part.now })); }
+  try { own.setItem(KEPT, JSON.stringify({ ...stored(), [name]: part.now })); }
   catch { /* It holds until the page is left. */ }
   rearranged();
 }
