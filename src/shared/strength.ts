@@ -43,7 +43,7 @@ export const priorSessions = [5, 21, 126, 252] as const;
 const REACH = priorSessions.at(-1)! + RANKED.sessions + 1;
 
 /** A stock's closes and volumes on the benchmark's days: a day it missed has the last close and no volume. */
-function onDays(bars: readonly PriceBar[], days: ReadonlyMap<string, number>) {
+export function onDays(bars: readonly PriceBar[], days: ReadonlyMap<string, number>) {
   const close = new Float64Array(days.size), volume = new Float64Array(days.size);
   let first = -1;
   for (const bar of bars) {
@@ -60,7 +60,7 @@ function onDays(bars: readonly PriceBar[], days: ReadonlyMap<string, number>) {
 type Days = NonNullable<ReturnType<typeof onDays>>;
 
 /** The close over the close of each period before; for a stock younger than that, over its first. */
-function changesOver({ close, first }: Days, last: number, rule: Weighted): number[] {
+export function changesOver({ close, first }: Pick<Days, "close" | "first">, last: number, rule: Weighted): number[] {
   return rule.map(([sessions]) => close[last]! / close[Math.max(first, last - sessions)]!);
 }
 
@@ -99,12 +99,10 @@ export function strengthBuilder(benchmark: readonly { time: string }[], listed: 
     });
   }
 
-  /** `hidden` has the 12-month ratings that aren't shown: the combined rating still goes by them. */
   function finish() {
     const date = calendar.at(-1);
     if (!date) return null;
     const rated = PERIODS.map((period, i) => strengthRatings(now[i]!, STRENGTH[period]));
-    const hidden: Record<string, number | null> = Object.fromEntries([...unshown].map((symbol) => [symbol, rated[2]!.get(symbol) ?? null]));
     for (const symbol of unshown) for (const found of rated) found.delete(symbol);
     const ratings: Record<string, Rating> = Object.fromEntries(now[0]!.map(({ key }) =>
       [key, { months3: rated[0]!.get(key) ?? null, months6: rated[1]!.get(key) ?? null, months12: rated[2]!.get(key) ?? null }]));
@@ -114,7 +112,7 @@ export function strengthBuilder(benchmark: readonly { time: string }[], listed: 
       return { date: calendar.at(-1 - back) ?? null, ranks };
     });
     const ranked = now[0]!.filter((row) => row.ranked).length;
-    return { date, ranked, counts: countRated(Object.values(ratings), PERIODS), prior, ratings, hidden };
+    return { date, ranked, counts: countRated(Object.values(ratings), PERIODS), prior, ratings };
   }
 
   return { add, finish };
