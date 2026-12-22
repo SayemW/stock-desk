@@ -11,6 +11,7 @@ import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { makeHeader } from "./header.ts";
 import { enc, get, getHistory, getIndex } from "./kept.ts";
+import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
 import type { Rankings } from "./rankings.ts";
@@ -93,13 +94,16 @@ export class StockView {
     this.#parts.chart.showIntraday(asked.within);
   }
 
-  /** The bars since the last one held, which was still trading. */
+  /** The bars since the last one held, which was still trading. On another day all of them, as a split may have come. */
   async #moveIntraday(asked: Current, held: Intraday) {
-    const since = held.bars.at(-1)?.at ?? 0;
-    const newer = await api<Intraday>(`${intradayPath(held.symbol, held.every)}&since=${since}`).catch(() => null);
+    const path = intradayPath(held.symbol, held.every);
+    let newer = await api<Intraday>(`${path}&since=${held.bars.at(-1)?.at ?? 0}`).catch(() => null);
+    const whole = anotherDay(held.bars, newer?.bars ?? []);
+    if (whole) newer = await api<Intraday>(path).catch(() => null);
     if (!newer?.bars.length || asked !== this.#current || asked.within !== held || held.every !== this.#parts.timeframe()) return;
-    asked.within = { ...held, bars: joined(held.bars, newer.bars) };
-    this.#parts.chart.updateIntraday(asked.within);
+    asked.within = whole ? newer : { ...held, bars: joined(held.bars, newer.bars) };
+    if (whole) this.#parts.chart.showIntraday(asked.within);
+    else this.#parts.chart.updateIntraday(asked.within);
   }
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */

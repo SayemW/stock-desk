@@ -37,6 +37,13 @@ export function closesBefore(times: readonly number[], bars: readonly IntradayBa
   });
 }
 
+/** Whether newer bars end on a later day than those held, or none were held. */
+export function anotherDay(held: readonly IntradayBar[], newer: readonly IntradayBar[]): boolean {
+  const last = newer.at(-1);
+  const before = held.at(-1);
+  return last !== undefined && (before === undefined || newYork(last.at * 1000).day > newYork(before.at * 1000).day);
+}
+
 const when = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export class IntradayChart {
