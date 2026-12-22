@@ -74,6 +74,8 @@ Every rating's formula is in `src/shared/formulas.ts`. To see what a change ther
 run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
 it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 
+`npm run speed` times the app in a real browser; [docs/speed.md](docs/speed.md) says how and has the results.
+
 ## What it does
 
 ### Finding and flipping through stocks
