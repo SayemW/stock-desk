@@ -3,6 +3,7 @@ import type { Watchlist } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { $ } from "./dom.ts";
 import { enc } from "./kept.ts";
+import { Refused } from "./own.ts";
 
 interface Hooks {
   /** The stock on the chart, which the button at the top adds or removes. */
@@ -57,7 +58,8 @@ export function makeLists({ symbol, opened, chosen }: Hooks) {
       if (creating) chosen();
       open(creating ? lists.at(-1)!.id : undefined);
     } catch (error) {
-      alert((error as Error).message);
+      // Signing in is offered then.
+      if (!(error instanceof Refused && [401, 412].includes(error.status))) alert((error as Error).message);
     } finally {
       controls.forEach((c) => (c.disabled = false));
       $<HTMLButtonElement>("#delete-list").disabled = lists.length === 1;
