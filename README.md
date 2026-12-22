@@ -69,8 +69,8 @@ entry, run `npx eslint . --prune-suppressions`, and never add one. `src/server` 
   Choose Screens… to combine ratings, quarterly growth, industry ranks, market value and other measures.
   Set minimums, maximums, grades, dates or yes/no conditions. Add a period measure again to compare
   different windows. The count beside each rule shows how many stocks still match. Missing values fail
-  that rule. Select a rule to edit it. Save and run keeps your screens and starred measures in this
-  browser. Checklist checks the same rules against stored prices, which can differ from the live chart.
+  that rule. Select a rule to edit it. Save and run stores screens in this browser. Stars save immediately.
+  Dollar and share amounts accept K, M, B and T (for example, 500M or 10B). Checklist uses the selected stock’s chart data and shows when the last screen used another date.
 - The table sorts, lets you choose, save and lock columns, flags stocks, prints and exports.
   Every table shows each stock's Combined, 12-month strength, EPS and industry group ratings
   once all figures are in.
