@@ -15,6 +15,7 @@
     "build": "node scripts/build.ts",
     "start": "node scripts/build.ts && node --disable-warning=ExperimentalWarning src/server/main.ts",
     "test": "node --disable-warning=ExperimentalWarning --import ./test/own-data.ts --test \"test/*.test.ts\"",
+    "test:page": "node --disable-warning=ExperimentalWarning --import ./test/own-data.ts --test \"test/page/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0"
   },
@@ -28,6 +29,7 @@
     "@types/node": "^22.20.8",
     "eslint": "^10.17.0",
     "eslint-plugin-sonarjs": "^4.2.3",
+    "playwright-core": "1.66.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.77.0"
   },

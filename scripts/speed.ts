@@ -8,7 +8,6 @@ import { openBrowser, type Page } from "./browser.ts";
 import { FIRST_VISIT, TIMES } from "./goals.ts";
 
 const PORT = Number(process.env.PORT ?? 4690);
-const BROWSER = process.env.BROWSER ?? "chromium";
 const SITE = `http://127.0.0.1:${PORT}`;
 const STOCKS = ["AAPL", "MSFT", "CAT", "KO", "JPM", "TSLA"];
 const ALL = { id: "speed-all", folder: "Speed", name: "All", rules: [{ measure: "price", min: 0 }] };
@@ -191,7 +190,7 @@ try {
   note("Server ready, with every rating", performance.now() - started, 1000 * processInfo(server.pid!, "cputimes"));
   const memory = Math.round(processInfo(server.pid!, "rss") / 1024);
   await warm();
-  page = await openBrowser(BROWSER, 1440, 900);
+  page = await openBrowser(1440, 900);
   await firstPage(page);
   await switching(page);
   await tables(page);
