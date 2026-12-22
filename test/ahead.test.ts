@@ -20,41 +20,53 @@ test("a short list to its end, and none twice", () => {
 
 /** Loads that end when the test says so. */
 function held() {
-  const begun: string[] = [], ends = new Map<string, { done: () => void; fail: () => void }>();
-  const load = (symbol: string) => {
-    begun.push(symbol);
-    return new Promise<void>((done, fail) => ends.set(symbol, { done, fail: () => fail(new Error("refused")) }));
+  const begun: string[] = [], ends: { done: () => void; fail: (error: Error) => void }[] = [];
+  const load = (symbols: readonly string[]) => {
+    begun.push(symbols.join(""));
+    return new Promise<void>((done, fail) => ends.push({ done, fail }));
   };
-  const end = async (symbol: string, how: "done" | "fail" = "done") => {
-    ends.get(symbol)![how]();
+  const end = async (at: number, how: "done" | "fail" = "done") => {
+    ends[at]![how](new Error("refused"));
     await new Promise((go) => setImmediate(go));
   };
   return { begun, load, end };
 }
+const many = (count: number, from = 0) => Array.from({ length: count }, (_, i) => String.fromCodePoint(0x100 + from + i));
 
-test("few at a time, each once, and what waited goes when others are wanted", async () => {
-  const { begun, load, end } = held(), ahead = makeAhead(load, 2);
-  ahead.want([..."ABCD"]);
-  assert.deepEqual(begun, ["A", "B"]);
-  ahead.want([..."BXY"]);
-  await end("A");
-  assert.deepEqual(begun, ["A", "B", "X"], "C and D aren't wanted any more, and B is on its way");
-  ahead.first("P");
-  await end("B");
-  assert.deepEqual(begun, ["A", "B", "X", "P"], "the pointer goes first");
-  ahead.want(["A"]);
-  await end("X");
-  assert.equal(begun.length, 4, "A is there");
-  ahead.forget();
-  ahead.want(["A"]);
-  assert.deepEqual(begun.slice(4), ["A"], "of another day");
+test("many in one request, few requests at a time, and what waited goes when others are wanted", async () => {
+  const { begun, load, end } = held(), ahead = makeAhead(load, 2), list = many(90);
+  ahead.want(list);
+  assert.deepEqual(begun.map((one) => one.length), [25, 25]);
+  ahead.want(["X", list[0]!, "Y"]);
+  await end(0);
+  assert.deepEqual(begun.slice(2), ["XY"], "the rest of the list isn't wanted any more, and its first is there");
 });
 
-test("one that fails stops the rest, until something is wanted again", async () => {
-  const { begun, load, end } = held(), ahead = makeAhead(load, 1);
-  ahead.want([..."ABC"]);
-  await end("A", "fail");
-  assert.deepEqual(begun, ["A"]);
+test("going on through a table asks again only when few are left", () => {
+  const { begun, load } = held(), ahead = makeAhead(load, 9), list = many(60);
+  for (let at = 0; at < 30; at++) ahead.want(list.slice(at + 1, at + 21));
+  assert.deepEqual(begun.map((one) => one.length), [20, 11, 11]);
+  assert.equal(new Set(begun.join("")).size, 42, "none twice");
+});
+
+test("the one under the pointer doesn't wait for the others", () => {
+  const { begun, load } = held(), ahead = makeAhead(load, 1);
   ahead.want([..."AB"]);
-  assert.deepEqual(begun, ["A", "A"]);
+  ahead.now("P");
+  ahead.now("A");
+  assert.deepEqual(begun, ["AB", "P"]);
+});
+
+test("a refusal stops the rest until something is wanted again, and another day begins anew", async () => {
+  const { begun, load, end } = held(), ahead = makeAhead(load, 1);
+  ahead.want(many(40));
+  await end(0, "fail");
+  assert.equal(begun.length, 1);
+  ahead.want([..."AB"]);
+  await end(1);
+  ahead.want([..."AB"]);
+  assert.equal(begun.length, 2, "both are there");
+  ahead.forget();
+  ahead.want([..."AB"]);
+  assert.deepEqual(begun.slice(1), ["AB", "AB"]);
 });

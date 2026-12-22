@@ -13,38 +13,43 @@ export function likely(order: readonly string[], open: string, by: number, { ahe
   return [...new Set(all)].filter((symbol) => symbol !== open);
 }
 
-/** `load` fetches one stock. Few at a time, so that what is opened meanwhile doesn't wait. */
-export function makeAhead(load: (symbol: string) => Promise<unknown>, atOnce = 3) {
+/** The most stocks in one request. */
+export const MANY = 25;
+/** While this many of the likeliest are there, nothing is asked for: else each step would be a request for one more. */
+const ENOUGH = 10;
+
+/** `load` fetches some stocks at once, no more than `MANY`. */
+export function makeAhead(load: (symbols: readonly string[]) => Promise<unknown>, atOnce = 2) {
   const asked = new Set<string>();
   let waiting: string[] = [], running = 0;
 
+  function fetchThese(symbols: readonly string[]) {
+    for (const symbol of symbols) asked.add(symbol);
+    running++;
+    void load(symbols).catch(() => {
+      // Out of reach, or enough for today: the others would fail too. What is wanted next tries again.
+      for (const symbol of symbols) asked.delete(symbol);
+      waiting = [];
+    }).finally(() => {
+      running--;
+      next();
+    });
+  }
   function next() {
-    while (running < atOnce && waiting.length) {
-      const symbol = waiting.shift()!;
-      if (asked.has(symbol)) continue;
-      asked.add(symbol);
-      running++;
-      void load(symbol).catch(() => {
-        // Out of reach, or enough for today: the others would fail too. What comes next tries again.
-        asked.delete(symbol);
-        waiting = [];
-      }).finally(() => {
-        running--;
-        next();
-      });
-    }
+    while (running < atOnce && waiting.length) fetchThese(waiting.splice(0, MANY));
   }
 
   return {
-    /** These from now on: what still waited from before is dropped. */
+    /** These from now on, the likeliest first: what still waited from before is dropped. */
     want(symbols: readonly string[]) {
-      waiting = [...symbols];
+      waiting = symbols.slice(0, ENOUGH).every((symbol) => asked.has(symbol)) && !waiting.length ? [] : symbols.filter((symbol) => !asked.has(symbol));
       next();
     },
-    /** This one before all others. */
-    first(symbol: string) {
-      waiting.unshift(symbol);
-      next();
+    /** This one now, whatever else is on its way. */
+    now(symbol: string) {
+      if (asked.has(symbol)) return;
+      waiting = waiting.filter((other) => other !== symbol);
+      fetchThese([symbol]);
     },
     /** The day's data is another. */
     forget() {
