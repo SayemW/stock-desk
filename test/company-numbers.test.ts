@@ -7,7 +7,7 @@ const today = Date.parse("2026-12-22");
 const period = (end: string, eps: number, sales: number) => ({ end, eps, sales }) as Company["quarters"][number];
 const company: Company = {
   symbol: "AAA", sic: "", industry: "", shares: 100,
-  quarters: ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map((end) => period(end, 1, 250)),
+  quarters: ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map((end, i) => ({ ...period(end, 1, 250), margin: 10 + i })),
   years: [period("2022-12-31", 1, 500), period("2023-12-31", 2, 600), period("2024-12-31", 1.5, 700), period("2025-12-31", 8, 1000)],
   annual: { netIncome: 100, grossProfit: 400, operatingIncome: null, equity: 500, operatingCashFlow: 120, longTermDebt: 250 },
 };
@@ -21,7 +21,7 @@ test("value, growth, margins and debt come from the last four quarters and the f
   const n = companyNumbers(company, history, [], false, today);
   assert.deepEqual(
     [n.marketValue, n.priceEarnings, n.priceSales, n.dividendYield, n.grossMargin, n.operatingMargin, n.netMargin, n.returnOnEquity, n.debtToEquity, n.beta],
-    [4000, 10, 4, 2.5, 40, null, 10, 20, 0.5, null],
+    [4000, 10, 4, 2.5, 40, null, 13, 20, 0.5, null],
   );
   assert.ok(Math.abs(n.epsGrowth! - 100) < 1e-9);
   assert.deepEqual(n.yearsUp, { up: 2, of: 3 });
