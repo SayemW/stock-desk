@@ -2,7 +2,7 @@
 import { percentChange } from "../shared/series.ts";
 import { commonProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
-import { credible, currencyOf, filed, type CompanyFacts, type Fact } from "./facts.ts";
+import { credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
 
 /** A yearly or quarterly report in SEC's filing index. */
@@ -63,13 +63,16 @@ function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[],
   const last = given.reduce((day, v) => (v.end > day ? v.end : day), "");
   const later = (v: Value) => v.end > last;
   const income = collect(data, COMMON_INCOME_TAGS, currency, null).filter(later);
-  const outstanding = filed(data, "dei:EntityCommonStockSharesOutstanding", "shares").reduce<Fact | null>((a, b) => (a && a.end > b.end ? a : b), null)?.val ?? 0;
+  // On today's shares, as the averages are.
+  const counts = filed(data, "dei:EntityCommonStockSharesOutstanding", "shares").map((f) => ({ end: f.end, val: f.val * sharesSince(splits, f.filed) }));
+  /** The shares outstanding nearest to a day: the number can grow many times over in some years. */
+  const outstanding = (day: string) => counts.reduce<(typeof counts)[number] | null>((a, b) => (a && Math.abs(days(a.end, day)) <= Math.abs(days(b.end, day)) ? a : b), null)?.val ?? 0;
   // Dividing by the ratio, as for amounts per share, is the wrong way round for a count.
   const shares = new Map(collect(data, AVERAGE_SHARES_TAGS, "shares", splits.map((s) => ({ ...s, ratio: 1 / s.ratio })))
     .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v.val]));
   return income.flatMap((v) => {
     const count = shares.get(`${v.start} ${v.end}`);
-    return count && count > outstanding * ALL_CLASSES ? [{ ...v, val: round(v.val / count) }] : [];
+    return count && count > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count) }] : [];
   });
 }
 

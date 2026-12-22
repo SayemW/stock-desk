@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CompanyFacts, Fact } from "../src/server/facts.ts";
+import type { Split } from "../src/shared/types.ts";
 import { financials, joinFacts } from "../src/server/financials.ts";
 
 const f = (start: string, end: string, val: number, filed: string) => ({ start, end, val, filed });
@@ -176,9 +177,12 @@ test("the profit for common shares is kept where it isn't the net income", () =>
 
 test("no earnings per share come from the count of one small share class", () => {
   const year = (val: number) => [f("2025-01-01", "2025-12-31", val, "2026-02-20")];
-  const eps = (shares: number) => financials({ facts: {
+  const eps = (shares: number, splits: Split[] = []) => financials({ facts: {
     "us-gaap": { Revenues: { units: { USD: year(4180) } }, NetIncomeLoss: { units: { USD: year(96) } }, WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: year(shares) } } },
-    dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-02-19", val: 80, filed: "2026-02-20" }] } } },
-  } } as CompanyFacts, []).years.at(-1)!.eps;
+    dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-02-19", val: 80, filed: "2026-02-20" }, { end: "2031-02-19", val: 900, filed: "2031-02-20" }] } } },
+  } } as CompanyFacts, splits).years.at(-1)!.eps;
   assert.deepEqual([eps(1.3), eps(64)], [null, 1.5]);
+  // Shares joined or split since the report count alike on both sides.
+  const since = (ratio: number) => [{ date: "2026-03-10", ratio }];
+  assert.deepEqual([eps(64, since(0.1)), eps(1.3, since(10))], [15, null]);
 });
