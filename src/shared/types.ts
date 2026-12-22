@@ -34,9 +34,9 @@ export interface AdjustedQuarter {
 export interface AdjustedEps {
   /** Newest first. */
   quarters: AdjustedQuarter[];
-  /** The four of two years before those, so that with each one's `before` there are 16 in a row where none is missing. */
+  /** Those of the two years before: with `quarters` 12 in a row where none is missing, each with its own `before`. */
   older: AdjustedQuarter[];
-  /** Full fiscal years: the latest, two years before it and three, which makes five in a row. */
+  /** The latest four full fiscal years. */
   years: AdjustedQuarter[];
   /** The last four quarters together, and the same three years before. */
   growth: { end: string; now: number; then: number; how: string } | null;

@@ -1,6 +1,8 @@
 import type { Measure, Rule, PeriodUnit } from "../shared/measure-types.ts";
-import { validRule, MAX_RULES } from "../shared/measures.ts";
+import { IN, validRule, MAX_RULES } from "../shared/measures.ts";
 import { el } from "./format.ts";
+import type { Choice } from "./screens.ts";
+import type { Sources } from "./sources.ts";
 import { parseAmount, shortAmount } from "./screen-amount.ts";
 
 function input(root: HTMLElement, label: string, value?: number | string, type = "number") {
@@ -51,7 +53,22 @@ function letters(root: HTMLElement, existing?: Rule) {
   return () => ({ grades: [...selected].sort() });
 }
 
-function bounds(root: HTMLElement, m: Measure, existing?: Rule) {
+function membership(root: HTMLElement, sources: Sources, existing?: Rule) {
+  const way = el("select", "", { "aria-label": "In or not in" }), which = el("select", "", { "aria-label": "List, report or screen" });
+  way.append(new Option("In", "yes"), new Option("Not in", "no"));
+  way.value = existing?.is === false ? "no" : "yes";
+  for (const [label, items] of sources) {
+    const group = el("optgroup", "", { label });
+    group.append(...items.map(([of, name]) => new Option(name, of)));
+    which.append(group);
+  }
+  if (existing) which.value = existing.of!;
+  root.append(way, which);
+  return () => ({ is: way.value === "yes", of: which.value });
+}
+
+function bounds(root: HTMLElement, m: Choice, sources: Sources, existing?: Rule) {
+  if (m.id === IN) return membership(root, sources, existing);
   if (m.kind === "number") return numeric(root, m.unit === "$" || m.unit === "shares", existing);
   if (m.kind === "grade") return letters(root, existing);
   if (m.kind === "date") {
@@ -67,17 +84,19 @@ function bounds(root: HTMLElement, m: Measure, existing?: Rule) {
 
 interface Actions {
   count: number;
+  /** What a stock can be in. */
+  sources: Sources;
   apply: (rule: Rule) => void;
   cancel: () => void;
 }
 
-export function editCriterion(form: HTMLFormElement, m: Measure, existing: Rule | undefined, actions: Actions) {
+export function editCriterion(form: HTMLFormElement, m: Choice, existing: Rule | undefined, actions: Actions) {
   const controls = el("div");
   const error = el("span", "", { role: "alert" });
   const unit = m.unit ? " (" + m.unit + ")" : "";
   form.replaceChildren(el("strong", m.name + unit), controls);
   const readPeriod = m.period && period(controls, m.period, existing);
-  const readBounds = bounds(controls, m, existing);
+  const readBounds = bounds(controls, m, actions.sources, existing);
   const back = el("button", "Cancel", { type: "button" });
   back.onclick = actions.cancel;
   const buttons = el("div");
@@ -87,7 +106,7 @@ export function editCriterion(form: HTMLFormElement, m: Measure, existing: Rule 
     event.preventDefault();
     const rule: Rule = { measure: m.id, ...readPeriod?.(), ...readBounds() };
     if (!existing && actions.count >= MAX_RULES) error.textContent = `Limit: ${MAX_RULES} rules`;
-    else if (!validRule(rule)) error.textContent = "Check the period and choose a limit or grade.";
+    else if (!validRule(rule)) error.textContent = m.id === IN ? "Choose a list, a report or a screen." : "Check the period and choose a limit or grade.";
     else if ((rule.min ?? -Infinity) > (rule.max ?? Infinity) || (rule.from ?? "") > (rule.to ?? "9999"))
       error.textContent = "Lower limit exceeds upper limit.";
     else actions.apply(rule);

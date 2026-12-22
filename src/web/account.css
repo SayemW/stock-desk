@@ -1,0 +1,7 @@
+/* Who is signed in, in the menu, and the line that offers to sign in. */
+.menu #account { border-top: 1px solid var(--line); margin-top: 4px; padding: 4px 0 0; }
+#account > * { display: block; width: 100%; padding: 4px 10px; text-align: left; }
+#account span { color: var(--dim); overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+#notice { position: fixed; z-index: 20; right: 12px; bottom: 12px; display: flex; gap: 10px; align-items: center; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 6px 18px #0002; }
+#notice[hidden] { display: none; }
+#notice .go { color: white; background: var(--accent); border-color: var(--accent); }

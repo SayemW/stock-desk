@@ -4,7 +4,10 @@ import { companyNumbers } from "../src/shared/company-numbers.ts";
 import { alike, isMarked, officialOnly, withAdjusted, yearBeforeEps } from "../src/shared/shown-eps.ts";
 import type { AdjustedEps, AdjustedQuarter, Company, History, Period } from "../src/shared/types.ts";
 import { stripOf } from "../src/web/figures-strip.ts";
+import { readTable, shortTable } from "../src/shared/files.ts";
+import { officialKey } from "../src/shared/measure-types.ts";
 import { growthValues } from "../src/shared/measures.ts";
+import { fromTable, growthIn, values } from "../src/shared/stocks.ts";
 
 const period = (end: string, eps: number | null, epsChange: number | null, more: Partial<Period> = {}): Period =>
   ({ start: "", end, eps, epsChange, sales: 100, salesChange: 5, epsDerived: false, salesDerived: false, announced: null, ...more });
@@ -104,4 +107,12 @@ test("the strip marks adjusted earnings, and has the official ones for the point
   assert.deepEqual([last.cells[0]!.mark, last.cells[0]!.both, last.cells[0]!.percent], ["adj. ", "0.58 vs 0.48", "+20.8%"]);
   assert.deepEqual([last.official![0]!.mark, last.official![0]!.both, last.official![0]!.percent], ["official ", "0.30 vs 0.12", "+150%"]);
   assert.deepEqual([columns[0]!.cells[0]!.mark, columns[0]!.official], ["", undefined]);
+});
+
+test("a ready-made table tells adjusted values from official ones, also where there is no official one", () => {
+  const official = officialKey("epsChange0"), columns = { epsChange0: [20.8333, 7, 126.1], [official]: [150, 7, null] };
+  const stocks = fromTable(readTable(shortTable({ asOf: "2026-12-21", updated: "", symbols: ["CARS", "KO", "INTC"], names: ["", "", ""], columns })));
+  const { rows } = values(stocks, { symbols: ["CARS", "KO", "INTC"], ids: ["epsChange0"] });
+  assert.deepEqual(rows.map((r) => r.values), [{ epsChange0: 20.83, [official]: 150 }, { epsChange0: 7 }, { epsChange0: 126.1, [official]: null }]);
+  assert.deepEqual([0, 1].map((i) => growthIn((key) => stocks.value(i, key)).epsOfficial), [150, undefined]);
 });

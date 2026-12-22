@@ -12,9 +12,9 @@ function valid(a: Partial<StockAlert> | null): a is StockAlert {
 }
 
 /** Null if what is stored can't be read, so that it's never written over. */
-function stored(): StockAlert[] | null {
+function read(text: string | null): StockAlert[] | null {
   try {
-    const found: unknown = JSON.parse(own.getItem(KEY) ?? "[]");
+    const found: unknown = JSON.parse(text ?? "[]");
     return Array.isArray(found) && found.every(valid) ? found : null;
   } catch {
     return null;
@@ -31,8 +31,8 @@ export type AlertStore = ReturnType<typeof makeAlertStore>;
 
 /** `changed` is called whenever an alert or a price does. */
 export function makeAlertStore(changed: () => void) {
-  const first = stored();
-  const resting = (first ?? []).filter(rests);
+  const first = read(own.getItem(KEY));
+  let resting = (first ?? []).filter(rests);
   let alerts = (first ?? []).filter((a) => !rests(a));
   let quotes: Record<string, Quote> = {};
   let state: "checking" | "ready" | "failed" = "checking";
@@ -49,6 +49,16 @@ export function makeAlertStore(changed: () => void) {
     state = found ? "ready" : "failed";
     changed();
   }
+
+  own.on(KEY, (value) => {
+    const next = read(value);
+    if (!next) return;
+    resting = next.filter(rests);
+    alerts = next.filter((a) => !rests(a));
+    state = "checking";
+    changed();
+    void refresh();
+  });
 
   return {
     readable: first !== null,

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { justOut, latestResults, moveSince } from "../src/shared/results.ts";
 import type { Bar, Period, SymbolInfo } from "../src/shared/types.ts";
+import { justReported } from "../src/shared/stocks.ts";
 
 const quarter = (end: string, announced: string | null, eps: number | null = 1): Period => ({
   start: "", end, eps, sales: eps, epsChange: eps && 50, salesChange: eps && 20, epsDerived: false, salesDerived: false, announced,
@@ -37,8 +38,7 @@ test("the report lists recent results newest first and holds back an older quart
   const { db } = await import("../src/server/db.ts");
   await import("../src/server/owners.ts"); // makes the tables the measures read
   const { announcedDays } = await import("../src/server/companies.ts");
-  const { buildMeasures } = await import("../src/server/measures.ts");
-  const { justReported } = await import("../src/server/picked-reports.ts");
+  const { buildMeasures, stocksOf } = await import("../src/server/measures.ts");
   const now = Date.now();
   const day = (back: number) => new Date(now - back * 86_400_000).toISOString().slice(0, 10);
   const bars = (price: number, last = 0): Bar[] => Array.from({ length: 60 }, (_, i) => {
@@ -59,7 +59,7 @@ test("the report lists recent results newest first and holds back an older quart
   assert.equal(announcedDays().get("WAIT"), day(1));
   assert.equal(announcedDays("NONE").size, 0);
   await buildMeasures(["IN", "WAIT", "OLD", "CHEAP", "STALE", "NONE"].map((symbol): SymbolInfo => ({ symbol, name: symbol, exchange: "NYSE" })), []);
-  const { rows, covered } = justReported();
+  const { rows, covered } = justReported(stocksOf({ grades: null, prices: null }));
   assert.deepEqual(rows.map((r) => [r.symbol, r.epsChange, r.awaiting]), [["WAIT", null, true], ["IN", 50, undefined]]);
   assert.equal(covered, 5);
 });
