@@ -5,7 +5,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { makeGoogle } from "../server/google.ts";
 import { readOnline, ruleOf } from "../server/online.ts";
 import type { Database } from "./d1.ts";
-import { sessionsIn, type Forgetting } from "./sessions.ts";
+import { sessionsIn, type Parts } from "./sessions.ts";
 import { signInRoutes } from "./sign-in.ts";
 import { makeTickets } from "./ticket.ts";
 import { fromOwnPage, whoAsks } from "./who.ts";
@@ -21,14 +21,14 @@ export interface Env {
   GOOGLE_STAND_IN?: string;
 }
 
-/** What removes a person's things: one from each part that keeps some. */
-const FORGETTING: Forgetting[] = [];
+/** What each part that keeps something of a person does when an account is made, or deleted. */
+const PARTS: Parts = { starting: [], forgetting: [] };
 
 /** Throws where the settings are missing or don't add up: then nothing is answered at all. */
 export function makeApp({ DB, ...settings }: Env) {
   const online = readOnline(settings);
   if (!online) throw new Error("The settings for signing in are missing.");
-  const sessions = sessionsIn(DB, ruleOf(online), FORGETTING);
+  const sessions = sessionsIn(DB, ruleOf(online), PARTS);
   const { bySession, byTicket } = whoAsks(sessions, makeTickets(online.secret));
 
   const app = new Hono();

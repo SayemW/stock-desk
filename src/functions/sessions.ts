@@ -1,16 +1,16 @@
 // People and their sessions in the host's database. Behind one small interface, so that a library
 // could take its place. None does today: Better Auth takes several times the host's 10 ms a call.
-import type { Database, Statement } from "./d1.ts";
+import { rows, type Database, type Statement } from "./d1.ts";
 
 export interface Person {
-  /** Our own number as text, never given twice. */
+  /** Our own, made up at random. */
   id: string;
   name: string;
 }
 
 export interface Sessions {
   /** Begins a session in place of `old`, and gives what the browser is to keep. */
-  begin(who: { google: string; name: string }, old: string): Promise<{ token: string; person: Person }>;
+  begin(who: { google: string; name: string }, old: string): Promise<string>;
   /** Whose session it is; null if there is none, it has ended, or it began when others were invited. */
   find(token: string): Promise<Person | null>;
   end(token: string): Promise<void>;
@@ -18,8 +18,9 @@ export interface Sessions {
   forget(person: string): Promise<void>;
 }
 
-/** What removes a person's things from other tables. */
-export type Forgetting = (db: Database, person: string) => Statement[];
+/** What another part adds for a person, in the same batch: when the account is made, or deleted. */
+export type Part = (db: Database, person: string) => Statement[];
+export interface Parts { starting?: readonly Part[]; forgetting?: readonly Part[] }
 
 /** A session's length in days, whether it is used or not. */
 export const SESSION_DAYS = 60;
@@ -29,32 +30,50 @@ const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).rep
 const hashOf = async (token: string) => base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))));
 
 /** `rule` stands for who may come in: sessions that began under another one don't count. */
-export function sessionsIn(db: Database, rule: string, forgetting: readonly Forgetting[], now = Date.now): Sessions {
+export function sessionsIn(db: Database, rule: string, { starting = [], forgetting = [] }: Parts = {}, now = Date.now): Sessions {
+  const known = async (google: string) => (await rows(db, "SELECT id FROM people WHERE google = ?", google))[0]?.id;
+
+  /** The id of who came; someone new gets one. */
+  async function idOf(google: string, name: string): Promise<string> {
+    const found = await known(google);
+    if (found) return String(found);
+    const id = crypto.randomUUID();
+    try {
+      await db.batch([db.prepare("INSERT INTO people (id, google, name) VALUES (?, ?, ?)").bind(id, google, name), ...starting.flatMap((part) => part(db, id))]);
+      return id;
+    } catch (error) {
+      // Another browser of theirs may have been first.
+      const other = await known(google);
+      if (!other) throw error;
+      return String(other);
+    }
+  }
+
   return {
     async begin({ google, name }, old) {
-      const token = base64url(crypto.getRandomValues(new Uint8Array(32)));
-      const me = "(SELECT CAST(id AS TEXT) FROM people WHERE google = ?)";
-      const [came] = await db.batch<Person>([
-        db.prepare("INSERT INTO people (google, name) VALUES (?, ?) ON CONFLICT (google) DO UPDATE SET name = excluded.name RETURNING CAST(id AS TEXT) id, name").bind(google, name),
-        db.prepare(`DELETE FROM sessions WHERE person = ${me} AND (ends <= ? OR rule <> ?)`).bind(google, now(), rule),
+      const token = base64url(crypto.getRandomValues(new Uint8Array(32))), id = await idOf(google, name);
+      await db.batch([
+        db.prepare("UPDATE people SET name = ? WHERE id = ? AND name <> ?").bind(name, id, name),
+        db.prepare("DELETE FROM sessions WHERE person = ? AND (ends <= ? OR rule <> ?)").bind(id, now(), rule),
         db.prepare("DELETE FROM sessions WHERE hash = ?").bind(await hashOf(old)),
-        db.prepare(`INSERT INTO sessions (hash, person, rule, ends) VALUES (?, ${me}, ?, ?)`).bind(await hashOf(token), google, rule, now() + SESSION_DAYS * DAY),
+        // Not for an account that was deleted just now.
+        db.prepare("INSERT INTO sessions (hash, person, rule, ends) SELECT ?, id, ?, ? FROM people WHERE id = ?").bind(await hashOf(token), rule, now() + SESSION_DAYS * DAY, id),
       ]);
-      return { token, person: came!.results[0]! };
+      return token;
     },
     async find(token) {
       if (!token) return null;
-      return db.prepare("SELECT s.person id, p.name FROM sessions s JOIN people p ON p.id = CAST(s.person AS INTEGER) WHERE s.hash = ? AND s.rule = ? AND s.ends > ?")
-        .bind(await hashOf(token), rule, now()).first<Person>();
+      const [found] = await rows(db, "SELECT p.id, p.name FROM sessions s JOIN people p ON p.id = s.person WHERE s.hash = ? AND s.rule = ? AND s.ends > ?", await hashOf(token), rule, now());
+      return found ? { id: String(found.id), name: String(found.name) } : null;
     },
     async end(token) {
-      await db.prepare("DELETE FROM sessions WHERE hash = ?").bind(await hashOf(token)).run();
+      await rows(db, "DELETE FROM sessions WHERE hash = ?", await hashOf(token));
     },
     async forget(person) {
       await db.batch([
-        ...forgetting.flatMap((statements) => statements(db, person)),
+        ...forgetting.flatMap((part) => part(db, person)),
         db.prepare("DELETE FROM sessions WHERE person = ?").bind(person),
-        db.prepare("DELETE FROM people WHERE id = CAST(? AS INTEGER)").bind(person),
+        db.prepare("DELETE FROM people WHERE id = ?").bind(person),
       ]);
     },
   };
