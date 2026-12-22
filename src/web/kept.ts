@@ -3,20 +3,36 @@ import type { History } from "../shared/types.ts";
 import { api } from "./api.ts";
 
 const FRESH = 5 * 60_000;
+/** About fifteen stocks' worth: a long history alone takes megabytes. */
+const MOST = 60;
 const kept = new Map<string, { at: number; answer: Promise<unknown> }>();
 
 export const enc = encodeURIComponent;
 
 export function get<T>(path: string): Promise<T> {
   const hit = kept.get(path);
-  if (hit && Date.now() - hit.at < FRESH) return hit.answer as Promise<T>;
+  // Put back at the end, so that the one unused for longest is first.
+  kept.delete(path);
+  if (hit && Date.now() - hit.at < FRESH) {
+    kept.set(path, hit);
+    return hit.answer as Promise<T>;
+  }
   const answer = api<T>(path);
-  kept.set(path, { at: Date.now(), answer });
-  answer.catch(() => kept.delete(path));
+  const entry = { at: Date.now(), answer };
+  kept.set(path, entry);
+  if (kept.size > MOST) kept.delete(kept.keys().next().value!);
+  answer.catch(() => {
+    if (kept.get(path) === entry) kept.delete(path);
+  });
   return answer;
 }
 
 export const getHistory = (symbol: string) => get<History>(`history/${enc(symbol)}`);
+
+/** Asks for a stock that is likely to be opened next, whose first prices and figures come from other sites. */
+export function expect(symbol: string) {
+  for (const path of [`history/${enc(symbol)}`, `financials/${enc(symbol)}`]) get(path).catch(() => {});
+}
 
 /** The S&P 500; null if it can't be had, which only costs what is compared with it. */
 export const getIndex = () => getHistory("^GSPC").catch(() => null);
