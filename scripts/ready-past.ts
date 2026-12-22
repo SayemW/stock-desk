@@ -13,6 +13,7 @@ import { listedReports } from "../src/server/reports.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { splitsFile } from "../src/shared/ready-past.ts";
 
+const MOST = 1_800_000;
 const [out, from = "", to = "9999"] = process.argv.slice(2);
 if (!out) throw new Error("Say where to write the files");
 if (existsSync(out) && readdirSync(out).length) throw new Error("That folder isn't empty. Name a new one");
@@ -26,6 +27,8 @@ let sum = 0;
 for (const day of wanted) {
   const { ranks, measured, reports } = await past(day);
   const { path, body } = zip(`past/${day}`, pastFile(stocksOf(ranks, measured), listedReports(reports), splitsFile(stocks, day)));
+  // It goes into one row at the host, which takes 2 MB.
+  if (body.length > MOST) throw new Error(`${path} has ${body.length} bytes zipped, and ${MOST} is the most`);
   writeFileSync(join(out, path), body);
   sum += body.length;
 }
