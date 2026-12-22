@@ -4,9 +4,10 @@ import { INDEXES } from "../shared/market.ts";
 import type { Rule, StockValues, Value } from "../shared/measure-types.ts";
 import { AVERAGE_RISING, IN, MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
 import { lengthName } from "../shared/ready.ts";
+import { LISTED, type ListedReports } from "../shared/ready-past.ts";
 import { REPORTS as TITLES } from "../shared/reports.ts";
 import { search } from "../shared/search.ts";
-import { fromTable, justReported, readAsked, readScreen, resultsExpected, rowOf, screen, topRated, trendReport, values, type Stocks } from "../shared/stocks.ts";
+import { fromTable, justReported, listedReport, readAsked, readScreen, resultsExpected, rowOf, screen, topRated, trendReport, values, type Stocks } from "../shared/stocks.ts";
 import { isTrend, TREND_REPORTS } from "../shared/trend-reports.ts";
 import type { SymbolInfo } from "../shared/types.ts";
 import { makeAbout } from "./desk-stock.ts";
@@ -75,11 +76,18 @@ const REPORTS = {
   "top-rated": { keys: ["combined", "strength12", "earnings"], of: topRated, column: undefined },
 };
 
-async function reportOf(stocks: (wanted: Wanted) => Promise<Stocks>, name: string) {
+const isListed = (name: string): name is keyof ListedReports => (LISTED as readonly string[]).includes(name);
+
+async function reportOf(night: Night, name: string) {
+  const stocks = (wanted: Wanted) => stocksOf(night, wanted);
   const whole = (found: ReturnType<typeof topRated>) => ({ ...found, expected: found.covered, complete: true });
   if (isTrend(name)) {
     const { title, rules } = TREND_REPORTS[name];
     return { ...whole(trendReport(await stocks({ keys: PICKED, needed: [...rules.map(ruleKey), AVERAGE_RISING] }), name)), column: AVERAGE_RISING, title };
+  }
+  if (isListed(name)) {
+    const [found, listed] = await Promise.all([stocks({ keys: PICKED }), night.file<ListedReports>("reports")]);
+    return { ...whole(listedReport(found, listed[name])), title: TITLES[name] };
   }
   const { keys, of, column } = REPORTS[name as keyof typeof REPORTS];
   return { ...whole(of(await stocks({ keys: [...PICKED, ...keys] }))), ...(column && { column }), title: TITLES[name as keyof typeof REPORTS] };
@@ -134,7 +142,7 @@ export function makeDesk(get: GetFile) {
   const answers: Record<string, (arg: string, payload: unknown, query: URLSearchParams) => Promise<unknown> | null> = {
     ...about.answers, row,
     whole: about.whole,
-    reports: (name) => (Object.hasOwn(REPORTS, name) || isTrend(name) ? reportOf(stocks, name) : null),
+    reports: (name) => (Object.hasOwn(REPORTS, name) || isTrend(name) || isListed(name) ? ask((night) => reportOf(night, name)) : null),
     values: (symbol, payload) => (symbol ? one(symbol) : some(payload)),
     screen: (_, payload) => runScreen(payload),
     search: (_, _payload, query) => stocks({ keys: [] }).then((found) => search(listOf(found), query.get("q") ?? "")),

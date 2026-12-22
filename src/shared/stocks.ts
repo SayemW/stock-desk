@@ -211,6 +211,15 @@ export function topRated(stocks: Stocks): Picked {
   return { asOf: stocks.asOf, covered, rows: found.map(row) };
 }
 
+/** The stocks of a report that no table answers, in its order. */
+export function listedReport(stocks: Stocks, symbols: readonly string[]): Picked {
+  const places = new Map(stocks.symbols.map((symbol, i) => [symbol, i]));
+  return { asOf: stocks.asOf, covered: current(stocks).length, rows: symbols.flatMap((symbol) => {
+    const i = places.get(symbol);
+    return i === undefined ? [] : [rowOf(stocks, i)];
+  }) };
+}
+
 /** The stocks that meet all rules of a trend report, the strongest first. It has limits of its own for price and volume. */
 export function trendReport(stocks: Stocks, name: TrendReport): Picked {
   const { all, covered, number, row, byName } = traded(stocks), { rules } = TREND_REPORTS[name];

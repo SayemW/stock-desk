@@ -16,6 +16,7 @@ const files: Record<string, Table> = {
   table: { ...base, columns: { "changeOver:12:m": [60, 10, null], reported: ["2026-12-17", null, null], sinceResults: [4, null, null], resultsFiled: [true, null, null], netMargin: [40, 23, null], beforeDay: [null, DAY, null], beforeClose: [null, 69, null], beforeRanges: [null, null, null] } },
   "period/changeOver-20d": { ...base, columns: { "changeOver:20:d": [15, 2, null] } },
 };
+const LISTS = { "new-highs": ["NEW", "AVGO"], "volume-leaders": [] };
 
 const made = (table: Table) => JSON.parse(JSON.stringify(shortTable(table))) as unknown;
 
@@ -25,6 +26,7 @@ function desk(night = () => files) {
   const answer = makeDesk(async (name) => {
     fetched.push(name);
     if (down) throw new TypeError("no connection");
+    if (name === "reports") return LISTS;
     const file = night()[name];
     if (!file) throw new Refused(404, "Not found");
     return made(file);
@@ -70,9 +72,14 @@ test("reports, one stock and the search come from the table", async () => {
   await assert.rejects(ask("values/NOPE"), (error) => error instanceof Refused && error.status === 404);
 });
 
+test("new highs and volume increases keep the order they were found in", async () => {
+  const { ask } = desk(), highs = await ask<Report>("reports/new-highs"), { rows } = await ask<Report>("reports/volume-leaders");
+  assert.deepEqual([highs.rows.map((r) => [r.symbol, r.price, r.epsChange]), highs.covered, highs.asOf, rows], [[["NEW", 12, null], ["AVGO", 380, 84]], 3, DAY, []]);
+});
+
 test("what no file has is left to the server, and wrong questions are refused as there", async () => {
   const { ask, answer, fetched } = desk();
-  for (const path of ["watch", "live", "news/AVGO", "own", "toString", "groups", "reports/new-highs", "reports/toString"]) assert.equal(answer(path), null);
+  for (const path of ["watch", "live", "news/AVGO", "own", "toString", "groups", "reports/near-buy-point", "reports/toString"]) assert.equal(answer(path), null);
   await assert.rejects(ask("screen", { rules: [{ measure: "nothing" }] }), (error) => error instanceof Refused && error.status === 400);
   assert.deepEqual(fetched, []);
 });
