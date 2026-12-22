@@ -51,7 +51,10 @@ function lenderSales(data: CompanyFacts, currency: string): Value[] | null {
     const more = other.get(periodOf(v));
     return more ? [{ ...v, val: v.val + more.val }] : [];
   });
-  return sums.length ? filledIn(of("us-gaap:RevenuesNetOfInterestExpense"), sums) : null;
+  if (!sums.length) return null;
+  // Its own total only where that is the same: a fourth quarter worked out from two kinds would be neither.
+  const total = of("us-gaap:RevenuesNetOfInterestExpense");
+  return isSame(total, sums) ? filledIn(total, sums) : sums;
 }
 
 /** Whether two lines are the same figure under two names: in each period that has both. */

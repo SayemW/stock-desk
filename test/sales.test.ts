@@ -25,6 +25,7 @@ test("net interest income is read under its newer name too", () => {
 test("a bank's own total goes before the sum, and an older period comes only from a line that is the same", () => {
   const bank = { InterestIncomeExpenseNet: [null, 80, 90], NoninterestIncome: [null, 20, 20] };
   assert.deepEqual(sales({ ...bank, RevenuesNetOfInterestExpense: [null, null, 111] }), [100, 111]);
+  assert.deepEqual(sales({ ...bank, RevenuesNetOfInterestExpense: [null, 130, 111] }), [100, 110], "a total that differs isn't mixed in");
   assert.deepEqual(sales({ ...bank, Revenues: [95, 100, 110] }), [95, 100, 110]);
   assert.deepEqual(sales({ ...bank, Revenues: [140, 150, 160] }), [100, 110]);
 });
