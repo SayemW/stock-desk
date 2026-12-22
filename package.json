@@ -8,7 +8,6 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "owners": "node --disable-warning=ExperimentalWarning scripts/owners.ts",
     "speed": "node --disable-warning=ExperimentalWarning scripts/speed.ts",
     "ratings": "node --disable-warning=ExperimentalWarning scripts/compare-ratings.ts",
     "reference": "node --disable-warning=ExperimentalWarning scripts/reference.ts",
