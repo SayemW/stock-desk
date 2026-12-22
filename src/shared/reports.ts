@@ -1,5 +1,6 @@
 // Reports over all stocks, from cached daily bars.
 import { findBases, PATTERNS } from "./bases.ts";
+import { NAMES } from "./names.ts";
 import { priceFigures, yearExtremes } from "./series.ts";
 import type { Bar, Report, ReportName, Row } from "./types.ts";
 
@@ -13,7 +14,7 @@ export const REPORTS: Record<ReportName, string> = {
   "volume-leaders": "Volume increases vs prior 50 sessions",
   "just-reported": "Results announced in the past week",
   expected: "Results expected within two weeks, going by last year's day",
-  "top-rated": `Combined ${TOP.combined}+, 12-month strength and EPS rating ${TOP.parts}+`,
+  "top-rated": `${NAMES.combined.name} ${TOP.combined}+, ${NAMES.strength12.name} and ${NAMES.earnings.name} ${TOP.parts}+`,
 };
 
 /** Whether there is such a report: two of them only while patterns are switched on. */
