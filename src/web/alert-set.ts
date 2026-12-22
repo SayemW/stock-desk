@@ -10,6 +10,10 @@ export type Average = "sma50" | "sma200";
 /** A price as it's written: to the cent, under a dollar to four places. */
 export const toCent = (value: number) => Number(value.toFixed(value < 1 ? 4 : 2));
 
+/** All but this one. Every check and every other tab brings new copies, so it's found by what it is. */
+export const without = (alerts: readonly StockAlert[], { symbol, kind, above, target, since }: StockAlert) =>
+  alerts.filter((a) => !(a.symbol === symbol && a.kind === kind && a.above === above && a.target === target && a.since === since));
+
 /** Why this alert can't be added; empty if it can. */
 export function refusal(alerts: readonly StockAlert[], next: StockAlert, latest: Quote | null = null): string {
   if (alerts.length >= MOST) return `Remove an alert before adding more than ${MOST}.`;
@@ -36,9 +40,17 @@ export function unheard(allowed: ReturnType<typeof permission> = permission()): 
 /** Puts an alert in place, in place of `old` where it's that one moved or set again. What it gives is why it can't; empty if it's there. */
 export function put(store: AlertStore, wanted: Pick<StockAlert, "symbol" | "kind" | "target">, old?: StockAlert, latest = store.latest(wanted.symbol)): string {
   if (!latest) return `No price of ${wanted.symbol} is known yet. Try again in a moment.`;
-  const next = towards(wanted.symbol, wanted.kind, wanted.target, latest), others = store.all().filter((a) => a !== old);
+  const next = towards(wanted.symbol, wanted.kind, wanted.target, latest), others = old ? without(store.all(), old) : store.all();
   const why = refusal(others, next, latest);
   return why || (store.save([...others, next]) ? "" : "Could not save alerts in this browser.");
+}
+
+/** Each reason once, with for how many it was; five at most, and how many are left. */
+export function reasons(refused: readonly string[]): string[] {
+  const times = new Map<string, number>();
+  for (const why of refused) times.set(why, (times.get(why) ?? 0) + 1);
+  const first = [...times].slice(0, 5), rest = refused.length - first.reduce((sum, [, count]) => sum + count, 0);
+  return [...first.map(([why, count]) => (count > 1 ? `${count} not set: ${why}` : why)), ...(rest ? [`And ${rest} more.`] : [])];
 }
 
 /** Asked for with the first alert, from a click, and not before there is one. Then says what is still in the way. */

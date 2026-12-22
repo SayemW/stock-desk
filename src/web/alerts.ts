@@ -3,7 +3,7 @@ import { evaluate, levels, rests, type StockAlert } from "../shared/alerts.ts";
 import { currentBase, findBases } from "../shared/bases.ts";
 import type { Bar } from "../shared/types.ts";
 import { makeAlertMenu } from "./alert-menu.ts";
-import { put, unheard } from "./alert-set.ts";
+import { put, unheard, without } from "./alert-set.ts";
 import { makeAlertStore, type AlertStore } from "./alert-store.ts";
 import { clockTime } from "../shared/live.ts";
 import { newYork } from "../shared/calendar.ts";
@@ -77,7 +77,7 @@ function line(store: AlertStore, item: StockAlert, select: (symbol: string) => v
     button(item.symbol, "Open", () => select(item.symbol), "name"), about,
     el("b", met ? price(met.price) : "", { class: "up" }),
     ...(met ? [button("↻", "Set again", () => again(store, item))] : []),
-    button("×", "Remove", () => save(store, store.all().filter((a) => a !== item))),
+    button("×", "Remove", () => save(store, without(store.all(), item))),
   );
   return row;
 }

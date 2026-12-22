@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Quote, StockAlert } from "../src/shared/alerts.ts";
 import type { AlertStore } from "../src/web/alert-store.ts";
-import { put, toCent, towards, unheard } from "../src/web/alert-set.ts";
+import { put, reasons, toCent, towards, unheard, without } from "../src/web/alert-set.ts";
 import { nearest } from "../src/web/near.ts";
 
 const latest: NonNullable<Quote> = { fetchedAt: 0, date: "2026-12-22", price: 100, sma50: 90, sma200: 110 };
@@ -45,4 +45,17 @@ test("the pointer is on the nearest line within reach", () => {
 
 test("what keeps the browser from telling is said", () => {
   assert.deepEqual([unheard("granted"), /switched off/.test(unheard("denied")), /aren't allowed yet/.test(unheard("default"))], ["", true, true]);
+});
+
+test("an alert is found by what it is, as each check brings new copies", () => {
+  const old: StockAlert = { symbol: "A", kind: "price", above: true, target: 150, since: 1 }, met = { ...old, since: 2, met: { at: 3, price: 151, level: 150 } };
+  const kept = store([{ ...old }, { ...met }]);
+  assert.equal(put(kept, { ...old, target: 160 }, old), "");
+  assert.deepEqual(kept.all().map((a) => a.target), [150, 160]);
+  assert.deepEqual(without(kept.all(), { ...met }).map((a) => a.target), [160]);
+});
+
+test("each reason is said once, with for how many", () => {
+  assert.deepEqual(reasons(["full", "full", "A is there"]), ["2 not set: full", "A is there"]);
+  assert.deepEqual(reasons(["a", "b", "c", "d", "e", "f", "g"]).slice(4), ["e", "And 2 more."]);
 });
