@@ -309,3 +309,21 @@ test("\"1st Qtr.\" over a day is a quarter", () => {
   const html = table("|1st Qtr.|4th Qtr.|1st Qtr.", "|December 3, 2026|September 3, 2026|November 27, 2025", "GAAP diluted earnings per share|41.19|32.87|4.60", "Non-GAAP diluted earnings per share|39.93|33.34|4.77");
   assert.deepEqual(releaseEps(html, { end: "2026-12-03", official: { now: 41.19, before: 4.6 }, number: 1 }).adjusted, { now: 39.93, before: 4.77 });
 });
+
+test("a year's fourth quarter named only before the table goes with those that name it over the columns", () => {
+  const both = (year: string, ...figures: string[]) => `<p>Fourth Quarter Fiscal ${year}</p>${table("|Diluted Earnings Per Share", `GAAP measure|${figures[0]}`, `Non-GAAP measure|${figures[1]}`)}`;
+  const html = `<p>Results for the quarter ended May 31:</p>${table("|2:Fiscal 2026|2:Fiscal 2025", "|As Reported (GAAP)|Adjusted (non-GAAP)|As Reported (GAAP)|Adjusted (non-GAAP)", "Diluted EPS|$6.60|$6.31|$6.88|$6.07")}${both("2025", "$6.88", "$6.07")}`;
+  assert.deepEqual(releaseEps(html, { end: "2026-05-31", official: { now: 6.6, before: 6.88 }, number: 4 }).adjusted, { now: 6.31, before: 6.07 });
+});
+
+test("\"First Three Quarters\" is no quarter", () => {
+  const html = table("|2:Third Quarter|2:First Three Quarters", "|2026|2025|2026|2025", "Diluted EPS|1.74|2.59|6.34|8.29", "Adjusted diluted EPS|1.84|2.60|6.50|8.30");
+  const read = (now: number, months?: number) => releaseEps(html, { end: "2026-11-01", official: { now, before: null }, number: 3, months }).adjusted;
+  assert.deepEqual([read(1.74), read(6.34, 9)], [{ now: 1.84, before: 2.6 }, { now: 6.5, before: 8.3 }]);
+});
+
+test("a table of percentage changes holds no earnings per share", () => {
+  const html = table("|2:Three Months Ended September 30,", "|2026|2025", "Adjusted earnings per diluted share|2.43|2.49")
+    + `<p>for the three months ended September 30, 2026</p>${table("4:(SELECTED PERCENTAGE CHANGES, UNAUDITED)", "|Including Currency Changes|Excluding Currency Changes", "Adjusted earnings per diluted share|(2.4)|(1.2)")}`;
+  assert.deepEqual(releaseEps(html, { end: "2026-09-30", official: { now: null, before: null }, number: 3 }).adjusted, { now: 2.43, before: 2.49 });
+});
