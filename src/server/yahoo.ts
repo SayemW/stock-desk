@@ -104,7 +104,7 @@ export function repaired(raw: History): History {
 }
 
 /** Two years of sessions, which is as far back as anything over all stocks looks. */
-const KEPT = 505;
+export const KEPT = 505;
 
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
 export async function recentHistory(symbol: string): Promise<History> {

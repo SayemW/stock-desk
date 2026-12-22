@@ -115,7 +115,8 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 - Drawing tools, comparing stocks, a crosshair, saved layouts.
 - Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD
   and average true range, each with lengths of your choice.
-- Seeing everything as it was on a past day.
+- Seeing everything as it was on a past day of the last year: prices, strength ratings, tables, screens
+  and reports, with only the figures that were out by then.
 
 ### The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
