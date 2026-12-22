@@ -1,11 +1,13 @@
 // The chart of prices within the day. It is one of its own, as its bars go by the minute, not the day.
 import { BarSeries, HistogramSeries, LineSeries, LineStyle, PriceScaleMode, type IChartApi, type IPriceLine, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import { newYork } from "../shared/calendar.ts";
+import type { Indicator } from "../shared/indicators.ts";
 import type { Every, Intraday, IntradayBar } from "../shared/intraday.ts";
 import { percentChange, sma } from "../shared/series.ts";
 import { openChart, QUIET, type ChartColors } from "./chart-series.ts";
 import { makeTypeSeries, type ChartType } from "./chart-type.ts";
 import { amount, el, price, signed } from "./format.ts";
+import { makeIndicators } from "./indicators.ts";
 
 const AVERAGES = [[21, "#8a5cc2"], [50, "#2456a6"]] as const;
 /** Bars in view at first: a day of minutes, three days of five, and so on. */
@@ -55,6 +57,7 @@ export class IntradayChart {
   #typed: ReturnType<typeof makeTypeSeries>;
   #volume: ISeriesApi<"Histogram">;
   #averages: ISeriesApi<"Line">[];
+  #indicators: ReturnType<typeof makeIndicators>;
   #closeLine: IPriceLine | null = null;
   #shown: Intraday | null = null;
   #times: UTCTimestamp[] = [];
@@ -75,19 +78,20 @@ export class IntradayChart {
     this.#volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
     this.#chart.panes()[0]!.setStretchFactor(5);
     this.#chart.panes()[1]!.setStretchFactor(1);
+    this.#indicators = makeIndicators(this.#chart, colors);
     this.#chart.subscribeCrosshairMove((move) => this.#describe(move.time === undefined ? undefined : this.#times.indexOf(move.time as UTCTimestamp)));
   }
 
-  show(prices: Intraday, type: ChartType) {
-    this.#draw(prices, type);
+  show(prices: Intraday, type: ChartType, chosen: readonly Indicator[]) {
+    this.#draw(prices, type, chosen);
     const count = prices.bars.length;
     this.#chart.timeScale().setVisibleLogicalRange({ from: count - VISIBLE[prices.every], to: count + 8 });
   }
 
   /** The same stock and minutes with newer bars: the view stays where it is. */
-  update(prices: Intraday, type: ChartType) {
+  update(prices: Intraday, type: ChartType, chosen: readonly Indicator[]) {
     const view = this.#chart.timeScale().getVisibleLogicalRange();
-    this.#draw(prices, type);
+    this.#draw(prices, type, chosen);
     if (view) this.#chart.timeScale().setVisibleLogicalRange(view);
   }
 
@@ -95,15 +99,21 @@ export class IntradayChart {
     this.#typed.show(this.#points(), type);
   }
 
+  setIndicators(chosen: readonly Indicator[]) {
+    this.#indicators.show(this.#shown?.bars ?? [], this.#times, 0, chosen);
+    this.#describe();
+  }
+
   #points = () => (this.#shown?.bars ?? []).map(({ open, high, low, close }, i) => ({ time: this.#times[i]!, open, high, low, close }));
 
-  #draw(prices: Intraday, type: ChartType) {
+  #draw(prices: Intraday, type: ChartType, chosen: readonly Indicator[]) {
     const { bars } = prices;
     const { up, down } = this.#colors;
     this.#shown = prices;
     this.#times = wallClock(bars);
     this.#before = closesBefore(this.#times, bars, prices.previousClose);
     this.#typed.clear();
+    this.#indicators.clear();
     this.#bars.setData(this.#points());
     this.#volume.setData(bars.map((b, i) => ({ time: this.#times[i]!, value: b.volume, color: b.close >= (bars[i - 1]?.close ?? b.open) ? up : down })));
     const closes = bars.map((b) => b.close);
@@ -112,7 +122,7 @@ export class IntradayChart {
     });
     this.setType(type);
     this.#markClose();
-    this.#describe();
+    this.setIndicators(chosen);
   }
 
   /** A line at the close of the session before the latest. */
@@ -133,6 +143,7 @@ export class IntradayChart {
     this.#legend.replaceChildren(
       el("span", `${when.format(this.#times[at]! * 1000)} in New York  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}${change}  Vol ${amount(bar.volume)}   `),
       ...AVERAGES.map(([length, color]) => el("span", `${length}-bar avg  `, { style: `color:${color}` })),
+      ...this.#indicators.describe(at),
     );
   }
 }
