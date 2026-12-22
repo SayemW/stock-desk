@@ -38,7 +38,14 @@ export function buildReports(stocks: SymbolInfo[]): Promise<void> {
 
 export function report(name: string, status: BulkStatus): Report {
   if (!Object.hasOwn(REPORTS, name)) throw new HttpError(404, "No such report");
-  return { ...results(name as ReportName), expected: status.expected, complete: status.complete };
+  const snapshot = results(name as ReportName);
+  // Figures can arrive after prices. Join at read time without changing cached report rows.
+  const growth = snapshot.rows.length ? quarterlyGrowth() : null;
+  const rows = snapshot.rows.map(row => {
+    const quarter = growth?.get(row.symbol);
+    return quarter ? { ...row, epsChange: quarter.epsChange, salesChange: quarter.salesChange } : row;
+  });
+  return { ...snapshot, rows, expected: status.expected, complete: status.complete };
 }
 
 export function screen(raw: string | null, status: BulkStatus, figuresComplete: () => boolean): Report {
