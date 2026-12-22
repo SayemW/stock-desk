@@ -5,6 +5,7 @@ import type { Indicator } from "../shared/indicators.ts";
 import type { Every, Intraday, IntradayBar } from "../shared/intraday.ts";
 import { percentChange, sma } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
+import { holdSize, pictureOf } from "./chart-picture.ts";
 import { openChart, QUIET, type ChartColors } from "./chart-series.ts";
 import { makeTypeSeries, type ChartType } from "./chart-type.ts";
 import { amount, axisFormat, el, price, signed } from "./format.ts";
@@ -112,6 +113,9 @@ export class IntradayChart {
     this.#draw(within, type, chosen);
     if (view) this.#chart.timeScale().setVisibleLogicalRange(view);
   }
+
+  hold = (on: boolean) => holdSize(this.#chart, on);
+  picture = () => pictureOf(this.#chart, this.#colors);
 
   setType(type: ChartType) {
     this.#typed.show(this.#points(), type);

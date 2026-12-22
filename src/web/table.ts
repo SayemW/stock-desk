@@ -251,6 +251,15 @@ class StockTable {
     return tableCsv(this.ordered.map(row => withQuote(row, this.quotes.get(row.symbol))), [...this.view.visible, ...(flagged ? ["flag"] : [])]);
   }
 
+  /** Every row as it stands, in a plain table for paper. */
+  whole() {
+    const all = el("table");
+    all.append(this.table.tHead!.cloneNode(true));
+    const body = all.createTBody();
+    this.ordered.forEach((_, i) => this.renderRow(body.insertRow(), i));
+    return all;
+  }
+
   reload() {
     this.measuring = this.refresh();
     this.draw();
