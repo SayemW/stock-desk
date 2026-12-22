@@ -9,6 +9,7 @@ import type { CompanyStatus } from "../server/companies.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Market, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
+import { makeAlerts } from "./alerts.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
 import { makeChart } from "./chart.ts";
@@ -22,7 +23,9 @@ import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const chart = makeChart($("#chart"), $("#legend"));
+const alerts = makeAlerts(select);
 const panels = makePanels($("#strip"), $("#panel"), [
+  alerts.panel,
   basesPanel,
   checklist,
   notesPanel(() => play(false)),
@@ -92,6 +95,7 @@ async function select(next: string) {
     current = { history, figures: null };
     if (!INDEXES.some((i) => i.symbol === next)) showPressure($("#pressure"), history.bars);
     panels.show({ symbol, history });
+    alerts.observe(symbol, history.bars, history.fetchedAt);
     const market = INDEXES.find((i) => i.symbol === next);
     const found = market ? [] : await get<SymbolInfo[]>(`search?q=${enc(next)}`);
     if (symbol !== next) return;
