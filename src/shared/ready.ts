@@ -2,19 +2,23 @@
 // asks a server for about a stock is read out of its file. See docs/ready-made.md.
 import { readBars, shortBars, type ShortBars } from "./files.ts";
 import { parseKey } from "./measures.ts";
+import type { Rated } from "./strength.ts";
 import type { Company, Financials, History, Market, SymbolInfo } from "./types.ts";
 
 export interface StockFile extends SymbolInfo {
   bars: ShortBars;
   splits: History["splits"];
-  dividends: NonNullable<History["dividends"]>;
+  /** Null where they weren't fetched, which isn't the same as none paid. */
+  dividends: NonNullable<History["dividends"]> | null;
   firstTrade: string | null;
   /** Null for a stock whose company SEC has no figures of. */
   company: Company | null;
   /** The day of the latest results, which may be out before their figures are. */
   announced: string | null;
   /** The RS Rating on some earlier days, the latest first. */
-  strengthBefore: { date: string; rank: number | null }[];
+  strengthBefore: Rated["before"];
+  /** Why it has no rating for its earnings. */
+  unrated?: string;
 }
 
 /** Two years, as everything over all stocks looks at. The older bars are asked for when somebody looks at them. */
@@ -23,7 +27,7 @@ export function stockFile(file: Omit<StockFile, "bars"> & { bars: History["bars"
 }
 
 export const historyOf = ({ symbol, bars, splits, dividends, firstTrade }: StockFile, fetchedAt: string): History =>
-  ({ symbol, bars: readBars(bars), splits, dividends, firstTradeDate: firstTrade, fetchedAt });
+  ({ symbol, bars: readBars(bars), splits, ...(dividends && { dividends }), firstTradeDate: firstTrade, fetchedAt });
 
 /** The stored quarters and years as the panel shows them. */
 export const financialsOf = ({ company }: StockFile): Financials =>

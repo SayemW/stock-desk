@@ -8,7 +8,8 @@ import { api } from "./api.ts";
 import { el } from "./format.ts";
 import { section, wideButton } from "./panel-parts.ts";
 import type { Panel, Stock } from "./panels.ts";
-import { groupScreens, lastScreenDates, openScreen, readScreens, type SavedScreen } from "./screens.ts";
+import { groupScreens, lastScreenDates, openScreen } from "./screen-list.ts";
+import { readScreens, type SavedScreen } from "./stored-screens.ts";
 
 /** One row a rule: the mark, the rule, and what the stock has. */
 export function checked(rules: Rule[], values: StockValues["values"]) {

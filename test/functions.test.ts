@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import { after, test } from "node:test";
 import { SignJWT } from "jose";
-import { makeApp } from "../src/functions/app.ts";
+import { makeApp, type Env } from "../src/functions/app.ts";
+import { DAY_CALLS, DAY_STOCKS, makeLimits, pastDays } from "../src/functions/limits.ts";
 import { sessionsIn, SESSION_DAYS } from "../src/functions/sessions.ts";
 import { makeTickets, TICKET_SECONDS } from "../src/functions/ticket.ts";
 import { testD1, wholeTables } from "./d1.ts";
@@ -20,10 +21,11 @@ const DESK = "http://localhost:4600";
 const OWN = { origin: DESK };
 
 /** The app with a file, `/file`, and something of one's own, `/mine`. */
-function open(settings: Record<string, string> = {}) {
+function open(settings: Partial<Env> = {}) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked });
-  const { app, bySession, byTicket } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
+  const { app, bySession, byTicket, isIn } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
+  app.get("/", async (c) => c.text(await isIn(c) ? "the app" : "please sign in"));
   app.get("/careless", byTicket, () => new Response("prices", { headers: { "cache-control": "public, max-age=60" } }));
   app.on(["GET", "PUT"], "/mine", bySession, (c) => c.text(c.get("person")));
 
@@ -83,20 +85,24 @@ test("one signs in, is known, and is unknown again after signing out", async () 
 test("a ticket opens files without the database, until it runs out", async () => {
   const { browser, asked } = open(), ann = browser();
   assert.equal((await ann.ask("/file")).status, 401);
+  assert.equal(await (await ann.ask("/")).text(), "please sign in");
   await ann.signIn("ann");
+  assert.equal(await (await ann.ask("/")).text(), "the app");
   const first = await ann.ask("/file");
   assert.deepEqual([await first.text(), first.headers.get("cache-control")], ["prices", "private"]);
   assert.equal((await ann.ask("/careless")).headers.get("cache-control"), "private, no-cache");
   assert.ok(ann.jar.has("__Host-ticket"));
   asked.length = 0;
+  // Now and then a call is written down for the day's limit.
+  const questions = () => asked.filter((sql) => !sql.startsWith("INSERT INTO days"));
   assert.equal((await ann.ask("/file")).headers.getSetCookie().length, 0);
-  assert.equal(asked.length, 0);
+  assert.equal(questions().length, 0);
 
   // It opens files only, and never what is one's own.
   assert.equal((await browser().ask("/mine", { headers: { cookie: `__Host-ticket=${ann.jar.get("__Host-ticket")}` } })).status, 401);
   ann.jar.set("__Host-ticket", "x");
   assert.equal((await ann.ask("/file")).status, 200);
-  assert.equal(asked.length, 1);
+  assert.equal(questions().length, 2);
 });
 
 test("a ticket that has ended, was changed, or is from elsewhere is none", async () => {
@@ -161,7 +167,7 @@ test("a token that isn't meant for this sign-in is refused, and nothing leads ou
 });
 
 test("the e-mail address is asked for only to compare it with a list", async () => {
-  const scope = async (settings?: Record<string, string>) => new URL((await open(settings).browser().ask("/auth/start")).headers.get("location")!).searchParams.get("scope");
+  const scope = async (settings?: Partial<Env>) => new URL((await open(settings).browser().ask("/auth/start")).headers.get("location")!).searchParams.get("scope");
   assert.equal(await scope(), "openid profile");
   const invited = { WHO: "invited", INVITED: "ann@example.com" };
   assert.equal(await scope(invited), "openid email profile");
@@ -196,6 +202,90 @@ test("deleting an account takes everything of that person, in all browsers, and 
   assert.equal(sqlite.prepare("SELECT count(*) n FROM people WHERE id = ?").get(id)!.n, 1);
 });
 
+/** The host's counter of calls: `most` of each key. */
+function counter(most: number) {
+  const seen = new Map<string, number>();
+  return { seen, async limit({ key }: { key: string }) {
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+    return { success: seen.get(key)! <= most };
+  } };
+}
+const thrown = async (doing: Promise<unknown>) => {
+  const { res } = await doing.then(() => { throw new Error("Nothing was refused"); }, (e: unknown) => e as { res: Response });
+  return { status: res.status, retry: Number(res.headers.get("retry-after")), error: (await res.json() as { error: string }).error };
+};
+
+test("too many calls in a minute are refused, a person's by the person and a visitor's by the address", async () => {
+  const LIMITER = counter(3), { browser } = open({ LIMITER }), ann = browser(), from = (ip: string) => ({ headers: { "cf-connecting-ip": ip, "x-forwarded-for": String(Math.random()) } });
+  const visits = await Promise.all([1, 2, 3, 4].map(() => browser().ask("/mine", from("192.0.2.1"))));
+  assert.deepEqual(visits.map((r) => r.status), [401, 401, 401, 429]);
+  assert.equal(visits[3]!.headers.get("retry-after"), "60");
+  assert.equal((await browser().ask("/auth/start", from("192.0.2.1"))).status, 429);
+  assert.equal((await browser().ask("/auth/me", from("192.0.2.2"))).status, 200);
+
+  LIMITER.seen.clear();
+  await ann.signIn("ann");
+  // Wherever she calls from.
+  const files = [1, 2, 3, 4].map((i) => () => ann.ask("/file", from(`198.51.100.${i}`)));
+  const statuses: number[] = [];
+  for (const file of files) statuses.push((await file()).status);
+  assert.deepEqual(statuses, [200, 200, 200, 429]);
+});
+
+test("a day used up ends files and own things, but not signing out or deleting, until midnight UTC", async () => {
+  const { browser, sqlite } = open(), ann = browser(), ben = browser();
+  await ann.signIn("ann");
+  await ben.signIn("ben");
+  await ann.ask("/file");
+  const id = (await me(ann)).id!, today = new Date().toISOString().slice(0, 10);
+  sqlite.prepare("INSERT INTO days (day, person, calls) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET calls = excluded.calls").run(today, id, DAY_CALLS);
+  // The ticket she has still counts.
+  assert.equal((await ann.ask("/file")).status, 200);
+  ann.jar.delete("__Host-ticket");
+  assert.deepEqual([(await ann.ask("/file")).status, (await ann.ask("/mine")).status, (await ben.ask("/file")).status], [429, 429, 200]);
+  // The page itself still opens, or she couldn't get to signing out.
+  assert.equal(await (await ann.ask("/")).text(), "the app");
+  assert.equal((await change(ann, "/auth/out", id)).status, 204);
+  await ann.signIn("ann");
+  assert.equal((await change(ann, "/auth/forget", id)).status, 204);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM days WHERE person = ?").get(id)!.n, 0);
+});
+
+const addPeople = (sqlite: ReturnType<typeof testD1>["sqlite"], ...ids: string[]) => ids.forEach((id) => sqlite.prepare("INSERT INTO people VALUES (?, ?, '')").run(id, `google ${id}`));
+
+test("a ticket that outlives the account leaves nothing behind", async () => {
+  const { d1, sqlite } = testD1(), limits = makeLimits(d1, undefined, { random: () => 0 });
+  await limits.person("gone");
+  assert.equal((await thrown(limits.stock("gone", "AAPL"))).status, 401);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM days").get()!.n, 0);
+});
+
+test("one call in twenty is written down, as twenty", async () => {
+  const { d1, sqlite } = testD1();
+  addPeople(sqlite, "1");
+  let next = 0;
+  const limits = makeLimits(d1, undefined, { random: () => (next++ % 20) / 20 });
+  for (let i = 0; i < 100; i++) await limits.person("1");
+  assert.deepEqual({ ...sqlite.prepare("SELECT calls, stocks FROM days").get() }, { calls: 100, stocks: 0 });
+});
+
+test("a person opens so many different stocks a day, each as often as they like", async () => {
+  const { d1, sqlite } = testD1(), evening = Date.parse("2026-12-22T23:00:00Z");
+  addPeople(sqlite, "1", "2");
+  const at = (now: number) => makeLimits(d1, undefined, { now: () => now }), limits = at(evening);
+  for (let i = 0; i < DAY_STOCKS; i++) await limits.stock("1", `S${i}`);
+  await limits.stock("1", "S7");
+  const refused = await thrown(limits.stock("1", "S"));
+  assert.deepEqual([refused.status, refused.retry], [429, 3600]);
+  assert.match(refused.error, /300 different stocks/);
+  for (const text of ["AAPL MSFT NVDA", " AAPL", "aapl", "", "A".repeat(16), "%"]) assert.equal((await thrown(limits.stock("2", text))).status, 400, text);
+  await limits.stock("2", "S");
+  assert.equal(sqlite.prepare("SELECT stocks FROM days WHERE person = '1'").get()!.stocks, DAY_STOCKS);
+  await at(evening + 3_600_000).stock("1", "S");
+  await d1.batch([pastDays(d1, evening + 3_600_000)]);
+  assert.deepEqual(sqlite.prepare("SELECT day, person, symbols FROM days").all().map((r) => ({ ...r })), [{ day: "2026-12-23", person: "1", symbols: " S " }]);
+});
+
 test("two browsers that come first at the same time make one account, with its beginnings", async () => {
   const { d1, sqlite } = testD1(), started: string[] = [];
   const sessions = sessionsIn(d1, "one", { starting: [(_, person) => { started.push(person); return []; }] });
@@ -209,12 +299,16 @@ test("two browsers that come first at the same time make one account, with its b
 });
 
 test("every statement goes by an index", async () => {
-  const { browser, asked, sqlite } = open(), ann = browser();
+  const { browser, asked, sqlite, d1 } = open(), ann = browser(), limits = makeLimits(d1, undefined, { random: () => 0 });
+  addPeople(sqlite, "1");
+  await limits.person("1");
+  await limits.stock("1", "A");
   await ann.signIn("ann");
   await ann.ask("/file");
   await change(ann, "/auth/forget", (await me(ann)).id!);
   await ann.signIn("ann");
   await change(ann, "/auth/out", (await me(ann)).id!);
+  assert.ok(new Set(asked).size >= 14);
   assert.ok(new Set(asked).size >= 9);
   for (const sql of new Set(asked)) {
     assert.deepEqual(wholeTables(sqlite, sql), [], sql);

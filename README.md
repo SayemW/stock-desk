@@ -67,6 +67,8 @@ Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISH
 
 Earnings per share are GAAP diluted EPS as filed with SEC, not adjusted ("non-GAAP") EPS: SEC's data
 doesn't carry adjusted figures, and we haven't found a free source for them that needs no key.
+A company that reports in another currency has its figures in that one, per ordinary share, and no P/E or
+price to sales, as the price is in dollars.
 
 Reports above the table use stocks with prices on the latest stored session. New highs exceed every
 high in the preceding 252 sessions and are sorted by daily price change. Biggest volume rises lists
@@ -102,7 +104,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 ## What it does
 
 ### Finding and flipping through stocks
-- Search by symbol or company name.
+- Search by symbol or company name: just start typing, anywhere on the page.
 - Screens (saved sets of rules, in folders), lists, and reports, each opening as a table.
   Choose Screens… to combine ratings, quarterly growth, industry ranks, market value and other measures.
   Set minimums, maximums, grades, dates or yes/no conditions. Add a period measure again to compare
@@ -110,7 +112,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   that rule. Select a rule to edit it. Save and run stores screens in this browser. Stars save immediately.
   Dollar and share amounts accept K, M, B and T (for example, 500M or 10B). Checklist uses the selected stock’s chart data and shows when the last screen used another date.
 - The table sorts, lets you choose, save and lock columns, and exports as CSV. Keys 1 to 5 put
-  coloured flags on stocks, which it filters and sorts by.
+  coloured flags on stocks, which it filters and sorts by. Many rows can be selected and flagged,
+  listed or copied at once.
   Every table shows each stock's Composite, RS, EPS and Group RS Ratings
   once all figures are in.
   Print table, in the table's menu, puts all its rows on paper, and the printer among the chart's tools puts the chart with the
@@ -154,14 +157,12 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   EPS Rating, Group RS Rating, and the Composite Rating, which combines these (the 12-month RS Rating
   only) with the letters below and the distance from the 52-week high. The EPS Rating uses the official figures filed with SEC, one-off items included.
   Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
-  profit and share count, and marked ~.
+  profit for common shares and share count, and marked ~.
 - Letters: A+ to E for Accumulation/Distribution over the last 50 sessions, and A to E, a fifth of the
-  companies each, for sales, margins and return on equity. The Industry panel has one for the
-  group's rank, A+ to E. The help page says how each rating
-  is worked out.
+  companies each, for sales, margins and return on equity. The help page says how each rating is worked out.
 - Growth over 3 years, Earnings Stability, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
-- Its industry group: rank among all groups now, a week and 3 months ago, and its strongest stocks.
+- Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
   hand, and split at $10B of market value where both sides have enough members. Where SEC's data
   has no share count, $200M traded a day counts as large. Each group has a daily index, its stocks'
@@ -172,7 +173,9 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - Alerts compare cached daily prices with a price, or a 50- or 200-day average.
   The in-app count refreshes every five minutes while open. Alerts stay in this browser.
 - Owners: how many funds hold the stock by quarter, from filings.
-- Industry: the group's change, rank, size, new highs and lows, and this stock's place in it.
+- Industry: the group's change, rank, value, new highs and lows, this stock's place in it by each
+  rating, and the other groups of its sector. Buttons put the group's index on the chart, and its
+  stocks, the sector's or all groups in the table.
 - News: headlines, a filter, and a switch to mark them on the chart.
 - Checklist: the stock against a chosen screen's rules, each met or not.
 - Technical: the change over a day to a year, and the RS Rating now, a week, a month, 6 months
@@ -181,7 +184,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 
 ### The market
 - Index charts, days of heavy selling, and how much of the market is rising.
-- Industry groups ranked in a table.
+- Industry groups as a report: their rating, changes, value, and rank now, a week and 3 months ago.
+  A click puts a group's index on the chart, a line from its stocks' closes over two years.
 - Reports: new highs, biggest rises in volume, earnings just reported, top ratings, and earnings expected
   within two weeks. No free source gives the days of coming results, so those are estimates from the
   day each company reported a year before.

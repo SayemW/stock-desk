@@ -1,7 +1,6 @@
 // What is written at the end of a line, in its own colour: the RS Rating, and the S&P 500's name.
 import type { IChartApi, ISeriesApi, Time } from "lightweight-charts";
 import { NAMES } from "../shared/names.ts";
-import type { Rating } from "../shared/strength.ts";
 import { underTools } from "./chart-heights.ts";
 import { overlay } from "./overlay.ts";
 
@@ -19,8 +18,8 @@ export interface End { time: string; value: number }
 export interface Text { words: string; main: string }
 
 /** The one number, over twelve months, with its name; null without one. */
-export const strengthText = (rating: Rating | null): Text | null =>
-  (rating?.months12 == null ? null : { words: NAMES.strength12.name, main: String(rating.months12) });
+export const strengthText = (rating: number | null): Text | null =>
+  (rating === null ? null : { words: NAMES.strength12.name, main: String(rating) });
 
 /**
  * Where the text's baseline goes: over the line's end at `y`, or else under it, or as near as there is

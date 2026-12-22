@@ -1,67 +1,19 @@
 // The one place that knows in which ready-made file a figure is, and works out from the files what the
 // home server would answer. The rest of the page asks by the same addresses, wherever it runs.
-import { readTable, type ShortTable, type Table } from "../shared/files.ts";
+import { INDEXES } from "../shared/market.ts";
 import type { Rule, StockValues, Value } from "../shared/measure-types.ts";
-import { IN, MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
+import { AVERAGE_RISING, IN, MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
 import { lengthName } from "../shared/ready.ts";
 import { REPORTS as TITLES } from "../shared/reports.ts";
 import { search } from "../shared/search.ts";
-import { fromTable, justReported, readAsked, readScreen, resultsExpected, screen, topRated, values, type Stocks } from "../shared/stocks.ts";
+import { fromTable, justReported, readAsked, readScreen, resultsExpected, rowOf, screen, topRated, trendReport, values, type Stocks } from "../shared/stocks.ts";
+import { isTrend, TREND_REPORTS } from "../shared/trend-reports.ts";
+import type { SymbolInfo } from "../shared/types.ts";
+import { makeAbout } from "./desk-stock.ts";
+import { byNight, type GetFile, type Night } from "./night.ts";
 import { Refused } from "./own.ts";
 
-/**
- * Fetches one file by its name, and says so with a `Refused` of 404 where there is none. "first" is of
- * the newest night, and every other file of the same night as the "first" fetched last.
- */
-export type GetFile = (name: string) => Promise<unknown>;
-
 const UNITS = { d: "days", w: "weeks", m: "months" };
-/** So often a question begins again where the night changes under it. */
-const TRIES = 3;
-
-/** The files are of different nights, or those of this night are gone. */
-class Moved extends Error {}
-
-/** What has been read of one night. */
-class Night {
-  #get: GetFile;
-  #files = new Map<string, Promise<ShortTable>>();
-  #first: Promise<Table> | null = null;
-
-  constructor(get: GetFile) {
-    this.#get = get;
-  }
-
-  /** Once for each file; one that failed is asked for again the next time. */
-  #file(name: string): Promise<ShortTable> {
-    const held = this.#files.get(name);
-    if (held) return held;
-    const asked = this.#get(name) as Promise<ShortTable>;
-    this.#files.set(name, asked);
-    asked.catch(() => this.#files.delete(name));
-    return asked;
-  }
-
-  /** The first part has the stocks, the ratings and the usual columns. The others' columns are added to it. */
-  table(): Promise<Table> {
-    this.#first ??= this.#file("first").then(readTable);
-    this.#first.catch(() => { this.#first = null; });
-    return this.#first;
-  }
-
-  /**
-   * The columns are put together by their place, and one new stock moves all places after it. So a
-   * file of another night would show one stock's figure beside another's name.
-   */
-  async columns(name: string): Promise<Table["columns"]> {
-    const { updated } = await this.table();
-    const short = await this.#file(name).catch((error: unknown) => {
-      throw error instanceof Refused && error.status === 404 ? new Moved() : error;
-    });
-    if (short.updated !== updated) throw new Moved();
-    return readTable(short).columns;
-  }
-}
 
 interface Wanted {
   /** Left blank where nobody has made them. */
@@ -94,26 +46,28 @@ async function stocksOf(night: Night, { keys, needed = [], lengths = true }: Wan
   return fromTable(table);
 }
 
-/** The stocks of the night that the page has, or of a newer one where that is over. */
-function makeTable(get: GetFile) {
-  let night = new Night(get);
-  return async function stocks(wanted: Wanted): Promise<Stocks> {
-    for (let i = 0; i < TRIES; i++) {
-      const asked = night;
-      try {
-        return await stocksOf(asked, wanted);
-      } catch (error) {
-        if (!(error instanceof Moved)) throw error;
-        // Another question may have begun the new night already.
-        if (night === asked) night = new Night(get);
-      }
-    }
-    throw new Error("The figures are just being replaced. Please try again in a moment.");
-  };
-}
-
 const ROW = ["priceDay", "partial", "epsEstimated"];
 const PICKED = [...ROW, "price", "change", "avgVolume", "offHigh", "volumeVsAverage", "changeOver:12:m", "epsChange0", "salesChange0"];
+/** The ratings that every row of the table has. */
+export interface Scores { combined: number | null; strength: number | null; earnings: number | null; industry: number | null }
+const NO_SCORES: Scores = { combined: null, strength: null, earnings: null, industry: null };
+
+/** The session the ratings are of, and those of each stock. */
+function scoresIn({ asOf, symbols, value }: Stocks): { day: string | null; scores: (symbol: string) => Scores } {
+  const places = new Map(symbols.map((symbol, i) => [symbol, i]));
+  const rating = (i: number, key: string) => (value(i, key) ?? null) as number | null;
+  return { day: asOf, scores: (symbol) => {
+    const i = places.get(symbol);
+    return i === undefined ? NO_SCORES : { combined: rating(i, "combined"), strength: rating(i, "strength12"), earnings: rating(i, "earnings"), industry: rating(i, "industryRating") };
+  } };
+}
+
+/** How far the downloads are: a night's set is made only when everything is there. */
+function whole({ symbols, updated }: Stocks) {
+  const all = { expected: symbols.length, loaded: symbols.length, noData: 0, failed: 0, running: false, complete: true };
+  return { ...all, companies: all, ranking: false, lateSince: null, ratingsFrom: null, night: updated };
+}
+
 /** What each report goes by, beside what its rows show. */
 const REPORTS = {
   "just-reported": { keys: ["reported", "sinceResults", "resultsFiled"], of: justReported, column: undefined },
@@ -121,14 +75,29 @@ const REPORTS = {
   "top-rated": { keys: ["combined", "strength12", "earnings"], of: topRated, column: undefined },
 };
 
-export function makeDesk(get: GetFile) {
-  const stocks = makeTable(get);
-
-  async function report(name: string) {
-    const { keys, of, column } = REPORTS[name as keyof typeof REPORTS];
-    const found = of(await stocks({ keys: [...PICKED, ...keys] }));
-    return { ...found, ...(column && { column }), title: TITLES[name as keyof typeof REPORTS], expected: found.covered, complete: true };
+async function reportOf(stocks: (wanted: Wanted) => Promise<Stocks>, name: string) {
+  const whole = (found: ReturnType<typeof topRated>) => ({ ...found, expected: found.covered, complete: true });
+  if (isTrend(name)) {
+    const { title, rules } = TREND_REPORTS[name];
+    return { ...whole(trendReport(await stocks({ keys: PICKED, needed: [...rules.map(ruleKey), AVERAGE_RISING] }), name)), column: AVERAGE_RISING, title };
   }
+  const { keys, of, column } = REPORTS[name as keyof typeof REPORTS];
+  return { ...whole(of(await stocks({ keys: [...PICKED, ...keys] }))), ...(column && { column }), title: TITLES[name as keyof typeof REPORTS] };
+}
+
+/** All that can be found by its name, made once for each night. */
+const listed = new WeakMap<readonly string[], SymbolInfo[]>();
+function listOf({ symbols, names, value }: Stocks): SymbolInfo[] {
+  const list = listed.get(symbols) ?? [
+    ...INDEXES.map(({ symbol, name }) => ({ symbol, name, exchange: "index" })),
+    ...symbols.map((symbol, i) => ({ symbol, name: names[i]!, exchange: String(value(i, "exchange") ?? "") })),
+  ];
+  listed.set(symbols, list);
+  return list;
+}
+
+export function makeDesk(get: GetFile) {
+  const ask = byNight(get), stocks = (wanted: Wanted) => ask((night) => stocksOf(night, wanted)), about = makeAbout(ask);
 
   async function runScreen(payload: unknown) {
     const asked = readScreen(payload);
@@ -140,7 +109,8 @@ export function makeDesk(get: GetFile) {
   async function some(payload: unknown, lengths = true) {
     const asked = readAsked(payload);
     if (typeof asked === "string") throw new Refused(400, asked);
-    return values(await stocks({ keys: [...ROW, ...asked.ids], lengths }), asked);
+    // With `beforeDay` come the last full day's sums, by which a row's volume moves with the live price.
+    return values(await stocks({ keys: [...ROW, "beforeDay", ...asked.ids], lengths }), asked);
   }
 
   /** Every measure of one stock. */
@@ -151,19 +121,31 @@ export function makeDesk(get: GetFile) {
     return { asOf: row.priceDay, updated: found.updated, symbol, name: row.name, values: { ...blank, ...row.values } };
   }
 
-  async function find(text: string) {
-    const { symbols, names, value } = await stocks({ keys: [] });
-    return search(symbols.map((symbol, i) => ({ symbol, name: names[i]!, exchange: String(value(i, "exchange") ?? "") })), text);
+  /** A row of a list, for a stock that isn't among those a screen or a report gave. */
+  async function row(symbol: string) {
+    const index = INDEXES.find((one) => one.symbol === symbol);
+    if (index) return about.indexRow(index);
+    const found = await stocks({ keys: PICKED }), i = found.symbols.indexOf(symbol);
+    if (i < 0) throw new Refused(404, `There are no prices of ${symbol}`);
+    return { ...rowOf(found, i), marketValue: found.value(i, "marketValue") ?? null, description: found.value(i, "description") ?? null };
   }
+
+  /** By the first part of the address, with what follows it and what is sent. Null where no file has it. */
+  const answers: Record<string, (arg: string, payload: unknown, query: URLSearchParams) => Promise<unknown> | null> = {
+    ...about.answers, row,
+    whole: about.whole,
+    reports: (name) => (Object.hasOwn(REPORTS, name) || isTrend(name) ? reportOf(stocks, name) : null),
+    values: (symbol, payload) => (symbol ? one(symbol) : some(payload)),
+    screen: (_, payload) => runScreen(payload),
+    search: (_, _payload, query) => stocks({ keys: [] }).then((found) => search(listOf(found), query.get("q") ?? "")),
+    measures: () => Promise.resolve(MEASURES),
+    status: () => stocks({ keys: [] }).then(whole),
+    scores: () => stocks({ keys: ["combined", "strength12", "earnings", "industryRating"] }).then(scoresIn),
+  };
 
   /** The answer to what the page asks at `path`, or null where no file has it and a function is to be asked. */
   return function answer(path: string, payload?: unknown): Promise<unknown> | null {
-    const [address = "", query = ""] = path.split("?"), [name, ...rest] = address.split("/").map(decodeURIComponent), arg = rest.join("/");
-    const asked = new URLSearchParams(query);
-    if (name === "reports") return Object.hasOwn(REPORTS, arg) ? report(arg) : null;
-    if (name === "values") return arg ? one(arg) : some(payload);
-    if (name === "screen") return runScreen(payload);
-    if (name === "search") return find(asked.get("q") ?? "");
-    return name === "measures" ? Promise.resolve(MEASURES) : null;
+    const [address = "", query = ""] = path.split("?"), [name = "", ...rest] = address.split("/").map(decodeURIComponent);
+    return Object.hasOwn(answers, name) ? answers[name]!(rest.join("/"), payload, new URLSearchParams(query)) : null;
   };
 }

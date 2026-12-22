@@ -6,9 +6,19 @@ import { enc } from "./kept.ts";
 
 export const findSymbols = (text: string) => api<SymbolInfo[]>(`search?q=${enc(text)}`);
 
+function itemOf(match: SymbolInfo, marked: boolean, choose: (match: SymbolInfo) => void) {
+  const item = el("li", "", { "aria-selected": String(marked) });
+  item.append(el("b", match.symbol), match.name);
+  item.onmousedown = () => choose(match);
+  return item;
+}
+
 export function makeSearchBox(input: HTMLInputElement, list: HTMLElement, pick: (symbol: string) => void) {
   let matches: SymbolInfo[] = [];
   let marked = 0;
+  /** Counts up whenever what was asked for before no longer matters. */
+  let turn = 0;
+  let latest = Promise.resolve();
 
   function show(found: SymbolInfo[]) {
     matches = found;
@@ -18,26 +28,27 @@ export function makeSearchBox(input: HTMLInputElement, list: HTMLElement, pick: 
 
   function draw() {
     list.hidden = matches.length === 0;
-    list.replaceChildren(...matches.map((match, i) => {
-      const item = el("li", "", { "aria-selected": String(i === marked) });
-      item.append(el("b", match.symbol), match.name);
-      item.onmousedown = () => choose(match);
-      return item;
-    }));
+    list.replaceChildren(...matches.map((match, i) => itemOf(match, i === marked, choose)));
   }
 
   function choose(match: SymbolInfo | undefined) {
     if (!match) return;
     input.value = "";
     input.blur();
-    show([]);
     pick(match.symbol);
   }
 
   async function search() {
-    const text = input.value;
+    const text = input.value, mine = ++turn;
     const found = text.trim() ? await findSymbols(text).catch(() => []) : [];
-    if (input.value === text) show(found);
+    if (turn === mine) show(found);
+  }
+
+  /** Typed faster than answered: Enter means what was typed then, unless more is typed or the search is left before it's found. */
+  async function enter() {
+    const mine = turn;
+    await latest;
+    if (turn === mine) choose(matches[marked]);
   }
 
   function mark(by: number) {
@@ -45,10 +56,14 @@ export function makeSearchBox(input: HTMLInputElement, list: HTMLElement, pick: 
     draw();
   }
 
-  input.oninput = () => void search();
-  input.onblur = () => (list.hidden = true);
+  input.oninput = () => (latest = search());
+  input.onfocus = () => { if (input.value) latest = search(); };
+  input.onblur = () => {
+    turn++;
+    show([]);
+  };
   input.onkeydown = (event) => {
-    if (event.key === "Enter") choose(matches[marked]);
+    if (event.key === "Enter") void enter();
     else if (event.key === "Escape") input.blur();
     else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       mark(event.key === "ArrowDown" ? 1 : -1);

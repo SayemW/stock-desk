@@ -1,5 +1,6 @@
 // The panels that open at the side of the screen, one at a time, from the strip at its edge.
 // A new panel is one entry in the list given to makePanels.
+import { isGroup } from "../shared/industry.ts";
 import type { History } from "../shared/types.ts";
 import { el } from "./format.ts";
 import { drawn, type Icon } from "./icons.ts";
@@ -28,6 +29,27 @@ export interface Panel {
   render(root: HTMLElement, stock: Stock): void | Promise<void>;
   /** Called when the panel is closed or another takes its place. */
   closed?(): void;
+}
+
+type Later = typeof import("./later.ts");
+
+/** A panel whose script is fetched when it's first opened. */
+export function later(panel: Pick<Panel, "id" | "title" | "general" | "symbolOnly">, pick: (all: Later) => Panel): Panel {
+  let made: Panel | null = null;
+  return {
+    ...panel,
+    async render(root, stock) {
+      try {
+        made ??= pick(await import("./later.ts"));
+      } catch (error) {
+        // After an update of the app the file has another name.
+        root.replaceChildren(el("p", "This couldn't be loaded. Please reload the page."));
+        throw error;
+      }
+      await made.render(root, stock);
+    },
+    closed: () => made?.closed?.(),
+  };
 }
 
 /** How long the figures of the stock before may stay, pale, in ms: longer than an answer usually takes, as nothing jumps then. */
@@ -64,7 +86,8 @@ function heading({ title, general }: Panel, symbol: string, close: () => void) {
   const head = el("header"), name = el("h2", title);
   const button = el("button", "×", { type: "button", "aria-label": `Close ${title}`, title: "Close" });
   button.onclick = close;
-  if (!general) name.append(el("small", symbol));
+  // A group's index has no symbol to go by.
+  if (!general && !isGroup(symbol)) name.append(el("small", symbol));
   head.append(name, button);
   return head;
 }

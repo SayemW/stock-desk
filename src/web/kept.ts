@@ -1,4 +1,5 @@
 // Recent answers are kept, so that going back and forth between stocks is immediate.
+import type { Groups } from "../shared/industry.ts";
 import type { History } from "../shared/types.ts";
 import { api } from "./api.ts";
 
@@ -34,8 +35,13 @@ export const getHistory = (symbol: string) => get<History>(`history/${enc(symbol
 
 /** Asks for a stock that is likely to be opened next, whose first prices and figures come from other sites. */
 export function expect(symbol: string) {
-  for (const path of [`history/${enc(symbol)}`, `financials/${enc(symbol)}`]) get(path).catch(() => {});
+  const paths = [`history/${enc(symbol)}`, ...(symbol.startsWith("^") ? [] : [`financials/${enc(symbol)}`])];
+  for (const path of paths) get(path).catch(() => {});
 }
 
 /** The S&P 500; null if it can't be had, which only costs what is compared with it. */
 export const getIndex = () => getHistory("^GSPC").catch(() => null);
+
+/** All industry groups, and the name of the report that lists them. */
+export const getGroups = () => get<Groups>("groups");
+export const ALL_GROUPS = "all-groups";
