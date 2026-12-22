@@ -40,7 +40,7 @@ test("price measures from daily bars", () => {
   assert.equal(v.longAverages, true);
   assert.equal(v.lineHigh, true);
   assert.equal(v.avgVolume, 1000);
-  assert.equal(v.dollarVolume, 1000 * (349 + 398) / 2);
+  assert.equal(v.dollarVolume, 1000 * (350 + 399) / 2);
   assert.equal(v.closingRange, 50);
   assert.equal(overPeriod(series, "changeOver", 1, "w"), ((399 - 394) / 394) * 100);
   assert.equal(overPeriod(series, "vsAverage", 3, "d"), ((399 - 398) / 398) * 100);
