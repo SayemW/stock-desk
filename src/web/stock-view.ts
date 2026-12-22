@@ -13,6 +13,7 @@ import type { makeChart } from "./chart.ts";
 import { dayText } from "./format.ts";
 import { $ } from "./dom.ts";
 import { makeHeader } from "./header.ts";
+import { fromFiles } from "./files.ts";
 import { enc, get, getGroups, getHistory, getIndex, getWhole } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
@@ -271,7 +272,15 @@ export class StockView {
   async #loadFigures(history: History) {
     const { symbol } = history;
     if (isIndex(symbol)) return showYears($("#years"), "An index has no company figures.");
-    const figures = await get<Financials>(`financials/${enc(symbol)}`).catch((error: Error) => error.message);
+    const asked = get<Financials>(`financials/${enc(symbol)}`).catch((error: Error) => error.message);
+    // Where the older ones aren't in the file, the server may take seconds: meanwhile those there are.
+    const recent = pastDay() || this.#current?.figures ? null : await fromFiles<Financials>(`recent-financials/${enc(symbol)}`).catch(() => null);
+    if (recent) this.#showFigures(symbol, recent.answer);
+    const figures = await asked;
+    if (!recent || typeof figures !== "string") this.#showFigures(symbol, figures);
+  }
+
+  #showFigures(symbol: string, figures: Financials | string) {
     if (this.symbol !== symbol) return;
     showYears($("#years"), figures);
     if (typeof figures === "string") return;
