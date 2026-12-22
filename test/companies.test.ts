@@ -26,7 +26,7 @@ test("figures are fetched again only after a new filing, and a failure keeps the
   };
   const run = async () => {
     db.prepare("UPDATE companies SET checked_at = 0").run();
-    await downloadCompanies(["AAA", "ETF"], { source });
+    await downloadCompanies(["AAA", "ETF"], { source, each: 0 });
   };
   await run();
   await run();
@@ -63,4 +63,26 @@ test("a year's totals and closing balances are read for that year only", () => {
   const figures = annualFigures(data, "2025-12-31");
   assert.deepEqual([figures.netIncome, figures.equity, figures.grossProfit], [40, 200, null]);
   assert.equal(sharesOutstanding(data), 7);
+});
+
+test("a refusal is waited out, and a lasting one stops the pass", async () => {
+  const { HttpError } = await import("../src/server/fetch.ts");
+  let asked = 0;
+  let refusals = 1;
+  const source = {
+    state: async () => {
+      asked++;
+      if (refusals-- > 0) throw new HttpError(429, "slow down");
+      return null;
+    },
+    record: async () => {
+      throw new Error("not reached");
+    },
+  };
+  await downloadCompanies(["W1"], { source, pause: 1, each: 0 });
+  assert.deepEqual([asked, companyStatus(["W1"], false).noData], [2, 1]);
+  asked = 0;
+  refusals = 99;
+  await downloadCompanies(["S1", "S2", "S3"], { source, workers: 1, pause: 1, each: 0 });
+  assert.equal(asked, 3);
 });
