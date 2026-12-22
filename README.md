@@ -23,7 +23,8 @@ Then open http://localhost:4600. The first run installs the packages; each stock
 first time you look at it and kept in `data/`. In the background it also downloads two years of prices
 for every stock, saying how far it is, and carries on where it stopped if you close it (`BULK=0` turns
 this off). The first download takes about an hour (slow on purpose: Yahoo refuses fast callers) and a few
-hundred MB of disk.
+hundred MB of disk. After the prices it gets every company's figures from SEC, which the first time takes
+about an hour more and a few GB of download, little of it kept; later only new filings are fetched.
 
 SEC asks automated clients to say who to contact. Most company figures come through without it, but
 if some are missing, start with your own address, which is sent to SEC and nowhere else:
@@ -51,6 +52,8 @@ its buy point, and those that broke out in the latest session. Stocks under $10 
 ### Finding and flipping through stocks
 - Search by symbol or company name.
 - Screens (saved sets of rules, in folders), lists, and reports, each opening as a table.
+  Choose Screens… to save price and volume rules in this browser. All rules must match on the latest
+  available trading day. Pick saved screens by folder in the report menu.
 - The table sorts, lets you choose, save and lock columns, flags stocks, prints and exports.
 - Selecting a row changes the chart. Play steps through the rows by itself.
 - The table can be small, half the window, or the whole window.
@@ -78,7 +81,8 @@ its buy point, and those that broke out in the latest session. Stocks under $10 
 - News headlines as links, alerts, and notes of your own.
 
 ### Side panels
-- Alerts: set and manage, for a price, a moving average or a buy point.
+- Alerts compare cached daily prices with a price, a 50- or 200-day average, or a saved buy point.
+  The in-app count refreshes every five minutes while open. Alerts stay in this browser.
 - Owners: how many funds hold the stock by quarter, from filings.
 - Industry: the group's change, rank, size, new highs and lows, and this stock's place in it.
 - News: headlines, a filter, and a switch to mark them on the chart.

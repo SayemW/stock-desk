@@ -1,10 +1,15 @@
+import { showGrades } from "./grades.ts";
+import type { CompanyRatings } from "../shared/company-ratings.ts";
+import { checklist } from "./checklist.ts";
 import { showPressure } from "./pressure.ts";
 import { showRatings } from "./ratings.ts";
 import type { RatingReport } from "../shared/ratings.ts";
 import type { BulkStatus } from "../server/bulk.ts";
+import type { CompanyStatus } from "../server/companies.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Market, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
+import { makeAlerts } from "./alerts.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
 import { makeChart } from "./chart.ts";
@@ -18,8 +23,11 @@ import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const chart = makeChart($("#chart"), $("#legend"), $("#draw"));
+const alerts = makeAlerts(select);
 const panels = makePanels($("#strip"), $("#panel"), [
+  alerts.panel,
   basesPanel,
+  checklist,
   notesPanel(() => play(false)),
   marketPanel({
     prices: (s) => get<History>(`history/${enc(s)}`),
@@ -36,6 +44,7 @@ const enc = encodeURIComponent;
 
 let priceStatus: BulkStatus | null = null;
 let ratings: RatingReport = null;
+let grades: CompanyRatings | null = null;
 let symbol = "";
 let timeframe: Timeframe = "D";
 let watched: string[] = [];
@@ -70,6 +79,7 @@ function showRanks() {
 
 async function select(next: string) {
   symbol = next;
+  showGrades($("#grades"), symbol, grades);
   $("#pressure").replaceChildren();
   showRanks();
   location.hash = next;
@@ -85,6 +95,7 @@ async function select(next: string) {
     current = { history, figures: null };
     if (!INDEXES.some((i) => i.symbol === next)) showPressure($("#pressure"), history.bars);
     panels.show({ symbol, history });
+    alerts.observe(symbol, history.bars, history.fetchedAt);
     const market = INDEXES.find((i) => i.symbol === next);
     const found = market ? [] : await get<SymbolInfo[]>(`search?q=${enc(next)}`);
     if (symbol !== next) return;
@@ -161,6 +172,7 @@ async function changeList(path: string, method: string, creating = false) {
   }
 }
 
+document.addEventListener("screens-changed", () => panels.refresh("checklist"));
 const reports = makeReports(
   $<HTMLSelectElement>("#reports"),
   $("#report-title"),
@@ -269,7 +281,8 @@ input.onkeydown = (e) => {
 };
 
 document.addEventListener("keydown", (e) => {
-  if (e.target === input || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($<HTMLDialogElement>("#editor").open) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") input.focus();
   else if (e.key === "ArrowDown") step(1);
   else if (e.key === "ArrowUp") step(-1);
@@ -278,15 +291,20 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function showDownload() {
-  const s = await api<BulkStatus>("status").catch(() => null);
+  const s = await api<BulkStatus & { companies: CompanyStatus }>("status").catch(() => null);
   if (s) {
     ratings = s.complete ? await api<RatingReport>("ratings").catch(() => null) : null;
     priceStatus = s;
     showRanks();
     const done = s.loaded + s.noData;
-    $("#download").textContent = s.complete || !s.running ? "" : `Downloading all stocks: ${done} of ${s.expected}`;
+    const c = s.companies;
+    grades = c.complete ? await api<CompanyRatings>("company-ratings").catch(() => null) : null;
+    showGrades($("#grades"), symbol, grades);
+    $("#download").textContent = s.running
+      ? `Downloading all stocks: ${done} of ${s.expected}`
+      : c.running ? `Company figures: ${c.loaded + c.noData} of ${c.expected}` : "";
   }
-  setTimeout(showDownload, s?.running === false ? 300_000 : 5000);
+  setTimeout(showDownload, s?.running === false && !s.companies.running ? 300_000 : 5000);
 }
 
 void showDownload();

@@ -33,6 +33,8 @@ export function sellingDays(bars: Bar[]): string[] {
 const YEAR = 252;
 
 interface Count {
+  /** Stocks with a bar on this day, however short their history. */
+  stocks: number;
   above50: number;
   of50: number;
   above200: number;
@@ -64,7 +66,8 @@ export function breadthBuilder() {
         while (lows.length && lows[0]! < i - YEAR) lows.shift();
         if (i >= bars.length - YEAR) {
           let day = days.get(bar.time);
-          if (!day) days.set(bar.time, (day = { above50: 0, of50: 0, above200: 0, of200: 0, up: 0, down: 0, highs: 0, lows: 0, ofYear: 0 }));
+          if (!day) days.set(bar.time, (day = { stocks: 0, above50: 0, of50: 0, above200: 0, of200: 0, up: 0, down: 0, highs: 0, lows: 0, ofYear: 0 }));
+          day.stocks++;
           if (i >= 49) {
             day.of50++;
             if (bar.close > sum50 / 50) day.above50++;
@@ -89,10 +92,10 @@ export function breadthBuilder() {
     },
     finish(): Breadth[] {
       // A date that only a few stocks have says nothing about the market.
-      const most = Math.max(0, ...[...days.values()].map((d) => d.of50));
+      const most = Math.max(0, ...[...days.values()].map((d) => d.stocks));
       const share = (n: number, of: number) => (of ? (n / of) * 100 : null);
       return [...days]
-        .filter(([, d]) => d.of50 > 0 && d.of50 >= most / 2)
+        .filter(([, d]) => d.of50 > 0 && d.stocks >= most / 2)
         .sort(([a], [b]) => a.localeCompare(b))
         .slice(-YEAR)
         .map(([date, d]) => ({
@@ -104,7 +107,7 @@ export function breadthBuilder() {
           // Too few bars to know a year's high or low is not the same as none.
           highs: d.ofYear ? d.highs : null,
           lows: d.ofYear ? d.lows : null,
-          stocks: d.of50,
+          stocks: d.stocks,
         }));
     },
   };

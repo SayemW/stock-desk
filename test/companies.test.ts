@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
+const { allCompanies, companyStatus, downloadCompanies } = await import("../src/server/companies.ts");
+const { download } = await import("../src/server/bulk.ts");
+const { annualFigures, sharesOutstanding } = await import("../src/server/financials.ts");
+const { db } = await import("../src/server/db.ts");
+
+const annual = annualFigures({}, undefined);
+
+test("figures are fetched again only after a new filing, and a failure keeps the old ones", async () => {
+  let latest = "a";
+  let records = 0;
+  let broken = false;
+  const source = {
+    state: async (symbol: string) => (symbol === "ETF" ? null : { cik: 1, sic: "3571", industry: "Computers", latest }),
+    record: async () => {
+      if (broken) throw new Error("offline");
+      records++;
+      return { quarters: [], years: [], annual, shares: records };
+    },
+  };
+  const run = async () => {
+    db.prepare("UPDATE companies SET checked_at = 0").run();
+    await downloadCompanies(["AAA", "ETF"], { source });
+  };
+  await run();
+  await run();
+  assert.equal(records, 1);
+  assert.deepEqual(companyStatus(["AAA", "ETF"], false), { expected: 2, loaded: 1, noData: 1, failed: 0, running: false, complete: true });
+  latest = "b";
+  broken = true;
+  await run();
+  assert.equal(companyStatus(["AAA", "ETF"], false).complete, false);
+  assert.equal([...allCompanies(["AAA"])][0]!.shares, 1);
+  broken = false;
+  await run();
+  assert.equal([...allCompanies(["AAA"])][0]!.shares, 2);
+  // A split that the price download learns of later.
+  await download(["AAA"], async () => ({
+    symbol: "AAA", bars: [], splits: [{ date: "2026-12-01", ratio: 4 }], firstTradeDate: null, fetchedAt: "",
+  }));
+  await run();
+  assert.equal([...allCompanies(["AAA"])][0]!.shares, 3);
+});
+
+test("a year's totals and closing balances are read for that year only", () => {
+  const data = { facts: {
+    "us-gaap": {
+      NetIncomeLoss: { units: { USD: [
+        { start: "2025-01-01", end: "2025-12-31", val: 40, filed: "2026-02-01" },
+        { start: "2025-10-01", end: "2025-12-31", val: 9, filed: "2026-02-01" },
+        { start: "2025-01-01", end: "2025-12-31", val: 0.04, filed: "2026-04-01", form: "DEF 14A" },
+      ] } },
+      StockholdersEquity: { units: { USD: [{ end: "2025-12-31", val: 200, filed: "2026-02-01" }, { end: "2026-03-31", val: 210, filed: "2026-05-01" }] } },
+    },
+    dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-04-20", val: 7, filed: "2026-05-01" }] } } },
+  } };
+  const figures = annualFigures(data, "2025-12-31");
+  assert.deepEqual([figures.netIncome, figures.equity, figures.grossProfit], [40, 200, null]);
+  assert.equal(sharesOutstanding(data), 7);
+});

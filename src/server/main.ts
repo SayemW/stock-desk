@@ -1,8 +1,11 @@
+import { alertQuotes } from "./alerts.ts";
+import { companyRatings, type CompanyRatings } from "../shared/company-ratings.ts";
 import { ratingReport, type RatingReport } from "../shared/ratings.ts";
 import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, resolve } from "node:path";
 import { allBars, bulkStatus, download } from "./bulk.ts";
+import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
@@ -50,6 +53,31 @@ async function refreshAll() {
   }
 }
 
+let grades: CompanyRatings | null = null;
+let fetchingCompanies = false;
+
+/** Then every company's figures; only new filings are fetched after the first time. */
+async function refreshCompanies() {
+  if (fetchingCompanies) return;
+  fetchingCompanies = true;
+  grades = null;
+  try {
+    const symbols = await stockSymbols();
+    await downloadCompanies(symbols, {
+      progress: (done, total) => {
+        if (done % 500 === 0 || done === total) console.log(`Company figures: ${done} of ${total} stocks.`);
+      },
+    });
+    const { loaded, noData, failed, complete } = companyStatus(symbols, false);
+    if (complete) grades = companyRatings(allCompanies(symbols));
+    console.log(`Figures for ${loaded} companies; none for ${noData}; ${failed} failed.`);
+  } catch (error) {
+    console.error("Couldn't download company figures:", (error as Error).message);
+  } finally {
+    fetchingCompanies = false;
+  }
+}
+
 async function known(symbol: string): Promise<string> {
   if (INDEXES.some((i) => i.symbol === symbol) || (await allSymbols()).some((s) => s.symbol === symbol)) return symbol;
   throw new HttpError(404, `No US stock with the symbol ${symbol}`);
@@ -68,7 +96,12 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , what, arg] = url.pathname.split("/").map(decodeURIComponent);
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
   if (what === "ratings") return ratings && bulkStatus(await stockSymbols(), downloading).complete ? ratings : null;
-  if (what === "status") return bulkStatus(await stockSymbols(), downloading);
+  if (what === "alert-quotes") return alertQuotes(url.searchParams.getAll("symbol"));
+  if (what === "company-ratings") return grades;
+  if (what === "status") {
+    const symbols = await stockSymbols();
+    return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies) };
+  }
   if (what === "screen") return screen(url.searchParams.get("rules"), bulkStatus(await stockSymbols(), downloading));
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "market") return market(bulkStatus(await stockSymbols(), downloading));
@@ -139,8 +172,10 @@ createServer(handle).listen(PORT, HOST, () => {
   // From the prices kept from last time, so the reports don't wait for the download.
   void allSymbols().then(buildReports, () => {});
   if (process.env.BULK !== "0") {
-    void refreshAll();
-    setInterval(refreshAll, 3_600_000).unref();
+    // Prices first: their splits are needed for the earnings.
+    const refresh = () => refreshAll().then(refreshCompanies);
+    void refresh();
+    setInterval(refresh, 3_600_000).unref();
   }
   allSymbols().then(
     (s) => console.log(`${s.length} US stocks to search.`),

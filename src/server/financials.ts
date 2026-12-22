@@ -1,6 +1,6 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
 import { percentChange } from "../shared/series.ts";
-import type { Financials, Period, Split } from "../shared/types.ts";
+import type { AnnualFigures, Financials, Period, Split } from "../shared/types.ts";
 
 interface Fact {
   start?: string;
@@ -8,7 +8,11 @@ interface Fact {
   val: number;
   filed: string;
   accn?: string;
+  form?: string;
 }
+
+// Proxy statements repeat some figures, at times rounded to millions and tagged as dollars.
+const isProxy = (f: Fact) => /14[AC]/.test(f.form ?? "");
 
 /** A yearly or quarterly report in SEC's filing index. */
 export interface Report {
@@ -64,7 +68,7 @@ function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split
     const [taxonomy, name] = tag.split(":") as [string, string];
     const latest = new Map<string, Fact>();
     for (const f of data.facts?.[taxonomy]?.[name]?.units[unit] ?? []) {
-      if (!f.start) continue;
+      if (!f.start || isProxy(f)) continue;
       const key = `${f.start} ${f.end}`;
       const seen = latest.get(key);
       if (!seen || f.filed >= seen.filed) latest.set(key, f);
@@ -221,4 +225,40 @@ export function financials(
     missing: missing.map((r) => ({ end: r.end, filed: r.filed, form: r.form })),
     note: none ? "SEC's filings give no US-dollar earnings or sales for this company." : null,
   };
+}
+
+const ANNUAL: Record<keyof AnnualFigures, string[]> = {
+  netIncome: ["us-gaap:NetIncomeLoss", "us-gaap:ProfitLoss", "ifrs-full:ProfitLoss"],
+  grossProfit: ["us-gaap:GrossProfit", "ifrs-full:GrossProfit"],
+  operatingIncome: ["us-gaap:OperatingIncomeLoss", "ifrs-full:ProfitLossFromOperatingActivities"],
+  equity: [
+    "us-gaap:StockholdersEquity",
+    "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+    "ifrs-full:Equity",
+  ],
+  operatingCashFlow: [
+    "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+    "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+  ],
+  longTermDebt: ["us-gaap:LongTermDebtNoncurrent", "us-gaap:LongTermDebt", "ifrs-full:NoncurrentPortionOfNoncurrentBorrowings"],
+};
+
+/** The figures of the fiscal year ending on `end`: totals over it, and balances on its last day. */
+export function annualFigures(data: CompanyFacts, end: string | undefined): AnnualFigures {
+  const find = (tags: string[]) => {
+    for (const tag of tags) {
+      const [taxonomy, name] = tag.split(":") as [string, string];
+      const facts = (data.facts?.[taxonomy]?.[name]?.units.USD ?? []).filter(
+        (f) => f.end === end && !isProxy(f) && (!f.start || isYear({ start: f.start, end: f.end, val: f.val, derived: false })),
+      );
+      if (facts.length) return facts.reduce((a, b) => (b.filed >= a.filed ? b : a)).val;
+    }
+    return null;
+  };
+  return Object.fromEntries(Object.entries(ANNUAL).map(([key, tags]) => [key, find(tags)])) as unknown as AnnualFigures;
+}
+
+export function sharesOutstanding(data: CompanyFacts): number | null {
+  const facts = data.facts?.dei?.EntityCommonStockSharesOutstanding?.units.shares ?? [];
+  return facts.length ? facts.reduce((a, b) => (b.end >= a.end ? b : a)).val : null;
 }

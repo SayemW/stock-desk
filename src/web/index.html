@@ -27,7 +27,7 @@
         <div id="legend"></div>
         <div id="chart"></div>
       </div>
-      <aside id="figures"><section id="ratings"></section><section id="pressure"></section><div id="financials"></div></aside>
+      <aside id="figures"><section id="ratings"></section><section id="pressure"></section><section id="grades"></section><div id="financials"></div></aside>
       <aside id="panel" hidden></aside>
       <nav id="strip" aria-label="Side panels"></nav>
     </section>
@@ -37,11 +37,12 @@
         <button data-list id="new-list">New list</button>
         <button data-list id="rename-list">Rename</button>
         <button data-list id="delete-list">Delete</button>
-        <select id="reports" aria-label="Report">
+        <select id="reports" aria-label="Report or screen">
           <option value="">List</option>
           <option value="near-buy-point">Near a buy point</option>
           <option value="breaking-out">Breaking out today</option>
         </select>
+        <button id="screens">Screens…</button>
         <button id="play">▶ Play</button>
         <span id="report-title" role="status"></span>
         <button id="export-csv" title="Download current rows in sort order. Missing or pending values are blank.">Export CSV</button>
@@ -52,6 +53,21 @@
       <div id="tablewrap"><table></table></div>
     </section>
   </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form>
+      <header><h2 id="editor-title">Stock screens</h2><button type="button" id="cancel-screen">Close</button></header>
+      <select id="saved-screen" aria-label="Saved screen"><option value="">New screen</option></select>
+      <div class="screen-fields">
+        <label>Folder<input id="folder" list="folders" maxlength="40" required></label><datalist id="folders"></datalist>
+        <label>Name<input id="screen-name" maxlength="60" required></label>
+      </div>
+      <strong>Match all rules</strong>
+      <div id="rules"></div>
+      <button type="button" id="add-rule">+ Add rule</button>
+      <p>Saved in this browser. Stocks missing a required value are excluded.</p>
+      <footer><button type="button" id="remove-screen">Delete screen</button><button type="submit">Save and run</button></footer>
+    </form>
+  </dialog>
   <script type="module" src="/main.js"></script>
 </body>
 </html>

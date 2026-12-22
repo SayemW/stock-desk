@@ -54,7 +54,7 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
   body[data-size] #bottom { height: 360px; flex: none; }
 }
 #ratings :is(th, td):first-child { text-align: left; }
-#ratings summary { color: var(--dim); cursor: pointer; margin: 4px 0 10px; }
+#grades summary, #ratings summary { color: var(--dim); cursor: pointer; margin: 4px 0 10px; }
 #strip { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 3px; background: var(--panel); border-left: 1px solid var(--line); }
 #strip button { writing-mode: vertical-rl; padding: 9px 3px; }
 #panel { width: 250px; flex: none; overflow: auto; border-left: 1px solid var(--line); padding: 6px 10px; }
@@ -84,9 +84,23 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
 #panel .legend { display: flex; gap: 10px; margin-top: 10px; color: var(--dim); font-size: 11px; }
 #panel .legend i { display: inline-block; width: 10px; height: 2px; margin-right: 4px; vertical-align: middle; }
 #panel .readout { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+#reports { max-width: 180px; }
+#editor { width: min(470px, 95vw); padding: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+#editor::backdrop { background: #18233855; }
+#editor header, #editor footer { display: flex; justify-content: space-between; gap: 8px; padding: 0 0 10px; }
+#editor h2 { font-size: 16px; margin: 0; }
+#editor p { color: var(--dim); }
+#editor select, #editor input, #editor label { min-width: 0; width: 100%; }
+#editor .screen-fields { display: flex; gap: 8px; margin-bottom: 16px; }
+#saved-screen { margin: 12px 0; }
+#rules > div { display: grid; grid-template-columns: 2fr 55px 1fr auto; gap: 5px; margin: 8px 0; }
+#editor [type=submit] { margin-left: auto; background: var(--accent); color: white; }
 #pressure summary { font-weight: 600; cursor: pointer; margin: 6px 0; }
 #titlebar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: center; padding-right: 10px; }
 #draw { display: flex; gap: 4px; align-items: center; padding-top: 4px; }
 #draw span { color: var(--dim); margin-right: 4px; }
 #draw button { padding: 1px 8px; font-size: 12px; }
 #draw button:disabled { opacity: 0.45; cursor: default; }
+#alert-form { display: grid; gap: 6px; margin: 10px 0; }
+#alert-form > * { min-width: 0; width: 100%; }
