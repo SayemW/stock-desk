@@ -16,7 +16,7 @@ import { HttpError } from "./fetch.ts";
 import type { Ranks } from "./measures.ts";
 import { swapTables, type Incoming } from "./swap.ts";
 import { lastClosedSession, sessionBefore } from "../shared/calendar.ts";
-import { readManifest, releaseTag, type FileKind, type Manifest, type PublishedFile } from "../shared/manifest.ts";
+import { readManifest, releaseTag, type FileKind, type Manifest, type Packed } from "../shared/manifest.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS published (
   id INTEGER PRIMARY KEY CHECK (id = 1), day TEXT NOT NULL, built TEXT NOT NULL, kinds TEXT NOT NULL, ratings TEXT
@@ -83,7 +83,7 @@ export function publishedRanks(now = Date.now()): Ranks | null {
   return parsed.ranks;
 }
 
-async function request(path: string, timeout: number): Promise<Response> {
+export async function request(path: string, timeout: number): Promise<Response> {
   const url = `${PUBLISHED}/${path}`;
   const res = await fetch(url, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(timeout) });
   if (!res.ok) throw new HttpError(res.status, `${new URL(url).host} answered ${res.status}`);
@@ -106,9 +106,9 @@ function verify(what: string, size: number, sha256: string): Transform {
   });
 }
 
-async function fetchFile(day: string, file: PublishedFile, folder: string): Promise<string> {
-  const path = join(folder, file.kind);
-  const res = await request(`download/${releaseTag(day)}/${file.name}`, 30 * 60_000);
+/** Downloads and unpacks a file of a release, and makes sure that it's the one announced. */
+export async function fetchFile(tag: string, file: Packed, path: string): Promise<string> {
+  const res = await request(`download/${tag}/${file.name}`, 30 * 60_000);
   if (!res.body) throw new Error(`${file.name} came empty`);
   await pipeline(
     Readable.from(res.body),
@@ -124,7 +124,7 @@ async function apply(manifest: Manifest, folder: string): Promise<void> {
   const tables: Incoming[] = [];
   let ratings: string | null = null;
   for (const file of manifest.files) {
-    const path = await fetchFile(manifest.day, file, folder);
+    const path = await fetchFile(releaseTag(manifest.day), file, join(folder, file.kind));
     if (file.kind === "ratings") {
       ratings = await readFile(path, "utf8");
       if (!readRanks(JSON.parse(ratings))) throw new Error("the published ratings aren't whole");

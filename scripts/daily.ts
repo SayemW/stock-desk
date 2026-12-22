@@ -5,7 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkDay, type Downloaded } from "./daily-facts.ts";
 import { jsonFile, tableFile } from "./daily-files.ts";
-import { download, keptPrices } from "../src/server/bulk.ts";
+import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
 import { downloadCompanies } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
 import { foundOn } from "../src/server/found-splits.ts";
@@ -38,6 +38,8 @@ async function bringUpToDate(symbols: string[], session: string) {
   for (const name of ["Prices", "Prices, again"]) {
     await download(symbols, (s) => pricesUpTo(s, session), { since, progress: progress(name) });
   }
+  const days = [...storedExtras().values()], known = days.filter((d) => d.firstTradeDate).length;
+  console.log(`First trading day known for ${known} of ${days.length} stocks with prices`);
   const found = foundOn(session);
   console.log(`Unlisted splits found on their first day: ${found.length}${found.length ? ` (${found.join(", ")})` : ""}`);
   // After the prices: earnings per share depend on the splits.
@@ -50,7 +52,7 @@ async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
   mkdirSync(out, { recursive: true });
   const files = await Promise.all([
     tableFile(db, "companies", day.symbols, out),
-    jsonFile("ratings", { day: day.session, ...day.rankings }, out),
+    jsonFile("ratings", { day: day.session, ...day.rankings }, out).then((file) => ({ kind: "ratings" as const, ...file })),
     ...(WITH_PRICES ? [tableFile(db, "prices", day.symbols, out)] : []),
   ]);
   const { prices, companies } = day.facts;

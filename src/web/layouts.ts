@@ -106,9 +106,8 @@ export function makeLayouts(menu: HTMLElement, page: Page) {
     box.replaceChildren(el("small", "Layouts"), ...layouts.map((l) => row(l, now)), add);
   }
 
-  own.watch((key, newValue) => {
-    if (key !== KEPT && key !== null) return;
-    layouts = readLayouts(newValue);
+  own.on(KEPT, (value) => {
+    layouts = readLayouts(value);
     draw();
   });
   draw();

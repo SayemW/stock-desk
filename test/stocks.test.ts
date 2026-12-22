@@ -67,7 +67,7 @@ test("the reports that go by measures and ratings come from the table too", () =
 
 test("before anything is loaded there is nothing, and what is asked for wrongly is said", () => {
   const none = fromTable({ asOf: "", updated: "", symbols: [], names: [], columns: {} });
-  assert.deepEqual(screen({ ...none, asOf: null }, { rules: [], columns: [] }), { asOf: null, updated: "", total: 0, after: [], rows: [] });
+  assert.deepEqual(screen({ ...none, asOf: null }, { rules: [], columns: [] }), { asOf: null, updated: "", total: 0, after: [], known: [], rows: [] });
   assert.equal(readScreen({ rules: [{ measure: "nothing" }] }), "Invalid screen rules");
   assert.equal(readScreen({ rules: [], columns: ["price:3:d"] }), "Unknown measure");
   assert.equal(readAsked({ ids: ["price"] }), "Choose symbols");

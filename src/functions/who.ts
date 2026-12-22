@@ -23,6 +23,11 @@ export function dropCookies(c: Context) {
   for (const name of [SESSION, TICKET]) deleteCookie(c, name, COOKIE);
 }
 
+/** Whatever a route says: what only a person signed in may see is kept by nothing on the way to them. */
+function keepPrivate(c: Context) {
+  if (!/\b(private|no-store)\b/.test(c.res.headers.get("cache-control") ?? "")) c.header("cache-control", "private, no-cache");
+}
+
 function refuse(status: 400 | 401 | 403 | 412, error: string): never {
   throw new HTTPException(status, { res: Response.json({ error }, { status, headers: { "cache-control": "no-store" } }) });
 }
@@ -66,6 +71,7 @@ export function whoAsks(sessions: Sessions, tickets: Tickets) {
     }
     c.set("person", id);
     await next();
+    keepPrivate(c);
     if (renewed) keepTicket(c, renewed);
   };
   return { bySession, byTicket };
