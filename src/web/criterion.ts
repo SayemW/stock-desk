@@ -1,7 +1,7 @@
 import type { Measure, Rule, PeriodUnit } from "../shared/measure-types.ts";
 import { IN, validRule, MAX_RULES } from "../shared/measures.ts";
 import { el } from "./format.ts";
-import type { Choice } from "./screens.ts";
+import type { Choice } from "./screen-editor.ts";
 import type { Sources } from "./sources.ts";
 import { parseAmount, shortAmount } from "./screen-amount.ts";
 
