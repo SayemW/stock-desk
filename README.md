@@ -120,8 +120,11 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 - Ratings from 1 to 99 against US-listed companies: relative strength (12, 6 and 3 months), earnings,
   the industry group, and one that combines them with the letters below and the distance from the
   52-week high. The earnings rating uses the official figures filed with SEC, one-off items included.
+  Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
+  profit and share count, and marked ~.
 - Letters: A+ to E for buying and selling over the last 50 sessions, and A to E, a fifth of the
-  companies each, for sales growth, margins and return on equity. The help page says how each rating
+  companies each, for sales growth, margins and return on equity. The Industry panel has one for the
+  group's rank, A+ to E. The help page says how each rating
   is worked out.
 - Growth over 3 years and how steady it is, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
