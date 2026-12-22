@@ -2,6 +2,7 @@
 import { levels, quote, rests, type Quote, type StockAlert } from "../shared/alerts.ts";
 import type { Bar } from "../shared/types.ts";
 import { api } from "./api.ts";
+import { own } from "./keep.ts";
 
 const KEY = "stock-desk:alerts";
 
@@ -13,7 +14,7 @@ function valid(a: Partial<StockAlert> | null): a is StockAlert {
 /** Null if what is stored can't be read, so that it's never written over. */
 function stored(): StockAlert[] | null {
   try {
-    const found: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    const found: unknown = JSON.parse(own.getItem(KEY) ?? "[]");
     return Array.isArray(found) && found.every(valid) ? found : null;
   } catch {
     return null;
@@ -58,7 +59,7 @@ export function makeAlertStore(changed: () => void) {
     /** False if the browser wouldn't store them; then nothing has changed. */
     save(next: StockAlert[]): boolean {
       try {
-        localStorage.setItem(KEY, JSON.stringify([...next, ...resting]));
+        own.setItem(KEY, JSON.stringify([...next, ...resting]));
       } catch {
         return false;
       }

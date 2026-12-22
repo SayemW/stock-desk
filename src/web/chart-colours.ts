@@ -1,6 +1,7 @@
 // The chart's colours: ours, and the five that can be changed over the chart, which are kept.
 import { el } from "./format.ts";
 import { iconButton } from "./icons.ts";
+import { own } from "./keep.ts";
 import { opensUnder } from "./menu.ts";
 import { rearranged } from "./parts.ts";
 
@@ -31,7 +32,7 @@ export function chartColors() {
   const page = getComputedStyle(document.documentElement);
   const color = (name: string) => page.getPropertyValue(name).trim();
   return {
-    ...readColours(localStorage.getItem(KEPT)),
+    ...readColours(own.getItem(KEPT)),
     background: BACKGROUND, market: MARKET, grid: "#f4f5f6",
     text: color("--dim"), ink: color("--ink"), border: color("--line"), base: "#7a7f1f",
   };
@@ -44,7 +45,7 @@ export function makeColourPicker(box: HTMLElement, colors: ChartColors, changed:
   const list = el("div", "", { class: "indicators colours", role: "dialog", "aria-label": "The chart's colours" });
   function choose(next: Partial<Own>) {
     Object.assign(colors, next);
-    localStorage.setItem(KEPT, JSON.stringify(Object.fromEntries(KEYS.map((key) => [key, colors[key]]))));
+    own.setItem(KEPT, JSON.stringify(Object.fromEntries(KEYS.map((key) => [key, colors[key]]))));
     changed();
     rearranged();
   }

@@ -1,6 +1,7 @@
 // How the prices are drawn: bars, candles or a line of closes.
 import { CandlestickSeries, LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { iconButton } from "./icons.ts";
+import { own } from "./keep.ts";
 
 const TYPES = {
   bars: "Open, high, low and close as bars",
@@ -18,12 +19,12 @@ export const chartType = (kept: string | null): ChartType => NAMES.find((name) =
 
 /** A button for each type; `changed` is called when another is chosen. The choice stays for the next visit. */
 export function makeTypePicker(box: HTMLElement, changed: () => void) {
-  let type = chartType(localStorage.getItem("chart-type"));
+  let type = chartType(own.getItem("chart-type"));
   const buttons = NAMES.map((name) => iconButton(name, TYPES[name]));
   const press = () => buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(NAMES[i] === type)));
   function choose(next: ChartType) {
     type = next;
-    localStorage.setItem("chart-type", type);
+    own.setItem("chart-type", type);
     press();
     changed();
   }
