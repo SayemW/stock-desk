@@ -35,6 +35,16 @@ export function flagStore(raw: string | null) {
       if (!flag || flags.get(symbol) === flag) flags.delete(symbol);
       else flags.set(symbol, flag);
     },
+    /** Just these flags, 0 for none, whatever was there. Gives what they were, to put back. */
+    set(next: ReadonlyMap<string, number>) {
+      const before = new Map([...next.keys()].map((symbol) => [symbol, flags.get(symbol) ?? 0]));
+      for (const [symbol, flag] of next) {
+        if (fits(flags.get(symbol))) staying.add(symbol);
+        if (flag) flags.set(symbol, flag);
+        else flags.delete(symbol);
+      }
+      return before;
+    },
     choose(next: Filter) {
       filter = next;
       staying.clear();
@@ -55,9 +65,9 @@ interface Hooks {
   sort(): void;
 }
 
-const nameOf = (flag: number) => `${flag} ${COLORS[flag - 1]![0]}`;
+export const nameOf = (flag: number) => `${flag} ${COLORS[flag - 1]![0]}`;
 
-function chip(flag: number | null) {
+export function chip(flag: number | null) {
   const mark = el("span", flag ? String(flag) : "", { class: "flag" });
   if (flag) mark.style.background = COLORS[flag - 1]![1];
   return mark;
@@ -90,18 +100,35 @@ function makeList() {
   };
 }
 
+/** Changes flags, keeps them and shows them. */
+function changing(store: ReturnType<typeof flagStore>, redraw: () => void) {
+  function save() {
+    try { own.setItem(KEPT, store.text()); }
+    catch { alert("Could not save flags in this browser."); }
+    redraw();
+  }
+  /** Many at once. Gives what takes it back. */
+  function set(next: ReadonlyMap<string, number>): () => void {
+    const before = store.set(next);
+    save();
+    return () => void set(before);
+  }
+  return {
+    set,
+    put(symbol: string, flag: number) {
+      if (!symbol) return;
+      store.put(symbol, flag);
+      save();
+    },
+  };
+}
+
 export function makeFlags() {
   const { open, closing } = makeList();
   const store = flagStore(own.getItem(KEPT));
   let hooks: Hooks = { symbols: () => [], redraw() {}, sort() {} };
 
-  function put(symbol: string, flag: number) {
-    if (!symbol) return;
-    store.put(symbol, flag);
-    try { own.setItem(KEPT, store.text()); }
-    catch { alert("Could not save flags in this browser."); }
-    hooks.redraw();
-  }
+  const { put, set } = changing(store, () => hooks.redraw());
 
   function offer(at: Element, symbol: string) {
     const now = store.of(symbol);
@@ -125,7 +152,7 @@ export function makeFlags() {
   });
 
   return {
-    of: store.of, all: store.all, shows: store.shows, settle: store.settle, put,
+    of: store.of, all: store.all, shows: store.shows, settle: store.settle, put, set,
     attach: (table: Hooks) => void (hooks = table),
     /** What the table is cut down to, for the line that counts its rows. */
     about: () => (store.filter === null ? "" : store.filter === "any" ? "any flag" : store.filter === "none" ? "no flag" : `flag ${nameOf(store.filter)}`),
