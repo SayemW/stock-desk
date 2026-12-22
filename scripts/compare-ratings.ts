@@ -4,7 +4,7 @@
 //   npm run ratings -- compare before.json [SYMBOL ...]
 import { readFileSync, writeFileSync } from "node:fs";
 import { allBars, storedDay } from "../src/server/bulk.ts";
-import { companyShares } from "../src/server/company-shares.ts";
+import { listed } from "../src/server/company-shares.ts";
 import { allCompanies } from "../src/server/companies.ts";
 import { buildGroups, currentGroups } from "../src/server/groups.ts";
 import { allSymbols } from "../src/server/symbols.ts";
@@ -34,27 +34,27 @@ async function allRatings(): Promise<{ day: string; ratings: Saved }> {
   const pressure = new Map<string, number | null>();
   function* bars() {
     for (const [symbol, list] of allBars(symbols)) {
-      pressure.set(symbol, volumePressure(list)?.percent ?? null);
+      pressure.set(symbol, volumePressure(list)?.score ?? null);
       yield [symbol, list] as [string, typeof list];
     }
   }
-  const prices = ratingReport(bars(), index, await companyShares());
+  const prices = ratingReport(bars(), index, await listed());
   if (!prices) throw new Error("No S&P 500 prices to compare with.");
   await buildGroups(symbols, index);
   const { combined, industry } = combine(currentGroups(), prices, companies);
-  const ratings = Object.fromEntries([...pressure].map(([symbol, percent]) => [symbol, {
+  const ratings = Object.fromEntries([...pressure].map(([symbol, score]) => [symbol, {
     combined: combined[symbol] ?? null,
     ...(companies.ranks[symbol] ?? { earnings: null, sales: null, margin: null, roe: null }),
     ...(others.get(symbol) ?? { business: null, steadiness: null }),
     ...(prices.ratings[symbol] ?? { months3: null, months6: null, months12: null }),
     industry: industry[symbol] ?? null,
-    "pressure, percent": percent,
+    pressure: score,
   }]));
   console.log(`Rated against ${prices.ranked} companies' shares.`);
   return { day, ratings };
 }
 
-const short = (x: number | null | undefined) => (x == null ? "none" : String(+x.toFixed(1)));
+const short = (x: number | null | undefined) => (x == null ? "none" : String(+x.toFixed(2)));
 
 function print(before: Saved, after: Saved, symbols: string[]) {
   for (const c of ratingChanges(before, after)) {

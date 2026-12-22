@@ -19,7 +19,7 @@ export function combine(groups: readonly Group[], prices: NonNullable<RatingRepo
   const scores = combinedRatings(Object.entries(companies.ranks).map(([symbol, row]) => ({
     symbol,
     earnings: row.earnings,
-    strength: prices.ratings[symbol]?.months12 ?? null,
+    strength: prices.ratings[symbol]?.months12 ?? prices.hidden?.[symbol] ?? null,
     industry: industry.get(symbol) ?? null,
     business: businessScore([row.sales, row.margin, row.roe]),
   })));

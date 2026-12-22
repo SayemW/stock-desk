@@ -133,7 +133,8 @@ export function meets(rule: Rule, value: Value): boolean {
   if (value === null) return false;
   if (typeof value === "boolean") return value === rule.is;
   if (typeof value === "number") return value >= (rule.min ?? -Infinity) && value <= (rule.max ?? Infinity);
-  if (rule.grades) return rule.grades.includes(value);
+  // An A in a rule takes in A+ and A-.
+  if (rule.grades) return rule.grades.includes(value) || rule.grades.includes(value.charAt(0));
   return value >= (rule.from ?? "") && value <= (rule.to ?? "9999");
 }
 

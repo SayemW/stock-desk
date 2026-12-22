@@ -1,5 +1,6 @@
 import { newYork } from "../shared/calendar.ts";
 import { choices, editColumns, layout, type Layout } from "./columns.ts";
+import { GRADES } from "../shared/measures.ts";
 import type { TableValues, Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { amount, direction, el, price, signed } from "./format.ts";
@@ -93,10 +94,11 @@ function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined) {
   }
 }
 
-function compare(a: Rated, b: Rated, { key, down }: Sort) {
+export function compare(a: Rated, b: Rated, { key, down }: Sort) {
   const x = read(a, key), y = read(b, key);
   if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
-  const order = typeof x === "string" ? x.localeCompare(String(y)) : Number(x) - Number(y);
+  const order = choices.get(key)?.kind === "grade" ? GRADES.indexOf(String(x)) - GRADES.indexOf(String(y))
+    : typeof x === "string" ? x.localeCompare(String(y)) : Number(x) - Number(y);
   return down ? -order : order;
 }
 
