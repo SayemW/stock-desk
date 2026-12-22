@@ -50,6 +50,9 @@ function shelfOf(key: string): Shelf | null {
   return found ? whole(found[0], key.slice(found[1].length)) : null;
 }
 
+/** What kind of thing is kept under the key; null for what is only this browser's. */
+export const kindOf = (key: string) => shelfOf(key)?.kind ?? null;
+
 /** Whether what's under the key belongs to a person, and not only to this browser. */
 export const isOwn = (key: string) => shelfOf(key) !== null;
 

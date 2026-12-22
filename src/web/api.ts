@@ -1,3 +1,4 @@
+import { Refused } from "./own.ts";
 import { dated, isDated, pastDay, untilMoved } from "./past.ts";
 
 /** Pauses in ms before a past day is asked for again. They grow, so that two windows on different days let each other finish. */
@@ -26,7 +27,8 @@ async function ask<T>(path: string, init: RequestInit): Promise<T> {
 
 async function answered<T>(response: Response): Promise<T> {
   const body = await response.json();
-  if (!response.ok) throw new Error(body.error ?? `The server answered ${response.status}`);
+  if (response.status === 401) document.dispatchEvent(new Event("sign-in-needed"));
+  if (!response.ok) throw new Refused(response.status, body.error ?? `The server answered ${response.status}`);
   return body as T;
 }
 

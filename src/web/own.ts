@@ -58,6 +58,8 @@ export class Own {
   #person: string | null;
   /** Called after a change that has to be sent. */
   onChange = () => {};
+  /** Called where something of a person's is kept while nobody is signed in. */
+  onHere: (key: string) => void = () => {};
 
   constructor(store: Store) {
     this.#store = store;
@@ -88,7 +90,10 @@ export class Own {
     const place = this.#place(key), before = this.#store.getItem(place);
     if (before === value) return;
     this.#write(place, value);
-    if (place === key) return;
+    if (place === key) {
+      if (isOwn(key)) this.onHere(key);
+      return;
+    }
     const old = apart(key, before) ?? new Map(), next = apart(key, value);
     if (!next) return;
     const ids = changed(old, next).filter((id) => !staysHere(id));
@@ -121,6 +126,9 @@ export class Own {
   watch(watcher: Watcher) {
     this.#watchers.push(watcher);
   }
+
+  /** The same for one key; the value is null too where the storage was cleared. */
+  on = (key: string, heard: (value: string | null) => void) => this.watch((other, value) => { if (other === key || other === null) heard(value); });
 
   #tell = (key: string | null, value: string | null) => { for (const watcher of this.#watchers) watcher(key, value); };
 

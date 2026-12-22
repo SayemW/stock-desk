@@ -80,6 +80,7 @@ class StockTable {
       redraw: () => { this.header(); this.draw(); },
       sort: () => this.sortBy({ key: "flag", down: false }),
     });
+    own.on("stock-columns", (value) => this.configure(layout(value)));
     this.header();
   }
 
