@@ -5,17 +5,16 @@ import { SESSIONS, volumePressure } from "../src/shared/pressure.ts";
 const flat = () => Array.from({ length: SESSIONS + 1 }, () => ({ high: 11, low: 9, close: 10, volume: 100 }));
 
 test("closes at the top of rising days are buying, at the bottom of falling days selling", () => {
-  const rising = flat().map((b, i) => ({ ...b, close: 10 * 1.01 ** i, high: 10 * 1.01 ** i, low: 9 * 1.01 ** i }));
-  assert.equal(volumePressure(rising)!.grade, "A");
-  const falling = flat().map((b, i) => ({ ...b, close: 10 * 0.99 ** i, low: 10 * 0.99 ** i, high: 11 * 0.99 ** i }));
+  const rising = flat().map((_, i) => ({ close: 10 * 1.01 ** i, high: 10 * 1.01 ** i, low: 9 * 1.01 ** i, volume: 100 }));
+  assert.equal(volumePressure(rising)!.grade, "A+");
+  const falling = flat().map((_, i) => ({ close: 10 * 0.99 ** i, low: 10 * 0.99 ** i, high: 11 * 0.99 ** i, volume: 100 }));
   assert.equal(volumePressure(falling)!.grade, "E");
-  assert.deepEqual(volumePressure(flat()), { grade: "C", percent: 0 });
+  assert.deepEqual(volumePressure(flat()), { grade: "C-", score: 0 });
 });
 
-test("one huge day can't decide the grade, however huge", () => {
-  // The last day scores 1 and the other 64 score 0, so the score is its share of the weight.
-  const huge = (volume: number) => volumePressure(flat().with(-1, { high: 20, low: 10, close: 20, volume }))!.percent;
-  for (const volume of [1000, 1e4, 1e9]) assert.ok(Math.abs(huge(volume) - 100 * 2 / 66) < 1e-9);
+test("only the last 50 days count, with the close before them", () => {
+  const before = Array.from({ length: 30 }, () => ({ high: 99, low: 1, close: 99, volume: 1e9 }));
+  assert.deepEqual(volumePressure([...before, ...flat()]), volumePressure(flat()));
 });
 
 test("needs enough valid bars and some volume", () => {

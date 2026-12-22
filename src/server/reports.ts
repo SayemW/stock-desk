@@ -1,34 +1,41 @@
 import { quarterlyGrowth } from "./companies.ts";
 // Works the reports and market breadth out once after each download and keeps them.
-import { allBars, type BulkStatus } from "./bulk.ts";
+import type { BulkStatus } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
 import { justReported } from "./measures.ts";
+import { readPrices } from "./pass.ts";
 import { breadthBuilder } from "../shared/market.ts";
 import { REPORTS, reportBuilder } from "../shared/reports.ts";
-import type { Market, Report, ReportName, SymbolInfo } from "../shared/types.ts";
+import type { Bar, Market, Report, ReportName, SymbolInfo } from "../shared/types.ts";
 
 let results = reportBuilder().finish();
 let breadth = breadthBuilder().finish();
 let queue = Promise.resolve();
 
-async function build(stocks: SymbolInfo[]) {
+/** The reports and the breadth, from every stock's bars; `finish` puts them in place of the last ones. */
+export function reportsBuilder(stocks: readonly SymbolInfo[]) {
   const names = new Map(stocks.map((s) => [s.symbol, s.name]));
-  const builder = reportBuilder();
+  const rows = reportBuilder();
   const counts = breadthBuilder();
-  let done = 0;
-  for (const [symbol, bars] of allBars(names.keys())) {
-    builder.add(symbol, names.get(symbol)!, bars);
-    counts.add(bars);
-    // Let requests through between batches.
-    if (++done % 50 === 0) await new Promise((r) => setImmediate(r));
-  }
-  results = builder.finish();
-  breadth = counts.finish();
+  return {
+    add(symbol: string, bars: Bar[]) {
+      rows.add(symbol, names.get(symbol)!, bars);
+      counts.add(bars);
+    },
+    finish() {
+      results = rows.finish();
+      breadth = counts.finish();
+    },
+  };
 }
 
-/** One build at a time; the last one asked for wins. */
+/** Only the reports. One build at a time; the last one asked for wins. */
 export function buildReports(stocks: SymbolInfo[]): Promise<void> {
-  queue = queue.then(() => build(stocks)).catch((error) => console.error("Couldn't work out the reports:", error));
+  queue = queue.then(async () => {
+    const builder = reportsBuilder(stocks);
+    await readPrices(stocks.map((s) => s.symbol), [builder]);
+    builder.finish();
+  }).catch((error) => console.error("Couldn't work out the reports:", error));
   return queue;
 }
 
