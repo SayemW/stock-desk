@@ -66,6 +66,9 @@ class ScreenEditor {
   constructor(picker: HTMLSelectElement) {
     this.picker = picker;
     this.refresh();
+    own.on(key, () => {
+      if (this.refresh()) document.dispatchEvent(new Event("screens-changed"));
+    });
     this.dialog.onclose = () => { this.revision++; };
     this.search.oninput = () => this.browse();
     document.querySelector<HTMLButtonElement>("#screens")!.onclick = () => openScreen(this.picker.value);
