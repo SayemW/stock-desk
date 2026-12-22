@@ -31,15 +31,21 @@ const RECENT = 330;
 const NEXT = 100, QUARTER = 91;
 const DAY = 86_400_000;
 
-/** The filings that announce results, newest first. */
-async function announcements(cik: number, now: number): Promise<Filing[]> {
-  interface Recent { form: string[]; items: string[]; accessionNumber: string[]; filingDate: string[] }
+interface Recent { form: string[]; items: string[]; accessionNumber: string[]; filingDate: string[] }
+
+/** The filings that announce results, newest first. SEC keeps the older ones of a company that files a lot on pages of their own. */
+export async function announcements(cik: number, now: number, reach = RECENT): Promise<Filing[]> {
+  const from = new Date(now - reach * DAY).toISOString().slice(0, 10);
   const answer = await askSec(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`);
-  const { recent } = ((await answer.json()) as { filings: { recent: Recent } }).filings;
-  return recent.form.flatMap((form, i) => {
-    const filed = recent.filingDate[i]!;
-    return form === "8-K" && recent.items[i]!.includes("2.02") && now - Date.parse(filed) < RECENT * DAY ? [{ accn: recent.accessionNumber[i]!, filed }] : [];
-  }).sort((a, b) => b.filed.localeCompare(a.filed));
+  const { recent, files = [] } = ((await answer.json()) as { filings: { recent: Recent; files?: { name: string; filingTo: string }[] } }).filings;
+  const pages = [recent];
+  for (const { name, filingTo } of files) {
+    if (filingTo > from && /^CIK[\w-]+\.json$/.test(name)) pages.push((await (await askSec(`https://data.sec.gov/submissions/${name}`)).json()) as Recent);
+  }
+  return pages.flatMap((page) => page.form.flatMap((form, i) => {
+    const filed = page.filingDate[i]!;
+    return form === "8-K" && page.items[i]!.includes("2.02") && filed > from ? [{ accn: page.accessionNumber[i]!, filed }] : [];
+  })).sort((a, b) => b.filed.localeCompare(a.filed));
 }
 
 /** The end of the quarter that results announced on `filed` are of. SEC's data may not have it yet. */
@@ -75,20 +81,31 @@ export function fiscalNumber(end: string, years: readonly { end: string }[]): nu
   return Math.abs(into - number * QUARTER) <= NEAR ? number || 4 : null;
 }
 
+/** The official figures of a whole year, or of the quarters of it so far added up, and those of the year before. */
+function officialPair({ quarters, years }: Pick<Known, "quarters" | "years">, end: string, months: number): Pair {
+  const of = (list: readonly Period[], back: number) => list.find((p) => Math.abs(daysBetween(p.end, end) - back) <= NEAR && !p.epsEstimated)?.eps ?? null;
+  const total = (back: number) => {
+    if (months === 12) return of(years, back);
+    const each = Array.from({ length: months / 3 }, (_, i) => of(quarters, back + i * QUARTER));
+    return each.includes(null) ? null : each.reduce<number>((sum, x) => sum + x!, 0);
+  };
+  return { now: total(0), before: total(YEAR) };
+}
+
 /** What is known of a quarter from SEC's data, on the shares of when one of today's was `factor`. An estimate is nothing to check by. */
-function expectedOf({ quarters, years }: Known, end: string, factor: number): Expected {
+function expectedOf({ quarters, years }: Known, end: string, factor: number, months: number): Expected {
+  if (months !== 3) return { end, months, official: times(officialPair({ quarters, years }, end, months), factor), derived: months !== 12, number: fiscalNumber(end, years) };
   const at = (back: number) => quarters.find((q) => Math.abs(daysBetween(q.end, end) - back) <= NEAR && !q.epsEstimated);
   const now = at(0), before = at(YEAR);
   return { end, official: times({ now: now?.eps ?? null, before: before?.eps ?? null }, factor), derived: now?.epsDerived ?? false, number: fiscalNumber(end, years) };
 }
 
 const folderOf = (cik: number, accn: string) => `https://www.sec.gov/Archives/edgar/data/${cik}/${accn.replaceAll("-", "")}`;
-const text = async (url: string) => (await askSec(url)).text();
 /** The more a release says, the higher. */
 const worth = (r: ReleaseEps) => (r.adjusted.now !== null ? 3 : r.how.startsWith("not sure") ? 2 : r.official.now !== null ? 1 : 0);
 
 /** The exhibit of a filing that says most; null if it has none. */
-async function readFiling(cik: number, { accn }: Filing, expected: Expected): Promise<ReleaseEps | null> {
+async function readFiling({ cik, text }: Known, { accn }: Filing, expected: Expected): Promise<ReleaseEps | null> {
   const folder = folderOf(cik, accn);
   let best: ReleaseEps | null = null;
   for (const url of exhibits(await text(`${folder}/${accn}-index.htm`), folder).slice(0, 3)) {
@@ -100,12 +117,12 @@ async function readFiling(cik: number, { accn }: Filing, expected: Expected): Pr
 }
 
 /** What one quarter's filings say, by the one that says most. More than one is a first estimate, a correction, or about something else. */
-async function readQuarter(known: Known, end: string, filings: readonly Filing[]): Promise<ReleaseRow> {
+export async function readQuarter(known: Known, end: string, filings: readonly Filing[], months = 3): Promise<ReleaseRow> {
   const { symbol, cik, splits } = known;
   let best: ReleaseRow | null = null, most = -1;
   for (const filing of filings.slice(0, 3)) {
     const factor = sinceSplit(splits, filing.filed);
-    const found = await readFiling(cik, filing, expectedOf(known, end, factor));
+    const found = await readFiling(known, filing, expectedOf(known, end, factor, months));
     const much = found ? worth(found) : -1;
     if (best && much <= most) continue;
     most = much;
@@ -118,13 +135,17 @@ async function readQuarter(known: Known, end: string, filings: readonly Filing[]
   return best!;
 }
 
-interface Known {
+export interface Known {
   symbol: string;
   cik: number;
   quarters: readonly Period[];
   years: readonly Period[];
   splits: readonly Split[];
+  /** Fetches one page of a filing. */
+  text(url: string): Promise<string>;
 }
+
+export const fetchText = async (url: string) => (await askSec(url)).text();
 
 /** The company's latest `count` quarters with a release, newest first; one row that says why if there is none. */
 export async function resultsReleases(symbol: string, count = 3, now = Date.now()): Promise<ReleaseRow[]> {
@@ -138,7 +159,7 @@ export async function resultsReleases(symbol: string, count = 3, now = Date.now(
   const byQuarter = [...Map.groupBy(filings, (f) => quarterOf(f.filed, ends))].flatMap(([end, of]) => (end ? [{ end, of }] : []));
   const rows: ReleaseRow[] = [];
   for (const { end, of } of byQuarter.sort((a, b) => b.end.localeCompare(a.end)).slice(0, count)) {
-    rows.push(await readQuarter({ symbol, cik: state.cik, quarters, years, splits }, end, of));
+    rows.push(await readQuarter({ symbol, cik: state.cik, quarters, years, splits, text: fetchText }, end, of));
   }
   return rows;
 }

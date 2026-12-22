@@ -1,4 +1,5 @@
-// Every rating at a glance: one line each, beside the chart, with the fiscal years next to them.
+// The small block over the chart: the fiscal years on its left, the ratings on its right, one short
+// line each. What needs a sentence shows while the pointer rests on the figure it belongs to.
 import type { BulkStatus } from "../server/bulk.ts";
 import type { StockValues, Value } from "../shared/measure-types.ts";
 import type { Financials } from "../shared/types.ts";
@@ -12,75 +13,81 @@ export function ratingsMessage(status: BulkStatus): string {
   return `Rankings need a complete download. ${pending.toLocaleString()} of ${status.expected.toLocaleString()} stocks pending.`;
 }
 
-const rank = (v: Value) => (typeof v === "number" ? String(v) : "—");
-const grade = (v: Value) => (typeof v === "string" ? v : "—");
-const change = (v: Value) => signed(typeof v === "number" ? v : null);
-const ratio = (v: Value, digits: number) => (typeof v === "number" ? v.toFixed(v >= 100 ? 0 : digits) : "—");
+const rank = (v?: Value) => (typeof v === "number" ? String(v) : "—");
+const grade = (v?: Value) => (typeof v === "string" ? v : "—");
 
-/** The label, the value as text, and a class for its color. */
-function lines(v: StockValues["values"]): [string, string, string?][] {
-  const growth = (value: Value) => [change(value), direction(typeof value === "number" ? value : null)] as const;
-  /** A mark on what rests on estimated earnings. */
-  const by = (value: Value) => (v.epsEstimated && value !== null ? "~" : "");
-  const [epsGrowth, color] = growth(v.epsGrowth!);
+/** One line of the ratings: its label, the value, and what the pointer brings up. */
+export interface RatingLine {
+  label: string;
+  value: string;
+  title?: string;
+}
+
+/** The ratings, 12-month strength first. `noEarnings` says why a company has no earnings rating. */
+export function ratingLines(v: StockValues["values"], noEarnings = ""): RatingLine[] {
+  const earnings: RatingLine = { label: "Earnings", value: rank(v.earnings) };
+  if (earnings.value === "—" && noEarnings) earnings.title = `No earnings rating: ${noEarnings}.`;
   return [
-    ["Combined", rank(v.combined!)],
-    ["Earnings", rank(v.earnings!)],
-    ["Industry group", rank(v.industryRating!)],
-    ["Buying / selling", grade(v.pressure!)],
-    ["Sales and profits", grade(v.business!)],
-    ["Earnings steadiness", rank(v.steadiness!)],
-    ["EPS growth, 3 years", by(v.epsGrowth!) + epsGrowth, color],
-    ["Sales growth, 3 years", ...growth(v.salesGrowth!)],
-    ["P/E", by(v.priceEarnings!) + ratio(v.priceEarnings!, 1)],
-    ["P/E vs big companies", typeof v.peVsMarket === "number" ? `${by(v.peVsMarket)}${ratio(v.peVsMarket, 2)}×` : "—"],
+    { label: "Strength, 12 months", value: rank(v.strength12) },
+    { label: "6 / 3 months", value: `${rank(v.strength6)} / ${rank(v.strength3)}`, title: "Strength over 6 and over 3 months" },
+    { label: "Combined", value: rank(v.combined) },
+    earnings,
+    { label: "Industry group", value: rank(v.industryRating) },
+    { label: "Buying / selling", value: grade(v.pressure) },
+    { label: "Sales and profits", value: grade(v.business) },
+    { label: "Steadiness", value: rank(v.steadiness), title: "How steadily earnings have grown" },
   ];
 }
 
-/** Price strength: the 12-month rating large, the shorter ones right under it. */
-function strengthLines(v: StockValues["values"]): HTMLElement[] {
-  return [
-    el("dt", "Strength, 12 months", { class: "main" }), el("dd", rank(v.strength12!), { class: "main" }),
-    el("dt", "3 months", { class: "under" }), el("dd", rank(v.strength3!)),
-    el("dt", "6 months", { class: "under" }), el("dd", rank(v.strength6!)),
-  ];
-}
+/** One line of text in the block, with the longer version for the pointer. */
+const remark = (text: string, title = text) => el("p", text, { title });
 
 /**
  * `values` is null while they're on the way, and a message where there are none to have. `note` says
  * why ratings are missing, if they are.
  */
 export function showRatings(root: HTMLElement, values: StockValues | string | null, note = "", noEarnings = "") {
-  if (typeof values === "string") return root.replaceChildren(el("p", values));
+  if (typeof values === "string") return root.replaceChildren(remark(values));
+  // Where nothing has been ranked yet, one short line stands for all the dashes.
+  if (note) return root.replaceChildren(remark("No ratings yet", note));
   const list = el("dl");
-  const known: StockValues["values"] = values?.values ?? {};
-  list.append(...strengthLines(known));
-  for (const [label, value, tone] of lines(known)) {
-    const dd = el("dd", value, tone ? { class: tone } : {});
-    if (label === "Earnings" && value === "—" && noEarnings) dd.title = `No earnings rating: ${noEarnings}.`;
-    list.append(el("dt", label), dd);
+  for (const { label, value, title } of ratingLines(values?.values ?? {}, noEarnings)) {
+    const about: Record<string, string> = title ? { title } : {};
+    list.append(el("dt", label, about), el("dd", value, about));
   }
-  root.replaceChildren(el("h2", "Ratings"), list, ...(note ? [el("p", note)] : []));
+  root.replaceChildren(list);
+}
+
+/** How many fiscal years the block has room for. */
+const YEARS = 5;
+
+/** The reports that SEC's data lacks among the years shown, a sentence each. */
+export function lacking({ years, missing }: Financials): string {
+  const since = years.at(-YEARS)?.end ?? "";
+  return (missing ?? []).filter((r) => r.end >= since)
+    .map((r) => `SEC's data lacks the ${r.form} for ${month(r.end)} (filed ${r.filed}).`).join("\n");
 }
 
 export function showYears(root: HTMLElement, figures: Financials | string) {
-  if (typeof figures === "string") return root.replaceChildren(el("p", figures));
-  if (figures.note) return root.replaceChildren(el("p", figures.note));
+  if (typeof figures === "string") return root.replaceChildren(...(figures ? [remark(figures)] : []));
+  if (figures.note) return root.replaceChildren(remark(figures.note));
+  const gaps = lacking(figures);
   const table = el("table");
-  const head = table.createTHead().insertRow();
-  for (const h of ["Year to", "EPS", "Change", "Sales"]) head.append(el("th", h));
+  table.createTHead().insertRow().append(
+    el("th", gaps ? "Year to *" : "Year to", gaps ? { title: gaps } : {}),
+    el("th", "EPS", { title: "Official (GAAP) earnings per share. ~ marks an estimate: profit over the share count" }),
+    el("th", "Change", { title: "Change in EPS from the year before" }),
+    el("th", "Sales", { title: "Change in sales from the year before" }),
+  );
   const body = table.createTBody();
-  for (const p of figures.years.slice(-5).reverse()) {
-    const row = body.insertRow();
+  for (const p of figures.years.slice(-YEARS).reverse()) {
     const sales = p.sales === null ? "" : `Sales $${amount(p.sales)}`;
-    row.append(
+    body.insertRow().append(
       el("td", month(p.end)),
       el("td", p.eps === null ? "—" : (p.epsEstimated ? "~" : "") + p.eps.toFixed(2)),
       el("td", signed(p.epsChange), { class: direction(p.epsChange) }),
       el("td", signed(p.salesChange), { class: direction(p.salesChange), ...(sales && { title: sales }) }),
     );
   }
-  const missing = (figures.missing ?? []).filter((r) => r.end >= (figures.years.at(-5)?.end ?? ""));
-  root.replaceChildren(el("h2", "Fiscal years · GAAP EPS, changes"), table, ...missing.map((r) =>
-    el("p", `SEC's data lacks the ${r.form} for ${month(r.end)} (filed ${r.filed}).`)));
+  root.replaceChildren(table);
 }
