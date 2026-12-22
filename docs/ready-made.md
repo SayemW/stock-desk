@@ -29,10 +29,11 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
 
 - **Two years and not five** in a stock's file, until we know how long the upload takes: it is 24 MB a night instead of 60. The rest of
   the history is asked for when somebody looks further back.
-- **No file holds the closing prices of all stocks.** A length nobody made a file for is said to be missing, not guessed.
+- **One file holds the last close of every stock: `first`,** as the list sorts and screens by it. Past days hold that day's.
+- A length nobody made a file for is said to be missing, not guessed.
 - **Every file with a price goes through the sign-in check,** `first`, `table`, `period` and `past` too. A new kind of file is closed until somebody opens it.
 - Files are zipped the night before and handed on unread.
-- **`past/DAY` is in the database (D1), not among the files,** which are sent anew each night. A day is 11 rows of zipped text, about 1 MB; 250 days are about 240 MB of the 500 that a free database holds.
+- **`past/DAY` is in a database of its own (D1, `migrations-past`), not among the files,** which are sent anew each night. A day is 11 rows of zipped text, about 1 MB; 250 days are about 240 MB of the 500 that a free database holds.
   `scripts/ready-past.ts` writes what puts them there, and what clears away the days that can't be shown any more. `pastOf` in `shared/ready-past.ts` reads the answer, at home too.
 
 ## The functions

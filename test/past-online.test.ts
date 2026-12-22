@@ -12,7 +12,7 @@ const file = { table: { asOf: "2026-12-01", names: Array.from({ length: 9000 }, 
 const zipped = gzipSync(JSON.stringify(file));
 
 function host(isIn = true) {
-  const asked: string[] = [], { d1, sqlite } = testD1({ asked });
+  const asked: string[] = [], { d1, sqlite } = testD1({ asked, folder: "migrations-past" });
   const byTicket = async (c: { json(body: unknown, status: number): Response }, next: () => Promise<void>) => (isIn ? next() : c.json({ error: "Please sign in." }, 401));
   const app = new Hono().route("/", pastRoutes(d1, { byTicket } as unknown as Parameters<typeof pastRoutes>[1]));
   return { sqlite, asked, ask: (day: string) => app.request(`https://desk.example/n/past/${day}`) };
