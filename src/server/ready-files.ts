@@ -6,7 +6,7 @@ import type { Ranks } from "./measures.ts";
 import { daysAfter } from "../shared/periods.ts";
 import { LENGTH_FILES, stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
 import { shortBars, shortTable, type ShortTable } from "../shared/files.ts";
-import type { Value } from "../shared/measure-types.ts";
+import { lossKey, type Value } from "../shared/measure-types.ts";
 import { MEASURES, ruleKey } from "../shared/measures.ts";
 import { TREND_REPORTS } from "../shared/trend-reports.ts";
 import { BEFORE, type Stocks } from "../shared/stocks.ts";
@@ -37,11 +37,14 @@ export function marketFile(day: string, market: Market, indexes: readonly Histor
 const FIRST = [
   "priceDay", "partial", "epsEstimated", "companyRead", "exchange", "description",
   "combined", "strength12", "earnings", "industryRating", "pressure", "business",
-  "price", "change", "volume", "volumeVsAverage", "avgVolume", "marketValue", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0",
+  "price", "change", "volume", "volumeVsAverage", "avgVolume", "marketValue", "offHigh", "changeOver:12:m", "epsChange0", lossKey("epsChange0"), "salesChange0",
 ];
 
-/** Every measure, and the lengths that reports go by. */
-const EVERY = [...MEASURES.map((m) => m.id), ...new Set(Object.values(TREND_REPORTS).flatMap(({ rules }) => rules.map(ruleKey)))].filter((key, i, all) => all.indexOf(key) === i);
+/** The changes in earnings that can be from a loss. */
+const EPS_CHANGES = ["epsChange1", "epsChange2", "epsChange3", "yearEpsChange"];
+
+/** Every measure, whether a change is from a loss, and the lengths that reports go by. */
+const EVERY = [...new Set([...MEASURES.map((m) => m.id), ...EPS_CHANGES.map(lossKey), ...Object.values(TREND_REPORTS).flatMap(({ rules }) => rules.map(ruleKey))])];
 
 /** What `Stocks.value` doesn't answer, and `fromTable` reads. */
 const BESIDE: Record<string, (stocks: Stocks, i: number) => Value> = {

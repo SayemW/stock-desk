@@ -12,9 +12,9 @@ test("a quarter without earnings per share gets its profit over the count in its
   assert.deepEqual(quarters.map((q) => [q.eps, q.epsChange, q.epsEstimated]), [[1, null, true], [null, null, true], [2.5, 150, true]]);
 });
 
-test("one count serves for all quarters, and there's no change from a loss", () => {
+test("one count serves for all quarters, and a change from a loss is marked", () => {
   const quarters = withEstimates([quarter("2025-09-30", 1000, -10), quarter("2026-09-30", 2000, 15)], [{ from: "", shares: 100 }]);
-  assert.deepEqual(quarters.map((q) => [q.eps, q.epsChange]), [[-1, null], [3, null]]);
+  assert.deepEqual(quarters.map((q) => [q.eps, q.epsChange, q.epsFromLoss]), [[-1, null, undefined], [3, 400, true]]);
 });
 
 test("filed figures aren't compared with estimates: recent ones all become estimates, old ones stay", () => {

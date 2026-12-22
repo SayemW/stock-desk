@@ -72,6 +72,8 @@ export interface Period {
   sales: number | null;
   /** Percent change from the same period a year before; null when it can't be worked out. */
   epsChange: number | null;
+  /** `epsChange` is from a loss: in percent of the loss, so that a smaller one is a rise too. */
+  epsFromLoss?: true;
   salesChange: number | null;
   /** After-tax margin: net income as a percent of sales. Absent from figures stored before it was kept. */
   margin?: number | null;
@@ -80,7 +82,7 @@ export interface Period {
   /** Not filed, but worked out from the profit and the share count. */
   epsEstimated?: true;
   /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too, and the official figures. */
-  adjusted?: { before: number } & Pick<Period, "eps" | "epsChange" | "epsEstimated">;
+  adjusted?: { before: number } & Pick<Period, "eps" | "epsChange" | "epsFromLoss" | "epsEstimated">;
   salesDerived: boolean;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;
@@ -104,6 +106,8 @@ export interface Row {
   offHigh: number | null;
   yearChange: number | null;
   epsChange: number | null;
+  /** `epsChange` is from a loss. */
+  epsFromLoss?: true;
   salesChange: number | null;
   /** New results are out, but their figures aren't in SEC's data yet. */
   awaiting?: boolean;

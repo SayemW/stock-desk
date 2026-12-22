@@ -17,7 +17,7 @@ import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEndLabel } from "./end-label.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
-import { markOf } from "./eps-mark.ts";
+import { changeText, markOf } from "./eps-mark.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
 import { own } from "./keep.ts";
@@ -73,7 +73,7 @@ function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLEl
 function earningsMarks(figures: Financials | null, bars: readonly Bar[]): EarningsMark[] {
   return (figures?.quarters ?? []).flatMap((q) => {
     const bar = q.announced ? barFrom(bars, q.announced) : undefined;
-    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${markOf(q)}${signed(q.epsChange)}` }] : [];
+    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${markOf(q)}${changeText(q)}` }] : [];
   });
 }
 

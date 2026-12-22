@@ -5,7 +5,7 @@ import type { StockValues, Value } from "../shared/measure-types.ts";
 import { NAMES } from "../shared/names.ts";
 import { isMarked } from "../shared/shown-eps.ts";
 import type { Financials } from "../shared/types.ts";
-import { markOf, officialTitle } from "./eps-mark.ts";
+import { changeText, epsTitle, markOf } from "./eps-mark.ts";
 import { amount, direction, el, month, signed } from "./format.ts";
 
 export function ratingsMessage(status: BulkStatus): string {
@@ -88,17 +88,17 @@ export function showYears(root: HTMLElement, figures: Financials | string) {
   table.createTHead().insertRow().append(
     el("th", gaps ? "Year to *" : "Year to", gaps ? { title: gaps } : {}),
     el("th", "EPS", { title: `${adjusted ? "Earnings per share: the company's adjusted ones where it says adj., else the official (GAAP) ones" : "Official (GAAP) earnings per share"}. ~ marks an estimate: profit over the share count` }),
-    el("th", "Change", { title: "Change in EPS from the year before" }),
+    el("th", "Change", { title: "Change in EPS from the year before. L marks one from a loss, in percent of that loss" }),
     el("th", "Sales", { title: "Change in sales from the year before" }),
   );
   const body = table.createTBody();
   for (const p of figures.years.slice(-YEARS)) {
     const sales = p.sales === null ? "" : `Sales $${amount(p.sales)}`;
-    const official = officialTitle(p), title: Record<string, string> = official ? { title: official } : {};
+    const about = epsTitle(p), title: Record<string, string> = about ? { title: about } : {};
     body.insertRow().append(
       el("td", month(p.end)),
       el("td", p.eps === null ? "—" : markOf(p) + p.eps.toFixed(2), title),
-      el("td", signed(p.epsChange), { class: direction(p.epsChange), ...title }),
+      el("td", changeText(p), { class: direction(p.epsChange), ...title }),
       el("td", signed(p.salesChange), { class: direction(p.salesChange), ...(sales && { title: sales }) }),
     );
   }

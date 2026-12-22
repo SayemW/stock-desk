@@ -2,7 +2,7 @@
 import { PATTERN_MEASURE, PATTERNS } from "./bases.ts";
 import { unsteadinessOf } from "./formulas.ts";
 import { NAMES } from "./names.ts";
-import { type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
+import { lossKey, type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
 import { percentChange, sma } from "./series.ts";
 import { daysBefore, fullDayValues } from "./full-day.ts";
 import type { Bar, Period } from "./types.ts";
@@ -270,6 +270,12 @@ export function priceValues(s: Series, index: ReadonlyMap<string, number>): Reco
 
 const DAY = 86_400_000;
 
+/** Which of the changes in earnings are from a loss. */
+function lossesIn(quarters: readonly Period[], year: Period | undefined): Record<string, Value> {
+  const changes = { yearEpsChange: year, epsChange0: quarters.at(-1), epsChange1: quarters.at(-2), epsChange2: quarters.at(-3), epsChange3: quarters.at(-4) };
+  return Object.fromEntries(Object.entries(changes).flatMap(([key, period]) => (period?.epsFromLoss ? [[lossKey(key), true]] : [])));
+}
+
 /** Quarterly and yearly changes; nothing once the latest quarter is over 200 days old. */
 export function growthValues(quarters: readonly Period[], years: readonly Period[], today: number): Record<string, Value> {
   const age = (p: Period | undefined) => (p ? (today - Date.parse(p.end)) / DAY : NaN);
@@ -285,7 +291,7 @@ export function growthValues(quarters: readonly Period[], years: readonly Period
     const [now, before] = [values[`${key}Change0`], values[`${key}Change1`]];
     values[`${key}Speeding`] = typeof now === "number" && typeof before === "number" ? now > before : null;
   }
-  return values;
+  return { ...values, ...lossesIn(quarters.filter(() => current), yearly) };
 }
 
 /** How unsteady a company's four-quarter EPS has been, over as many quarters in a row as there are. */
