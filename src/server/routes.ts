@@ -11,16 +11,16 @@ import { live, readRequest } from "./live.ts";
 import { screenStocks, values } from "./measures.ts";
 import { news } from "./news.ts";
 import { owners } from "./owners.ts";
+import { onPastDay } from "./past-routes.ts";
 import { figureStatus, priceStatus, ranks, status } from "./refresh.ts";
 import { market, report } from "./reports.ts";
-import { companyFinancials } from "./sec.ts";
-import { known, measured, numbers, row } from "./stock.ts";
+import { figures, known, measured, numbers, row } from "./stock.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history } from "./yahoo.ts";
 
 const MAX_BODY = 200_000;
 
-async function body(req: IncomingMessage): Promise<unknown> {
+export async function body(req: IncomingMessage): Promise<unknown> {
   // Only the app's own page sends JSON without the browser asking first.
   if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) throw new HttpError(405, "Send JSON by POST");
   let text = "";
@@ -82,7 +82,7 @@ const OF_SYMBOL: Record<string, (symbol: string) => unknown> = { news, industry,
 const OF_STOCK: Record<string, (symbol: string) => unknown> = {
   company: numbers,
   values: measured,
-  financials: async (symbol) => companyFinancials(symbol, (await history(symbol)).splits),
+  financials: async (symbol) => figures(symbol, await history(symbol)),
 };
 
 const from = <T>(routes: Record<string, T>, name: string) => (Object.hasOwn(routes, name) ? routes[name] : undefined);
@@ -90,6 +90,9 @@ const from = <T>(routes: Record<string, T>, name: string) => (Object.hasOwn(rout
 export async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , name = "", arg] = url.pathname.split("/").map(decodeURIComponent);
   const request = { req, query: url.searchParams };
+  const day = url.searchParams.get("day");
+  // Never today's answer instead: a past day's page must not mix the two.
+  if (day !== null) return onPastDay({ name, arg, day, body: () => body(req) });
   if (!arg) {
     const route = from(GENERAL, name);
     if (route) return route(request);

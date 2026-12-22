@@ -1,9 +1,11 @@
 // What the page asks about one stock.
 import { companyNumbers } from "../shared/company-numbers.ts";
+import { companyOn, historyOn } from "../shared/as-of.ts";
+import { countsOf, estimated, withEstimates } from "../shared/eps-estimate.ts";
 import { INDEXES } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
-import type { Company, History, Row } from "../shared/types.ts";
-import { allCompanies } from "./companies.ts";
+import type { Company, Financials, History, Row } from "../shared/types.ts";
+import { storedCompany } from "./companies.ts";
 import { cached } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { stockValues } from "./measures.ts";
@@ -17,33 +19,56 @@ export async function known(symbol: string): Promise<string> {
   throw new HttpError(404, `No US stock with the symbol ${symbol}`);
 }
 
-export async function row(symbol: string): Promise<Row> {
-  const prices = await history(symbol);
+const NOT_STORED: Company = {
+  symbol: "", sic: "", industry: "", quarters: [], years: [], shares: null,
+  annual: { netIncome: null, grossProfit: null, operatingIncome: null, equity: null, operatingCashFlow: null, longTermDebt: null },
+};
+
+/** Only the quarters and years that were out by `day`. */
+function figuresOn(found: Financials, stored: Company | undefined, day: string): Financials {
+  const { quarters, years } = companyOn({ ...(stored ?? NOT_STORED), quarters: found.quarters, years: found.years }, day);
+  return { ...found, quarters, years, missing: found.missing?.filter((m) => m.filed <= day) };
+}
+
+/** The company's quarters and years, with the same estimates as its stored figures; with a past `day`, as they were known then. */
+export async function figures(symbol: string, prices: History, day?: string): Promise<Financials> {
+  const latest = await companyFinancials(symbol, prices.splits);
+  const stored = storedCompany(symbol, day);
+  const found = day ? figuresOn(latest, stored, day) : latest;
+  return stored ? { ...found, quarters: withEstimates(found.quarters, countsOf(stored)) } : found;
+}
+
+export async function row(symbol: string, day?: string): Promise<Row> {
+  const all = await history(symbol), prices = day ? historyOn(all, day) : all;
+  if (!prices.bars.length) throw new HttpError(404, `${symbol} wasn't traded yet`);
   const name = INDEXES.find((i) => i.symbol === symbol)?.name ?? (await allSymbols()).find((s) => s.symbol === symbol)?.name ?? symbol;
   // The price columns still show if SEC can't be reached.
-  const figures = INDEXES.some((i) => i.symbol === symbol) ? null : await companyFinancials(symbol, prices.splits).catch(() => null);
-  const last = figures?.quarters.at(-1);
-  return { symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null };
+  const found = INDEXES.some((i) => i.symbol === symbol) ? null : await figures(symbol, prices, day).catch(() => null);
+  const last = found?.quarters.at(-1);
+  return {
+    symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null,
+    ...(last?.epsEstimated && { epsEstimated: true }),
+  };
 }
 
 /** The stored company, or its figures fetched now if the pass hasn't reached it. Null if SEC has none. */
 async function companyOf(symbol: string, prices: History): Promise<Company | null> {
-  const [stored] = allCompanies([symbol]);
+  const stored = storedCompany(symbol);
   if (stored) return stored;
   const state = await filingState(symbol);
   if (!state) return null;
   const record = await cached(`record:3:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
-  return { symbol, sic: state.sic, industry: state.industry, ...record };
+  return estimated({ symbol, sic: state.sic, industry: state.industry, ...record });
 }
 
-export async function numbers(symbol: string) {
-  const prices = await history(symbol);
-  const company = await companyOf(symbol, prices);
+export async function numbers(symbol: string, day?: string) {
+  const all = await history(symbol), prices = day ? historyOn(all, day) : all;
+  const company = day ? storedCompany(symbol, day) : await companyOf(symbol, prices);
   if (!company) return null;
   const receipt = (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ?? false;
   // Only beta needs the S&P 500.
   const index = await history(INDEX).then((h) => h.bars, () => []);
-  return companyNumbers(company, prices, index, receipt);
+  return companyNumbers(company, prices, index, receipt, day ? Date.parse(day) : undefined);
 }
 
 export async function measured(symbol: string) {

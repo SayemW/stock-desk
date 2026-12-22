@@ -82,6 +82,8 @@ function valueWithoutFigures(info: SymbolInfo, company: Company | undefined, pri
   return shares && { shares, marketValue: shares * price };
 }
 
+const estimates = (company: Company | undefined): Record<string, Value> => (company?.quarters.at(-1)?.epsEstimated ? { epsEstimated: true } : {});
+
 /** What every stock is measured with. `intern` keeps one copy of each day's text. */
 interface Common {
   /** The past day that is measured; not there for the latest. */
@@ -115,6 +117,7 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
     firstTrade: extras.firstTradeDate,
     exchange: info.exchange,
     description: company?.industry || null,
+    ...estimates(company),
     ...resultsValues(latestResults(company?.quarters ?? [], announced), series),
     ...valueWithoutFigures(info, company, price, day),
   };
@@ -263,7 +266,8 @@ function checked(keys: unknown): string[] {
   return keys;
 }
 
-const pick = (value: (key: string) => Value, keys: string[]) => Object.fromEntries(keys.map((k) => [k, value(k)]));
+const pick = ({ values }: Stock, value: (key: string) => Value, keys: string[]): Record<string, Value> =>
+  ({ ...Object.fromEntries(keys.map((k) => [k, value(k)])), ...(values.epsEstimated && { epsEstimated: true }) });
 
 export function screenStocks(input: unknown, ranks: Ranks): ScreenResult {
   const { rules, columns = [] } = (input ?? {}) as { rules?: unknown; columns?: unknown };
@@ -278,7 +282,7 @@ export function screenStocks(input: unknown, ranks: Ranks): ScreenResult {
     left = left.filter(({ value }) => meets(rule, value(ruleKey(rule))));
     return left.length;
   });
-  const rows = left.map(({ stock, value }) => ({ symbol: stock.symbol, name: stock.name, values: pick(value, keys) }));
+  const rows = left.map(({ stock, value }) => ({ symbol: stock.symbol, name: stock.name, values: pick(stock, value, keys) }));
   return { ...snapshot, total, after, rows };
 }
 
@@ -298,7 +302,7 @@ export function justReported({ stocks, snapshot: { asOf } } = latest): { asOf: s
       volumeVsAverage: number(s, "volumeVsAverage"), offHigh: number(s, "offHigh"), yearChange: overPeriod(s.series, "changeOver", 12, "m"),
       // Until the new figures are in, the stored growth is an older quarter's.
       epsChange: awaiting ? null : number(s, "epsChange0"), salesChange: awaiting ? null : number(s, "salesChange0"),
-      ...(awaiting && { awaiting }),
+      ...(awaiting && { awaiting }), ...(s.values.epsEstimated && { epsEstimated: true }),
     };
   });
   return { asOf, covered: traded.length, rows };
@@ -318,7 +322,7 @@ export function values(input: unknown, ranks: Ranks): TableValues {
     const stock = stocks.get(String(symbol));
     if (!stock) return [];
     const have = keys.filter((k) => !COMPANY_ONLY.has(k) || k in stock.values);
-    return [{ symbol: stock.symbol, name: stock.name, values: pick(read(stock), have),
+    return [{ symbol: stock.symbol, name: stock.name, values: pick(stock, read(stock), have),
       priceDay: stock.series.time.at(-1)!, partial: stock.series.partial }];
   });
   return { ...snapshot, rows };
@@ -353,7 +357,7 @@ export async function stockValues(symbol: string, ranks: Ranks,
 
 const everyValue = (stock: Stock, snapshot: Snapshot, ranks: Ranks): StockValues => ({
   ...snapshot, asOf: stock.series.time.at(-1) ?? null, symbol: stock.symbol, name: stock.name,
-  values: pick(reader(ranks)(stock), MEASURES.map((m) => m.id)),
+  values: pick(stock, reader(ranks)(stock), MEASURES.map((m) => m.id)),
 });
 
 /** The same on a past day, where the stored prices are all there is. Null for a stock without any by then. */

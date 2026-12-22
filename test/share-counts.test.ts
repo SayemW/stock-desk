@@ -18,7 +18,7 @@ const count = (shares: number, currency = "USD") => ({ shares, day: daysAgo(60),
 
 function company(symbol: string, shares: number | null, outcome = "ok") {
   db.prepare("INSERT INTO companies (symbol, outcome, filed, data, checked_at) VALUES (?, ?, 'x', ?, 1)")
-    .run(symbol, outcome, outcome === "ok" ? JSON.stringify({ symbol, shares }) : null);
+    .run(symbol, outcome, outcome === "ok" ? JSON.stringify({ symbol, shares, quarters: [] }) : null);
 }
 function price(symbol: string, close: number, splits: { date: string; ratio: number }[] = []) {
   db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at, splits) VALUES (?, 'ok', ?, 1, ?)")
@@ -79,7 +79,9 @@ test("a count from before the latest split isn't used, nor one over 500 days old
   price("NEW", 1, [{ date: daysAgo(90), ratio: 0.1 }]);
   await downloadShareCounts([listed("OLD"), listed("NEW")], { fetch: async () => count(20) });
   assert.deepEqual([yahooShares("OLD"), yahooShares("NEW")], [null, 20]);
-  assert.equal(yahooShares("NEW", NOW + 450 * 86_400_000), null);
+  assert.equal(yahooShares("NEW", undefined, NOW + 450 * 86_400_000), null);
+  // On a past day only once its report was out.
+  assert.deepEqual([yahooShares("NEW", daysAgo(20)), yahooShares("NEW", daysAgo(5))], [null, 20]);
 });
 
 test("a count smaller than a usual day's volume isn't believed", async () => {

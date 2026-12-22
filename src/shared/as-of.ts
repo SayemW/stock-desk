@@ -9,7 +9,7 @@ const SURELY_OUT = 200;
  * A report filed sooner than this after a period's end may be a late or amended one about the period
  * before, so it isn't taken to be out before then. US companies have 40 or 45 days for a quarter.
  */
-const REPORT_TIME = 45;
+export const REPORT_TIME = 45;
 
 const later = (day: string, days: number) => new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 
