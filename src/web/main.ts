@@ -188,6 +188,17 @@ function onKey(event: KeyboardEvent) {
 
 const lookUpRankings = followRankings(setRankings);
 
+document.addEventListener("new-night", () => {
+  // A past day stays as it is.
+  if (pastDay()) return;
+  forget();
+  lookUpRankings(true);
+  void table.refresh();
+  // The live price goes on top of the new prices.
+  void stock.renew().then(live.refresh);
+  panels.refresh(panels.opened());
+});
+
 /** The page now shows another day, so all that depends on it is asked for again. */
 function onAnotherDay(stepped: boolean) {
   frames.show();
