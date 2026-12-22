@@ -30,6 +30,8 @@ test("the prospectus says whether it's an IPO, a direct listing, a blank cheque 
     ["This is an initial public offering. Individual Registered Shareholders hold the other half", "IPO"],
     ["Our common stock is quoted on the OTCQB. Prior to this offering there was no public market for the warrants", "other market"],
     ["On July 15, the last reported sales price of our common shares on the TSX was C$35.42", "other market"],
+    ["Prior to this offering, there has not been any public market for our shares", "IPO"],
+    ["Prior to this offering, there has been a public market for our shares on another exchange", "not said"],
     ["No sales shall occur until the shares sold in our initial public offering begin trading", "not said"],
   ];
   for (const [html, kind] of cases) assert.equal(kindOf(html), kind, html.slice(0, 80));

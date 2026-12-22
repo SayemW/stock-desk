@@ -43,7 +43,7 @@ const DIRECT = /\bour (?:proposed )?direct listing\b|\bunlike an (?:underwritten
 /** Sayings of the offering itself. A resale beside an IPO speaks of "our initial public offering" too. */
 const FIRST = new RegExp([
   String.raw`\b(?:this is|constitutes|this prospectus relates to) (?:an?|the|our) (?:firm commitment )?initial public offering\b`,
-  String.raw`\b(?:prior to|before) (?:this|the|our) (?:initial public )?offering,? there (?:has been|was|has not been|is) (?:no|a|any) (?:established )?public (?:trading )?market\b`,
+  String.raw`\b(?:prior to|before) (?:this|the|our) (?:initial public )?offering,? there (?:(?:has been|was|is) no|has not been an?y?) (?:established )?public (?:trading )?market\b`,
   String.raw`\bno public (?:trading )?market (?:currently )?exists\b`,
   String.raw`\bour first listed public offering\b`,
 ].join("|"), "i");
