@@ -50,6 +50,8 @@ export interface History {
   fetchedAt: string;
   /** Cash paid per share, on today's shares, by the day it went ex-dividend. Oldest first. */
   dividends?: { date: string; amount: number }[];
+  /** There are bars from before the first one here, to be asked for by themselves. */
+  older?: true;
 }
 
 export interface SymbolInfo {
