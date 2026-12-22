@@ -73,9 +73,22 @@ export class StockView {
   update(today: LiveAnswer["today"]) {
     const current = this.#current;
     if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;
+    const joined = withToday(current.history, today.bar);
+    if (!joined) return void this.#reload();
     // Changed in place: a drawing still waiting for the S&P 500 then takes the newer prices.
-    current.history = withToday(current.history, today.bar);
-    this.#showLatest(current.history);
+    current.history = joined;
+    this.#showLatest(joined);
+  }
+
+  /** Another day has begun since these prices were loaded, so the days between are fetched and drawn. */
+  async #reload() {
+    const current = this.#current;
+    const history = await getHistory(this.symbol).catch(() => null);
+    // The next answer tries again if this one failed or is no newer.
+    if (!history || !current || current !== this.#current || history.bars.at(-1)?.time === current.history.bars.at(-1)?.time) return;
+    current.history = history;
+    this.#showPrices(history);
+    await this.redraw();
   }
 
   setRankings(next: Rankings) {

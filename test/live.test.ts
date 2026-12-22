@@ -15,6 +15,11 @@ const chart = (when: number) => ({ chart: { result: [{
   indicators: { quote: [{ open: [101], high: [104], low: [99], close: [103], volume: [5000] }] },
 }] } });
 
+const bar = (time: string, close: number): Bar => ({ time, open: 1, high: 9, low: 1, close, volume: 1 });
+const prices = (...days: [string, number][]): History =>
+  ({ symbol: "A", bars: days.map(([time, close]) => bar(time, close)), splits: [], firstTradeDate: null, fetchedAt: "" });
+const closes = (h: History | null) => h?.bars.map((b) => b.close);
+
 /** A stand-in for Yahoo, with a clock that the test moves. */
 function fake(start = TRADING) {
   const state = { now: start, urls: [] as string[], fail: null as Error | null, traded: null as number | null };
@@ -124,13 +129,20 @@ test("a stock Yahoo doesn't know doesn't stop the others", async (t) => {
 });
 
 test("today's bar replaces today's, follows yesterday's, and never goes before a later one", () => {
-  const bar = (time: string, close: number): Bar => ({ time, open: 1, high: 9, low: 1, close, volume: 1 });
-  const history: History = { symbol: "A", bars: [bar("2026-12-21", 5), bar("2026-12-22", 6)], splits: [], firstTradeDate: null, fetchedAt: "" };
-  const closes = (h: History) => h.bars.map((b) => b.close);
+  const history = prices(["2026-12-21", 5], ["2026-12-22", 6]);
   assert.deepEqual(closes(withToday(history, bar("2026-12-22", 7))), [5, 7]);
   assert.deepEqual(closes(withToday(history, bar("2026-12-23", 8))), [5, 6, 8]);
   assert.equal(withToday(history, bar("2026-12-18", 1)), history);
   assert.deepEqual(closes(history), [5, 6], "the kept history isn't changed");
+  assert.deepEqual(closes(withToday(prices(["2026-12-24", 5]), bar("2026-12-28", 6))), [5, 6], "over Christmas and a weekend");
+});
+
+test("a page left open overnight has to load the days between again", () => {
+  assert.equal(withToday(prices(["2026-12-18", 95], ["2026-12-21", 100]), bar("2026-12-23", 110)), null, "a day is missing");
+  const unfinished = prices(["2026-12-18", 95], ["2026-12-21", 100]);
+  unfinished.bars[1]!.partial = true;
+  assert.equal(withToday(unfinished, bar("2026-12-22", 110)), null, "yesterday was still trading");
+  assert.deepEqual(closes(withToday(unfinished, bar("2026-12-21", 104))), [95, 104]);
 });
 
 test("says when the newest price is from, on New York's clock", () => {
