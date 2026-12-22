@@ -1,8 +1,9 @@
+import { backToPlace } from "./place.ts";
 import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
 import type { History, Market } from "../shared/types.ts";
-import { backToPlace, startAccount } from "./account.ts";
+import { startAccount } from "./account.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api, wholeHistory } from "./api.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";

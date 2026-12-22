@@ -1,0 +1,54 @@
+name: Owners
+on:
+  # By hand only, until the first numbers have been looked at. Then also on Sundays, when the daily data isn't built.
+  workflow_dispatch:
+    inputs:
+      new:
+        description: How many quarters not counted yet to download, at most (0 to 8, about 460 MB each)
+        default: "1"
+      publish:
+        description: Publish the result, or only show the numbers
+        type: boolean
+        default: false
+permissions:
+  contents: write
+# Never beside the daily run: SEC counts what both ask. With this queue none of those waiting is dropped.
+concurrency:
+  group: daily-data
+  queue: max
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev --include=optional --ignore-scripts
+      - run: node scripts/owners-publish.ts fetch owners
+        # Only these two steps get the token: the others run code that others wrote.
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: node --disable-warning=ExperimentalWarning scripts/owners.ts owners "$NEW"
+        env:
+          NEW: ${{ inputs.new }}
+      - if: inputs.publish
+        run: node scripts/owners-publish.ts publish owners
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # To look at a trial's numbers. Only what SEC itself publishes is in it.
+      - if: ${{ !inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: owners
+          path: |
+            owners/*.parquet
+            owners/*.gz
+            owners/manifest.json
+          retention-days: 14

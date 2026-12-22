@@ -4,6 +4,7 @@ import type { Report, Row } from "../shared/types.ts";
 import { evaluateScreen, scarce } from "./run-screen.ts";
 import { describe } from "./screen-rules.ts";
 import type { SavedScreen } from "./stored-screens.ts";
+import { officialKey } from "../shared/measure-types.ts";
 import { api } from "./api.ts";
 
 const KEPT = "report";
@@ -11,10 +12,12 @@ const KEPT = "report";
 async function runScreen({ id, name, rules }: SavedScreen, active: () => boolean): Promise<Report & { scarce: string }> {
   const columns = ["price", "change", "volumeVsAverage", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0"];
   const result = await evaluateScreen(rules, columns, active, [id]);
+  const official = officialKey("epsChange0");
   const rows = result.rows.map(({ symbol, name, values }) => {
     const number = (key: string) => typeof values[key] === "number" ? values[key] : null;
     return { symbol, name, price: number("price")!, change: number("change"), volumeVsAverage: number("volumeVsAverage"),
-      offHigh: number("offHigh"), yearChange: number("changeOver:12:m"), epsChange: number("epsChange0"), salesChange: number("salesChange0") };
+      offHigh: number("offHigh"), yearChange: number("changeOver:12:m"), epsChange: number("epsChange0"), salesChange: number("salesChange0"),
+      ...(values.epsEstimated && { epsEstimated: true as const }), ...(official in values && { epsOfficial: number(official) }) };
   });
   const few = [...scarce(result)].map((i) => describe(rules[i]!));
   return { scarce: few.length ? `Hardly any stock has a figure for: ${few.join("; ")}` : "", title: name, rows, asOf: result.asOf, covered: result.total, expected: result.total, complete: !!result.asOf };

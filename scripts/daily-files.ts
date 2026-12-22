@@ -6,7 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
-import type { FileKind, PublishedFile } from "../src/shared/manifest.ts";
+import type { Packed, PublishedFile } from "../src/shared/manifest.ts";
 
 /** Passes data through, adding up its size and checksum. */
 function meter() {
@@ -23,12 +23,12 @@ function meter() {
 }
 
 /** Gzips `raw` to `name` beside it, and removes it. */
-async function pack(kind: FileKind, raw: string, dir: string, name: string): Promise<PublishedFile> {
+async function pack(raw: string, dir: string, name: string): Promise<Packed> {
   const inside = meter(), outside = meter();
   await pipeline(createReadStream(raw), inside.through, createGzip(), outside.through, createWriteStream(join(dir, name)));
   rmSync(raw);
   const { size: rawSize, sha256: rawSha256 } = inside.result();
-  return { kind, name, ...outside.result(), rawSize, rawSha256 };
+  return { name, ...outside.result(), rawSize, rawSha256 };
 }
 
 /** One table of `db` as a database of its own, with only the rows of `symbols`. */
@@ -45,7 +45,7 @@ export async function tableFile(db: DatabaseSync, table: "companies" | "prices",
   } finally {
     db.exec("DETACH day");
   }
-  return pack(table, raw, dir, `${table}.sqlite.gz`);
+  return { kind: table, ...(await pack(raw, dir, `${table}.sqlite.gz`)) };
 }
 
 /**
@@ -56,8 +56,8 @@ export function withoutPrices(db: DatabaseSync): void {
   db.exec("UPDATE prices SET bars = NULL, dividends = NULL, fetched_at = 0; DELETE FROM cache WHERE key LIKE 'history:%'; DELETE FROM share_counts; VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
 }
 
-export async function jsonFile(kind: "ratings", data: unknown, dir: string): Promise<PublishedFile> {
-  const raw = join(dir, `${kind}.json`);
+export async function jsonFile(name: string, data: unknown, dir: string): Promise<Packed> {
+  const raw = join(dir, `${name}.json`);
   writeFileSync(raw, JSON.stringify(data));
-  return pack(kind, raw, dir, `${kind}.json.gz`);
+  return pack(raw, dir, `${name}.json.gz`);
 }
