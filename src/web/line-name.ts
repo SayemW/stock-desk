@@ -1,4 +1,4 @@
-// The S&P 500's name, small over its line: near the middle where nothing is in the way, and at the end where everything is taken.
+// The S&P 500's name, small over its line: near the middle where nothing is in the way, or else before its beginning, or at its end.
 import type { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
 import { overlay } from "./overlay.ts";
 
@@ -55,6 +55,9 @@ export function nameLine(chart: IChartApi, line: ISeriesApi<"Line">, bars: ISeri
       const at = overLine(heights(line, left, right).map(([top]) => top), left, right, [...over, ...taken]);
       if (at !== null) return write(left, at);
     }
+    // A young stock's line is short, with nothing before it.
+    const first = line.dataByIndex(0, 1), begins = first && time.timeToCoordinate(first.time), y = first && "value" in first ? line.priceToCoordinate(first.value) : null;
+    if (begins != null && y != null && begins - wide - CLEAR > start) return write(begins - wide - CLEAR, y + CLEAR);
     const last = heights(line, width - wide - CLEAR, width).map(([top]) => top);
     if (last.length) write(width - wide - CLEAR, Math.max(TALL + CLEAR, Math.min(...last) - CLEAR));
   }, "top");
