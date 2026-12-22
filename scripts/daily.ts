@@ -43,11 +43,11 @@ async function bringUpToDate(symbols: string[], session: string) {
 async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  const files = [
-    await tableFile(db, "companies", day.symbols, out),
-    await jsonFile("ratings", { day: day.session, ...day.rankings }, out),
-    ...(WITH_PRICES ? [await tableFile(db, "prices", day.symbols, out)] : []),
-  ];
+  const files = await Promise.all([
+    tableFile(db, "companies", day.symbols, out),
+    jsonFile("ratings", { day: day.session, ...day.rankings }, out),
+    ...(WITH_PRICES ? [tableFile(db, "prices", day.symbols, out)] : []),
+  ]);
   const { prices, companies } = day.facts;
   return {
     format: MANIFEST_FORMAT, day: day.session, built: new Date().toISOString(),

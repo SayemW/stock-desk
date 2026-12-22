@@ -25,7 +25,7 @@ function meter() {
 /** Gzips `raw` to `name` beside it, and removes it. */
 async function pack(kind: FileKind, raw: string, dir: string, name: string): Promise<PublishedFile> {
   const inside = meter(), outside = meter();
-  await pipeline(createReadStream(raw), inside.through, createGzip({ level: 9 }), outside.through, createWriteStream(join(dir, name)));
+  await pipeline(createReadStream(raw), inside.through, createGzip(), outside.through, createWriteStream(join(dir, name)));
   rmSync(raw);
   const { size: rawSize, sha256: rawSha256 } = inside.result();
   return { kind, name, ...outside.result(), rawSize, rawSha256 };
