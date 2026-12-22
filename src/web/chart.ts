@@ -6,6 +6,7 @@ import { aggregate, relativeStrength, sma, type Timeframe } from "../shared/seri
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { makeDrawings } from "./drawings.ts";
+import { makeEarningsMarks } from "./earnings-marks.ts";
 import { amount, el, price, signed } from "./format.ts";
 
 const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -23,7 +24,8 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
     autoSize: true,
     layout: { background: { type: ColorType.Solid, color: color("--bg") }, textColor: color("--dim"), panes: { separatorColor: color("--line") } },
     grid: { vertLines: { color: "#ecebe5" }, horzLines: { color: "#ecebe5" } },
-    rightPriceScale: { borderColor: color("--line"), mode: PriceScaleMode.Logarithmic },
+    // The room at the bottom is for the labels under the lows and the earnings strip.
+    rightPriceScale: { borderColor: color("--line"), mode: PriceScaleMode.Logarithmic, scaleMargins: { top: 0.15, bottom: 0.14 } },
     timeScale: { borderColor: color("--line") },
   });
   const up = color("--up");
@@ -31,7 +33,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
   const bars = chart.addSeries(BarSeries, { upColor: up, downColor: down, thinBars: false });
   // Relative strength has a scale of its own, along the lower part of the price pane.
   const rs = chart.addSeries(LineSeries, { color: "#d08a00", lineWidth: 1, priceScaleId: "rs", lastValueVisible: false, priceLineVisible: false });
-  chart.priceScale("rs").applyOptions({ scaleMargins: { top: 0.65, bottom: 0.02 } });
+  chart.priceScale("rs").applyOptions({ scaleMargins: { top: 0.65, bottom: 0.08 } });
   const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
   const volumeAverage = chart.addSeries(LineSeries, { color: color("--ink"), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }, 1);
   // The logarithmic scale is for prices only.
@@ -42,6 +44,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, "#7a7f1f");
   const drawings = makeDrawings(chart, bars, toolbar);
+  const earnings = makeEarningsMarks(chart, bars, color("--accent"), color("--bg"));
   let shown: Bar[] = [];
   let baseText = "";
   let news = { symbol: "", days: [] as string[] };
@@ -105,17 +108,10 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
       const found = bases.show(market ? [] : history.bars, shown, timeframe);
       const selling = market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
       baseText = found.text;
-      // Each announcement goes on the first bar on or after its day.
       onSymbol = history.symbol;
       others = [
         ...found.markers,
         ...selling.map((day) => ({ time: day as Time, position: "aboveBar" as const, shape: "arrowDown" as const, color: down, size: 0.8 })),
-        ...(figures?.quarters ?? []).flatMap((q) => {
-          const bar = q.announced ? shown.find((b) => b.time >= q.announced!) : undefined;
-          if (!bar) return [];
-          const text = q.epsChange === null ? "E" : `E ${signed(q.epsChange)}`;
-          return [{ time: bar.time as Time, position: "belowBar" as const, shape: "circle" as const, color: color("--accent"), size: 0.6, text }];
-        }),
         ...history.splits.flatMap((s) => {
           const bar = shown.find((b) => b.time >= s.date);
           if (!bar) return [];
@@ -124,7 +120,12 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
         }),
       ];
       mark();
-      chart.timeScale().setVisibleLogicalRange({ from: shown.length - VISIBLE[timeframe], to: shown.length + 3 });
+      // Each announcement goes on the first bar on or after its day.
+      earnings.show((figures?.quarters ?? []).flatMap((q) => {
+        const bar = q.announced ? shown.find((b) => b.time >= q.announced!) : undefined;
+        return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${signed(q.epsChange)}` }] : [];
+      }));
+      chart.timeScale().setVisibleLogicalRange({ from: shown.length - VISIBLE[timeframe], to: shown.length + 10 });
       describe(shown.at(-1), lengths);
     },
   };

@@ -66,7 +66,7 @@ function trend(days: Breadth[]): HTMLElement[] {
 }
 
 function facts(rows: [string, string][]) {
-  const list = el("dl");
+  const list = el("dl", "", { class: "figures" });
   for (const [label, value] of rows) list.append(el("dt", label), el("dd", value));
   return list;
 }
