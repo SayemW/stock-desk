@@ -127,15 +127,18 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   with the change and the after-tax margin (fiscal years on the monthly chart).
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
   the view.
-- Price bars, candles or a line of closes, volume with its average, moving averages, the S&P 500 for
-  comparison, and a relative strength line: the stock's price divided by the S&P 500.
-- Highs and lows marked with their prices, earnings dates with the change, splits, the first
-  trading day.
+- Price bars, candles or a line of closes, volume, the averages of 50 and 200 days (10 and 40 weeks,
+  10 months, 50 bars within a day), the S&P 500, and a relative strength line: the stock's price
+  divided by the S&P 500, with its 12-month rating at the end.
+- Highs and lows marked with their prices, and earnings dates with the change. Under Indicators you can
+  switch on splits, the first trading day, an index's days of heavy selling, and average volume.
+- Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see
+  red and green apart, which a test measures.
 - Over the chart, the company at a glance: last price and change, volume against normal, average
   volume in shares and dollars, distance from the 52-week high, daily range, market value, relative
   strength, and the industry group with its rank among all groups.
 - Drawing tools, comparing stocks, a crosshair.
-- Layouts kept under a name, in the tree beside the table: chart type, indicators, timeframe, columns,
+- Layouts kept under a name, in the table's menu: chart type, indicators, timeframe, columns,
   the open side panel, and what was made smaller or put away.
 - Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD
   and average true range, each with lengths of your choice.

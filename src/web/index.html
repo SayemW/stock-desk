@@ -80,8 +80,8 @@
     <div id="table-line" class="line" title="Drag for a higher or lower table; a double click puts it away and back" aria-label="Height of the table"></div>
     <section id="bottom">
       <div id="tools">
-        <select id="lists" aria-label="Watchlist"></select>
-        <select id="reports" aria-label="Report or screen">
+        <select id="lists" hidden aria-label="Watchlist"></select>
+        <select id="reports" hidden aria-label="Report or screen">
           <option value="">List</option>
           <option value="flagged" data-as-list>All flagged stocks</option>
           <option value="new-highs">New 52-week highs</option>
@@ -90,10 +90,11 @@
           <option value="expected">Earnings expected</option>
           <option value="top-rated">Top ratings</option>
         </select>
-        <span id="report-title" role="status"></span>
+        <strong id="table-name"></strong>
         <span id="row-count"></span>
+        <span id="report-title" role="status"></span>
         <button id="play">▶ Play</button>
-        <button id="table-button" title="Lists, columns, export and print" aria-label="More for the table">⋯</button>
+        <button id="table-button" title="Lists, screens, columns, export, print and layouts" aria-label="More for the table">⋯</button>
         <div id="table-menu">
           <button data-list id="new-list">New list</button>
           <button data-list id="rename-list">Rename list</button>

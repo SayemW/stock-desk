@@ -31,6 +31,8 @@ export interface Expected {
 }
 
 interface Figure extends RowKind {
+  /** What one of the figure is in dollars. */
+  unit: number;
   row: number;
   label: string;
   value: number;
@@ -88,7 +90,7 @@ function figuresOf(table: Table, rowsBefore: number): Figure[] {
     if (own.endsWith(":")) above = own;
     return values.flatMap(({ cell, value }) => {
       const figure = figureAt(cell, label, { heads, before: table.before, section });
-      return figure ? [{ ...figure, row, value }] : [];
+      return figure ? [{ ...figure, row, value: value * figure.unit }] : [];
     });
   };
   return table.rows.flatMap((cells, index) => {
@@ -140,6 +142,16 @@ function sectionBasis(text: string): Section {
 const tooShort = (heads: readonly Cell[][], cell: Cell) =>
   heads.flatMap((row) => (row.length === 1 && row[0]!.from > 0 && !covers(row[0]!, cell) ? [row[0]!.text] : []));
 
+/** Beside columns such as "4Q22" and "3Q22" a bare "2022" is the whole year. */
+function isWholeYear(heads: readonly Cell[][], cell: Cell): boolean {
+  return heads.some((row) => row.some((c) => c.from > 0 && covers(c, cell) && /^20\d\d$/.test(c.text)) && row.some((c) => {
+    const other = c.from > 0 && !covers(c, cell) ? readHeading(c.text) : null;
+    return other?.number != null && other.year !== null;
+  }));
+}
+
+const inCents = (text: string) => /\bcents\b/i.test(text) && !/\bdollars\b/i.test(text);
+
 interface Place {
   heads: readonly Cell[][];
   before: string;
@@ -151,13 +163,13 @@ function figureAt(cell: Cell, label: string, { heads, before, section }: Place):
   const over = texts((c) => c.from > 0 && covers(c, cell)), corner = texts((c) => c.from === 0 && (!covers(c, cell) || c.text.length > TITLE)).join(" ");
   // What stands over the whole table is its title.
   const titles = texts((c) => c.from === 0 && covers(c, cell) && c.text.length <= TITLE);
-  const kind = rowKind(label) ?? kindByColumn(label, over), heading = readHeading(over.join(" "));
+  const kind = rowKind(label) ?? kindByColumn(label, over), heading = readHeading(over.join(" ") + (isWholeYear(heads, cell) ? " full year" : ""));
   if (!kind || !heading || !readHeading(titles.join(" "))) return null;
   // A long heading often names both bases, and then says nothing of a column.
   const named = columnBasis(over.filter((t) => t.length <= TITLE && !/reconcil/i.test(t)).join(" "));
   if (named === "neither" || (named === "official" && kind.basis === "adjusted")) return null;
   const whole = completed(heading, ...titles, corner, ...tooShort(heads, cell), before.slice(-250));
-  return { ...asAdjusted(kind, label, named, section ?? sectionBasis(titles.join(" "))), heading: whole };
+  return { ...asAdjusted(kind, label, named, section ?? sectionBasis(titles.join(" "))), heading: whole, unit: [label, ...over].some(inCents) ? 0.01 : 1 };
 }
 
 /** A row that says nothing of a basis has that of its column's heading, or else, `implied`, of a line above the rows. */
