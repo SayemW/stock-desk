@@ -22,7 +22,7 @@ git clone https://github.com/SayemW/stock-desk.git && cd stock-desk
 Then open http://localhost:4600. The first run installs the packages; each stock is downloaded the
 first time you look at it and kept in `data/`. In the background it also downloads two years of prices
 for every stock, saying how far it is, and carries on where it stopped if you close it (`BULK=0` turns
-this off).
+this off). The first download takes about half an hour and a few hundred MB of disk.
 
 SEC asks automated clients to say who to contact. Most company figures come through without it, but
 if some are missing, start with your own address, which is sent to SEC and nowhere else:
