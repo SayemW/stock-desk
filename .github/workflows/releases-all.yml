@@ -16,6 +16,8 @@ permissions:
 concurrency:
   # The daily build's own: both ask SEC, so one waits for the other.
   group: daily-data
+  # Several may wait. Otherwise the next to come would cancel the daily build that waits behind a long run.
+  queue: max
 jobs:
   read:
     # Only what has been read and merged gets the address.
@@ -50,9 +52,10 @@ jobs:
           MINUTES: ${{ inputs.minutes }}
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
       # After a failure too. Anyone who can open a pull request could read it, so Yahoo's prices aren't kept.
-      - if: always()
+      - id: keep
+        if: always()
         run: node --disable-warning=ExperimentalWarning scripts/daily-keep.ts
-      - if: always()
+      - if: always() && steps.keep.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: data

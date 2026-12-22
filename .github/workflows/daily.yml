@@ -14,6 +14,8 @@ permissions:
   contents: write
 concurrency:
   group: daily-data
+  # Several may wait, as the long run over all releases shares this group.
+  queue: max
 jobs:
   build:
     runs-on: ubuntu-latest

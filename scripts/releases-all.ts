@@ -12,6 +12,14 @@ import { COLUMNS, GROWTH_COLUMNS } from "./releases-check.ts";
 import { growthLine } from "./releases-growth.ts";
 import { csvLine } from "./releases-trial.ts";
 
+// Whatever goes wrong outside the reading of one company: its text might hold what the log mustn't.
+for (const kind of ["uncaughtException", "unhandledRejection"] as const) {
+  process.on(kind, () => {
+    console.log("It stopped on an error of its own. What was read is kept.");
+    process.exit(1);
+  });
+}
+
 const out = process.argv[2];
 if (!out) throw new Error("Say where to write the tables");
 
