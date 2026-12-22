@@ -38,9 +38,10 @@ async function refreshAll() {
       },
     });
     const { loaded, noData, failed, complete } = bulkStatus(symbols, false);
+    // Before the ratings: those ask for the S&P 500, and a failure there must not cost the reports.
+    await buildReports(stocks);
     ratings = complete ? ratingReport(allBars(symbols), (await history(INDEX)).bars) : null;
     console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
-    await buildReports(stocks);
   } catch (error) {
     console.error("Couldn't download prices:", (error as Error).message);
   } finally {
