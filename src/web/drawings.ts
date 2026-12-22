@@ -2,6 +2,7 @@
 import type { IChartApi, ISeriesApi, MouseEventParams, Time } from "lightweight-charts";
 import { barFor, parseDrawings, type Drawing, type Point } from "../shared/drawings.ts";
 import { el, price } from "./format.ts";
+import { iconButton } from "./icons.ts";
 import { overlay, type Scope } from "./overlay.ts";
 
 const COLOR = "#8b3f7d";
@@ -17,10 +18,10 @@ export function earliestLine(symbol: string): string | null {
 /** The buttons, in the order they stand. */
 function makeButtons(toolbar: HTMLElement) {
   const buttons = {
-    line: el("button", "Line", { title: "Trend line: click its two ends" }),
-    level: el("button", "Level", { title: "Price level: click a price" }),
-    undo: el("button", "Undo", { title: "Remove the last drawing" }),
-    clear: el("button", "Clear", { title: "Remove all drawings on this stock" }),
+    line: iconButton("line", "Trend line: click its two ends"),
+    level: iconButton("level", "Price level: click a price"),
+    undo: iconButton("undo", "Remove the last drawing"),
+    clear: iconButton("clear", "Remove all drawings on this stock"),
   };
   const hint = el("span", "", { role: "status" });
   toolbar.append(hint, ...Object.values(buttons));
@@ -72,7 +73,8 @@ const HINTS = { level: "Click a price", line: "Click one end" };
 function showState(buttons: Buttons, { drawings, tool, start }: State) {
   buttons.line.setAttribute("aria-pressed", String(tool === "line"));
   buttons.level.setAttribute("aria-pressed", String(tool === "level"));
-  buttons.undo.disabled = buttons.clear.disabled = drawings.length === 0;
+  // Only there when there is something to take away.
+  buttons.undo.hidden = buttons.clear.hidden = drawings.length === 0;
   buttons.hint.textContent = start ? "Click the other end" : tool ? HINTS[tool] : "";
 }
 

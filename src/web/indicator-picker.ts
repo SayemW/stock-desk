@@ -1,6 +1,8 @@
 // The button over the chart that opens the list of indicators, where they are added, changed and removed.
 import { added, canAdd, fitting, KIND_NAMES, KINDS, readIndicators, type Indicator } from "../shared/indicators.ts";
 import { el } from "./format.ts";
+import { iconButton, setIcon } from "./icons.ts";
+import { opensUnder } from "./menu.ts";
 
 /** Those least like the chart's own lines first. An indicator keeps its colour while it's there. */
 export const COLORS = ["#662200", "#8800cc", "#4da6ff", "#001166", "#d6408f", "#a07800"];
@@ -9,9 +11,6 @@ export const EXTRAS = { splits: "Splits and the first trading day", selling: "He
 type Extra = keyof typeof EXTRAS;
 const KEPT_EXTRAS = "chart-extras";
 const EXTRA_NAMES = Object.keys(EXTRAS) as Extra[];
-/** As wide as the list is, in the stylesheet. */
-const WIDTH = 340;
-
 export const swatch = ({ color }: Indicator) => el("i", "", { class: "swatch", style: `background:${COLORS[color]}` });
 
 /** A box for each of an indicator's numbers; `set` is given the place and the value of one that changed. */
@@ -53,17 +52,12 @@ function makeExtras(changed: () => void) {
 export function makeIndicatorPicker(box: HTMLElement, changed: () => void) {
   let chosen = readIndicators(localStorage.getItem("indicators"));
   const extras = makeExtras(changed);
-  const button = el("button", "", { type: "button", title: "Averages, bands, RSI, MACD and true range" });
-  const list = el("div", "", { class: "indicators", popover: "auto", role: "dialog", "aria-label": "Indicators" });
+  const button = iconButton("indicators", "");
+  const list = el("div", "", { class: "indicators", role: "dialog", "aria-label": "Indicators" });
   const rows = el("div"), adds = el("div", "", { class: "adds" });
   list.append(rows, adds, extras.switches);
   box.append(button, list);
-  button.popoverTargetElement = list;
-  list.addEventListener("beforetoggle", () => {
-    const { left, bottom } = button.getBoundingClientRect();
-    list.style.left = `${Math.max(4, Math.min(left, innerWidth - WIDTH - 4))}px`;
-    list.style.top = `${bottom + 4}px`;
-  });
+  opensUnder(button, list);
 
   function choose(next: Indicator[]) {
     chosen = next;
@@ -87,7 +81,8 @@ export function makeIndicatorPicker(box: HTMLElement, changed: () => void) {
   }
 
   function draw() {
-    button.textContent = chosen.length ? `Indicators (${chosen.length})` : "Indicators";
+    setIcon(button, "indicators", chosen.length ? `Indicators (${chosen.length})` : "Indicators: averages, bands, RSI, MACD and true range");
+    button.classList.toggle("on", chosen.length > 0);
     rows.replaceChildren(...chosen.map(row));
     adds.replaceChildren(...KIND_NAMES.map((kind) => {
       const add = el("button", `+ ${KINDS[kind].name}`, { type: "button" });

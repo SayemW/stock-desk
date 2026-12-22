@@ -9,7 +9,7 @@ import { holdSize, pictureOf } from "./chart-picture.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { openChart, paler, QUIET } from "./chart-series.ts";
 import { ChartView } from "./chart-view.ts";
-import { makeTypeSeries, type ChartType } from "./chart-type.ts";
+import { makeTypeSeries, rose, type ChartType } from "./chart-type.ts";
 import { amount, axisFormat, el, price, signed } from "./format.ts";
 import { makeIndicators } from "./indicators.ts";
 
@@ -149,10 +149,9 @@ export class IntradayChart {
     this.#typed.clear();
     this.#indicators.clear();
     this.#bars.applyOptions({ priceFormat: axisFormat(bars.at(-1)?.close ?? 1) });
-    this.#bars.setData(this.#points());
-    this.#volume.setData(bars.map((b, i) => ({ time: this.#times[i]!, value: b.volume, color: b.close >= (bars[i - 1]?.close ?? b.open) ? paler(up) : paler(down) })));
-    this.#average.setData(sma(bars.map((b) => b.close), AVERAGE).flatMap((value, i) => (value === null ? [] : [{ time: this.#times[i]!, value }])));
     this.setType(type);
+    this.#volume.setData(bars.map((b, i) => ({ time: this.#times[i]!, value: b.volume, color: rose(b.close, bars[i - 1]?.close, b.open) ? paler(up) : paler(down) })));
+    this.#average.setData(sma(bars.map((b) => b.close), AVERAGE).flatMap((value, i) => (value === null ? [] : [{ time: this.#times[i]!, value }])));
     this.setIndicators(chosen);
     this.#view.look(bars.length);
   }
@@ -167,7 +166,7 @@ export class IntradayChart {
     const change = before === null ? "" : `  ${signed(percentChange(bar.close, before))} from the close before`;
     this.#legend.replaceChildren(
       el("span", `${when.format(this.#times[at]! * 1000)} in New York  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}${change}  Vol ${amount(bar.volume)}   `),
-      el("span", `${AVERAGE}-bar avg  `, { style: `color:${this.#colors.short}` }),
+      el("span", `${AVERAGE} avg  `, { style: `color:${this.#colors.short}` }),
       ...this.#indicators.describe(at),
     );
   }

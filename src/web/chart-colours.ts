@@ -1,5 +1,7 @@
 // The chart's colours: ours, and the five that can be changed over the chart, which are kept.
 import { el } from "./format.ts";
+import { iconButton } from "./icons.ts";
+import { opensUnder } from "./menu.ts";
 import { rearranged } from "./parts.ts";
 
 /**
@@ -38,8 +40,8 @@ export type ChartColors = ReturnType<typeof chartColors>;
 
 /** The settings: the button and what it opens. `colors` themselves are changed, then `changed` is called. */
 export function makeColourPicker(box: HTMLElement, colors: ChartColors, changed: () => void) {
-  const button = el("button", "Colours", { type: "button", title: "The chart's colours" });
-  const list = el("div", "", { class: "indicators colours", popover: "auto", role: "dialog", "aria-label": "The chart's colours" });
+  const button = iconButton("colours", "Colours");
+  const list = el("div", "", { class: "indicators colours", role: "dialog", "aria-label": "The chart's colours" });
   function choose(next: Partial<Own>) {
     Object.assign(colors, next);
     localStorage.setItem(KEPT, JSON.stringify(Object.fromEntries(KEYS.map((key) => [key, colors[key]]))));
@@ -62,12 +64,6 @@ export function makeColourPicker(box: HTMLElement, colors: ChartColors, changed:
     label.prepend(input);
     return label;
   }), back);
-  button.popoverTargetElement = list;
-  list.addEventListener("beforetoggle", () => {
-    show();
-    const { right, bottom } = button.getBoundingClientRect();
-    list.style.right = `${Math.max(4, document.documentElement.clientWidth - right)}px`;
-    list.style.top = `${bottom + 4}px`;
-  });
+  opensUnder(button, list, show);
   box.append(button, list);
 }

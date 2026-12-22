@@ -9,20 +9,28 @@ export function menuPlace(button: { left: number; right: number; top: number; bo
   return { left, top: under ? button.bottom : button.top - menu.height };
 }
 
+/** Opens `list`, a popover, under its button and within the window. `opening` is called just before. */
+export function opensUnder(button: HTMLButtonElement, list: HTMLElement, opening?: () => void) {
+  list.popover = "auto";
+  button.popoverTargetElement = list;
+  list.addEventListener("beforetoggle", (event) => { if ((event as ToggleEvent).newState === "open") opening?.(); });
+  list.addEventListener("toggle", (event) => {
+    if ((event as ToggleEvent).newState !== "open") return;
+    const { left, top } = menuPlace(button.getBoundingClientRect(), list.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
+    list.style.left = `${left}px`;
+    list.style.top = `${top}px`;
+  });
+}
+
 /** `opening` is called before each time the menu shows, to bring what it says up to date. */
 export function makeMenu(buttonAt: string, menuAt: string, opening?: () => void) {
   const button = $<HTMLButtonElement>(buttonAt), menu = $(menuAt);
   const items = () => [...menu.querySelectorAll<HTMLElement>("button, a")].filter((item) => !item.hidden && !(item as HTMLButtonElement).disabled);
-  menu.popover = "auto";
   menu.classList.add("menu");
-  button.popoverTargetElement = menu;
   button.setAttribute("aria-haspopup", "menu");
-  menu.addEventListener("beforetoggle", (event) => { if ((event as ToggleEvent).newState === "open") opening?.(); });
+  opensUnder(button, menu, opening);
   menu.addEventListener("toggle", (event) => {
     if ((event as ToggleEvent).newState !== "open") return;
-    const { left, top } = menuPlace(button.getBoundingClientRect(), menu.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
     items()[0]?.focus({ preventScroll: true });
   });
   menu.addEventListener("click", (event) => { if ((event.target as Element).closest("button, a")) menu.hidePopover(); });
