@@ -143,7 +143,7 @@ export function meets(rule: Rule, value: Value): boolean {
   return value >= (rule.from ?? "") && value <= (rule.to ?? "9999");
 }
 
-/** The daily bars a stock is measured from, packed so that every stock's fit in memory. */
+/** The daily bars a stock is measured from, packed so that every stock's fit in memory. Never written to: a past day's may be a view of the latest ones. */
 export interface Series {
   time: string[];
   close: Float64Array;
@@ -157,12 +157,11 @@ export interface Series {
 /** About two years, which is as far back as any period goes. */
 export const KEPT = 510;
 
-/** `intern` shares one copy of each day's text among all stocks. */
-export function pack(bars: readonly Bar[], intern = (day: string) => day): Series {
+export function pack(bars: readonly Bar[]): Series {
   const kept = bars.slice(-KEPT);
   const column = (key: "close" | "high" | "low" | "volume") => Float64Array.from(kept, (b) => b[key]);
   return {
-    time: kept.map((b) => intern(b.time)),
+    time: kept.map((b) => b.time),
     close: column("close"), high: column("high"), low: column("low"), volume: column("volume"),
     partial: kept.at(-1)?.partial ?? false,
   };
