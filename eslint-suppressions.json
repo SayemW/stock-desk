@@ -4,32 +4,6 @@
       "count": 1
     }
   },
-<<<<<<< HEAD
-  "src/server/companies.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-=======
-  "src/server/main.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
->>>>>>> origin/main
-    },
-    "complexity": {
-      "count": 1
-    },
-<<<<<<< HEAD
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-=======
->>>>>>> origin/main
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/server/measures.ts": {
     "@typescript-eslint/max-params": {
       "count": 1
