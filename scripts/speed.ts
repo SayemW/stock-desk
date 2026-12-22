@@ -60,6 +60,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function ready(): Promise<void> {
   for (let i = 0; i < 1200; i++) {
+    if (server.exitCode !== null) throw new Error("The server stopped");
     const answer = await fetch(`${SITE}/api/screen`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"rules":[]}' })
       .then((r) => r.json() as Promise<{ asOf?: string | null }>, () => null);
     if (answer?.asOf) return;
@@ -154,6 +155,8 @@ function print(memory: number) {
 
 const load = () => `load ${loadavg()[0]!.toFixed(1)} on ${cpus().length} cores`;
 
+// Another copy of the app on this port would answer in place of ours, and be timed.
+if (await fetch(SITE).then(() => true, () => false)) throw new Error(`Port ${PORT} is taken: set PORT to another`);
 execFileSync(process.execPath, ["scripts/build.ts"], { stdio: ["ignore", "ignore", "inherit"] });
 console.log(`Before: ${load()}`);
 const started = performance.now();
@@ -175,6 +178,7 @@ try {
   console.log(`After: ${load()}`);
   if (page.errors.length) console.log(`Errors in the page:\n${page.errors.join("\n")}`);
 } finally {
-  await page?.close();
+  // First, as nothing that goes wrong with the browser may leave it running.
   server.kill();
+  await page?.close();
 }

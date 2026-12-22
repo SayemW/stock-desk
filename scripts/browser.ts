@@ -1,6 +1,7 @@
 // Just enough of the browser's debugging protocol to drive a page, so that measuring needs no package.
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -93,7 +94,9 @@ export async function openBrowser(program: string, width: number, height: number
       const gone = new Promise((resolve) => browser.once("exit", resolve));
       browser.kill();
       await gone;
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+      // Its helper processes may still be writing there for a moment. A folder left behind is no reason to fail.
+      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+        .catch((error: Error) => console.error(`Left ${profile} behind: ${error.message}`));
     },
   };
 }
