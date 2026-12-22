@@ -89,6 +89,7 @@ function showKeep() {
 }
 
 function showRanks() {
+  chart.setStrength(symbol, ratings?.ratings[symbol]?.months12 ?? null);
   // An index isn't ranked among stocks.
   if (INDEXES.some((i) => i.symbol === symbol)) $("#ratings").replaceChildren();
   else showRatings($("#ratings"), symbol, ratings, priceStatus);
