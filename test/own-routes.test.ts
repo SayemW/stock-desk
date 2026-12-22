@@ -115,7 +115,7 @@ test("a tab still open for one person does nothing to the next, who signed in in
   };
   const asked = [["GET", "api/own"], ["POST", "api/own"], ["PUT", "api/own/note/A"], ["DELETE", "api/own/note/A"], ["POST", "auth/forget"], ["GET", "api/watch"], ["PUT", "api/watch?name=Tab"]] as const;
   for (const [method, path] of asked) {
-    assert.equal(await ask(method, path, { cookie: ben.cookie, "x-person": ann["x-person"] }), 409, `${method} ${path}`);
+    assert.equal(await ask(method, path, { cookie: ben.cookie, "x-person": ann["x-person"] }), 412, `${method} ${path}`);
     // The session ended.
     assert.equal(await ask(method, path, { "x-person": ann["x-person"] }), 401, `${method} ${path}`);
     // What only the page's own parts ask has to say it; the lists are asked at home too.
