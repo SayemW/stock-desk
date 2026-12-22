@@ -55,8 +55,8 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
 }
 #ratings :is(th, td):first-child { text-align: left; }
 #grades summary, #ratings summary { color: var(--dim); cursor: pointer; margin: 4px 0 10px; }
-#strip { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 3px; background: var(--panel); border-left: 1px solid var(--line); }
-#strip button { writing-mode: vertical-rl; padding: 9px 3px; }
+#strip { overflow: auto; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 3px; background: var(--panel); border-left: 1px solid var(--line); }
+#strip button { flex: none; writing-mode: vertical-rl; padding: 9px 3px; }
 #panel { width: 250px; flex: none; overflow: auto; border-left: 1px solid var(--line); padding: 6px 10px; }
 #panel[hidden] { display: none; }
 #panel header { display: flex; justify-content: space-between; align-items: center; padding: 0; border: 0; }
@@ -73,7 +73,7 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
   /* Under the chart, where they're found without scrolling past the figures. */
   #panel { order: 1; }
   #figures { order: 2; }
-  #strip { flex-direction: row; border-left: 0; }
+  #strip { flex-wrap: wrap; flex-direction: row; border-left: 0; }
   #strip button { writing-mode: horizontal-tb; padding: 3px 9px; }
   #panel { width: auto; border-left: 0; }
   #top:has(#panel:not([hidden])) #figures { display: block; }
