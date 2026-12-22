@@ -26,6 +26,7 @@ function open(settings: Partial<Env> = {}) {
   const { app, bySession, byTicket, isIn } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
   app.get("/", async (c) => c.text(await isIn(c) ? "the app" : "please sign in"));
+  app.get("/careless", byTicket, () => new Response("prices", { headers: { "cache-control": "public, max-age=60" } }));
   app.on(["GET", "PUT"], "/mine", bySession, (c) => c.text(c.get("person")));
 
   /** A browser as far as signing in needs one. */
@@ -87,10 +88,9 @@ test("a ticket opens files without the database, until it runs out", async () =>
   assert.equal(await (await ann.ask("/")).text(), "please sign in");
   await ann.signIn("ann");
   assert.equal(await (await ann.ask("/")).text(), "the app");
-  assert.ok(ann.jar.has("__Host-ticket"));
-  ann.jar.delete("__Host-ticket");
   const first = await ann.ask("/file");
   assert.deepEqual([await first.text(), first.headers.get("cache-control")], ["prices", "private"]);
+  assert.equal((await ann.ask("/careless")).headers.get("cache-control"), "private, no-cache");
   assert.ok(ann.jar.has("__Host-ticket"));
   asked.length = 0;
   // Now and then a call is written down for the day's limit.
@@ -243,14 +243,26 @@ test("a day used up ends files and own things, but not signing out or deleting, 
   assert.equal((await ann.ask("/file")).status, 200);
   ann.jar.delete("__Host-ticket");
   assert.deepEqual([(await ann.ask("/file")).status, (await ann.ask("/mine")).status, (await ben.ask("/file")).status], [429, 429, 200]);
+  // The page itself still opens, or she couldn't get to signing out.
+  assert.equal(await (await ann.ask("/")).text(), "the app");
   assert.equal((await change(ann, "/auth/out", id)).status, 204);
   await ann.signIn("ann");
   assert.equal((await change(ann, "/auth/forget", id)).status, 204);
   assert.equal(sqlite.prepare("SELECT count(*) n FROM days WHERE person = ?").get(id)!.n, 0);
 });
 
+const addPeople = (sqlite: ReturnType<typeof testD1>["sqlite"], ...ids: string[]) => ids.forEach((id) => sqlite.prepare("INSERT INTO people VALUES (?, ?, '')").run(id, `google ${id}`));
+
+test("a ticket that outlives the account leaves nothing behind", async () => {
+  const { d1, sqlite } = testD1(), limits = makeLimits(d1, undefined, { random: () => 0 });
+  await limits.person("gone");
+  assert.equal((await thrown(limits.stock("gone", "AAPL"))).status, 401);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM days").get()!.n, 0);
+});
+
 test("one call in twenty is written down, as twenty", async () => {
   const { d1, sqlite } = testD1();
+  addPeople(sqlite, "1");
   let next = 0;
   const limits = makeLimits(d1, undefined, { random: () => (next++ % 20) / 20 });
   for (let i = 0; i < 100; i++) await limits.person("1");
@@ -259,12 +271,14 @@ test("one call in twenty is written down, as twenty", async () => {
 
 test("a person opens so many different stocks a day, each as often as they like", async () => {
   const { d1, sqlite } = testD1(), evening = Date.parse("2026-12-22T23:00:00Z");
+  addPeople(sqlite, "1", "2");
   const at = (now: number) => makeLimits(d1, undefined, { now: () => now }), limits = at(evening);
   for (let i = 0; i < DAY_STOCKS; i++) await limits.stock("1", `S${i}`);
   await limits.stock("1", "S7");
   const refused = await thrown(limits.stock("1", "S"));
   assert.deepEqual([refused.status, refused.retry], [429, 3600]);
   assert.match(refused.error, /300 different stocks/);
+  for (const text of ["AAPL MSFT NVDA", " AAPL", "aapl", "", "A".repeat(16), "%"]) assert.equal((await thrown(limits.stock("2", text))).status, 400, text);
   await limits.stock("2", "S");
   assert.equal(sqlite.prepare("SELECT stocks FROM days WHERE person = '1'").get()!.stocks, DAY_STOCKS);
   await at(evening + 3_600_000).stock("1", "S");
@@ -286,6 +300,7 @@ test("two browsers that come first at the same time make one account, with its b
 
 test("every statement goes by an index", async () => {
   const { browser, asked, sqlite, d1 } = open(), ann = browser(), limits = makeLimits(d1, undefined, { random: () => 0 });
+  addPeople(sqlite, "1");
   await limits.person("1");
   await limits.stock("1", "A");
   await ann.signIn("ann");
