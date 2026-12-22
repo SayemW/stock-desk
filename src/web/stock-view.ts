@@ -118,8 +118,10 @@ export class StockView {
     asked.asking = true;
     const [whole, index] = await Promise.all([getWhole(asked.history.symbol).catch(() => null), getWhole(INDEX).catch(() => null)]);
     if (asked !== this.#current) return;
-    if (!whole) return void ($("#status").textContent = "Older prices can't be had now");
-    asked.history = withOlder(asked.history, whole);
+    const longer = whole && withOlder(asked.history, whole);
+    // Not to be had, or not of the same shares: the recent ones stay by themselves.
+    if (!longer || longer.bars.length === asked.history.bars.length) return void ($("#status").textContent = "Older prices can't be had now");
+    asked.history = longer;
     const recent = await getIndex();
     asked.index = index && recent ? withOlder(recent, index) : recent;
     if (asked === this.#current && typeof this.#parts.timeframe() !== "number") await this.redraw();
