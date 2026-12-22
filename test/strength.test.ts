@@ -65,7 +65,7 @@ test("earlier ratings are what the same steps gave on that day", () => {
   const turning = stock((i) => (i < 400 ? 100 + i : 900 - i));
   const report = rate(["X", turning]);
   report.prior.forEach(({ date, ranks }, i) => {
-    const back = [5, 21, 126, 252][i]!;
+    const back = [5, 20, 126, 252][i]!;
     assert.equal(date, calendar[last - back]);
     const then = ratingReport([...field, ["X", turning] as const].map(([s, bars]) => [s, bars.slice(0, -back)] as const), benchmark.slice(0, -back), names)!;
     for (const [symbol, rating] of Object.entries(then.ratings)) assert.equal(ranks[symbol], rating.months12);

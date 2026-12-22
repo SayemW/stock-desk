@@ -1,48 +1,55 @@
+// The Technical panel: how far the price has moved, and how strong the stock has been against others.
+import type { StockValues } from "../shared/measure-types.ts";
 import { NAMES } from "../shared/names.ts";
-import { priorSessions, type RatingReport } from "../shared/strength.ts";
 import { dailyRange, percentChange } from "../shared/series.ts";
-import type { History } from "../shared/types.ts";
+import type { RatingReport } from "../shared/strength.ts";
+import type { Bar } from "../shared/types.ts";
+import { api } from "./api.ts";
 import { direction, el, signed } from "./format.ts";
+import { figures, section, type Line } from "./panel-parts.ts";
 import type { Panel } from "./panels.ts";
 
-const intervals = ["Now", "1 week", "1 month", "6 months", "1 year"];
+/** In trading days. */
+const SPANS = [["Day", 1], ["Week", 5], ["Month", 21], ["Quarter", 63]] as const;
+const BEFORE = ["A week ago", "Four weeks ago", "Six months ago", "A year ago"];
 
-export function technicalPanel(getRatings: () => RatingReport, index: () => Promise<History | null>): Panel {
+export function changes(bars: readonly Bar[]): Line[] {
+  const last = bars.at(-1)!, year = last.time.slice(0, 4);
+  const line = (name: string, before: Bar | undefined): Line => {
+    const value = before && before.close > 0 ? percentChange(last.close, before.close) : null;
+    return [name, signed(value), direction(value)];
+  };
+  // From the last close of the year before.
+  return [...SPANS.map(([name, back]) => line(name, bars.at(-1 - back))), line("This year", bars.findLast((b) => b.time.slice(0, 4) < year))];
+}
+
+const rating = (x: unknown) => (typeof x === "number" ? String(x) : "—");
+
+export function strengthLines(symbol: string, report: RatingReport): Line[] {
+  return [["Now", rating(report?.ratings[symbol]?.months12)], ...BEFORE.map((name, i): Line => [name, rating(report?.prior[i]?.ranks[symbol])])];
+}
+
+export function technicalPanel(getRatings: () => RatingReport): Panel {
   return {
     id: "technical",
     title: "Technical",
     async render(root, { symbol, history, error }) {
-      const bars = history?.bars;
-      const last = bars?.at(-1);
-      if (!bars || !last) return root.append(el("p", error ?? "Waiting for daily prices…"));
-      const changes = el("dl");
-      for (const [name, back] of [["1 day", 1], ["1 week", 5], ["1 month", 21], ["3 months", 63], ["6 months", 126], ["1 year", 252]] as const) {
-        const before = bars.at(-1 - back);
-        const value = before && before.close > 0 ? percentChange(last.close, before.close) : null;
-        changes.append(el("dt", name), el("dd", signed(value), { class: direction(value) }));
+      if (!history?.bars.length) {
+        if (error) root.append(el("p", error));
+        return;
       }
-      root.append(el("h3", "Price change · " + last.time), changes);
-      const range = dailyRange(bars);
-      root.append(el("h3", NAMES.range.name), el("p", range === null ? "—" : `${range.toFixed(1)}% of the price`));
-      const report = getRatings();
-      const benchmark = (await index())?.bars ?? [];
-      if (!root.isConnected) return;
-      const table = el("table");
-      table.createTHead().insertRow().append(el("th", "As of", { class: "text" }), el("th", "RS line"), el("th", NAMES.strength12.name));
-      const body = table.createTBody();
-      const prices = new Map(bars.map(b => [b.time, b.close]));
-      const closes = new Map(benchmark.map(b => [b.time, b.close]));
-      const dates = report ? [report.date, ...report.prior.map(p => p.date)]
-        : [0, ...priorSessions].map(n => benchmark.at(-1 - n)?.time);
-      dates.forEach((date, i) => {
-        const close = date && prices.get(date);
-        const base = date && closes.get(date);
-        const rank = i === 0 ? report?.ratings[symbol]?.months12 : report?.prior[i - 1]?.ranks[symbol];
-        const label = el("td", intervals[i], { class: "text" });
-        label.append(el("br"), el("small", date ?? "—"));
-        body.insertRow().append(label, el("td", close && base ? (close / base).toPrecision(4) : "—"), el("td", String(rank ?? "—")));
-      });
-      root.append(el("h3", "RS line and RS Rating"), table);
+      const report = getRatings(), own = report?.ratings[symbol];
+      const range = dailyRange(history.bars);
+      root.append(...section("Change", figures(changes(history.bars))), ...section(NAMES.strength12.name, figures(strengthLines(symbol, report))));
+      // Only the last line has to be asked for.
+      const values = symbol.startsWith("^") ? null : await api<StockValues>(`values/${encodeURIComponent(symbol)}`).catch(() => null);
+      const high = values?.values.lineHigh;
+      root.append(...section("Also", figures([
+        [NAMES.strength6.name, rating(own?.months6)],
+        [NAMES.strength3.name, rating(own?.months3)],
+        ["RS line at a 52-week high", typeof high === "boolean" ? (high ? "Yes" : "No") : "—"],
+        [NAMES.range.name, range === null ? "—" : `${range.toFixed(1)}%`],
+      ])));
     },
   };
 }
