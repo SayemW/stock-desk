@@ -20,7 +20,7 @@ export function notify(alert: StockAlert, select: (symbol: string) => void) {
   const text = reachedText(alert);
   if (!text || permission() !== "granted") return;
   // The same tag, so that it's there once however many pages show it.
-  const shown = new Notification(text.title, { body: text.body, tag: `${alert.symbol} ${alert.kind} ${alert.met!.at}` });
+  const shown = new Notification(text.title, { body: text.body, icon: "/icon-512.png", tag: `${alert.symbol} ${alert.kind} ${alert.met!.at}` });
   shown.onclick = () => {
     window.focus();
     select(alert.symbol);

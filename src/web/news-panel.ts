@@ -1,4 +1,5 @@
 // The News panel: recent headlines, a filter, and a switch to mark their days on the chart.
+import { isGroup } from "../shared/industry.ts";
 import type { Headline } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
@@ -16,6 +17,7 @@ export function newsPanel(mark: (symbol: string, days: string[]) => void): Panel
     symbolOnly: true,
     async render(root, { symbol }) {
       if (!symbol) return;
+      if (isGroup(symbol)) return root.append(el("p", "A group has no headlines of its own. Choose one of its stocks."));
       root.append(el("p", "Getting headlines…"));
       try {
         const headlines = await api<Headline[]>(`news/${encodeURIComponent(symbol)}`);

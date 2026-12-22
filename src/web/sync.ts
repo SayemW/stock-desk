@@ -25,6 +25,7 @@ export const serverFor = (person: string): Server => ({
   since: (time) => call<Answer>(person, "GET", time === null ? "" : `?since=${time}`),
   put: (id, value) => call(person, "PUT", pathOf(id), value),
   remove: (id) => call(person, "DELETE", pathOf(id)),
+  many: (items) => call(person, "PUT", "", { items }),
   along: (items) => call(person, "POST", "", { items }),
 });
 

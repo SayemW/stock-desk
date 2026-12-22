@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aboutText, barValues, facts, groupText } from "../src/web/header.ts";
+import { aboutText, barValues, facts, groupText, tabTitle } from "../src/web/header.ts";
 
 const words = (columns: ReturnType<typeof facts>) => columns.map((column) => column.map((f) => `${f.label} ${f.text}`));
 
@@ -40,4 +40,8 @@ test("price figures come from the bars", () => {
   assert.equal(values.price, 102);
   assert.equal(values.change, 2);
   assert.deepEqual(barValues({ bars: [] } as never), {});
+});
+
+test("the browser's tab begins with what one looks at", () => {
+  assert.deepEqual([tabTitle("AVGO", 388.94), tabTitle("AVGO", null), tabTitle("", null)], ["AVGO 388.94 · Stock Desk", "AVGO · Stock Desk", "Stock Desk"]);
 });
