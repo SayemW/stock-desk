@@ -3,6 +3,7 @@ import type { Watchlist } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { $ } from "./dom.ts";
 import { enc } from "./kept.ts";
+import { listChanges } from "./list-changes.ts";
 import { Refused } from "./own.ts";
 
 interface Hooks {
@@ -12,12 +13,6 @@ interface Hooks {
   opened(symbols: string[], same: boolean): void;
   /** A list was chosen, so it takes the table from a report. */
   chosen(): void;
-}
-
-/** What was done to many stocks at once. */
-export interface Change {
-  count: number;
-  undo(): Promise<boolean>;
 }
 
 const picker = $<HTMLSelectElement>("#lists");
@@ -35,6 +30,22 @@ const REQUESTS = {
   },
   remove: (entries: number) => (confirm(`Delete “${openName()}” and its ${entries} entries?`) ? `watch/${picker.value}` : null),
 };
+
+/** Switches off what changes lists until `ask` is through, and says why if it doesn't work. */
+async function meanwhileOff(ask: () => Promise<boolean>, after: () => void): Promise<boolean> {
+  const controls = document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("#lists, [data-list], #keep");
+  controls.forEach((c) => (c.disabled = true));
+  try {
+    return await ask();
+  } catch (error) {
+    // Signing in is offered then.
+    if (!(error instanceof Refused && [401, 412].includes(error.status))) alert((error as Error).message);
+    return false;
+  } finally {
+    controls.forEach((c) => (c.disabled = false));
+    after();
+  }
+}
 
 export function makeLists({ symbol, opened, chosen }: Hooks) {
   let lists: Watchlist[] = [];
@@ -56,49 +67,18 @@ export function makeLists({ symbol, opened, chosen }: Hooks) {
   }
 
   /** `then` shows the answer. Whether it worked. */
-  async function change(path: string | null, method: "PUT" | "DELETE", then = () => open()): Promise<boolean> {
+  const change = (path: string | null, method: "PUT" | "DELETE", then = () => open()) => meanwhileOff(async () => {
     if (path === null) return false;
-    const controls = document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("#lists, [data-list], #keep");
-    controls.forEach((c) => (c.disabled = true));
-    try {
-      lists = await api<Watchlist[]>(path, method);
-      then();
-      return true;
-    } catch (error) {
-      // Signing in is offered then.
-      if (!(error instanceof Refused && [401, 412].includes(error.status))) alert((error as Error).message);
-      return false;
-    } finally {
-      controls.forEach((c) => (c.disabled = false));
-      $<HTMLButtonElement>("#delete-list").disabled = lists.length === 1;
-    }
-  }
+    lists = await api<Watchlist[]>(path, method);
+    then();
+    return true;
+  }, () => { $<HTMLButtonElement>("#delete-list").disabled = lists.length === 1; });
 
   const openNew = () => {
     chosen();
     open(lists.at(-1)!.id);
   };
-  /** Another list than the open one leaves the table as it is. */
-  const redraw = (id: number) => () => { if (id === Number(picker.value)) open(id, true); };
-
-  /** Puts stocks into a list or takes them off it. Gives how many that changed and what takes it back; null where it didn't work. */
-  async function put(id: number, symbols: readonly string[], included: boolean): Promise<Change | null> {
-    const before = lists.find((l) => l.id === id)?.symbols ?? [];
-    const meant = symbols.filter((s) => before.includes(s) !== included), path = (some: readonly string[]) => `watch/${id}?symbol=${enc(some.join(","))}`;
-    if (!meant.length) return { count: 0, undo: () => Promise.resolve(true) };
-    if (!(await change(path(meant), included ? "PUT" : "DELETE", redraw(id)))) return null;
-    // Back in their old places, where they were taken off.
-    return { count: meant.length, undo: () => (included ? change(path(meant), "DELETE", redraw(id)) : change(`${path(before)}&first`, "PUT", redraw(id))) };
-  }
-
-  /** A new list with these stocks. The table stays as it is. */
-  async function make(symbols: readonly string[]): Promise<(Change & { name: string }) | null> {
-    if (!(await change(REQUESTS.create(), "PUT", () => open(undefined, true)))) return null;
-    const { id, name } = lists.at(-1)!, remove = () => change(`watch/${id}`, "DELETE", () => open(undefined, true));
-    if (await put(id, symbols, true)) return { name, count: symbols.length, undo: remove };
-    await remove();
-    return null;
-  }
+  const all = () => lists, now = () => Number(picker.value);
 
   picker.onchange = () => {
     chosen();
@@ -112,10 +92,9 @@ export function makeLists({ symbol, opened, chosen }: Hooks) {
   return {
     picker,
     showKeep,
-    put,
-    make,
-    all: () => lists.map(({ id, name }) => ({ id, name })),
-    now: () => Number(picker.value),
+    all,
+    now,
+    ...listChanges({ all, change, create: REQUESTS.create, redraw: () => open(undefined, true), now }),
     /** Once they're loaded, which opens one too. */
     open: () => { if (lists.length) open(); },
     async load() {

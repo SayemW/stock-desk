@@ -7,7 +7,7 @@ import { post } from "./api.ts";
 import { own } from "./keep.ts";
 import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
-import { markPicked, pickAll, pickBox, picking } from "./picking.ts";
+import { rowPicks } from "./picking.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
 import { columns, compare, earnedOf, fill, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
@@ -44,6 +44,12 @@ export function withQuote(row: Rated, stored?: StoredValues, quote?: Quote & { d
   return { ...row, values: { ...row.values, ...(stored ? atPrice(stored, quote) : { price: quote.price, change: quote.change }) } };
 }
 
+/** In pixels; beside a symbol are its box and its flag. */
+function widthOf({ key, title, text }: ReturnType<typeof columns>[number]) {
+  if (key === "symbol") return 100;
+  return text ? 210 : Math.max(82, 28 + title.length * 7);
+}
+
 class StockTable {
   entries: Entry[] = [];
   ordered: Rated[] = [];
@@ -66,9 +72,7 @@ class StockTable {
   wrap: HTMLElement;
   pick: (symbol: string) => void;
   flags: Flags;
-  picking = picking();
-  /** Called when other rows are selected or shown. */
-  onShown = () => {};
+  picks: ReturnType<typeof rowPicks>;
   visibleKey = "";
   first = -1;
   last = -1;
@@ -77,6 +81,7 @@ class StockTable {
     this.table = table;
     this.flags = flags;
     this.wrap = table.parentElement!;
+    this.picks = rowPicks({ table, order: () => this.ordered.map(row => row.symbol), open: () => this.selected });
     this.pick = pick;
     table.style.tableLayout = "fixed";
     this.wrap.style.overflowAnchor = "none";
@@ -115,37 +120,15 @@ class StockTable {
       const mark = this.sort?.key === c.key ? (this.sort.down ? " ↓" : " ↑") : "";
       const th = el("th", c.title + mark, c.text ? { class: "text" } : {});
       th.title = choices.get(c.key)?.name ?? c.title;
-      th.style.width = (c.text && c.key !== "symbol" ? 210 : Math.max(c.key === "symbol" ? 100 : 82, 28 + c.title.length * 7)) + "px";
+      th.style.width = widthOf(c) + "px";
       th.onclick = () => this.sortBy({ key: c.key, down: this.sort?.key === c.key ? !this.sort.down : !c.text });
-      if (c.key === "symbol") {
-        this.flags.heading(th);
-        th.prepend(pickAll(() => this.change(() => this.picking.all(this.shownSymbols()))));
-      }
       titles.append(th);
+      if (c.key !== "symbol") continue;
+      this.flags.heading(th);
+      this.picks.heading(th);
     }
     this.table.tHead = head;
-    this.showPicked();
-  }
-
-  shownSymbols = () => this.ordered.map(row => row.symbol);
-  /** The rows selected, in the order shown. */
-  picked = () => this.shownSymbols().filter(this.picking.has);
-
-  change(act: () => void) {
-    act();
-    this.showPicked();
-    this.onShown();
-  }
-
-  /** A click on a row, or on its box. */
-  clicked(event: MouseEvent, symbol: string, box: boolean) {
-    if (event.shiftKey) this.change(() => this.picking.upTo(symbol, this.shownSymbols(), this.selected));
-    else if (box || event.ctrlKey || event.metaKey) this.change(() => this.picking.turn(symbol));
-    else this.pick(symbol);
-  }
-
-  showPicked() {
-    markPicked(this.table, this.picking.has, this.picking.size, this.ordered.length);
+    this.picks.show();
   }
 
   sortBy(sort: Sort) {
@@ -199,12 +182,10 @@ class StockTable {
     });
     const sort = this.sort;
     if (sort) this.ordered.sort((a, b) => compare(a, b, sort));
-    // What isn't shown any more can't be meant.
-    this.picking.keep(this.shownSymbols());
     this.showCount();
+    this.picks.drawn();
     this.table.setAttribute("aria-rowcount", String(this.ordered.length + 1));
     this.paint(true);
-    this.onShown();
   }
 
   priced = (row: Rated) => withQuote(row, this.extra.get(row.symbol), this.quotes.get(row.symbol));
@@ -235,7 +216,7 @@ class StockTable {
     const old = this.table.tBodies[0];
     if (old) old.replaceWith(body);
     else this.table.append(body);
-    this.showPicked();
+    this.picks.show();
     this.pin();
   }
 
@@ -246,18 +227,15 @@ class StockTable {
     tr.style.height = HEIGHT + "px";
     tr.setAttribute("aria-rowindex", String(index + 2));
     tr.setAttribute("aria-selected", String(entry.symbol === this.selected));
-    tr.onclick = (event) => this.clicked(event, entry.symbol, false);
-    // Shift would select the text between two clicks.
-    tr.onmousedown = (event) => { if (event.shiftKey) event.preventDefault(); };
+    tr.onclick = (event) => { if (!this.picks.clicked(event, entry.symbol)) this.pick(entry.symbol); };
     for (const c of this.fields) {
       const cell = tr.insertCell();
       cell.style.overflow = "hidden";
       cell.style.textOverflow = "ellipsis";
       fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key), earnedOf(entry, c.key));
-      if (c.key === "symbol") {
-        this.flags.mark(cell, entry.symbol);
-        cell.prepend(pickBox(entry.symbol, (event) => this.clicked(event, entry.symbol, true)));
-      }
+      if (c.key !== "symbol") continue;
+      this.flags.mark(cell, entry.symbol);
+      this.picks.row(cell, entry.symbol);
     }
   }
 

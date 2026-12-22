@@ -67,13 +67,13 @@ interface Hooks {
 
 export const nameOf = (flag: number) => `${flag} ${COLORS[flag - 1]![0]}`;
 
-function chip(flag: number | null) {
+export function chip(flag: number | null) {
   const mark = el("span", flag ? String(flag) : "", { class: "flag" });
   if (flag) mark.style.background = COLORS[flag - 1]![1];
   return mark;
 }
 
-export function item(flag: number | null, text: string, act: () => void, chosen?: boolean) {
+function item(flag: number | null, text: string, act: () => void, chosen?: boolean) {
   const button = el("button", "", { type: "button", ...(chosen !== undefined && { "aria-pressed": String(chosen) }) });
   if (flag) button.append(chip(flag));
   button.append(text);
@@ -82,7 +82,7 @@ export function item(flag: number | null, text: string, act: () => void, chosen?
 }
 
 /** The one small list that opens under whatever was clicked. */
-export function makeList() {
+function makeList() {
   const box = el("div", "", { class: "flags", popover: "auto", role: "dialog" });
   document.body.append(box);
   return {
@@ -100,29 +100,35 @@ export function makeList() {
   };
 }
 
-export function makeFlags() {
-  const { open, closing } = makeList();
-  const store = flagStore(own.getItem(KEPT));
-  let hooks: Hooks = { symbols: () => [], redraw() {}, sort() {} };
-
+/** Changes flags, keeps them and shows them. */
+function changing(store: ReturnType<typeof flagStore>, redraw: () => void) {
   function save() {
     try { own.setItem(KEPT, store.text()); }
     catch { alert("Could not save flags in this browser."); }
-    hooks.redraw();
+    redraw();
   }
-
-  function put(symbol: string, flag: number) {
-    if (!symbol) return;
-    store.put(symbol, flag);
-    save();
-  }
-
-  /** The same for many. Gives what takes it back. */
+  /** Many at once. Gives what takes it back. */
   function set(next: ReadonlyMap<string, number>): () => void {
     const before = store.set(next);
     save();
     return () => void set(before);
   }
+  return {
+    set,
+    put(symbol: string, flag: number) {
+      if (!symbol) return;
+      store.put(symbol, flag);
+      save();
+    },
+  };
+}
+
+export function makeFlags() {
+  const { open, closing } = makeList();
+  const store = flagStore(own.getItem(KEPT));
+  let hooks: Hooks = { symbols: () => [], redraw() {}, sort() {} };
+
+  const { put, set } = changing(store, () => hooks.redraw());
 
   function offer(at: Element, symbol: string) {
     const now = store.of(symbol);

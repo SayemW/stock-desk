@@ -130,13 +130,12 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
   },
 });
 
-const rowActions = makeRowActions({
-  flags, lists, picked: table.picked,
-  clear: () => table.change(table.picking.clear),
+const rowActions = makeRowActions($("#tablewrap"), {
+  flags, lists, picked: table.picks.now, clear: table.picks.clear,
   showing: () => (reports.showing("flagged") ? "flagged" : reports.showing() ? "other" : "list"),
   again: () => void reports.run(),
 });
-table.onShown = rowActions.show;
+table.picks.changed = rowActions.show;
 
 function setRankings(next: Rankings, progress: string) {
   rankings = next;
@@ -161,14 +160,14 @@ function showLive(answer: LiveAnswer) {
 }
 
 const typing = (target: EventTarget | null) =>
-  (target instanceof HTMLInputElement && target.type !== "checkbox") || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+  target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== "checkbox");
 
 const KEYS: Record<string, () => void> = {
   "/": () => $("#search input").focus(),
   ArrowDown: () => void step(1),
   ArrowUp: () => void step(-1),
   Escape: () => {
-    if (table.picking.size) table.change(table.picking.clear);
+    if (table.picks.size) table.picks.clear();
     else if (pastDay()) void past.go(null);
   },
   ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => { if (!rowActions.flagPicked(flag)) flags.put(stock.symbol, flag); }])),
