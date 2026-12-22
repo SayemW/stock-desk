@@ -202,6 +202,17 @@ class StockChart {
     this.#redraw(this.#now);
   }
 
+  /** Like `show`, but for the same stock up to another day: the view stays as wide, and as far from the latest bar. */
+  moveTo(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
+    const view = this.#view();
+    const same = !this.#within && this.#now?.history.symbol === history.symbol && this.#now.timeframe === timeframe;
+    if (!same || !view || !this.#shown.length) return this.show(history, index, figures, timeframe);
+    const bars = aggregate(history.bars, timeframe), by = bars.length - this.#hidden - this.#shown.length;
+    this.#now = { history, index, figures, timeframe };
+    this.#hidden = leftOut(bars, earliestLine(history.symbol));
+    this.#draw(this.#now, bars, { from: view.from + by, to: view.to + by });
+  }
+
   /** Draws the bars left out so far, once the view comes near them. */
   #reachBack() {
     const view = this.#view();
