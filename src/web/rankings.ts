@@ -4,9 +4,10 @@ import type { CompanyStatus } from "../server/companies.ts";
 import type { Grades } from "../shared/combined.ts";
 import type { RatingReport } from "../shared/strength.ts";
 import { api } from "./api.ts";
+import type { Scores } from "./desk.ts";
 import { pastDay } from "./past.ts";
 
-type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; lateSince: string | null; ratingsFrom: string | null };
+type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; lateSince: string | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
 
 export interface Rankings {
   prices: BulkStatus | null;
@@ -14,9 +15,6 @@ export interface Rankings {
   day: string | null;
   scores: (symbol: string) => Scores;
 }
-
-/** The ratings that every row of the table has. */
-export interface Scores { combined: number | null; strength: number | null; earnings: number | null; industry: number | null }
 
 const WORKING = 5000;
 const SETTLED = 300_000;
@@ -85,7 +83,8 @@ export function followRankings(changed: (rankings: Rankings, progress: string) =
     const status = await api<Status>("status").catch(() => null);
     // The page has gone to a past day meanwhile, which was looked up then.
     if (pastDay()) return;
-    if (status) {
+    if (status?.night) changed({ prices: status, ...(await api<Omit<Rankings, "prices">>("scores")) }, "");
+    else if (status) {
       const found = await (status.ratingsFrom ? fetchPublished(status.ratingsFrom) : fetchOwn(status));
       changed(withScores(status, found), progress(status));
     }

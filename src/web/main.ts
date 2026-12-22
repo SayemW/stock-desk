@@ -10,23 +10,17 @@ import { api, wholeHistory } from "./api.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
-import { checklist } from "./checklist.ts";
 import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
 import { dayText, el } from "./format.ts";
-import { getGroups, industryPanel } from "./industry-panel.ts";
 import { hearOtherTabs, own } from "./keep.ts";
-import { expect, forget, getHistory } from "./kept.ts";
+import { expect, forget, getGroups, getHistory } from "./kept.ts";
 import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
-import { marketPanel } from "./market-panel.ts";
 import { makeMenu } from "./menu.ts";
-import { newsPanel } from "./news-panel.ts";
 import { notesPanel } from "./notes-panel.ts";
-import { numbersPanel } from "./numbers.ts";
-import { ownersPanel } from "./owners.ts";
-import { makePanels } from "./panels.ts";
+import { later, makePanels } from "./panels.ts";
 import { partsNow, setPart, setupParts } from "./parts.ts";
 import { offerPatternReports, patternPanels } from "./patterns.ts";
 import { makePastBar } from "./past-bar.ts";
@@ -40,7 +34,6 @@ import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
 import { StockView } from "./stock-view.ts";
 import { makeTable } from "./table.ts";
-import { technicalPanel } from "./technical.ts";
 import { makeTree } from "./tree.ts";
 
 // Before the chart, which is drawn as big as its place is.
@@ -73,14 +66,14 @@ const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
   ...patternPanels,
-  industryPanel({ open, report: (name) => reports.open(name) }),
-  checklist,
-  numbersPanel,
-  ownersPanel,
-  technicalPanel(),
-  newsPanel((symbol, days) => chart.setNews(symbol, days)),
+  later({ id: "industry", title: "Industry", symbolOnly: true }, (all) => all.industryPanel({ open, report: (name) => reports.open(name) })),
+  later({ id: "checklist", title: "Checklist" }, (all) => all.checklist),
+  later({ id: "numbers", title: "Numbers", symbolOnly: true }, (all) => all.numbersPanel),
+  later({ id: "owners", title: "Owners", symbolOnly: true }, (all) => all.ownersPanel),
+  later({ id: "technical", title: "Technical" }, (all) => all.technicalPanel()),
+  later({ id: "news", title: "News", symbolOnly: true }, (all) => all.newsPanel((symbol, days) => chart.setNews(symbol, days))),
   notesPanel(player.stop),
-  marketPanel({ prices: getHistory, market: () => api<Market>("market"), open }),
+  later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open })),
 ]);
 const flags = makeFlags();
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), (symbol) => void stock.select(symbol), flags);
