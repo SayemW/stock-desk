@@ -114,6 +114,12 @@ function yearFigures(company: Company, year: Period | null) {
   };
 }
 
+/** The latest quarter's, unless that is too long ago. */
+function latestMargin(company: Company, today: number): number | null {
+  const latest = company.quarters.at(-1);
+  return latest && isRecent(latest.end, today, 200) ? (latest.margin ?? null) : null;
+}
+
 function dividendYield(dividends: History["dividends"], price: number | null, today: number): number | null {
   if (!dividends || !price) return null;
   const paid = dividends.filter((d) => isRecent(d.date, today, 365)).reduce((total, d) => total + d.amount, 0);
@@ -151,7 +157,7 @@ export function companyNumbers(company: Company, history: History, index: readon
   const price = history.bars.at(-1)?.close ?? null;
   const shares = receipt ? null : company.shares;
   const marketValue = shares && price ? shares * price : null;
-  const total = lastFour(company.quarters, today), latest = company.quarters.at(-1);
+  const total = lastFour(company.quarters, today);
   const year = lastYear(company, today);
   const growth = threeYearGrowth(company, year, today);
   const eps = growth("eps"), sales = growth("sales"), priced = receipt || company.currency ? null : price;
@@ -166,7 +172,7 @@ export function companyNumbers(company: Company, history: History, index: readon
     salesGrowth: sales.rate,
     byYear: { eps: eps.byYear, sales: sales.byYear },
     ...yearFigures(company, year),
-    netMargin: latest && isRecent(latest.end, today, 200) ? (latest.margin ?? null) : null,
+    netMargin: latestMargin(company, today),
     beta: beta(history.bars, index),
     dividendYield: dividendYield(history.dividends, price, today),
   };

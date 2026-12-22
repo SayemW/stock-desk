@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shortTable, type Table } from "../src/shared/files.ts";
-import type { Rule, ScreenResult, StockValues, TableValues } from "../src/shared/measure-types.ts";
-import type { Report, SymbolInfo } from "../src/shared/types.ts";
+import type { Rule, ScreenResult, TableValues } from "../src/shared/measure-types.ts";
+import type { Report, Row, SymbolInfo } from "../src/shared/types.ts";
 import { makeDesk } from "../src/web/desk.ts";
 import { Refused } from "../src/web/own.ts";
 
@@ -16,6 +16,7 @@ const files: Record<string, Table> = {
   table: { ...base, columns: { "changeOver:12:m": [60, 10, null], reported: ["2026-12-17", null, null], sinceResults: [4, null, null], resultsFiled: [true, null, null], netMargin: [40, 23, null], beforeDay: [null, DAY, null], beforeClose: [null, 69, null], beforeRanges: [null, null, null] } },
   "period/changeOver-20d": { ...base, columns: { "changeOver:20:d": [15, 2, null] } },
 };
+const LISTS = { "new-highs": ["NEW", "AVGO"], "volume-leaders": [] };
 
 const made = (table: Table) => JSON.parse(JSON.stringify(shortTable(table))) as unknown;
 
@@ -25,6 +26,7 @@ function desk(night = () => files) {
   const answer = makeDesk(async (name) => {
     fetched.push(name);
     if (down) throw new TypeError("no connection");
+    if (name === "reports") return LISTS;
     const file = night()[name];
     if (!file) throw new Refused(404, "Not found");
     return made(file);
@@ -44,7 +46,7 @@ test("the first part answers what is usual, and each file is fetched once and on
   assert.deepEqual(list.rows.map((r) => r.values), [{ price: 70, epsChange0: null, "vsAverage:50:d": -1 }, { price: 12, "vsAverage:50:d": null }]);
   assert.deepEqual(list.rows.map((r) => r.before), [{ day: DAY, close: 69, fifty: null, ranges: null }, null]);
   assert.equal((await ask<ScreenResult>("screen", { rules: [above("netMargin", 30)] })).rows.length, 1);
-  assert.equal((await ask<StockValues>("values/AVGO")).values.netMargin, 40);
+  assert.equal((await ask<Row>("row/AVGO")).yearChange, 60);
   assert.deepEqual(fetched, ["first", "table"]);
 });
 
@@ -65,14 +67,19 @@ test("reports, one stock and the search come from the table", async () => {
   const report = await ask<Report>("reports/just-reported");
   assert.deepEqual([report.rows.map((r) => [r.symbol, r.yearChange]), report.complete], [[["AVGO", 60]], true]);
   assert.deepEqual((await ask<SymbolInfo[]>("search?q=coca%20cola")), [{ symbol: "KO", name: "Coca-Cola Company", exchange: "NYSE" }]);
-  const one = await ask<StockValues>("values/NEW");
-  assert.deepEqual([one.asOf, one.name, one.values.price, one.values.combined, one.values.beta], [DAY, "Newcomer", 12, null, null]);
-  await assert.rejects(ask("values/NOPE"), (error) => error instanceof Refused && error.status === 404);
+  const one = await ask<Row>("row/NEW");
+  assert.deepEqual([one.name, one.price, one.yearChange, one.epsChange], ["Newcomer", 12, null, null]);
+  await assert.rejects(ask("row/NOPE"), (error) => error instanceof Refused && error.status === 404);
+});
+
+test("new highs and volume increases keep the order they were found in", async () => {
+  const { ask } = desk(), highs = await ask<Report>("reports/new-highs"), { rows } = await ask<Report>("reports/volume-leaders");
+  assert.deepEqual([highs.rows.map((r) => [r.symbol, r.price, r.epsChange]), highs.covered, highs.asOf, rows], [[["NEW", 12, null], ["AVGO", 380, 84]], 3, DAY, []]);
 });
 
 test("what no file has is left to the server, and wrong questions are refused as there", async () => {
   const { ask, answer, fetched } = desk();
-  for (const path of ["watch", "live", "news/AVGO", "own", "toString", "groups", "reports/new-highs", "reports/toString"]) assert.equal(answer(path), null);
+  for (const path of ["watch", "live", "news/AVGO", "own", "toString", "groups", "history/^G-SOFTWARE", "values/^G-SOFTWARE", "reports/near-buy-point", "reports/toString"]) assert.equal(answer(path), null);
   await assert.rejects(ask("screen", { rules: [{ measure: "nothing" }] }), (error) => error instanceof Refused && error.status === 400);
   assert.deepEqual(fetched, []);
 });
@@ -80,9 +87,9 @@ test("what no file has is left to the server, and wrong questions are refused as
 test("a file that couldn't be fetched is asked for again", async () => {
   const { ask, line } = desk();
   line(true);
-  await assert.rejects(ask("values/KO"), /no connection/);
+  await assert.rejects(ask("row/KO"), /no connection/);
   line(false);
-  assert.equal((await ask<StockValues>("values/KO")).values.price, 70);
+  assert.equal((await ask<Row>("row/KO")).price, 70);
 });
 
 /** The next night, in which a new stock has moved every place after it. */
@@ -111,5 +118,5 @@ for (const [what, then] of [["replaced", next], ["taken away", { first: next.fir
 
 test("the other files may leave out the stocks, which the first part has", async () => {
   const { ask } = desk(() => ({ ...files, table: { ...files.table!, symbols: [], names: [] } }));
-  assert.equal((await ask<StockValues>("values/KO")).values.netMargin, 23);
+  assert.equal((await ask<Row>("row/KO")).yearChange, 10);
 });

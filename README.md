@@ -58,8 +58,9 @@ SEC_CONTACT=you@example.com ./start
 
 While the market is open, the open stock and the table rows in view follow the price about once a
 minute, from a few Yahoo requests that all tabs share; the top bar says when the newest price is
-from. Nothing is asked for while the page is hidden or the market is closed. Ratings stay as of the
-last download's close.
+from. After the close and before the open, only the open stock is asked for, for its price outside
+regular trading; once those hours are over, once an hour. Nothing is asked for while the page is
+hidden. Ratings stay as of the last download's close.
 
 Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISHED` (this project's releases).
 
@@ -86,8 +87,9 @@ any warning. There are no exceptions: don't add one. `src/server` gets and serve
 
 Nearly all weights and limits of the ratings are in `src/shared/formulas.ts`. The steps are beside it:
 `strength.ts` (RS Rating), `group-index.ts` (industry groups), `earnings-rating.ts` (EPS Rating),
-`company-ratings.ts` (sales, margins and return on equity), `pressure.ts` (Accumulation/Distribution)
-and `combined.ts` (Composite Rating). What each is called on the page is in `src/shared/names.ts`.
+`company-ratings.ts` (sales, margins and return on equity), `pressure.ts` (pressure from price and
+volume, which isn't shown but counts in the Composite Rating) and `combined.ts` (Composite Rating).
+What each is called on the page is in `src/shared/names.ts`.
 `company-shares.ts` says which stocks the others are rated against. To see what a change does to all stocks,
 run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
 it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
@@ -155,11 +157,11 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
 - Ratings from 1 to 99 against US-listed companies: RS Rating (12 months, and one each for 6 and 3),
   EPS Rating, Group RS Rating, and the Composite Rating, which combines these (the 12-month RS Rating
-  only) with the letters below and the distance from the 52-week high. The EPS Rating uses the official figures filed with SEC, one-off items included.
+  only) with the letter below, buying and selling pressure from price and volume, and the distance
+  from the 52-week high. The EPS Rating uses the official figures filed with SEC, one-off items included.
   Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
   profit for common shares and share count, and marked ~.
-- Letters: A+ to E for Accumulation/Distribution over the last 50 sessions, and A to E, a fifth of the
-  companies each, for sales, margins and return on equity. The help page says how each rating is worked out.
+- A letter from A to E, a fifth of the companies each, for sales, margins and return on equity. The help page says how each rating is worked out.
 - Growth over 3 years, Earnings Stability, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
 - Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.

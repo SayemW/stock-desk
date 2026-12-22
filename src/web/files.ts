@@ -1,12 +1,16 @@
 // The ready-made files at our address (docs/ready-made.md), and the page's answers from them. Where the
 // server gives out none, every question goes to the server itself.
+import { HOME } from "../shared/ready.ts";
 import { answered } from "./answer.ts";
 import { makeDesk } from "./desk.ts";
 import type { GetFile } from "./night.ts";
+import { Refused } from "./own.ts";
 import { NIGHT, STORE } from "./place.ts";
 
 /** A new night comes once a day, and each look is one of the calls that a day has for everybody. */
 const LOOK = 30 * 60_000;
+/** On one's own computer a look costs nothing, and the server there says how far the data is. */
+const atHome = (night: string | null | undefined) => night === null || !!night?.startsWith(HOME);
 
 export interface Place {
   /** The name of the newest night; null where there are no files. */
@@ -26,8 +30,13 @@ function ofNight(night: string, place: Place, again: () => Promise<void>): GetFi
   let begun = false;
   return async (file) => {
     if (file === "first" && begun) await again();
-    if (file === "first") begun = true;
-    return place.file(night, file);
+    if (file !== "first") return place.file(night, file);
+    begun = true;
+    return place.file(night, file).catch(async (error: unknown) => {
+      // It's gone, and the browser hasn't kept it either.
+      if (error instanceof Refused && error.status === 404) await again();
+      throw error;
+    });
   };
 }
 
@@ -74,10 +83,10 @@ export function makeFiles(place: Place, changed: () => void, now = Date.now) {
     if (before) changed();
   }
 
-  /** Asks for the newest night, once at a time and no more often than every half hour. */
+  /** Asks for the newest night, once at a time, and online no more often than every half hour. */
   function look(): Promise<void> {
     if (looking) return looking;
-    if (now() - looked < LOOK) return Promise.resolve();
+    if (!atHome(night) && now() - looked < LOOK) return Promise.resolve();
     looked = now();
     const asked = place.current().then(take);
     // Without an answer, the next question asks again where nothing is known yet.
@@ -94,6 +103,7 @@ export function makeFiles(place: Place, changed: () => void, now = Date.now) {
     // The night of the last visit answers at once. Whether there's a newer one is asked meanwhile, and again
     // with the question how far everything is, which the page repeats every few minutes.
     else if (seen && (looked === -Infinity || path === "status")) look().catch(() => {});
+    if (path === "status" && atHome(night)) return null;
     return answerOf<T>(() => desk, path, payload);
   };
 }

@@ -12,6 +12,7 @@ import { dayText, el, price } from "./format.ts";
 import { askPermission, notify, permission } from "./notify.ts";
 import { section, wideButton } from "./panel-parts.ts";
 import type { Panel } from "./panels.ts";
+import { own } from "./keep.ts";
 import { pastDay } from "./past.ts";
 
 const REFRESH = 300_000;
@@ -71,7 +72,8 @@ function line(store: AlertStore, item: StockAlert, select: (symbol: string) => v
     return made;
   };
   const { target } = evaluate(item, last), about = el("span", levelText(item, met ? met.level : target));
-  if (!met && last && target === null) about.append(el("br"), "Not known yet: the stock hasn't traded for long enough");
+  if (!met && isGroup(item.symbol)) about.append(el("br"), "Not checked: alerts are for stocks and indexes");
+  else if (!met && last && target === null) about.append(el("br"), "Not known yet: the stock hasn't traded for long enough");
   if (met) about.append(el("br"), `${dayText(newYork(met.at).day)}, ${clockTime(met.at)}`);
   const row = el("li", "", last && !met ? { title: `${price(last.price)} on ${last.date}` } : {});
   row.append(
@@ -139,7 +141,7 @@ export function makeAlerts(select: (symbol: string) => void) {
     redraw();
     changed();
   });
-  const { chart, lines } = makeAlertMenu(store);
+  const chart = makeAlertMenu(store);
 
   const panel: Panel = {
     id: "alerts",
@@ -156,8 +158,10 @@ export function makeAlerts(select: (symbol: string) => void) {
       setBars = (symbol, bars) => {
         if (symbol === stock.symbol && root.isConnected) show(bars);
       };
-      const list = el("div");
-      root.append(list, opener(form, stock.symbol), form, el("p", "Or right-click the chart at the price. Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York, while Stock Desk is open."));
+      const list = el("div"), messages = el("div");
+      // On one's own computer there is no server to send any.
+      if (own.person !== null) void import("./later.ts").then((all) => all.showMessages(messages)).catch(() => {});
+      root.append(list, opener(form, stock.symbol), form, el("p", `Or right-click the chart at the price. Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York${own.person === null ? ", while Stock Desk is open" : ""}.`), messages);
       redraw = () => {
         if (!list.isConnected) return;
         list.replaceChildren(...listed(store, select, () => redraw()));
@@ -168,7 +172,7 @@ export function makeAlerts(select: (symbol: string) => void) {
   window.setInterval(() => void store.refresh(), REFRESH);
   void store.refresh();
   const check = () => alone(async () => {
-    for (const met of await store.check()) notify(met, select);
+    for (const met of await store.check()) void notify(met, select).catch(() => {});
   });
   window.setInterval(() => void check(), EVERY);
   void check();
@@ -176,8 +180,8 @@ export function makeAlerts(select: (symbol: string) => void) {
     panel,
     /** For the chart. */
     chart,
-    /** The lines about alerts for a menu on rows of the table. */
-    lines,
+    /** For the menu on rows of the table. */
+    store,
     /** `act` is called whenever an alert changes, or a price that one waits for. */
     watch(act: () => void) { changed = act; },
     observe(symbol: string, bars: Bar[], fetchedAt: string) {

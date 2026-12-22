@@ -39,7 +39,6 @@ export function ratingLines(v: StockValues["values"], noEarnings = ""): RatingLi
     { ...called("combined"), value: rank(v.combined) },
     earnings,
     { ...called("industryRating"), value: rank(v.industryRating) },
-    { ...called("pressure"), value: grade(v.pressure) },
     { ...called("business"), value: grade(v.business) },
     { ...called("steadiness"), value: rank(v.steadiness), title: `${NAMES.steadiness.name}: 1 for the steadiest earnings, 99 for the least steady; none after a loss` },
   ];

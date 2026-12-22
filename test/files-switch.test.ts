@@ -9,12 +9,13 @@ const MINUTE = 60_000;
 const table = (day: string, columns: Record<string, unknown[]>) => shortTable({ asOf: day, updated: `${day}T22:30:00.000Z`, symbols: ["AAA"], names: ["A Inc."], columns: columns as Record<string, number[]> });
 const night = (day: string, combined: number) => ({
   first: table(day, { priceDay: [day], combined: [combined], strength12: [90], earnings: [80], industryRating: [null], price: [1] }),
+  "stock/AAA": { measured: { priceDay: day, name: "A Inc.", values: { netMargin: combined } } },
   table: table(day, { beforeDay: [null], netMargin: [combined] }),
 });
 
 /** Our address with the night that is the newest, or none, and a browser that may hold one from before. */
 function host(current: string | null, held: string | null = null) {
-  const nights: Record<string, Record<string, unknown>> = { one: night("2026-12-21", 70), two: night("2026-12-22", 75) };
+  const nights: Record<string, Record<string, unknown>> = { one: night("2026-12-21", 70), two: night("2026-12-22", 75), "home-1": night("2026-12-21", 60), "home-2": night("2026-12-22", 65) };
   const asked: string[] = [], state = { current, held, nights, down: false, time: 0, changes: 0 };
   const files = makeFiles({
     async current() {
@@ -36,10 +37,10 @@ function host(current: string | null, held: string | null = null) {
 }
 const settled = () => new Promise((done) => setTimeout(done, 5));
 
-test("where there are no files, the server is asked for everything, and the files only once", async () => {
+test("where there are no files, the server is asked for everything, and the files again only with how far it is", async () => {
   const { files, asked } = host(null);
   for (const path of ["values/AAA", "status", "watch"]) assert.equal(await files(path), null);
-  assert.deepEqual(asked, ["current"]);
+  assert.deepEqual(asked, ["current", "current"]);
 });
 
 test("without a connection it isn't settled whether there are files", async () => {
@@ -99,6 +100,13 @@ test("where a night's file is gone, the question is answered by the next night",
   assert.equal(found!.answer.values.netMargin, 75);
 });
 
+test("where a night is gone that this browser kept only in part, the next one answers", async () => {
+  const { files, state } = host("two", "one");
+  delete state.nights.one;
+  assert.equal((await files<{ values: Record<string, unknown> }>("values/AAA"))!.answer.values.netMargin, 75);
+  assert.equal(state.held, "two");
+});
+
 test("where the files are gone, the server is asked again", async () => {
   const { files, asked, state, combined } = host("one");
   await combined();
@@ -107,10 +115,22 @@ test("where the files are gone, the server is asked again", async () => {
   await files("status");
   await settled();
   for (const path of ["status", "values/AAA"]) assert.equal(await files(path), null);
-  assert.deepEqual([asked, state.changes, state.held], [["current", "one/first", "current"], 1, null]);
+  assert.deepEqual([asked, state.changes, state.held], [["current", "one/first", "current", "current"], 1, null]);
 });
 
 test("lists, news and live prices are the server's in any case", async () => {
   const { files } = host("one");
   for (const path of ["watch", "live", "news/AAA", "own", "whole/AAA"]) assert.equal(await files(path), null);
+});
+
+test("at home the server says how far the data is, and a new set is found with that question", async () => {
+  const { files, state, combined } = host(null);
+  assert.equal(await files("status"), null);
+  for (const [name, rating] of [["home-1", 60], ["home-2", 65]] as const) {
+    state.current = name;
+    assert.equal(await files("status"), null);
+    await settled();
+    assert.equal(await combined(), rating);
+  }
+  assert.equal(state.changes, 1);
 });

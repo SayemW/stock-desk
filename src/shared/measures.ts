@@ -33,7 +33,6 @@ export const MEASURES: Measure[] = [
   number("ratings", ...named("strength6")),
   number("ratings", ...named("strength3")),
   number("ratings", ...named("industryRating")),
-  grade("ratings", ...named("pressure"), whole),
   grade("ratings", ...named("business"), whole),
   number("ratings", "steadiness", `${NAMES.steadiness.name} (1 is the steadiest)`, NAMES.steadiness.short),
 

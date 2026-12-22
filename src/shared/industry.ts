@@ -57,7 +57,7 @@ export interface StockRow {
 }
 
 /** What a stock is compared by within its group, in the panel's order. */
-export const PLACES = ["earnings", "strength12", "pressure", "business", "combined"] as const;
+export const PLACES = ["earnings", "strength12", "business", "combined"] as const;
 export type PlaceId = (typeof PLACES)[number];
 
 const PREFIX = "^G-";
