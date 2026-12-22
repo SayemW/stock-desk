@@ -162,8 +162,10 @@ export async function fetchAhead(symbols: readonly string[]) {
     const response = await fetch(address, { cache: "no-store", priority: "low" });
     // Another night has come meanwhile, or nobody is signed in any more: nothing of this one may be left over.
     if (localStorage.getItem(NIGHT) !== night) return;
-    if (response.ok) await files!.put(address, response);
-    else if (response.status !== 404) throw new Error(`No ${symbol} ahead: ${response.status}`);
+    if (response.ok) {
+      await files!.put(address, response);
+      if (gone.has(night!)) return void await files!.delete(address);
+    } else if (response.status !== 404) throw new Error(`No ${symbol} ahead: ${response.status}`);
   }
 }
 
