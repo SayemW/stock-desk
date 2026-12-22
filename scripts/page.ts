@@ -14,7 +14,7 @@ export const isPart = (file: string) => /^part-[A-Z0-9]+\.js(\.map)?$/.test(file
 export const SIGN_IN = { ...MADE, entryPoints: ["src/web/sign-in.ts"], outfile: "dist/sign-in.js" } as const satisfies BuildOptions;
 
 /** What shows a message that comes while the page is closed. */
-export const PUSH = { ...PAGE, entryPoints: ["src/web/push.ts"], outfile: "dist/push.js", sourcemap: false } as const satisfies BuildOptions;
+export const PUSH = { ...MADE, entryPoints: ["src/web/push.ts"], outfile: "dist/push.js" } as const satisfies BuildOptions;
 
 /** All of the page's styles in one file: a third to a half less to fetch than each by itself. */
 export const STYLES = { ...MADE, entryPoints: ["src/web/page.css"], outfile: "dist/page.css" } as const satisfies BuildOptions;
