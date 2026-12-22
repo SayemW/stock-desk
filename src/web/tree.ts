@@ -14,7 +14,7 @@ export function makeTree(root: HTMLElement, lists: HTMLSelectElement, reports: H
     const query = search.value.trim().toLowerCase();
     content.replaceChildren();
     activeList.title = activeList.textContent = lists.selectedOptions[0]?.text ?? "";
-    function section(title: string, picker: HTMLSelectElement, options: HTMLOptionElement[], folder = "") {
+    function section(title: string, options: HTMLOptionElement[], folder = "") {
       const matches = options.filter(o => o.value && (title + " " + o.text).toLowerCase().includes(query));
       if (!matches.length) return;
       const group = el("details");
@@ -28,6 +28,7 @@ export function makeTree(root: HTMLElement, lists: HTMLSelectElement, reports: H
       };
       group.append(summary);
       for (const option of matches) {
+        const picker = option.closest("select")!;
         const button = el("button", option.text, { title: option.text });
         if (option.selected && (picker === reports || !reports.value)) button.setAttribute("aria-current", "true");
         button.disabled = picker.disabled;
@@ -42,11 +43,12 @@ export function makeTree(root: HTMLElement, lists: HTMLSelectElement, reports: H
       }
       content.append(group);
     }
-    section("Lists", lists, [...lists.options]);
+    const others = [...reports.querySelectorAll<HTMLOptionElement>(":scope > option")];
+    section("Lists", [...lists.options, ...others.filter((o) => "asList" in o.dataset)]);
     for (const folder of reports.querySelectorAll("optgroup[data-screens]")) {
-      section("Screens · " + folder.getAttribute("label"), reports, [...folder.querySelectorAll("option")], "screen");
+      section("Screens · " + folder.getAttribute("label"), [...folder.querySelectorAll("option")], "screen");
     }
-    section("Reports", reports, [...reports.querySelectorAll<HTMLOptionElement>(":scope > option")]);
+    section("Reports", others.filter((o) => !("asList" in o.dataset)));
     if (!content.childElementCount) content.append(el("small", "No matches"));
   }
   const observer = new MutationObserver(draw);

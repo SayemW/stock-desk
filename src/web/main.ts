@@ -101,7 +101,16 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
   rows.cancel();
   table.setRows(found);
   table.select(stock.symbol);
-}, lists.open);
+}, lists.open, {
+  flagged() {
+    const symbols = flags.all();
+    player.stop();
+    rows.cancel();
+    table.setSymbols(symbols);
+    table.select(stock.symbol);
+    return symbols.length ? "All flagged stocks" : "No flags yet: keys 1 to 5 flag the open stock";
+  },
+});
 
 function setRankings(next: Rankings, progress: string) {
   rankings = next;
