@@ -12,6 +12,7 @@ import { createList, deleteList, readLists, renameList, setMember } from "./watc
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts";
+import { owners } from "./owners.ts";
 import { news } from "./news.ts";
 import { buildReports, market, report, screen } from "./reports.ts";
 import { companyFinancials } from "./sec.ts";
@@ -144,6 +145,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     }
     return readLists(db);
   }
+  if (what === "owners" && arg) return owners(arg);
   if (what === "groups") return groupTable();
   const symbol = await known(arg ?? "");
   if (what === "news") return news(symbol);

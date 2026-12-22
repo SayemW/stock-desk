@@ -8,6 +8,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "owners": "node --disable-warning=ExperimentalWarning scripts/owners.ts",
     "build": "node scripts/build.ts",
     "start": "node scripts/build.ts && node --disable-warning=ExperimentalWarning src/server/main.ts",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
@@ -20,5 +21,8 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "typescript": "^5.9.3"
+  },
+  "optionalDependencies": {
+    "@duckdb/node-api": "2.0.1-r.2"
   }
 }

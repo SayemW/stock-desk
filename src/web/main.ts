@@ -10,6 +10,7 @@ import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Market, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { makeAlerts } from "./alerts.ts";
+import { ownersPanel } from "./owners.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
 import { industryPanel } from "./industry-panel.ts";
@@ -34,6 +35,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
     void select(s);
   }),
   checklist,
+  ownersPanel,
   newsPanel((s, days) => chart.setNews(s, days)),
   notesPanel(() => play(false)),
   marketPanel({
