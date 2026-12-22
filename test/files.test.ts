@@ -28,6 +28,12 @@ test("a table comes back with numbers as the page shows them, and all else as it
   };
   assert.deepEqual(readTable(written(shortTable(table))), {
     ...table,
-    columns: { ...table.columns, change: [1.23, 0, null], "changeOver:3:w": [12.35, 1234.57, null], marketValue: [3_412_300_000_000, null, 12_346] },
+    columns: { ...table.columns, change: [1.23, -0.004, null], "changeOver:3:w": [12.35, 1234.57, null], marketValue: [3_412_300_000_000, null, 12_346] },
   });
+});
+
+test("a number just short of a round one isn't written as that", () => {
+  const values = [19.997, -0.4996, 20, 7.123456, 0.004, null];
+  const table = { asOf: "2026-12-21", updated: "", symbols: [], names: [], columns: { offHigh: values, marketValue: [49_999_960_000, 51_234_567_890] } };
+  assert.deepEqual(readTable(shortTable(table)).columns, { offHigh: [19.997, -0.4996, 20, 7.12, 0.004, null], marketValue: [49_999_960_000, 51_235_000_000] });
 });
