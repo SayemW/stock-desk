@@ -37,7 +37,7 @@ function show(container: HTMLElement, numbers: CompanyNumbers) {
   list("Value", [
     ["Market value", money(numbers.marketValue)],
     ["Shares", numbers.shares === null ? "—" : amount(numbers.shares)],
-    ["Price / earnings", fixed(numbers.priceEarnings)],
+    ["Price / earnings", (numbers.epsEstimated && numbers.priceEarnings !== null ? "~" : "") + fixed(numbers.priceEarnings)],
     ["Price / sales", fixed(numbers.priceSales)],
     ["Dividend yield", percent(numbers.dividendYield)],
     ["Beta", fixed(numbers.beta, 2)],
@@ -57,4 +57,5 @@ function show(container: HTMLElement, numbers: CompanyNumbers) {
     ["Debt / equity", fixed(numbers.debtToEquity, 2)],
   ]);
   if (numbers.byYear.eps || numbers.byYear.sales) container.append(el("p", "† from fiscal years"));
+  if (numbers.epsEstimated && numbers.priceEarnings !== null) container.append(el("p", "~ from estimated earnings: profit over the share count"));
 }
