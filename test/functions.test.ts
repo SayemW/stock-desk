@@ -23,7 +23,7 @@ const OWN = { origin: DESK };
 /** The app with a file, `/file`, and something of one's own, `/mine`. */
 function open(settings: Partial<Env> = {}) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked });
-  const { app, bySession, byTicket, isIn } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
+  const { app, bySession, byTicket, isIn } = makeApp({ DB: d1, ASSETS: { fetch: async () => new Response(null, { status: 404 }) }, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
   app.get("/", async (c) => c.text(await isIn(c) ? "the app" : "please sign in"));
   app.get("/careless", byTicket, () => new Response("prices", { headers: { "cache-control": "public, max-age=60" } }));

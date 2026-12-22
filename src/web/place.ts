@@ -15,3 +15,12 @@ export function backToPlace() {
   sessionStorage.removeItem(PLACE);
   if (place && !location.hash) history.replaceState(null, "", place);
 }
+
+/** The name of the night whose files this browser keeps, and the store they're in (files.ts). */
+export const NIGHT = "night", STORE = "nights";
+
+/** Nothing with a price stays behind in the browser of someone who isn't signed in any more. */
+export async function forgetFiles() {
+  localStorage.removeItem(NIGHT);
+  if (typeof caches !== "undefined") await caches.delete(STORE).catch(() => false);
+}

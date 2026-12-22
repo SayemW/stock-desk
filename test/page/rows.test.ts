@@ -56,7 +56,7 @@ test("a key and the menu flag all selected rows, and Undo gives each its flag fr
   await row("NVDA").locator(".pick").click();
   await row("MSFT").click({ modifiers: ["Shift"] });
   await page.tab.keyboard.press("2");
-  assert.deepEqual([await flags(), await said()], [{ NVDA: 2, AAPL: 2, MSFT: 2 }, "Flag 2 orange on 3 stocks"]);
+  assert.deepEqual([await said(), await flags()], ["Flag 2 orange on 3 stocks", { NVDA: 2, AAPL: 2, MSFT: 2 }]);
   await undo();
   assert.deepEqual(await flags(), { NVDA: 5 });
   await row("AAPL").click({ button: "right" });

@@ -4,6 +4,7 @@ import { INDEXES } from "../shared/market.ts";
 import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import type { Rated } from "../shared/strength.ts";
 import type { StockValues } from "../shared/measure-types.ts";
+import { withOlder } from "../shared/older.ts";
 import { joined, type Every, type Intraday } from "../shared/intraday.ts";
 import type { Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
@@ -12,7 +13,7 @@ import type { makeChart } from "./chart.ts";
 import { dayText } from "./format.ts";
 import { $ } from "./dom.ts";
 import { makeHeader } from "./header.ts";
-import { enc, get, getGroups, getHistory, getIndex } from "./kept.ts";
+import { enc, get, getGroups, getHistory, getIndex, getWhole } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
@@ -46,6 +47,9 @@ interface Current {
   figures: Financials | null;
   /** Prices within the day, while that is the chart. */
   within?: Intraday;
+  /** The S&P 500 over as many years, once older prices were asked for. */
+  index?: History | null;
+  asking?: true;
 }
 
 const intradayPath = (symbol: string, every: Every) => `intraday/${enc(symbol)}?every=${every}`;
@@ -62,6 +66,7 @@ export class StockView {
 
   constructor(parts: Parts) {
     this.#parts = parts;
+    parts.chart.whenAtStart(() => void this.#reachBack());
   }
 
   /** The same stock, for when the page shows another day. */
@@ -70,6 +75,15 @@ export class StockView {
     this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
     this.#parts.chart.setNews(this.symbol, []);
     await this.#open(this.symbol);
+  }
+
+  /** A new night's figures are there: they take the place of the others without anything going blank. */
+  async renew() {
+    const current = this.#current, history = await getHistory(this.symbol).catch(() => null);
+    if (!history || !current || current !== this.#current) return;
+    current.history = history;
+    this.#showPrices(history);
+    await Promise.all([this.redraw(), this.#loadFigures(history)]);
   }
 
   async select(next: string) {
@@ -97,12 +111,30 @@ export class StockView {
     const asked = this.#current;
     const every = this.#parts.timeframe();
     if (asked && typeof every === "number") return this.#drawIntraday(asked, every);
-    const index = await getIndex();
+    const index = asked?.index ?? await getIndex();
     const timeframe = this.#parts.timeframe();
     // Another stock or timeframe may have come meanwhile, and draws itself.
     if (!asked || asked !== this.#current || typeof timeframe === "number") return;
     $("#chartside").classList.remove("waiting");
     this.#parts.chart.show(asked.history, index, asked.figures, timeframe);
+    // Two years are few weeks and hardly any months.
+    if (timeframe !== "D") void this.#reachBack();
+  }
+
+  /** Puts the older prices before those there are. The view counts from the latest bar, so nothing moves. */
+  async #reachBack() {
+    const asked = this.#current;
+    if (!asked?.history.older || asked.asking) return;
+    asked.asking = true;
+    const [whole, index] = await Promise.all([getWhole(asked.history.symbol).catch(() => null), getWhole(INDEX).catch(() => null)]);
+    if (asked !== this.#current) return;
+    const longer = whole && withOlder(asked.history, whole);
+    // Not to be had, or not of the same shares: the recent ones stay by themselves.
+    if (!longer || longer.bars.length === asked.history.bars.length) return void ($("#status").textContent = "Older prices can't be had now");
+    asked.history = longer;
+    const recent = await getIndex();
+    asked.index = index && recent ? withOlder(recent, index) : recent;
+    if (asked === this.#current && typeof this.#parts.timeframe() !== "number") await this.redraw();
   }
 
   async #drawIntraday(asked: Current, every: Every) {
@@ -146,7 +178,7 @@ export class StockView {
   async #moveChart(quote: LiveQuote | undefined) {
     const asked = this.#current;
     if (asked?.within && asked.within.every === this.#parts.timeframe()) return this.#moveIntraday(asked, asked.within);
-    const index = await getIndex();
+    const index = asked?.index ?? await getIndex();
     if (asked && asked === this.#current) this.#parts.chart.update(asked.history, index && quote ? withPrice(index, quote) : null);
   }
 
@@ -158,6 +190,8 @@ export class StockView {
     // Without the days between still, the next answer tries again.
     if (!joined || !current || current !== this.#current) return;
     current.history = joined;
+    // These are the recent prices again.
+    delete current.asking;
     this.#showPrices(joined);
     await this.redraw();
   }

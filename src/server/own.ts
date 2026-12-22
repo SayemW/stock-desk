@@ -132,6 +132,25 @@ export function drop(db: DatabaseSync, owner: number, kind: string, item: string
   });
 }
 
+/** Many at once: keeps the items in place of what they were, and deletes those whose value is null. What there's no room for is left out. */
+export function change(db: DatabaseSync, owner: number, items: readonly { kind: unknown; item: unknown; value: unknown }[], now = Date.now()) {
+  const left: { kind: string; item: string; error: string }[] = [], gone = items.filter((i) => i.value === null), others = items.filter((i) => i.value !== null);
+  // Something that can't be kept at all is a mistake, and then nothing is changed.
+  for (const { kind, item, value } of others) checked(kind, item, value);
+  together(db, () => {
+    // First what is deleted, which makes room.
+    for (const { kind, item } of gone) drop(db, owner, String(kind), String(item), now);
+    for (const given of others) {
+      try { keep(db, owner, given, now); }
+      catch (error) {
+        if (!(error instanceof HttpError)) throw error;
+        left.push({ kind: String(given.kind), item: String(given.item), error: error.message });
+      }
+    }
+  });
+  return { left };
+}
+
 /** What changed after `since`, oldest first; everything there is where that can't be told, or without it. */
 export function changes(db: DatabaseSync, owner: number, since = 0): Changes {
   const now = latest(db, owner);
