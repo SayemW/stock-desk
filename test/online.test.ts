@@ -10,6 +10,7 @@ test("without any setting there is no signing in; with all of them there is", ()
   const online = readOnline(ALL)!;
   assert.deepEqual([online.who, online.address, [...online.invited]], ["invited", "https://desk.example.com", ["ann@example.com", "ben@example.com"]]);
   assert.equal(readOnline({ ...ALL, WHO: "anyone", INVITED: "" })!.who, "anyone");
+  assert.equal(readOnline({ ...ALL, ADDRESS: "https://localhost", GOOGLE_STAND_IN: "http://localhost:4700" })!.issuer, "http://localhost:4700");
 });
 
 test("settings that don't add up stop the app, and what it says holds no value", () => {
@@ -18,7 +19,7 @@ test("settings that don't add up stop the app, and what it says holds no value",
     { WHO: "anyone" }, { INVITED: "ann@example.com" }, { ADDRESS: "https://desk.example.com" },
     { ...ALL, WHO: "everyone" }, { ...ALL, WHO: "Invited!" }, { ...ALL, INVITED: " , " },
     { ...ALL, ADDRESS: "http://desk.example.com" }, { ...ALL, ADDRESS: "desk.example.com" }, { ...ALL, ADDRESS: "https://desk.example.com/app" },
-    { ...ALL, GOOGLE_STAND_IN: "http://example.com" },
+    { ...ALL, ADDRESS: "http://localhost:4600", GOOGLE_STAND_IN: "http://example.com" }, { ...ALL, GOOGLE_STAND_IN: "http://localhost:4700" },
   ];
   for (const env of wrong) {
     assert.throws(() => readOnline(env), (error: Error) => {
