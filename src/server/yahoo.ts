@@ -106,11 +106,14 @@ export function repaired(raw: History): History {
   return { ...all, bars, splits };
 }
 
-/** The close before `day` on that day's shares; null once Yahoo's latest day is another one. */
+/** The close before `day` on that day's shares; null once Yahoo's latest day is another one, or has no prices. */
 async function closeBefore(client: typeof get, symbol: string, day: string): Promise<number | null> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooName(symbol))}?range=1d&interval=1d`;
   const answer = (await (await client(url)).json()) as ChartAnswer;
-  return parseChart(symbol, answer).bars.at(-1)?.time === day ? answer.chart.result![0]!.meta.chartPreviousClose ?? null : null;
+  const [result] = answer.chart.result ?? [];
+  // Without this, `parseChart` would say that the stock has no prices at all.
+  if (!result?.timestamp) return null;
+  return parseChart(symbol, answer).bars.at(-1)?.time === day ? result.meta.chartPreviousClose ?? null : null;
 }
 
 /** `repaired`; but before all days but the latest are left out, Yahoo is asked whether that one began with a split. */

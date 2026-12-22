@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Bar, History, Split } from "../src/shared/types.ts";
 
+const { download, keptPrices } = await import("../src/server/bulk.ts");
 const { findSplit, foundOn, foundSplits } = await import("../src/server/found-splits.ts");
 const { recentHistory, repaired } = await import("../src/server/yahoo.ts");
 
@@ -36,6 +37,9 @@ test("without a whole ratio that fits the jump, nothing is remembered", async ()
   for (const close of [0.1, 0.74, 2, null]) assert.equal(await look(rise, close), 1);
   assert.deepEqual(foundSplits("UP"), []);
   await look(rise, 0.8);
+  // The opening price was put right later in the evening.
+  await look(history("UP", [...old, { ...bar("2026-12-22", 0.8, 900), open: 0.9 }]), 0.8);
+  assert.equal(Math.round(foundSplits("UP")[0]!.jump * 10) / 10, 9);
   assert.deepEqual([foundSplits("UP").length, foundOn("2026-12-22")], [1, ["UP", "ZB"]]);
 });
 
@@ -54,16 +58,20 @@ test("a download asks for the close before only when it would leave the older da
   t.mock.timers.enable({ apis: ["Date"], now: EVENING });
   const urls: string[] = [];
   const chart = (bars: Bar[], chartPreviousClose: number) => {
+    if (!bars.length) return { chart: { result: [{ meta: { exchangeTimezoneName: "America/New_York" }, indicators: { quote: [{}] } }] } };
     const quote = { open: bars.map((b) => b.open), high: bars.map((b) => b.high), low: bars.map((b) => b.low), close: bars.map((b) => b.close), volume: bars.map((b) => b.volume) };
     return { chart: { result: [{ meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose }, timestamp: bars.map((b) => Date.parse(`${b.time}T14:30:00Z`) / 1000), indicators: { quote: [quote] } }] } };
   };
-  const stocks: Record<string, Bar[]> = { CUT: [...old, bar("2026-12-22", 2.8, 3000)], CALM: [...old, bar("2026-12-22", 0.11, 90_000)] };
+  const stocks: Record<string, Bar[]> = { CUT: [...old, bar("2026-12-22", 2.8, 3000)], CALM: [...old, bar("2026-12-22", 0.11, 90_000)], EMPTY: [...old, bar("2026-12-22", 2.8, 3000)] };
   t.mock.method(globalThis, "fetch", async (url: string) => {
     urls.push(url);
     const bars = stocks[/chart\/(\w+)/.exec(url)![1]!]!;
-    return Response.json(url.includes("range=1d&") ? chart(bars.slice(-1), 3) : chart(bars, 0.1));
+    return Response.json(url.includes("range=1d&") ? chart(url.includes("EMPTY") ? [] : bars.slice(-1), 3) : chart(bars, 0.1));
   });
   assert.deepEqual((await recentHistory("CUT")).bars.map((b) => b.close), [3, 3, 3, 2.8]);
   assert.equal((await recentHistory("CALM")).bars.length, 4);
   assert.deepEqual(urls.map((u) => /(\w+)\?range=(\w+)/.exec(u)!.slice(1).join(" ")), ["CUT 5y", "CUT 1d", "CALM 5y"]);
+  // An empty answer to that question costs the stock no more than its older days.
+  await download(["EMPTY"], recentHistory);
+  assert.deepEqual(keptPrices("EMPTY")?.bars.map((b) => b.close), [2.8]);
 });

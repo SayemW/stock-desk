@@ -32,6 +32,7 @@ export async function findSplit({ symbol, bars }: History, previousClose: () => 
   const close = await previousClose();
   const shares = close ? splitSince(before.close, close) : 1, jump = last.open / before.close;
   if (shares < 2 || !Number.isInteger(shares) || Math.abs(Math.log(jump / shares)) > FITS) return false;
-  db.prepare("INSERT OR IGNORE INTO found_splits VALUES (?, ?, ?, ?)").run(symbol, last.time, 1 / shares, jump);
+  // A later look the same evening may find a corrected opening price, and so another jump.
+  db.prepare("INSERT OR REPLACE INTO found_splits VALUES (?, ?, ?, ?)").run(symbol, last.time, 1 / shares, jump);
   return true;
 }
