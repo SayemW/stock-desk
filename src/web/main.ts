@@ -1,3 +1,5 @@
+import { showGrades } from "./grades.ts";
+import type { CompanyRatings } from "../shared/company-ratings.ts";
 import { checklist } from "./checklist.ts";
 import { showPressure } from "./pressure.ts";
 import { showRatings } from "./ratings.ts";
@@ -25,6 +27,7 @@ const enc = encodeURIComponent;
 
 let priceStatus: BulkStatus | null = null;
 let ratings: RatingReport = null;
+let grades: CompanyRatings | null = null;
 let symbol = "";
 let timeframe: Timeframe = "D";
 let watched: string[] = [];
@@ -53,6 +56,7 @@ function showKeep() {
 
 async function select(next: string) {
   symbol = next;
+  showGrades($("#grades"), symbol, grades);
   $("#pressure").replaceChildren();
   showRatings($("#ratings"), symbol, ratings, priceStatus);
   location.hash = next;
@@ -268,6 +272,8 @@ async function showDownload() {
     showRatings($("#ratings"), symbol, ratings, priceStatus);
     const done = s.loaded + s.noData;
     const c = s.companies;
+    grades = c.complete ? await api<CompanyRatings>("company-ratings").catch(() => null) : null;
+    showGrades($("#grades"), symbol, grades);
     $("#download").textContent = s.running
       ? `Downloading all stocks: ${done} of ${s.expected}`
       : c.running ? `Company figures: ${c.loaded + c.noData} of ${c.expected}` : "";
