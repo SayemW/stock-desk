@@ -10,7 +10,7 @@ import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
-import { columns, compare, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
+import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
 
 type Quote = Omit<LiveQuote, "at">;
 type TimedQuote = Quote & { at: number; day: string };
@@ -222,7 +222,7 @@ class StockTable {
       const cell = tr.insertCell();
       cell.style.overflow = "hidden";
       cell.style.textOverflow = "ellipsis";
-      fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key), !!(entry.values?.epsEstimated ?? entry.epsEstimated));
+      fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key), earnedOf(entry, c.key));
       if (c.key === "symbol") this.flags.mark(cell, entry.symbol);
     }
   }
@@ -272,9 +272,9 @@ class StockTable {
   reprice(row: HTMLTableRowElement) {
     const shown = this.ordered[Number(row.getAttribute("aria-rowindex")) - 2];
     if (shown?.symbol !== row.dataset.symbol || !shown) return;
-    const { values = {}, epsEstimated } = this.priced(shown);
+    const priced = this.priced(shown), { values = {} } = priced;
     for (const [i, c] of this.fields.entries()) {
-      if (c.key in values) fill(row.cells[i]!, c, values[c.key], !!(values.epsEstimated ?? epsEstimated));
+      if (c.key in values) fill(row.cells[i]!, c, values[c.key], earnedOf(priced, c.key));
     }
   }
 

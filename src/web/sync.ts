@@ -1,6 +1,6 @@
 // Keeps this browser's copy and the server in step while someone is signed in.
 import type { ItemId } from "./own-items.ts";
-import { Refused, type Answer, type Own, type Server } from "./own.ts";
+import { refusal, Refused, UsedUp, type Answer, type Own, type Server } from "./own.ts";
 
 /** After the last change, so that dragging or typing isn't a request for every step. */
 const QUIET = 1000;
@@ -15,7 +15,7 @@ async function call<T>(person: string, method: string, path: string, body?: unkn
     headers: { "X-Person": person, ...(text !== undefined && { "Content-Type": "application/json" }) },
   });
   const answer = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Refused(response.status, answer.error ?? `The server answered ${response.status}`);
+  if (!response.ok) throw refusal(response, answer.error);
   return answer;
 }
 
@@ -40,6 +40,8 @@ interface Says {
   ended(): void;
   /** Something can't be kept on the server, and why. */
   problem(why: string): void;
+  /** The host answers nobody until midnight UTC; what isn't sent waits. */
+  usedUp(why: string): void;
 }
 
 export function makeSync(own: Pick<Own, "send" | "fetch">, to: () => Server, says: Says) {
@@ -55,6 +57,7 @@ export function makeSync(own: Pick<Own, "send" | "fetch">, to: () => Server, say
     } catch (error) {
       // Anything else may pass: what isn't sent goes with the next round.
       if (error instanceof Refused && [401, 412].includes(error.status)) says.ended();
+      if (error instanceof UsedUp) says.usedUp(error.message);
     }
   }
 

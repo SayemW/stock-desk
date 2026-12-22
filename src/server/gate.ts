@@ -44,13 +44,16 @@ const SAFE = {
   "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 
+/** What the page before signing in needs and links to. None of it holds a price or anything of a person's. */
+const OPEN = new Set(["/sign-in.js", "/privacy.html", "/style.css"]);
+
 /** The app at a public address, where people sign in. */
 export function onlineGate(online: Online, db: DatabaseSync, dist: string): Gate {
   const rule = ruleOf(online);
   const page = readFileSync(join(dist, "sign-in.html"), "utf8");
   const showPage = (res: ServerResponse, status: number, message?: Message, to = "/"): undefined => {
     res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" })
-      .end(page.replace("MESSAGE", message ? MESSAGES[message] : "").replace("PLACE", encodeURIComponent(to)));
+      .end(page.replace('<p role="status">', `$&${message ? MESSAGES[message] : ""}`).replace("/auth/start?to=/", `/auth/start?to=${encodeURIComponent(to)}`));
   };
   const signIn = makeSignIn(online, db, (res, message) => { showPage(res, message === "notInvited" ? 403 : 400, message); });
 
@@ -68,7 +71,7 @@ export function onlineGate(online: Online, db: DatabaseSync, dist: string): Gate
       await signIn(req, res, url, person);
       return undefined;
     }
-    if (person || online.who === "anyone") return person;
+    if (person || online.who === "anyone" || OPEN.has(url.pathname)) return person;
     if (url.pathname.startsWith("/api/") || !reads(req)) return refuse(res, 401, "Please sign in.");
     return showPage(res, 401, undefined, placeWithin(online.address, url.pathname + url.search));
   };
