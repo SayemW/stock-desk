@@ -1,5 +1,5 @@
 import { own } from "./keep.ts";
-import { Refused } from "./own.ts";
+import { refusal, UsedUp } from "./own.ts";
 import { dated, isDated, pastDay, untilMoved } from "./past.ts";
 
 /** Pauses in ms before a past day is asked for again. They grow, so that two windows on different days let each other finish. */
@@ -31,7 +31,11 @@ async function answered<T>(response: Response): Promise<T> {
   const body = await (response.ok ? response.json() : response.json().catch(() => ({})));
   // 412: the session is someone else's by now.
   if (response.status === 401 || response.status === 412) document.dispatchEvent(new Event("sign-in-needed"));
-  if (!response.ok) throw new Refused(response.status, body.error ?? (response.status === 429 ? "That was a lot at once. Please wait a moment." : `The server answered ${response.status}`));
+  if (!response.ok) {
+    const why = refusal(response, body.error);
+    if (why instanceof UsedUp) document.dispatchEvent(new CustomEvent("used-up", { detail: why.message }));
+    throw why;
+  }
   return body as T;
 }
 

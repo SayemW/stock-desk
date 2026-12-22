@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Refused, type Server } from "../src/web/own.ts";
+import { refusal, Refused, UsedUp, type Server } from "../src/web/own.ts";
 import { endSession, makeSync, serverFor } from "../src/web/sync.ts";
 
 const nowhere = {} as Server;
@@ -16,7 +16,7 @@ test("one round at a time, and what was asked for during one follows once", asyn
     },
     async fetch() { rounds++; },
   };
-  const sync = makeSync(own, () => nowhere, { ended: assert.fail, problem: assert.fail });
+  const sync = makeSync(own, () => nowhere, { ended: assert.fail, usedUp: assert.fail, problem: assert.fail });
   await Promise.all([sync.now(), sync.now(), sync.now()]);
   assert.deepEqual([rounds, most], [2, 1]);
 });
@@ -25,12 +25,12 @@ test("an ended session and someone else's are told of; a lost connection isn't, 
   const said: string[] = [];
   let why: Error = new TypeError("no connection");
   const own = { send: () => Promise.reject(why), fetch: async () => {} };
-  const sync = makeSync(own, () => nowhere, { ended: () => said.push("ended"), problem: (text) => said.push(text) });
-  for (const next of [why, new Refused(503, "busy"), new Refused(401, ""), new Refused(412, "")]) {
+  const sync = makeSync(own, () => nowhere, { ended: () => said.push("ended"), usedUp: () => said.push("used up"), problem: (text) => said.push(text) });
+  for (const next of [why, new Refused(503, "busy"), new Refused(401, ""), new Refused(412, ""), new UsedUp()]) {
     why = next;
     await sync.now();
   }
-  assert.deepEqual(said, ["ended", "ended"]);
+  assert.deepEqual(said, ["ended", "ended", "used up"]);
 });
 
 test("every request says whose things it is about, and names the item as the server reads it", async () => {
@@ -72,4 +72,10 @@ test("signing out names the person of the session, whoever's copy is here", asyn
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("the host's limit for the day is told from our own, which says when to come back", () => {
+  assert.ok(refusal(new Response("", { status: 429 })) instanceof UsedUp);
+  assert.ok(!(refusal(new Response("", { status: 429, headers: { "retry-after": "20" } })) instanceof UsedUp));
+  assert.equal(refusal(new Response("", { status: 429 }), "Enough for today.").message, "Enough for today.");
 });
