@@ -22,8 +22,12 @@ function perShare(profit: number, end: string, counts: readonly ShareCount[]): n
   return Math.round((profit * 10_000) / shares) / 10_000;
 }
 
-const estimate = ({ sales, margin, end }: Period, counts: readonly ShareCount[]) =>
-  (sales === null || margin == null ? null : perShare((sales * margin) / 100, end, counts));
+const profitOf = ({ common, sales, margin }: Period) => common ?? (sales === null || margin == null ? null : (sales * margin) / 100);
+
+function estimate(period: Period, counts: readonly ShareCount[]): number | null {
+  const profit = profitOf(period);
+  return profit === null ? null : perShare(profit, period.end, counts);
+}
 
 /** Estimates with the change of each from the one a year before; nothing from a loss. */
 function asEstimates(periods: readonly Period[], epsOf: (p: Period) => number | null): Period[] {
@@ -57,7 +61,7 @@ export function withYearEstimates(years: Period[], counts: readonly ShareCount[]
   const latest = years.at(-1);
   if (!counts.length || !latest || latest.eps !== null || !profits.has(latest.end)) return years;
   const first = years.findIndex((y) => profits.has(y.end));
-  return [...years.slice(0, first), ...asEstimates(years.slice(first), (y) => (profits.has(y.end) ? perShare(profits.get(y.end)!, y.end, counts) : null))];
+  return [...years.slice(0, first), ...asEstimates(years.slice(first), (y) => (profits.has(y.end) ? perShare(y.common ?? profits.get(y.end)!, y.end, counts) : null))];
 }
 
 /** What a company files, with estimates by its share counts for the earnings per share that are missing. */
