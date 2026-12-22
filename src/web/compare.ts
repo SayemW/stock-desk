@@ -8,7 +8,7 @@ import { el, signed } from "./format.ts";
 import { iconButton } from "./icons.ts";
 import { opensUnder } from "./menu.ts";
 
-const COLORS = ["#8800cc", "#662200", "#00838f"];
+const COLORS = ["#662200", "#00838f", "#8800cc"];
 const LINE = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false } as const;
 
 export interface CompareSource {

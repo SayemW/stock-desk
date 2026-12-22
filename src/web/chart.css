@@ -7,7 +7,7 @@
 #draw span { color: var(--dim); margin-right: 4px; font-size: 12px; }
 .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 /* The figures of the bar under the pointer: in one line between the block and the tools. */
-#legend { top: 7px; bottom: auto; left: 420px; right: 370px; width: fit-content; padding: 2px 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+#legend { top: 7px; bottom: auto; left: 420px; right: 340px; width: fit-content; padding: 2px 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
 .block-away #legend { left: 34px; }
 .charttools-away #legend { right: 100px; }
 #paper #legend { display: block; position: static; }
