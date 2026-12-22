@@ -8,6 +8,7 @@ import type { Bar } from "../shared/types.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { openChart, paler, QUIET } from "./chart-series.ts";
+import { keepHeights } from "./chart-heights.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, rose, type ChartType } from "./chart-type.ts";
 import { amount, axisFormat, el, price, signed } from "./format.ts";
@@ -74,6 +75,7 @@ export class IntradayChart {
   #legend: HTMLElement;
   #chart: IChartApi;
   #view: ChartView;
+  #heights: ReturnType<typeof keepHeights>;
   #bars: ISeriesApi<"Bar">;
   #typed: ReturnType<typeof makeTypeSeries>;
   #volume: ISeriesApi<"Histogram">;
@@ -98,8 +100,7 @@ export class IntradayChart {
     this.#average = this.#chart.addSeries(LineSeries, { ...QUIET, color: colors.short, crosshairMarkerVisible: false });
     this.#volume = this.#chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
     this.#volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
-    this.#chart.panes()[0]!.setStretchFactor(5);
-    this.#chart.panes()[1]!.setStretchFactor(1);
+    this.#heights = keepHeights(this.#chart);
     this.#indicators = makeIndicators(this.#chart, colors);
     this.#chart.subscribeCrosshairMove((move) => this.#describe(move.time === undefined ? undefined : this.#times.indexOf(move.time as UTCTimestamp)));
   }
@@ -118,7 +119,7 @@ export class IntradayChart {
   }
 
   hold = (on: boolean) => holdSize(this.#chart, on);
-  picture = () => this.#view.aside(() => pictureOf(this.#chart, this.#colors));
+  picture = () => this.#view.aside(() => pictureOf(this.#chart, this.#colors, this.#heights.now));
 
   setType(type: ChartType) {
     this.#typed.show(this.#points(), type);
@@ -133,6 +134,7 @@ export class IntradayChart {
 
   setIndicators(chosen: readonly Indicator[]) {
     this.#indicators.show(this.#shown?.bars ?? [], this.#times, 0, chosen);
+    this.#heights.soon();
     this.#describe();
   }
 

@@ -57,8 +57,6 @@ function addSeries(chart: IChartApi, colors: ChartColors) {
   const volumeAverage = chart.addSeries(LineSeries, { ...QUIET, color: ink }, 1);
   // The logarithmic scale is for prices only.
   volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
-  chart.panes()[0]!.setStretchFactor(4);
-  chart.panes()[1]!.setStretchFactor(1);
   const averages = [0, 1].map(() => chart.addSeries(LineSeries, { ...QUIET, crosshairMarkerVisible: false }));
   return { bars, typed, index, relative, volume, volumeAverage, averages };
 }
