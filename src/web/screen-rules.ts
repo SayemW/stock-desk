@@ -32,9 +32,13 @@ export function checklistValue(rule: Rule, value: NonNullable<Value>) {
   return (rounded === value ? "" : "≈ ") + limit(rounded, unit);
 }
 
+function membership({ of, is }: Rule): string {
+  const name = nameOf(of!);
+  return `${is ? "In" : "Not in"} ${name === null ? "something that is gone" : `“${name}”`}`;
+}
+
 export function describe(rule: Rule): string {
-  const name = rule.measure === IN && nameOf(rule.of!);
-  if (rule.measure === IN) return `${rule.is ? "In" : "Not in"} ${name ? `“${name}”` : "something that is gone"}`;
+  if (rule.measure === IN) return membership(rule);
   const { measure, n, unit } = parseKey(rule.measure)!;
   const period = measure.period ? ` · ${rule.n ?? n}${rule.unit ?? unit}` : "";
   const low = limit(rule.min ?? rule.from, measure.unit);
