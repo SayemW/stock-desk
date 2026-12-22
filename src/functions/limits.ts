@@ -31,10 +31,16 @@ function tooMuch(error: string, seconds: number): never {
   throw new HTTPException(429, { res: Response.json({ error }, { status: 429, headers: { "cache-control": "no-store", "retry-after": String(seconds) } }) });
 }
 
+function refuse(status: 400 | 401, error: string): never {
+  throw new HTTPException(status, { res: Response.json({ error }, { status, headers: { "cache-control": "no-store" } }) });
+}
+
+const SYMBOL = /^[\^A-Z][A-Z0-9.$-]{0,14}$/;
 const DAY = 86_400_000;
 /** The host's days begin at midnight UTC. */
 const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 
+/** What is written is only for an account that's still there: a ticket on another device outlives it by some minutes. */
 export function makeLimits(db: Database, limiter: Limiter | undefined, { now = Date.now, random = Math.random } = {}): Limits {
   async function minute(key: string) {
     if (limiter && !(await limiter.limit({ key })).success) tooMuch("Too many requests. Please wait a minute.", 60);
@@ -45,7 +51,7 @@ export function makeLimits(db: Database, limiter: Limiter | undefined, { now = D
     async person(id) {
       await minute(`person ${id}`);
       if (random() * SAMPLE >= 1) return;
-      await rows(db, "INSERT INTO days (day, person, calls) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET calls = calls + excluded.calls", dayOf(now()), id, SAMPLE);
+      await rows(db, "INSERT INTO days (day, person, calls) SELECT ?, id, ? FROM people WHERE id = ? ON CONFLICT DO UPDATE SET calls = calls + excluded.calls", dayOf(now()), SAMPLE, id);
     },
     address: (from) => minute(`address ${from ?? "unknown"}`),
     async day(person) {
@@ -53,14 +59,17 @@ export function makeLimits(db: Database, limiter: Limiter | undefined, { now = D
       if (Number(used?.calls ?? 0) >= DAY_CALLS) dayIsOver("You have used up what one person can ask for in a day.");
     },
     async stock(person, symbol) {
+      // More than one in a text would count as one.
+      if (!SYMBOL.test(symbol)) refuse(400, "Choose a symbol.");
       const day = dayOf(now()), one = ` ${symbol} `;
       const [, found] = await db.batch<{ open: number }>([
-        db.prepare(`INSERT INTO days (day, person, stocks, symbols) VALUES (?, ?, 1, ?)
+        db.prepare(`INSERT INTO days (day, person, stocks, symbols) SELECT ?, id, 1, ? FROM people WHERE id = ?
           ON CONFLICT DO UPDATE SET stocks = stocks + 1, symbols = symbols || substr(excluded.symbols, 2)
-          WHERE stocks < ? AND instr(symbols, excluded.symbols) = 0`).bind(day, person, one, DAY_STOCKS),
+          WHERE stocks < ? AND instr(symbols, excluded.symbols) = 0`).bind(day, one, person, DAY_STOCKS),
         db.prepare("SELECT instr(symbols, ?) > 0 open FROM days WHERE day = ? AND person = ?").bind(one, day, person),
       ]);
-      if (!found!.results[0]?.open) dayIsOver(`You have opened ${DAY_STOCKS} different stocks today, the most there is for one person.`);
+      if (!found!.results[0]) refuse(401, "Please sign in.");
+      if (!found!.results[0].open) dayIsOver(`You have opened ${DAY_STOCKS} different stocks today, the most there is for one person.`);
     },
   };
 }

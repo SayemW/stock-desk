@@ -24,6 +24,11 @@ export function dropCookies(c: Context) {
   for (const name of [SESSION, TICKET]) deleteCookie(c, name, COOKIE);
 }
 
+/** Whatever a route says: what only a person signed in may see is kept by nothing on the way to them. */
+function keepPrivate(c: Context) {
+  if (!/\b(private|no-store)\b/.test(c.res.headers.get("cache-control") ?? "")) c.header("cache-control", "private, no-cache");
+}
+
 function refuse(status: 400 | 401 | 403 | 412, error: string): never {
   throw new HTTPException(status, { res: Response.json({ error }, { status, headers: { "cache-control": "no-store" } }) });
 }
@@ -69,33 +74,29 @@ export function whoAsks(sessions: Sessions, tickets: Tickets, limits: Limits) {
     await next();
   };
 
-  /** By the ticket, or else by the session, and then with a new ticket unless the day is used up. */
-  async function known(c: Context): Promise<{ id: string; ticket?: string } | null> {
-    const byTicket = await tickets.read(getCookie(c, TICKET, "host") ?? "");
-    if (byTicket !== null) return { id: byTicket };
+  /** By the ticket, or else by the session. */
+  async function known(c: Context): Promise<{ id: string; by: "ticket" | "session" } | null> {
+    const id = await tickets.read(getCookie(c, TICKET, "host") ?? "");
+    if (id !== null) return { id, by: "ticket" };
     await limits.address(addressOf(c));
     const person = await sessions.find(sessionToken(c));
-    if (!person) return null;
-    await limits.day(person.id);
-    return { id: person.id, ticket: await tickets.make(person.id) };
+    return person && { id: person.id, by: "session" };
   }
 
-  /** For files: the database is asked only when the ticket has run out. */
+  /** For files: the database is asked only when the ticket has run out. There's a new one then, unless the day is used up. */
   const byTicket: MiddlewareHandler<Asking> = async (c, next) => {
     const found = await known(c);
     if (!found) refuse(401, "Please sign in.");
+    if (found.by === "session") await limits.day(found.id);
     await limits.person(found.id);
     c.set("person", found.id);
     await next();
-    if (found.ticket) keepTicket(c, found.ticket);
+    keepPrivate(c);
+    if (found.by === "session") keepTicket(c, await tickets.make(found.id));
   };
 
-  /** Whether someone is signed in, for the first page: a visitor gets another one. */
-  const isIn = async (c: Context): Promise<boolean> => {
-    const found = await known(c);
-    if (found?.ticket) keepTicket(c, found.ticket);
-    return found !== null;
-  };
+  /** Whether someone is signed in, for the first page: a visitor gets another one. Also with the day used up, as one can still sign out there. */
+  const isIn = async (c: Context): Promise<boolean> => (await known(c)) !== null;
   return {
     byAddress,
     byTicket,
