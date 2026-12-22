@@ -140,10 +140,13 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
 });
 
 function setRankings(next: Rankings, progress: string) {
+  const { ratings, grades } = next, newer = ratings && ratings.date !== rankings.ratings?.date;
   rankings = next;
-  const { ratings, grades } = next;
   $("#download").textContent = progress;
   panels.refresh("technical");
+  // The groups are worked out along with the ratings: just after the start there are none yet.
+  if (newer) panels.refresh("industry");
+  if (newer && reports.showing("all-groups")) void reports.run();
   stock.setRankings(next);
   table.setScores((symbol) => ({
     combined: grades?.strength?.combined[symbol] ?? null,
