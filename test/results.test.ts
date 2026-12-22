@@ -35,6 +35,7 @@ test("the move runs from the close before the announcement", () => {
 test("the report lists recent results newest first and holds back an older quarter's growth", async () => {
   process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "desk-results-"));
   const { db } = await import("../src/server/db.ts");
+  await import("../src/server/owners.ts"); // makes the tables the measures read
   const { announcedDays } = await import("../src/server/companies.ts");
   const { buildMeasures, justReported } = await import("../src/server/measures.ts");
   const now = Date.now();
