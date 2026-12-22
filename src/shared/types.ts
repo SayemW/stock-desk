@@ -16,13 +16,13 @@ export interface Split {
   ratio: number;
 }
 
-/** A quarter's earnings per share as the company adjusts them, from its results release, on today's shares. */
+/** A quarter's (or a year's) earnings per share as the company adjusts them, from its results release, on today's shares. */
 export interface AdjustedQuarter {
   end: string;
   /** The day the release came out. */
   filed: string;
   now: number;
-  /** The same quarter a year before, as the same release has it. */
+  /** The same period a year before, as the same release has it. */
   before: number | null;
   /** The release's address at SEC. */
   filing: string;
@@ -34,6 +34,10 @@ export interface AdjustedQuarter {
 export interface AdjustedEps {
   /** Newest first. */
   quarters: AdjustedQuarter[];
+  /** The four of two years before those, so that with each one's `before` there are 16 in a row where none is missing. */
+  older: AdjustedQuarter[];
+  /** Full fiscal years: the latest, two years before it and three, which makes five in a row. */
+  years: AdjustedQuarter[];
   /** The last four quarters together, and the same three years before. */
   growth: { end: string; now: number; then: number; how: string } | null;
 }
