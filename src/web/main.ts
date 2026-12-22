@@ -152,10 +152,13 @@ function showLive(answer: LiveAnswer) {
 }
 
 const typing = (target: EventTarget | null) =>
-  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+  target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== "checkbox");
+
+/** Opens the search, where the next letter takes the place of what was left there. */
+const openSearch = () => $<HTMLInputElement>("#search input").select();
 
 const KEYS: Record<string, () => void> = {
-  "/": () => $("#search input").focus(),
+  "/": openSearch,
   ArrowDown: () => void step(1),
   ArrowUp: () => void step(-1),
   Escape: () => { if (pastDay()) void past.go(null); },
@@ -163,8 +166,11 @@ const KEYS: Record<string, () => void> = {
 };
 
 function onKey(event: KeyboardEvent) {
+  if (event.defaultPrevented || document.querySelector("dialog[open], :popover-open") || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+  // Not held back: the browser types the letter where the cursor now is.
+  if (/^\p{L}$/u.test(event.key)) return openSearch();
   const act = KEYS[event.key];
-  if (!act || event.defaultPrevented || document.querySelector("dialog[open], :popover-open") || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!act) return;
   act();
   event.preventDefault();
 }

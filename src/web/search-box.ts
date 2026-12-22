@@ -9,6 +9,7 @@ export const findSymbols = (text: string) => api<SymbolInfo[]>(`search?q=${enc(t
 export function makeSearchBox(input: HTMLInputElement, list: HTMLElement, pick: (symbol: string) => void) {
   let matches: SymbolInfo[] = [];
   let marked = 0;
+  let latest = Promise.resolve();
 
   function show(found: SymbolInfo[]) {
     matches = found;
@@ -45,10 +46,11 @@ export function makeSearchBox(input: HTMLInputElement, list: HTMLElement, pick: 
     draw();
   }
 
-  input.oninput = () => void search();
+  input.oninput = () => (latest = search());
   input.onblur = () => (list.hidden = true);
   input.onkeydown = (event) => {
-    if (event.key === "Enter") choose(matches[marked]);
+    // Typed faster than answered: Enter means what's typed now, not the matches still shown.
+    if (event.key === "Enter") void latest.then(() => choose(matches[marked]));
     else if (event.key === "Escape") input.blur();
     else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       mark(event.key === "ArrowDown" ? 1 : -1);
