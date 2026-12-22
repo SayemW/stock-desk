@@ -81,7 +81,9 @@ export async function downloadCompanies(
   );
   const queue = symbols.filter((s) => {
     const row = before.get(s);
-    return !row || row.outcome === "failed" || Date.now() - Number(row.checked_at) > FRESH;
+    // Figures read the old way don't wait for tomorrow's look.
+    const old = row?.outcome === "ok" && !String(row.filed).startsWith(`${READING} `);
+    return !row || old || row.outcome === "failed" || Date.now() - Number(row.checked_at) > FRESH;
   });
   const total = queue.length;
   let done = 0;
