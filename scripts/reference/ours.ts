@@ -8,7 +8,7 @@ import { allSymbols } from "../../src/server/symbols.ts";
 import { history } from "../../src/server/yahoo.ts";
 import { priceParts } from "../../src/shared/combined.ts";
 import { RANKED, STRENGTH, type Components } from "../../src/shared/formulas.ts";
-import { changesOver, onDays, ranksOn } from "../../src/shared/strength.ts";
+import { changesOver, isGrown, onDays, ranksOn } from "../../src/shared/strength.ts";
 import type { Bar } from "../../src/shared/types.ts";
 import { tradingOf, type Trading } from "./buying.ts";
 
@@ -28,7 +28,7 @@ export async function ourSide() {
   if (!rankings) throw new Error("The stored prices can't be ranked.");
   const companies = new Map([...allCompanies(symbols)].map((c) => [c.symbol, c]));
   const calendar = index.slice(-(RANKED.sessions + 253)).map((b) => b.time), last = calendar.length - 1;
-  const days = new Map(calendar.map((time, i) => [time, i])), { companies: ranked } = await listed(companies.values());
+  const days = new Map(calendar.map((time, i) => [time, i])), { companies: ranked, outstanding } = await listed(companies.values());
   const parts = priceParts(), firstDays = new Map<string, string>(), trading = new Map<string, Trading>(), young: Young[] = [];
   const add = (symbol: string, bars: readonly Bar[]) => {
     parts.add(symbol, bars);
@@ -38,7 +38,7 @@ export async function ourSide() {
     const own = onDays(bars, days);
     if (!own) return;
     const changes = Object.fromEntries(PERIODS.map((p) => [p, changesOver(own, last, STRENGTH[p])])) as Young["changes"];
-    young.push({ symbol, days: last - own.first, ranked: ranked.has(symbol) && ranksOn(own, last), changes });
+    young.push({ symbol, days: last - own.first, ranked: ranked.has(symbol) && isGrown(own, last) && ranksOn(own, last, outstanding.get(symbol)), changes });
   };
   for (const [symbol, bars] of allBars(symbols)) add(symbol, bars);
   const { prices, grades } = rankings;
