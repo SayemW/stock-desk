@@ -10,6 +10,7 @@ import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay, readPrices } from "./pass.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
+import { downloadShareCounts } from "./share-counts.ts";
 import { allSymbols } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
 import type { Company } from "../shared/types.ts";
@@ -143,6 +144,8 @@ export async function refresh() {
     if (!covered("prices")) await refreshAll();
     else if (changed) await rank();
     if (!covered("companies")) await refreshCompanies();
+    // Last, as it takes some minutes the first time, and the ratings hardly need it.
+    if (await downloadShareCounts(await allSymbols())) await rank();
   } catch (error) {
     console.error("Couldn't bring the data up to date:", (error as Error).message);
   } finally {

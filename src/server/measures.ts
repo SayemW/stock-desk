@@ -5,6 +5,7 @@ import { db } from "./db.ts";
 import { standings } from "./groups.ts";
 import { HttpError } from "./fetch.ts";
 import { readPrices } from "./pass.ts";
+import { yahooShares } from "./share-counts.ts";
 import { currentBase, findBases } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
@@ -64,6 +65,12 @@ function fundCounts() {
 /** What is known of a stock besides its bars and figures. `announced` is its latest results day. */
 type Extras = Pick<History, "firstTradeDate" | "dividends"> & { announced?: string | null };
 
+/** A company that SEC's data doesn't have can still be worth something. */
+function valueWithoutFigures(info: SymbolInfo, company: Company | undefined, price: number) {
+  const shares = company || info.receipt ? null : yahooShares(info.symbol);
+  return shares && { shares, marketValue: shares * price };
+}
+
 function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras,
   index: readonly Bar[], closes: ReadonlyMap<string, number>, intern: (day: string) => string): Stock {
   const series = pack(bars, intern);
@@ -77,6 +84,7 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
     exchange: info.exchange,
     description: company?.industry || null,
     ...resultsValues(latestResults(company?.quarters ?? [], announced), series),
+    ...valueWithoutFigures(info, company, price),
   };
   let earned: number | null = null;
   if (company) {
