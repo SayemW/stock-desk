@@ -4,8 +4,10 @@ import { watchedOf, type CheckAnswer, type StockAlert } from "../shared/alerts.t
 import { phaseAt, settledAt } from "../shared/live.ts";
 import { post } from "./api.ts";
 
-/** Those from before it was kept when an alert was set count from now on. */
-export const begun = (all: readonly StockAlert[]): StockAlert[] => all.map((a) => (a.since || a.met ? a : { ...a, since: Date.now() }));
+const OPENED = Date.now();
+
+/** Those from before it was kept when an alert was set count from when the page was opened: the same at each reading. */
+export const begun = (all: readonly StockAlert[]): StockAlert[] => all.map((a) => (a.since || a.met ? a : { ...a, since: OPENED }));
 
 export interface Shelf {
   /** The alerts as they are kept, also by another tab; null if that can't be read. */
