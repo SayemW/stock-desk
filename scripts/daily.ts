@@ -62,7 +62,7 @@ async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
   mkdirSync(out, { recursive: true });
   const files = await Promise.all([
     tableFile(db, "companies", day.symbols, out),
-    jsonFile("ratings", { day: day.session, ...day.rankings, ipos: ipoDays(day.symbols) }, out),
+    jsonFile("ratings", { day: day.session, ...day.rankings, ipos: ipoDays(day.symbols) }, out).then((file) => ({ kind: "ratings" as const, ...file })),
     ...(WITH_PRICES ? [tableFile(db, "prices", day.symbols, out)] : []),
   ]);
   const { prices, companies } = day.facts;

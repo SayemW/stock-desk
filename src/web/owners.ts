@@ -1,13 +1,49 @@
+// The Owners panel: how many funds hold the stock, how much of the company they have, and which hold most.
+import type { OwnersShown } from "../shared/owners.ts";
 import { api } from "./api.ts";
-import { el } from "./format.ts";
-import { pastDay } from "./past.ts";
+import { amount, direction, el, month } from "./format.ts";
+import { section } from "./panel-parts.ts";
 import type { Panel } from "./panels.ts";
 
-interface Count {
-  day: string;
-  funds: number | null;
-  coverage: number;
+const PART = "How much of the fund this stock is";
+const part = (percent: number | null) => (percent === null ? "—" : `${percent.toFixed(1)}%`);
+
+function byQuarter({ quarters }: OwnersShown) {
+  const table = el("table");
+  table.createTHead().insertRow().append(el("th", "Quarter to", { class: "text" }), el("th", "Funds"), el("th", "Of the company", { title: "The part of all its shares that these funds hold" }));
+  const body = table.createTBody();
+  for (const { day, funds, held, all } of quarters) {
+    const row = body.insertRow();
+    row.title = `${all.toLocaleString()} funds reported`;
+    row.append(el("td", month(day), { class: "text" }), el("td", funds?.toLocaleString() ?? "—"), el("td", part(held)));
+  }
+  return table;
 }
+
+/** Shares in the quarters compared, oldest first: green where the fund bought, red where it sold. */
+function holder({ name, percent, shares }: OwnersShown["largest"][number], days: string[]) {
+  const item = el("li"), row = el("div"), numbers = el("div", "", { class: "shares" });
+  row.append(el("span", name, { class: "name", title: name }), el("span", percent < 0.1 ? "<0.1%" : part(percent), { title: PART }));
+  shares.forEach((n, i) => {
+    const before = shares[i + 1], change = before === undefined ? 0 : n - before;
+    const did = change ? `, ${Math.abs(change).toLocaleString()} ${change > 0 ? "bought" : "sold"}` : "";
+    numbers.prepend(el("span", n ? amount(n) : "0", { class: direction(change), title: `${month(days[i]!)}: ${n.toLocaleString()} shares${did}` }));
+  });
+  item.append(row, numbers);
+  return item;
+}
+
+function largest({ largest: funds, quarters }: OwnersShown) {
+  const days = quarters.slice(0, funds[0]!.shares.length).map((q) => q.day), list = el("ul", "", { class: "holders" });
+  const head = el("li", "", { class: "head" }), named = el("div"), months = el("div", "", { class: "shares" });
+  named.append(el("span", "Fund, and its shares", { class: "name" }), el("span", "Part of fund", { title: PART }));
+  for (const day of days) months.prepend(el("span", month(day)));
+  head.append(named, months);
+  list.append(head, ...funds.map((f) => holder(f, days)));
+  return list;
+}
+
+const SOURCE = "From the funds' own reports to SEC. Mutual funds and ETFs only: hedge funds, pension funds and insiders aren't in it. A new quarter comes about three months after its end.";
 
 export const ownersPanel: Panel = {
   id: "owners",
@@ -15,37 +51,17 @@ export const ownersPanel: Panel = {
   symbolOnly: true,
   async render(root, { symbol }) {
     if (symbol.startsWith("^")) {
-      root.append(el("p", "Fund holdings are available for stocks only."));
+      root.append(el("p", "An index has no owners. Choose a stock."));
       return;
     }
-    root.append(el("p", "Checking saved fund filings…"));
     try {
-      const counts = await api<Count[]>(`owners/${encodeURIComponent(symbol)}`);
-      root.replaceChildren(el("h3", "Funds holding shares"));
-      if (counts.length) {
-        const table = el("table");
-        const head = table.createTHead().insertRow();
-        head.append(el("th", "As of", { class: "text" }), el("th", "Held"), el("th", "All funds"));
-        const body = table.createTBody();
-        for (const { day, funds, coverage } of counts) {
-          body.insertRow().append(el("td", day, { class: "text" }),
-            el("td", funds?.toLocaleString() ?? "—"), el("td", coverage.toLocaleString()));
-        }
-        root.append(table, el("p", "All funds: every fund that reported for that date."));
-        if (counts.some(c => c.funds === null)) root.append(el("p", "— means the number isn't known."));
-      } else {
-        root.append(el("p", "No quarters imported yet."));
-      }
-      const help = el("details");
-      help.open = !counts.length;
-      const instructions = el("p");
-      instructions.append("Run ", el("code", "npm run owners"), " in the project folder for four quarters (about 1.2 GB on first use). Reopen this panel after import.");
-      help.append(el("summary", "Import or update"), instructions);
-      root.append(help, el("p", "Source: SEC Form N-PORT"), el("a", "Public data mirror", {
-        href: "https://huggingface.co/datasets/trader298/sec-nport", target: "_blank", rel: "noopener noreferrer",
-      }));
+      const shown = await api<OwnersShown>(`owners/${encodeURIComponent(symbol)}`);
+      if (!shown.quarters.length) root.append(el("p", "No quarter has been counted yet. They come with the day's data."));
+      else if (shown.quarters.every((q) => q.funds === null)) root.append(el("p", "No fund reported this stock, or its ticker couldn't be told from their reports."));
+      else root.append(...section("Funds holding it", byQuarter(shown)), ...(shown.largest.length ? section("Largest holders", largest(shown)) : []));
+      root.append(el("p", SOURCE));
     } catch (error) {
-      root.replaceChildren(el("p", pastDay() ? (error as Error).message : "Couldn't read the local fund data. Reopen Owners to retry."));
+      root.append(el("p", (error as Error).message));
     }
   },
 };

@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { companyKey, namedLike } from "../src/server/sec.ts";
 import { KNOWN_NUMBERS } from "../src/server/sec-numbers.ts";
 import { parseChart } from "../src/server/yahoo.ts";
-import { parseSymbols, search } from "../src/server/symbols.ts";
+import { parseSymbols } from "../src/server/symbols.ts";
+import { pack, priceValues } from "../src/shared/measures.ts";
+import { search } from "../src/shared/search.ts";
 import { aggregate, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
 
 const bar = (time: string, close: number, volume = 100) => ({ time, open: close, high: close + 1, low: close - 1, close, volume });
@@ -23,6 +25,17 @@ test("row figures", () => {
   assert.equal(figures.yearChange, 120);
   assert.equal(figures.volumeVsAverage, null);
   assert.ok(Math.abs(figures.offHigh - -0.9009) < 0.001);
+});
+
+test("the year's high counts from the same date a year ago, however many sessions that is", () => {
+  const high = (first: string) => {
+    const bars = [bar(first, 200), bar("2026-06-01", 90), bar("2026-12-22", 100)];
+    const inTable = priceValues(pack(bars), new Map());
+    assert.equal(inTable.offHigh, priceFigures(bars).offHigh);
+    return Number(inTable.offHigh);
+  };
+  const within = high("2025-12-22"), before = high("2025-12-21");
+  assert.ok(within < -45 && before > -5, `${within}, ${before}`);
 });
 
 test("the symbol file gives stocks only, and search ranks the symbol first", () => {

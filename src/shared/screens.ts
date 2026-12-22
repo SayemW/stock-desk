@@ -20,7 +20,7 @@ export interface Rule {
   value: number;
 }
 
-export type Growth = Pick<Row, "epsChange" | "salesChange"> & { end: string | null };
+export type Growth = Pick<Row, "epsChange" | "salesChange" | "epsOfficial"> & { end: string | null };
 
 export const maxRules = 20;
 

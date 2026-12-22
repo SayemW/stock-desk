@@ -50,6 +50,8 @@ export interface History {
   fetchedAt: string;
   /** Cash paid per share, on today's shares, by the day it went ex-dividend. Oldest first. */
   dividends?: { date: string; amount: number }[];
+  /** There are bars from before the first one here, to be asked for by themselves. */
+  older?: true;
 }
 
 export interface SymbolInfo {
@@ -77,6 +79,8 @@ export interface Period {
   epsDerived: boolean;
   /** Not filed, but worked out from the profit and the share count. */
   epsEstimated?: true;
+  /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too, and the official figures. */
+  adjusted?: { before: number } & Pick<Period, "eps" | "epsChange" | "epsEstimated">;
   salesDerived: boolean;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;
@@ -105,6 +109,8 @@ export interface Row {
   awaiting?: boolean;
   /** `epsChange` is of estimates, not of filed figures. */
   epsEstimated?: true;
+  /** There where `epsChange` is of the company's adjusted earnings: the change of the official ones. */
+  epsOfficial?: number | null;
   /** Shown until the measures of all stocks have them; missing while the company isn't stored. */
   marketValue?: number | null;
   description?: string | null;
@@ -116,7 +122,7 @@ export interface Watchlist {
   symbols: string[];
 }
 
-export type ReportName = "near-buy-point" | "breaking-out" | "new-highs" | "volume-leaders" | "just-reported" | "expected" | "top-rated";
+export type ReportName = "near-buy-point" | "breaking-out" | "new-highs" | "volume-leaders" | "just-reported" | "expected" | "top-rated" | "trend-5-months" | "trend-1-month";
 
 /** Stocks picked out of all of them. */
 export interface Report {
@@ -207,6 +213,8 @@ export interface Trailing {
   then: number;
   /** 5 in `trailing5`; else 3, or 2 where that's as far back as the quarters go. */
   years: number;
+  /** There where these are adjusted earnings: the official ones. */
+  official?: Trailing | null;
 }
 
 export interface AnnualFigures {
@@ -220,27 +228,6 @@ export interface AnnualFigures {
 
 /** A fiscal year's profit and closing equity in US dollars, each null where not filed. */
 export type YearlyReturn = { end: string } & Pick<AnnualFigures, "netIncome" | "equity">;
-
-/** A stock's industry group, for the side panel. */
-export interface IndustryView {
-  name: string;
-  /** Null where the group has too few stocks to rank. */
-  rank: number | null;
-  /** The rank as a letter, A+ to E. */
-  letter: string | null;
-  weekAgo: number | null;
-  quarterAgo: number | null;
-  of: number;
-  size: number;
-  /** The median change of its stocks on the latest day, in percent. */
-  change: number | null;
-  newHighs: number;
-  newLows: number;
-  /** This stock's place by strength among the group's `rated` stocks. */
-  place: number | null;
-  rated: number;
-  strongest: string[];
-}
 
 export interface Headline {
   title: string;

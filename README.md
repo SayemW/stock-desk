@@ -102,7 +102,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 ## What it does
 
 ### Finding and flipping through stocks
-- Search by symbol or company name.
+- Search by symbol or company name: just start typing, anywhere on the page.
 - Screens (saved sets of rules, in folders), lists, and reports, each opening as a table.
   Choose Screens… to combine ratings, quarterly growth, industry ranks, market value and other measures.
   Set minimums, maximums, grades, dates or yes/no conditions. Add a period measure again to compare
@@ -110,7 +110,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   that rule. Select a rule to edit it. Save and run stores screens in this browser. Stars save immediately.
   Dollar and share amounts accept K, M, B and T (for example, 500M or 10B). Checklist uses the selected stock’s chart data and shows when the last screen used another date.
 - The table sorts, lets you choose, save and lock columns, and exports as CSV. Keys 1 to 5 put
-  coloured flags on stocks, which it filters and sorts by.
+  coloured flags on stocks, which it filters and sorts by. Many rows can be selected and flagged,
+  listed or copied at once.
   Every table shows each stock's Composite, RS, EPS and Group RS Ratings
   once all figures are in.
   Print table, in the table's menu, puts all its rows on paper, and the printer among the chart's tools puts the chart with the
@@ -156,12 +157,10 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
   profit and share count, and marked ~.
 - Letters: A+ to E for Accumulation/Distribution over the last 50 sessions, and A to E, a fifth of the
-  companies each, for sales, margins and return on equity. The Industry panel has one for the
-  group's rank, A+ to E. The help page says how each rating
-  is worked out.
+  companies each, for sales, margins and return on equity. The help page says how each rating is worked out.
 - Growth over 3 years, Earnings Stability, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
-- Its industry group: rank among all groups now, a week and 3 months ago, and its strongest stocks.
+- Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
   hand, and split at $10B of market value where both sides have enough members. Where SEC's data
   has no share count, $200M traded a day counts as large. Each group has a daily index, its stocks'
@@ -172,7 +171,9 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - Alerts compare cached daily prices with a price, or a 50- or 200-day average.
   The in-app count refreshes every five minutes while open. Alerts stay in this browser.
 - Owners: how many funds hold the stock by quarter, from filings.
-- Industry: the group's change, rank, size, new highs and lows, and this stock's place in it.
+- Industry: the group's change, rank, value, new highs and lows, this stock's place in it by each
+  rating, and the other groups of its sector. Buttons put the group's index on the chart, and its
+  stocks, the sector's or all groups in the table.
 - News: headlines, a filter, and a switch to mark them on the chart.
 - Checklist: the stock against a chosen screen's rules, each met or not.
 - Technical: the change over a day to a year, and the RS Rating now, a week, a month, 6 months
@@ -181,7 +182,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 
 ### The market
 - Index charts, days of heavy selling, and how much of the market is rising.
-- Industry groups ranked in a table.
+- Industry groups as a report: their rating, changes, value, and rank now, a week and 3 months ago.
+  A click puts a group's index on the chart, a line from its stocks' closes over two years.
 - Reports: new highs, biggest rises in volume, earnings just reported, top ratings, and earnings expected
   within two weeks. No free source gives the days of coming results, so those are estimates from the
   day each company reported a year before.
@@ -192,26 +194,24 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 
 ## Owners
 
-After the first start, run `npm run owners` in the project folder to import four quarters, or
-`npm run owners -- 1` for just the latest available quarter. Use the same `DATA_DIR` as the app.
-Reopen Owners to see the results. Rerun to add newer quarters. The importer skips saved dates,
-downloads about 300 MB per quarter and deletes the temporary files after each quarter.
+The panel shows how many funds hold a stock, how much of the company they have, and the twenty that
+hold most, from [SEC's files of Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets).
+There is nothing to start: a run of its own counts a quarter once SEC has published it, and the app
+takes the result along with the day's data.
 
-The default install includes DuckDB for this import. Its size varies by platform (roughly
-100–190 MB in our tests). For a smaller first install, run `npm install --omit=optional` and
-then `npm start`. You can still view previously imported counts. Run `npm install --include=optional`
-before importing new data or running the full TypeScript check.
+- **Counted** is each fund's latest report within a month of the quarter's end, as funds report by
+  their own fiscal quarters, and of that the shares it owns. Funds are told apart by their series
+  number, and trusts without one, such as SPY, by the company's.
+- **Which stock it is** comes from the CUSIP, and its ticker from the funds: at least two must give
+  it and nine in ten agree.
+- **The part of the company** is all funds' shares, on today's share count, over the number of shares
+  in the company's report filed nearest to the quarter's end; classes that share one count are added
+  up. It's left out where there is no such report, or where it would be over 100%.
+- **Missing** are all who don't file this form: hedge funds, pension funds, insiders, money market funds.
 
-The [public N-PORT mirror](https://huggingface.co/datasets/trader298/sec-nport) supplies tables from
-[SEC Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets).
-For each calendar quarter end, Owners uses reports in the following quarter's filing archive.
-It takes the last filing per identified fund series and counts that fund once for each US common
-stock held long in shares. At least two series must give the same ticker for a CUSIP. Conflicting
-matches are omitted. That mapping also lets us count positions whose ticker is blank.
-
-Coverage is partial. The counts exclude other reporting dates, later amendments outside the archive,
-funds without series IDs and securities without a reliable mapping. Tickers can change or be reused.
-A dash means the count is unknown.
+`node scripts/owners.ts DIR 8` counts the last eight quarters into `DIR`, downloading about 460 MB for
+each, one after the other. It needs `unzip`, and DuckDB, which is an optional dependency for this alone:
+`npm install --omit=optional` leaves out its 100–190 MB, and the app doesn't miss it.
 
 ## Data
 

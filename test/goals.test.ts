@@ -1,18 +1,21 @@
 import { build } from "esbuild";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { relative } from "node:path";
 import { test } from "node:test";
 import { dayCost, HEAVY, ORDINARY, peopleWithin, PLANNED, shares } from "../scripts/day-cost.ts";
 import { faults, FIRST_VISIT, HOST, PARTS, SHARE, zipped, type ReadyFile } from "../scripts/goals.ts";
-import { isCopied, PAGE } from "../scripts/page.ts";
+import { atOnce, isCopied, PAGE, STYLES } from "../scripts/page.ts";
 
 /** What isn't fetched on the first visit of someone who is signed in. */
-const LATER = new Set(["help.html", "sign-in.html"]);
+const LATER = new Set(["help.html", "sign-in.html", "privacy.html", "style.css"]);
 
 test("script, styles and page keep to their part of the first visit", async () => {
-  const { outputFiles } = await build({ ...PAGE, sourcemap: false, write: false });
-  const copied = readdirSync("src/web").filter((f) => isCopied(f) && !LATER.has(f));
-  const size = zipped(outputFiles[0]!.contents) + copied.reduce((sum, f) => sum + zipped(readFileSync(`src/web/${f}`)), 0);
+  const [page, styles] = await Promise.all([build({ ...PAGE, sourcemap: false, write: false }), build({ ...STYLES, write: false })]);
+  const first = atOnce(page.metafile), script = page.outputFiles.filter(({ path }) => first.includes(relative(".", path)));
+  assert.ok(script.length === first.length && page.outputFiles.length > first.length);
+  const copied = readdirSync("src/web").filter((f) => isCopied(f) && !LATER.has(f)).map((f) => readFileSync(`src/web/${f}`));
+  const size = [...[...script, ...styles.outputFiles].map((f) => f.contents), ...copied].reduce((sum, one) => sum + zipped(one), 0);
   assert.ok(size <= PARTS.page, `${size} bytes zipped, and ${PARTS.page} is the most`);
 });
 

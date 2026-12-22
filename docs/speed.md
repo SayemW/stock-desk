@@ -1,8 +1,8 @@
 # Speed
 
 `npm run speed` builds the app, starts it on the stored data, drives it in a real browser at 1440x900
-and prints a table. It needs Chromium (`BROWSER` names another program of that family) and takes about
-a minute. Point `DATA_DIR` at a copy of the full data, not at the one you use:
+and prints a table. It needs Chrome or Chromium installed (`BROWSER` names another program of that family),
+as `npm run test:page` does, the tests of the page on made-up stocks. It takes about a minute. Point `DATA_DIR` at a copy of the full data, not at the one you use:
 
 ```sh
 DATA_DIR=/path/to/copy npm run speed
@@ -14,6 +14,23 @@ switches between, before anything is timed.
 The goals for the online version, and what the free host allows, are in `scripts/goals.ts`. CI fails when the
 page itself gets too large, or when a day of five hundred ordinary visitors, or of forty heavy ones, would take more than half of what is free. That sum,
 with its assumptions, is `scripts/day-cost.ts`; `node scripts/day-cost.ts` prints it.
+
+## Fifty switches at five per second
+
+Run `npm run speed:page` with Chromium installed. It uses a fresh profile at 1440×900 and an
+isolated local server with made-up prices (505 weekdays per stock) and company filings.
+No market download is needed. The first stock loads before timing starts. Fifty ArrowDown
+events then go to fifty distinct stocks in list order, one every 200 ms.
+
+Each clock starts at the scheduled key time, so a busy page cannot improve its score by
+slowing the input. The test checks the symbol, watches for the chart to leave its waiting
+state with a populated legend and for the annual figures table to fill, then samples after
+an animation frame. These are page signals for rendering, not a pixel comparison.
+A stock skipped before the sample counts as a miss. The 95th percentile is the 48th
+of 50 times, counting missing views last.
+
+The command fails below 48 charts within 100 ms or 48 sets of figures within 150 ms.
+Run separately from CI and other jobs because machine load affects both times.
 
 ## Reading it
 
