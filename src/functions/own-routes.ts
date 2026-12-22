@@ -4,6 +4,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import type { Database } from "./d1.ts";
+import type { Limits } from "./limits.ts";
 import { changeLists, readLists, STARTER, type Change } from "./lists.ts";
 import { changes, drop, keep, LIMITS, take, type Given } from "./own.ts";
 import { change } from "./own-many.ts";
@@ -40,7 +41,7 @@ function changeOf(method: string, id: number, { symbol, name, first }: Record<st
   return id ? { id, rename: name ?? "" } : { make: name ?? "" };
 }
 
-export function ownRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["bySession"]) {
+export function ownRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["bySession"], limits: Pick<Limits, "things">) {
   const app = new Hono<Asking>();
   app.use(async (c, next) => {
     await next();
@@ -59,10 +60,16 @@ export function ownRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["b
     return c.json(await changes(db, person, since));
   });
   app.post("/own", bySession, most(LIMITS.all), async (c) => {
-    const person = c.get("person"), { left } = await take(db, person, await readItems(c));
+    const person = c.get("person"), items = await readItems(c);
+    await limits.things(person, items.length);
+    const { left } = await take(db, person, items);
     return c.json({ ...(await changes(db, person)), left });
   });
-  app.put("/own", bySession, most(LIMITS.all), async (c) => c.json(await change(db, c.get("person"), await readItems(c))));
+  app.put("/own", bySession, most(LIMITS.all), async (c) => {
+    const person = c.get("person"), items = await readItems(c);
+    await limits.things(person, items.length);
+    return c.json(await change(db, person, items));
+  });
   app.put("/own/:kind/:item", bySession, most(LIMITS.value), async (c) => {
     const person = c.get("person"), given = { ...c.req.param(), value: await readBody(c) };
     return c.json(await keep(db, person, given));

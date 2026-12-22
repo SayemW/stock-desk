@@ -53,6 +53,6 @@ export function makeApp(env: Env) {
   app.use(fromOwnPage(online.address));
   app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online), sessions, checks }));
   app.route("/api/push", pushRoutes(DB, checks.bySession));
-  app.route("/api", ownRoutes(DB, checks.bySession));
+  app.route("/api", ownRoutes(DB, checks.bySession, limits));
   return { app, limits, ...checks };
 }
