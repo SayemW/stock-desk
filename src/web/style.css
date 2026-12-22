@@ -78,3 +78,4 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
   #panel { width: auto; border-left: 0; }
   #top:has(#panel:not([hidden])) #figures { display: block; }
 }
+#pressure summary { font-weight: 600; cursor: pointer; margin: 6px 0; }

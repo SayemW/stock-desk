@@ -1,3 +1,4 @@
+import { showPressure } from "./pressure.ts";
 import { showRatings } from "./ratings.ts";
 import type { RatingReport } from "../shared/ratings.ts";
 import type { BulkStatus } from "../server/bulk.ts";
@@ -51,6 +52,7 @@ function showKeep() {
 
 async function select(next: string) {
   symbol = next;
+  $("#pressure").replaceChildren();
   showRatings($("#ratings"), symbol, ratings, priceStatus);
   location.hash = next;
   table.select(next);
@@ -63,6 +65,7 @@ async function select(next: string) {
     const history = await get<History>(`history/${enc(next)}`);
     if (symbol !== next) return;
     current = { history, figures: null };
+    showPressure($("#pressure"), history.bars);
     panels.show({ symbol, history });
     const found = await get<SymbolInfo[]>(`search?q=${enc(next)}`);
     if (symbol !== next) return;
