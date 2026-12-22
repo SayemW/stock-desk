@@ -11,6 +11,8 @@ header h1 { font-size: 13px; font-weight: 600; margin: 0; color: var(--dim); }
 #timeframes > button:not([aria-pressed="true"]), #today, #more-button { border-color: transparent; background: none; }
 #timeframes > button:hover:not([aria-pressed="true"], :disabled), #today:hover, #more-button:hover { background: var(--panel); }
 #timeframes > button:disabled { opacity: 0.45; cursor: default; }
+#waiting { color: var(--dim); }
+#waiting:empty { display: none; }
 #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--down); }
 #today { font-variant-numeric: tabular-nums; }
 #today:empty { visibility: hidden; }

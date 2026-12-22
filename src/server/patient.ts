@@ -24,8 +24,8 @@ export function patient(get: Get, clock: () => number) {
   let pause = PAUSE;
 
   function failed(error: Error) {
-    // Not Yahoo's answer: the other visitors' requests go on.
-    if (error instanceof Limited) return;
+    // Not Yahoo's answer: the other visitors' requests go on, and this one's page hears of it.
+    if (error instanceof Limited) throw error;
     console.error("Live prices:", error.message);
     // A stock Yahoo doesn't know, or has no such days of, says nothing about the others.
     if (error instanceof HttpError && [400, 404, 422].includes(error.status)) return;
@@ -35,23 +35,23 @@ export function patient(get: Get, clock: () => number) {
     pause = Math.min(pause * 2, LONGEST_PAUSE);
   }
 
-  return {
-    ready: () => clock() >= resume,
-    ask(url: string, take: (answer: unknown) => void): Promise<void> {
-      let job = asked.get(url);
-      if (!job) {
-        job = get(url)
-          .then(async (response) => {
-            take(await response.json());
-            pause = PAUSE;
-          })
-          .catch(failed)
-          .finally(() => asked.delete(url));
-        asked.set(url, job);
-      }
-      return job;
-    },
-  };
+  /** Fails only for a visitor who has asked too much. */
+  function ask(url: string, take: (answer: unknown) => void): Promise<void> {
+    const shared = asked.get(url);
+    // That may have been whoever asked first, so the others ask for themselves.
+    if (shared) return shared.catch(() => ask(url, take));
+    const job = get(url)
+      .then(async (response) => {
+        take(await response.json());
+        pause = PAUSE;
+      })
+      .catch(failed)
+      .finally(() => asked.delete(url));
+    asked.set(url, job);
+    return job;
+  }
+
+  return { ready: () => clock() >= resume, ask };
 }
 
 export type Patient = ReturnType<typeof patient>;

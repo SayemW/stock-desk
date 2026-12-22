@@ -71,7 +71,8 @@ export function makeLive(client: Patient, clock = Date.now) {
       const jobs: Promise<void>[] = [];
       for (let i = 0; i < old.length; i += BATCH) jobs.push(askQuotes(old.slice(i, i + BATCH)));
       if (open && stale(bars.get(open), now)) jobs.push(askBar(open));
-      await Promise.all(jobs);
+      // Without those that a visitor's limit leaves out: the page asks again in a minute anyway.
+      await Promise.allSettled(jobs);
     }
     // A stock that hasn't traded today still has yesterday's price, which the stored bars know better.
     const today = newYork(now).day;

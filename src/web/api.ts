@@ -1,3 +1,4 @@
+import { patiently } from "./patience.ts";
 import { dated, isDated, pastDay, untilMoved } from "./past.ts";
 
 /** Pauses in ms before a past day is asked for again. They grow, so that two windows on different days let each other finish. */
@@ -6,15 +7,16 @@ const PAUSES = [500, 1000, 2000, 4000, 8000];
 const nobody = () => new Promise<never>(() => {});
 
 async function ask<T>(path: string, init: RequestInit): Promise<T> {
-  if (!isDated(path)) return answered<T>(await fetch(`/api/${path}`, init));
+  if (!isDated(path)) return answered<T>(await patiently(() => fetch(`/api/${path}`, init)));
   const day = pastDay(), signal = untilMoved(), address = `/api/${dated(path, day)}`;
+  const send = () => patiently(() => fetch(address, { ...init, signal }));
   try {
-    let response = await fetch(address, { ...init, signal });
+    let response = await send();
     for (const pause of day ? PAUSES : []) {
       // The server works out one past day at a time, and was asked for another.
       if (response.status !== 409) break;
       await new Promise((done) => setTimeout(done, pause));
-      response = await fetch(address, { ...init, signal });
+      response = await send();
     }
     const answer = await answered<T>(response);
     return signal.aborted ? await nobody() : answer;
@@ -38,5 +40,5 @@ export const post = <T>(path: string, payload: unknown) =>
 
 /** All of a stock's prices whatever day the page shows, for whoever cuts them itself. */
 export async function wholeHistory<T>(symbol: string): Promise<T> {
-  return answered<T>(await fetch(`/api/history/${encodeURIComponent(symbol)}`));
+  return answered<T>(await patiently(() => fetch(`/api/history/${encodeURIComponent(symbol)}`)));
 }

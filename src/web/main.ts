@@ -28,6 +28,7 @@ import { partsNow, setPart, setupParts } from "./parts.ts";
 import { offerPatternReports, patternPanels } from "./patterns.ts";
 import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
+import { onWaiting } from "./patience.ts";
 import { makePlayer } from "./player.ts";
 import { setupPrinting } from "./print.ts";
 import { followRankings, type Rankings } from "./rankings.ts";
@@ -41,6 +42,7 @@ import { makeTree } from "./tree.ts";
 
 // Before the chart, which is drawn as big as its place is.
 setupParts();
+onWaiting((waiting) => { $("#waiting").textContent = waiting ? "The server is busy. Trying again…" : ""; });
 hearOtherTabs();
 
 let rankings: Rankings = { prices: null, ratings: null, grades: null };

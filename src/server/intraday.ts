@@ -84,6 +84,7 @@ export function makeIntraday(client: Patient, clock = Date.now) {
   return async function intraday(symbol: string, every: Every): Promise<Intraday> {
     const key = `${symbol} ${every}`;
     const have = kept.get(key);
+    const orWhatIsKept = (error: unknown) => { if (!have) throw error; };
     for (const range of wanted(have, every, clock())) {
       if (!ready() || kept.get(key) !== have) break;
       const url = `${HOST}/chart/${encodeURIComponent(yahooName(symbol))}?range=${range}&interval=${every}m&includePrePost=false`;
@@ -96,7 +97,7 @@ export function makeIntraday(client: Patient, clock = Date.now) {
         kept.set(key, { answer: { symbol, every, previousClose, bars: all ? joined(have.answer.bars, bars) : bars, fetchedAt }, fetched, ...(all && { look: have.look }) });
         // The one longest unused by a new answer goes.
         if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
-      });
+      }).catch(orWhatIsKept);
     }
     await mendSplit(key);
     const found = kept.get(key);

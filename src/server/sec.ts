@@ -239,7 +239,7 @@ export async function companyFinancials(symbol: string, splits: Split[]): Promis
   if (cik === null) return NOT_FOUND;
   const { facts, announcements, reports } = await withPredecessor(cik, symbol, await companyFacts(cik));
   // The company's own figures still show if the other lists can't be had.
-  const all = await withJointReports(facts, reports, companyFacts).catch(() => facts);
+  const all = await withJointReports(facts, reports, companyFacts).catch(unlessLimited(() => facts));
   return financials(all, splits, announcements, reports);
 }
 

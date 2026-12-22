@@ -53,7 +53,7 @@ test("a visitor who asked too much doesn't stop live prices for the others", asy
   t.mock.method(console, "error", () => {});
   let error: Error = new Limited(429, 5);
   const client = patient(() => Promise.reject(error), () => 0);
-  await client.ask("one", () => {});
+  await assert.rejects(client.ask("one", () => {}), Limited);
   assert.ok(client.ready());
   error = new HttpError(429, "Yahoo's own");
   await client.ask("two", () => {});
@@ -91,4 +91,13 @@ test("what one visitor's limit left out isn't kept for the others", async (t) =>
   await asVisitor(["other"], () => history("LIMITED"));
   assert.equal(looks, 1);
   assert.deepEqual(await asVisitor(["other"], tickerList), { AAA: 7 });
+});
+
+test("live prices that one visitor may not ask for are asked for by the next who waits for them", async () => {
+  const answers = [() => Promise.reject(new Limited(429, 5)), () => Promise.resolve(Response.json("here"))];
+  const client = patient(() => answers.shift()!(), () => 0), taken: unknown[] = [];
+  const first = client.ask("one", (a) => taken.push(a)), second = client.ask("one", (a) => taken.push(a));
+  await assert.rejects(first, Limited);
+  await second;
+  assert.deepEqual(taken, ["here"]);
 });
