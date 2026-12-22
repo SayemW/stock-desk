@@ -57,7 +57,8 @@ Reports above the table use stocks with prices on the latest stored session. New
 high in the preceding 252 sessions and are sorted by daily price change. Biggest volume rises lists
 stocks above their prior 50-session average volume, largest percentage increase first.
 The two base reports show stocks forming a base within 5% below its buy point or breaking out in
-the latest session. All four reports require a close of at least $10 and an average of at least
+the latest session. Just reported earnings lists results announced (8-K item 2.02) from a week before
+the latest session on; growth stays blank until the figures are in SEC's data. All five reports require a close of at least $10 and an average of at least
 100,000 shares per day over the preceding 50 sessions.
 
 ## Working on it

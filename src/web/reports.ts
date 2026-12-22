@@ -57,7 +57,9 @@ function caption(report: Report, screen: boolean) {
   const coverage = screen ? `of ${report.covered} with prices` : report.eligible === undefined
         ? `in ${report.covered} of ${report.expected} stocks`
         : `among ${report.eligible} with all required values · ${report.covered} of ${report.expected} with prices`;
+  const waiting = report.rows.filter((r) => r.awaiting).length;
+  const without = waiting ? ` · ${waiting} without the new figures yet` : "";
   return report.asOf
-        ? `${report.title}: ${report.rows.length} found ${coverage} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`
+        ? `${report.title}: ${report.rows.length} found ${coverage}${without} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`
         : `${report.title}: no prices to look at yet. Try again when the download is further on.`;
 }
