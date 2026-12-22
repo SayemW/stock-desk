@@ -1,7 +1,8 @@
+import { ratingReport, type RatingReport } from "../shared/ratings.ts";
 import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, resolve } from "node:path";
-import { bulkStatus, download } from "./bulk.ts";
+import { allBars, bulkStatus, download } from "./bulk.ts";
 import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
@@ -17,6 +18,7 @@ const INDEX = "^GSPC";
 const DIST = resolve(import.meta.dirname, "../../dist");
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".map": "application/json" };
 
+let ratings: RatingReport = null;
 let downloading = false;
 const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 
@@ -24,6 +26,7 @@ const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 async function refreshAll() {
   if (downloading) return;
   downloading = true;
+  ratings = null;
   try {
     const symbols = await stockSymbols();
     await download(symbols, recentHistory, {
@@ -31,7 +34,8 @@ async function refreshAll() {
         if (done % 500 === 0 || done === total) console.log(`Prices: ${done} of ${total} stocks.`);
       },
     });
-    const { loaded, noData, failed } = bulkStatus(symbols, false);
+    const { loaded, noData, failed, complete } = bulkStatus(symbols, false);
+    ratings = complete ? ratingReport(allBars(symbols), (await history(INDEX)).bars) : null;
     console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
     await buildReports(await allSymbols());
   } catch (error) {
@@ -58,6 +62,7 @@ async function row(symbol: string): Promise<Row> {
 async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , what, arg] = url.pathname.split("/").map(decodeURIComponent);
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
+  if (what === "ratings") return ratings && bulkStatus(await stockSymbols(), downloading).complete ? ratings : null;
   if (what === "status") return bulkStatus(await stockSymbols(), downloading);
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {

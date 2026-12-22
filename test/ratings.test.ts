@@ -1,3 +1,4 @@
+import { ratingReport } from "../src/shared/ratings.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rankSnapshots, relativeStrengthRatings } from "../src/shared/ratings.ts";
@@ -73,4 +74,16 @@ test("requires enough benchmark history for each horizon", () => {
     months6: null,
     months12: null,
   });
+});
+
+test("report streams histories and counts rated peers by horizon", () => {
+  function* cache(): Generator<[string, typeof calendar]> {
+    yield ["A", calendar];
+    yield ["B", calendar];
+    yield ["C", calendar.slice(-64)];
+  }
+  const report = ratingReport(cache(), calendar)!;
+  assert.equal(report.date, calendar.at(-1)?.time);
+  assert.deepEqual(report.counts, { months3: 3, months6: 2, months12: 2 });
+  assert.equal(ratingReport(cache(), []), null);
 });
