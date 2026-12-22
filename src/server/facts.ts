@@ -16,6 +16,9 @@ const isProxy = (f: Fact) => /14[AC]/.test(f.form ?? "");
 // Foreign companies' yearly reports, and what they file in between.
 const isForeign = (f: Fact) => /^(20-F|40-F|6-K)/.test(f.form ?? "");
 
+/** The unit of an amount of money, unlike "USD/shares". */
+const CURRENCY = /^[A-Z]{3}$/;
+
 export interface CompanyFacts {
   facts?: Record<string, Record<string, { units: Record<string, Fact[]> }>>;
 }
@@ -26,31 +29,46 @@ export function filed(data: CompanyFacts, tag: string, unit: string): Fact[] {
   return data.facts?.[taxonomy]?.[name]?.units[unit] ?? [];
 }
 
-/** The currency most amounts about periods ending after `day` are in, like "EUR"; null without any. */
-export function currencySince(data: CompanyFacts, day: string): string | null {
-  const amounts = new Map<string, number>();
+/** Long enough for a company that reports once a year, with the time it takes to file. */
+const LATELY = 550 * 86_400_000;
+
+/**
+ * The currency a company reports in, like "EUR": the one most of its amounts of late are in. Some also
+ * give the latest year in dollars, so where as many are in two, it's the one with more in all years.
+ */
+export function currencyOf(data: CompanyFacts, today = Date.now()): string {
+  const since = new Date(today - LATELY).toISOString().slice(0, 10), amounts = new Map<string, { late: number; all: number }>();
   for (const { units } of Object.values(data.facts ?? {}).flatMap((tags) => Object.values(tags))) {
     for (const [unit, list] of Object.entries(units)) {
-      if (/^[A-Z]{3}$/.test(unit)) amounts.set(unit, (amounts.get(unit) ?? 0) + list.filter((f) => f.end > day).length);
+      if (!CURRENCY.test(unit)) continue;
+      const { late, all } = amounts.get(unit) ?? { late: 0, all: 0 };
+      amounts.set(unit, { late: late + list.filter((f) => f.end > since).length, all: all + list.length });
     }
   }
-  const [most] = [...amounts].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-  return most?.[0] ?? null;
+  const [most] = [...amounts].sort(([, a], [, b]) => b.late - a.late || b.all - a.all);
+  return most?.[0] ?? "USD";
 }
 
 /** Far more than any correction: thousands or millions written as if they were dollars. */
 const MISSCALED = 500;
 
+/** An announcement can hold the accounts of a company that was taken over: for periods that no report of its own has. */
+function ownPeriods(lists: Fact[][]): Fact[][] {
+  const announced = (f: Fact) => f.form?.startsWith("8-K") ?? false, period = (f: Fact) => `${f.start} ${f.end}`;
+  const reported = new Set(lists.flat().filter((f) => !announced(f)).map(period));
+  return reported.size ? lists.map((list) => list.filter((f) => !announced(f) || reported.has(period(f)))) : lists;
+}
+
 /**
- * What was filed under each of a figure's tags, without what repeats it wrongly: proxy statements,
- * and amended reports whose pay tables give the profit in thousands, tagged as dollars.
+ * What was filed under each of a figure's tags, without what isn't the company's or repeats it wrongly:
+ * the accounts of one it took over, proxy statements, and amended reports whose pay tables give the profit in thousands, tagged as dollars.
  */
 export function credible(data: CompanyFacts, tags: readonly string[], unit: string): Fact[][] {
-  const lists = tags.map((tag) => filed(data, tag, unit).filter((f) => !isProxy(f)));
+  const lists = ownPeriods(tags.map((tag) => filed(data, tag, unit).filter((f) => !isProxy(f))));
   const amended = (f: Fact) => f.form?.endsWith("/A") ?? false;
   const period = (f: Fact) => `${f.start} ${f.end}`;
   // Amounts per share differ as much between filings before and after a large split.
-  if (unit !== "USD" || !lists.some((list) => list.some(amended))) return lists;
+  if (!CURRENCY.test(unit) || !lists.some((list) => list.some(amended))) return lists;
   const largest = new Map<string, number>();
   for (const f of lists.flat()) if (!amended(f)) largest.set(period(f), Math.max(Math.abs(f.val), largest.get(period(f)) ?? 0));
   const misscaled = (f: Fact) => amended(f) && f.val !== 0 && (largest.get(period(f)) ?? 0) > MISSCALED * Math.abs(f.val);
