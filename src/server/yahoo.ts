@@ -1,6 +1,7 @@
 // Daily prices, volume and splits.
 import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "./corrections.ts";
+import { findSplit, foundSplits } from "./found-splits.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient } from "./fetch.ts";
 import { repairSplits } from "../shared/split-repair.ts";
@@ -19,6 +20,8 @@ interface ChartAnswer {
       meta: {
         exchangeTimezoneName: string;
         firstTradeDate?: number | null;
+        /** The close before the first day asked for; right only where that is the latest day. */
+        chartPreviousClose?: number | null;
         /** Today's session, or the last one, in seconds. */
         currentTradingPeriod?: { regular?: { end: number } };
       };
@@ -97,10 +100,24 @@ export const PRICE_READING = `1 ${createHash("sha256").update(JSON.stringify(COR
 
 /** With old prices on today's share count where Yahoo's own aren't. Doing it again changes nothing. */
 export function repaired(raw: History): History {
-  // What is known goes first: the repair leaves out days whose jump it can't explain.
-  const all = corrected(raw);
+  // What is known goes first, and the table before what was found: the repair leaves out days whose jump it can't explain.
+  const all = corrected(raw, [...CORRECTIONS, ...foundSplits(raw.symbol)]);
   const { bars, splits } = repairSplits(all.bars, all.splits);
   return { ...all, bars, splits };
+}
+
+/** The close before `day` on that day's shares; null once Yahoo's latest day is another one. */
+async function closeBefore(client: typeof get, symbol: string, day: string): Promise<number | null> {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooName(symbol))}?range=1d&interval=1d`;
+  const answer = (await (await client(url)).json()) as ChartAnswer;
+  return parseChart(symbol, answer).bars.at(-1)?.time === day ? answer.chart.result![0]!.meta.chartPreviousClose ?? null : null;
+}
+
+/** `repaired`; but before all days but the latest are left out, Yahoo is asked whether that one began with a split. */
+async function looked(client: typeof get, raw: History): Promise<History> {
+  const after = repaired(raw), day = raw.bars.at(-1)?.time;
+  if (!day || raw.bars.length < 2 || after.bars[0]?.time !== day) return after;
+  return await findSplit(raw, () => closeBefore(client, raw.symbol, day)) ? repaired(raw) : after;
 }
 
 /** Two years of sessions, which is as far back as anything over all stocks looks. */
@@ -108,7 +125,7 @@ export const KEPT = 505;
 
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
 export async function recentHistory(symbol: string): Promise<History> {
-  const all = repaired(await fetchChart(getInBulk, symbol, "range=5y"));
+  const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, "range=5y"));
   return { ...all, bars: all.bars.slice(-KEPT) };
 }
 
@@ -149,10 +166,14 @@ export async function updatedHistory(symbol: string, kept: Kept | null): Promise
   }) : null;
   const extended = month && extendHistory(kept!, month);
   // Also what was stored before prices were put right.
-  return extended ? repaired(extended) : recentHistory(symbol);
+  return extended ? looked(getInBulk, extended) : recentHistory(symbol);
 }
 
 export function history(symbol: string): Promise<History> {
   // period1 is before 1970 so that old stocks start at their first trading day.
-  return cached(`history:2:${symbol}`, 15 * 60_000, async () => repaired(await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999")));
+  return cached(`history:2:${symbol}`, 15 * 60_000, async () => {
+    const raw = await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999");
+    // The chart shows even if the look for a split fails.
+    return looked(get, raw).catch(() => repaired(raw));
+  });
 }

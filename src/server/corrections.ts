@@ -60,7 +60,7 @@ function withoutFalseStart(bars: Bar[]): Bar[] {
 }
 
 /** Yahoo's prices with the table applied. Doing it again changes nothing. */
-export function corrected(all: History, table: readonly Correction[] = CORRECTIONS): History {
+export function corrected(all: History, table: readonly Omit<Correction, "source">[] = CORRECTIONS): History {
   let { bars, splits } = all;
   for (const { symbol, date, ratio, jump } of table) {
     if (symbol !== all.symbol) continue;
