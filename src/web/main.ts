@@ -1,3 +1,4 @@
+import type { BulkStatus } from "../server/bulk.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
@@ -219,6 +220,16 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
 });
 
+async function showDownload() {
+  const s = await api<BulkStatus>("status").catch(() => null);
+  if (s) {
+    const done = s.loaded + s.noData;
+    $("#download").textContent = s.complete || !s.running ? "" : `Downloading all stocks: ${done} of ${s.expected}`;
+  }
+  setTimeout(showDownload, s?.running === false ? 300_000 : 5000);
+}
+
+void showDownload();
 press("#timeframes", "t", timeframe);
 setSize(localStorage.getItem("size") ?? "small");
 lists = await api<Watchlist[]>("watch");

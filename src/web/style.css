@@ -17,6 +17,7 @@ button[aria-pressed="true"] { background: var(--accent); border-color: var(--acc
 #search li b { width: 52px; flex: none; }
 #search li[aria-selected="true"] { background: var(--pick); }
 #status { color: var(--down); }
+#download { margin-left: auto; color: var(--dim); }
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #top { flex: 1; min-height: 0; display: flex; }
 #chartside { flex: 1; min-width: 0; display: flex; flex-direction: column; }
