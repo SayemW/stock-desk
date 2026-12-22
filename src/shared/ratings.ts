@@ -71,28 +71,40 @@ export function relativeStrengthRatings(
 
 export const priorSessions = [5, 21, 126, 252] as const;
 
-export function ratingReport(histories: Iterable<[string, PriceBar[]]>, benchmark: PriceBar[]) {
-  const date = benchmark.at(-1)?.time;
-  if (!date) return null;
-  // Each stock is read once. The oldest snapshot needs 252 + 252 sessions before today.
+/** The strength ratings now and at `priorSessions`, from each stock's bars in turn. */
+export function ratingsBuilder(benchmark: readonly PriceBar[]) {
+  // The oldest snapshot needs 252 + 252 sessions before today.
   const previous = priorSessions.map(() => [] as { symbol: string; score: number | null }[]);
   const current: (Rating & { symbol: string })[] = [];
-  for (const [symbol, bars] of histories) {
-    const at = priceLookup(bars, benchmark);
-    current.push({ symbol, ...scoresFor(at) });
-    priorSessions.forEach((back, i) => previous[i]!.push({ symbol, score: yearStrength((n) => at(back + n)) }));
-  }
-  const ratings = rankSnapshots(current);
-  const prior = priorSessions.map((back, i) => {
-    const ranks = rankMetrics(previous[i]!, ["score"]);
-    return {
-      date: benchmark.at(-1 - back)?.time ?? null,
-      ranks: Object.fromEntries(Array.from(ranks, ([symbol, r]) => [symbol, r.score])),
-    };
-  });
-  return { date, counts: countRated(ratings.values(), periods), prior, ratings: Object.fromEntries(ratings) };
+  return {
+    add(symbol: string, bars: readonly PriceBar[]) {
+      const at = priceLookup(bars, benchmark);
+      current.push({ symbol, ...scoresFor(at) });
+      priorSessions.forEach((back, i) => previous[i]!.push({ symbol, score: yearStrength((n) => at(back + n)) }));
+    },
+    /** Null without a day to rate for. */
+    finish() {
+      const date = benchmark.at(-1)?.time;
+      if (!date) return null;
+      const ratings = rankSnapshots(current);
+      const prior = priorSessions.map((back, i) => {
+        const ranks = rankMetrics(previous[i]!, ["score"]);
+        return {
+          date: benchmark.at(-1 - back)?.time ?? null,
+          ranks: Object.fromEntries(Array.from(ranks, ([symbol, r]) => [symbol, r.score])),
+        };
+      });
+      return { date, counts: countRated(ratings.values(), periods), prior, ratings: Object.fromEntries(ratings) };
+    },
+  };
 }
-export type RatingReport = ReturnType<typeof ratingReport>;
+export type RatingReport = ReturnType<ReturnType<typeof ratingsBuilder>["finish"]>;
+
+export function ratingReport(histories: Iterable<[string, PriceBar[]]>, benchmark: PriceBar[]): RatingReport {
+  const builder = ratingsBuilder(benchmark);
+  for (const [symbol, bars] of histories) builder.add(symbol, bars);
+  return builder.finish();
+}
 
 /** How many stocks have each rating. */
 export function countRated<K extends string>(rows: Iterable<Record<K, number | null>>, keys: readonly K[]): Record<K, number> {
