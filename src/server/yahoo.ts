@@ -4,6 +4,8 @@ import { politeClient } from "./fetch.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 
 const get = politeClient(200);
+// The bulk download has its own pace, so that it never holds up the stock being looked at.
+const getInBulk = politeClient(120);
 
 interface ChartAnswer {
   chart: {
@@ -55,11 +57,15 @@ export function parseChart(symbol: string, answer: ChartAnswer): History {
   };
 }
 
+async function fetchChart(client: typeof get, symbol: string, range: string): Promise<History> {
+  const name = encodeURIComponent(symbol.replace(".", "-"));
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=1d&events=split`;
+  return parseChart(symbol, (await (await client(url)).json()) as ChartAnswer);
+}
+
+export const recentHistory = (symbol: string) => fetchChart(getInBulk, symbol, "range=2y");
+
 export function history(symbol: string): Promise<History> {
-  return cached(`history:${symbol}`, 15 * 60_000, async () => {
-    const name = encodeURIComponent(symbol.replace(".", "-"));
-    // period1 is before 1970 so that old stocks start at their first trading day.
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?period1=-2208988800&period2=9999999999&interval=1d&events=split`;
-    return parseChart(symbol, (await (await get(url)).json()) as ChartAnswer);
-  });
+  // period1 is before 1970 so that old stocks start at their first trading day.
+  return cached(`history:${symbol}`, 15 * 60_000, () => fetchChart(get, symbol, "period1=-2208988800&period2=9999999999"));
 }

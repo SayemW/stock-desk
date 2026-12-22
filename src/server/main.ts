@@ -1,19 +1,43 @@
 import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, resolve } from "node:path";
+import { bulkStatus, download } from "./bulk.ts";
 import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { companyFinancials } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
-import { history } from "./yahoo.ts";
+import { history, recentHistory } from "./yahoo.ts";
 import { priceFigures } from "../shared/series.ts";
 import type { Row } from "../shared/types.ts";
 
 const INDEX = "^GSPC";
 const DIST = resolve(import.meta.dirname, "../../dist");
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".map": "application/json" };
+
+let downloading = false;
+const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
+
+/** Brings every stock's recent prices up to date, saying how far it is. */
+async function refreshAll() {
+  if (downloading) return;
+  downloading = true;
+  try {
+    const symbols = await stockSymbols();
+    await download(symbols, recentHistory, {
+      progress: (done, total) => {
+        if (done % 500 === 0 || done === total) console.log(`Prices: ${done} of ${total} stocks.`);
+      },
+    });
+    const { loaded, noData, failed } = bulkStatus(symbols, false);
+    console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
+  } catch (error) {
+    console.error("Couldn't download prices:", (error as Error).message);
+  } finally {
+    downloading = false;
+  }
+}
 
 async function known(symbol: string): Promise<string> {
   if (symbol === INDEX || (await allSymbols()).some((s) => s.symbol === symbol)) return symbol;
@@ -32,6 +56,7 @@ async function row(symbol: string): Promise<Row> {
 async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , what, arg] = url.pathname.split("/").map(decodeURIComponent);
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
+  if (what === "status") return bulkStatus(await stockSymbols(), downloading);
   if (what === "watch") {
     if (req.method === "GET") return readLists(db);
     if (req.method !== "PUT" && req.method !== "DELETE") throw new HttpError(405, "Not allowed");
@@ -96,6 +121,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 createServer(handle).listen(PORT, HOST, () => {
   console.log(`Stock desk is at http://localhost:${PORT}`);
   if (!SEC_CONTACT) console.log("Tip: set SEC_CONTACT to your email address if company figures are missing (see the README).");
+  if (process.env.BULK !== "0") {
+    void refreshAll();
+    setInterval(refreshAll, 3_600_000).unref();
+  }
   allSymbols().then(
     (s) => console.log(`${s.length} US stocks to search.`),
     (e) => console.error("Couldn't get the symbol list:", e.message),
