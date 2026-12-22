@@ -7,12 +7,14 @@ import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
-import { AVERAGES, chartColors, makeSeries, openChart, type ChartColors } from "./chart-series.ts";
+import { chartColors, makeColourPicker, type ChartColors } from "./chart-colours.ts";
+import { AVERAGES, makeSeries, openChart } from "./chart-series.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypePicker, type ChartType } from "./chart-type.ts";
 import { rearranged } from "./parts.ts";
 import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
+import { makeEndLabel } from "./end-label.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
@@ -20,7 +22,6 @@ import { makeIndicators } from "./indicators.ts";
 import { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
 import { makePriceMarks } from "./price-marks.ts";
-import { makeStrengthLabel } from "./strength-label.ts";
 
 /** Bars drawn at first, ten years of days: the library takes as long as there are bars, seen or not. */
 const LOADED = 2520;
@@ -41,15 +42,17 @@ const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: nu
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
-function makeOverlays(chart: IChartApi, { bars, relative }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
+function makeOverlays(chart: IChartApi, { bars, relative, index }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
-  const earnings = makeEarningsMarks(chart, bars, colors.accent, colors.background);
-  const strength = makeStrengthLabel(chart, relative, colors.strength, colors.background);
+  const earnings = makeEarningsMarks(chart, bars, colors.text, colors.background);
+  const strength = makeEndLabel(chart, relative, "600 20px system-ui, sans-serif", () => ({ color: colors.strength, background: colors.background }));
+  // The line's own colour is too faint to read.
+  const name = makeEndLabel(chart, index, "11px system-ui, sans-serif", () => ({ color: colors.text, background: colors.background }));
   const prices = makePriceMarks(chart, bars, colors.text);
-  const strip = makeFiguresStrip(chart, { text: colors.text, up: colors.up, down: colors.down, line: colors.border, background: colors.background });
-  return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
+  const strip = makeFiguresStrip(chart, colors);
+  return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, index: name, prices }, colors) };
 }
 
 interface Legend {
@@ -63,7 +66,7 @@ function legendOf(bar: Bar, previous: Bar | undefined, { timeframe, hasIndex }: 
   const prices = `O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
   return [
     el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${amount(bar.volume)}${bar.partial ? " so far today" : ""}   `),
-    ...AVERAGES[timeframe].map(([length, color]) => el("span", `${length}-bar avg  `, { style: `color:${color}` })),
+    ...AVERAGES[timeframe].map(([length, color]) => el("span", `${length}-bar avg  `, { style: `color:${colors[color]}` })),
     // Neither line is there on the S&P 500's own chart.
     ...(hasIndex ? [
       el("span", "RS vs S&P 500  ", { style: `color:${colors.strength}` }),
@@ -154,6 +157,7 @@ class StockChart {
       if (this.#within) return this.#intraday?.setIndicators(this.#chosen());
       if (this.#now) this.#redraw(this.#now);
     });
+    makeColourPicker(indicators, this.#colors, () => this.#recolour());
     this.#chart.subscribeCrosshairMove((move) => this.#describe(this.#places.get(move.time as string)));
     this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
   }
@@ -161,6 +165,12 @@ class StockChart {
   /** What is chosen over the chart: how the prices are drawn, and the indicators. */
   get choices() {
     return { type: this.#types, indicators: this.#picker };
+  }
+
+  #recolour() {
+    this.#series.recolour();
+    this.#intraday?.recolour(this.#type(), this.#chosen());
+    if (this.#now) this.#redraw(this.#now);
   }
 
   setStrength(symbol: string, rating: Rating | null) {
@@ -227,6 +237,8 @@ class StockChart {
     if (this.#within || this.#now?.history.symbol !== history.symbol) return;
     this.#now.history = history;
     this.#now.index = index ?? this.#now.index;
+    const { timeframe } = this.#now;
+    this.#view.grow(aggregate(history.bars, timeframe).length - this.#hidden - this.#shown.length);
     this.#redraw(this.#now);
   }
 
@@ -274,22 +286,23 @@ class StockChart {
     const market = indexNamed(symbol);
     // Against itself the S&P 500 would be a flat line.
     const against = index && symbol !== index.symbol ? aggregate(index.bars, timeframe) : [];
-    const { strengthEnd, hasIndex } = this.#series.show(bars, this.#hidden, against, timeframe);
+    this.#series.showVolumeAverage(this.#picker.has("volume"));
+    const { strengthEnd, indexEnd } = this.#series.show(bars, this.#hidden, against, timeframe);
     this.#series.setType(this.#shown, this.#type());
     this.#over.drawings.show(symbol, [...this.#places.keys()]);
     // Bases and buy points are for stocks.
     const found = this.#over.bases.show(market ? [] : history.bars, this.#shown, timeframe);
-    const selling = market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
+    const selling = this.#picker.has("selling") && market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
     this.#over.marks.show({
-      symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, levels: found.levels,
-      firstDay: firstTrade(history),
+      symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, indexEnd, levels: found.levels,
+      firstDay: this.#picker.has("splits") ? firstTrade(history) : "",
       markers: [
         ...inView(found.markers, this.#shown, this.#hidden),
         ...sellingMarkers(selling, this.#colors.down),
-        ...splitMarkers(history.splits, bars, this.#colors.text),
+        ...splitMarkers(this.#picker.has("splits") ? history.splits : [], bars, this.#colors.text),
       ],
     });
-    this.#about = { timeframe, hasIndex };
+    this.#about = { timeframe, hasIndex: !!indexEnd };
   }
 
   /** Writes the legend for the bar at a place, or the latest. */

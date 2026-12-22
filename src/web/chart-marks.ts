@@ -3,9 +3,9 @@ import type { ISeriesMarkersPluginApi, SeriesMarker, Time } from "lightweight-ch
 import { turns, type Timeframe } from "../shared/series.ts";
 import type { Bar, History } from "../shared/types.ts";
 import type { Rating } from "../shared/strength.ts";
-import type { ChartColors } from "./chart-series.ts";
+import type { ChartColors } from "./chart-colours.ts";
 import { price } from "./format.ts";
-import type { makeStrengthLabel } from "./strength-label.ts";
+import { strengthText, type End, type makeEndLabel } from "./end-label.ts";
 import type { Level, makePriceMarks, PriceMark } from "./price-marks.ts";
 
 /** How many bars either side a high or low must beat to have its price written. */
@@ -77,23 +77,25 @@ interface Marked {
   firstDay: string;
   markers: SeriesMarker<Time>[];
   levels: Level[];
-  /** The end of the strength line. */
-  strengthEnd: { time: string; value: number } | undefined;
+  /** The ends of the two lines. */
+  strengthEnd: End | undefined;
+  indexEnd: End | undefined;
 }
 
 interface Writers {
   markers: ISeriesMarkersPluginApi<Time>;
-  strength: ReturnType<typeof makeStrengthLabel>;
+  strength: ReturnType<typeof makeEndLabel>;
+  index: ReturnType<typeof makeEndLabel>;
   prices: ReturnType<typeof makePriceMarks>;
 }
 
 export function makeMarks(write: Writers, colors: ChartColors) {
-  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], strengthEnd: undefined };
+  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], strengthEnd: undefined, indexEnd: undefined };
   let news = { symbol: "", days: [] as string[] };
   let strength = { symbol: "", rating: null as Rating | null };
 
   function mark() {
-    const headlines = newsMarkers(news.symbol === on.symbol ? news.days : [], on.bars, colors.news);
+    const headlines = newsMarkers(news.symbol === on.symbol ? news.days : [], on.bars, colors.ink);
     const first = on.bars[on.hidden]?.time ?? "";
     const all = [...on.markers, ...headlines].filter((m) => String(m.time) >= first).sort((a, b) => String(a.time).localeCompare(String(b.time)));
     write.markers.setMarkers(all);
@@ -101,7 +103,7 @@ export function makeMarks(write: Writers, colors: ChartColors) {
     write.prices.show(prices, on.levels, markerPlaces(all, on.bars));
   }
 
-  const rate = () => write.strength.show(strength.symbol === on.symbol ? strength.rating : null, on.strengthEnd);
+  const rate = () => write.strength.show(strengthText(strength.symbol === on.symbol ? strength.rating : null), on.strengthEnd);
 
   return {
     setStrength(symbol: string, rating: Rating | null) {
@@ -117,6 +119,7 @@ export function makeMarks(write: Writers, colors: ChartColors) {
       on = next;
       mark();
       rate();
+      write.index.show("S&P 500", on.indexEnd);
     },
   };
 }
