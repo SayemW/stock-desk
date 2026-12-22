@@ -24,6 +24,7 @@ function open(settings: Record<string, string> = {}) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked });
   const { app, bySession, byTicket } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
+  app.get("/careless", byTicket, () => new Response("prices", { headers: { "cache-control": "public, max-age=60" } }));
   app.on(["GET", "PUT"], "/mine", bySession, (c) => c.text(c.get("person")));
 
   /** A browser as far as signing in needs one. */
@@ -85,6 +86,7 @@ test("a ticket opens files without the database, until it runs out", async () =>
   await ann.signIn("ann");
   const first = await ann.ask("/file");
   assert.deepEqual([await first.text(), first.headers.get("cache-control")], ["prices", "private"]);
+  assert.equal((await ann.ask("/careless")).headers.get("cache-control"), "private, no-cache");
   assert.ok(ann.jar.has("__Host-ticket"));
   asked.length = 0;
   assert.equal((await ann.ask("/file")).headers.getSetCookie().length, 0);
