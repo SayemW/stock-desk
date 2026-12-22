@@ -5,6 +5,7 @@ import { INDEXES, sellingDays } from "../shared/market.ts";
 import { aggregate, relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
+import { makeDrawings } from "./drawings.ts";
 import { amount, el, price, signed } from "./format.ts";
 
 const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -17,7 +18,7 @@ const AVERAGES: Record<Timeframe, [number, string][]> = {
 };
 const VISIBLE: Record<Timeframe, number> = { D: 250, W: 156, M: 120 };
 
-export function makeChart(container: HTMLElement, legend: HTMLElement) {
+export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement) {
   const chart = createChart(container, {
     autoSize: true,
     layout: { background: { type: ColorType.Solid, color: color("--bg") }, textColor: color("--dim"), panes: { separatorColor: color("--line") } },
@@ -40,6 +41,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement) {
   const averages = [0, 1, 2].map(() => chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }));
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, "#7a7f1f");
+  const drawings = makeDrawings(chart, bars, toolbar);
   let shown: Bar[] = [];
   let baseText = "";
 
@@ -69,6 +71,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement) {
       const closes = shown.map((b) => b.close);
       const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null ? [] : [{ time: shown[i]!.time, value }]));
       bars.setData(shown);
+      drawings.show(history.symbol, shown.map((b) => b.time));
       averages.forEach((series, i) => {
         const average = lengths[i];
         series.setData(average ? line(sma(closes, average[0])) : []);
