@@ -18,6 +18,12 @@ export class Limited extends HttpError {
   }
 }
 
+/** For catching an error inside `cached`: does without, but never keeps for everybody what one visitor's limit left out. */
+export const unlessLimited = <T>(without: () => T) => (error: unknown): T => {
+  if (error instanceof Limited) throw error;
+  return without();
+};
+
 const refusal = outgoing();
 
 /** Requests to one host, spaced at least `gap` ms apart. */

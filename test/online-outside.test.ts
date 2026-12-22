@@ -27,8 +27,10 @@ test("limits stand before the gate, whatever way the address is written, and ans
   for (const path of ["/api/watch", "/api/measures/../watch"]) assert.equal((await ask(anyone, path, { "x-forwarded-for": "192.0.2.1" })).headers["cache-control"], "no-store");
 
   const told = { "x-forwarded-for": "192.0.2.2" };
-  for (let i = 0; i < 20; i++) assert.notEqual((await ask(invited, i % 2 ? "/./auth/none" : "/auth/none", told)).status, 429);
-  const refused = await ask(invited, "/./auth/none", told);
+  for (let i = 0; i < 20; i++) assert.notEqual((await ask(invited, i % 2 ? "/./auth/back" : "/auth/back", told)).status, 429);
+  const refused = await ask(invited, "/./auth/back", told);
   assert.deepEqual([refused.status, Number(refused.headers["retry-after"]) > 0], [429, true]);
-  assert.equal((await ask(invited, "/auth/none", { "x-forwarded-for": "192.0.2.3" })).status === 429, false);
+  // Opening the page and signing out aren't held back with it.
+  assert.equal((await ask(invited, "/auth/me", told)).status, 200);
+  assert.equal((await ask(invited, "/auth/back", { "x-forwarded-for": "192.0.2.3" })).status === 429, false);
 });

@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { cached } from "../src/server/db.ts";
 import { HttpError, Limited, politeClient } from "../src/server/fetch.ts";
 import { allowance, asVisitor, outgoing } from "../src/server/limits.ts";
+import { history } from "../src/server/yahoo.ts";
+import { tickerList } from "../src/server/sec.ts";
 import { patient } from "../src/server/patient.ts";
 
 test("an allowance runs out, comes back with time, and is one name's own", () => {
@@ -64,4 +66,29 @@ test("who waits for the same thing as one who asked too much, asks for themselve
   const second = job(() => Promise.resolve("here"));
   await assert.rejects(first, Limited);
   assert.equal(await second, "here");
+});
+
+test("what one visitor's limit left out isn't kept for the others", async (t) => {
+  // After a session, with a clock that stands still so that nothing comes back to the visitor.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-22T22:00:00Z") });
+  // A rise on little volume that no split explains, so that Yahoo is asked again whether today began with one.
+  const prices = [1, 1, 20], timestamp = [18, 21, 22].map((day) => Date.parse(`2026-12-${day}T14:30:00Z`) / 1000);
+  const quote = { open: prices, high: prices, low: prices, close: prices, volume: [2000, 2000, 100] };
+  const chart = { chart: { result: [{ meta: { exchangeTimezoneName: "America/New_York" }, timestamp, indicators: { quote: [quote] } }] } };
+  let looks = 0, lists = 0;
+  t.mock.method(globalThis, "fetch", (url: string) => {
+    if (url.includes("company_tickers")) { lists++; return Promise.resolve(Response.json({ 0: { ticker: "AAA", cik_str: 7 } })); }
+    if (url.includes("range=1d")) looks++;
+    return Promise.resolve(Response.json(chart));
+  });
+  // One request is all that the first visitor has left.
+  const spend = politeClient(0);
+  for (let i = 0; i < 239; i++) await asVisitor(["spent"], () => spend("https://example.com/"));
+  await assert.rejects(asVisitor(["spent"], () => history("LIMITED")), Limited);
+  assert.equal(looks, 0);
+  await assert.rejects(asVisitor(["spent"], tickerList), Limited);
+  assert.equal(lists, 0);
+  await asVisitor(["other"], () => history("LIMITED"));
+  assert.equal(looks, 1);
+  assert.deepEqual(await asVisitor(["other"], tickerList), { AAA: 7 });
 });
