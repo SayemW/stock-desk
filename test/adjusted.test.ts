@@ -1,7 +1,7 @@
 // What is kept of each company's releases, with made-up filings in place of SEC's.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import type { Period, Split } from "../src/shared/types.ts";
+import type { Company, Period, Split } from "../src/shared/types.ts";
 
 const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows, READER } = await import("../src/server/adjusted.ts");
 const { db } = await import("../src/server/db.ts");
@@ -69,6 +69,25 @@ test("read before SEC had the official figure, a release is checked once it has 
   await bringUpToDate("ONE", later.source);
   assert.deepEqual(later.asked, ["filings", "17"]);
   assert.doesNotMatch(adjustedOf("ONE")!.quarters[0]!.how, /Unchecked/);
+});
+
+test("the earnings rating takes them only when told to, and the official figure where one side is missing", async () => {
+  const { companyGrades } = await import("../src/server/company-grades.ts");
+  const stock = (symbol: string): Company => ({
+    symbol, sic: "", industry: "", shares: null, quarters: ends.map((_, i) => period(i)), years: [],
+    annual: { netIncome: 1, equity: 1, grossProfit: null, operatingIncome: null, operatingCashFlow: null, longTermDebt: null },
+  });
+  await bringUpToDate("ONE", company(17).source);
+  const grade = (uses?: boolean) => companyGrades([stock("ONE"), stock("TWO")], undefined, uses).ranks;
+  assert.equal(grade().ONE!.adjusted, undefined);
+  assert.deepEqual([grade(true).ONE!.adjusted, grade(true).TWO!.adjusted], [["latest", "before", "earlier", "years3"], undefined]);
+  // Its official growth is from a smaller amount, so faster.
+  assert.ok(grade(true).ONE!.earnings! < grade(true).TWO!.earnings!);
+
+  const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'ONE'").get()!.data)) as { rows: { adjusted: { before: number | null } }[] };
+  kept.rows[0]!.adjusted.before = null;
+  db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'ONE'").run(JSON.stringify(kept));
+  assert.deepEqual(grade(true).ONE!.adjusted, ["before", "earlier", "years3"]);
 });
 
 test("a split puts what is kept on today's shares, once", async () => {
