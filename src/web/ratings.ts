@@ -23,9 +23,6 @@ function lines(v: StockValues["values"]): [string, string, string?][] {
   return [
     ["Combined", rank(v.combined!)],
     ["Earnings", rank(v.earnings!)],
-    ["Strength 12 months", rank(v.strength12!)],
-    ["Strength 6 months", rank(v.strength6!)],
-    ["Strength 3 months", rank(v.strength3!)],
     ["Industry group", rank(v.industryRating!)],
     ["Buying / selling", grade(v.pressure!)],
     ["Sales and profits", grade(v.business!)],
@@ -37,6 +34,15 @@ function lines(v: StockValues["values"]): [string, string, string?][] {
   ];
 }
 
+/** Price strength: the 12-month rating large, the shorter ones right under it. */
+function strengthLines(v: StockValues["values"]): HTMLElement[] {
+  return [
+    el("dt", "Strength, 12 months", { class: "main" }), el("dd", rank(v.strength12!), { class: "main" }),
+    el("dt", "3 months", { class: "under" }), el("dd", rank(v.strength3!)),
+    el("dt", "6 months", { class: "under" }), el("dd", rank(v.strength6!)),
+  ];
+}
+
 /**
  * `values` is null while they're on the way, and a message where there are none to have. `note` says
  * why ratings are missing, if they are.
@@ -44,8 +50,9 @@ function lines(v: StockValues["values"]): [string, string, string?][] {
 export function showRatings(root: HTMLElement, values: StockValues | string | null, note = "", noEarnings = "") {
   if (typeof values === "string") return root.replaceChildren(el("p", values));
   const list = el("dl");
-  const empty: StockValues["values"] = {};
-  for (const [label, value, tone] of lines(values?.values ?? empty)) {
+  const known: StockValues["values"] = values?.values ?? {};
+  list.append(...strengthLines(known));
+  for (const [label, value, tone] of lines(known)) {
     const dd = el("dd", value, tone ? { class: tone } : {});
     if (label === "Earnings" && value === "—" && noEarnings) dd.title = `No earnings rating: ${noEarnings}.`;
     list.append(el("dt", label), dd);

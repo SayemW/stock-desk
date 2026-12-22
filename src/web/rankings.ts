@@ -2,7 +2,7 @@
 import type { BulkStatus } from "../server/bulk.ts";
 import type { CompanyStatus } from "../server/companies.ts";
 import type { Grades } from "../shared/combined.ts";
-import type { RatingReport } from "../shared/ratings.ts";
+import type { RatingReport } from "../shared/strength.ts";
 import { api } from "./api.ts";
 
 type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; lateSince: string | null; ratingsFrom: string | null };

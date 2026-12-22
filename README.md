@@ -74,6 +74,8 @@ Every rating's formula is in `src/shared/formulas.ts`. To see what a change ther
 run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
 it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 
+`npm run speed` times the app in a real browser; [docs/speed.md](docs/speed.md) says how and has the results.
+
 ## What it does
 
 ### Finding and flipping through stocks
@@ -112,7 +114,7 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 
 ### The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
-- Ratings from 1 to 99 against all US stocks: relative strength (12, 6 and 3 months), earnings,
+- Ratings from 1 to 99 against US-listed companies: relative strength (12, 6 and 3 months), earnings,
   group strength, and one that combines them. Letters for buying and selling pressure, and for sales,
   margins and return on equity.
 - Growth over 3 years and how steady it is, margins, return on equity, cash flow, debt, price to
