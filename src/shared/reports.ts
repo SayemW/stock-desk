@@ -23,11 +23,17 @@ interface Hit {
   row: Row;
 }
 
-/** What one stock adds to the reports, going by its last bar. */
+function eligible(bars: Bar[]) {
+  return bars.length >= 51 && bars.at(-1)!.close >= MIN_PRICE &&
+    bars.slice(-51, -1).reduce((sum, b) => sum + b.volume, 0) / 50 >= MIN_VOLUME;
+}
+
 export function judge(symbol: string, name: string, bars: Bar[]): Hit | null {
-  const last = bars.at(-1);
-  if (!last || last.close < MIN_PRICE || bars.length < 51) return null;
-  if (bars.slice(-51, -1).reduce((sum, b) => sum + b.volume, 0) / 50 < MIN_VOLUME) return null;
+  return eligible(bars) ? baseHit(symbol, name, bars) : null;
+}
+
+function baseHit(symbol: string, name: string, bars: Bar[]): Hit | null {
+  const last = bars.at(-1)!;
   const base = findBases(bars).at(-1);
   if (!base) return null;
   // The server adds cached company figures when the report opens.
@@ -56,7 +62,8 @@ export function reportBuilder() {
         hits.length = 0;
       }
       covered++;
-      const base = judge(symbol, name, bars);
+      if (!eligible(bars)) return;
+      const base = baseHit(symbol, name, bars);
       if (base) hits.push(base);
       const row = base?.row ?? { symbol, name, ...priceFigures(bars), epsChange: null, salesChange: null };
       const volume = row.volumeVsAverage;

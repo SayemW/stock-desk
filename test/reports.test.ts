@@ -56,7 +56,7 @@ test("new highs require a strict intraday high above the preceding 252 sessions"
 
 test("volume increases use 50 prior sessions, skip flat and stale stocks, and sort descending", () => {
   const builder = reportBuilder();
-  const bars = path(5, [50, 6]);
+  const bars = path(10, [50, 12]);
   function add(symbol: string, multiple: number, series = bars) {
     const last = series.at(-1)!;
     builder.add(symbol, "", series.with(-1, { ...last, volume: multiple * last.volume }));
@@ -90,4 +90,19 @@ test("base reports pick up fresh cached growth without rebuilding or retaining f
   assert.equal(row().salesChange, -5);
   db.exec("UPDATE companies SET outcome='failed'");
   assert.equal(row().salesChange, null);
+});
+
+test("highs and volume leaders apply both floors, excluding today's volume from the average", () => {
+  const builder = reportBuilder();
+  for (const [symbol, close, volume] of [["PASS", 10, 100_000], ["LOW", 9.99, 100_000], ["THIN", 10, 99_999]] as const) {
+    const bars: Bar[] = path(8, [252, 10]).map(b => ({ ...b, volume }));
+    bars.at(-1)!.close = close;
+    bars.at(-1)!.volume = 1_000_000;
+    builder.add(symbol, symbol, bars);
+  }
+  const report = builder.finish();
+  for (const name of ["new-highs", "volume-leaders"] as const) {
+    assert.deepEqual(report(name).rows.map(r => r.symbol), ["PASS"]);
+    assert.equal(report(name).covered, 3);
+  }
 });
