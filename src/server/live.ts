@@ -1,8 +1,7 @@
 // Prices as they move: a few Yahoo requests a minute for the stocks on the screen, shared by every tab.
 import { newYork } from "../shared/calendar.ts";
-import { MOST_LIVE, phaseAt, settledAt, type LiveAnswer, type LiveQuote } from "../shared/live.ts";
+import { MOST_LIVE, phaseAt, settledAt, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import { percentChange } from "../shared/series.ts";
-import type { Bar } from "../shared/types.ts";
 import { HttpError, politeClient } from "./fetch.ts";
 import { parseChart, yahooName } from "./yahoo.ts";
 
@@ -15,6 +14,8 @@ const PAUSE = 5 * 60_000;
 const LONGEST_PAUSE = 60 * 60_000;
 
 type SparkAnswer = Record<string, { timestamp?: number[]; close?: (number | null)[]; chartPreviousClose?: number | null } | undefined>;
+
+type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: { meta: { chartPreviousClose?: number | null } }[] } };
 
 /** The latest price of each symbol that Yahoo has one for. */
 export function parseSpark(symbols: string[], answer: SparkAnswer): Map<string, LiveQuote> {
@@ -81,7 +82,7 @@ function patient(get: Get, clock: () => number) {
 /** Keeps the latest answers, and asks Yahoo only for what has gone stale. */
 export function makeLive(get: Get, clock = Date.now) {
   const quotes = new Map<string, { quote: LiveQuote | null; fetched: number }>();
-  const bars = new Map<string, { bar: Bar | null; fetched: number }>();
+  const bars = new Map<string, { today: Today | null; fetched: number }>();
   const { ready, ask } = patient(get, clock);
 
   function stale(kept: { fetched: number } | undefined, now: number): boolean {
@@ -101,8 +102,10 @@ export function makeLive(get: Get, clock = Date.now) {
 
   function askBar(symbol: string) {
     return ask(`${HOST}/chart/${encodeURIComponent(yahooName(symbol))}?range=1d&interval=1d`, (answer) => {
-      const history = parseChart(symbol, answer as Parameters<typeof parseChart>[1], clock());
-      bars.set(symbol, { bar: history.bars.at(-1) ?? null, fetched: clock() });
+      const chart = answer as DayAnswer;
+      const bar = parseChart(symbol, chart, clock()).bars.at(-1);
+      const previousClose = chart.chart.result?.[0]?.meta.chartPreviousClose ?? null;
+      bars.set(symbol, { today: bar ? { symbol, bar, previousClose } : null, fetched: clock() });
     });
   }
 
@@ -123,8 +126,8 @@ export function makeLive(get: Get, clock = Date.now) {
       const quote = quotes.get(s)?.quote;
       return quote && newYork(quote.at).day === today ? [[s, quote] as const] : [];
     });
-    const bar = open ? bars.get(open)?.bar : null;
-    return { phase, quotes: Object.fromEntries(traded), today: open && bar?.time === today ? { symbol: open, bar } : null };
+    const latest = open ? bars.get(open)?.today : null;
+    return { phase, quotes: Object.fromEntries(traded), today: latest?.bar.time === today ? latest : null };
   };
 }
 
