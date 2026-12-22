@@ -88,7 +88,8 @@ async function readCompanies(symbols: string[]) {
 }
 
 async function rankStored() {
-  await repairStored();
+  // Prices as they were are better than no ratings; what wasn't put right is tried again next time.
+  await repairStored().catch((error: unknown) => console.error("Couldn't put old prices right:", (error as Error).message));
   const stocks = await allSymbols();
   const symbols = stocks.map((s) => s.symbol);
   const companies = await readCompanies(symbols);
