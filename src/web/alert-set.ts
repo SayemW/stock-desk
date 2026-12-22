@@ -5,6 +5,7 @@ import { price } from "./format.ts";
 import { askPermission, permission } from "./notify.ts";
 
 const MOST = 100;
+const FULL = `Remove an alert before adding more than ${MOST}.`, THERE = "This alert already exists.";
 export type Average = "sma50" | "sma200";
 
 /** A price as it's written: to the cent, under a dollar to four places. */
@@ -16,10 +17,10 @@ export const without = (alerts: readonly StockAlert[], { symbol, kind, above, ta
 
 /** Why this alert can't be added; empty if it can. */
 export function refusal(alerts: readonly StockAlert[], next: StockAlert, latest: Quote | null = null): string {
-  if (alerts.length >= MOST) return `Remove an alert before adding more than ${MOST}.`;
+  if (alerts.length >= MOST) return FULL;
   if (next.target !== null && !(next.target > 0)) return "Enter a positive price.";
   const same = (a: StockAlert) => a.symbol === next.symbol && a.kind === next.kind && a.above === next.above && a.target === next.target && !a.met;
-  if (alerts.some(same)) return "This alert already exists.";
+  if (alerts.some(same)) return THERE;
   if (latest && next.kind !== "price" && evaluate(next, latest).target === null) return `${next.symbol} has no ${levels[next.kind].toLowerCase()} yet: it hasn't traded for long enough.`;
   return evaluate(next, latest).met ? `${next.symbol} is there already, at ${price(latest!.price)}. Choose another level.` : "";
 }
@@ -48,16 +49,25 @@ export function put(store: AlertStore, wanted: Pick<StockAlert, "symbol" | "kind
   return why || (store.save([...others, next]) ? "" : UNSAVED);
 }
 
+/** Leaves out, with the reason, those that have this alert and those there's no room for: nobody needs to know their prices. */
+function worthAsking(alerts: readonly StockAlert[], symbols: readonly string[], { kind, target }: Pick<StockAlert, "kind" | "target">) {
+  const have = new Set(alerts.filter((a) => a.kind === kind && a.target === target && !a.met).map((a) => a.symbol));
+  const others = symbols.filter((symbol) => !have.has(symbol)), room = Math.max(0, MOST - alerts.length);
+  const refused = [...Array<string>(symbols.length - others.length).fill(THERE), ...Array<string>(Math.max(0, others.length - room)).fill(FULL)];
+  return { asked: others.slice(0, room), refused };
+}
+
 /** The same alert on many stocks, stored in one go. Gives those that were set, and why each of the others wasn't. */
-export function putAll(store: AlertStore, symbols: readonly string[], { kind, target }: Pick<StockAlert, "kind" | "target">, latest: Readonly<Record<string, Quote>>) {
-  const set: StockAlert[] = [], refused: string[] = [];
-  for (const symbol of symbols) {
+export async function putAll(store: AlertStore, symbols: readonly string[], wanted: Pick<StockAlert, "kind" | "target">) {
+  const { asked, refused } = worthAsking(store.all(), symbols, wanted), set: StockAlert[] = [];
+  const latest = asked.length ? await store.look(asked) : {};
+  for (const symbol of asked) {
     const last = latest[symbol];
     if (!last) {
       refused.push(unknown(symbol));
       continue;
     }
-    const next = towards(symbol, kind, target, last), why = refusal([...store.all(), ...set], next, last);
+    const next = towards(symbol, wanted.kind, wanted.target, last), why = refusal([...store.all(), ...set], next, last);
     if (why) refused.push(why);
     else set.push(next);
   }

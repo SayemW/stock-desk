@@ -60,18 +60,23 @@ test("each reason is said once, with for how many", () => {
   assert.deepEqual(reasons(["a", "b", "c", "d", "e", "f", "g"]).slice(4), ["e", "And 2 more."]);
 });
 
-test("on many stocks an alert is stored in one go, and what couldn't be set is said", () => {
-  const kept = store([{ symbol: "OLD", kind: "price", above: true, target: 150, since: 1 }]);
-  let saves = 0;
-  const { save } = kept;
+test("on many stocks an alert is stored in one go, and what couldn't be set is said", async () => {
+  const kept = store([{ symbol: "OLD", kind: "price", above: true, target: 150, since: 1 }]), { save } = kept, asked: number[] = [];
+  let saves = 0, known: Record<string, Quote> | null = { A: latest, B: { ...latest, price: 80 }, YOUNG: { ...latest, sma50: null } };
   kept.save = (next) => { saves++; return save(next); };
-  const { set, refused } = putAll(kept, ["A", "B", "YOUNG", "GONE"], { kind: "sma50", target: null }, { A: latest, B: { ...latest, price: 80 }, YOUNG: { ...latest, sma50: null } });
+  kept.look = async (symbols) => { asked.push(symbols.length); return known ?? Object.fromEntries(symbols.map((s) => [s, latest])); };
+  const fifty = { kind: "sma50", target: null } as const;
+  const { set, refused } = await putAll(kept, ["A", "B", "YOUNG", "GONE"], fifty);
   assert.deepEqual([set.map((a) => [a.symbol, a.above]), saves], [[["A", false], ["B", true]], 1]);
   assert.ok(refused.length === 2 && /YOUNG has no 50-day average/.test(refused[0]!) && /No price of GONE/.test(refused[1]!));
   assert.deepEqual(set.reduce(without, kept.all() as readonly StockAlert[]).map((a) => a.symbol), ["OLD"]);
-  // The room for alerts ends in the middle.
-  const symbols = Array.from({ length: 120 }, (_, i) => `S${i}`), all = putAll(kept, symbols, { kind: "sma50", target: null }, Object.fromEntries(symbols.map((s) => [s, latest])));
-  assert.deepEqual([all.set.length, kept.all().length, reasons(all.refused)], [97, 100, ["23 not set: Remove an alert before adding more than 100."]]);
+  // Only as many prices are asked for as there is room, and none for what is there already.
+  known = null;
+  const all = await putAll(kept, ["A", "B", ...Array.from({ length: 300 }, (_, i) => `S${i}`)], fifty);
+  assert.deepEqual([all.set.length, kept.all().length, reasons(all.refused)], [97, 100, ["2 not set: This alert already exists.", "203 not set: Remove an alert before adding more than 100."]]);
+  await putAll(kept, ["NEW"], fifty);
+  assert.deepEqual(asked, [4, 97]);
+  save([]);
   kept.save = () => false;
-  assert.deepEqual(putAll(kept, ["A"], { kind: "sma200", target: null }, { A: latest }).set, []);
+  assert.deepEqual(await putAll(kept, ["A"], fifty), { set: [], refused: ["Could not save alerts in this browser."] });
 });

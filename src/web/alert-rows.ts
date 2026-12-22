@@ -18,9 +18,9 @@ export function alerting(store: AlertStore, stocks: (symbols: Symbols) => string
     // Asked at once, as some browsers want that right after the click. Nothing waits for the answer: the panel says what it was.
     const silent = permission() === "default" ? "" : unheard();
     void askPermission();
-    const latest = await store.look(symbols).catch(() => null);
-    if (!latest) return tell(at, "The prices couldn't be had. Try again in a moment.");
-    const { set: done, refused } = putAll(store, symbols, wanted, latest);
+    const found = await putAll(store, symbols, wanted).catch(() => null);
+    if (!found) return tell(at, "The prices couldn't be had. Try again in a moment.");
+    const { set: done, refused } = found;
     const level = wanted.target === null ? averageText(wanted.kind as Average) : price(wanted.target);
     if (done.length) {
       say(`Alert at ${level} on ${stocks(done.map((a) => a.symbol))}`, () => {
