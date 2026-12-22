@@ -1,0 +1,44 @@
+// Whether a day's download is whole enough to publish.
+export interface DayFacts {
+  /** The session that was to be downloaded, and the last day the S&P 500 has. */
+  session: string;
+  indexDay: string | null;
+  symbols: number;
+  prices: Counts;
+  companies: Counts;
+  /** Of the stocks with prices: how many reach the session, and how many hold a day still trading. */
+  upToDate: number;
+  partial: number;
+  /** Stocks with a combined rating. */
+  rated: number;
+}
+interface Counts { ok: number; none: number; failed: number }
+
+/** A few stocks fail on any day, and a few don't trade; more than this and something is wrong. */
+const MAX_FAILED = 0.005;
+const MIN_UP_TO_DATE = 0.97;
+const MIN_PRICED = 0.95;
+const MIN_COMPANIES = 0.7;
+const MIN_RATED = 0.5;
+
+function coverage(what: string, { ok, none, failed }: Counts, symbols: number, least: number): string[] {
+  const problems = [];
+  if (ok + none + failed < symbols) problems.push(`${what}: ${symbols - ok - none - failed} of ${symbols} stocks weren't reached`);
+  if (failed > symbols * MAX_FAILED) problems.push(`${what}: ${failed} of ${symbols} stocks failed`);
+  if (ok < symbols * least) problems.push(`${what}: only ${ok} of ${symbols} stocks have any`);
+  return problems;
+}
+
+/** What is wrong with it, for the log; empty when it can be published. */
+export function problems(day: DayFacts): string[] {
+  const found = [
+    ...coverage("Prices", day.prices, day.symbols, MIN_PRICED),
+    ...coverage("Company figures", day.companies, day.symbols, MIN_COMPANIES),
+  ];
+  if (day.symbols < 3000) found.push(`Only ${day.symbols} stocks are listed`);
+  if (day.indexDay !== day.session) found.push(`The S&P 500 ends on ${day.indexDay}, not ${day.session}`);
+  if (day.partial > 0) found.push(`${day.partial} stocks hold a day that was still trading`);
+  if (day.upToDate < day.prices.ok * MIN_UP_TO_DATE) found.push(`Only ${day.upToDate} of ${day.prices.ok} stocks have prices for ${day.session}`);
+  if (day.rated < day.companies.ok * MIN_RATED) found.push(`Only ${day.rated} of ${day.companies.ok} companies got a combined rating`);
+  return found;
+}
