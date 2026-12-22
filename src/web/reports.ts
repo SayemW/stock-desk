@@ -20,7 +20,11 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
   const findScreen = setupScreens(picker);
   let request = 0;
   // The line is cut short where there is no room; pointing at it shows the rest.
-  const say = (text: string) => { title.textContent = title.title = text; };
+  const say = (text: string, full = text) => {
+    title.textContent = text;
+    title.title = full;
+    title.setAttribute("aria-label", full);
+  };
   const close = () => {
     request++;
     picker.value = "";
@@ -45,7 +49,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
         document.dispatchEvent(new Event("screens-changed"));
       }
       show(report.rows);
-      say(caption(report, !!screen));
+      say(...caption(report, !!screen));
     } catch (error) {
       if (current === request) say((error as Error).message);
     }
@@ -53,13 +57,18 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
   return { close, showing: () => picker.value !== "" };
 }
 
-function caption(report: Report, screen: boolean) {
+export function caption(report: Report, screen: boolean): [string, string] {
+  if (!report.asOf) return ["No prices yet", `${report.title}: no prices to look at yet. Try again when the download is further on.`];
   const coverage = screen ? `of ${report.covered} with prices` : report.eligible === undefined
         ? `in ${report.covered} of ${report.expected} stocks`
         : `among ${report.eligible} with all required values · ${report.covered} of ${report.expected} with prices`;
   const waiting = report.rows.filter((r) => r.awaiting).length;
   const without = waiting ? ` · ${waiting} without the new figures yet` : "";
-  return report.asOf
-        ? `${report.title}: ${report.rows.length} found ${coverage}${without} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`
-        : `${report.title}: no prices to look at yet. Try again when the download is further on.`;
+  const found = `${report.rows.length} found`;
+  const pending = waiting ? ` · ${waiting} pending` : "";
+  const partial = report.complete ? "" : "Partial · ";
+  return [
+    `${partial}${report.title}: ${found}${pending} · ${report.asOf}`,
+    `${report.title}: ${found} ${coverage}${without} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`,
+  ];
 }
