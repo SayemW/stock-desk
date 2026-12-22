@@ -6,7 +6,7 @@ import { allBars, bulkStatus, download, storedDay } from "./bulk.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { buildGroups, currentGroups } from "./groups.ts";
 import { buildMeasures, type Ranks } from "./measures.ts";
-import { covered, lateSince, updatePublished } from "./published.ts";
+import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
 import { buildReports } from "./reports.ts";
 import { allSymbols } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
@@ -129,12 +129,15 @@ export async function refresh() {
   }
 }
 
-/** The ratings as they stand; null where they aren't worked out. */
-export const ranks = (): Ranks => ({ grades, prices: ratings });
+/** The published ratings, while our own aren't all worked out. */
+const standIns = () => (ratings && grades?.strength ? null : publishedRanks());
+
+/** The ratings as they stand; null where there are none. The published are used whole, never mixed with ours. */
+export const ranks = (): Ranks => standIns() ?? { grades, prices: ratings };
 
 export const priceStatus = async () => bulkStatus(await stockSymbols(), downloading);
 export const figureStatus = async () => companyStatus(await stockSymbols(), fetchingCompanies);
 
 export async function status() {
-  return { ...(await priceStatus()), companies: await figureStatus(), ranking, lateSince: lateSince() };
+  return { ...(await priceStatus()), companies: await figureStatus(), ranking, lateSince: lateSince(), ratingsFrom: standIns()?.prices?.date ?? null };
 }

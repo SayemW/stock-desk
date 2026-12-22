@@ -50,7 +50,7 @@ interface Request { req: IncomingMessage; query: URLSearchParams }
 /** Addresses by themselves: /api/NAME. */
 const GENERAL: Record<string, (request: Request) => unknown> = {
   search: ({ query }) => find(query.get("q") ?? ""),
-  ratings: async () => ((await priceStatus()).complete ? ranks().prices : null),
+  ratings: () => ranks().prices,
   "alert-quotes": ({ query }) => alertQuotes(query.getAll("symbol")),
   "company-ratings": () => ranks().grades,
   status,
