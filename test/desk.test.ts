@@ -13,7 +13,7 @@ const files: Record<string, Table> = {
     price: [380, 70, 12], change: [-2.7, 0.1, 4], combined: [97, 60, null], strength12: [85, 40, null], earnings: [98, 55, null],
     avgVolume: [3e7, 1e7, 2e6], offHigh: [-21, -5, 0], volumeVsAverage: [-20, 5, 90], epsChange0: [84, null, null], salesChange0: [96, 5, null], vsAverage: [12, -1, null],
   } },
-  table: { ...base, columns: { "changeOver:12:m": [60, 10, null], reported: ["2026-12-17", null, null], sinceResults: [4, null, null], resultsFiled: [true, null, null], netMargin: [40, 23, null] } },
+  table: { ...base, columns: { "changeOver:12:m": [60, 10, null], reported: ["2026-12-17", null, null], sinceResults: [4, null, null], resultsFiled: [true, null, null], netMargin: [40, 23, null], beforeDay: [null, DAY, null], beforeClose: [null, 69, null], beforeRanges: [null, null, null] } },
   "period/changeOver-20d": { ...base, columns: { "changeOver:20:d": [15, 2, null] } },
 };
 
@@ -36,13 +36,13 @@ const above = (measure: string, min: number, rest: Partial<Rule> = {}): Rule => 
 
 test("the first part answers what is usual, and each file is fetched once and only when it's needed", async () => {
   const { ask, fetched } = desk();
-  const [list, found] = await Promise.all([
-    ask<TableValues>("values", { symbols: ["KO", "NEW"], ids: ["price", "epsChange0", "vsAverage:50:d"] }),
-    ask<ScreenResult>("screen", { rules: [above("strength12", 80), above("vsAverage", 0, { n: 50, unit: "d" })], columns: ["price"] }),
-  ]);
-  assert.deepEqual(list.rows.map((r) => r.values), [{ price: 70, epsChange0: null, "vsAverage:50:d": -1 }, { price: 12, "vsAverage:50:d": null }]);
+  const found = await ask<ScreenResult>("screen", { rules: [above("strength12", 80), above("vsAverage", 0, { n: 50, unit: "d" })], columns: ["price"] });
   assert.deepEqual(found.rows.map((r) => r.symbol), ["AVGO"]);
   assert.deepEqual(fetched, ["first"]);
+  // A list also needs the last full day's sums, for its live volume.
+  const list = await ask<TableValues>("values", { symbols: ["KO", "NEW"], ids: ["price", "epsChange0", "vsAverage:50:d"] });
+  assert.deepEqual(list.rows.map((r) => r.values), [{ price: 70, epsChange0: null, "vsAverage:50:d": -1 }, { price: 12, "vsAverage:50:d": null }]);
+  assert.deepEqual(list.rows.map((r) => r.before), [{ day: DAY, close: 69, fifty: null, ranges: null }, null]);
   assert.equal((await ask<ScreenResult>("screen", { rules: [above("netMargin", 30)] })).rows.length, 1);
   assert.equal((await ask<StockValues>("values/AVGO")).values.netMargin, 40);
   assert.deepEqual(fetched, ["first", "table"]);

@@ -97,7 +97,8 @@ export function makeDesk(get: GetFile) {
   async function some(payload: unknown, lengths = true) {
     const asked = readAsked(payload);
     if (typeof asked === "string") throw new Refused(400, asked);
-    return values(await stocks({ keys: [...ROW, ...asked.ids], lengths }), asked);
+    // With `beforeDay` come the last full day's sums, by which a row's volume moves with the live price.
+    return values(await stocks({ keys: [...ROW, "beforeDay", ...asked.ids], lengths }), asked);
   }
 
   /** Every measure of one stock. */
