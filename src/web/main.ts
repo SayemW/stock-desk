@@ -1,3 +1,4 @@
+import { makeTree } from "./tree.ts";
 import type { Grades } from "../shared/combined.ts";
 import { checklist } from "./checklist.ts";
 import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
@@ -222,6 +223,7 @@ const reports = makeReports(
   },
   () => openList(Number(picker.value)),
 );
+makeTree($("#tree"), picker, $<HTMLSelectElement>("#reports"));
 picker.onchange = () => {
   reports.close();
   openList(Number(picker.value));
