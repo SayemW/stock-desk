@@ -187,7 +187,8 @@ export function pressureScore(days: readonly PressureDay[]): number | null {
   if (!year.length) return null;
   const mean = year.reduce((sum, x) => sum + x, 0) / year.length;
   const deviation = Math.sqrt(year.reduce((sum, x) => sum + (x - mean) ** 2, 0) / year.length);
-  return deviation ? (year.at(-1)! - mean) / deviation : null;
+  // Days all alike leave only what rounding does.
+  return deviation > 1e-9 ? (year.at(-1)! - mean) / deviation : null;
 }
 
 /** The score each letter starts at. */

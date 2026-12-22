@@ -73,6 +73,10 @@ test("there is no pressure in the first ten days, without volume, or where nothi
   assert.equal(f.pressureScore(WAVES.slice(0, 10)), null);
   assert.equal(f.pressureScore(WAVES.map((d) => ({ ...d, volume: 0 }))), null);
   assert.equal(f.pressureScore(WAVES.map((d) => ({ ...d, before: 10, close: 10, high: 10, low: 10 }))), null);
+  for (const way of [1.01, 1.001, 0.99]) {
+    const alike = Array.from({ length: 500 }, (_, i) => ({ before: way ** i, close: way ** (i + 1), high: Math.max(way ** i, way ** (i + 1)), low: Math.min(way ** i, way ** (i + 1)), volume: 100 }));
+    assert.equal(f.pressureScore(alike), null);
+  }
 });
 
 test("pressure letters start at their scores, and a young stock gets C at most", () => {
