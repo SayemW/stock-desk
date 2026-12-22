@@ -53,11 +53,36 @@ export function companyKey(name: string): string {
     .replace(/&/g, "and")
     .replace(/[.']/g, "") // "N.V." is one word,
     .replace(/[^a-z0-9]+/g, " ") // but "Networks,Inc" is two.
-    .replace(/\b(the|inc|incorporated|corp|corporation|co|company|ltd|limited|plc|holdings?|group|nv|sa|ag)\b/g, "")
+    .replace(/\b(the|inc|incorporated|corp|corporation|co|company|ltd|limited|plc|holdings?|group|nv|sa|ag|llc|lp)\b/g, "")
     .replace(/\s+/g, "");
 }
 
+/** Where the wording about the kind of share starts in a listed name, or a "New" at its end. */
+const SHARE_WORDING = new RegExp(String.raw`(?<=\S.*)\b(?:${[
+  "class [a-z]", "series [a-z0-9]+", "common", "ordinary share", "sponsored", "sponosred", "american deposit[ao]ry", "(?:global )?depositary",
+  "subordinate", "(?:limited )?voting", "ads", "adrs?", "(?:ny|new york) registry", "shares of beneficial", "beneficial unit",
+  "(?:limited|operating) partnership unit", "reit", "new$",
+].join("|")})s?\b.*$`, "i");
+
 type Names = Record<string, number[]>;
+
+/** At least this much of a name, as a key, has to be the same. */
+const SURE = 6;
+/** More than this many look alike by chance. */
+const ALIKE = 5;
+
+/**
+ * The numbers of the companies a listed name may mean, likeliest first: those with that name, with it
+ * before the wording about the share, or with one that is longer or shorter at the end.
+ */
+export function namedLike(listed: string, names: Names): number[] {
+  const name = listed.replace(/^d\/b\/a\s+/i, "");
+  const key = companyKey(name.replace(SHARE_WORDING, ""));
+  const same = [...(names[companyKey(name)] ?? []), ...(names[key] ?? [])];
+  const alike = key.length < SURE ? [] : Object.keys(names).filter((k) => k !== key && k.length >= SURE && (k.startsWith(key) || key.startsWith(k)));
+  alike.sort((a, b) => Math.abs(a.length - key.length) - Math.abs(b.length - key.length));
+  return [...new Set([...same.slice(0, ALIKE), ...(alike.length <= ALIKE ? alike.flatMap((k) => names[k]!).slice(0, ALIKE) : [])])];
+}
 
 /** One figure of all companies for one quarter's end; empty where there's no such list. */
 async function frame(tag: string, unit: string, quarter: string) {
@@ -69,14 +94,17 @@ async function frame(tag: string, unit: string, quarter: string) {
   return answer.data;
 }
 
+/** Two figures that between them nearly every company files. */
+const ANY_COMPANY = [["us-gaap/Assets", "USD"], ["dei/EntityCommonStockSharesOutstanding", "shares"]] as const;
+
 const quarterOf = (day: Date) => `CY${day.getUTCFullYear()}Q${Math.floor(day.getUTCMonth() / 3) + 1}`;
 
-/** Adds the filers of one balance-sheet figure in the quarter `back` quarters before `day`. */
+/** Adds the filers in the quarter `back` quarters before `day`. */
 async function addFilers(names: Names, day: Date, back: number): Promise<void> {
   const q = new Date(Date.UTC(day.getUTCFullYear(), Math.floor(day.getUTCMonth() / 3) * 3 - 3 * back));
-  // Foreign companies mostly file under the international (IFRS) names.
-  for (const taxonomy of ["us-gaap", "ifrs-full"]) {
-    for (const { cik, entityName } of await frame(`${taxonomy}/Assets`, "USD", quarterOf(q))) {
+  // There are no such lists of what's filed under the international names, but foreign companies give their share count.
+  for (const [tag, unit] of ANY_COMPANY) {
+    for (const { cik, entityName } of await frame(tag, unit, quarterOf(q))) {
       const list = (names[companyKey(entityName)] ??= []);
       if (!list.includes(cik)) list.push(cik);
     }
@@ -85,7 +113,7 @@ async function addFilers(names: Names, day: Date, back: number): Promise<void> {
 
 /** Company numbers by name, from recent quarters. */
 const filersByName = () =>
-  cached("sec:filers:2", 7 * 24 * HOUR, async () => {
+  cached("sec:filers:3", 7 * 24 * HOUR, async () => {
     const names: Names = {};
     for (let back = 1; back <= 4; back++) await addFilers(names, new Date(), back);
     return names;
@@ -113,7 +141,7 @@ async function findCik(symbol: string): Promise<number | null> {
   const name = (await allSymbols()).find((s) => s.symbol === symbol)?.name;
   if (!name) return null;
   // A name only suggests a company; its filings record must list the ticker too.
-  for (const cik of ((await filersByName())[companyKey(name)] ?? []).slice(0, 5)) {
+  for (const cik of namedLike(name, await filersByName())) {
     if ((await submissions(cik)).tickers.includes(ticker)) return cik;
   }
   return null;
@@ -177,7 +205,7 @@ const reportHolders = (quarter: string) =>
   cached(`sec:holders:${quarter}`, 24 * HOUR, async () => {
     const holders: Record<string, number> = {};
     // A year's balance sheet is listed under the last report that repeats it, and not every company gives the second.
-    for (const [tag, unit] of [["us-gaap/Assets", "USD"], ["dei/EntityCommonStockSharesOutstanding", "shares"]] as const) {
+    for (const [tag, unit] of ANY_COMPANY) {
       for (const { accn, cik } of await frame(tag, unit, quarter)) holders[accn] = cik;
     }
     return holders;
