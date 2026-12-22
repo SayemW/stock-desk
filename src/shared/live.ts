@@ -1,5 +1,6 @@
 // Prices while the market trades: what the server answers, and how they join the daily bars.
 import { closesAt, isSession, newYork, sessionBefore } from "./calendar.ts";
+import type { Value } from "./measure-types.ts";
 import type { Bar, History } from "./types.ts";
 
 export interface LiveQuote {
@@ -90,6 +91,32 @@ export function withPrice(history: History, { price, at }: LiveQuote): History |
   const so = last?.time === time ? last : { time, open: price, high: price, low: price, volume: 0 };
   const bar = { ...so, high: Math.max(so.high, price), low: Math.min(so.low, price), close: price, partial: true };
   return withToday(history, { bar, previousClose: null });
+}
+
+/** What rises with the price by as much, and what falls with it. */
+const WITH_PRICE = ["marketValue", "priceEarnings", "peVsMarket", "priceSales"], AGAINST_PRICE = ["dividendYield"];
+
+/**
+ * What a stock's stored values become at a later price: the price and its change, and those that follow
+ * from the price alone. Volume isn't among them, as a quote has none, nor what needs the days between.
+ */
+export function atPrice(stored: Readonly<Record<string, Value>>, storedDay: string, { price, change, day }: Pick<LiveQuote, "price" | "change"> & { day: string }): Record<string, Value> {
+  const next: Record<string, Value> = { price, change };
+  const before = stored.price;
+  if (typeof before !== "number" || !before || !price) return next;
+  const previousClose = change === null ? null : price / (1 + change / 100);
+  const split = previousClose && storedDay === sessionBefore(day) ? splitSince(before, previousClose) : 1;
+  const ratio = price / (before * split);
+  const put = (id: string, now: (x: number) => number) => {
+    const x = stored[id];
+    if (typeof x === "number") next[id] = now(x);
+  };
+  for (const id of WITH_PRICE) put(id, (x) => x * ratio);
+  for (const id of AGAINST_PRICE) put(id, (x) => x / ratio);
+  // Past the year's high or low, the price is the new one.
+  put("offHigh", (x) => Math.min(0, (100 + x) * ratio - 100));
+  put("aboveLow", (x) => Math.max(0, (100 + x) * ratio - 100));
+  return next;
 }
 
 const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
