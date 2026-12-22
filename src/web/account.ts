@@ -2,6 +2,7 @@
 // to sign in. On one's own computer there is no signing in, and nothing of this shows.
 import { $ } from "./dom.ts";
 import { el } from "./format.ts";
+import { forgetFiles } from "./files.ts";
 import { own } from "./keep.ts";
 import { kindOf } from "./own-items.ts";
 import { ENDED, goSignIn } from "./place.ts";
@@ -48,6 +49,7 @@ async function leave(path: string, person: string) {
   if (left === "someone else") return ended();
   if (left === "no answer") return alert("The server didn't answer. Please try again.");
   if (own.person === person) own.signedOut();
+  await forgetFiles();
   location.reload();
 }
 
