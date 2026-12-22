@@ -4,31 +4,21 @@ import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 
 const WHILE = 20_000;
-let timer: ReturnType<typeof setTimeout> | undefined;
+let end = () => {};
 
-let pending: (() => void) | undefined;
-function finish() {
-  const commit = pending;
-  pending = undefined;
-  commit?.();
-}
-window.addEventListener("pagehide", finish);
-
-export function say(text: string, undo?: () => unknown, commit?: () => void) {
-  finish();
-  pending = commit;
-  const line = $("#said"), away = () => line.replaceChildren();
-  clearTimeout(timer);
-  const said = el("span", text, { title: text });
-  line.replaceChildren(said);
-  if (undo) {
-    const button = el("button", "Undo", { type: "button" });
-    button.onclick = () => {
-      pending = undefined;
-      away();
-      undo();
-    };
-    line.append(button);
-  }
-  timer = setTimeout(() => { away(); finish(); }, WHILE);
+/** `settled` is called once it can't be undone any more: after a while, or when something else was done. Not when the page is left before. */
+export function say(text: string, undo?: () => unknown, settled = () => {}) {
+  end();
+  const line = $("#said"), away = () => {
+    clearTimeout(timer);
+    line.replaceChildren();
+    end = () => {};
+  };
+  end = () => { away(); settled(); };
+  const timer = setTimeout(end, WHILE);
+  line.replaceChildren(el("span", text, { title: text }));
+  if (!undo) return;
+  const button = el("button", "Undo", { type: "button" });
+  button.onclick = () => { away(); undo(); };
+  line.append(button);
 }

@@ -113,3 +113,18 @@ test("selected rows leave the list and come back to their places, and make a new
   await page.tab.waitForFunction(() => !document.querySelector("#tree")!.textContent!.includes("Best"));
   assert.deepEqual(page.errors, []);
 });
+
+test("industry groups aren't stocks: no boxes, no menu and no flags", async () => {
+  await row("NVDA").locator(".pick").click();
+  await page.tab.locator("#tree").getByText("Reports").click();
+  await page.tab.locator("#tree").getByText("Industry groups").click();
+  const group = page.tab.locator("#tablewrap tbody tr[data-symbol]").first();
+  await page.tab.waitForFunction(() => document.querySelector("#tablewrap th")?.textContent?.startsWith("Rank"));
+  await group.waitFor();
+  assert.deepEqual([await page.tab.locator(".pick").count(), await page.tab.locator("#selection").isVisible()], [0, false]);
+  await group.click({ button: "right" });
+  assert.equal(await page.tab.locator(".menu:popover-open").count(), 0);
+  await group.click({ modifiers: ["Shift"] });
+  assert.deepEqual([await picked(), await flags()], [[], {}]);
+  assert.deepEqual(page.errors, []);
+});

@@ -11,7 +11,7 @@ import type { Flags } from "./flags.ts";
 import { rowPicks } from "./picking.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
-import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
+import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
 
 type Quote = Omit<LiveQuote, "at">;
 type TimedQuote = Quote & { at: number; day: string };
@@ -43,12 +43,6 @@ function spacer(body: HTMLTableSectionElement, count: number) {
 export function withQuote(row: Rated, stored?: StoredValues, quote?: Quote & { day: string }): Rated {
   if (!quote) return row;
   return { ...row, values: { ...row.values, ...(stored ? atPrice(stored, quote) : { price: quote.price, change: quote.change }) } };
-}
-
-/** In pixels; beside a symbol are its box and its flag. */
-function widthOf({ key, title, text }: ReturnType<typeof columns>[number]) {
-  if (key === "symbol") return 100;
-  return text ? 210 : Math.max(82, 28 + title.length * 7);
 }
 
 class StockTable {
@@ -84,7 +78,7 @@ class StockTable {
     this.table = table;
     this.flags = flags;
     this.wrap = table.parentElement!;
-    this.picks = rowPicks({ table, order: () => this.ordered.map(row => row.symbol), open: () => this.selected });
+    this.picks = rowPicks({ table, order: () => (this.groups ? [] : this.ordered.map(row => row.symbol)), open: () => this.selected });
     this.pick = pick;
     table.style.tableLayout = "fixed";
     this.wrap.style.overflowAnchor = "none";

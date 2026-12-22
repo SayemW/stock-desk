@@ -37,9 +37,14 @@ export function listChanges({ all, change, create, redraw, now }: Lists) {
   async function make(symbols: readonly string[]): Promise<(Change & { name: string }) | null> {
     if (!(await change(create(), "PUT", redraw))) return null;
     const { id, name } = all().at(-1)!, remove = () => change(`watch/${id}`, "DELETE", redraw);
-    if (await put(id, symbols, true)) return { name, count: symbols.length, undo: remove };
-    await remove();
-    return null;
+    const filled = await put(id, symbols, true);
+    if (!filled) {
+      await remove();
+      return null;
+    }
+    // What was put into it since then stays, and so the list does.
+    const others = () => all().find((l) => l.id === id)?.symbols.some((s) => !symbols.includes(s));
+    return { name, count: symbols.length, undo: () => (others() ? filled.undo() : remove()) };
   }
 
   return { put, make };

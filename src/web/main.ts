@@ -180,7 +180,7 @@ const KEYS: Record<string, () => void> = {
     if (table.picks.size) table.picks.clear();
     else if (pastDay()) void past.go(null);
   },
-  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => { if (!rowActions.flagPicked(flag)) flags.put(stock.symbol, flag); }])),
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => { if (!rowActions.flagPicked(flag) && !isGroup(stock.symbol)) flags.put(stock.symbol, flag); }])),
 };
 
 function onKey(event: KeyboardEvent) {

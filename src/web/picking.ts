@@ -47,7 +47,7 @@ function box(label: string, title: string, act: (event: MouseEvent) => void) {
 
 interface Rows {
   table: HTMLTableElement;
-  /** The rows in the order shown. */
+  /** The rows in the order shown; none where they aren't stocks. */
   order(): string[];
   /** The stock whose chart is open. */
   open(): string;
@@ -70,6 +70,7 @@ export function rowPicks({ table, order, open }: Rows) {
     },
     /** Whether a click on a row was meant for the selection. */
     clicked(event: MouseEvent, symbol: string) {
+      if (!order().includes(symbol)) return false;
       if (event.shiftKey) change(() => chosen.upTo(symbol, order(), open()));
       else if (event.ctrlKey || event.metaKey) change(() => chosen.turn(symbol));
       else return false;
