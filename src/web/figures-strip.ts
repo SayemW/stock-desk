@@ -145,6 +145,8 @@ function fit(chart: IChartApi) {
 export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
   let series: ISeriesApi<"Line"> | null = null;
   let strip: Strip = { columns: [], names: [] };
+  let held: string[] = [];
+  let redraw = () => {};
   const x = (time: string) => chart.timeScale().timeToCoordinate(time as Time);
   // The chart measures its panes in the frame after its own size changes.
   new ResizeObserver(() => requestAnimationFrame(() => fit(chart))).observe(chart.chartElement());
@@ -161,9 +163,13 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
       strip = stripOf(periods, times, unit);
       if (!series) {
         series = chart.addSeries(LineSeries, { priceLineVisible: false, lastValueVisible: false }, 2);
-        overlay(series, (scope) => drawStrip(scope, strip, x, colors));
+        held = [];
+        redraw = overlay(series, (scope) => drawStrip(scope, strip, x, colors));
         requestAnimationFrame(() => fit(chart));
       }
+      // The figures come after the prices, for the same bars: then only the text is new.
+      if (times.length === held.length && times.every((time, i) => time === held[i])) return redraw();
+      held = times;
       series.setData(times.map((time) => ({ time: time as Time })));
     },
   };

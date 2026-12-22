@@ -8,12 +8,9 @@ test("positions become ratings from 1 to 99", () => {
   assert.deepEqual([0, 1, 1.5, 2].map((p) => f.ratingAt(p, 3)), [1, 50, 75, 99]);
 });
 
-test("strength is the close against its average, or a year's changes with the last quarter counting twice", () => {
-  assert.equal(f.againstAverage((ago) => [12, 10, 8][ago] ?? null, 3), 1.2);
-  assert.equal(f.againstAverage((ago) => [12, 10][ago] ?? null, 3), null);
-  const prices: Record<number, number> = { 0: 100, 63: 50, 126: 200, 189: 25, 252: 400 };
-  near(f.yearStrength((ago) => prices[ago] ?? null), (2 * 1 - 0.5 + 3 - 0.75) / 5);
-  assert.equal(f.yearStrength((ago) => (ago === 189 ? null : 100)), null);
+test("a place is how many are smaller, and the rating starts at 1 and stops at 99", () => {
+  assert.deepEqual([0, 1, 2, 9].map((x) => f.countBelow([1, 2, 2, 5], x)), [0, 0, 1, 4]);
+  assert.deepEqual([0, 1, 50, 99, 100].map((below) => f.ratingAmong(below, 100)), [1, 1, 50, 99, 99]);
 });
 
 test("a yearly rate compounds, and nothing left is all of it lost", () => {
@@ -47,12 +44,24 @@ test("a group's score goes by size, but no member is more than a quarter of it",
   assert.equal(f.groupScore([{ score: 1, size: null }, ...[2, 2, 2].map((size) => ({ score: 0, size }))]), 0.25);
 });
 
-test("pressure goes from -100 to 100 and its letters are even about 0", () => {
-  const day = (close: number, move: number) => ({ high: 11, low: 9, close, volume: 100, move });
-  assert.equal(f.pressureScore([day(11, 0.02), day(11, 0.02)]), 75);
-  assert.equal(f.pressureScore([day(9, -0.02), day(9, -0.02)]), -75);
-  assert.equal(f.pressureScore([{ ...day(10, 0), volume: 0 }]), null);
-  assert.deepEqual([8, 7.9, 3, 2.9, -2.9, -3, -7.9, -8].map(f.pressureLetter), ["A", "B", "B", "C", "C", "D", "D", "E"]);
+test("pressure weighs each day by its volume and by how new it is", () => {
+  const day = (close: number, volume = 100, before = 10) => ({ high: 11, low: 9, close, volume, before });
+  near(f.pressureScore([day(11)]), 1 + 5 * 0.08);
+  near(f.pressureScore([day(9)]), -1 - 5 * 0.08);
+  near(f.pressureScore([day(10.5)]), 0.5 + 5 * 0.05);
+  // The newer of two equal and opposite days counts twice, and volume counts as it is.
+  near(f.pressureScore([day(9), day(11)]), 1.4 / 3);
+  near(f.pressureScore([day(9, 400), day(11, 100)]), (-1.4 * 4 + 1.4 * 2) / 6);
+  // A gap up belongs to the day's range: closing at its low is still halfway from the close before.
+  near(f.pressureScore([{ high: 14, low: 12, close: 12, volume: 1, before: 10 }]), 0 + 5 * 0.08);
+  assert.equal(f.pressureScore([day(10, 0)]), null);
+});
+
+test("pressure letters start where the reference's do", () => {
+  const starts = [0.52, 0.32, 0.27, 0.21, 0.15, 0.11, 0.09, 0.03, 0, -0.02, -0.09, -0.13];
+  const letters = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "E"];
+  assert.deepEqual(starts.map(f.pressureLetter), letters.slice(0, -1));
+  assert.deepEqual(starts.map((x) => f.pressureLetter(x - 0.001)), letters.slice(1));
 });
 
 test("the combined score needs its first three parts, and stands low without the last", () => {

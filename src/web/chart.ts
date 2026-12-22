@@ -5,6 +5,7 @@ import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import { AVERAGES, chartColors, makeSeries, openChart, type ChartColors } from "./chart-series.ts";
+import { makeTypePicker, type ChartType } from "./chart-type.ts";
 import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
@@ -96,6 +97,7 @@ class StockChart {
   #series: ReturnType<typeof makeSeries>;
   #over: ReturnType<typeof makeOverlays>;
   #compare: ReturnType<typeof makeCompare>;
+  #type: () => ChartType;
   #legend: HTMLElement;
   #now: Request | null = null;
   /** The bars drawn, and how many older ones are left out until they're asked for. */
@@ -107,11 +109,12 @@ class StockChart {
   /** The view asked for, until the library has moved there. */
   #coming: Range | null = null;
 
-  constructor(container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, comparing: CompareSource) {
+  constructor(container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, types: HTMLElement, comparing: CompareSource) {
     this.#legend = legend;
     this.#chart = openChart(container, this.#colors);
     this.#series = makeSeries(this.#chart, this.#colors);
     this.#over = makeOverlays(this.#chart, this.#series, this.#colors, toolbar);
+    this.#type = makeTypePicker(types, () => this.#series.setType(this.#shown, this.#type()));
     this.#compare = makeCompare(this.#chart, comparing, () => this.#describe());
     this.#chart.subscribeCrosshairMove((move) => this.#describe(this.#places.get(move.time as string)));
     this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
@@ -206,6 +209,7 @@ class StockChart {
     // Against itself the S&P 500 would be a flat line.
     const against = index && symbol !== index.symbol ? aggregate(index.bars, timeframe) : [];
     const { lastStrength, hasIndex } = this.#series.show(bars, this.#hidden, against, timeframe);
+    this.#series.setType(this.#shown, this.#type());
     this.#over.drawings.show(symbol, [...this.#places.keys()]);
     // Bases and buy points are for stocks.
     const found = this.#over.bases.show(market ? [] : history.bars, this.#shown, timeframe);
@@ -231,5 +235,5 @@ class StockChart {
   }
 }
 
-export const makeChart = (container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, comparing: CompareSource) =>
-  new StockChart(container, legend, toolbar, comparing);
+export const makeChart = (container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, types: HTMLElement, comparing: CompareSource) =>
+  new StockChart(container, legend, toolbar, types, comparing);
