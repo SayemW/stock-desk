@@ -1,7 +1,9 @@
+import { checklist } from "./checklist.ts";
 import { showPressure } from "./pressure.ts";
 import { showRatings } from "./ratings.ts";
 import type { RatingReport } from "../shared/ratings.ts";
 import type { BulkStatus } from "../server/bulk.ts";
+import type { CompanyStatus } from "../server/companies.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Market, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
@@ -20,6 +22,7 @@ const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>
 const chart = makeChart($("#chart"), $("#legend"));
 const panels = makePanels($("#strip"), $("#panel"), [
   basesPanel,
+  checklist,
   notesPanel(() => play(false)),
   marketPanel({
     prices: (s) => get<History>(`history/${enc(s)}`),
@@ -161,6 +164,7 @@ async function changeList(path: string, method: string, creating = false) {
   }
 }
 
+document.addEventListener("screens-changed", () => panels.refresh("checklist"));
 const reports = makeReports(
   $<HTMLSelectElement>("#reports"),
   $("#report-title"),
@@ -269,7 +273,8 @@ input.onkeydown = (e) => {
 };
 
 document.addEventListener("keydown", (e) => {
-  if (e.target === input || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($<HTMLDialogElement>("#editor").open) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") input.focus();
   else if (e.key === "ArrowDown") step(1);
   else if (e.key === "ArrowUp") step(-1);
@@ -278,15 +283,18 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function showDownload() {
-  const s = await api<BulkStatus>("status").catch(() => null);
+  const s = await api<BulkStatus & { companies: CompanyStatus }>("status").catch(() => null);
   if (s) {
     ratings = s.complete ? await api<RatingReport>("ratings").catch(() => null) : null;
     priceStatus = s;
     showRanks();
     const done = s.loaded + s.noData;
-    $("#download").textContent = s.complete || !s.running ? "" : `Downloading all stocks: ${done} of ${s.expected}`;
+    const c = s.companies;
+    $("#download").textContent = s.running
+      ? `Downloading all stocks: ${done} of ${s.expected}`
+      : c.running ? `Company figures: ${c.loaded + c.noData} of ${c.expected}` : "";
   }
-  setTimeout(showDownload, s?.running === false ? 300_000 : 5000);
+  setTimeout(showDownload, s?.running === false && !s.companies.running ? 300_000 : 5000);
 }
 
 void showDownload();
