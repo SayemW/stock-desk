@@ -56,7 +56,8 @@ async function refreshAll() {
   } finally {
     downloading = false;
   }
-  await rank();
+  // The companies' figures come next, and need no ranking.
+  await rank().catch((error: unknown) => console.error("Couldn't work out the ratings:", (error as Error).message));
 }
 
 let grades: Grades | null = null;
