@@ -1,5 +1,5 @@
 // The picker that puts a report in the table in place of the list.
-import { lastScreenDates, setupScreens } from "./screens.ts";
+import { lastScreenDates, setupScreens } from "./screen-list.ts";
 import { readStocksOf } from "../shared/industry.ts";
 import { reportRow, ROW_MEASURES } from "../shared/report-rows.ts";
 import type { Report, Row } from "../shared/types.ts";
