@@ -2,7 +2,7 @@ import { layout, choices } from "../src/web/columns.ts";
 import { parseKey } from "../src/shared/measures.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { tableCsv } from "../src/web/table.ts";
+import { percentText, tableCsv } from "../src/web/table.ts";
 
 test("CSV preserves row order, precision, zero and empty fields", () => {
   const header = tableCsv([]);
@@ -31,4 +31,10 @@ test("saved columns tolerate invalid storage and removed measures", () => {
 test("CSV uses visible measures in the chosen order", () => {
   assert.equal(tableCsv([{ symbol: "X", values: { marketValue: 12000000, description: "=1" } }],
     ["symbol", "description", "marketValue"]), 'Symbol,Business,Mkt value\r\n"X","\'=1",12000000\r\n');
+});
+
+test("only changes carry a plus sign", () => {
+  assert.equal(percentText("change", 2.18), "+2.2%");
+  assert.equal(percentText("range", 2.18), "2.2%");
+  assert.equal(percentText("netMargin", -5), "-5.0%");
 });
