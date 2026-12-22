@@ -22,7 +22,7 @@ import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
 import { percentChange } from "../shared/series.ts";
 import { alike, hasAdjusted, officialOnly, withAdjusted } from "../shared/shown-eps.ts";
-import { pick, readAsked, readScreen, screen, values as valuesOf, type Stocks } from "../shared/stocks.ts";
+import { COMPANY_ONLY, pick, readAsked, readScreen, screen, values as valuesOf, type Stocks } from "../shared/stocks.ts";
 import { officialKey, type ScreenResult, type Snapshot, type TableValues, type StockValues, type Value } from "../shared/measure-types.ts";
 import type { AdjustedEps, Bar, Company, History, SymbolInfo } from "../shared/types.ts";
 
@@ -61,9 +61,6 @@ export interface Measured {
 
 /** The latest, which everything below reads unless it's given another. */
 let latest: Measured = { stocks: new Map(), snapshot: { asOf: null, updated: null }, marketMultiple: NOTHING };
-
-/** Quarterly changes, which a table row can also have from its own request. */
-const COMPANY_ONLY = new Set(["epsChange0", "salesChange0"]);
 
 /** How many of the largest companies stand for the market. */
 const LARGEST = 500;

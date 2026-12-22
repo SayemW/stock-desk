@@ -63,9 +63,12 @@ export const firstTable = (stocks: Stocks): ShortTable => columnsOf(stocks, FIRS
 export const restTable = (stocks: Stocks): ShortTable =>
   columnsOf(stocks, [...EVERY, ...Object.keys(BEFORE)].filter((key) => !FIRST.includes(key)));
 
+/** On a past day there are these lengths besides the usual ones, and no files for others. */
+const PAST_LENGTHS = ["changeOver:1:m", "changeOver:3:m", "changeOver:6:m", "vsAverage:10:d", "vsAverage:21:d", "vsAverage:200:d"];
+
 /** All that is known of a past day, in one: whoever looks at one asks for this alone. */
 export function pastFile(stocks: Stocks, reports: ListedReports, splitsTo: string): PastFile {
-  const table = columnsOf(stocks, [...new Set([...FIRST, ...EVERY])], true);
+  const table = columnsOf(stocks, [...new Set([...FIRST, ...EVERY, ...PAST_LENGTHS])], true);
   const columns = Object.entries(table.columns).filter(([, column]) => !Array.isArray(column) || column.some((value) => value !== null));
   return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splitsTo };
 }
