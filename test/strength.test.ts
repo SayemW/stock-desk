@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isCompanyShare } from "../src/shared/company-shares.ts";
+import { isCompanyShare, isOtherShare } from "../src/shared/company-shares.ts";
 import { placeSums, ratingReport, strengthRatings } from "../src/shared/strength.ts";
 
 const calendar = Array.from({ length: 505 }, (_, i) => new Date(Date.UTC(2025, 0, i + 1)).toISOString().slice(0, 10));
@@ -81,4 +81,9 @@ test("companies' shares are told from funds, notes and blank-check companies", (
   for (const [name, sic] of [["Ares Capital Corporation", ""], ["Gores Holdings X, Inc.", "6770"], ["Eureka Acquisition Corp", "4400"]]) assert.ok(!is(name!, sic), name);
   for (const other of ["Mexico Fund, Inc. (The)", "Nuveen Core Equity Alpha", "iPath Select MLP ETN", "Entergy New Orleans, LLC First Mortgage Bonds"]) assert.ok(!is(other), other);
   assert.ok(!is("Tri Continental Corporation", undefined, "TY"));
+});
+
+test("a warrant or preferred share is told by the letter after its stock's symbol", () => {
+  const listed = new Set(["PSNY", "PSNYW", "WAFD", "WAFDP", "GOOG", "GOOGL", "ABCDW"]);
+  assert.deepEqual([...listed].filter((symbol) => isOtherShare(symbol, listed)), ["PSNYW", "WAFDP"]);
 });

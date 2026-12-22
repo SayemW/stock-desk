@@ -28,3 +28,11 @@ export function isCompanyShare({ symbol, name }: Pick<SymbolInfo, "symbol" | "na
   if (FUNDS.has(symbol) || NOTE.test(name)) return false;
   return !FUND.test(name) || NOT_A_FUND.test(name);
 }
+
+/**
+ * Nasdaq marks a company's warrants and preferred shares with a fifth letter, W or P, after the
+ * symbol of its stock. The names in the list don't always say so.
+ */
+export function isOtherShare(symbol: string, listed: ReadonlySet<string>): boolean {
+  return /^[A-Z]{4}[PW]$/.test(symbol) && listed.has(symbol.slice(0, 4));
+}
