@@ -20,7 +20,12 @@ export function showGrades(root: HTMLElement, symbol: string, report: CompanyRat
   }
   const details = el("details");
   details.append(el("summary", "How company ratings work"),
-    el("p", "EPS and sales use the latest quarter’s year-over-year growth, with a positive prior value. EPS is GAAP. Net margin and return on equity divide annual net income by annual sales and year-end equity respectively. Both require positive denominators. We exclude quarters ending over 200 days ago and fiscal years ending over 550 days ago."),
+    el("p", "The EPS rating ranks every company by three growths in GAAP earnings per share: the latest quarter on a year before (weight 2), the quarter before that on a year before (1), and the yearly rate over three years, or two (2). Each counts by where it stands among all companies; a company with a loss over its last year has its score halved. After a loss, change is measured against the size of that loss. Sales uses the latest quarter’s growth on a year before, from a positive value. Net margin and return on equity divide annual net income by annual sales and year-end equity respectively. Both require positive denominators. We exclude quarters ending over 200 days ago and fiscal years ending over 550 days ago."),
     el("p", "Each measure ranks from 1 to 99 across stocks with available figures. Ties share the midpoint. Sales, margin and ROE use A (81–99), B (61–80), C (41–60), D (21–40) and E (1–20). A dash means insufficient data."));
-  root.append(el("h2", "Company ratings"), table, details);
+  root.append(el("h2", "Company ratings"), table);
+  // Say why there is no earnings rating, where there is none.
+  const why = report.unrated?.[symbol];
+  if (why) root.append(el("p", `No EPS rating: ${why}.`));
+  else if (ranks?.earnings == null) root.append(el("p", "No EPS rating: SEC's data for this company isn't matched or has no figures."));
+  root.append(details);
 }
