@@ -86,7 +86,7 @@ async function loadRows(symbols: string[]) {
         try {
           table.update(await get<Row>(`row/${enc(s)}`));
         } catch {
-          table.update({ symbol: s, name: "Couldn't be loaded" });
+          table.update({ symbol: s, loadFailed: true });
         }
       }
     }),
@@ -259,3 +259,11 @@ setSize(localStorage.getItem("size") ?? "small");
 lists = await api<Watchlist[]>("watch");
 openList(Number(localStorage.getItem("watchlist")));
 void select(decodeURIComponent(location.hash.slice(1)) || watched[0] || "AAPL");
+
+$("#export-csv").onclick = () => {
+  const file = new Blob(["\uFEFF", table.csv()], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(file);
+  const link = el("a", "", { href: url, download: "stock-desk.csv" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+};
