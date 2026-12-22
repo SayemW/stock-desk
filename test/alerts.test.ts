@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluate, quote, type StockAlert } from "../src/shared/alerts.ts";
+import { refusal } from "../src/web/alerts.ts";
 
 const alert: StockAlert = { symbol: "ABC", kind: "price", target: 10, above: true };
 const bar = { time: "2026-01-02", open: 10, high: 10, low: 10, close: 10, volume: 100 };
@@ -19,4 +20,12 @@ test("moving alerts need the entire trailing window including the current sessio
   assert.equal(evaluate(moving, quote(bars.slice(-49))).met, null);
   assert.equal(evaluate(moving, quote(bars)).met, true);
   assert.equal(evaluate({ ...moving, kind: "sma200", above: false }, quote(bars)).met, false);
+});
+
+test("an alert is refused without a positive price, or when it is there already", () => {
+  assert.equal(refusal([], alert), "");
+  assert.match(refusal([], { ...alert, target: NaN }), /positive/);
+  assert.match(refusal([alert], { ...alert }), /already/);
+  assert.equal(refusal([alert], { ...alert, above: false }), "");
+  assert.match(refusal(Array(100).fill(alert), { ...alert, target: 5 }), /more than 100/);
 });
