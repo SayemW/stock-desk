@@ -109,3 +109,23 @@ test("invalid interior close blocks averages but leaves valid return endpoints u
     assert.deepEqual(strengthScores(prices, calendar), { months3: null, months6: null, months12: 0 });
   }
 });
+
+test("historical ranks match separate as-of runs and never fill missing endpoints", () => {
+  const days = Array.from({ length: 505 }, (_, i) => ({
+    time: new Date(Date.UTC(2024, 0, i + 1)).toISOString().slice(0, 10), close: 100,
+  }));
+  const histories: [string, typeof days][] = [
+    ["A", days.map((d, i) => ({ ...d, close: i < 253 ? 100 + i : 600 - i }))],
+    ["B", days],
+    ["C", days.slice(1)],
+  ];
+  const report = ratingReport(histories, days)!;
+  assert.equal(report.ratings.A.months12, 1);
+  for (const [i, back] of [5, 21, 126, 252].entries()) {
+    const snapshot = report.prior[i];
+    const reference = relativeStrengthRatings(histories.map(([s, bars]) => [s, bars.slice(0, -back)]), days.slice(0, -back));
+    assert.equal(snapshot.date, days.at(-1 - back)!.time);
+    for (const [s, rank] of reference) assert.equal(snapshot.ranks[s], rank.months12);
+  }
+  assert.deepEqual(report.prior[3].ranks, { A: 99, B: 1, C: null });
+});

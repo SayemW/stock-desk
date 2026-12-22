@@ -1,5 +1,5 @@
 // The picker that puts a report in the table in place of the list.
-import { setupScreens } from "./screens.ts";
+import { lastScreenDates, setupScreens } from "./screens.ts";
 import type { Report, Row } from "../shared/types.ts";
 import { api } from "./api.ts";
 
@@ -26,6 +26,11 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
       const report = await api<Report>(path);
       if (screen) report.title = screen.name;
       if (current !== request) return;
+      if (screen) {
+        if (report.asOf) lastScreenDates.set(screen.id, report.asOf);
+        else lastScreenDates.delete(screen.id);
+        document.dispatchEvent(new Event("screens-changed"));
+      }
       show(report.rows);
       const coverage = report.eligible === undefined
         ? `in ${report.covered} of ${report.expected} stocks`
