@@ -13,6 +13,9 @@ export const isPart = (file: string) => /^part-[A-Z0-9]+\.js(\.map)?$/.test(file
 /** The small script of the page before signing in. */
 export const SIGN_IN = { ...MADE, entryPoints: ["src/web/sign-in.ts"], outfile: "dist/sign-in.js" } as const satisfies BuildOptions;
 
+/** What shows a message that comes while the page is closed. */
+export const PUSH = { ...MADE, entryPoints: ["src/web/push.ts"], outfile: "dist/push.js" } as const satisfies BuildOptions;
+
 /** All of the page's styles in one file: a third to a half less to fetch than each by itself. */
 export const STYLES = { ...MADE, entryPoints: ["src/web/page.css"], outfile: "dist/page.css" } as const satisfies BuildOptions;
 
@@ -24,4 +27,4 @@ export function atOnce({ outputs }: Metafile): string[] {
 }
 
 /** What isn't made but copied from src/web. */
-export const isCopied = (file: string) => file.endsWith(".html") || file === "style.css";
+export const isCopied = (file: string) => /\.(html|svg|png|webmanifest)$/.test(file) || file === "style.css";

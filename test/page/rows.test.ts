@@ -56,7 +56,7 @@ test("a key and the menu flag all selected rows, and Undo gives each its flag fr
   await row("NVDA").locator(".pick").click();
   await row("MSFT").click({ modifiers: ["Shift"] });
   await page.tab.keyboard.press("2");
-  assert.deepEqual([await flags(), await said()], [{ NVDA: 2, AAPL: 2, MSFT: 2 }, "Flag 2 orange on 3 stocks"]);
+  assert.deepEqual([await said(), await flags()], ["Flag 2 orange on 3 stocks", { NVDA: 2, AAPL: 2, MSFT: 2 }]);
   await undo();
   assert.deepEqual(await flags(), { NVDA: 5 });
   await row("AAPL").click({ button: "right" });
@@ -111,6 +111,28 @@ test("selected rows leave the list and come back to their places, and make a new
   await until(all);
   await undo();
   await page.tab.waitForFunction(() => !document.querySelector("#tree")!.textContent!.includes("Best"));
+  assert.deepEqual(page.errors, []);
+});
+
+test("an alert is set on all selected rows and taken off by Undo", async () => {
+  const alerts = () => page.tab.evaluate(() => (JSON.parse(localStorage.getItem("stock-desk:alerts") ?? "[]") as { symbol: string; kind: string }[]).map((a) => `${a.symbol} ${a.kind}`));
+  await row("NVDA").locator(".pick").click();
+  await row("MSFT").locator(".pick").click({ modifiers: ["Shift"] });
+  await row("AAPL").click({ button: "right" });
+  await press("Set an alert…");
+  assert.equal(await page.tab.locator(".menu .at-price").count(), 0, "no one price for many stocks");
+  await press("At its 50-day average");
+  assert.equal(await said(), "Alert at the 50-day average on 3 stocks");
+  assert.deepEqual(await alerts(), ["NVDA sma50", "AAPL sma50", "MSFT sma50"]);
+  await page.tab.keyboard.press("Escape");
+  await undo();
+  assert.deepEqual(await alerts(), []);
+  await row("AMZN").click({ button: "right" });
+  await press("Set an alert…");
+  await page.tab.locator(".menu .at-price input").fill("1,234.5");
+  await page.tab.keyboard.press("Enter");
+  assert.equal(await said(), "Alert at 1234.50 on AMZN");
+  assert.deepEqual(await alerts(), ["AMZN price"]);
   assert.deepEqual(page.errors, []);
 });
 

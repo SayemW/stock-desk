@@ -1,4 +1,4 @@
-# Stock desk
+# <img src="src/web/logo.svg" alt="" width="32" height="32"> Stock Desk
 
 [![Daily data](https://github.com/SayemW/stock-desk/actions/workflows/daily.yml/badge.svg)](https://github.com/SayemW/stock-desk/actions/workflows/daily.yml)
 
@@ -6,8 +6,8 @@ A web app for people who pick US growth stocks: one screen with a chart, the com
 sales beside it, our own ratings, and screens and lists to flip through quickly. It runs on your own
 computer with one command, for your own use, and needs no account or key.
 
-"Stock desk" is a working title. The name, logo, colors, icons, styling and wording are ours to design:
-nothing is copied from another product, in looks, text or data.
+The name, logo, colors, icons, styling and wording are our own: nothing is copied from another
+product, in looks, text or data.
 
 Everything happens on one screen, so nothing has to be opened to compare stocks: the chart on top with
 the company's figures beside it, the table of stocks below, and panels that open at the side.
@@ -58,8 +58,9 @@ SEC_CONTACT=you@example.com ./start
 
 While the market is open, the open stock and the table rows in view follow the price about once a
 minute, from a few Yahoo requests that all tabs share; the top bar says when the newest price is
-from. Nothing is asked for while the page is hidden or the market is closed. Ratings stay as of the
-last download's close.
+from. After the close and before the open, only the open stock is asked for, for its price outside
+regular trading; once those hours are over, once an hour. Nothing is asked for while the page is
+hidden. Ratings stay as of the last download's close.
 
 Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISHED` (this project's releases).
 

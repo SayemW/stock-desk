@@ -50,7 +50,8 @@ export function makeAbout(ask: ReturnType<typeof byNight>) {
     /** By the first part of the address. */
     answers: {
       history: of(history),
-      financials: of(async (night, symbol) => financialsOf(await night.stock(symbol))),
+      /** Undefined where the file lacks the older ones. */
+      financials: of(async (night, symbol) => financialsOf(await night.stock(symbol)) ?? undefined),
       company: of(numbers),
       rated: of(async (night, symbol): Promise<Rated> => {
         const { strengthBefore, unrated } = await night.stock(symbol);

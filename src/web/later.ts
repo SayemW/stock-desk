@@ -9,5 +9,6 @@ export { newsPanel } from "./news-panel.ts";
 export { notesPanel } from "./notes-panel.ts";
 export { numbersPanel } from "./numbers.ts";
 export { ownersPanel } from "./owners.ts";
+export { rowMenu } from "./row-menu.ts";
 export { technicalPanel } from "./technical.ts";
 export { ScreenEditor } from "./screens.ts";

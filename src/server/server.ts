@@ -6,6 +6,7 @@ import { HttpError, Limited } from "./fetch.ts";
 import { homeGate, onlineGate } from "./gate.ts";
 import type { Online } from "./online.ts";
 import { hurry, pageFiles, sendJson, visitorLimits, type VisitorLimits } from "./outside.ts";
+import { currentNight, homeFile } from "./ready-home.ts";
 import { api } from "./routes.ts";
 import { initSessions, type Person } from "./sessions.ts";
 
@@ -21,13 +22,23 @@ function unforeseen(error: unknown, isOnline: boolean): { log: unknown; say: str
   return { log: [name, ...stack.split("\n").filter((line) => /^\s+at /.test(line)).slice(0, 5)].join("\n"), say: "Something went wrong. Please try again." };
 }
 
-async function answer(req: IncomingMessage, res: ServerResponse, url: URL, who: { person: Person | null; limits: VisitorLimits | null }) {
+/** What a set has under a name never changes. */
+const KEPT_FOR_GOOD = { "cache-control": "private, max-age=31536000, immutable" };
+
+/** A file of the ready-made set, as in /n/NIGHT/stock/AAPL. */
+function ready(pathname: string): Promise<unknown> {
+  const [, , night = "", ...path] = pathname.split("/").map(decodeURIComponent);
+  return homeFile(night, path.join("/"));
+}
+
+interface Way { person: Person | null; limits: VisitorLimits | null; job: () => Promise<unknown>; headers?: Record<string, string> }
+
+async function answer(req: IncomingMessage, res: ServerResponse, url: URL, { person, limits, job, headers }: Way) {
   try {
-    const job = () => api(req, url, who.person);
     // At home there's nobody to hold back.
-    await sendJson(req, res, await (who.limits ? who.limits.run(req, who.person?.id ?? null, job) : job()), { path: url.pathname });
+    await sendJson(req, res, await (limits ? limits.run(req, person?.id ?? null, job) : job()), { path: url.pathname, headers });
   } catch (error) {
-    const { log, say } = error instanceof HttpError ? { log: error, say: error.message } : unforeseen(error, who.limits !== null);
+    const { log, say } = error instanceof HttpError ? { log: error, say: error.message } : unforeseen(error, limits !== null);
     const status = error instanceof HttpError ? error.status : error instanceof URIError ? 400 : 502;
     if (status >= 500 && !(error instanceof Limited)) console.error(url.pathname, log);
     await sendJson(req, res, { error: say }, { path: url.pathname, status, headers: error instanceof Limited ? { "retry-after": String(error.seconds) } : {} });
@@ -50,7 +61,13 @@ export function makeServer(online: Online | null, host: string): Server {
     const person = await gate(req, res, url);
     if (person === undefined) return;
     if (url.pathname === "/auth/me") res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ signIn: false, id: null, name: null }));
-    else if (url.pathname.startsWith("/api/")) await answer(req, res, url, { person, limits });
+    else if (url.pathname.startsWith("/api/")) await answer(req, res, url, { person, limits, job: () => api(req, url, person) });
+    else if (url.pathname === "/n/current" && !online) {
+      const night = await currentNight();
+      res.writeHead(night ? 200 : 404, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }).end(night ?? "There is no whole set yet");
+    }
+    // Only at home: at a public address nobody but the host gives these out.
+    else if (url.pathname.startsWith("/n/") && !online) await answer(req, res, url, { person, limits: null, job: () => ready(url.pathname), headers: url.pathname.startsWith("/n/past/") ? {} : KEPT_FOR_GOOD });
     else await files(req, res, url.pathname);
   }
 

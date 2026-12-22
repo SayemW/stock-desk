@@ -43,7 +43,7 @@ jobs:
       # Symbols, days and one of a few words, or nothing is handed out. It never prints the line that's wrong.
       - id: check
         if: always()
-        run: "test -s ipos.csv && ! grep -qvE '^(symbol,first_trade,ipo,kind|[A-Z.]+,[0-9-]{10},([0-9-]{10})?,(IPO|blank cheque|direct listing|not said|no priced prospectus|not found at SEC))$' ipos.csv"
+        run: "test -s ipos.csv && ! grep -qvE '^(symbol,first_trade,ipo,kind|[A-Z.]+,[0-9-]{10},([0-9-]{10})?,(IPO|blank cheque|direct listing|other market|not said|no priced prospectus|not found at SEC))$' ipos.csv"
       - uses: actions/upload-artifact@v4
         if: always() && steps.check.outcome == 'success'
         with:

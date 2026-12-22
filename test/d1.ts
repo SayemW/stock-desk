@@ -46,4 +46,4 @@ export function testD1({ asked = [] as string[] } = {}): { d1: Database; sqlite:
  */
 export const wholeTables = (sqlite: DatabaseSync, sql: string): string[] =>
   sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => String(r.detail))
-    .filter((line) => line.startsWith("SCAN") && !/^SCAN (old|j|CONSTANT ROW|own USING .*own_alerts)/.test(line));
+    .filter((line) => line.startsWith("SCAN") && !/^SCAN (old|new|j|CONSTANT ROW|own USING .*own_alerts)/.test(line));

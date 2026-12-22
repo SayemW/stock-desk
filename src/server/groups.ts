@@ -1,5 +1,6 @@
 // Ranks the industry groups from the stored prices and companies, now and in the past.
 import { allCompanies } from "./companies.ts";
+import { HttpError } from "./fetch.ts";
 import { readPrices } from "./pass.ts";
 import { allSymbols } from "./symbols.ts";
 import { countsOf } from "../shared/eps-estimate.ts";
@@ -118,7 +119,11 @@ export const groupOf = (symbol: string): string | null => industries.get(symbol)
 /** The day the groups were ranked on. */
 export const groupsDay = () => day;
 
-export const groupRows = (): readonly GroupRow[] => rows;
+/** As an error where there are none yet, so that the page asks again and doesn't keep an empty answer. */
+export function groupRows(): readonly GroupRow[] {
+  if (!day) throw new HttpError(503, "The industry groups are still being worked out");
+  return rows;
+}
 
 /** The symbols of a group's stocks. */
 export const stocksIn = (name: string) => [...industries].filter(([, group]) => group === name).map(([symbol]) => symbol);
