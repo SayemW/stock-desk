@@ -8,9 +8,10 @@ import { post } from "./api.ts";
 import { own } from "./keep.ts";
 import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
+import { rowPicks } from "./picking.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
-import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
+import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
 
 type Quote = Omit<LiveQuote, "at">;
 type TimedQuote = Quote & { at: number; day: string };
@@ -68,6 +69,7 @@ class StockTable {
   wrap: HTMLElement;
   pick: (symbol: string) => void;
   flags: Flags;
+  picks: ReturnType<typeof rowPicks>;
   visibleKey = "";
   first = -1;
   last = -1;
@@ -76,6 +78,7 @@ class StockTable {
     this.table = table;
     this.flags = flags;
     this.wrap = table.parentElement!;
+    this.picks = rowPicks({ table, order: () => (this.groups ? [] : this.ordered.map(row => row.symbol)), open: () => this.selected });
     this.pick = pick;
     table.style.tableLayout = "fixed";
     this.wrap.style.overflowAnchor = "none";
@@ -114,12 +117,15 @@ class StockTable {
       const mark = this.sort?.key === c.key ? (this.sort.down ? " ↓" : " ↑") : "";
       const th = el("th", c.title + mark, c.text ? { class: "text" } : {});
       th.title = (this.groups ? GROUP_COLUMNS : choices).get(c.key)?.name ?? c.title;
-      th.style.width = (c.text && c.key !== "symbol" ? 210 : Math.max(82, 28 + c.title.length * 7)) + "px";
+      th.style.width = widthOf(c) + "px";
       th.onclick = () => this.sortBy({ key: c.key, down: this.sort?.key === c.key ? !this.sort.down : !c.text });
-      if (c.key === "symbol") this.flags.heading(th);
       titles.append(th);
+      if (c.key !== "symbol") continue;
+      this.flags.heading(th);
+      this.picks.heading(th);
     }
     this.table.tHead = head;
+    this.picks.show();
   }
 
   sortBy(sort: Sort) {
@@ -175,6 +181,7 @@ class StockTable {
     const sort = this.sort;
     if (sort) this.ordered.sort((a, b) => compare(a, b, sort));
     this.showCount();
+    this.picks.drawn();
     this.table.setAttribute("aria-rowcount", String(this.ordered.length + 1));
     this.paint(true);
   }
@@ -207,6 +214,7 @@ class StockTable {
     const old = this.table.tBodies[0];
     if (old) old.replaceWith(body);
     else this.table.append(body);
+    this.picks.show();
     this.pin();
   }
 
@@ -217,13 +225,15 @@ class StockTable {
     tr.style.height = HEIGHT + "px";
     tr.setAttribute("aria-rowindex", String(index + 2));
     tr.setAttribute("aria-selected", String(entry.symbol === this.selected));
-    tr.onclick = () => this.pick(entry.symbol);
+    tr.onclick = (event) => { if (!this.picks.clicked(event, entry.symbol)) this.pick(entry.symbol); };
     for (const c of this.fields) {
       const cell = tr.insertCell();
       cell.style.overflow = "hidden";
       cell.style.textOverflow = "ellipsis";
       fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key), earnedOf(entry, c.key));
-      if (c.key === "symbol") this.flags.mark(cell, entry.symbol);
+      if (c.key !== "symbol") continue;
+      this.flags.mark(cell, entry.symbol);
+      this.picks.row(cell, entry.symbol);
     }
   }
 
@@ -308,12 +318,13 @@ class StockTable {
     this.reload();
   }
 
-  setSymbols(symbols: string[]) {
+  /** `same` where it's still the same list, and the place in it is kept. */
+  setSymbols(symbols: string[], same = false) {
     const previous = new Map(this.entries.map(e => [e.symbol, e]));
     this.entries = symbols.map(symbol => previous.get(symbol) ?? { symbol });
     this.extra.clear();
     this.flags.settle();
-    this.wrap.scrollTop = 0;
+    if (!same) this.wrap.scrollTop = 0;
     this.leaveGroups();
     if (this.own) this.arrange();
     this.reload();

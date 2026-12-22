@@ -7,6 +7,7 @@ import type { Database } from "./d1.ts";
 import { changeLists, readLists, STARTER, type Change } from "./lists.ts";
 import { changes, drop, keep, LIMITS, take, type Given } from "./own.ts";
 import { Refused } from "./refused.ts";
+import { SYMBOL, symbolsIn } from "../shared/symbols.ts";
 import { sessionToken, type Asking, type whoAsks } from "./who.ts";
 
 /** Bytes of an answer: a character takes up to three, and a little more in JSON. */
@@ -20,13 +21,13 @@ function readSince(text = "0"): number {
   return since;
 }
 
-/** What a request to /api/watch asks for: `symbol` is about a stock in a list, `name` about the list. */
-function changeOf(method: string, id: number, { symbol, name }: Record<string, string | undefined>): Change {
+/** What a request to /api/watch asks for: `symbol` is about stocks in a list, `name` about the list. */
+function changeOf(method: string, id: number, { symbol, name, first }: Record<string, string | undefined>): Change {
   if (symbol !== undefined) {
-    const stock = symbol.trim().toUpperCase();
+    const symbols = symbolsIn(symbol), included = method === "PUT";
     // Whether there is such a stock is for the page to know, which has them all.
-    if (!id || !/^[A-Z][A-Z0-9.$-]{0,14}$/.test(stock)) throw new Refused(400, "Choose a list and symbol");
-    return { id, symbol: stock, included: method === "PUT" };
+    if (!id || !symbols.length || !symbols.every((s) => SYMBOL.test(s))) throw new Refused(400, "Choose a list and symbol");
+    return { id, symbols, included, first: included && first !== undefined };
   }
   if (method === "DELETE") return { id, remove: true };
   return id ? { id, rename: name ?? "" } : { make: name ?? "" };
