@@ -18,7 +18,7 @@ const count = (shares: number, currency = "USD") => ({ shares, day: daysAgo(60),
 
 function company(symbol: string, shares: number | null, outcome = "ok") {
   db.prepare("INSERT INTO companies (symbol, outcome, filed, data, checked_at) VALUES (?, ?, 'x', ?, 1)")
-    .run(symbol, outcome, outcome === "ok" ? JSON.stringify({ symbol, shares, quarters: [] }) : null);
+    .run(symbol, outcome, outcome === "ok" ? JSON.stringify({ symbol, shares, quarters: [], years: [] }) : null);
 }
 function price(symbol: string, close: number, splits: { date: string; ratio: number }[] = []) {
   db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at, splits) VALUES (?, 'ok', ?, 1, ?)")
