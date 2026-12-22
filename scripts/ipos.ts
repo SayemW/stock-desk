@@ -3,9 +3,9 @@
 //   DATA_DIR=... SEC_CONTACT=<address> node scripts/ipos.ts sec LISTED.json OUT.csv
 // The log is public: it gives counts, and never an error's own text.
 import { readFileSync, writeFileSync } from "node:fs";
+import { firstTrades } from "../src/server/first-trades.ts";
 import { findIpos, storedIpos, type Listed } from "../src/server/ipo.ts";
 import { allSymbols } from "../src/server/symbols.ts";
-import { bulk, parseChart, yahooName } from "../src/server/yahoo.ts";
 import { daysAfter } from "../src/shared/periods.ts";
 
 for (const kind of ["uncaughtException", "unhandledRejection"] as const) {
@@ -18,22 +18,16 @@ for (const kind of ["uncaughtException", "unhandledRejection"] as const) {
 const today = new Date().toISOString().slice(0, 10);
 const since = daysAfter(today, -3 * 366);
 
-async function firstTrade(symbol: string): Promise<string | null> {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooName(symbol))}?range=5d&interval=1d`;
-  return parseChart(symbol, await (await bulk(url)).json() as Parameters<typeof parseChart>[1]).firstTradeDate;
-}
-
 async function writeListed(path: string) {
   const only = (process.env.COMPANIES ?? "").split(/\s+/).filter(Boolean);
   const symbols = only.length ? only : (await allSymbols()).map((s) => s.symbol);
   const listed: Listed[] = [];
-  let failed = 0, unknown = 0;
-  for (const symbol of symbols) {
-    const day = await firstTrade(symbol).catch(() => (failed++, undefined));
-    if (day === null) unknown++;
-    if (day && day >= since) listed.push({ symbol, firstTrade: day });
+  let known = 0;
+  for await (const { days } of firstTrades(symbols)) {
+    known += days.size;
+    for (const [symbol, firstTrade] of days) if (firstTrade >= since) listed.push({ symbol, firstTrade });
   }
-  console.log(`${symbols.length} stocks: ${listed.length} first traded since ${since}, ${unknown} without a first day, ${failed} failed.`);
+  console.log(`${symbols.length} stocks: ${listed.length} first traded since ${since}, ${symbols.length - known} without a first day.`);
   writeFileSync(path, JSON.stringify(listed));
 }
 

@@ -19,7 +19,7 @@ jobs:
     # Only what has been read and merged gets the address.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 90
     env:
       DATA_DIR: ${{ github.workspace }}/data
     steps:
