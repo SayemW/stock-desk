@@ -7,7 +7,7 @@ import { makeApp, type Env } from "../src/functions/app.ts";
 import { DAY_CALLS, DAY_STOCKS, makeLimits, pastDays } from "../src/functions/limits.ts";
 import { sessionsIn, SESSION_DAYS } from "../src/functions/sessions.ts";
 import { makeTickets, TICKET_SECONDS } from "../src/functions/ticket.ts";
-import { madeUp } from "./d1.ts";
+import { testD1 } from "./d1.ts";
 import { fakeGoogle, listen } from "./google.ts";
 
 const servers: Server[] = [];
@@ -22,7 +22,7 @@ const OWN = { origin: DESK };
 
 /** The app with a file, `/file`, and something of one's own, `/mine`. */
 function open(settings: Partial<Env> = {}) {
-  const asked: string[] = [], d1 = madeUp((sql) => asked.push(sql)), { sqlite } = d1;
+  const asked: string[] = [], { d1, sqlite } = testD1({ asked });
   const { app, bySession, byTicket, isIn } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
   app.get("/", async (c) => c.text(await isIn(c) ? "the app" : "please sign in"));
@@ -250,7 +250,7 @@ test("a day used up ends files and own things, but not signing out or deleting, 
 });
 
 test("one call in twenty is written down, as twenty", async () => {
-  const d1 = madeUp(), { sqlite } = d1;
+  const { d1, sqlite } = testD1();
   let next = 0;
   const limits = makeLimits(d1, undefined, { random: () => (next++ % 20) / 20 });
   for (let i = 0; i < 100; i++) await limits.person("1");
@@ -258,7 +258,7 @@ test("one call in twenty is written down, as twenty", async () => {
 });
 
 test("a person opens so many different stocks a day, each as often as they like", async () => {
-  const d1 = madeUp(), { sqlite } = d1, evening = Date.parse("2026-12-22T23:00:00Z");
+  const { d1, sqlite } = testD1(), evening = Date.parse("2026-12-22T23:00:00Z");
   const at = (now: number) => makeLimits(d1, undefined, { now: () => now }), limits = at(evening);
   for (let i = 0; i < DAY_STOCKS; i++) await limits.stock("1", `S${i}`);
   await limits.stock("1", "S7");
@@ -273,7 +273,7 @@ test("a person opens so many different stocks a day, each as often as they like"
 });
 
 test("two browsers that come first at the same time make one account, with its beginnings", async () => {
-  const d1 = madeUp(), { sqlite } = d1, started: string[] = [];
+  const { d1, sqlite } = testD1(), started: string[] = [];
   const sessions = sessionsIn(d1, "one", { starting: [(_, person) => { started.push(person); return []; }] });
   const tokens = await Promise.all([1, 2, 3].map(() => sessions.begin({ google: "5", name: "Eve" }, "")));
   const ids = await Promise.all(tokens.map(async (t) => (await sessions.find(t))?.id));
@@ -302,6 +302,6 @@ test("every statement goes by an index", async () => {
 });
 
 test("without the settings nothing is answered", () => {
-  assert.throws(() => makeApp({ DB: madeUp() } as never), /missing/);
+  assert.throws(() => makeApp({ DB: testD1().d1 } as never), /missing/);
   assert.throws(() => open({ ADDRESS: "https://desk.example.com" }), /GOOGLE_STAND_IN/);
 });

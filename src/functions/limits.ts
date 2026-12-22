@@ -54,7 +54,7 @@ export function makeLimits(db: Database, limiter: Limiter | undefined, { now = D
     },
     async stock(person, symbol) {
       const day = dayOf(now()), one = ` ${symbol} `;
-      const [, found] = await db.batch([
+      const [, found] = await db.batch<{ open: number }>([
         db.prepare(`INSERT INTO days (day, person, stocks, symbols) VALUES (?, ?, 1, ?)
           ON CONFLICT DO UPDATE SET stocks = stocks + 1, symbols = symbols || substr(excluded.symbols, 2)
           WHERE stocks < ? AND instr(symbols, excluded.symbols) = 0`).bind(day, person, one, DAY_STOCKS),
