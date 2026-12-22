@@ -119,8 +119,7 @@ test("screen growth uses the newest quarter up to 200 days old and skips failed 
     save.run(symbol, symbol === "FAILED" ? "failed" : "ok", JSON.stringify({ quarters }));
   }
   assert.deepEqual([...quarterlyGrowth().keys()], ["CURRENT"]);
-  assert.deepEqual(quarterlyGrowth("CURRENT").get("CURRENT"), { end: date(200), epsChange: null, salesChange: 0 });
-  assert.equal(quarterlyGrowth("OLD").size, 0);
+  assert.deepEqual(quarterlyGrowth().get("CURRENT"), { end: date(200), epsChange: null, salesChange: 0 });
 });
 
 test("a share count from years ago gives way to the one in the latest earnings per share", () => {
@@ -149,4 +148,11 @@ test("figures read the old way are fetched again without waiting a day", async (
   db.prepare("UPDATE companies SET filed = 'x []' WHERE symbol = 'OLD'").run();
   await downloadCompanies(["OLD"], { source, each: 0 });
   assert.equal(fetched, 2);
+});
+
+test("companies that fail are paced like those that don't", async () => {
+  const source = { state: async () => { throw new Error("down"); }, record: async () => { throw new Error("down"); } };
+  const started = Date.now();
+  await downloadCompanies(["F1", "F2", "F3"], { source, each: 40, workers: 1 });
+  assert.ok(Date.now() - started >= 115);
 });

@@ -1,0 +1,97 @@
+// The chart's window and its lines: the prices, their averages, the S&P 500, relative strength and volume.
+import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi } from "lightweight-charts";
+import { relativeStrength, sma, type Timeframe } from "../shared/series.ts";
+import type { Bar } from "../shared/types.ts";
+import { makeTypeSeries } from "./chart-type.ts";
+import { align } from "./compare.ts";
+
+/** The colours the chart takes from the page, and those of its own lines. */
+export function chartColors() {
+  const page = getComputedStyle(document.documentElement);
+  const color = (name: string) => page.getPropertyValue(name).trim();
+  return {
+    background: color("--bg"), text: color("--dim"), ink: color("--ink"), border: color("--line"), accent: color("--accent"),
+    up: color("--up"), down: color("--down"),
+    grid: "#ecebe5", market: "#a9abb3", strength: "#d08a00", base: "#7a7f1f", news: "#8a5cc2",
+  };
+}
+export type ChartColors = ReturnType<typeof chartColors>;
+
+/** Moving averages by timeframe: length and colour. */
+export const AVERAGES: Record<Timeframe, [number, string][]> = {
+  D: [[21, "#8a5cc2"], [50, "#2456a6"], [200, "#9a6a2f"]],
+  W: [[10, "#2456a6"], [40, "#9a6a2f"]],
+  M: [[10, "#2456a6"]],
+};
+
+export function openChart(container: HTMLElement, colors: ChartColors): IChartApi {
+  return createChart(container, {
+    autoSize: true,
+    layout: { background: { type: ColorType.Solid, color: colors.background }, textColor: colors.text, panes: { separatorColor: colors.border } },
+    grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
+    // The room at the bottom is for the labels under the lows and the earnings strip.
+    rightPriceScale: { borderColor: colors.border, mode: PriceScaleMode.Logarithmic, scaleMargins: { top: 0.15, bottom: 0.14 } },
+    timeScale: { borderColor: colors.border },
+  });
+}
+
+/** A line with no price written at its end. */
+const QUIET = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false } as const;
+
+function addSeries(chart: IChartApi, colors: ChartColors) {
+  const { up, down, ink, market, strength } = colors;
+  const bars = chart.addSeries(BarSeries, { upColor: up, downColor: down, thinBars: false });
+  const typed = makeTypeSeries(chart, bars, colors);
+  // The S&P 500 in a band along the top, on a scale of its own: its course, without squeezing the prices.
+  const index = chart.addSeries(LineSeries, { ...QUIET, color: market, priceScaleId: "spx", crosshairMarkerVisible: false });
+  chart.priceScale("spx").applyOptions({ mode: PriceScaleMode.Logarithmic, scaleMargins: { top: 0.02, bottom: 0.72 } });
+  // Relative strength has a scale of its own, along the lower part of the price pane.
+  const relative = chart.addSeries(LineSeries, { ...QUIET, color: strength, priceScaleId: "rs" });
+  chart.priceScale("rs").applyOptions({ scaleMargins: { top: 0.65, bottom: 0.08 } });
+  const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
+  const volumeAverage = chart.addSeries(LineSeries, { ...QUIET, color: ink }, 1);
+  // The logarithmic scale is for prices only.
+  volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
+  chart.panes()[0]!.setStretchFactor(4);
+  chart.panes()[1]!.setStretchFactor(1);
+  const averages = [0, 1, 2].map(() => chart.addSeries(LineSeries, { ...QUIET, crosshairMarkerVisible: false }));
+  return { bars, typed, index, relative, volume, volumeAverage, averages };
+}
+
+export function makeSeries(chart: IChartApi, colors: ChartColors) {
+  const { bars, typed, index, relative, volume, volumeAverage, averages } = addSeries(chart, colors);
+
+  return {
+    bars,
+    relative,
+    /** Draws the same bars another way. */
+    setType: typed.show,
+    /** Takes off what lies over the bars before they change, so that no days are left over from it. */
+    clear() {
+      typed.clear();
+      index.setData([]);
+    },
+    /**
+     * Draws the bars but the first `hidden`, and what is worked out from all of them, with the
+     * index's bars (none for no index).
+     */
+    show(all: Bar[], hidden: number, market: Bar[], timeframe: Timeframe) {
+      const shown = all.slice(hidden);
+      const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null || i < hidden ? [] : [{ time: all[i]!.time, value }]));
+      const closes = all.map((b) => b.close);
+      bars.setData(shown);
+      averages.forEach((series, i) => {
+        const average = AVERAGES[timeframe][i];
+        series.setData(average ? line(sma(closes, average[0])) : []);
+        if (average) series.applyOptions({ color: average[1] });
+      });
+      volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: b.close >= (closes[hidden + i - 1] ?? b.open) ? colors.up : colors.down })));
+      volumeAverage.setData(line(sma(all.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
+      const strength = relativeStrength(shown, market);
+      relative.setData(strength);
+      const against = line(align(all, market));
+      index.setData(against);
+      return { lastStrength: strength.at(-1)?.time, hasIndex: against.length > 0 };
+    },
+  };
+}

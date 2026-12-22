@@ -9,6 +9,7 @@
   },
   "scripts": {
     "owners": "node --disable-warning=ExperimentalWarning scripts/owners.ts",
+    "ratings": "node --disable-warning=ExperimentalWarning scripts/compare-ratings.ts",
     "build": "node scripts/build.ts",
     "start": "node scripts/build.ts && node --disable-warning=ExperimentalWarning src/server/main.ts",
     "test": "node --disable-warning=ExperimentalWarning --import ./test/own-data.ts --test \"test/*.test.ts\"",

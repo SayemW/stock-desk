@@ -1,5 +1,6 @@
 import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
+import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
 import type { Market } from "../shared/types.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api } from "./api.ts";
@@ -11,6 +12,7 @@ import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { industryPanel } from "./industry-panel.ts";
 import { getHistory, getIndex } from "./kept.ts";
+import { startLive } from "./live.ts";
 import { makeLists } from "./lists.ts";
 import { marketPanel } from "./market-panel.ts";
 import { newsPanel } from "./news-panel.ts";
@@ -23,7 +25,7 @@ import { followRankings, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
 import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
-import { StockView } from "./stock-view.ts";
+import { dayText, StockView } from "./stock-view.ts";
 import { makeTable } from "./table.ts";
 import { technicalPanel } from "./technical.ts";
 import { makeTree } from "./tree.ts";
@@ -42,7 +44,7 @@ function step(by: number) {
 }
 
 const player = makePlayer($("#play"), () => step(1));
-const chart = makeChart($("#chart"), $("#legend"), $("#draw"), { box: $("#compare"), load: getHistory, search: findSymbols });
+const chart = makeChart($("#chart"), $("#legend"), $("#draw"), $("#type"), { box: $("#compare"), load: getHistory, search: findSymbols });
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
@@ -65,6 +67,7 @@ const stock = new StockView({
   chosen(symbol) {
     table.select(symbol);
     lists.showKeep();
+    live.refresh();
   },
   priced({ symbol, bars, fetchedAt }) {
     alerts.observe(symbol, bars, fetchedAt);
@@ -104,6 +107,14 @@ function setRankings(next: Rankings, progress: string) {
   }));
 }
 
+function showLive(answer: LiveAnswer) {
+  stock.update(answer.today);
+  table.setLive(answer.quotes);
+  const prices = pricesAsOf(answer);
+  const day = rankings.ratings?.date;
+  $("#asof").textContent = prices && `Prices ${prices}${day ? ` · ratings ${dayText(day)}` : ""}`;
+}
+
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 
@@ -138,11 +149,13 @@ function onAddress() {
   void stock.select(symbol);
 }
 
+const live = startLive({ open: () => stock.symbol, rows: table.visible, show: showLive });
 makeTree($("#tree"), lists.picker, $<HTMLSelectElement>("#reports"));
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
 setupArrangement();
 $("#export-csv").onclick = exportCsv;
 document.addEventListener("keydown", onKey);
+document.addEventListener("visible-rows-changed", live.refresh);
 document.addEventListener("screens-changed", () => panels.refresh("checklist"));
 window.addEventListener("hashchange", onAddress);
 followRankings(setRankings);

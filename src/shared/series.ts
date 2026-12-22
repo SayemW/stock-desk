@@ -61,6 +61,19 @@ export function lastFullDay(daily: Bar[]): Bar {
   return daily.findLast((b) => !b.partial) ?? daily.at(-1)!;
 }
 
+/** Sessions a new high or low is measured against. */
+const YEAR = 252;
+
+/**
+ * Whether the latest day went over every high, or under every low, of the 252 sessions before it,
+ * even if the close came back. Neither for a stock without that many.
+ */
+export function yearExtremes(daily: readonly Bar[]): { high: boolean; low: boolean } {
+  const last = daily.at(-1), before = daily.slice(-YEAR - 1, -1);
+  if (!last || before.length < YEAR) return { high: false, low: false };
+  return { high: before.every((b) => b.high < last.high), low: before.every((b) => b.low > last.low) };
+}
+
 /** Sessions in the average daily range. */
 export const RANGE_DAYS = 21;
 
@@ -101,23 +114,20 @@ export function priceFigures(daily: Bar[]) {
   };
 }
 
+/** Whether no bar within `span` of bar `i` beats it. Of equal ones the first is the turn. */
+function isTurn(values: readonly number[], i: number, span: number): boolean {
+  const value = values[i]!;
+  for (let j = Math.max(0, i - span); j < i; j++) if (values[j]! >= value) return false;
+  for (let j = Math.min(values.length - 1, i + span); j > i; j--) if (values[j]! > value) return false;
+  return true;
+}
+
 /**
  * The bars where prices turned: the highest high (or lowest low) of the `span` bars either side.
  * The latest bars don't count until half as many have followed, as a turn there isn't one yet.
  */
 export function turns(bars: readonly Bar[], span: number): { highs: number[]; lows: number[] } {
-  const highs: number[] = [];
-  const lows: number[] = [];
-  for (let i = 0; i < bars.length - Math.ceil(span / 2); i++) {
-    let high = true, low = true;
-    for (let j = Math.max(0, i - span); j <= Math.min(bars.length - 1, i + span) && (high || low); j++) {
-      if (j === i) continue;
-      // Of equal prices the first is the turn.
-      if (bars[j]!.high > bars[i]!.high || (j < i && bars[j]!.high === bars[i]!.high)) high = false;
-      if (bars[j]!.low < bars[i]!.low || (j < i && bars[j]!.low === bars[i]!.low)) low = false;
-    }
-    if (high) highs.push(i);
-    if (low) lows.push(i);
-  }
-  return { highs, lows };
+  const settled = [...bars.keys()].slice(0, Math.max(0, bars.length - Math.ceil(span / 2)));
+  const high = bars.map((b) => b.high), low = bars.map((b) => -b.low);
+  return { highs: settled.filter((i) => isTurn(high, i, span)), lows: settled.filter((i) => isTurn(low, i, span)) };
 }

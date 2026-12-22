@@ -1,15 +1,10 @@
 import { ruleKey, meets, pack, overPeriod } from "../shared/measures.ts";
-import type { StockValues, Value, Rule } from "../shared/measure-types.ts";
-import { describe } from "./screen-rules.ts";
+import type { StockValues, Rule } from "../shared/measure-types.ts";
+import { describe, checklistValue } from "./screen-rules.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
 import type { Panel } from "./panels.ts";
 import { groupScreens, lastScreenDates, readScreens } from "./screens.ts";
-
-function showValue(value: Value) {
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  return typeof value === "number" ? value.toLocaleString(undefined, { maximumFractionDigits: 4 }) : value;
-}
 
 function details(rules: Rule[], values: StockValues["values"]) {
   const items = el("div");
@@ -18,8 +13,10 @@ function details(rules: Rule[], values: StockValues["values"]) {
     const value = values[ruleKey(rule)] ?? null;
     const met = meets(rule, value);
     if (met) count++;
-    const text = value === null ? "Unavailable" : (met ? "Met" : "Missed") + " · " + showValue(value);
-    items.append(el("h3", describe(rule)), el("div", text, { class: value === null ? "" : met ? "up" : "down" }));
+    const text = value === null ? "Unavailable" : (met ? "Met" : "Missed") + " · " + checklistValue(rule, value);
+    const result = el("div", text, { class: value === null ? "" : met ? "up" : "down" });
+    if (typeof value === "number") result.title = String(value);
+    items.append(el("h3", describe(rule)), result);
   }
   return { items, count };
 }

@@ -30,6 +30,8 @@ export const MEASURES: Measure[] = [
   number("earnings", "epsGrowth", "EPS growth a year, 3 years", "EPS 3Y", percent),
   number("earnings", "yearEpsChange", "EPS change, last fiscal year", "EPS yr", percent),
   date("earnings", "reported", "Latest results announced", "Reported"),
+  flag("earnings", "resultsFiled", "Figures of the latest results are in", "Figures in"),
+  number("earnings", "sinceResults", "Price change since the close before the results", "Since results", percent),
 
   ...quarters("sales", "sales", "Sales"),
   flag("sales", "salesSpeeding", "Sales growth speeding up", "Sales faster"),
@@ -247,7 +249,6 @@ export function growthValues(quarters: readonly Period[], years: readonly Period
   const year = years.findLast((y) => y.eps !== null || y.sales !== null);
   const yearly = age(year) >= 0 && age(year) <= 550 ? year : undefined;
   const values: Record<string, Value> = {
-    reported: current ? quarters.at(-1)!.announced : null,
     yearEpsChange: yearly?.epsChange ?? null,
     yearSalesChange: yearly?.salesChange ?? null,
   };
