@@ -100,13 +100,15 @@ test("each quarter carries its after-tax margin", () => {
   assert.equal(quarters[0]!.margin, 25);
 });
 
-test("earnings per share under the name used without discontinued business fill the periods the usual one lacks", () => {
+test("continuing operations' earnings fill in only where they are the whole company's", () => {
   const fact = (start: string, end: string, val: number) => f(start, end, val, "2026-11-01");
-  const { quarters } = financials({ facts: { "us-gaap": {
-    EarningsPerShareDiluted: { units: { "USD/shares": [fact("2025-01-01", "2025-12-31", 10)] } },
+  const quarters = (year: number, continuingYear: number) => financials({ facts: { "us-gaap": {
+    EarningsPerShareDiluted: { units: { "USD/shares": [fact("2025-01-01", "2025-12-31", year)] } },
     IncomeLossFromContinuingOperationsPerDilutedShare: { units: { "USD/shares": [
-      fact("2025-01-01", "2025-09-30", 7), fact("2025-01-01", "2025-12-31", 11), fact("2026-01-01", "2026-03-31", 3),
+      fact("2023-01-01", "2023-03-31", 2), fact("2025-01-01", "2025-09-30", 7), fact("2025-01-01", "2025-12-31", continuingYear),
     ] } },
-  } } }, []);
-  assert.deepEqual(quarters.map((q) => [q.end, q.eps, q.epsDerived]), [["2025-12-31", 3, true], ["2026-03-31", 3, false]]);
+  } } }, []).quarters.map((q) => [q.end, q.eps, q.epsDerived]);
+  assert.deepEqual(quarters(10, 10), [["2023-03-31", 2, false], ["2025-12-31", 3, true]]);
+  // A business was discontinued in 2025: a year with it less nine months without it is no quarter.
+  assert.deepEqual(quarters(10, 11), [["2023-03-31", 2, false]]);
 });

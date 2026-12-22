@@ -32,12 +32,13 @@ const EPS_TAGS = [
   "us-gaap:EarningsPerShareDiluted",
   "us-gaap:EarningsPerShareBasicAndDiluted",
   "us-gaap:EarningsPerShareBasic",
-  // The same figure for a company with no discontinued business, and all that many of them give.
-  "us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare",
   "us-gaap:NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted",
   "ifrs-full:DilutedEarningsLossPerShare",
   "ifrs-full:BasicAndDilutedEarningsLossPerShare",
 ];
+const DILUTED_TAGS = EPS_TAGS.slice(0, 2);
+/** The same figure for a company with no discontinued business, and all that many of them give. */
+const CONTINUING_TAGS = ["us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare"];
 const SALES_TAGS = [
   "us-gaap:Revenues",
   "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
@@ -88,6 +89,22 @@ function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split
     }
   }
   return [...periods.values()];
+}
+
+/**
+ * Earnings per share, with continuing operations' where nothing else is given. Not within a year of
+ * a period for which the two differ: a business was discontinued then, and a quarter worked out from
+ * a total of one kind and a total of the other would be wrong.
+ */
+function earnings(data: CompanyFacts, splits: Split[]): Value[] {
+  const usual = collect(data, EPS_TAGS, "USD/shares", splits);
+  const continuing = collect(data, CONTINUING_TAGS, "USD/shares", splits);
+  const key = (v: Value) => `${v.start} ${v.end}`;
+  const total = new Map(collect(data, DILUTED_TAGS, "USD/shares", splits).map((v) => [key(v), v.val]));
+  const differ = continuing.filter((v) => (total.get(key(v)) ?? v.val) !== v.val);
+  const given = new Set(usual.map(key));
+  const usable = continuing.filter((v) => !given.has(key(v)) && !differ.some((d) => Math.abs(days(d.end, v.end)) <= 380));
+  return [...usual, ...usable];
 }
 
 /** Adds the quarters that only show as the difference of two running totals from the same start. */
@@ -238,7 +255,7 @@ export function financials(
   announcements: string[] = [],
   reports: Report[] = [],
 ): Financials {
-  const eps = collect(data, EPS_TAGS, "USD/shares", splits);
+  const eps = earnings(data, splits);
   const sales = collect(data, SALES_TAGS, "USD", null);
   const income = collect(data, ANNUAL.netIncome, "USD", null);
   const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), withDerivedQuarters(income), announcements);
