@@ -3,7 +3,7 @@ import { combine, type Grades } from "../shared/combined.ts";
 import { companyRatings } from "../shared/company-ratings.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import { bulkStatus, download, storedDay } from "./bulk.ts";
-import { companyShares } from "./company-shares.ts";
+import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
@@ -98,7 +98,7 @@ async function rankStored() {
     await buildReports(stocks);
     throw error;
   });
-  const reports = reportsBuilder(stocks), strength = strengthBuilder(index, await companyShares());
+  const reports = reportsBuilder(stocks), strength = strengthBuilder(index, await listed());
   const groups = groupsBuilder(companies, index, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index);
   await readPrices(symbols, [reports, strength, groups, measures]);
   reports.finish();

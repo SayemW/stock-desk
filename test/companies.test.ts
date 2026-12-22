@@ -151,6 +151,7 @@ test("share counts are kept for each report, newest last", () => {
   const count = (end: string, filed: string, val: number) => ({ end, filed, val });
   const data = { facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [
     count("2024-01-31", "2024-02-02", 5), count("2026-04-28", "2026-05-01", 100), count("2026-07-29", "2026-08-01", 300), count("2026-10-28", "2026-11-01", 90),
+    count("2026-04-28", "2026-08-20", 101), count("2026-01-30", "2026-08-25", 80),
   ] } } } } };
   assert.deepEqual(shareCounts(data, [{ date: "2026-09-01", ratio: 0.1 }], Date.parse("2026-12-22")),
     [{ from: "2026-05-01", shares: 10 }, { from: "2026-08-01", shares: 30 }, { from: "2026-11-01", shares: 90 }]);

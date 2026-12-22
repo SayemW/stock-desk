@@ -1,5 +1,6 @@
 // Rates every stock's price strength over 3, 6 and 12 months, now and as it was before.
-import { countBelow, RANKED, ratingAmong, STRENGTH, type Weighted } from "./formulas.ts";
+import { countBelow, RANKED, ratingAmong, SHOWN, STRENGTH, type Weighted } from "./formulas.ts";
+import type { Listed } from "./company-shares.ts";
 import { countRated } from "./ratings.ts";
 import type { Bar } from "./types.ts";
 
@@ -71,21 +72,26 @@ function ranksOn({ close, volume, first }: Days, last: number): boolean {
   return dollars / 50 >= RANKED.dollarsADay;
 }
 
-/**
- * Takes one stock's bars at a time and keeps only its changes. `shares` says which stocks are
- * companies' shares, which all are rated against; `benchmark` says which days there were.
- */
-export function strengthBuilder(benchmark: readonly { time: string }[], shares: ReadonlySet<string>) {
+/** Whether its rating would mislead: a halted stock's is about an old price. Others are still placed against it. */
+function isUnshown(symbol: string, { close, volume }: Days, { blankChecks, outstanding }: Listed): boolean {
+  const value = (outstanding.get(symbol) ?? Infinity) * close.at(-1)!;
+  return blankChecks.has(symbol) || value < SHOWN.marketValue || volume.subarray(-SHOWN.sessions).every((v) => !v);
+}
+
+/** Takes one stock's bars at a time and keeps only its changes; `benchmark` says which days there were. */
+export function strengthBuilder(benchmark: readonly { time: string }[], listed: Listed) {
   const calendar = benchmark.slice(-REACH).map((b) => b.time);
   const days = new Map(calendar.map((day, i) => [day, i]));
   const now = PERIODS.map(() => [] as Changes[]);
   const before = priorSessions.map(() => [] as Changes[]);
+  const unshown = new Set<string>();
 
   function add(symbol: string, bars: readonly PriceBar[]) {
     const own = onDays(bars, days);
     if (!own) return;
+    if (isUnshown(symbol, own, listed)) unshown.add(symbol);
     const row = (last: number, rule: Weighted): Changes =>
-      ({ key: symbol, changes: changesOver(own, last, rule), ranked: shares.has(symbol) && ranksOn(own, last) });
+      ({ key: symbol, changes: changesOver(own, last, rule), ranked: listed.companies.has(symbol) && ranksOn(own, last) });
     const today = calendar.length - 1;
     PERIODS.forEach((period, i) => now[i]!.push(row(today, STRENGTH[period])));
     priorSessions.forEach((back, i) => {
@@ -93,25 +99,29 @@ export function strengthBuilder(benchmark: readonly { time: string }[], shares: 
     });
   }
 
+  /** `hidden` has the 12-month ratings that aren't shown: the combined rating still goes by them. */
   function finish() {
     const date = calendar.at(-1);
     if (!date) return null;
     const rated = PERIODS.map((period, i) => strengthRatings(now[i]!, STRENGTH[period]));
+    const hidden: Record<string, number | null> = Object.fromEntries([...unshown].map((symbol) => [symbol, rated[2]!.get(symbol) ?? null]));
+    for (const symbol of unshown) for (const found of rated) found.delete(symbol);
     const ratings: Record<string, Rating> = Object.fromEntries(now[0]!.map(({ key }) =>
       [key, { months3: rated[0]!.get(key) ?? null, months6: rated[1]!.get(key) ?? null, months12: rated[2]!.get(key) ?? null }]));
     const prior = priorSessions.map((back, i) => {
-      const ranks: Record<string, number | null> = Object.fromEntries(strengthRatings(before[i]!, STRENGTH.months12));
+      const ranks: Record<string, number | null> = Object.fromEntries(
+        [...strengthRatings(before[i]!, STRENGTH.months12)].filter(([symbol]) => !unshown.has(symbol)));
       return { date: calendar.at(-1 - back) ?? null, ranks };
     });
     const ranked = now[0]!.filter((row) => row.ranked).length;
-    return { date, ranked, counts: countRated(Object.values(ratings), PERIODS), prior, ratings };
+    return { date, ranked, counts: countRated(Object.values(ratings), PERIODS), prior, ratings, hidden };
   }
 
   return { add, finish };
 }
 
-export function ratingReport(histories: Iterable<readonly [string, readonly PriceBar[]]>, benchmark: readonly { time: string }[], shares: ReadonlySet<string>) {
-  const builder = strengthBuilder(benchmark, shares);
+export function ratingReport(histories: Iterable<readonly [string, readonly PriceBar[]]>, benchmark: readonly { time: string }[], listed: Listed) {
+  const builder = strengthBuilder(benchmark, listed);
   for (const [symbol, bars] of histories) builder.add(symbol, bars);
   return builder.finish();
 }

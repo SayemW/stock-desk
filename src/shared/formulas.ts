@@ -49,6 +49,8 @@ export const STRENGTH = {
 
 /** Only stocks at this price or more, and trading for this many days before the latest, are ranked against. */
 export const RANKED = { price: 0.8, sessions: 252, dollarsADay: 5000 };
+/** A company worth less, or a stock that hasn't traded for this many days, shows no strength rating. */
+export const SHOWN = { marketValue: 16e6, sessions: 21 };
 
 // ---- Earnings ----
 
