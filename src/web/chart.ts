@@ -122,6 +122,8 @@ class StockChart {
   #places = new Map<string, number>();
   #drawing = false;
   #view: ChartView;
+  /** Asks for the bars from before those there are. */
+  #askOlder: () => void = () => {};
 
   /** The chart within the day, made when it's first asked for, and whether it's the one on the screen. */
   #intraday: IntradayChart | null = null;
@@ -164,6 +166,11 @@ class StockChart {
     this.#series.recolour();
     this.#intraday?.recolour(this.#type(), this.#chosen());
     if (this.#now) this.#redraw(this.#now);
+  }
+
+  /** `ask` is called when the view comes near the first of all bars, and there are older ones. */
+  whenAtStart(ask: () => void) {
+    this.#askOlder = ask;
   }
 
   setStrength(symbol: string, rating: Rating | null) {
@@ -236,10 +243,11 @@ class StockChart {
     this.#redraw(this.#now);
   }
 
-  /** Draws the bars left out so far, once the view comes near them. */
+  /** Draws the bars left out so far, once the view comes near them, and then asks for those from before. */
   #reachBack() {
     const from = this.#chart.timeScale().getVisibleLogicalRange()?.from;
-    if (!this.#now || from === undefined || !this.#hidden || this.#drawing || this.#view.coming || from >= NEAR) return;
+    if (!this.#now || from === undefined || this.#drawing || this.#view.coming || from >= NEAR) return;
+    if (!this.#hidden) return this.#now.history.older && this.#askOlder();
     this.#hidden = 0;
     this.#redraw(this.#now);
   }
