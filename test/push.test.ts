@@ -13,7 +13,7 @@ import { isPushService, MOST_SENT } from "../src/functions/push.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { ruleOf } from "../src/server/online.ts";
 import { makeTimed, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
-import type { KnownFile } from "../src/shared/known.ts";
+import type { KnownFile } from "../src/shared/ready.ts";
 import type { SparkDay } from "../src/shared/spark.ts";
 import { testD1 } from "./d1.ts";
 
@@ -49,8 +49,8 @@ function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
     ASSETS: { async fetch(address) {
       const { pathname } = new URL(address);
       files.push(pathname);
-      const found = pathname === "/n/current.gz" ? { night: "20261221" } : pathname === "/n/20261221/known.gz" ? known : null;
-      return found ? new Response(gzipSync(JSON.stringify(found))) : new Response(null, { status: 404 });
+      if (pathname === "/n/current") return new Response("2026-12-21-2230\n");
+      return pathname === "/n/2026-12-21-2230/known" && known ? new Response(gzipSync(JSON.stringify(known))) : new Response(null, { status: 404 });
     } },
   };
   const { app } = makeApp(env), sessions = sessionsIn(d1, ruleOf(onlineOf(env)), { starting: [(db, id) => [db.prepare("INSERT INTO own_people (person) VALUES (?)").bind(id)]] });
@@ -103,7 +103,7 @@ test("an average comes from the night's file, which is read once", async () => {
   await timed.minute(env, NOW);
   await timed.minute(env, NOW + MINUTE);
   assert.deepEqual(pushed.map((p) => ann.read(p.body).title), ["NVDA above its 50-day average, 105.00"]);
-  assert.equal(files.filter((f) => f.endsWith("known.gz")).length, 1);
+  assert.equal(files.filter((f) => f.endsWith("known")).length, 1);
   assert.deepEqual(requests[0], ["NVDA"]);
 });
 

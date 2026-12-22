@@ -6,10 +6,10 @@ import { pastDays } from "./limits.ts";
 import { days, minutes } from "./prices.ts";
 import { ruleOf } from "../server/online.ts";
 import { MOST_SENT, pastPush, putInLine, sendOldest, type Message, type Sent } from "./push.ts";
-import { checkAlerts, MOST_LOOKS, turn, type Met, type Source } from "../shared/alert-check.ts";
+import { checkAlerts, MOST_LOOKS, turn, type Known, type Met, type Source } from "../shared/alert-check.ts";
 import { newYork } from "../shared/calendar.ts";
-import { readKnown, type KnownFile } from "../shared/known.ts";
 import { phaseAt, settledAt } from "../shared/live.ts";
+import type { KnownFile } from "../shared/ready.ts";
 import { SPARK_MOST } from "../shared/spark.ts";
 
 /** Requests to other servers that the host allows in one call, and those left for files. */
@@ -22,11 +22,21 @@ export const MOST_MET = 7;
 /** Kept from one minute to the next, as long as this copy of the function lives. */
 interface Memory { alerts?: { version: number; all: Waiting[] }; known?: { night: string; file: KnownFile } }
 
-/** A file as it lies at the host: zipped the night before. */
-async function readFile<T>({ ASSETS, ADDRESS }: Env, path: string): Promise<T> {
-  const file = await ASSETS.fetch(new URL(`${path}.gz`, ADDRESS).href);
+async function fileAt({ ASSETS, ADDRESS }: Env, path: string): Promise<Response> {
+  const file = await ASSETS.fetch(new URL(path, ADDRESS).href);
   if (!file.ok || !file.body) throw new Error(`No ${path.split("/").at(-1)}: ${file.status}`);
-  return new Response(file.body.pipeThrough(new DecompressionStream("gzip"))).json() as Promise<T>;
+  return file;
+}
+
+/** What each night's set is called, and its file for this check, which lies there zipped. */
+const nightOf = async (env: Env) => (await (await fileAt(env, "/n/current")).text()).trim();
+const knownFile = async (env: Env, night: string) =>
+  new Response((await fileAt(env, `/n/${night}/known`)).body!.pipeThrough(new DecompressionStream("gzip"))).json() as Promise<KnownFile>;
+
+function readKnown({ day, stocks }: KnownFile, symbol: string): Known | null {
+  if (!Object.hasOwn(stocks, symbol)) return null;
+  const [close, mean49, mean199, splits = []] = stocks[symbol]!;
+  return { day, close, mean49, mean199, splits: splits.map(([date, ratio]) => ({ date, ratio })) };
 }
 
 const AVERAGES = { sma50: "50-day average", sma200: "200-day average" };
@@ -65,8 +75,8 @@ export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, min
   /** Without the file only the averages can't be checked. */
   async function knownOf(env: Env): Promise<KnownFile | null> {
     try {
-      const { night } = await readFile<{ night: string }>(env, "/n/current");
-      if (memory.known?.night !== night) memory.known = { night, file: await readFile<KnownFile>(env, `/n/${night}/known`) };
+      const night = await nightOf(env);
+      if (memory.known?.night !== night) memory.known = { night, file: await knownFile(env, night) };
     } catch (error) {
       console.error("The check of the alerts:", (error as Error).message);
     }
