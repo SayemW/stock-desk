@@ -1,57 +1,69 @@
-// What a day costs online, beside what the host gives for nothing. The habits are estimates of a heavy
-// day, not measurements; the way the page asks is what we decide.
+// What a day costs online, beside what the host gives for nothing, and how many people fit in. The habits
+// are estimates, not measurements; the way the page asks is what we decide.
 //   node scripts/day-cost.ts
 import { HOST } from "./goals.ts";
 
-/** One person's heavy day. */
-export const HABITS = {
-  minutesOpen: 480,
-  /** The minutes of regular trading, all of them with the page open. */
-  minutesTrading: 390,
+/** One person's day. */
+export interface Habits {
+  /** With the page in view, and how many of these minutes the market is open. */
+  minutesOpen: number;
+  minutesTrading: number;
   /** Different stocks looked at. */
-  stocks: 100,
-  /** Times the rows in view change so that live prices are asked for at once. */
-  scrolls: 50,
+  stocks: number;
+  /** Times the rows in view change, so that live prices are asked for at once. */
+  scrolls: number;
   /** Changes to lists, notes, lines and the like. */
-  changes: 50,
+  changes: number;
   /** Everything the person keeps, and how often a browser asks for all of it. */
-  things: 500,
-  wholeLoads: 2,
-  /** Long histories, minutes and news opened, and signing in. */
-  others: 60,
-  alerts: 20,
-};
+  things: number;
+  wholeLoads: number;
+  /** The files of the first page, signing in, long histories, minutes and news. */
+  others: number;
+  alerts: number;
+}
+
+export const HEAVY: Habits = { minutesOpen: 480, minutesTrading: 390, stocks: 100, scrolls: 50, changes: 50, things: 500, wholeLoads: 2, others: 60, alerts: 20 };
+export const ORDINARY: Habits = { minutesOpen: 40, minutesTrading: 30, stocks: 15, scrolls: 5, changes: 5, things: 50, wholeLoads: 1, others: 10, alerts: 5 };
 
 export interface Way {
   /** Whether the page asks for prices while the market is closed, only to be told so. */
   pricesWhenClosed: boolean;
-  /** Whether the answer with live prices also says that something of the person's own has changed. */
-  changesWithPrices: boolean;
-  /** Files with prices fetched for each stock looked at: its own, and the next one's ahead. */
+  /** Whether a stock that wasn't among the rows in view is asked for at once, rather than with the next minute. */
+  pricesPerStock: boolean;
+  /** Minutes between two questions for changes to the person's own things. */
+  ownEvery: number;
+  /** Files fetched for each stock looked at: its own, and now and then one ahead that isn't opened. */
   filesPerStock: number;
+  /** Whether the check of the alerts marks each one it has looked at, and reads all of them each time. */
+  eachAlert: boolean;
 }
-export const PLANNED: Way = { pricesWhenClosed: false, changesWithPrices: true, filesPerStock: 2 };
-export const AS_TODAY: Way = { pricesWhenClosed: true, changesWithPrices: false, filesPerStock: 2 };
+export const PLANNED: Way = { pricesWhenClosed: false, pricesPerStock: false, ownEvery: 5, filesPerStock: 1.2, eachAlert: false };
+export const AS_TODAY: Way = { pricesWhenClosed: true, pricesPerStock: true, ownEvery: 1, filesPerStock: 1.2, eachAlert: false };
 
-/** Rows looked at to know who is asking: the session and the person. */
+/** Checks of all alerts in a trading day, one a minute. */
+const CHECKS = 390;
+/** Rows looked at to know who is asking, where a signed ticket isn't enough: the session and the person. */
 const WHO = 2;
 /** The row itself and an entry in each of two indexes. */
 const PER_WRITE = 3;
+/** Keeping something goes through the person's things twice, for the limits. */
+const PER_CHANGE = 2;
 
 export interface Cost { calls: number; rowsRead: number; rowsWritten: number }
 
-/** A day of so many people. Reading by an index is taken for granted: a scan would cost the whole table each time. */
-export function dayCost(people: number, way: Way, habits = HABITS): Cost {
-  const h = habits, closed = h.minutesOpen - h.minutesTrading;
-  const prices = h.minutesTrading + (way.pricesWhenClosed ? closed : 0) + h.stocks + h.scrolls;
-  const own = way.changesWithPrices ? closed : h.minutesOpen;
-  const calls = prices + own + h.changes + h.stocks * way.filesPerStock + h.others;
-  const asksForChanges = own + (way.changesWithPrices ? h.minutesTrading : 0);
+/** A day of so many people alike. Reading by an index is taken for granted: a scan would cost the whole table each time. */
+export function dayCost(people: number, way: Way, habits: Habits): Cost {
+  const h = habits, alerts = people * h.alerts;
+  const prices = h.minutesTrading + (way.pricesWhenClosed ? h.minutesOpen - h.minutesTrading : 0) + (way.pricesPerStock ? h.stocks : 0) + h.scrolls;
+  const own = h.minutesOpen / way.ownEvery, files = h.stocks * way.filesPerStock;
+  const asked = own + h.changes + h.others;
+  // Each stock opened is counted for its person, so that nobody fetches the whole store.
+  const counted = files;
   return {
-    // Alerts are checked once a minute for everybody together.
-    calls: people * calls + h.minutesTrading,
-    rowsRead: people * (calls * WHO + asksForChanges + h.wholeLoads * h.things + h.minutesTrading * h.alerts),
-    rowsWritten: people * (h.changes + h.alerts) * PER_WRITE,
+    calls: Math.round(people * (prices + files + asked)) + CHECKS,
+    rowsRead: Math.round(people * (asked * WHO + own + h.changes * h.things * PER_CHANGE + h.wholeLoads * h.things + counted))
+      + (way.eachAlert ? CHECKS * alerts : CHECKS + people * h.alerts),
+    rowsWritten: Math.round(people * (h.changes * PER_WRITE + counted * 2)) + CHECKS * (way.eachAlert ? alerts : 1),
   };
 }
 
@@ -60,13 +72,25 @@ export const shares = (cost: Cost): Cost => ({
   calls: cost.calls / HOST.calls, rowsRead: cost.rowsRead / HOST.rowsRead, rowsWritten: cost.rowsWritten / HOST.rowsWritten,
 });
 
+/** How many people fit into that share of a free day. */
+export function peopleWithin(share: number, way: Way, habits: Habits): number {
+  let people = 0;
+  for (let step = 1 << 20; step >= 1; step /= 2) {
+    if (Object.values(shares(dayCost(people + step, way, habits))).every((s) => s <= share)) people += step;
+  }
+  return people;
+}
+
 if (import.meta.main) {
   const cell = (n: number, share: number) => `${n.toLocaleString("en-US")} (${(100 * share).toFixed(1)}%)`;
-  console.log("| | People | Function calls | Rows read | Rows written |\n|---|---|---|---|---|");
   for (const [name, way] of [["As the page asks today", AS_TODAY], ["As planned", PLANNED]] as const) {
-    for (const people of [1, 10, 50]) {
-      const cost = dayCost(people, way), of = shares(cost);
-      console.log(`| ${name} | ${people} | ${cell(cost.calls, of.calls)} | ${cell(cost.rowsRead, of.rowsRead)} | ${cell(cost.rowsWritten, of.rowsWritten)} |`);
+    for (const [day, habits] of [["a heavy day", HEAVY], ["an ordinary day", ORDINARY]] as const) {
+      console.log(`\n${name}, ${day}: ${peopleWithin(0.5, way, habits)} people take half of what is free, ${peopleWithin(1, way, habits)} all of it.\n`);
+      console.log("| People | Function calls | Rows read | Rows written |\n|---|---|---|---|");
+      for (const people of [1, 10, 100, 1000]) {
+        const cost = dayCost(people, way, habits), of = shares(cost);
+        console.log(`| ${people} | ${cell(cost.calls, of.calls)} | ${cell(cost.rowsRead, of.rowsRead)} | ${cell(cost.rowsWritten, of.rowsWritten)} |`);
+      }
     }
   }
 }

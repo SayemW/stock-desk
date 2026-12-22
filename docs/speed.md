@@ -12,7 +12,7 @@ It never downloads all stocks, but prices older than a day are fetched again for
 switches between, before anything is timed.
 
 The goals for the online version, and what the free host allows, are in `scripts/goals.ts`. CI fails when the
-page itself gets too large, or when a day of fifty people would take more than half of what is free. That sum,
+page itself gets too large, or when a day of five hundred ordinary visitors, or of forty heavy ones, would take more than half of what is free. That sum,
 with its assumptions, is `scripts/day-cost.ts`; `node scripts/day-cost.ts` prints it.
 
 ## Reading it
