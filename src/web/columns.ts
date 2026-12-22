@@ -1,6 +1,7 @@
 import { PATTERN_MEASURE } from "../shared/bases.ts";
 import { MEASURES } from "../shared/measures.ts";
 import { el } from "./format.ts";
+import { own } from "./keep.ts";
 
 export interface Layout {
   visible: string[];
@@ -92,7 +93,7 @@ export function editColumns(current: Layout, apply: (next: Layout) => void) {
   dialog.append(search, rows, action("Reset", () => { draft = layout(null); search.value = ""; draw(); }),
     action("Cancel", () => dialog.close()), action("Save", () => {
       draft.visible = [...draft.visible.filter(k => draft.locked.includes(k)), ...draft.visible.filter(k => !draft.locked.includes(k))];
-      try { localStorage.setItem("stock-columns", JSON.stringify(draft)); }
+      try { own.setItem("stock-columns", JSON.stringify(draft)); }
       catch { return alert("Could not save columns in this browser."); }
       apply(draft);
       dialog.close();
