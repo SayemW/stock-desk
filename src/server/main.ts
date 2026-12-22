@@ -7,7 +7,7 @@ import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
-import { buildReports, market, report } from "./reports.ts";
+import { buildReports, market, report, screen } from "./reports.ts";
 import { companyFinancials } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
@@ -69,6 +69,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
   if (what === "ratings") return ratings && bulkStatus(await stockSymbols(), downloading).complete ? ratings : null;
   if (what === "status") return bulkStatus(await stockSymbols(), downloading);
+  if (what === "screen") return screen(url.searchParams.get("rules"), bulkStatus(await stockSymbols(), downloading));
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "market") return market(bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {

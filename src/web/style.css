@@ -84,3 +84,4 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
 #panel .legend { display: flex; gap: 10px; margin-top: 10px; color: var(--dim); font-size: 11px; }
 #panel .legend i { display: inline-block; width: 10px; height: 2px; margin-right: 4px; vertical-align: middle; }
 #panel .readout { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+#pressure summary { font-weight: 600; cursor: pointer; margin: 6px 0; }
