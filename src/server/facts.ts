@@ -75,7 +75,9 @@ export function shareCounts(data: CompanyFacts, splits: readonly Split[], today 
       latest.delete(from);
       latest.set(from, { from, shares: Math.round(val * sharesSince(splits, from)) });
     }
-    return [...latest.values()];
+    // An older count filed again later, in an amended report, was no news by then.
+    const counts = [...latest.values()];
+    return counts.filter((count, i) => counts.slice(i + 1).every((later) => later.from > count.from));
   }
   return [];
 }
