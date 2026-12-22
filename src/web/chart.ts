@@ -1,5 +1,6 @@
 import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
+import type { Rating } from "../shared/ratings.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
@@ -12,6 +13,7 @@ import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { amount, el, price, signed } from "./format.ts";
 import { makePriceMarks } from "./price-marks.ts";
+import { makeStrengthLabel } from "./strength-label.ts";
 
 const VISIBLE: Record<Timeframe, number> = { D: 250, W: 156, M: 120 };
 /** Bars drawn at first, ten years of days: the library takes as long as there are bars, seen or not. */
@@ -37,10 +39,10 @@ interface Range { from: number; to: number }
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
 function makeOverlays(chart: IChartApi, { bars, relative }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
   const markers = createSeriesMarkers(bars);
-  const strength = createSeriesMarkers(relative);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
   const earnings = makeEarningsMarks(chart, bars, colors.accent, colors.background);
+  const strength = makeStrengthLabel(chart, relative, colors.strength, colors.background);
   const prices = makePriceMarks(chart, bars, colors.text);
   const strip = makeFiguresStrip(chart, { text: colors.text, up: colors.up, down: colors.down, line: colors.border, background: colors.background });
   return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
@@ -120,8 +122,8 @@ class StockChart {
     this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
   }
 
-  setStrength(symbol: string, value: number | null) {
-    this.#over.marks.setStrength(symbol, value);
+  setStrength(symbol: string, rating: Rating | null) {
+    this.#over.marks.setStrength(symbol, rating);
   }
 
   setNews(symbol: string, days: string[]) {
@@ -207,14 +209,14 @@ class StockChart {
     const market = indexNamed(symbol);
     // Against itself the S&P 500 would be a flat line.
     const against = index && symbol !== index.symbol ? aggregate(index.bars, timeframe) : [];
-    const { lastStrength, hasIndex } = this.#series.show(bars, this.#hidden, against, timeframe);
+    const { strengthEnd, hasIndex } = this.#series.show(bars, this.#hidden, against, timeframe);
     this.#series.setType(this.#shown, this.#type());
     this.#over.drawings.show(symbol, [...this.#places.keys()]);
     // Bases and buy points are for stocks.
     const found = this.#over.bases.show(market ? [] : history.bars, this.#shown, timeframe);
     const selling = market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
     this.#over.marks.show({
-      symbol, bars, hidden: this.#hidden, timeframe, lastStrength, levels: found.levels,
+      symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, levels: found.levels,
       firstDay: firstTrade(history),
       markers: [
         ...inView(found.markers, this.#shown, this.#hidden),
