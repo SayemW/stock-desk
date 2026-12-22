@@ -18,7 +18,7 @@ type Key = string;
 const fallback: Record<string, keyof Entry> = {
   strength12: "strength", industryRating: "industry", epsChange0: "epsChange", salesChange0: "salesChange", "changeOver:12:m": "yearChange",
 };
-const titles: Record<string, string> = { symbol: "Symbol", name: "Company", combined: "Combined", earnings: "EPS rating", industryRating: "Group", change: "Change", flag: "Flag" };
+const titles: Record<string, string> = { symbol: "Symbol", name: "Company", change: "Change", flag: "Flag" };
 // Where a stock stands, not how far it moved: no plus sign, and no color for up or down.
 const LEVELS = new Set(["range", "closingRange", "netMargin", "operatingMargin", "grossMargin", "returnOnEquity", "dividendYield"]);
 export const percentText = (key: string, x: number) => (LEVELS.has(key) ? signed(x).replace("+", "") : signed(x));

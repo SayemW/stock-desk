@@ -7,7 +7,7 @@ import { compare, percentText, tableCsv, type Rated } from "../src/web/table-cel
 
 test("CSV preserves row order, precision, zero and empty fields", () => {
   const header = tableCsv([]);
-  assert.match(header, /^Symbol,Company,Combined,RS 12M,EPS rating,Group,Price,Change \(%\),/);
+  assert.match(header, /^Symbol,Company,Composite,RS Rating,EPS Rating,Group RS,Price,Change \(%\),/);
   const csv = tableCsv([
     { symbol: "Z", name: 'A, "B"\nC', price: 0.12345, change: -2, offHigh: 0, yearChange: null, combined: 91, industry: null },
     { symbol: "A", loadFailed: true },
