@@ -133,3 +133,22 @@ export interface AnnualFigures {
   operatingCashFlow: number | null;
   longTermDebt: number | null;
 }
+
+/** A stock's industry group, for the side panel. */
+export interface IndustryView {
+  name: string;
+  /** Null where the group has too few stocks to rank. */
+  rank: number | null;
+  weekAgo: number | null;
+  quarterAgo: number | null;
+  of: number;
+  size: number;
+  /** The median change of its stocks on the latest day, in percent. */
+  change: number | null;
+  newHighs: number;
+  newLows: number;
+  /** This stock's place by strength among the group's `rated` stocks. */
+  place: number | null;
+  rated: number;
+  strongest: string[];
+}
