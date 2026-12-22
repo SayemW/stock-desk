@@ -12,7 +12,7 @@ interface Rate {
 const MOST = 10_000;
 
 /** Counts by name. Gives 0 and takes one if there is one left, else the seconds until there is. */
-export function allowance({ burst, perSecond }: Rate, clock = Date.now, most = MOST) {
+export function allowance({ burst, perSecond }: Rate, clock = () => Date.now(), most = MOST) {
   const kept = new Map<string, { left: number; at: number }>();
   return (name: string): number => {
     const now = clock(), before = kept.get(name);
@@ -45,7 +45,7 @@ export const visitor = (): string => visiting.getStore()?.at(-1) ?? "";
 
 export interface Refusal { status: 429 | 503; seconds: number }
 
-export function outgoing(clock = Date.now) {
+export function outgoing(clock = () => Date.now()) {
   const one = allowance(ONE, clock), all = allowance(ALL, clock);
   /** Whether a request to `host`, whose turn is in `wait` ms, may not be sent. */
   return (host: string, wait: number): Refusal | null => {
