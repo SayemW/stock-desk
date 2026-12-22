@@ -16,9 +16,7 @@ export const READER = 1;
 /** The latest quarters, for the rating. */
 const QUARTERS = 4;
 /** Each release has the quarter a year before too, so those of two years ago close the row: 16 quarters and five years. */
-const OLDER = [8, 9, 10, 11], YEARS_BACK = [0, 2, 3];
-/** The mean length of a quarter, in days. */
-const QUARTER = 365.25 / 4;
+const YEARS_BACK = [0, 2, 3], YEAR = 365.25;
 /** Releases as old as the four quarters three years before need, and the time to report them. */
 const REACH = 1700;
 const NEAR = 11;
@@ -127,11 +125,11 @@ function remembering({ known, byQuarter, before }: Asked) {
 
 const rowOf = (symbol: string, { end, pair, official, filing, how, filed }: Said): Row => ({ symbol, quarter: end, adjusted: pair, official, filing, how, filed });
 
-/** What the releases say that came out so many quarters before the one of `newest`; only those with an adjusted figure. */
-async function earlier(symbol: string, ask: Ask, newest: string, { back, months }: { back: readonly number[]; months: number }): Promise<Row[]> {
+/** What the releases say of the months up to each of these days; only those with an adjusted figure. */
+async function rowsOf(symbol: string, ask: Ask, days: readonly string[], months: number): Promise<Row[]> {
   const rows: Row[] = [];
-  for (const quarters of back) {
-    const one = await ask(daysAfter(newest, -Math.round(quarters * QUARTER)), months);
+  for (const day of days) {
+    const one = await ask(day, months);
     if (one && one.pair.now !== null) rows.push(rowOf(symbol, one));
   }
   return rows;
@@ -173,13 +171,17 @@ export async function readAdjusted(symbol: string, cik: number, before: Kept | n
     if (!rows.some((r) => r.adjusted.now !== null)) return { growth: noGrowth(rows.length ? "no adjusted EPS in its latest quarters" : kept.none) };
     // The newest with a release: the latest report may have come without one.
     const newest = rows[0]!.quarter!, number = fiscalNumber(newest, years);
-    const older = await earlier(symbol, ask, newest, { back: OLDER, months: 3 });
-    if (!number) return { growth: noGrowth("not sure: which quarter of its fiscal year the newest is"), older };
-    const back = YEARS_BACK.map((n) => n * 4 + (number % 4));
-    return {
-      growth: daysBetween(newest, today) > LATE ? noGrowth("no results release of late") : await growthFrom(ask, newest, number),
-      older, years: await earlier(symbol, ask, newest, { back, months: 12 }),
-    };
+    const yearsBefore = (day: string, n: number) => daysAfter(day, -Math.round(n * YEAR));
+    // From each quarter's own day, as a company may have moved its fiscal year.
+    const older = await rowsOf(symbol, ask, rows.map((r) => yearsBefore(r.quarter!, 2)), 3);
+    const yearEnd = number ? yearsBefore(newest, (number % 4) / 4) : years.at(-1)?.end;
+    const full = yearEnd ? await rowsOf(symbol, ask, YEARS_BACK.map((n) => yearsBefore(yearEnd, n)), 12) : [];
+    return { growth: await growthOf(newest, number), older, years: full };
+  }
+
+  async function growthOf(newest: string, number: number | null): Promise<Growth> {
+    if (daysBetween(newest, today) > LATE) return noGrowth("no results release of late");
+    return number ? growthFrom(ask, newest, number) : noGrowth("not sure: which quarter of its fiscal year the newest is");
   }
 }
 
