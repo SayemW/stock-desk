@@ -7,6 +7,7 @@ import type { History } from "../src/shared/types.ts";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
 const { allBars, bulkStatus, download } = await import("../src/server/bulk.ts");
+const { db } = await import("../src/server/db.ts");
 const { HttpError } = await import("../src/server/fetch.ts");
 
 const bar = { time: "2026-01-02", open: 1, high: 1, low: 1, close: 1, volume: 1 };
@@ -34,5 +35,18 @@ test("a failure leaves the set incomplete, and only it is tried again", async ()
   await download(symbols, source, { pause: 1 });
   assert.deepEqual(asked, ["CCC"]);
   assert.equal(bulkStatus(symbols, false).complete, true);
-  assert.deepEqual([...allBars()].map(([s]) => s), ["AAA", "CCC", "DDD"]);
+  assert.deepEqual([...allBars(symbols)].map(([s]) => s), ["AAA", "CCC", "DDD"]);
+});
+
+test("symbols no longer listed are left out, and a failed refresh shows", async () => {
+  await download(["OLD", "NEW"], async (s) => history(s));
+  assert.deepEqual([...allBars(["NEW"])].map(([s]) => s), ["NEW"]);
+  db.prepare("UPDATE prices SET fetched_at = 0 WHERE symbol = 'NEW'").run();
+  assert.equal(bulkStatus(["NEW"], false).complete, false);
+  await download(["NEW"], async () => {
+    throw new Error("offline");
+  });
+  const status = bulkStatus(["NEW"], false);
+  assert.deepEqual([status.loaded, status.failed, status.complete], [0, 1, false]);
+  assert.equal([...allBars(["NEW"])].length, 1);
 });

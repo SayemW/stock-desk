@@ -9,6 +9,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS prices (
 
 /** Prices this recent aren't fetched again. */
 const FRESH = 12 * 3_600_000;
+/** Older than this and they can't be compared with the rest. */
+const STALE = 24 * 3_600_000;
 
 export interface BulkStatus {
   expected: number;
@@ -19,14 +21,16 @@ export interface BulkStatus {
   /** Couldn't be downloaded; tried again next time. */
   failed: number;
   running: boolean;
-  /** Every expected symbol is loaded or known to have no data. Compare nothing until true. */
+  /** The download is over and every symbol has recent prices or none to have. Compare nothing until true. */
   complete: boolean;
 }
 
 export function bulkStatus(symbols: string[], running: boolean): BulkStatus {
   const wanted = new Set(symbols);
   const count = { ok: 0, none: 0, failed: 0 };
-  for (const row of db.prepare("SELECT symbol, outcome FROM prices").all()) {
+  for (const row of db.prepare("SELECT symbol, outcome, fetched_at FROM prices").all()) {
+    // Old prices not yet refreshed count as neither loaded nor failed.
+    if (row.outcome === "ok" && Date.now() - Number(row.fetched_at) > STALE) continue;
     if (wanted.has(String(row.symbol))) count[row.outcome as keyof typeof count]++;
   }
   return {
@@ -35,22 +39,27 @@ export function bulkStatus(symbols: string[], running: boolean): BulkStatus {
     noData: count.none,
     failed: count.failed,
     running,
-    complete: wanted.size > 0 && count.ok + count.none === wanted.size,
+    complete: !running && wanted.size > 0 && count.ok + count.none === wanted.size,
   };
 }
 
-/** Each loaded stock's daily bars, one at a time so that they needn't all be in memory. */
-export function* allBars(): Generator<[string, Bar[]]> {
-  for (const row of db.prepare("SELECT symbol, bars FROM prices WHERE outcome = 'ok' ORDER BY symbol").iterate()) {
-    yield [String(row.symbol), JSON.parse(String(row.bars)) as Bar[]];
+/**
+ * The daily bars of each of `symbols` that has them, one at a time so that they needn't all be in
+ * memory. After a failed refresh these are the older bars, and `bulkStatus` isn't complete.
+ */
+export function* allBars(symbols: Iterable<string>): Generator<[string, Bar[]]> {
+  const wanted = new Set(symbols);
+  for (const row of db.prepare("SELECT symbol, bars FROM prices WHERE bars IS NOT NULL ORDER BY symbol").iterate()) {
+    const symbol = String(row.symbol);
+    if (wanted.has(symbol)) yield [symbol, JSON.parse(String(row.bars)) as Bar[]];
   }
 }
 
 function save(symbol: string, outcome: "ok" | "none" | "failed", bars: Bar[] | null): void {
-  // A failed refresh keeps the bars there already.
+  // A failed refresh is recorded as one, and keeps the bars there already.
   db.prepare(`INSERT INTO prices VALUES (?, ?, ?, ?)
-    ON CONFLICT (symbol) DO UPDATE SET outcome = excluded.outcome, bars = excluded.bars, fetched_at = excluded.fetched_at
-    WHERE excluded.outcome != 'failed' OR prices.outcome != 'ok'`)
+    ON CONFLICT (symbol) DO UPDATE SET outcome = excluded.outcome, fetched_at = excluded.fetched_at,
+      bars = CASE WHEN excluded.outcome = 'failed' THEN prices.bars ELSE excluded.bars END`)
     .run(symbol, outcome, bars && JSON.stringify(bars), Date.now());
 }
 
