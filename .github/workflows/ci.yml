@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        script: [lint, typecheck, test, build]
+        script: [lint, typecheck, test, "test:page", build]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
