@@ -168,7 +168,7 @@ function ranked(ranks: Ranks) {
       strength6: strength?.months6 ?? null,
       strength3: strength?.months3 ?? null,
       business: lower?.get(symbol) ?? null,
-      industryRating: group ? groupRating(group.rank, group.of) : null,
+      industryRating: group ? groupRating(group.rank, group.of) : (ranks.grades?.strength?.industry[symbol] ?? null),
       groupName: standing?.name ?? null,
       groupRank: group?.rank ?? null,
       groupCount: group?.of ?? null,
