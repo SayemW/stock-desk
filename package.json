@@ -12,15 +12,20 @@
     "build": "node scripts/build.ts",
     "start": "node scripts/build.ts && node --disable-warning=ExperimentalWarning src/server/main.ts",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0"
   },
   "dependencies": {
     "esbuild": "^0.28.2",
     "lightweight-charts": "^5.2.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.8",
-    "typescript": "^5.9.3"
+    "eslint": "^10.17.0",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
   },
   "optionalDependencies": {
     "@duckdb/node-api": "2.0.1-r.2"
