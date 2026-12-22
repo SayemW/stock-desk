@@ -86,3 +86,12 @@ test("a close over the old high but not over the buy point leaves the base stand
     assert.deepEqual(findBases(bars).map((b) => [b.type, b.status, b.end]), [["flat base", "broken out", bars.at(-1)!.time]]);
   }
 });
+
+test("a handle may dip under the cup's middle, and a day that only trades above it leaves it standing", () => {
+  // Cup from 100 down to 80, so its middle is 90; the handle runs from 96 down to 88.
+  const bars = path(60, up, [20, 80], [10, 80], [20, 96], [6, 88], [4, 94]);
+  bars.push({ ...bars.at(-1)!, time: "2020-12-01", high: 97, close: 94 });
+  bars.push({ ...bars.at(-1)!, time: "2020-12-02", high: 96.6, close: 96.5 });
+  const [base] = findBases(bars);
+  assert.deepEqual([base!.type, base!.status, base!.pivot], ["cup with handle", "broken out", 96.3]);
+});
