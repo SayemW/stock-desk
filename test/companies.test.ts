@@ -114,7 +114,7 @@ test("both workers keep to a wait the other lengthens, and both stop when one is
 
 test("screen growth uses the newest quarter up to 200 days old and skips failed refreshes", () => {
   const date = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-  const save = db.prepare("INSERT INTO companies VALUES (?, ?, 'a', ?, 0)");
+  const save = db.prepare("INSERT INTO companies (symbol, outcome, filed, data, checked_at) VALUES (?, ?, 'a', ?, 0)");
   for (const [symbol, days] of [["CURRENT", 200], ["OLD", 201], ["FAILED", 0], ["FUTURE", -1]] as const) {
     const quarters = [
       { end: date(250), epsChange: 90, salesChange: 50 },

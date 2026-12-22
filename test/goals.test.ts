@@ -44,7 +44,7 @@ test("files that are too many, too large or missing are named", () => {
   const good = [file("first.json", PARTS.first), file("stocks/AAPL.json", 9000)];
   assert.deepEqual(faults(good, parts), []);
   assert.deepEqual(faults(good.slice(0, 1), parts), ['no file for "stock"']);
-  assert.match(faults([...good, file("stocks/KO.json", PARTS.stock + 1)], parts).join(), /^stocks\/KO\.json has 15361 bytes zipped/);
+  assert.match(faults([...good, file("stocks/KO.json", PARTS.stock + 1)], parts).join(), /^stocks\/KO\.json has 12289 bytes zipped/);
   assert.match(faults([...good, file("past.json", 9, HOST.fileBytes + 1)], parts).join(), /^past\.json has .* more than the host takes/);
   const many = Array.from({ length: 18_001 }, (_, i) => file(`${i}`, 1));
   assert.deepEqual(faults(many, {}), ["18001 files, and 18000 is the most"]);
