@@ -1,0 +1,257 @@
+// The one place through which the page keeps things. Without sign-in it is the browser's storage and
+// nothing else. For someone signed in, the browser holds a copy under the person's number, so that the
+// page is there at once, and every change also goes to the server, whose copy counts.
+import { apart, changed, isOwn, joined, keyOf, staysHere, together, type ItemId, type Items } from "./own-items.ts";
+
+export interface ServerItem { kind: string; item: string; value: unknown; changed?: number }
+export interface Answer { now: number; whole: boolean; items: ServerItem[] }
+
+/** An answer that isn't the one asked for, with its HTTP status. */
+export class Refused extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** The server's side; the test has its own. */
+export interface Server {
+  since(time: number | null): Promise<Answer>;
+  put(id: ItemId, value: unknown): Promise<unknown>;
+  remove(id: ItemId): Promise<unknown>;
+  /** Takes only what the account never had. */
+  along(items: ServerItem[]): Promise<unknown>;
+}
+
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+type Watcher = (key: string, value: string | null) => void;
+
+const PERSON = "own-person";
+/** As much as goes into one request, with room below the server's 200,000 characters. */
+const PART = 150_000;
+
+const itemOf = (id: ItemId, value: unknown): ServerItem => ({ kind: id.slice(0, id.indexOf("/")), item: id.slice(id.indexOf("/") + 1), value });
+
+/** The items in parts that each fit into a request. One that is too big by itself goes alone, to be refused alone. */
+export function inParts(items: ServerItem[], most = PART): ServerItem[][] {
+  const parts: ServerItem[][] = [];
+  let room = 0;
+  for (const item of items) {
+    const size = JSON.stringify(item).length + 1;
+    if (!parts.length || size > room) {
+      parts.push([]);
+      room = most;
+    }
+    parts.at(-1)!.push(item);
+    room -= size;
+  }
+  return parts;
+}
+
+const keysOf = (store: Store) => Array.from({ length: store.length }, (_, i) => store.key(i)!);
+
+export class Own {
+  #store: Store;
+  #watchers: Watcher[] = [];
+  #person: string | null;
+  /** Called after a change that has to be sent. */
+  onChange = () => {};
+
+  constructor(store: Store) {
+    this.#store = store;
+    this.#person = store.getItem(PERSON);
+  }
+
+  /** The number of the person whose copy this is; null for whoever is at this browser. */
+  get person() {
+    return this.#person;
+  }
+
+  #start = (person = this.#person) => `own:${person}:`;
+  /** Where the browser really has it. */
+  #place = (key: string) => (this.#person !== null && isOwn(key) ? this.#start() + key : key);
+
+  getItem = (key: string) => this.#store.getItem(this.#place(key));
+
+  /** Throws where the storage would. */
+  setItem = (key: string, value: string) => this.#change(key, value);
+  removeItem = (key: string) => this.#change(key, null);
+
+  #write(place: string, value: string | null) {
+    if (value === null) this.#store.removeItem(place);
+    else this.#store.setItem(place, value);
+  }
+
+  #change(key: string, value: string | null) {
+    const place = this.#place(key), before = this.#store.getItem(place);
+    if (before === value) return;
+    this.#write(place, value);
+    if (place === key) return;
+    const old = apart(key, before) ?? new Map(), next = apart(key, value);
+    if (!next) return;
+    const ids = changed(old, next).filter((id) => !staysHere(id));
+    if (!ids.length) return;
+    this.#mark(ids);
+    this.onChange();
+  }
+
+  /** What the server doesn't have yet, also after a reload. */
+  unsent(): ItemId[] {
+    if (this.#person === null) return [];
+    try { return JSON.parse(this.#store.getItem(`${this.#start()}unsent`) ?? "[]") as ItemId[]; }
+    catch { return []; }
+  }
+
+  #mark(ids: ItemId[]) {
+    this.#store.setItem(`${this.#start()}unsent`, JSON.stringify([...new Set([...this.unsent(), ...ids])]));
+  }
+
+  #sent(id: ItemId) {
+    this.#store.setItem(`${this.#start()}unsent`, JSON.stringify(this.unsent().filter((other) => other !== id)));
+  }
+
+  #valueOf(id: ItemId): unknown {
+    const key = keyOf(id);
+    return key === null ? undefined : apart(key, this.getItem(key))?.get(id);
+  }
+
+  /** Called when something is kept that this page didn't write: by another tab, or on another device. */
+  watch(watcher: Watcher) {
+    this.#watchers.push(watcher);
+  }
+
+  #tell = (key: string, value: string | null) => { for (const watcher of this.#watchers) watcher(key, value); };
+
+  /** What the browser says when another tab has written: `place` is null where all was cleared. */
+  elsewhere(place: string | null, value: string | null) {
+    if (place === null) return;
+    const start = this.#start();
+    if (this.#person === null) this.#tell(place, value);
+    else if (place.startsWith(start)) this.#tell(place.slice(start.length), value);
+    else if (!isOwn(place)) this.#tell(place, value);
+  }
+
+  /** Sends every change that the server doesn't have. Returns why one can't be kept, if so. Throws where it can't be reached. */
+  async send(server: Server): Promise<string | null> {
+    const person = this.#person;
+    let problem: string | null = null;
+    for (const id of this.unsent()) {
+      const value = this.#valueOf(id);
+      try {
+        await (value === undefined ? server.remove(id) : server.put(id, value));
+      } catch (error) {
+        // Too big or not allowed will be so next time as well; anything else may pass.
+        if (!(error instanceof Refused) || ![400, 413].includes(error.status)) throw error;
+        problem = error.message;
+      }
+      if (this.#person !== person) return null;
+      // Changed again meanwhile, it still has to go.
+      if (JSON.stringify(this.#valueOf(id)) === JSON.stringify(value)) this.#sent(id);
+    }
+    return problem;
+  }
+
+  /** Takes what other devices have changed. What is still to be sent stays: it's the later change. */
+  async fetch(server: Server) {
+    const person = this.#person, at = `${this.#start()}since`;
+    const since = Number(this.#store.getItem(at)) || null;
+    const answer = await server.since(since);
+    if (person === null || this.#person !== person) return;
+    this.#take(answer, since === null);
+    this.#store.setItem(at, String(answer.now));
+  }
+
+  #take({ items, whole }: Answer, first: boolean) {
+    const unsent = new Set(this.unsent()), byKey = new Map<string, Items>();
+    const all = whole || first;
+    if (all) for (const key of this.#keys()) byKey.set(key, new Map());
+    for (const { kind, item, value } of items) {
+      const id: ItemId = `${kind}/${item}`, key = keyOf(id);
+      if (key !== null) byKey.set(key, (byKey.get(key) ?? new Map()).set(id, value));
+    }
+    for (const [key, news] of byKey) this.#takeKey(key, news, unsent, all);
+  }
+
+  #takeKey(key: string, news: Items, unsent: Set<ItemId>, all: boolean) {
+    const raw = this.getItem(key), held = apart(key, raw);
+    // What can't be read isn't written over.
+    if (!held) return;
+    const gone = (id: ItemId) => all && !news.has(id) && !unsent.has(id) && !staysHere(id);
+    const next: Items = new Map([...held].filter(([id]) => !gone(id)));
+    for (const [id, value] of news) {
+      if (unsent.has(id) || (staysHere(id) && (!all || held.has(id)))) continue;
+      if (value === null) next.delete(id);
+      else next.set(id, value);
+    }
+    if (!changed(held, next).length) return;
+    const text = together(key, next);
+    this.#write(this.#place(key), text);
+    this.#tell(key, text);
+  }
+
+  /** The keys of what belongs to the person, or to nobody where there is none. */
+  #keys(person = this.#person): string[] {
+    const start = person === null ? "" : this.#start(person);
+    return keysOf(this.#store).filter((place) => place.startsWith(start)).map((place) => place.slice(start.length)).filter(isOwn);
+  }
+
+  /**
+   * Someone has signed in here. What was kept in this browser before goes along, and only once the
+   * server has it is it taken away here, or the next person to sign in would take it along too.
+   * Throws where the server can't be reached; then nothing has changed.
+   */
+  async signedIn(person: string, server: Server) {
+    const here: Items = new Map(), read: string[] = [];
+    for (const key of this.#keys(null)) {
+      const items = apart(key, this.#store.getItem(key));
+      if (!items) continue;
+      read.push(key);
+      for (const [id, value] of items) here.set(id, value);
+    }
+    const before = new Map(read.map((key) => [key, this.#store.getItem(key)]));
+    for (const part of inParts([...here].map(([id, value]) => itemOf(id, value)))) await server.along(part);
+    const answer = await server.since(null);
+    // Another person's copy is still there if they never signed out.
+    if (this.#person !== null && this.#person !== person && !this.unsent().length) this.#clear();
+    this.#person = person;
+    const theirs: Items = new Map(answer.items.map(({ kind, item, value }) => [`${kind}/${item}` as ItemId, value]));
+    this.#takeAlong(here, theirs, answer);
+    this.#store.setItem(`${this.#start()}since`, String(answer.now));
+    this.#store.setItem(PERSON, person);
+    // Written meanwhile by another tab, it waits for the next time.
+    for (const [key, text] of before) if (this.#store.getItem(key) === text) this.#store.removeItem(key);
+  }
+
+  #takeAlong(here: Items, theirs: Items, answer: Answer) {
+    const other: ItemId[] = [], byKey = new Map<string, Items>(), unsent = new Set(this.unsent());
+    for (const [id, value] of here) {
+      // Where the session had only ended, this copy may be ahead of the server's.
+      const account = unsent.has(id) ? this.#valueOf(id) : theirs.get(id);
+      const kept = staysHere(id) ? value : joined(id, account, value);
+      if (!staysHere(id) && JSON.stringify(kept) !== JSON.stringify(theirs.get(id))) other.push(id);
+      const key = keyOf(id)!;
+      byKey.set(key, (byKey.get(key) ?? new Map()).set(id, kept));
+    }
+    // First what differs from the server's, marked as still to be sent; then the rest of the server's around it.
+    if (other.length) this.#mark(other);
+    for (const [key, items] of byKey) {
+      const held = apart(key, this.getItem(key)) ?? new Map();
+      this.#write(this.#place(key), together(key, new Map([...held, ...items])));
+    }
+    this.#take(answer, true);
+  }
+
+  #clear() {
+    const start = this.#start();
+    for (const place of keysOf(this.#store)) if (place.startsWith(start)) this.#store.removeItem(place);
+  }
+
+  /** Signed out, or the account is deleted: the person's copy leaves this browser. */
+  signedOut() {
+    if (this.#person === null) return;
+    this.#clear();
+    this.#store.removeItem(PERSON);
+    this.#person = null;
+  }
+}
