@@ -59,8 +59,11 @@ export function makeBases(chart: IChartApi, bars: ISeriesApi<"Bar">, color: stri
         zones.push(bars.createPriceLine({ price: at, title, color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true }));
       zone(base.pivot, "buy point");
       zone(base.pivot * 1.05, "buy up to");
-      zone(base.pivot * (1 - STOP), "cut loss");
-      zone(base.pivot * 1.2, "take profit");
+      // Nothing to sell before the breakout.
+      if (base.status === "broken out") {
+        zone(base.pivot * (1 - STOP), "cut loss");
+        zone(base.pivot * 1.2, "take profit");
+      }
       return { markers, text: summary(base, daily.at(-1)!.close) };
     },
   };
