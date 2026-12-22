@@ -18,7 +18,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-const READING = 3;
+const READING = 4;
 
 /** How often to look for a new filing. */
 const FRESH = 24 * 3_600_000;
@@ -168,8 +168,8 @@ export async function downloadCompanies(
       if (failed && inARow === 1) console.error(`Figures for ${symbol}:`, outcome.message);
       // Offline or shut out: stop asking, and carry on another time.
       if (pass.shutOut || inARow >= 25) queue.length = 0;
-      // Only the companies that needed a download are paced; an unchanged one costs one request.
-      if (outcome === true) await sleep(each - (Date.now() - started));
+      // An unchanged company costs one request. A download is paced, and so is a failure: SEC may be struggling.
+      if (outcome !== false) await sleep(each - (Date.now() - started));
       progress?.(++done, total);
     }
   };

@@ -1,3 +1,4 @@
+import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import type { Market } from "../shared/types.ts";
 import { makeAlerts } from "./alerts.ts";
@@ -65,7 +66,11 @@ const stock = new StockView({
     table.select(symbol);
     lists.showKeep();
   },
-  priced: (history) => alerts.observe(history.symbol, history.bars, history.fetchedAt),
+  priced({ symbol, bars, fetchedAt }) {
+    alerts.observe(symbol, bars, fetchedAt);
+    const last = bars.at(-1), previous = bars.at(-2);
+    if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: previous ? percentChange(last.close, previous.close) : null });
+  },
 });
 const lists = makeLists({
   symbol: () => stock.symbol,

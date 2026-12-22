@@ -1,10 +1,36 @@
-import { ruleKey, meets } from "../shared/measures.ts";
-import type { ScreenResult } from "../shared/measure-types.ts";
+import { ruleKey, meets, pack, overPeriod } from "../shared/measures.ts";
+import type { StockValues, Value, Rule } from "../shared/measure-types.ts";
 import { describe } from "./screen-rules.ts";
-import { post } from "./api.ts";
+import { api } from "./api.ts";
 import { el } from "./format.ts";
 import type { Panel } from "./panels.ts";
 import { groupScreens, lastScreenDates, readScreens } from "./screens.ts";
+
+function showValue(value: Value) {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return typeof value === "number" ? value.toLocaleString(undefined, { maximumFractionDigits: 4 }) : value;
+}
+
+function details(rules: Rule[], values: StockValues["values"]) {
+  const items = el("div");
+  let count = 0;
+  for (const rule of rules) {
+    const value = values[ruleKey(rule)] ?? null;
+    const met = meets(rule, value);
+    if (met) count++;
+    const text = value === null ? "Unavailable" : (met ? "Met" : "Missed") + " · " + showValue(value);
+    items.append(el("h3", describe(rule)), el("div", text, { class: value === null ? "" : met ? "up" : "down" }));
+  }
+  return { items, count };
+}
+
+function dateLabel(id: string, day: string | null, chart?: string) {
+  const screen = lastScreenDates.get(id);
+  const label = el("p", "Checks · " + (day ?? "—"));
+  if (screen && screen !== day) label.append(el("br"), "Last screen · " + screen);
+  if (chart && chart !== day) label.append(el("br"), "Chart · " + chart);
+  return label;
+}
 
 export const checklist: Panel = {
   id: "checklist",
@@ -35,28 +61,18 @@ export const checklist: Panel = {
       const { rules } = screens.find(s => s.id === picker.value)!;
       results.textContent = "Checking…";
       try {
-        const data = await post<Omit<ScreenResult, "after" | "total">>("values", {
-          symbols: [stock.symbol], ids: rules.map(ruleKey),
-        });
-        if (id !== request) return;
-        const values = data.rows[0]?.values;
-        if (!values) return results.replaceChildren(el("p", "No stored values for this stock."));
-        const items = el("div");
-        let count = 0;
-        for (const rule of rules) {
-          const value = values[ruleKey(rule)] ?? null;
-          const met = meets(rule, value);
-          if (met) count++;
-          const shown = typeof value === "boolean" ? value ? "Yes" : "No"
-            : typeof value === "number" ? value.toLocaleString(undefined, { maximumFractionDigits: 4 }) : value;
-          items.append(el("h3", describe(rule)), el("div", value === null ? "Unavailable" :
-            (met ? "Met" : "Missed") + " · " + shown, { class: value === null ? "" : met ? "up" : "down" }));
+        if (!stock.history) {
+          results.textContent = stock.error ?? "Waiting for prices…";
+          return;
         }
-        const day = lastScreenDates.get(picker.value);
-        const chart = stock.history?.bars.at(-1)?.time;
-        const dates = el("p", "Stored prices · " + (data.asOf ?? "—"));
-        if (day && day !== data.asOf) dates.append(el("br"), "Last screen · " + day);
-        if (chart && chart !== data.asOf) dates.append(el("br"), "Chart · " + chart);
+        const data = await api<StockValues>(`values/${encodeURIComponent(stock.symbol)}`);
+        if (id !== request) return;
+        const series = pack(stock.history.bars);
+        for (const rule of rules) {
+          if (rule.n && rule.unit) data.values[ruleKey(rule)] = overPeriod(series, rule.measure, rule.n, rule.unit);
+        }
+        const { items, count } = details(rules, data.values);
+        const dates = dateLabel(picker.value, data.asOf, stock.history.bars.at(-1)?.time);
         results.replaceChildren(el("h3", `${count} of ${rules.length} met`), dates, items);
       } catch (error) {
         if (id === request) results.textContent = (error as Error).message;

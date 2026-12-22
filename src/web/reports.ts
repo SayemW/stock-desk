@@ -45,15 +45,19 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
         document.dispatchEvent(new Event("screens-changed"));
       }
       show(report.rows);
-      const coverage = screen ? `of ${report.covered} with prices` : report.eligible === undefined
-        ? `in ${report.covered} of ${report.expected} stocks`
-        : `among ${report.eligible} with all required values · ${report.covered} of ${report.expected} with prices`;
-      say(report.asOf
-        ? `${report.title}: ${report.rows.length} found ${coverage} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`
-        : `${report.title}: no prices to look at yet. Try again when the download is further on.`);
+      say(caption(report, !!screen));
     } catch (error) {
       if (current === request) say((error as Error).message);
     }
   };
   return { close, showing: () => picker.value !== "" };
+}
+
+function caption(report: Report, screen: boolean) {
+  const coverage = screen ? `of ${report.covered} with prices` : report.eligible === undefined
+        ? `in ${report.covered} of ${report.expected} stocks`
+        : `among ${report.eligible} with all required values · ${report.covered} of ${report.expected} with prices`;
+  return report.asOf
+        ? `${report.title}: ${report.rows.length} found ${coverage} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`
+        : `${report.title}: no prices to look at yet. Try again when the download is further on.`;
 }

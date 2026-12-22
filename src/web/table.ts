@@ -1,5 +1,6 @@
-import { choices, editColumns, layout } from "./columns.ts";
-import type { ScreenResult, Value } from "../shared/measure-types.ts";
+import { newYork } from "../shared/calendar.ts";
+import { choices, editColumns, layout, type Layout } from "./columns.ts";
+import type { TableValues, Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { amount, direction, el, price, signed } from "./format.ts";
 
@@ -48,151 +49,306 @@ export function tableCsv(rows: Rated[], ids = layout(null).visible): string {
   return [header, ...lines].join("\r\n") + "\r\n";
 }
 
-export function makeTable(table: HTMLTableElement, pick: (symbol: string) => void) {
-  let entries: Entry[] = [];
-  let selected = "";
-  let sort: { key: Key; down: boolean } | null = null;
-  let scores: (symbol: string) => Partial<Scores> = () => ({});
 
-  let view = layout(localStorage.getItem("stock-columns"));
-  let extra = new Map<string, ScreenResult["rows"][number]>();
-  let generation = 0;
-  const count = document.querySelector<HTMLElement>("#row-count")!;
-  async function refresh() {
-    const request = ++generation;
-    const symbols = entries.map(e => e.symbol);
-    const ids = view.visible.filter(id => choices.has(id));
-    count.textContent = symbols.length + (symbols.length === 1 ? " stock" : " stocks");
+type Quote = { price: number; change: number | null };
+type TimedQuote = Quote & { at: number; day: string };
+type Stored = Pick<TableValues["rows"][number], "priceDay" | "partial">;
+
+export function superseded(day: string, stored?: Stored) {
+  if (!stored) return false;
+  return stored.priceDay > day || (stored.priceDay === day && !stored.partial);
+}
+
+type Column = ReturnType<typeof columns>[number];
+type Sort = { key: Key; down: boolean };
+const HEIGHT = 25;
+const BUFFER = 6;
+
+export function rowWindow(top: number, height: number, length: number) {
+  const start = Math.min(length, Math.max(0, Math.floor(top / HEIGHT)));
+  const end = Math.min(length, Math.ceil((top + Math.max(0, height)) / HEIGHT));
+  return { start, end };
+}
+
+function format(c: Column, value: Value | undefined) {
+  if (value == null) return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string") return value;
+  if (c.percent) return percentText(c.key, value);
+  if (c.key === "price") return price(value);
+  if (c.unit === "shares") return amount(value);
+  if (c.unit === "$") return "$" + (Math.abs(value) >= 1000 ? amount(value) : price(value));
+  return String(+value.toFixed(2)) + (c.unit === "x" ? "×" : "");
+}
+
+function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined) {
+  cell.textContent = cell.title = format(c, value);
+  if (c.text) cell.classList.add("text");
+  if (c.percent && !LEVELS.has(c.key)) {
+    cell.classList.remove("up", "down");
+    const color = direction((value as number) ?? null);
+    if (color) cell.classList.add(color);
+  }
+}
+
+function compare(a: Rated, b: Rated, { key, down }: Sort) {
+  const x = read(a, key), y = read(b, key);
+  if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+  const order = typeof x === "string" ? x.localeCompare(String(y)) : Number(x) - Number(y);
+  return down ? -order : order;
+}
+
+function spacer(body: HTMLTableSectionElement, count: number) {
+  if (!count) return;
+  const tr = body.insertRow();
+  tr.setAttribute("aria-hidden", "true");
+  tr.style.height = count * HEIGHT + "px";
+}
+
+function withQuote(row: Rated, quote?: Quote): Rated {
+  return quote ? { ...row, values: { ...row.values, price: quote.price, change: quote.change } } : row;
+}
+
+class StockTable {
+  entries: Entry[] = [];
+  ordered: Rated[] = [];
+  selected = "";
+  sort: Sort | null = null;
+  scores: (symbol: string) => Partial<Scores> = () => ({});
+  view = layout(localStorage.getItem("stock-columns"));
+  fields = columns(this.view.visible);
+  extra = new Map<string, TableValues["rows"][number]>();
+  quotes = new Map<string, TimedQuote>();
+  generation = 0;
+  count = document.querySelector<HTMLElement>("#row-count")!;
+  table: HTMLTableElement;
+  wrap: HTMLElement;
+  pick: (symbol: string) => void;
+  visibleKey = "";
+  first = -1;
+  last = -1;
+
+  constructor(table: HTMLTableElement, pick: (symbol: string) => void) {
+    this.table = table;
+    this.wrap = table.parentElement!;
+    this.pick = pick;
+    table.style.tableLayout = "fixed";
+    this.wrap.style.overflowAnchor = "none";
+    this.wrap.addEventListener("scroll", () => this.paint());
+    new ResizeObserver(() => this.paint(true)).observe(this.wrap);
+    document.querySelector<HTMLButtonElement>("#columns")!.onclick = () => editColumns(this.view, next => this.configure(next));
+    this.header();
+  }
+
+  configure(next: Layout) {
+    this.view = next;
+    this.fields = columns(next.visible);
+    if (this.sort && !next.visible.includes(this.sort.key)) this.sort = null;
+    this.header();
+    this.reload();
+  }
+
+  header() {
+    const head = el("thead");
+    const titles = head.insertRow();
+    for (const c of this.fields) {
+      const mark = this.sort?.key === c.key ? (this.sort.down ? " ↓" : " ↑") : "";
+      const th = el("th", c.title + mark, c.text ? { class: "text" } : {});
+      th.title = choices.get(c.key)?.name ?? c.title;
+      th.style.width = (c.text && c.key !== "symbol" ? 210 : Math.max(82, 32 + c.title.length * 8)) + "px";
+      th.onclick = () => {
+        this.sort = { key: c.key, down: this.sort?.key === c.key ? !this.sort.down : !c.text };
+        this.wrap.scrollTop = 0;
+        this.header();
+        this.draw();
+      };
+      titles.append(th);
+    }
+    this.table.tHead = head;
+  }
+
+  async refresh() {
+    const request = ++this.generation;
+    const symbols = this.entries.map(e => e.symbol);
+    const ids = this.view.visible.filter(id => choices.has(id));
+    this.count.textContent = symbols.length + (symbols.length === 1 ? " stock" : " stocks");
     if (!symbols.length) return;
     try {
       const response = await fetch("/api/values", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbols, ids }) });
       if (!response.ok) throw new Error();
-      const result: Pick<ScreenResult, "updated" | "rows"> = await response.json();
-      if (generation !== request) return;
-      extra = new Map(result.rows.map(row => [row.symbol, row]));
-      if (result.updated && result.rows.length) count.textContent += " · updated " + new Date(result.updated).toLocaleString();
-      draw();
-    } catch {
-      if (generation === request) count.textContent += " · measures unavailable";
-    }
-  }
-  document.querySelector<HTMLButtonElement>("#columns")!.onclick = () => editColumns(view, next => {
-    view = next;
-    if (sort && !view.visible.includes(sort.key)) sort = null;
-    draw();
-    void refresh();
-  });
-  const rated = (): Rated[] => entries.map(e => {
-    const row = extra.get(e.symbol);
-    return { ...e, ...scores(e.symbol), ...(row && { name: row.name, values: row.values, loadFailed: false }) };
-  });
-
-  function ordered(): Rated[] {
-    if (!sort) return rated();
-    const { key, down } = sort;
-    // Rows without the value go last either way.
-    return rated().sort((a, b) => {
-      const x = read(a, key), y = read(b, key);
-      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
-      const order = typeof x === "string" ? x.localeCompare(String(y)) : Number(x) - Number(y);
-      return down ? -order : order;
-    });
-  }
-
-  function draw() {
-    const COLUMNS = columns(view.visible);
-    const head = el("thead");
-    const titles = head.insertRow();
-    for (const c of COLUMNS) {
-      const mark = sort?.key === c.key ? (sort.down ? " ↓" : " ↑") : "";
-      const th = el("th", c.title + mark, c.text ? { class: "text" } : {});
-      th.title = choices.get(c.key)?.name ?? c.title;
-      th.onclick = () => {
-        sort = { key: c.key, down: sort?.key === c.key ? !sort.down : !c.text };
-        draw();
-      };
-      titles.append(th);
-    }
-    const body = el("tbody");
-    for (const entry of ordered()) {
-      const tr = body.insertRow();
-      tr.dataset.symbol = entry.symbol;
-      tr.setAttribute("aria-selected", String(entry.symbol === selected));
-      tr.onclick = () => pick(entry.symbol);
-      for (const c of COLUMNS) {
-        const value = read(entry, c.key);
-        const text = c.key === "name" && entry.loadFailed ? "Couldn't be loaded"
-          : value == null ? "—" : typeof value === "boolean" ? value ? "Yes" : "No"
-          : typeof value === "string" ? value : c.percent ? percentText(c.key, value)
-          : c.key === "price" ? price(value) : c.unit === "shares" ? amount(value)
-          : c.unit === "$" ? "$" + (Math.abs(value) >= 1000 ? amount(value) : price(value))
-          : String(+value.toFixed(2)) + (c.unit === "x" ? "×" : "");
-        const classes = c.text ? "text" : c.percent && !LEVELS.has(c.key) ? direction((value as number) ?? null) : "";
-        tr.append(el("td", text, { class: classes, title: text }));
+      const result: TableValues = await response.json();
+      if (this.generation !== request) return;
+      this.extra = new Map(result.rows.map(row => [row.symbol, row]));
+      for (const [symbol, quote] of this.quotes) {
+        if (superseded(quote.day, this.extra.get(symbol))) this.quotes.delete(symbol);
       }
+      if (result.updated && result.rows.length) this.count.textContent += " · updated " + new Date(result.updated).toLocaleString();
+      this.draw();
+    } catch {
+      if (this.generation === request) this.count.textContent += " · measures unavailable";
     }
-    table.replaceChildren(head, body);
-    pin();
   }
 
-  /** Puts each locked column where the ones before it end. */
-  function pin() {
-    const titles = table.tHead?.rows[0];
-    if (!titles) return;
+  draw() {
+    this.ordered = this.entries.map(e => {
+      const row = this.extra.get(e.symbol);
+      const rated = { ...e, ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, loadFailed: false }) };
+      return withQuote(rated, this.quotes.get(e.symbol));
+    });
+    const sort = this.sort;
+    if (sort) this.ordered.sort((a, b) => compare(a, b, sort));
+    this.table.setAttribute("aria-rowcount", String(this.ordered.length + 1));
+    this.paint(true);
+  }
+
+  range() {
+    return rowWindow(this.wrap.scrollTop, this.wrap.clientHeight - this.table.tHead!.offsetHeight, this.ordered.length);
+  }
+
+  visible = () => {
+    const { start, end } = this.range();
+    return this.ordered.slice(start, end).map(row => row.symbol);
+  };
+
+  paint(force = false) {
+    const key = this.visible().join(",");
+    if (this.visibleKey !== key) {
+      this.visibleKey = key;
+      document.dispatchEvent(new Event("visible-rows-changed"));
+    }
+    const { start, end } = this.range();
+    if (!force && start >= this.first && end <= this.last) return;
+    this.first = Math.max(0, start - BUFFER);
+    this.last = Math.min(this.ordered.length, end + BUFFER);
+    const body = el("tbody");
+    spacer(body, this.first);
+    for (let i = this.first; i < this.last; i++) this.renderRow(body.insertRow(), i);
+    spacer(body, this.ordered.length - this.last);
+    const old = this.table.tBodies[0];
+    if (old) old.replaceWith(body);
+    else this.table.append(body);
+    this.pin();
+  }
+
+  renderRow(tr: HTMLTableRowElement, index: number) {
+    const row = this.ordered[index]!;
+    const entry = withQuote(row, this.quotes.get(row.symbol));
+    tr.dataset.symbol = entry.symbol;
+    tr.style.height = HEIGHT + "px";
+    tr.setAttribute("aria-rowindex", String(index + 2));
+    tr.setAttribute("aria-selected", String(entry.symbol === this.selected));
+    tr.onclick = () => this.pick(entry.symbol);
+    for (const c of this.fields) {
+      const cell = tr.insertCell();
+      cell.style.overflow = "hidden";
+      cell.style.textOverflow = "ellipsis";
+      fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key));
+    }
+  }
+
+  pin() {
+    const titles = this.table.tHead!.rows[0]!;
+    const offsets = [...titles.cells].map(cell => cell.getBoundingClientRect().width);
     let offset = 0;
-    for (const [i, id] of view.visible.entries()) {
-      if (!view.locked.includes(id)) continue;
-      for (const row of table.rows) {
-        const cell = row.cells[i]!;
+    for (const [i, id] of this.view.visible.entries()) {
+      if (!this.view.locked.includes(id)) continue;
+      for (const row of this.table.rows) {
+        const cell = row.cells[i];
+        if (!cell) continue;
         cell.classList.add("locked");
         cell.style.left = offset + "px";
       }
-      offset += titles.cells[i]!.getBoundingClientRect().width;
+      offset += offsets[i]!;
     }
   }
 
-  // The columns widen with the window.
-  new ResizeObserver(pin).observe(table);
+  chartPrice(symbol: string, day: string, fetchedAt: string, quote: Quote) {
+    this.overlay({ [symbol]: { ...quote, at: Date.parse(fetchedAt), day } });
+  }
 
-  return {
-    csv: () => tableCsv(ordered(), view.visible),
-    /** Where to look up each row's ratings; call again when they change. */
-    setScores(next: (symbol: string) => Partial<Scores>) {
-      scores = next;
-      void refresh();
-      draw();
-    },
-    setSymbols(symbols: string[]) {
-      extra.clear();
-      entries = symbols.map((symbol) => entries.find((e) => e.symbol === symbol) ?? { symbol });
-      void refresh();
-      draw();
-    },
-    /** Whole rows in the order given, in place of what was there. */
-    setRows(rows: Row[]) {
-      entries = rows;
-      extra.clear();
-      sort = null;
-      void refresh();
-      draw();
-    },
-    update(row: Entry) {
-      entries = entries.map((e) => (e.symbol === row.symbol ? row : e));
-      draw();
-    },
-    select(symbol: string) {
-      selected = symbol;
-      table.querySelector('[aria-selected="true"]')?.setAttribute("aria-selected", "false");
-      for (const tr of table.tBodies[0]?.rows ?? []) {
-        if (tr.dataset.symbol === selected) { tr.setAttribute("aria-selected", "true"); break; }
-      }
-      table.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
-    },
-    /** The symbol `by` rows from the selected one, going round at the ends. */
-    neighbour(by: number): string | undefined {
-      const list = ordered();
-      const at = list.findIndex((e) => e.symbol === selected);
-      return list[at < 0 ? 0 : (at + by + list.length) % list.length]?.symbol;
-    },
+  setLive = (quotes: Record<string, Quote & { at: number }>) => {
+    this.overlay(Object.fromEntries(Object.entries(quotes).map(([symbol, quote]) =>
+      [symbol, { ...quote, day: newYork(quote.at).day }])));
   };
+
+  overlay(quotes: Record<string, TimedQuote>) {
+    const accepted = new Map<string, TimedQuote>();
+    for (const [symbol, quote] of Object.entries(quotes)) {
+      const previous = this.quotes.get(symbol);
+      if (previous && (quote.day < previous.day || (quote.day === previous.day && quote.at < previous.at))) continue;
+      if (superseded(quote.day, this.extra.get(symbol))) continue;
+      this.quotes.set(symbol, quote);
+      accepted.set(symbol, quote);
+    }
+    for (const row of this.table.tBodies[0]?.rows ?? []) {
+      const quote = accepted.get(row.dataset.symbol ?? "");
+      if (!quote) continue;
+      for (const [i, c] of this.fields.entries()) {
+        if (c.key === "price" || c.key === "change") fill(row.cells[i]!, c, quote[c.key]);
+      }
+    }
+  }
+
+  csv() {
+    return tableCsv(this.ordered.map(row => withQuote(row, this.quotes.get(row.symbol))), this.view.visible);
+  }
+
+  reload() {
+    void this.refresh();
+    this.draw();
+  }
+
+  setScores(next: (symbol: string) => Partial<Scores>) {
+    this.scores = next;
+    this.reload();
+  }
+
+  setSymbols(symbols: string[]) {
+    const previous = new Map(this.entries.map(e => [e.symbol, e]));
+    this.entries = symbols.map(symbol => previous.get(symbol) ?? { symbol });
+    this.extra.clear();
+    this.wrap.scrollTop = 0;
+    this.reload();
+  }
+
+  setRows(rows: Row[]) {
+    this.entries = rows;
+    this.extra.clear();
+    this.sort = null;
+    this.wrap.scrollTop = 0;
+    this.header();
+    this.reload();
+  }
+
+  update = (row: Entry) => {
+    const i = this.entries.findIndex(e => e.symbol === row.symbol);
+    if (i < 0) return;
+    this.entries[i] = row;
+    this.draw();
+  };
+
+  select(symbol: string) {
+    this.selected = symbol;
+    const at = this.ordered.findIndex(e => e.symbol === symbol);
+    const { start, end } = this.range();
+    if (at >= 0 && (at <= start || at >= end - 1)) {
+      const height = this.wrap.clientHeight - this.table.tHead!.offsetHeight;
+      const top = at * HEIGHT;
+      this.wrap.scrollTop = Math.max(top + HEIGHT - height, Math.min(this.wrap.scrollTop, top));
+      this.paint();
+    }
+    for (const tr of this.table.tBodies[0]?.rows ?? []) {
+      if (tr.dataset.symbol) tr.setAttribute("aria-selected", String(tr.dataset.symbol === symbol));
+    }
+  }
+
+  neighbour(by: number) {
+    const list = this.ordered;
+    const at = list.findIndex(e => e.symbol === this.selected);
+    return list[at < 0 ? 0 : (at + by + list.length) % list.length]?.symbol;
+  }
+}
+
+export function makeTable(table: HTMLTableElement, pick: (symbol: string) => void) {
+  return new StockTable(table, pick);
 }

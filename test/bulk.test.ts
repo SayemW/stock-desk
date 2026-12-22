@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { History } from "../src/shared/types.ts";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { allBars, bulkStatus, download } = await import("../src/server/bulk.ts");
+const { allBars, bulkStatus, covers, download } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
 const { HttpError } = await import("../src/server/fetch.ts");
 
@@ -58,4 +58,9 @@ test("when waiting doesn't help, the download stops rather than keep asking", as
     throw new HttpError(429, "slow down");
   }, { pause: 1 });
   assert.equal(asked, 4);
+});
+
+test("one stock in a hundred may be missing, and no more", () => {
+  assert.ok(covers(5855, 5914) && !covers(5854, 5914));
+  assert.ok(!covers(99, 101) && covers(1, 1) && !covers(0, 0));
 });

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { Bar, History } from "../src/shared/types.ts";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { extendHistory } = await import("../src/server/yahoo.ts");
+const { extendHistory, updatedHistory } = await import("../src/server/yahoo.ts");
 
 const bar = (i: number, close = 100 + i): Bar => ({
   time: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), open: close, high: close, low: close, close, volume: 1000,
@@ -37,4 +37,19 @@ test("a split, a spin-off or a gap asks for the whole history", () => {
   assert.equal(extendHistory({ ...kept, dividends: undefined }, history(month)), null);
   const split = { date: "2026-01-30", ratio: 2 };
   assert.equal(extendHistory({ ...kept, splits: [split] }, history(month, { splits: [split] }))!.bars.length, 42);
+});
+
+test("a stock without trades for a month is asked for whole, not taken for one without prices", async (t) => {
+  const asked: string[] = [];
+  const traded = {
+    meta: { exchangeTimezoneName: "America/New_York" }, timestamp: [1_767_364_200],
+    indicators: { quote: [{ open: [5], high: [5], low: [5], close: [5], volume: [1] }] },
+  };
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    asked.push(/range=(\w+)/.exec(url)![1]!);
+    return Response.json({ chart: { result: [url.includes("1mo") ? { ...traded, timestamp: undefined } : traded] } });
+  });
+  const kept = history(range(0, 5));
+  assert.deepEqual((await updatedHistory("A", kept)).bars.map((b) => b.close), [5]);
+  assert.deepEqual(asked, ["1mo", "5y"]);
 });

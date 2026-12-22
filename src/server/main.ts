@@ -16,7 +16,8 @@ import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts"
 import { owners } from "./owners.ts";
 import { buildMeasures, screenStocks, stockValues, values } from "./measures.ts";
 import { news } from "./news.ts";
-import { buildReports, market, report, screen } from "./reports.ts";
+import { covered, lateSince, updatePublished } from "./published.ts";
+import { buildReports, market, report } from "./reports.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
@@ -124,6 +125,27 @@ async function refreshCompanies() {
   }
 }
 
+let refreshing = false;
+
+/** Brings all data up to date. Our own downloads are only for what the published data lacks, or has too old. */
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const changed = await updatePublished();
+    const ownPrices = !covered("prices");
+    // Prices first: their splits are needed for the earnings.
+    if (ownPrices) await refreshAll();
+    else if (changed) await buildReports(await allSymbols());
+    if (!covered("companies")) await refreshCompanies();
+    else if (changed || ownPrices) await rank();
+  } catch (error) {
+    console.error("Couldn't bring the data up to date:", (error as Error).message);
+  } finally {
+    refreshing = false;
+  }
+}
+
 async function known(symbol: string): Promise<string> {
   if (INDEXES.some((i) => i.symbol === symbol) || (await allSymbols()).some((s) => s.symbol === symbol)) return symbol;
   throw new HttpError(404, `No US stock with the symbol ${symbol}`);
@@ -199,17 +221,12 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   if (what === "company-ratings") return grades;
   if (what === "status") {
     const symbols = await stockSymbols();
-    return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies), ranking };
+    return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies), ranking, lateSince: lateSince() };
   }
   if (what === "measures") return MEASURES;
-  if (what === "screen" && req.method === "POST") return screenStocks(await body(req), { grades, prices: ratings });
+  if (what === "screen") return screenStocks(await body(req), { grades, prices: ratings });
   if (what === "values" && !arg) return values(await body(req), { grades, prices: ratings });
   if (what === "growth" && arg) return quarterlyGrowth(arg).get(arg) ?? null;
-  if (what === "screen") {
-    const symbols = await stockSymbols();
-    return screen(url.searchParams.get("rules"), bulkStatus(symbols, downloading),
-      () => companyStatus(symbols, fetchingCompanies).complete);
-  }
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "market") return market(bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {
@@ -289,10 +306,8 @@ createServer(handle).listen(PORT, HOST, () => {
   // And the rankings, the same way.
   void rank().catch((error) => console.error("Couldn't work out the rankings:", error.message));
   if (BULK) {
-    // Prices first: their splits are needed for the earnings.
-    const refresh = () => refreshAll().then(refreshCompanies);
     void refresh();
-    setInterval(refresh, 3_600_000).unref();
+    setInterval(() => void refresh(), 3_600_000).unref();
   }
   allSymbols().then(
     (s) => console.log(`${s.length} US stocks to search.`),

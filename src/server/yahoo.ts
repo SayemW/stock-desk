@@ -1,6 +1,6 @@
 // Daily prices, volume and splits.
 import { cached } from "./db.ts";
-import { politeClient } from "./fetch.ts";
+import { HttpError, politeClient } from "./fetch.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 
 const get = politeClient(200);
@@ -120,7 +120,11 @@ export function extendHistory(kept: Kept, month: History): History | null {
 
 /** The same as `recentHistory`, fetching only the last month where the rest is stored and still right. */
 export async function updatedHistory(symbol: string, kept: Kept | null): Promise<History> {
-  const month = kept?.bars.length ? await fetchChart(getInBulk, symbol, "range=1mo") : null;
+  const month = kept?.bars.length ? await fetchChart(getInBulk, symbol, "range=1mo").catch((error: unknown) => {
+    if (error instanceof HttpError || !(error as Error).message.startsWith("No prices for")) throw error;
+    // It hasn't traded for a month, which doesn't mean that it never did.
+    return null;
+  }) : null;
   return (month && extendHistory(kept!, month)) ?? recentHistory(symbol);
 }
 
