@@ -99,6 +99,25 @@ its buy point, and those that broke out in the latest session. Stocks under $10 
 - Reports: new highs, stocks near a buy point, breaking out today, top ratings, earnings just
   reported and coming up, biggest rises in volume.
 
+## Owners
+
+After the first start, run `npm run owners` in the project folder to import four quarters, or
+`npm run owners -- 1` for just the latest available quarter. Use the same `DATA_DIR` as the app.
+Reopen Owners to see the results. Rerun to add newer quarters. The importer skips saved dates,
+downloads about 300 MB per quarter and deletes the temporary files after each quarter.
+It needs the optional DuckDB package. The rest of the app runs without it.
+
+The [public N-PORT mirror](https://huggingface.co/datasets/trader298/sec-nport) supplies tables from
+[SEC Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets).
+For each calendar quarter end, Owners uses reports in the following quarter's filing archive.
+It takes the last filing per identified fund series and counts that fund once for each US common
+stock held long in shares. At least two series must give the same ticker for a CUSIP. Conflicting
+matches are omitted. That mapping also lets us count positions whose ticker is blank.
+
+Coverage is partial. The counts exclude other reporting dates, later amendments outside the archive,
+funds without series IDs and securities without a reliable mapping. Tickers can change or be reused.
+A dash means the count is unknown.
+
 ## Data
 
 These answered without a key on 22 December 2026:
