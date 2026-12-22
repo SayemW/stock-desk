@@ -7,8 +7,8 @@ import { HttpError } from "./fetch.ts";
 import { currentBase, findBases } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
-import { groupRating, type Grades } from "../shared/combined.ts";
-import { letter } from "../shared/company-ratings.ts";
+import type { Grades } from "../shared/combined.ts";
+import { businessScore, groupRating, letter } from "../shared/formulas.ts";
 import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics, type RatingReport } from "../shared/ratings.ts";
@@ -146,10 +146,7 @@ const businessGrades = new WeakMap<Grades, Map<string, string>>();
 function business(grades: Grades) {
   let found = businessGrades.get(grades);
   if (!found) {
-    const means = Object.entries(grades.ranks).map(([symbol, r]) => {
-      const have = [r.sales, r.margin, r.roe].filter((x) => x !== null);
-      return { symbol, mean: have.length ? have.reduce((a, b) => a + b, 0) / have.length : null };
-    });
+    const means = Object.entries(grades.ranks).map(([symbol, r]) => ({ symbol, mean: businessScore([r.sales, r.margin, r.roe]) }));
     found = new Map([...rankMetrics(means, ["mean"])].flatMap(([s, r]) => (r.mean === null ? [] : [[s, letter(r.mean)] as const])));
     businessGrades.set(grades, found);
   }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { companyRatings, letter } from "../src/shared/company-ratings.ts";
+import { companyRatings } from "../src/shared/company-ratings.ts";
+import { letter } from "../src/shared/formulas.ts";
 import type { Company, Period } from "../src/shared/types.ts";
 
 function stock(symbol: string, value: number): Company {

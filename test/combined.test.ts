@@ -2,7 +2,8 @@ import { combine } from "../src/shared/combined.ts";
 import { rankGroups } from "../src/shared/groups.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupRating, combinedRatings } from "../src/shared/combined.ts";
+import { combinedRatings } from "../src/shared/combined.ts";
+import { groupRating } from "../src/shared/formulas.ts";
 
 test("strongest industry gets 99 and singleton or invalid groups have no rating", () => {
   assert.deepEqual([1, 2, 3].map(rank => groupRating(rank, 3)), [99, 50, 1]);
