@@ -8,6 +8,7 @@ import { jsonFile, tableFile } from "./daily-files.ts";
 import { download, keptPrices } from "../src/server/bulk.ts";
 import { downloadCompanies } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
+import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { rankAll } from "../src/server/rankings.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history, updatedHistory } from "../src/server/yahoo.ts";
@@ -38,6 +39,7 @@ async function bringUpToDate(symbols: string[], session: string) {
   }
   // After the prices: earnings per share depend on the splits.
   for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { since, progress: progress(name) });
+  await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });
 }
 
 async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {

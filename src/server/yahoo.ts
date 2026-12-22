@@ -7,6 +7,8 @@ const get = politeClient(200);
 // The bulk download has its own pace, so that it never holds up the stock being looked at.
 // Yahoo refused everything for a while after about 2,000 stocks at eight a second.
 const getInBulk = politeClient(400);
+/** For anything else asked about all stocks: they share one pace. */
+export const bulk = getInBulk;
 
 interface ChartAnswer {
   chart: {

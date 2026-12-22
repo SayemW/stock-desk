@@ -16,6 +16,11 @@ function notStock(security: string): boolean {
   return /\bunits?\b/i.test(security) && !/common units|depositary units|limited partner/i.test(security);
 }
 
+/** The exchange writes "American Depositary Shares", but also "Depository", "ADS", "Sponsored ADR" or only what each stands for. */
+function isReceipt(security: string): boolean {
+  return /\b(american|global) deposit[ao]ry (shares?|receipts?)|\beach representing/i.test(security) || /\bAD[RS]s?\b(?!-)/.test(security);
+}
+
 export function parseSymbols(file: string): SymbolInfo[] {
   const [head, ...lines] = file.trim().split(/\r?\n/);
   const columns = head!.split("|");
@@ -30,13 +35,14 @@ export function parseSymbols(file: string): SymbolInfo[] {
       .replace(/\s+-\s+.*$/, "")
       .replace(/\s+(Class [A-Z] )?(Common Stock|Common Shares|Ordinary Shares|American Depositary Shares|Common Units|Depositary Units).*$/i, "")
       .replace(/(Inc\.|Corporation|Company) New$/, "$1");
-    const receipt = /\bdepositary (shares?|receipts?)/i.test(security) && /american|\bADS\b|\bADR\b/i.test(security);
-    return [{ symbol, name, exchange: EXCHANGES[at(cells, "Listing Exchange")] ?? "", ...(receipt && { receipt }) }];
+    const receipt = isReceipt(security);
+    const ordinary = !receipt && /\b(ordinary|common|registered|registry|voting) shares?\b/i.test(security);
+    return [{ symbol, name, exchange: EXCHANGES[at(cells, "Listing Exchange")] ?? "", ...(receipt && { receipt }), ...(ordinary && { ordinary }) }];
   });
 }
 
 export function allSymbols(maxAge = 24 * 3_600_000): Promise<SymbolInfo[]> {
-  return cached("symbols:2", maxAge, async () => {
+  return cached("symbols:3", maxAge, async () => {
     const res = await get("https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt");
     const list = parseSymbols(await res.text());
     if (list.length < 3000) throw new Error("The symbol file looks cut short");
