@@ -1,0 +1,9 @@
+/* The page's styles, made into one file by the build. style.css also goes out by itself, for the pages beside this one. */
+@import "./style.css";
+@import "./header.css";
+@import "./chart.css";
+@import "./block.css";
+@import "./lower.css";
+@import "./panels.css";
+@import "./account.css";
+@import "./print.css";
