@@ -3,7 +3,7 @@ import { beforeEach, test, type TestContext } from "node:test";
 
 const CONTACT = "nobody@example.com";
 process.env.SEC_CONTACT = CONTACT;
-const { exhibits, fiscalNumber, quarterOf, resultsReleases } = await import("../src/server/releases.ts");
+const { exhibits, fiscalNumber, perhapsResults, quarterOf, resultsReleases } = await import("../src/server/releases.ts");
 const { askSec } = await import("../src/server/sec.ts");
 const { db } = await import("../src/server/db.ts");
 const { csvLine } = await import("../scripts/releases-trial.ts");
@@ -17,6 +17,16 @@ test("results are of the last quarter that had ended, also if SEC's data doesn't
   assert.equal(quarterOf("2026-07-02", ends), "2026-03-31");
   assert.ok(Math.abs(Date.parse(quarterOf("2026-10-27", ends)!) - Date.parse("2026-09-30")) <= 2 * 86_400_000);
   assert.equal(quarterOf("2026-01-20", ends), null);
+});
+
+test("without results filed as such, the report itself and what was filed beside it may hold the release", () => {
+  const filing = (accn: string, form: string, items: string, filed: string, end = filed) => ({ accn, form, items, filed, end });
+  const report = filing("q2", "10-Q", "", "2026-08-04", "2026-06-30");
+  const all = [report, filing("loan", "8-K", "1.01,9.01", "2026-08-05"), filing("vote", "8-K", "5.07", "2026-08-04"), filing("talk", "8-K", "7.01,9.01", "2026-08-20")];
+  assert.deepEqual(perhapsResults(all, []), [{ accn: "loan", filed: "2026-08-05", perhaps: true }, { accn: "q2", filed: "2026-08-04", perhaps: true }]);
+  // Results announced before the report or with it are enough; those of the quarter before aren't.
+  assert.deepEqual(perhapsResults(all, [{ accn: "r", filed: "2026-07-28" }]), []);
+  assert.equal(perhapsResults(all, [{ accn: "r", filed: "2026-05-05" }, { accn: "s", filed: "2026-11-02" }]).length, 2);
 });
 
 test("a quarter's number counts from the end of the fiscal year", () => {
