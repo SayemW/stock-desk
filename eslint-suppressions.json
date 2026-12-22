@@ -21,14 +21,6 @@
       "count": 1
     }
   },
-  "src/server/financials.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/server/main.ts": {
     "@typescript-eslint/no-misused-promises": {
       "count": 2
@@ -175,17 +167,6 @@
   },
   "src/web/industry-panel.ts": {
     "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "src/web/main.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 3
-    },
-    "complexity": {
-      "count": 2
-    },
-    "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },

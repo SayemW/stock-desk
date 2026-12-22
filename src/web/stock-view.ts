@@ -1,0 +1,139 @@
+// The stock being looked at: its name, chart, header, ratings, fiscal years and side panel.
+import { INDEXES } from "../shared/market.ts";
+import type { StockValues } from "../shared/measure-types.ts";
+import type { Timeframe } from "../shared/series.ts";
+import type { Financials, History, SymbolInfo } from "../shared/types.ts";
+import { api } from "./api.ts";
+import type { makeChart } from "./chart.ts";
+import { $ } from "./dom.ts";
+import { el } from "./format.ts";
+import { makeHeader } from "./header.ts";
+import { enc, get, getHistory, getIndex } from "./kept.ts";
+import type { makePanels } from "./panels.ts";
+import type { Rankings } from "./rankings.ts";
+import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
+
+interface Parts {
+  chart: ReturnType<typeof makeChart>;
+  panels: ReturnType<typeof makePanels>;
+  timeframe(): Timeframe;
+  /** Another stock was chosen. */
+  chosen(symbol: string): void;
+  /** Its prices are here. */
+  priced(history: History): void;
+}
+
+const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
+
+const dayText = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+const infoOf = async (symbol: string) => {
+  const index = indexNamed(symbol);
+  if (index) return { name: index.name, exchange: "index" };
+  const found = await get<SymbolInfo[]>(`search?q=${enc(symbol)}`).catch(() => []);
+  return found.find((s) => s.symbol === symbol);
+};
+
+export class StockView {
+  symbol = "";
+  #parts: Parts;
+  #header = makeHeader($("#company"));
+  #current: { history: History; figures: Financials | null } | null = null;
+  #values: StockValues | string | null = null;
+  #rankings: Rankings = { prices: null, ratings: null, grades: null };
+
+  constructor(parts: Parts) {
+    this.#parts = parts;
+  }
+
+  async select(next: string) {
+    this.symbol = next;
+    location.hash = next;
+    this.#parts.chosen(next);
+    this.#clear();
+    const history = await getHistory(next).catch((error: Error) => error.message);
+    if (this.symbol !== next) return;
+    if (typeof history === "string") return this.#fail(history);
+    this.#current = { history, figures: null };
+    this.#showPrices(history);
+    // Prices show at once; the rest follows as it comes.
+    await Promise.all([this.redraw(), this.#loadTitle(history), this.#loadRanks(), this.#loadFigures(history)]);
+  }
+
+  async redraw() {
+    const asked = this.#current;
+    const index = await getIndex();
+    // Another stock, or this one's figures, may have come meanwhile and draw themselves.
+    if (asked && asked === this.#current) this.#parts.chart.show(asked.history, index, asked.figures, this.#parts.timeframe());
+  }
+
+  setRankings(next: Rankings) {
+    this.#rankings = next;
+    this.#showRanks();
+    if (this.#current?.history.symbol === this.symbol) void this.#loadRanks();
+  }
+
+  #clear() {
+    this.#values = null;
+    this.#showRanks();
+    this.#header.show(this.symbol, null);
+    $("#status").textContent = "";
+    $("#title").textContent = `${this.symbol} …`;
+    showYears($("#years"), "Getting the company's figures…");
+    this.#parts.panels.show({ symbol: this.symbol, history: null });
+  }
+
+  #fail(message: string) {
+    $("#status").textContent = message;
+    showYears($("#years"), "");
+    this.#parts.panels.show({ symbol: this.symbol, history: null, error: message });
+  }
+
+  #showPrices(history: History) {
+    const latest = history.bars.at(-1)?.time;
+    $("#today").textContent = latest ? dayText(latest) : "";
+    this.#header.show(history.symbol, history);
+    this.#parts.panels.show({ symbol: history.symbol, history });
+    this.#parts.priced(history);
+  }
+
+  #showRanks() {
+    const { prices, ratings, grades } = this.#rankings;
+    const values = this.#values;
+    const measured = typeof values === "object" ? values?.values : undefined;
+    this.#parts.chart.setStrength(this.symbol, ratings?.ratings[this.symbol]?.months12 ?? null);
+    const waiting = prices && !prices.complete && typeof values !== "string" && measured?.strength12 == null;
+    showRatings($("#ratings"), values, waiting ? ratingsMessage(prices) : "", grades?.unrated?.[this.symbol]);
+    this.#header.measured(measured ?? {});
+  }
+
+  /** The ratings are ranked on the server; a stock it hasn't reached is measured there now. */
+  async #loadRanks() {
+    const asked = this.symbol;
+    const found = indexNamed(asked)
+      ? "An index has no ratings."
+      : await api<StockValues>(`values/${enc(asked)}`).catch((error: Error) => error.message);
+    if (this.symbol !== asked) return;
+    this.#values = found;
+    this.#showRanks();
+  }
+
+  async #loadTitle({ symbol, firstTradeDate }: History) {
+    const info = await infoOf(symbol);
+    if (this.symbol !== symbol) return;
+    const facts = [info?.name, info?.exchange, `first traded ${firstTradeDate ?? "?"}`].filter(Boolean);
+    $("#title").replaceChildren(el("b", symbol), ` ${facts.join(" · ")}`);
+  }
+
+  async #loadFigures(history: History) {
+    const { symbol } = history;
+    if (indexNamed(symbol)) return showYears($("#years"), "An index has no company figures.");
+    const figures = await get<Financials>(`financials/${enc(symbol)}`).catch((error: Error) => error.message);
+    if (this.symbol !== symbol) return;
+    showYears($("#years"), figures);
+    if (typeof figures === "string") return;
+    this.#current = { history, figures };
+    await this.redraw();
+  }
+}

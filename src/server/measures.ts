@@ -38,6 +38,9 @@ let queue = Promise.resolve();
 /** The P/E of the 500 largest companies together, losses and all. */
 let marketMultiple: number | null = null;
 
+/** Quarterly changes, which a table row can also have from its own request. */
+const COMPANY_ONLY = new Set(["epsChange0", "salesChange0"]);
+
 /** How many of the largest companies stand for the market. */
 const LARGEST = 500;
 
@@ -217,7 +220,10 @@ export function screenStocks(input: unknown, ranks: Ranks): ScreenResult {
   return { ...snapshot, total, after, rows };
 }
 
-/** Values for some stocks; those without stored prices are left out. */
+/**
+ * Values for some stocks; those without stored prices are left out. So is a figure of a company not
+ * read yet, where null would say that there is none.
+ */
 export function values(input: unknown, ranks: Ranks): Snapshot & { rows: ScreenResult["rows"] } {
   const { symbols, ids } = (input ?? {}) as { symbols?: unknown; ids?: unknown };
   if (!Array.isArray(symbols) || symbols.length > 10_000) throw new HttpError(400, "Choose symbols");
@@ -225,7 +231,9 @@ export function values(input: unknown, ranks: Ranks): Snapshot & { rows: ScreenR
   const read = reader(ranks);
   const rows = symbols.flatMap((symbol) => {
     const stock = stocks.get(String(symbol));
-    return stock ? [{ symbol: stock.symbol, name: stock.name, values: pick(read(stock), keys) }] : [];
+    if (!stock) return [];
+    const have = keys.filter((k) => !COMPANY_ONLY.has(k) || k in stock.values);
+    return [{ symbol: stock.symbol, name: stock.name, values: pick(read(stock), have) }];
   });
   return { ...snapshot, rows };
 }
