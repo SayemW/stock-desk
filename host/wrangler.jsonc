@@ -25,7 +25,7 @@
   "d1_databases": [{ "binding": "DB", "database_name": "stock-desk", "database_id": "set-when-there-is-an-account", "migrations_dir": "../migrations" }],
   // Calls a minute, by person and by address.
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1", "simple": { "limit": 120, "period": 60 } }],
-  // As in src/functions/main.ts.
+  // As in src/functions/timed.ts.
   "triggers": { "crons": ["* 13-22 * * MON-FRI", "7 0 * * *"] },
   // The log is only for the person whose account it is; requests aren't kept in it.
   "observability": { "enabled": false }

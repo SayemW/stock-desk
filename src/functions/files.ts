@@ -6,7 +6,7 @@ import type { Limits } from "./limits.ts";
 import type { Asking, whoAsks } from "./who.ts";
 
 /** The kinds that a person signed in may have, below a night's address. */
-const GIVEN = /^(first|table|market|reports|splits|groups|stock\/[^/]+|(period|index|weeks|group)\/[^/]+)$/;
+const GIVEN = /^(first|table|market|reports|splits|groups|(stock|period|index|weeks|group)\/[\^A-Za-z0-9][\w.$^-]*)$/;
 const NIGHT = /^\d{4}-\d\d-\d\d-[\w-]{1,30}$/;
 /** What a browser has of a night never changes. */
 const FOR_GOOD = "private, max-age=31536000, immutable";
