@@ -69,7 +69,7 @@ to 400 lines and each function to 60 lines, complexity 15, 5 arguments and nesti
 any warning. There are no exceptions: don't add one. `src/server` gets and serves the data, `src/web` is the screen, and
 `src/shared` is what both use: the types and the arithmetic on price bars.
 
-The weights and limits of every rating are in `src/shared/formulas.ts`. The steps are beside it:
+Nearly all weights and limits of the ratings are in `src/shared/formulas.ts`. The steps are beside it:
 `strength.ts` (relative strength), `group-index.ts` (industry groups), `earnings-rating.ts` and
 `company-ratings.ts` (earnings and business), `pressure.ts` (buying and selling) and `combined.ts`.
 `company-shares.ts` says which stocks the others are rated against. To see what a change does to all stocks,
@@ -121,7 +121,7 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 ### The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
 - Ratings from 1 to 99 against US-listed companies: relative strength (12, 6 and 3 months), earnings,
-  the industry group, and one that combines them with the letters below and the distance from the
+  the industry group, and one that combines these (the 12-month strength only) with the letters below and the distance from the
   52-week high. The earnings rating uses the official figures filed with SEC, one-off items included.
   Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
   profit and share count, and marked ~.
