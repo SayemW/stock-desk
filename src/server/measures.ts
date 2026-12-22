@@ -10,7 +10,7 @@ import { currentBase, findBases } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
-import { businessScore, groupRating, letter } from "../shared/formulas.ts";
+import { groupRating } from "../shared/formulas.ts";
 import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
@@ -181,18 +181,6 @@ export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promis
   builder.finish();
 }
 
-/** Ranks the mean of each company's sales, margin and return ranks, once for each set of grades. */
-const businessGrades = new WeakMap<Grades, Map<string, string>>();
-function business(grades: Grades) {
-  let found = businessGrades.get(grades);
-  if (!found) {
-    const means = Object.entries(grades.ranks).map(([symbol, r]) => ({ symbol, mean: businessScore([r.sales, r.margin, r.roe]) }));
-    found = new Map([...rankMetrics(means, ["mean"])].flatMap(([s, r]) => (r.mean === null ? [] : [[s, letter(r.mean)] as const])));
-    businessGrades.set(grades, found);
-  }
-  return found;
-}
-
 type Standing = ReturnType<ReturnType<typeof standings>["get"]>;
 
 /** The stock's industry group; `rating` stands in for a group that isn't ranked. */
@@ -222,14 +210,13 @@ function strengthValues(strength: Rating | undefined): Record<string, Value> {
 /** What is ranked against other stocks, and can change between builds. */
 function ranked({ grades, prices }: Ranks) {
   const groups = standings();
-  const lower = grades && business(grades);
   const combined = grades?.strength;
   return (symbol: string): Record<string, Value> => {
     return {
       combined: combined?.combined[symbol] ?? null,
       earnings: grades?.ranks[symbol]?.earnings ?? null,
       ...strengthValues(prices?.ratings[symbol]),
-      business: lower?.get(symbol) ?? null,
+      business: grades?.ranks[symbol]?.business ?? null,
       ...groupValues(groups.get(symbol), combined?.industry[symbol] ?? null),
     };
   };

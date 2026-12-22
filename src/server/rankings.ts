@@ -3,9 +3,9 @@ import { allBars } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies } from "./companies.ts";
 import { buildGroups, currentGroups } from "./groups.ts";
-import { combine, type Grades } from "../shared/combined.ts";
+import { combine, priceParts, type Grades } from "../shared/combined.ts";
 import { companyRatings } from "../shared/company-ratings.ts";
-import { ratingReport, type RatingReport } from "../shared/strength.ts";
+import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import type { Bar } from "../shared/types.ts";
 
 export interface Rankings {
@@ -15,10 +15,15 @@ export interface Rankings {
 
 /** `index` ends on the day to rank for. Null without that day's prices. */
 export async function rankAll(symbols: string[], index: Bar[]): Promise<Rankings | null> {
-  const prices = ratingReport(allBars(symbols), index, await listed());
+  const strength = strengthBuilder(index, await listed()), others = priceParts();
+  for (const [symbol, bars] of allBars(symbols)) {
+    strength.add(symbol, bars);
+    others.add(symbol, bars);
+  }
+  const prices = strength.finish();
   if (!prices) return null;
   const grades: Grades = companyRatings(allCompanies(symbols), prices.date);
   await buildGroups(symbols, index);
-  grades.strength = combine(currentGroups(), prices, grades);
+  grades.strength = combine(currentGroups(), prices, grades, others.parts);
   return { prices, grades };
 }

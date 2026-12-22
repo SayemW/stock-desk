@@ -1,67 +1,48 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { companyRatings } from "../src/shared/company-ratings.ts";
-import { letter } from "../src/shared/formulas.ts";
+import { businessFigures, companyRatings } from "../src/shared/company-ratings.ts";
 import type { Company, Period } from "../src/shared/types.ts";
 
-function stock(symbol: string, value: number): Company {
-  const period: Period = {
-    start: "2025-01-01", end: "2025-12-31", sales: 100, eps: 1, salesChange: -value,
-    epsChange: value, epsDerived: false, salesDerived: false, announced: null,
-  };
+const quarterEnds = ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"];
+const period = (end: string, more: Partial<Period> = {}) => ({ end, eps: null, sales: null, salesChange: null, ...more }) as Period;
+/** `level` is its margin, return on equity and change in sales, all in percent. */
+function stock(symbol: string, level: number): Company {
   return {
-    symbol, sic: "", industry: "", years: [period], shares: null,
-    quarters: [{ ...period, epsChange: -value }, { ...period, start: "2025-10-01" }],
-    annual: { netIncome: value, equity: 50, grossProfit: null, operatingIncome: null,
-      operatingCashFlow: null, longTermDebt: null },
+    symbol, sic: "", industry: "", shares: null,
+    quarters: quarterEnds.map((end) => period(end, { sales: 100, salesChange: level, margin: level })),
+    years: [period("2025-12-31", { sales: 400, salesChange: level })],
+    annual: { netIncome: level, equity: 100, grossProfit: null, operatingIncome: null, operatingCashFlow: null, longTermDebt: null },
   };
 }
+const today = Date.parse("2026-12-22");
 
-const quarter = (end: string, eps: number) => ({ end, eps, sales: null, salesChange: null }) as Period;
-
-test("the earnings score is ranked with the rest", () => {
-  const stocks = [1.1, 3, 2].map((now, i) => ({ ...stock(`S${i}`, 1), years: [], quarters: [quarter("2025-09-30", 1), quarter("2026-09-30", now)] }));
-  const { ranks, counts, unrated } = companyRatings([...stocks, stock("NEW", 1)], "2026-12-22");
-  assert.deepEqual(["S0", "S1", "S2", "NEW"].map((s) => ranks[s]!.earnings), [1, 99, 50, null]);
-  assert.equal(counts.earnings, 3);
-  assert.match(unrated.NEW!, /over 200 days old/);
+test("the business figures are means of four quarters and five years, and the latest year's", () => {
+  const c = stock("A", 10);
+  c.quarters[3] = period("2026-09-30", { sales: 100, salesChange: 30, margin: null });
+  c.quarters.unshift(period("2025-09-30", { sales: 100, salesChange: 900, margin: 900 }));
+  c.years = [100, 200, 400, 800, 1600, 3200].map((sales, i) => period(`${2020 + i}-12-31`, { sales, salesChange: 100 }));
+  c.annuals = [[1, 10], [5, 10], [3, 0], [null, 10]].map(([netIncome, equity], i) => ({ end: `${2022 + i}-12-31`, netIncome: netIncome!, equity: equity! }));
+  assert.deepEqual(businessFigures(c, today), { roe: 0.1, roe5: 0.3, margin: 10, salesQuarters: 15, salesYear: 100, sales3: 1, sales5: 1 });
 });
 
-test("latest quarterly growth and annual ratios rank independently, including losses", () => {
-  const a = stock("A", 10), b = stock("B", 20), c = stock("C", -5);
-  b.annual.equity = 200;
-  const { ranks } = companyRatings([a, b, c], "2026-03-01");
-  assert.deepEqual(ranks.A, { earnings: null, sales: 50, margin: 50, roe: 99 });
-  assert.deepEqual(ranks.B, { earnings: null, sales: 1, margin: 99, roe: 50 });
-  assert.equal(ranks.C.roe, 1);
+test("without margins by the quarter the year's is taken, and old figures aren't", () => {
+  const c = stock("A", 10);
+  for (const q of c.quarters) delete q.margin;
+  assert.equal(businessFigures(c, today).margin, 2.5);
+  const old = businessFigures(c, Date.parse("2028-01-01"));
+  assert.ok(Object.values(old).every((x) => x === null));
+  assert.equal(businessFigures({ ...c, annual: { ...c.annual, equity: -1 } }, today).roe, null);
 });
 
-test("missing growth, nonpositive equity and zero sales affect only the relevant metric", () => {
-  const a = stock("A", 10), b = stock("B", 10), c = stock("C", 30);
-  c.annual.equity = -1;
-  c.years[0].sales = 0;
-  const { ranks, counts } = companyRatings([a, b, c], "2026-03-01");
-  assert.deepEqual(counts, { earnings: 0, sales: 3, margin: 2, roe: 2 });
-  assert.deepEqual(ranks.C, { earnings: null, sales: 1, margin: null, roe: null });
-});
-
-test("letter boundaries and unrated values", () => {
-  assert.deepEqual([null, 20, 21, 40, 41, 60, 61, 80, 81].map(letter),
-    ["—", "E", "D", "D", "C", "C", "B", "B", "A"]);
-});
-
-test("exclude stale periods independently and skip empty annual placeholders", () => {
-  const stocks = [stock("A", 10), stock("B", 20)];
-  for (const stock of stocks) {
-    stock.years.push({ ...stock.years[0], end: "2026-12-31", sales: null, eps: null });
-  }
-  function after(days: number) {
-    const day = new Date(Date.UTC(2025, 11, 31 + days)).toISOString().slice(0, 10);
-    return companyRatings(stocks, day).counts;
-  }
-  assert.deepEqual(after(200), { earnings: 0, sales: 2, margin: 2, roe: 2 });
-  assert.deepEqual(after(201), { earnings: 0, sales: 0, margin: 2, roe: 2 });
-  assert.equal(after(550).margin, 2);
-  assert.deepEqual(after(551), { earnings: 0, sales: 0, margin: 0, roe: 0 });
-  assert.equal(after(-1).earnings, 0);
+test("five companies get a letter each, and earnings go from 1 to 99", () => {
+  const stocks = [3, 1, 5, 2, 4].map((n) => stock(`S${n}`, 10 * n));
+  const eps = (now: number) => ["2025-09-30", "2026-09-30"].map((end, i) => period(end, { eps: i ? now : 1 }));
+  stocks[0]!.quarters = eps(2);
+  stocks[1]!.quarters = eps(3);
+  const { ranks, counts, unrated } = companyRatings(stocks, "2026-12-22");
+  assert.deepEqual([1, 2, 3, 4, 5].map((n) => ranks[`S${n}`]!.business).join(""), "EDCBA");
+  assert.deepEqual([ranks.S3!.earnings, ranks.S1!.earnings, ranks.S5!.earnings], [1, 50, null]);
+  assert.deepEqual(counts, { earnings: 2, business: 5 });
+  assert.match(unrated.S5!, /no earnings per share/);
+  assert.throws(() => companyRatings([stocks[0]!, stocks[0]!], "2026-12-22"), /Duplicate/);
 });
