@@ -145,9 +145,10 @@ class StockChart {
   }
 
   /** The same stock with newer prices: the view stays where it is. Another stock's are ignored. */
-  update(history: History) {
+  update(history: History, index: History | null) {
     if (this.#now?.history.symbol !== history.symbol) return;
     this.#now.history = history;
+    this.#now.index = index ?? this.#now.index;
     this.#redraw(this.#now);
   }
 

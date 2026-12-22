@@ -2,7 +2,8 @@
 import { SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient } from "./fetch.ts";
-import { annualFigures, financials, joinFacts, sharesOutstanding, trailing, type CompanyFacts, type Report } from "./financials.ts";
+import { shareCounts, type CompanyFacts } from "./facts.ts";
+import { annualFigures, financials, joinFacts, trailing, yearlyReturns, type Report } from "./financials.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
 
@@ -190,11 +191,15 @@ export async function filingState(symbol: string) {
 export async function companyRecord(symbol: string, cik: number, splits: Split[]) {
   const { facts, announcements, reports } = await withPredecessor(cik, symbol, await fetchFacts(cik));
   const { quarters, years } = financials(facts, splits, announcements, reports);
+  const counts = shareCounts(facts, splits);
   return {
     quarters: quarters.slice(-9),
     trailing: { eps: trailing(quarters, "eps"), sales: trailing(quarters, "sales") },
-    years: years.slice(-4),
+    trailing5: { eps: trailing(quarters, "eps", [5]), sales: trailing(quarters, "sales", [5]) },
+    years: years.slice(-6),
+    annuals: yearlyReturns(facts, years.slice(-5).map((y) => y.end)),
     annual: annualFigures(facts, years.findLast((y) => y.eps !== null || y.sales !== null)?.end),
-    shares: sharesOutstanding(facts),
+    shares: counts.at(-1)?.shares ?? null,
+    counts,
   };
 }
