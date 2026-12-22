@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { judge, reportBuilder } from "../src/shared/reports.ts";
+import type { Bar } from "../src/shared/types.ts";
+
+/** Made-up daily bars walking in straight lines through `points`: [days to get there, price]. */
+function path(from: number, ...points: [number, number][]): Bar[] {
+  const closes = [from];
+  for (const [days, to] of points) {
+    const at = closes.at(-1)!;
+    for (let i = 1; i <= days; i++) closes.push(at + ((to - at) * i) / days);
+  }
+  return closes.map((close, i) => ({
+    time: new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10),
+    open: close, high: close + 0.2, low: close - 0.2, close, volume: 200_000,
+  }));
+}
+
+const forming = () => path(60, [100, 100], [10, 92], [20, 97]);
+const breaking = () => path(60, [100, 100], [10, 92], [20, 99], [1, 102]);
+
+test("a forming base close under its buy point, and a breakout on the last day", () => {
+  assert.equal(judge("A", "A Co", forming())!.report, "near-buy-point");
+  assert.equal(judge("B", "B Co", breaking())!.report, "breaking-out");
+  assert.equal(judge("C", "C Co", path(60, [100, 100], [10, 92], [20, 93])), null); // 7% under
+  assert.equal(judge("D", "D Co", path(60, [100, 100], [10, 92], [20, 99], [1, 102], [1, 103])), null); // broke out yesterday
+});
+
+test("thin and cheap stocks are left out", () => {
+  assert.equal(judge("A", "A Co", forming().map((b) => ({ ...b, volume: 50_000 }))), null);
+  const cheap = forming().map((b) => ({ ...b, open: b.open / 20, high: b.high / 20, low: b.low / 20, close: b.close / 20 }));
+  assert.equal(judge("A", "A Co", cheap), null);
+});
+
+test("only stocks that traded in the latest session are listed", () => {
+  const builder = reportBuilder();
+  builder.add("OLD", "Old Co", forming());
+  builder.add("NEW", "New Co", breaking());
+  const report = builder.finish();
+  assert.deepEqual(report("near-buy-point").rows, []);
+  assert.deepEqual(report("breaking-out").rows.map((r) => r.symbol), ["NEW"]);
+  assert.equal(report("breaking-out").covered, 2);
+});

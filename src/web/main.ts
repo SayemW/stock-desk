@@ -3,6 +3,7 @@ import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { makeChart } from "./chart.ts";
+import { makeReports } from "./reports.ts";
 import { showFigures } from "./figures.ts";
 import { el } from "./format.ts";
 import { makeTable } from "./table.ts";
@@ -97,10 +98,13 @@ function openList(id: number) {
   picker.value = String(list.id);
   localStorage.setItem("watchlist", picker.value);
   watched = list.symbols;
-  table.setSymbols(watched);
-  table.select(symbol);
   showKeep();
-  void loadRows(watched);
+  // Adding to a list from a report leaves the report in the table.
+  if (!reports.showing()) {
+    table.setSymbols(watched);
+    table.select(symbol);
+    void loadRows(watched);
+  }
   $<HTMLButtonElement>("#delete-list").disabled = lists.length === 1;
 }
 
@@ -109,6 +113,7 @@ async function changeList(path: string, method: string, creating = false) {
   controls.forEach(c => c.disabled = true);
   try {
     lists = await api<Watchlist[]>(path, method);
+    if (creating) reports.close();
     openList(creating ? lists.at(-1)!.id : Number(picker.value));
   } catch (error) {
     alert((error as Error).message);
@@ -118,7 +123,20 @@ async function changeList(path: string, method: string, creating = false) {
   }
 }
 
-picker.onchange = () => openList(Number(picker.value));
+const reports = makeReports(
+  $<HTMLSelectElement>("#reports"),
+  $("#report-title"),
+  (rows) => {
+    play(false);
+    table.setRows(rows);
+    table.select(symbol);
+  },
+  () => openList(Number(picker.value)),
+);
+picker.onchange = () => {
+  reports.close();
+  openList(Number(picker.value));
+};
 $("#keep").onclick = () => changeList(`watch/${picker.value}?symbol=${enc(symbol)}`, watched.includes(symbol) ? "DELETE" : "PUT");
 $("#new-list").onclick = () => {
   const name = prompt("New watchlist name");
@@ -212,7 +230,7 @@ input.onkeydown = (e) => {
 };
 
 document.addEventListener("keydown", (e) => {
-  if (e.target === input || e.target === picker || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target === input || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") input.focus();
   else if (e.key === "ArrowDown") step(1);
   else if (e.key === "ArrowUp") step(-1);

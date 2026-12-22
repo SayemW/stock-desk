@@ -6,6 +6,7 @@ import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
+import { buildReports, report } from "./reports.ts";
 import { companyFinancials } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
@@ -32,6 +33,7 @@ async function refreshAll() {
     });
     const { loaded, noData, failed } = bulkStatus(symbols, false);
     console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
+    await buildReports(await allSymbols());
   } catch (error) {
     console.error("Couldn't download prices:", (error as Error).message);
   } finally {
@@ -57,6 +59,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , what, arg] = url.pathname.split("/").map(decodeURIComponent);
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
   if (what === "status") return bulkStatus(await stockSymbols(), downloading);
+  if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {
     if (req.method === "GET") return readLists(db);
     if (req.method !== "PUT" && req.method !== "DELETE") throw new HttpError(405, "Not allowed");
@@ -121,6 +124,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 createServer(handle).listen(PORT, HOST, () => {
   console.log(`Stock desk is at http://localhost:${PORT}`);
   if (!SEC_CONTACT) console.log("Tip: set SEC_CONTACT to your email address if company figures are missing (see the README).");
+  // From the prices kept from last time, so the reports don't wait for the download.
+  void allSymbols().then(buildReports, () => {});
   if (process.env.BULK !== "0") {
     void refreshAll();
     setInterval(refreshAll, 3_600_000).unref();

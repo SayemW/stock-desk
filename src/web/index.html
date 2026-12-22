@@ -35,7 +35,13 @@
         <button data-list id="new-list">New list</button>
         <button data-list id="rename-list">Rename</button>
         <button data-list id="delete-list">Delete</button>
+        <select id="reports" aria-label="Report">
+          <option value="">List</option>
+          <option value="near-buy-point">Near a buy point</option>
+          <option value="breaking-out">Breaking out today</option>
+        </select>
         <button id="play">▶ Play</button>
+        <span id="report-title" role="status"></span>
         <div id="sizes" role="group" aria-label="Table size">
           <button data-s="small">Small</button><button data-s="half">Half</button><button data-s="full">Full</button>
         </div>

@@ -64,6 +64,12 @@ export function makeTable(table: HTMLTableElement, pick: (symbol: string) => voi
       entries = symbols.map((symbol) => entries.find((e) => e.symbol === symbol) ?? { symbol });
       draw();
     },
+    /** Whole rows in the order given, in place of what was there. */
+    setRows(rows: Row[]) {
+      entries = rows;
+      sort = null;
+      draw();
+    },
     update(row: Entry) {
       entries = entries.map((e) => (e.symbol === row.symbol ? row : e));
       draw();
