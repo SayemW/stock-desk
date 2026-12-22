@@ -16,6 +16,7 @@ import { rearranged } from "./parts.ts";
 import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEndLabel } from "./end-label.ts";
+import { nameLine } from "./line-name.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
 import { changeText, markOf } from "./eps-mark.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
@@ -53,10 +54,10 @@ function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: Retur
   const earnings = makeEarningsMarks(chart, bars, colors.text, colors.background);
   const strength = makeEndLabel(chart, relative, "600 20px system-ui, sans-serif", () => ({ color: colors.strength, background: colors.background }), bars);
   // The line's own colour is too faint to read.
-  const name = makeEndLabel(chart, index, "11px system-ui, sans-serif", () => ({ color: colors.text, background: colors.background }), bars);
+  nameLine(chart, index, bars, () => ({ color: colors.text, background: colors.background }));
   const prices = makePriceMarks(chart, bars, colors.text);
   const strip = makeFiguresStrip(chart, colors, fitted);
-  return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, index: name, prices }, colors) };
+  return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
 }
 
 /** The line over the chart: a bar's prices, and what each line is. */
@@ -302,14 +303,14 @@ class StockChart {
     // Against itself the S&P 500 would be a flat line.
     const against = index && symbol !== index.symbol ? aggregate(index.bars, timeframe) : [];
     this.#series.showVolumeAverage(this.#picker.has("volume"));
-    const { strengthEnd, indexEnd } = this.#series.show(bars, this.#hidden, against, timeframe, this.#type());
+    const { strengthEnd } = this.#series.show(bars, this.#hidden, against, timeframe, this.#type());
     this.#over.drawings.show(symbol, [...this.#places.keys()]);
     this.#alerts.show(symbol);
     // Bases and buy points are for stocks.
     const found = this.#over.bases.show(symbol.startsWith("^") ? [] : history.bars, this.#shown, timeframe);
     const selling = this.#picker.has("selling") && market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
     this.#over.marks.show({
-      symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, indexEnd, levels: found.levels,
+      symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, levels: found.levels,
       firstDay: this.#picker.has("splits") ? firstTrade(history) : "",
       markers: [
         ...inView(found.markers, this.#shown, this.#hidden),

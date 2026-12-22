@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { shortBars, shortTable } from "../src/shared/files.ts";
 import { shortFigures, type ShortFigures } from "../src/shared/older-figures.ts";
 import { stockFile, type MarketFile } from "../src/shared/ready.ts";
+import type { StockValues } from "../src/shared/measure-types.ts";
 import type { Bar, Company, Financials, History, Market, Row } from "../src/shared/types.ts";
 import type { CompanyNumbers } from "../src/shared/company-numbers.ts";
 import { makeDesk } from "../src/web/desk.ts";
@@ -22,8 +23,8 @@ const company: Company = {
 /** One quarter more than the company is stored with. */
 const older = shortFigures({ quarters: [{ ...company.quarters[0]!, start: "2025-10-01", end: "2025-12-31", announced: "2026-02-01" }], years: [] });
 const stock = (symbol: string, days: number, firstTrade: string | null, more: { company?: Company; older?: ShortFigures | null; receipt?: boolean } = {}) =>
-  stockFile({ symbol, name: symbol, exchange: "NYSE", bars: bars(days), splits: [], dividends: [], firstTrade, company: null, older: null, announced: null, strengthBefore: [], ...more,
-    owners: { quarters: [], largest: [] }, measured: { symbol, name: symbol, values: {}, priceDay: END, partial: false, before: null } });
+  stockFile({ updated: `${END}T22:30:00.000Z`, symbol, name: symbol, exchange: "NYSE", bars: bars(days), splits: [], dividends: [], firstTrade, company: null, older: null, announced: null, strengthBefore: [], ...more,
+    owners: { quarters: [], largest: [] }, measured: { symbol, name: symbol, values: { price: 100 + days - 1, combined: 91 }, priceDay: END, partial: false, before: null } });
 
 const symbols = ["OLD", "NEW", "ABR", "HALF"], blank = symbols.map(() => null);
 const market: Market = { days: [], expected: 4, complete: true };
@@ -32,7 +33,7 @@ const files: Record<string, unknown> = {
     priceDay: symbols.map(() => END), price: [829, 129, 829, 400], change: [1, 2, 3, 4], volumeVsAverage: blank, offHigh: blank, epsChange0: blank, salesChange0: blank,
     marketValue: [829_000, null, null, null], description: ["Semiconductors", null, null, null], partial: blank, epsEstimated: blank, avgVolume: blank, "changeOver:12:m": blank,
   } }),
-  market: { day: END, market, indexes: { "^GSPC": shortBars(bars(730)) } } satisfies MarketFile,
+  market: { day: END, updated: `${END}T22:30:00.000Z`, market, indexes: { "^GSPC": shortBars(bars(730)) } } satisfies MarketFile,
   "index/^IXIC": shortBars(bars(700)),
   "weeks/^GSPC": shortBars(bars(1500)),
   "stock/OLD": stock("OLD", 730, "1999-01-04", { company, older }),
@@ -47,7 +48,7 @@ function desk() {
     if (!Object.hasOwn(files, name)) throw new Refused(404, "Not found");
     return JSON.parse(JSON.stringify(files[name])) as unknown;
   });
-  return { ask: <T>(path: string) => answer(path) as Promise<T>, fetched };
+  return { answer, ask: <T>(path: string) => answer(path) as Promise<T>, fetched };
 }
 
 test("a stock's prices, figures and numbers come from one file, fetched once", async () => {
@@ -57,7 +58,7 @@ test("a stock's prices, figures and numbers come from one file, fetched once", a
   assert.deepEqual([figures.quarters.length, figures.note], [4, null]);
   assert.deepEqual(figures.quarters.map((q) => q.end), ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"]);
   assert.equal(numbers.marketValue, 829_000);
-  assert.deepEqual(fetched.toSorted(), ["first", "market", "stock/OLD"]);
+  assert.deepEqual(fetched.toSorted(), ["market", "stock/OLD"]);
 });
 
 test("only a stock that has older prices says so", async () => {
@@ -93,8 +94,24 @@ test("the ratings before, and why there is none", async () => {
 
 test("a stock that isn't in the table isn't asked for", async () => {
   const { ask, fetched } = desk();
+  await ask("row/OLD");
   for (const path of ["history/NOPE", "row/NOPE", "company/NOPE"]) await assert.rejects(ask(path), (error) => error instanceof Refused && error.status === 404);
-  assert.ok(!fetched.includes("stock/NOPE"));
+  assert.deepEqual(fetched.filter((name) => name === "stock/NOPE"), []);
+});
+
+test("a stock opened by a link is there without the table of all stocks", async () => {
+  const { ask, fetched } = desk();
+  const [prices, one] = await Promise.all([ask<History>("history/OLD"), ask<StockValues>("values/OLD"), ask("financials/OLD"), ask("rated/OLD"), ask("history/^GSPC")]);
+  assert.deepEqual([one.asOf, one.name, one.values.price, one.values.combined, one.values.beta], [END, "OLD", 829, 91, null]);
+  assert.deepEqual([prices.fetchedAt, one.updated], [`${END}T22:30:00.000Z`, `${END}T22:30:00.000Z`]);
+  assert.deepEqual(fetched, ["stock/OLD", "market"]);
+  // Of one that has no file, the table says whether there is such a stock.
+  await assert.rejects(ask("values/NOPE"), (error) => error instanceof Refused && error.status === 404);
+  assert.deepEqual(fetched, ["stock/OLD", "market", "stock/NOPE", "first"]);
+});
+
+test("an industry group's index is the server's to work out", () => {
+  for (const path of ["history", "row", "values", "financials"]) assert.equal(desk().answer(`${path}/^G-Semiconductors`), null);
 });
 
 test("the same stock again needs no other fetch", async () => {

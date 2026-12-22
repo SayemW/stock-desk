@@ -88,7 +88,7 @@ test("two tabs asking at once share the requests", async () => {
 
 test("asks nothing while the market is closed, and once after the close", async () => {
   const { state, live } = fake(at("2026-12-22T13:00:00Z"));
-  assert.deepEqual(await live({ symbols: ["AAPL"], open: "AAPL" }), { phase: "closed", quotes: {}, today: null });
+  assert.deepEqual(await live({ symbols: ["AAPL"], open: null }), { phase: "closed", quotes: {}, today: null });
   assert.equal(state.urls.length, 0);
   state.now = at("2026-12-22T21:09:50Z");
   state.traded = at("2026-12-22T21:00:00Z");
