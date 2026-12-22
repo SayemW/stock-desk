@@ -101,13 +101,14 @@ export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolba
   // Nothing to undo until a stock is shown.
   showState(buttons, state);
   const choose = (tool: State["tool"]) => set({ tool, start: null, pointer: null });
-  function change(drawings: Drawing[]) {
-    set({ drawings, tool: null, start: null, pointer: null });
+  function change(drawings: Drawing[], tool: State["tool"] = null) {
+    set({ drawings, tool, start: null, pointer: null });
     if (!save(symbol, drawings)) buttons.hint.textContent = "Couldn't save the drawing in this browser";
   }
   listen(chart, series, buttons, {
     press: (tool) => choose(state.tool === tool ? null : tool),
-    undo: () => change(state.drawings.slice(0, -1)),
+    // The tool stays in hand, to put a misplaced drawing right.
+    undo: () => change(state.drawings.slice(0, -1), state.tool),
     clear: () => {
       if (confirm(`Remove all drawings on ${symbol}?`)) change([]);
     },

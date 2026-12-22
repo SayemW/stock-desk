@@ -1,4 +1,5 @@
 // The list of measures, the arithmetic for those that come from prices, and how a rule is met.
+import { unsteadinessOf } from "./formulas.ts";
 import { type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
 import { percentChange, sma } from "./series.ts";
 import type { Bar, Period } from "./types.ts";
@@ -258,10 +259,7 @@ export function growthValues(quarters: readonly Period[], years: readonly Period
   return values;
 }
 
-/**
- * How far a company's four-quarter EPS strays from a straight line through it, as a share of its
- * usual size: smaller is steadier. Null with under five such totals, or none but losses.
- */
+/** How unsteady a company's four-quarter EPS has been, over as many quarters in a row as there are. */
 export function unsteadiness(quarters: readonly Period[]): number | null {
   const totals: number[] = [];
   for (let end = quarters.length; end >= 4; end--) {
@@ -269,11 +267,5 @@ export function unsteadiness(quarters: readonly Period[]): number | null {
     if (four.some((q) => q.eps === null) || Date.parse(four[3]!.end) - Date.parse(four[0]!.end) > 300 * DAY) break;
     totals.unshift(four.reduce((sum, q) => sum + q.eps!, 0));
   }
-  const n = totals.length;
-  if (n < 5 || totals.every((t) => t <= 0)) return null;
-  const middle = (n - 1) / 2, level = mean(totals, 0, n);
-  const slope = totals.reduce((sum, t, i) => sum + (i - middle) * (t - level), 0) / totals.reduce((sum, _, i) => sum + (i - middle) ** 2, 0);
-  const strays = Math.sqrt(totals.reduce((sum, t, i) => sum + (t - level - slope * (i - middle)) ** 2, 0) / n);
-  const size = totals.reduce((sum, t) => sum + Math.abs(t), 0) / n;
-  return size ? strays / size : null;
+  return unsteadinessOf(totals);
 }

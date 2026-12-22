@@ -1,6 +1,7 @@
 // Ranks the industry groups from the stored prices and companies, now and in the past.
 import { allBars } from "./bulk.ts";
 import { allCompanies } from "./companies.ts";
+import { GROUP_SESSIONS } from "../shared/formulas.ts";
 import { assignGroups } from "../shared/groupings.ts";
 import { leaders, listingShares, rankGroups, type Group } from "../shared/groups.ts";
 import { percentChange } from "../shared/series.ts";
@@ -23,9 +24,9 @@ let days = new Map<string, Day>();
 const PRICE = 5;
 const TRADED = 2e6;
 
-/** The return over the 126 sessions up to the index's last day; null without a price on both days. */
+/** The return over the last `GROUP_SESSIONS` up to the index's last day; null without a price on both days. */
 function sixMonths(bars: Bar[], index: Bar[]): number | null {
-  const [from, to] = [index.at(-127)?.time, index.at(-1)?.time];
+  const [from, to] = [index.at(-1 - GROUP_SESSIONS)?.time, index.at(-1)?.time];
   const before = bars.findLast((b) => b.time === from), now = bars.findLast((b) => b.time === to);
   return before && now ? now.close / before.close - 1 : null;
 }

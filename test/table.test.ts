@@ -2,7 +2,7 @@ import { layout, choices } from "../src/web/columns.ts";
 import { parseKey } from "../src/shared/measures.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { percentText, tableCsv } from "../src/web/table.ts";
+import { percentText, rowWindow, tableCsv } from "../src/web/table.ts";
 
 test("CSV preserves row order, precision, zero and empty fields", () => {
   const header = tableCsv([]);
@@ -37,4 +37,11 @@ test("only changes carry a plus sign", () => {
   assert.equal(percentText("change", 2.18), "+2.2%");
   assert.equal(percentText("range", 2.18), "2.2%");
   assert.equal(percentText("netMargin", -5), "-5.0%");
+});
+
+test("visible rows include partial rows and stop at the end of the result set", () => {
+  assert.deepEqual(rowWindow(0, 100, 5000), { start: 0, end: 4 });
+  assert.deepEqual(rowWindow(26, 100, 5000), { start: 1, end: 6 });
+  assert.deepEqual(rowWindow(124950, 100, 5000), { start: 4998, end: 5000 });
+  assert.deepEqual(rowWindow(200, 100, 0), { start: 0, end: 0 });
 });

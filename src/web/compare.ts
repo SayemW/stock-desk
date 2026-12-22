@@ -121,11 +121,12 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
   async function add(text: string) {
     const [match] = await source.search(text);
     if (!match) throw new Error(`No match for ${text}`);
-    if (match.symbol === symbol || has(match.symbol)) return;
+    const pointless = () => match.symbol === symbol || has(match.symbol);
+    if (pointless()) return;
     const history = await source.load(match.symbol);
-    // Another may have been added while this one loaded.
+    // Another may have been added, or this one opened, while it loaded.
     const color = COLORS.find((free) => compared.every((c) => c.color !== free));
-    if (!color || has(match.symbol)) return;
+    if (!color || pointless()) return;
     const next: Compared = { history, series: chart.addSeries(LineSeries, { ...LINE, color }), color, closes: [], anchor: null };
     compared.push(next);
     prepare(next);
