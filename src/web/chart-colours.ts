@@ -85,5 +85,9 @@ export function makeColourPicker(box: HTMLElement, colors: ChartColors, timefram
     return label;
   }), back);
   opensUnder(button, list, show);
+  own.on(KEPT, (value) => {
+    choose(readColours(value));
+    show();
+  });
   box.append(button, list);
 }

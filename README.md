@@ -156,12 +156,10 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
   profit and share count, and marked ~.
 - Letters: A+ to E for Accumulation/Distribution over the last 50 sessions, and A to E, a fifth of the
-  companies each, for sales, margins and return on equity. The Industry panel has one for the
-  group's rank, A+ to E. The help page says how each rating
-  is worked out.
+  companies each, for sales, margins and return on equity. The help page says how each rating is worked out.
 - Growth over 3 years, Earnings Stability, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
-- Its industry group: rank among all groups now, a week and 3 months ago, and its strongest stocks.
+- Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
   hand, and split at $10B of market value where both sides have enough members. Where SEC's data
   has no share count, $200M traded a day counts as large. Each group has a daily index, its stocks'
@@ -172,7 +170,9 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - Alerts compare cached daily prices with a price, or a 50- or 200-day average.
   The in-app count refreshes every five minutes while open. Alerts stay in this browser.
 - Owners: how many funds hold the stock by quarter, from filings.
-- Industry: the group's change, rank, size, new highs and lows, and this stock's place in it.
+- Industry: the group's change, rank, value, new highs and lows, this stock's place in it by each
+  rating, and the other groups of its sector. Buttons put the group's index on the chart, and its
+  stocks, the sector's or all groups in the table.
 - News: headlines, a filter, and a switch to mark them on the chart.
 - Checklist: the stock against a chosen screen's rules, each met or not.
 - Technical: the change over a day to a year, and the RS Rating now, a week, a month, 6 months
@@ -181,7 +181,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 
 ### The market
 - Index charts, days of heavy selling, and how much of the market is rising.
-- Industry groups ranked in a table.
+- Industry groups as a report: their rating, changes, value, and rank now, a week and 3 months ago.
+  A click puts a group's index on the chart, a line from its stocks' closes over two years.
 - Reports: new highs, biggest rises in volume, earnings just reported, top ratings, and earnings expected
   within two weeks. No free source gives the days of coming results, so those are estimates from the
   day each company reported a year before.

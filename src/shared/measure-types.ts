@@ -1,4 +1,5 @@
 // What a stock can be measured by. The ratings block, the company header, screening and the table's
+import type { Before } from "./full-day.ts";
 // columns all read these, so that a number is worked out in one place and called one thing.
 
 export const GROUPS = {
@@ -41,8 +42,10 @@ export interface Rule {
   max?: number;
   /** Grades to let through. */
   grades?: string[];
-  /** Flags. */
+  /** Flags, and whether a stock has to be in `of` or must not be. */
   is?: boolean;
+  /** For the measure "in": "list:12", "flags:any", "flags:3", "report:new-highs" or "screen:screen-17…". */
+  of?: string;
   /** Dates, inclusive. */
   from?: string;
   to?: string;
@@ -75,10 +78,12 @@ export interface ScreenResult extends Snapshot {
   total: number;
   /** How many are left after each rule, in the rules' order. */
   after: number[];
+  /** How many of all the stocks looked at have a value for each rule: with hardly any, it says nothing. */
+  known: number[];
   rows: { symbol: string; name: string; values: Record<string, Value> }[];
 }
 
-/** Per-symbol dates matter when a stored result includes stocks from different sessions. */
+/** Per-symbol dates matter when a stored result includes stocks from different sessions. `before`: for today's figures, once the day is over. */
 export type TableValues = Snapshot & {
-  rows: (ScreenResult["rows"][number] & { priceDay: string; partial: boolean })[];
+  rows: (ScreenResult["rows"][number] & { priceDay: string; partial: boolean; before: Before | null })[];
 };

@@ -3,22 +3,24 @@ import { lastScreenDates, setupScreens } from "./screens.ts";
 import { readStocksOf } from "../shared/industry.ts";
 import { reportRow, ROW_MEASURES } from "../shared/report-rows.ts";
 import type { Report, Row } from "../shared/types.ts";
-import { evaluateScreen } from "./screen-rules.ts";
-import type { Rule } from "../shared/measure-types.ts";
+import { evaluateScreen, scarce } from "./run-screen.ts";
+import { describe } from "./screen-rules.ts";
+import type { SavedScreen } from "./stored-screens.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
 import { enc } from "./kept.ts";
 
 const KEPT = "report";
 
-async function runScreen(name: string, rules: Rule[], active: () => boolean): Promise<Report> {
-  const result = await evaluateScreen(rules, ROW_MEASURES, active);
-  return { title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.total, complete: !!result.asOf };
+async function runScreen({ id, name, rules }: SavedScreen, active: () => boolean): Promise<Report & { scarce: string }> {
+  const result = await evaluateScreen(rules, ROW_MEASURES, active, [id]);
+  const few = [...scarce(result)].map((i) => describe(rules[i]!));
+  return { scarce: few.length ? `Hardly any stock has a figure for: ${few.join("; ")}` : "", title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.total, complete: !!result.asOf };
 }
 
 async function load(name: string, screen: ReturnType<ReturnType<typeof setupScreens>>, active: () => boolean): Promise<Report> {
   if (!screen) return api<Report>(`reports/${enc(name)}`);
-  const report = await runScreen(screen.name, screen.rules, active);
+  const report = await runScreen(screen, active);
   if (!active()) return report;
   if (report.asOf) lastScreenDates.set(screen.id, report.asOf);
   else lastScreenDates.delete(screen.id);
@@ -97,7 +99,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
 }
 
 /** What stands beside the name and the number of stocks: only what is out of the ordinary. The rest shows when pointed at. */
-export function caption(report: Report, screen: boolean): [string, string] {
+export function caption(report: Report & { scarce?: string }, screen: boolean): [string, string] {
   if (!report.asOf) return ["No prices yet", `${report.title}: no prices to look at yet. Try again when the download is further on.`];
   const coverage = screen ? `of ${report.covered} with prices` : report.eligible === undefined
         ? `in ${report.covered} of ${report.expected} stocks`
@@ -105,7 +107,7 @@ export function caption(report: Report, screen: boolean): [string, string] {
   const waiting = report.rows.filter((r) => r.awaiting).length;
   const without = waiting ? `${waiting} without the new figures yet` : "";
   return [
-    [report.complete ? "" : "Partial", without].filter(Boolean).join(" · "),
+    [report.complete ? "" : "Partial", without, report.scarce].filter(Boolean).join(" · "),
     `${report.title}: ${report.rows.length} found ${coverage}${without && ` · ${without}`} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`,
   ];
 }

@@ -9,7 +9,10 @@ import type { Bar, History } from "../src/shared/types.ts";
 const at = (text: string) => Date.parse(text);
 const TRADING = at("2026-12-22T17:40:00Z"); // a Tuesday, 12:40 in New York
 
-const spark = (price: number, when: number, before = 100) => ({ timestamp: [when / 1000], close: [price], chartPreviousClose: before });
+const spark = (symbol: string, price: number, when: number) => ({ symbol, response: [{
+  meta: { chartPreviousClose: 100, regularMarketVolume: 7000, regularMarketDayHigh: 112, regularMarketDayLow: 99 },
+  timestamp: [when / 1000], indicators: { quote: [{ close: [price] }] },
+}] });
 const chart = (when: number) => ({ chart: { result: [{
   meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose: 100, currentTradingPeriod: { regular: { end: at("2026-12-22T21:00:00Z") / 1000 } } },
   timestamp: [when / 1000],
@@ -30,7 +33,7 @@ function fake(start = TRADING) {
     const when = state.traded ?? state.now;
     if (url.includes("/chart/")) return Response.json(chart(when));
     const names = new URL(url).searchParams.get("symbols")!.split(",");
-    return Response.json(Object.fromEntries(names.map((n) => [n, spark(105, when)])));
+    return Response.json({ spark: { result: names.map((n) => spark(n, 105, when)) } });
   }, () => state.now);
   const live = makeLive(client, () => state.now);
   return { state, live };
@@ -47,8 +50,12 @@ test("the phases of a day, a half day and a holiday", () => {
 });
 
 test("reads a price and its change, and leaves out what has none", () => {
-  const quotes = parseSpark(["BRK.B", "GONE", "EMPTY"], { "BRK-B": spark(110, TRADING), EMPTY: { close: [null], timestamp: [1] } });
-  assert.deepEqual([...quotes], [["BRK.B", { price: 110, change: 10, at: TRADING }]]);
+  const empty = { symbol: "EMPTY", response: [{ meta: {}, timestamp: [1], indicators: { quote: [{ close: [null] }] } }] };
+  const answer = { spark: { result: [spark("BRK-B", 110, TRADING), empty] } };
+  const quote = { price: 110, change: 10, at: TRADING };
+  assert.deepEqual([...parseSpark(["BRK.B", "GONE", "EMPTY"], answer, false)], [["BRK.B", quote]]);
+  assert.deepEqual([...parseSpark(["BRK.B"], answer, true)], [["BRK.B", { ...quote, whole: { close: 110, high: 112, low: 99, volume: 7000 } }]]);
+  assert.equal(parseSpark(["A"], { spark: { result: null } }, true).size, 0);
 });
 
 test("checks what is asked for", () => {
@@ -187,7 +194,7 @@ test("says when the newest price is from, on New York's clock", () => {
 
 test("what follows from the price moves with it, and the rest stays", () => {
   const stored = { price: 100, change: 1, marketValue: 5000, priceEarnings: 20, dividendYield: 2, offHigh: -20, aboveLow: 25, volumeVsAverage: 40, epsChange0: null };
-  const now = atPrice(stored, "2026-12-21", { price: 110, change: 10, day: "2026-12-22" });
+  const now = atPrice({ values: stored, priceDay: "2026-12-21" }, { price: 110, change: 10, day: "2026-12-22" });
   const near = (id: keyof typeof stored, to: number) => assert.ok(Math.abs(Number(now[id]) - to) < 1e-9, `${id} ${String(now[id])}`);
   near("price", 110); near("change", 10); near("marketValue", 5500); near("priceEarnings", 22); near("dividendYield", 2 / 1.1); near("offHigh", -12); near("aboveLow", 37.5);
   assert.ok(!("volumeVsAverage" in now) && !("epsChange0" in now));
@@ -195,9 +202,9 @@ test("what follows from the price moves with it, and the rest stays", () => {
 
 test("a new high or low counts as the year's, and a split doesn't move the market value", () => {
   const stored = { price: 100, marketValue: 5000, offHigh: -5, aboveLow: 5 };
-  assert.equal(atPrice(stored, "2026-12-21", { price: 120, change: 20, day: "2026-12-22" }).offHigh, 0);
-  assert.equal(atPrice(stored, "2026-12-21", { price: 80, change: -20, day: "2026-12-22" }).aboveLow, 0);
-  const split = atPrice(stored, "2026-12-21", { price: 25, change: 0, day: "2026-12-22" });
+  assert.equal(atPrice({ values: stored, priceDay: "2026-12-21" }, { price: 120, change: 20, day: "2026-12-22" }).offHigh, 0);
+  assert.equal(atPrice({ values: stored, priceDay: "2026-12-21" }, { price: 80, change: -20, day: "2026-12-22" }).aboveLow, 0);
+  const split = atPrice({ values: stored, priceDay: "2026-12-21" }, { price: 25, change: 0, day: "2026-12-22" });
   assert.deepEqual([split.marketValue, split.offHigh], [5000, -5]);
-  assert.deepEqual(atPrice({ price: null, marketValue: 5 }, "2026-12-21", { price: 25, change: null, day: "2026-12-22" }), { price: 25, change: null });
+  assert.deepEqual(atPrice({ values: { price: null, marketValue: 5 }, priceDay: "2026-12-21" }, { price: 25, change: null, day: "2026-12-22" }), { price: 25, change: null });
 });

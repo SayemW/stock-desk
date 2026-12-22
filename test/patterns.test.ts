@@ -11,7 +11,7 @@ import { makeAlertStore } from "../src/web/alert-store.ts";
 import { makeBases } from "../src/web/bases.ts";
 import { choices, layout } from "../src/web/columns.ts";
 import { patternPanels, patternReports } from "../src/web/patterns.ts";
-import { readScreens, storedScreens } from "../src/web/screens.ts";
+import { readScreens, storedScreens } from "../src/web/stored-screens.ts";
 import { fakeChart } from "./fake-chart.ts";
 
 const off = { skip: PATTERNS && "the patterns are switched on" };
