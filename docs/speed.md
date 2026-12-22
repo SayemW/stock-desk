@@ -1,8 +1,8 @@
 # Speed
 
 `npm run speed` builds the app, starts it on the stored data, drives it in a real browser at 1440x900
-and prints a table. It needs Chromium (`BROWSER` names another program of that family) and takes about
-a minute. Point `DATA_DIR` at a copy of the full data, not at the one you use:
+and prints a table. It needs Chrome or Chromium installed (`BROWSER` names another program of that family),
+as `npm run test:page` does, the tests of the page on made-up stocks. It takes about a minute. Point `DATA_DIR` at a copy of the full data, not at the one you use:
 
 ```sh
 DATA_DIR=/path/to/copy npm run speed
@@ -11,7 +11,15 @@ DATA_DIR=/path/to/copy npm run speed
 It never downloads all stocks, but prices older than a day are fetched again for the six stocks it
 switches between, before anything is timed.
 
+The goals for the online version, and what the free host allows, are in `scripts/goals.ts`. CI fails when the
+page itself gets too large, or when a day of five hundred ordinary visitors, or of forty heavy ones, would take more than half of what is free. That sum,
+with its assumptions, is `scripts/day-cost.ts`; `node scripts/day-cost.ts` prints it.
+
 ## Reading it
+
+- **Goal online**: what the ready-made version is to reach. The app on one's own computer is measured
+  against it meanwhile. "First visit, slow line and processor" starts with an empty cache, 10 Mbit/s with
+  40 ms of delay and a processor four times slower. It has no goal of its own yet.
 
 - **Median, slowest**: from the action until the result is painted, which is what a person waits for.
   Anything else the computer is doing makes these longer.

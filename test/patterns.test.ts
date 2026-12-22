@@ -11,7 +11,7 @@ import { makeAlertStore } from "../src/web/alert-store.ts";
 import { makeBases } from "../src/web/bases.ts";
 import { choices, layout } from "../src/web/columns.ts";
 import { patternPanels, patternReports } from "../src/web/patterns.ts";
-import { readScreens, storedScreens } from "../src/web/screens.ts";
+import { readScreens, storedScreens } from "../src/web/stored-screens.ts";
 import { fakeChart } from "./fake-chart.ts";
 
 const off = { skip: PATTERNS && "the patterns are switched on" };
@@ -78,7 +78,7 @@ test("a screen's rule on the buy point rests, and a screen with no other isn't l
 });
 
 test("an alert at a buy point isn't shown, and is still there after saving others", off, async () => {
-  const at = (kind: StockAlert["kind"], target: number): StockAlert => ({ symbol: "A", kind, above: true, target });
+  const at = (kind: StockAlert["kind"], target: number): StockAlert => ({ symbol: "A", kind, above: true, target, since: 1 });
   const stored = storage({ "stock-desk:alerts": [at("pivot", 11), at("price", 12)] });
   const store = makeAlertStore(() => {});
   assert.ok(store.readable);

@@ -59,11 +59,15 @@ export const STRENGTH = {
     [1, 2], [2, 2], [3, 2], [5, 2], [8, 2], [13, 2], [21, 3], [25, 1], [30, 2], [35, 3],
     [45, 3], [50, 4], [55, 3], [60, 5], [70, 5], [80, 4], [90, 4], [100, 12], [130, 20],
   ],
-  months12: [[65, 2], [130, 1], [195, 1], [252, 1]],
+  months12: [[65, 2], [130, 1], [195, 1], [251, 1]],
 } as const satisfies Record<string, Weighted>;
 
-/** Only stocks at this price or more, and trading for this many days before the latest, are ranked against. */
-export const RANKED = { price: 0.8, sessions: 252, dollarsADay: 5000 };
+/**
+ * The companies that are ranked: worth so much some sessions ago (a younger stock at its first close), as
+ * one that has crashed since still counts. Without a share count it's by the dollars traded a day. Places
+ * on each change are only among those that have traded for `sessions` days.
+ */
+export const RANKED = { marketValue: 35e6, before: 84, sessions: 251, dollarsADay: 50_000 };
 /** A company worth less, or a stock that hasn't traded for this many days, shows no strength rating. */
 export const SHOWN = { marketValue: 16e6, sessions: 21 };
 
@@ -73,6 +77,13 @@ export const SHOWN = { marketValue: 16e6, sessions: 21 };
 export function yearlyRate(then: number, now: number, span: number): number {
   return now > 0 ? (now / then) ** (1 / span) - 1 : -1;
 }
+
+/**
+ * Whether the earnings rating goes by a company's adjusted earnings where there are some. Off until
+ * they have been read for all companies and the ratings compared: with some only, the others would lose
+ * by it.
+ */
+export const ADJUSTED = false;
 
 /**
  * What a company's place on each figure counts: the changes from a year before of the latest three

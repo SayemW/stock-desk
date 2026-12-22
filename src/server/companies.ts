@@ -8,9 +8,10 @@ import { companyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
 import { shortFigures, type OlderFigures, type ShortFigures } from "../shared/older-figures.ts";
 import { hasFigures, isRecent } from "../shared/periods.ts";
+import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import { inSingleShares } from "../shared/share-units.ts";
 import type { Growth } from "../shared/screens.ts";
-import type { Company } from "../shared/types.ts";
+import type { AdjustedEps, Company, Period } from "../shared/types.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS companies (
   symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT
@@ -220,16 +221,17 @@ export async function downloadCompanies(
   await Promise.all(Array.from({ length: workers }, work));
 }
 
-/** Only successful records, and only the newest quarter, even when that quarter has gaps. */
-export function quarterlyGrowth(): Map<string, Growth> {
+/** Only successful records, and only the newest quarter, even when that quarter has gaps; by `adjusted` earnings where there are any. */
+export function quarterlyGrowth(adjusted?: ReadonlyMap<string, AdjustedEps>): Map<string, Growth> {
   const result = new Map<string, Growth>();
   const today = Date.parse(new Date().toISOString().slice(0, 10));
   const query = db.prepare("SELECT symbol, json_extract(data, '$.quarters[#-1]') AS quarter FROM companies WHERE outcome = 'ok'");
   for (const row of query.iterate()) {
     if (!row.quarter) continue;
-    const { end, epsChange, salesChange } = JSON.parse(String(row.quarter));
+    const symbol = String(row.symbol), quarters = [JSON.parse(String(row.quarter)) as Period];
+    const [quarter] = withAdjusted({ quarters, years: [] }, adjusted?.get(symbol)).quarters, { end, epsChange, salesChange } = quarter!;
     if (!isRecent(end, today, 200)) continue;
-    result.set(String(row.symbol), { end, epsChange, salesChange });
+    result.set(symbol, { end, epsChange, salesChange, ...(isMarked(quarter!) && { epsOfficial: quarter!.adjusted!.epsChange }) });
   }
   return result;
 }

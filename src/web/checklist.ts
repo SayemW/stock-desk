@@ -1,81 +1,85 @@
+// The Checklist panel: the stock on the chart against a list of rules, one of ours or a saved screen.
 import { ruleKey, meets, pack, overPeriod } from "../shared/measures.ts";
 import type { StockValues, Rule } from "../shared/measure-types.ts";
+import { READY_LISTS } from "../shared/ready-lists.ts";
+import { own } from "./keep.ts";
 import { describe, checklistValue } from "./screen-rules.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
-import type { Panel } from "./panels.ts";
-import { groupScreens, lastScreenDates, readScreens } from "./screens.ts";
+import { section, wideButton } from "./panel-parts.ts";
+import type { Panel, Stock } from "./panels.ts";
+import { groupScreens, lastScreenDates, openScreen, readScreens, type SavedScreen } from "./screens.ts";
 
-function details(rules: Rule[], values: StockValues["values"]) {
-  const items = el("div");
+/** One row a rule: the mark, the rule, and what the stock has. */
+export function checked(rules: Rule[], values: StockValues["values"]) {
+  const list = el("ul", "", { class: "checks" });
   let count = 0;
   for (const rule of rules) {
-    const value = values[ruleKey(rule)] ?? null;
-    const met = meets(rule, value);
+    const value = values[ruleKey(rule)] ?? null, met = meets(rule, value);
     if (met) count++;
-    const text = value === null ? "Unavailable" : (met ? "Met" : "Missed") + " · " + checklistValue(rule, value);
-    const result = el("div", text, { class: value === null ? "" : met ? "up" : "down" });
-    if (typeof value === "number") result.title = String(value);
-    items.append(el("h3", describe(rule)), result);
+    const [mark, said, look] = value === null ? ["–", "No figure", ""] : met ? ["✓", "Met", "up"] : ["×", "Not met", "down"];
+    const row = el("li", "", typeof value === "number" ? { title: String(value) } : {});
+    row.append(el("i", mark, { class: look, role: "img", "aria-label": said, title: said }), el("span", describe(rule).replace(/ · (?=[≥≤])/, " ")), el("b", value === null ? "—" : checklistValue(rule, value)));
+    list.append(row);
   }
-  return { items, count };
+  return { list, count };
 }
 
-function dateLabel(id: string, day: string | null, chart?: string) {
+/** Said only where the days differ: usually they're all the same. */
+function dates(id: string, day: string | null, chart?: string) {
   const screen = lastScreenDates.get(id);
-  const label = el("p", "Checks · " + (day ?? "—"));
-  if (screen && screen !== day) label.append(el("br"), "Last screen · " + screen);
-  if (chart && chart !== day) label.append(el("br"), "Chart · " + chart);
-  return label;
+  return [
+    ...(chart && chart !== day ? [`Ratings and figures of ${day ?? "—"}, chart to ${chart}.`] : []),
+    ...(screen && screen !== day ? [`This screen last ran on ${screen}.`] : []),
+  ].map((text) => el("p", text));
+}
+
+function pickerFor(screens: SavedScreen[]) {
+  const picker = el("select", "", { "aria-label": "List of rules", class: "wide" });
+  const ready = el("optgroup", "", { label: "Ready-made" });
+  ready.append(...READY_LISTS.map((l) => new Option(l.name, l.id)));
+  picker.append(ready);
+  groupScreens(picker, screens);
+  const known = [...READY_LISTS, ...screens], chosen = own.getItem("checklist");
+  picker.value = known.find((l) => l.id === chosen)?.id ?? READY_LISTS[0]!.id;
+  return picker;
+}
+
+async function result(stock: Stock, id: string, rules: Rule[]): Promise<HTMLElement[]> {
+  if (!stock.history) return [el("p", stock.error ?? "Waiting for prices…")];
+  const { asOf, values } = await api<StockValues>(`values/${encodeURIComponent(stock.symbol)}`);
+  const series = pack(stock.history.bars);
+  for (const rule of rules) {
+    if (rule.n && rule.unit) values[ruleKey(rule)] = overPeriod(series, rule.measure, rule.n, rule.unit);
+  }
+  const { list, count } = checked(rules, values);
+  return [...section(`${count} of ${rules.length} met`, list), ...dates(id, asOf, stock.history.bars.at(-1)?.time)];
 }
 
 export const checklist: Panel = {
   id: "checklist",
   title: "Checklist",
   render(root, stock) {
-    let screens;
+    let screens: SavedScreen[] = [], unread = false;
     try {
       screens = readScreens();
     } catch {
-      root.append(el("p", "Cannot read saved screens in this browser."));
-      return;
+      unread = true;
     }
-    if (!screens.length) {
-      root.append(el("p", "Use Screens… in the table toolbar to save a set of rules first."));
-      return;
-    }
-    const picker = el("select", "", { "aria-label": "Checklist screen" });
-    groupScreens(picker, screens);
-    const preferred = localStorage.getItem("checklist");
-    picker.value = screens.find(s => s.id === preferred)?.id ?? screens[0].id;
-    picker.style.width = "100%";
-    const results = el("div", "", { "aria-live": "polite" });
-    root.append(picker, results);
+    const picker = pickerFor(screens), results = el("div", "", { "aria-live": "polite" });
+    results.append(el("p", "Checking…"));
+    root.append(picker, results, wideButton("Make your own list", () => openScreen()));
+    if (unread) root.append(el("p", "Your saved screens can't be read in this browser."));
     let request = 0;
     const draw = async () => {
-      const id = ++request;
-      localStorage.setItem("checklist", picker.value);
-      const { rules } = screens.find(s => s.id === picker.value)!;
-      results.textContent = "Checking…";
-      try {
-        if (!stock.history) {
-          results.textContent = stock.error ?? "Waiting for prices…";
-          return;
-        }
-        const data = await api<StockValues>(`values/${encodeURIComponent(stock.symbol)}`);
-        if (id !== request) return;
-        const series = pack(stock.history.bars);
-        for (const rule of rules) {
-          if (rule.n && rule.unit) data.values[ruleKey(rule)] = overPeriod(series, rule.measure, rule.n, rule.unit);
-        }
-        const { items, count } = details(rules, data.values);
-        const dates = dateLabel(picker.value, data.asOf, stock.history.bars.at(-1)?.time);
-        results.replaceChildren(el("h3", `${count} of ${rules.length} met`), dates, items);
-      } catch (error) {
-        if (id === request) results.textContent = (error as Error).message;
-      }
+      const id = ++request, { rules } = [...READY_LISTS, ...screens].find((s) => s.id === picker.value)!;
+      const found = await result(stock, picker.value, rules).catch((error: Error) => [el("p", error.message)]);
+      if (id === request) results.replaceChildren(...found);
     };
-    picker.onchange = draw;
-    void draw();
+    picker.onchange = () => {
+      own.setItem("checklist", picker.value);
+      void draw();
+    };
+    return draw();
   },
 };

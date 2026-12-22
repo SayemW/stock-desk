@@ -1,29 +1,34 @@
 // What answers each /api address. A new one is a line in one of the two lists.
 import type { IncomingMessage } from "node:http";
 import { INDEXES } from "../shared/market.ts";
+import { isGroup } from "../shared/industry.ts";
 import { MEASURES } from "../shared/measures.ts";
+import { search } from "../shared/search.ts";
+import { checkSent } from "./alert-check.ts";
 import { alertQuotes } from "./alerts.ts";
 import { HttpError } from "./fetch.ts";
-import { groupTable, industryOf } from "./groups.ts";
+import { groupHistory, inGroup, stocksReport } from "./group-routes.ts";
+import { groupRows, groupsDay } from "./groups.ts";
 import { intraday, readEvery } from "./intraday.ts";
 import { lists } from "./list-routes.ts";
 import { live, readRequest } from "./live.ts";
 import { screenStocks, values } from "./measures.ts";
 import { news } from "./news.ts";
+import { own, ownItem } from "./own-routes.ts";
 import { owners } from "./owners.ts";
 import { onPastDay } from "./past-routes.ts";
-import { figureStatus, priceStatus, ranks, status } from "./refresh.ts";
+import { figureStatus, priceStatus, ranks, status, storedIndex } from "./refresh.ts";
 import { market, report } from "./reports.ts";
 import type { Person } from "./sessions.ts";
 import { figures, known, measured, numbers, row } from "./stock.ts";
-import { allSymbols, search } from "./symbols.ts";
+import { allSymbols } from "./symbols.ts";
 import { history } from "./yahoo.ts";
 
 const MAX_BODY = 200_000;
 
 export async function body(req: IncomingMessage): Promise<unknown> {
   // Only the app's own page sends JSON without the browser asking first.
-  if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) throw new HttpError(405, "Send JSON by POST");
+  if ((req.method !== "POST" && req.method !== "PUT") || !req.headers["content-type"]?.startsWith("application/json")) throw new HttpError(405, "Send JSON");
   let text = "";
   for await (const chunk of req.setEncoding("utf8")) {
     text += chunk;
@@ -41,18 +46,18 @@ async function find(text: string) {
   return search([...indexes, ...(await allSymbols())], text);
 }
 
-async function industry(symbol: string) {
-  const [prices, figures] = [await priceStatus(), await figureStatus()];
-  return { view: industryOf(symbol), complete: prices.complete && figures.complete };
-}
+/** Until every stock is there, the groups may still change. */
+const complete = async () => (await priceStatus()).complete && (await figureStatus()).complete;
 
-interface Request { req: IncomingMessage; query: URLSearchParams }
+/** `person` is null for a visitor who hasn't signed in. */
+interface Request { req: IncomingMessage; query: URLSearchParams; person: Person | null }
 
 /** Addresses by themselves: /api/NAME. */
 const GENERAL: Record<string, (request: Request) => unknown> = {
   search: ({ query }) => find(query.get("q") ?? ""),
   ratings: () => ranks().prices,
   "alert-quotes": ({ query }) => alertQuotes(query.getAll("symbol")),
+  "alert-check": async ({ req }) => checkSent(await body(req)),
   "company-ratings": () => ranks().grades,
   status,
   measures: () => MEASURES,
@@ -60,14 +65,15 @@ const GENERAL: Record<string, (request: Request) => unknown> = {
   values: async ({ req }) => values(await body(req), ranks()),
   live: async ({ req }) => live(readRequest(await body(req))),
   market: async () => market(await priceStatus()),
-  groups: groupTable,
-  watch: ({ req, query }) => lists(req, undefined, query),
+  groups: async () => ({ groups: groupRows(), asOf: groupsDay(), complete: await complete() }),
+  watch: ({ req, query, person }) => lists(req, person, undefined, query),
+  own: ({ req, query, person }) => own(req, person, query, () => body(req)),
 };
 
 /** Addresses about something: /api/NAME/ARG. */
 const ABOUT: Record<string, (arg: string, request: Request) => unknown> = {
-  reports: async (name) => report(name, await priceStatus(), (await figureStatus()).complete, ranks()),
-  watch: (id, { req, query }) => lists(req, id, query),
+  reports: async (name) => stocksReport(name, await complete(), ranks()) ?? report(name, await priceStatus(), (await figureStatus()).complete, ranks()),
+  watch: (id, { req, query, person }) => lists(req, person, id, query),
   owners,
   /** `since`, in seconds, leaves out the bars before it, for the page's once-a-minute look. */
   intraday: async (symbol, { query }) => {
@@ -78,7 +84,7 @@ const ABOUT: Record<string, (arg: string, request: Request) => unknown> = {
 };
 
 /** The same, for a stock or an index that has to exist. */
-const OF_SYMBOL: Record<string, (symbol: string) => unknown> = { news, industry, history, row };
+const OF_SYMBOL: Record<string, (symbol: string) => unknown> = { news, industry: (symbol) => inGroup(symbol, ranks()), history, row };
 /** The same, for a stock only. */
 const OF_STOCK: Record<string, (symbol: string) => unknown> = {
   company: numbers,
@@ -88,16 +94,13 @@ const OF_STOCK: Record<string, (symbol: string) => unknown> = {
 
 const from = <T>(routes: Record<string, T>, name: string) => (Object.hasOwn(routes, name) ? routes[name] : undefined);
 
-/** What belongs to a person: a visitor who hasn't signed in gets none of it. */
-const PERSONAL = new Set(["watch"]);
 /** Every first part of an address under /api. */
 export const NAMES = [GENERAL, ABOUT, OF_SYMBOL, OF_STOCK].flatMap(Object.keys);
 
 /** `person` is null for a visitor who hasn't signed in, never for the app on one's own computer. */
 export async function api(req: IncomingMessage, url: URL, person: Person | null): Promise<unknown> {
-  const [, , name = "", arg] = url.pathname.split("/").map(decodeURIComponent);
-  if (!person && PERSONAL.has(name)) throw new HttpError(401, "Please sign in.");
-  const request = { req, query: url.searchParams };
+  const [, , name = "", arg, item] = url.pathname.split("/").map(decodeURIComponent);
+  const request = { req, query: url.searchParams, person };
   const day = url.searchParams.get("day");
   // Never today's answer instead: a past day's page must not mix the two.
   if (day !== null) return onPastDay({ name, arg, day, body: () => body(req) });
@@ -106,8 +109,10 @@ export async function api(req: IncomingMessage, url: URL, person: Person | null)
     if (route) return route(request);
     throw new HttpError(404, "Not found");
   }
+  if (name === "own") return ownItem(req, person, { kind: arg, item: item ?? "" }, () => body(req));
   const route = from(ABOUT, name);
   if (route) return route(arg, request);
+  if (isGroup(arg) && name === "history") return groupHistory(arg, await storedIndex(false));
   const symbol = await known(arg);
   const ask = from(OF_SYMBOL, name) ?? (symbol.startsWith("^") ? undefined : from(OF_STOCK, name));
   if (!ask) throw new HttpError(404, "Not found");

@@ -1,5 +1,7 @@
 // Prices while the market trades: what the server answers, and how they join the daily bars.
 import { closesAt, isSession, newYork, sessionBefore } from "./calendar.ts";
+import { fullDayValues, type Before, type WholeDay } from "./full-day.ts";
+import { officialKey, type Value } from "./measure-types.ts";
 import type { Bar, History } from "./types.ts";
 
 export interface LiveQuote {
@@ -8,6 +10,8 @@ export interface LiveQuote {
   change: number | null;
   /** When it traded, in ms. */
   at: number;
+  /** Today from open to close; only once it's over. */
+  whole?: WholeDay;
 }
 
 /** "after" is the evening of a trading day, once closing prices are final. */
@@ -92,7 +96,46 @@ export function withPrice(history: History, { price, at }: LiveQuote): History |
   return withToday(history, { bar, previousClose: null });
 }
 
+/** What rises with the price by as much, and what falls with it. */
+const ON_EARNINGS = ["priceEarnings", "peVsMarket"];
+const WITH_PRICE = ["marketValue", "priceSales", ...ON_EARNINGS, ...ON_EARNINGS.map(officialKey)], AGAINST_PRICE = ["dividendYield"];
+
+/** A stock's values as the server has them, and the days they come from. */
+export interface Stored { values: Readonly<Record<string, Value>>; priceDay: string; before?: Before | null }
+
+/**
+ * What a stock's stored values become at a later price: the price and its change, and those that follow
+ * from the price alone. Those of a whole day, as volume, follow once today is over: until then they are
+ * the last full day's, as in the line above the chart. What needs the days between stays.
+ */
+export function atPrice(stored: Stored, { price, change, day, whole }: Omit<LiveQuote, "at"> & { day: string }): Record<string, Value> {
+  const { values, priceDay, before: days } = stored;
+  const next: Record<string, Value> = { price, change };
+  if (whole && days?.day === sessionBefore(day)) {
+    const split = change === null ? 1 : splitSince(days.close, price / (1 + change / 100));
+    Object.assign(next, fullDayValues(days, whole, split));
+  }
+  const before = values.price;
+  if (typeof before !== "number" || !before || !price) return next;
+  const previousClose = change === null ? null : price / (1 + change / 100);
+  const split = previousClose && priceDay === sessionBefore(day) ? splitSince(before, previousClose) : 1;
+  const ratio = price / (before * split);
+  const put = (id: string, now: (x: number) => number) => {
+    const x = values[id];
+    if (typeof x === "number") next[id] = now(x);
+  };
+  for (const id of WITH_PRICE) put(id, (x) => x * ratio);
+  for (const id of AGAINST_PRICE) put(id, (x) => x / ratio);
+  // Past the year's high or low, the price is the new one.
+  put("offHigh", (x) => Math.min(0, (100 + x) * ratio - 100));
+  put("aboveLow", (x) => Math.max(0, (100 + x) * ratio - 100));
+  return next;
+}
+
 const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
+
+/** "12:41", on New York's clock. */
+export const clockTime = (at: number) => clock.format(at);
 
 /** "12:41 in New York", for the newest of the prices; "" if there are none. */
 export function pricesAsOf(answer: LiveAnswer): string {

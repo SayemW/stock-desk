@@ -1,6 +1,7 @@
 // A company's numbers beside its quarters: what it's valued at, how it has grown and what it owes.
 import { yearlyRate } from "./formulas.ts";
 import { daysBetween, hasFigures, isRecent } from "./periods.ts";
+import { alike, hasAdjusted, officialOnly, yearBeforeEps } from "./shown-eps.ts";
 import type { Bar, Company, History, Period } from "./types.ts";
 
 export interface CompanyNumbers {
@@ -31,9 +32,14 @@ export interface CompanyNumbers {
   beta: number | null;
   /** The P/E rests on estimated earnings per share. */
   epsEstimated: boolean;
+  /** Those that rest on the company's adjusted earnings, as they are by the official ones; missing where none does. */
+  official?: Partial<EpsNumbers>;
   /** Dividends of the last year as a percent of the price; 0 where none were paid. */
   dividendYield: number | null;
 }
+
+/** What is worked out from earnings per share. */
+export type EpsNumbers = Pick<CompanyNumbers, "priceEarnings" | "epsGrowth" | "yearsUp">;
 
 export function beta(bars: readonly Bar[], index: readonly Bar[]): number | null {
   const prices = new Map(bars.map((b) => [b.time, b.close]));
@@ -62,7 +68,7 @@ const over = (part: number | null, whole: number | null) => (part !== null && wh
 
 /** Four quarters' total; null unless they are in a row and the last one is recent, as otherwise their sum isn't a year's. */
 function lastFour(quarters: readonly Period[], today: number) {
-  const four = quarters.slice(-4);
+  const four = alike(quarters.slice(-4));
   const inARow = four.length === 4 && isRecent(four[3]!.end, today, 200) && daysBetween(four[0]!.end, four[3]!.end) < 300;
   return (key: Figure) => (inARow && four.every((q) => q[key] !== null) ? four.reduce((total, q) => total + q[key]!, 0) : null);
 }
@@ -73,7 +79,8 @@ function threeYearGrowth(company: Company, year: Period | null, today: number) {
   return (key: Figure) => {
     const found = company.trailing?.[key];
     const quarterly = found?.years === 3 && isRecent(found.end, today, 200) ? found : null;
-    const now = quarterly ? quarterly.now : year?.[key], before = quarterly ? quarterly.then : then?.[key];
+    const [first, last] = alike(then && year ? [then, year] : []);
+    const now = quarterly ? quarterly.now : last?.[key], before = quarterly ? quarterly.then : first?.[key];
     return {
       rate: now != null && before != null && now > 0 && before > 0 ? 100 * yearlyRate(before, now, 3) : null,
       byYear: !quarterly,
@@ -84,9 +91,9 @@ function threeYearGrowth(company: Company, year: Period | null, today: number) {
 /** Compares only years next to each other: a missing one isn't bridged. */
 function yearsUp(years: readonly Period[]): CompanyNumbers["yearsUp"] {
   const compared = years.slice(1).flatMap((y, i) => {
-    const before = years[i]!;
+    const before = years[i]!, then = yearBeforeEps(y, before);
     const apart = Math.abs(daysBetween(before.end, y.end) - 365);
-    return y.eps === null || before.eps === null || apart > 45 ? [] : [y.eps > before.eps];
+    return y.eps === null || then === null || apart > 45 ? [] : [y.eps > then];
   });
   return compared.length ? { up: compared.filter(Boolean).length, of: compared.length } : null;
 }
@@ -113,9 +120,27 @@ function dividendYield(dividends: History["dividends"], price: number | null, to
   return (100 * paid) / price;
 }
 
-function valuation({ currency }: Company, price: number | null, marketValue: number | null, total: ReturnType<typeof lastFour>) {
-  if (currency) return { priceEarnings: null, priceSales: null };
-  return { priceEarnings: over(price || null, total("eps")), priceSales: over(marketValue, total("sales")) };
+/** The latest fiscal year with figures, unless it's too long ago. */
+function lastYear(company: Company, today: number): Period | null {
+  const last = company.years.findLast(hasFigures);
+  return last && isRecent(last.end, today, 550) ? last : null;
+}
+
+function epsNumbers(company: Company, price: number | null, today: number): EpsNumbers {
+  return {
+    priceEarnings: over(price || null, lastFour(company.quarters, today)("eps")),
+    epsGrowth: threeYearGrowth(company, lastYear(company, today), today)("eps").rate,
+    // The last three changes: more years are kept, for growth over five.
+    yearsUp: yearsUp(company.years.slice(-4)),
+  };
+}
+
+/** Those of the numbers that official earnings would make different. */
+function officialNumbers(company: Company, price: number | null, today: number): Pick<CompanyNumbers, "official"> {
+  if (!hasAdjusted(company)) return {};
+  const shown = epsNumbers(company, price, today), official = epsNumbers(officialOnly(company), price, today);
+  const other = Object.entries(official).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(shown[key as keyof EpsNumbers]));
+  return other.length ? { official: Object.fromEntries(other) } : {};
 }
 
 /**
@@ -127,21 +152,19 @@ export function companyNumbers(company: Company, history: History, index: readon
   const shares = receipt ? null : company.shares;
   const marketValue = shares && price ? shares * price : null;
   const total = lastFour(company.quarters, today);
-  const last = company.years.findLast(hasFigures);
-  const year = last && isRecent(last.end, today, 550) ? last : null;
+  const year = lastYear(company, today);
   const growth = threeYearGrowth(company, year, today);
-  const eps = growth("eps"), sales = growth("sales");
+  const eps = growth("eps"), sales = growth("sales"), priced = receipt || company.currency ? null : price;
   return {
     ...(company.currency && { currency: company.currency }),
     marketValue,
     shares,
-    epsEstimated: company.quarters.at(-1)?.epsEstimated ?? false,
-    ...valuation(company, receipt ? null : price, marketValue, total),
-    epsGrowth: eps.rate,
+    epsEstimated: officialOnly(company).quarters.at(-1)?.epsEstimated ?? false,
+    ...epsNumbers(company, priced, today),
+    ...officialNumbers(company, priced, today),
+    priceSales: company.currency ? null : over(marketValue, total("sales")),
     salesGrowth: sales.rate,
     byYear: { eps: eps.byYear, sales: sales.byYear },
-    // The last three changes: more years are kept, for growth over five.
-    yearsUp: yearsUp(company.years.slice(-4)),
     ...yearFigures(company, year),
     beta: beta(history.bars, index),
     dividendYield: dividendYield(history.dividends, price, today),

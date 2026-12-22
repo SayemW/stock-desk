@@ -1,6 +1,7 @@
 // What part of the chart is in view: how wide its bars are, and how far it's scrolled. Both stay as they
 // were left, over another stock, another timeframe and a reload.
 import type { IChartApi } from "lightweight-charts";
+import { own } from "./keep.ts";
 
 /** Bars in view on the first visit, and the empty ones after the latest. */
 const BARS = 250;
@@ -12,7 +13,7 @@ const WIDTH = "bar-width";
 interface View { width: number; past: number }
 
 function stored(key: string): number | null {
-  const value = Number.parseFloat(localStorage.getItem(key) ?? "");
+  const value = Number.parseFloat(own.getItem(key) ?? "");
   return Number.isFinite(value) ? value : null;
 }
 
@@ -65,8 +66,8 @@ export class ChartView {
   }
 
   #store(width: number) {
-    localStorage.setItem(WIDTH, String(width));
-    localStorage.setItem(this.#key, String(this.#past));
+    own.setItem(WIDTH, String(width));
+    own.setItem(this.#key, String(this.#past));
   }
 
   /** Nothing that `work` does to the view counts as the user's. */
@@ -82,7 +83,7 @@ export class ChartView {
   /** The place stays when the bars become others, as with another timeframe. */
   onto<T extends string | number>(from: readonly T[], to: readonly T[]) {
     this.#past = pastOn(this.#past, from, to);
-    localStorage.setItem(this.#key, String(this.#past));
+    own.setItem(this.#key, String(this.#past));
   }
 
   /** So many new bars came: the latest stays in view if it was, or else the old ones don't move. */
@@ -103,7 +104,7 @@ export class ChartView {
       scale.applyOptions({ barSpacing: width });
       scale.scrollToPosition(within(this.#past, count, room), false);
     } else {
-      const last = this.#chart.panes()[0]!.getSeries()[0]!.data().length;
+      const last = this.#chart.panes()[0]!.getSeries()[0]!.data().length - 1;
       scale.setVisibleLogicalRange({ from: last - BARS, to: last + GAP });
     }
     this.leave();

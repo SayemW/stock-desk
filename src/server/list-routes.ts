@@ -2,38 +2,54 @@
 import type { IncomingMessage } from "node:http";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
+import { checkMeant, signInFirst } from "./meant-for.ts";
+import type { Person } from "./sessions.ts";
 import { known } from "./stock.ts";
-import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
+import { createList, deleteList, readLists, renameList, setMember, STARTER } from "./watchlists.ts";
 
-async function setStock(id: number, symbol: string, adding: boolean) {
+const GONE = "List no longer exists. Reload to refresh.";
+
+/** Someone else's list gets the same answer as one that isn't there. */
+function has(owner: number, id: number) {
+  if (!readLists(db, owner).some((l) => l.id === id)) throw new HttpError(404, GONE);
+}
+
+async function setStock(owner: number, id: number, symbol: string, adding: boolean) {
   if (!id || !symbol) throw new HttpError(400, "Choose a list and symbol");
   if (adding) await known(symbol);
-  setMember(db, id, symbol, adding);
+  // The list may have been deleted in the meantime.
+  has(owner, id);
+  setMember(db, owner, id, symbol, adding);
 }
 
 /** Renames list `id`, or makes a new one without it. */
-function nameList(id: number, given: string | null) {
+function nameList(owner: number, id: number, given: string | null) {
   const name = given?.trim();
   if (!name || name.length > 60) throw new HttpError(400, "Enter a name of 1–60 characters");
-  if (readLists(db).some((l) => l.id !== id && l.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, "Name already in use");
-  if (id) renameList(db, id, name);
-  else createList(db, name);
+  if (readLists(db, owner).some((l) => l.id !== id && l.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, "Name already in use");
+  if (id) renameList(db, owner, id, name);
+  else createList(db, owner, name);
 }
 
-function removeList(id: number) {
-  if (!id || readLists(db).length <= 1) throw new HttpError(409, "Keep at least one list");
-  deleteList(db, id);
+function removeList(owner: number, id: number) {
+  if (!id || readLists(db, owner).length <= 1) throw new HttpError(409, "Keep at least one list");
+  deleteList(db, owner, id);
 }
+
+/** What a visitor sees, who has no lists: the one that everybody begins with. */
+const FOR_VISITORS = [{ id: 0, name: "Watchlist", symbols: STARTER }];
 
 /** GET reads; PUT adds a stock with `symbol`, or makes or renames a list with `name`; DELETE removes either. */
-export async function lists(req: IncomingMessage, arg: string | undefined, query: URLSearchParams) {
-  if (req.method === "GET") return readLists(db);
+export async function lists(req: IncomingMessage, person: Person | null, arg: string | undefined, query: URLSearchParams) {
+  checkMeant(req, person);
+  if (req.method === "GET") return person ? readLists(db, person.id) : FOR_VISITORS;
   if (req.method !== "PUT" && req.method !== "DELETE") throw new HttpError(405, "Not allowed");
-  const id = Number(arg ?? 0);
-  if (arg && !readLists(db).some((l) => l.id === id)) throw new HttpError(404, "List no longer exists. Reload to refresh.");
+  if (!person) throw signInFirst();
+  const owner = person.id, id = Number(arg ?? 0);
+  if (arg) has(owner, id);
   const symbol = query.get("symbol");
-  if (symbol !== null) await setStock(id, symbol, req.method === "PUT");
-  else if (req.method === "PUT") nameList(id, query.get("name"));
-  else removeList(id);
-  return readLists(db);
+  if (symbol !== null) await setStock(owner, id, symbol, req.method === "PUT");
+  else if (req.method === "PUT") nameList(owner, id, query.get("name"));
+  else removeList(owner, id);
+  return readLists(db, owner);
 }

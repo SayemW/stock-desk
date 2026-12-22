@@ -2,12 +2,12 @@ import { layout, choices } from "../src/web/columns.ts";
 import { parseKey } from "../src/shared/measures.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rowWindow, superseded } from "../src/web/table.ts";
-import { compare, percentText, tableCsv } from "../src/web/table-cells.ts";
+import { rowWindow, superseded, withQuote } from "../src/web/table.ts";
+import { compare, percentText, tableCsv, type Rated } from "../src/web/table-cells.ts";
 
 test("CSV preserves row order, precision, zero and empty fields", () => {
   const header = tableCsv([]);
-  assert.match(header, /^Symbol,Company,Combined,RS 12M,EPS rating,Group,Price,Change \(%\),/);
+  assert.match(header, /^Symbol,Company,Composite,RS Rating,EPS Rating,Group RS,Price,Change \(%\),/);
   const csv = tableCsv([
     { symbol: "Z", name: 'A, "B"\nC', price: 0.12345, change: -2, offHigh: 0, yearChange: null, combined: 91, industry: null },
     { symbol: "A", loadFailed: true },
@@ -68,4 +68,12 @@ test("letters sort best first, with stocks that have none last either way", () =
   const sorted = (down: boolean) => rows.toSorted((a, b) => compare(a, b, { key: "pressure", down })).map((r) => r.symbol).join(" ");
   assert.equal(sorted(false), "A+ A A- B+ B B- E null");
   assert.equal(sorted(true), "E B- B B+ A- A A+ null");
+});
+
+test("a second price starts from the stored values, not from the first", () => {
+  const stored = { values: { price: 100, marketValue: 1000, offHigh: -5 }, priceDay: "2026-12-21" };
+  const at = (row: Rated, price: number) => withQuote(row, stored, { price, change: price - 100, day: "2026-12-22" });
+  const row = { symbol: "A", values: stored.values };
+  assert.deepEqual(at(at(row, 120), 90), at(row, 90));
+  assert.equal(withQuote(row, stored), row);
 });

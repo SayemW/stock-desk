@@ -1,6 +1,6 @@
 // Brings all stocks' data up to date, and works out from it what needs every stock.
 import { combine, priceParts, type Grades } from "../shared/combined.ts";
-import { companyRatings } from "../shared/company-ratings.ts";
+import { companyGrades } from "./company-grades.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import { bulkStatus, download, storedDay } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
@@ -8,6 +8,8 @@ import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay, readPrices } from "./pass.ts";
+import { updateOwners } from "./owners.ts";
+import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { downloadShareCounts } from "./share-counts.ts";
@@ -98,7 +100,7 @@ async function rankStored() {
   const symbols = stocks.map((s) => s.symbol);
   const companies = await readCompanies(symbols);
   // The company ratings need no prices, so a missing S&P 500 mustn't cost them.
-  const next: Grades | null = companyStatus(symbols, false).complete ? companyRatings(companies.values()) : null;
+  const next: Grades | null = companyStatus(symbols, false).complete ? companyGrades(companies.values()) : null;
   grades = next;
   const index = await storedIndex().catch(async (error: unknown) => {
     // Nor the reports, which don't need it either.
@@ -138,6 +140,11 @@ async function refreshCompanies() {
   }
 }
 
+function sayUnfilled(error: unknown): number {
+  console.error("Couldn't fill in the first trading days:", (error as Error).message);
+  return 0;
+}
+
 let refreshing = false;
 
 /** Brings all data up to date. Our own downloads are only for what the published data lacks, or has too old. */
@@ -146,12 +153,14 @@ export async function refresh() {
   refreshing = true;
   try {
     const changed = await updatePublished();
+    if (await fillFirstTrades().catch(sayUnfilled)) await rank();
     // Prices first: their splits are needed for the earnings.
     if (!covered("prices")) await refreshAll();
     else if (changed) await rank();
     if (!covered("companies")) await refreshCompanies();
+    const funds = await updateOwners();
     // Last, as it takes some minutes the first time, and the ratings hardly need it.
-    if (await downloadShareCounts(await allSymbols())) await rank();
+    if (await downloadShareCounts(await allSymbols()) || funds) await rank();
   } catch (error) {
     console.error("Couldn't bring the data up to date:", (error as Error).message);
   } finally {

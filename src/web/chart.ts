@@ -1,4 +1,5 @@
 import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
+import { isGroup } from "../shared/industry.ts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
 import type { Rating } from "../shared/strength.ts";
@@ -8,7 +9,7 @@ import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
 import { chartColors, makeColourPicker, type ChartColors } from "./chart-colours.ts";
-import { AVERAGES, makeSeries, openChart } from "./chart-series.ts";
+import { averageText, AVERAGES, makeSeries, openChart } from "./chart-series.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypePicker, type ChartType } from "./chart-type.ts";
 import { rearranged } from "./parts.ts";
@@ -16,8 +17,10 @@ import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEndLabel } from "./end-label.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
+import { markOf } from "./eps-mark.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
+import { own } from "./keep.ts";
 import { makeIndicators } from "./indicators.ts";
 import { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
@@ -42,26 +45,27 @@ const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: nu
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
-function makeOverlays(chart: IChartApi, { bars, relative, index }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
+function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
+  own.watch(drawings.heard);
   const earnings = makeEarningsMarks(chart, bars, colors.text, colors.background);
-  const strength = makeEndLabel(chart, relative, "600 20px system-ui, sans-serif", () => ({ color: colors.strength, background: colors.background }));
+  const strength = makeEndLabel(chart, relative, "600 20px system-ui, sans-serif", () => ({ color: colors.strength, background: colors.background }), bars);
   // The line's own colour is too faint to read.
-  const name = makeEndLabel(chart, index, "11px system-ui, sans-serif", () => ({ color: colors.text, background: colors.background }));
+  const name = makeEndLabel(chart, index, "11px system-ui, sans-serif", () => ({ color: colors.text, background: colors.background }), bars);
   const prices = makePriceMarks(chart, bars, colors.text);
-  const strip = makeFiguresStrip(chart, colors);
+  const strip = makeFiguresStrip(chart, colors, fitted);
   return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, index: name, prices }, colors) };
 }
 
 /** The line over the chart: a bar's prices, and what each line is. */
-function legendOf(bar: Bar, previous: Bar | undefined, timeframe: Timeframe, colors: ChartColors): HTMLElement[] {
+function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLElement[]): HTMLElement[] {
   const change = previous ? percentChange(bar.close, previous.close) : null;
   const prices = `O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
   return [
     el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${amount(bar.volume)}${bar.partial ? " so far today" : ""}   `),
-    ...AVERAGES[timeframe].map(([length, color]) => el("span", `${length} avg  `, { style: `color:${colors[color]}` })),
+    ...averages,
   ];
 }
 
@@ -69,7 +73,7 @@ function legendOf(bar: Bar, previous: Bar | undefined, timeframe: Timeframe, col
 function earningsMarks(figures: Financials | null, bars: readonly Bar[]): EarningsMark[] {
   return (figures?.quarters ?? []).flatMap((q) => {
     const bar = q.announced ? barFrom(bars, q.announced) : undefined;
-    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${q.epsEstimated ? "~" : ""}${signed(q.epsChange)}` }] : [];
+    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${markOf(q)}${signed(q.epsChange)}` }] : [];
   });
 }
 
@@ -106,7 +110,8 @@ class StockChart {
   #over: ReturnType<typeof makeOverlays>;
   #compare: ReturnType<typeof makeCompare>;
   #types: ReturnType<typeof makeTypePicker>;
-  #type = (): ChartType => this.#types.now();
+  /** A group's index has no highs or lows, so it is always a line. */
+  #type = (): ChartType => (this.#now && isGroup(this.#now.history.symbol) ? "closes" : this.#types.now());
   #indicators: ReturnType<typeof makeIndicators>;
   #picker: ReturnType<typeof makeIndicatorPicker>;
   #chosen = () => this.#picker.now();
@@ -146,7 +151,7 @@ class StockChart {
       if (this.#within) return this.#intraday?.setIndicators(this.#chosen());
       if (this.#now) this.#redraw(this.#now);
     });
-    makeColourPicker(indicators, this.#colors, () => this.#recolour());
+    makeColourPicker(indicators, this.#colors, () => (this.#within ? "" : this.#now?.timeframe ?? "D"), () => this.#recolour());
     this.#chart.subscribeCrosshairMove((move) => this.#describe(this.#places.get(move.time as string)));
     this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
   }
@@ -217,6 +222,7 @@ class StockChart {
     const bars = aggregate(history.bars, timeframe);
     if (this.#now && this.#now.timeframe !== timeframe) this.#view.onto(this.#shown.map((b) => b.time), bars.map((b) => b.time));
     this.#now = { history, index, figures, timeframe };
+    this.#types.only(isGroup(history.symbol));
     this.#hidden = leftOut(bars, earliestLine(history.symbol));
     this.#draw(this.#now, bars);
   }
@@ -266,7 +272,7 @@ class StockChart {
   /** The strip under the chart, and the announcements. */
   #drawFigures({ history, figures, timeframe }: Request) {
     const { periods, unit } = stripFigures(figures, timeframe);
-    this.#over.strip.show(indexNamed(history.symbol) ? null : periods, [...this.#places.keys()], unit, figures?.currency);
+    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, figures?.currency);
     this.#over.earnings.show(earningsMarks(figures, this.#shown));
   }
 
@@ -279,7 +285,7 @@ class StockChart {
     const { strengthEnd, indexEnd } = this.#series.show(bars, this.#hidden, against, timeframe, this.#type());
     this.#over.drawings.show(symbol, [...this.#places.keys()]);
     // Bases and buy points are for stocks.
-    const found = this.#over.bases.show(market ? [] : history.bars, this.#shown, timeframe);
+    const found = this.#over.bases.show(symbol.startsWith("^") ? [] : history.bars, this.#shown, timeframe);
     const selling = this.#picker.has("selling") && market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
     this.#over.marks.show({
       symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, indexEnd, levels: found.levels,
@@ -292,12 +298,17 @@ class StockChart {
     });
   }
 
+  #averages(at: number): HTMLElement[] {
+    const values = this.#series.averagesAt(at);
+    return AVERAGES[this.#now!.timeframe].flatMap(([length, color], i) => averageText(length, values[i], this.#colors[color]));
+  }
+
   /** Writes the legend for the bar at a place, or the latest. */
   #describe(at = this.#shown.length - 1) {
     // Changing a series moves the crosshair, when the bars and what is compared don't match yet.
     if (this.#drawing || this.#within) return;
     const bar = this.#shown[at];
-    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#now!.timeframe, this.#colors), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
+    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#averages(at)), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
   }
 }
 
