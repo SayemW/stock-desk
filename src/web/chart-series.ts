@@ -1,5 +1,5 @@
 // The chart's window and its lines: the prices, their averages, the S&P 500, relative strength and volume.
-import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi } from "lightweight-charts";
+import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type AutoscaleInfo, type IChartApi } from "lightweight-charts";
 import { relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { makeTypeSeries } from "./chart-type.ts";
@@ -38,9 +38,20 @@ export function openChart(container: HTMLElement, colors: ChartColors): IChartAp
 /** A line with no price written at its end. */
 export const QUIET = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false } as const;
 
+/**
+ * The markers over and under the bars ask for the same room however low the chart is. Here it's at
+ * most a twelfth of the height each, or with indicators in panes below, the bars would end up flat.
+ */
+export function withinHeight(info: AutoscaleInfo | null, height: number): AutoscaleInfo | null {
+  if (!info?.margins) return info;
+  const { above, below } = info.margins;
+  return { ...info, margins: { above: Math.min(above, height / 12), below: Math.min(below, height / 12) } };
+}
+
 function addSeries(chart: IChartApi, colors: ChartColors) {
   const { up, down, ink, market, strength } = colors;
   const bars = chart.addSeries(BarSeries, { upColor: up, downColor: down, thinBars: false });
+  bars.applyOptions({ autoscaleInfoProvider: (own: () => AutoscaleInfo | null) => withinHeight(own(), bars.getPane().getHeight()) });
   const typed = makeTypeSeries(chart, bars, colors);
   // The S&P 500 in a band along the top, on a scale of its own: its course, without squeezing the prices.
   const index = chart.addSeries(LineSeries, { ...QUIET, color: market, priceScaleId: "spx", crosshairMarkerVisible: false });
