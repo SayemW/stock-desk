@@ -118,6 +118,16 @@ interface Options {
 
 type Fetch = (symbol: string) => Promise<History>;
 
+const tooMany = (error: unknown) => error instanceof HttpError && error.status === 429;
+
+/** Stores that a stock's prices couldn't be had, and says how: "none" where the source has none. */
+function saveFailure(symbol: string, error: unknown): "none" | "refused" | "failed" {
+  const none = (error instanceof HttpError && error.status === 404) || (error as Error).message.startsWith("No prices for");
+  save(symbol, none ? "none" : "failed", null);
+  if (none) return "none";
+  return tooMany(error) ? "refused" : "failed";
+}
+
 /** Fetches and stores one stock's prices; "refused" once waiting hasn't helped. */
 async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType<typeof holdOff>, pause: number) {
   for (let attempt = 1; ; attempt++) {
@@ -126,15 +136,8 @@ async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType
       save(symbol, "ok", await fetchHistory(symbol));
       return "ok";
     } catch (error) {
-      const status = error instanceof HttpError ? error.status : 0;
-      if (status === 429 && attempt <= 3) {
-        gate.hold(pause * attempt);
-        continue;
-      }
-      const none = status === 404 || (error as Error).message.startsWith("No prices for");
-      save(symbol, none ? "none" : "failed", null);
-      if (none) return "none";
-      return status === 429 ? "refused" : "failed";
+      if (!tooMany(error) || attempt > 3) return saveFailure(symbol, error);
+      gate.hold(pause * attempt);
     }
   }
 }
