@@ -148,7 +148,7 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
 });
 
 const rowActions = makeRowActions($("#tablewrap"), {
-  flags, lists, picked: table.picks.now, clear: table.picks.clear,
+  flags, lists, alerts: alerts.store, picked: table.picks.now, clear: table.picks.clear,
   showing: () => (reports.showing("flagged") ? "flagged" : reports.showing() ? "other" : "list"),
   again: () => void reports.run(),
 });
