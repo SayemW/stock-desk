@@ -42,11 +42,13 @@ export function settledAt(now: number): number {
 
 /**
  * The history with today's bar put in, or as it was if the bar is older than what's there. Null when
- * days between are missing or unfinished, as on a page left open overnight: load the history again.
+ * days between are missing or unfinished, or when it was fetched before today, and so doesn't know of
+ * a split that took effect since. A page left open overnight has all of these: load the history again.
  */
 export function withToday(history: History, bar: Bar): History | null {
   const last = history.bars.at(-1);
   if (last && bar.time < last.time) return history;
+  if (newYork(Date.parse(history.fetchedAt)).day < bar.time) return null;
   if (last?.time === bar.time) return { ...history, bars: [...history.bars.slice(0, -1), bar] };
   if (last && (last.partial || last.time !== sessionBefore(bar.time))) return null;
   return { ...history, bars: [...history.bars, bar] };
