@@ -16,7 +16,7 @@ export function setPastDay(day: string | null) {
 export const untilMoved = () => leaving.signal;
 
 /** Not about any day, or about today whatever the page shows: alerts keep watching today's prices. */
-const UNDATED = new Set(["watch", "search", "measures", "status", "alert-quotes", "past"]);
+const UNDATED = new Set(["watch", "search", "measures", "status", "alert-quotes", "alert-check", "past"]);
 /** What the server can also answer as of a past day. */
 const DATED = new Set(["ratings", "screen", "values", "market", "reports", "row", "company", "history", "financials"]);
 
