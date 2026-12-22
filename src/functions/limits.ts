@@ -9,7 +9,7 @@ export const DAY_CALLS = 2000;
 /** Different stocks a day. */
 export const DAY_STOCKS = 1000;
 /** Different past days a day. Each has a price of every stock: a year of them would be the whole store. */
-export const DAY_PAST = 30;
+export const DAY_PAST = 40;
 /** Stocks in one request. */
 export const MOST_STOCKS = 25;
 /** Things changed a day in requests that take many. Each is a row written, and a day has 100,000 for all of us. */

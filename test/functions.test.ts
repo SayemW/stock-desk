@@ -306,7 +306,7 @@ test("a person looks at so many past days a day, each as often as they like", as
   const refused = await thrown(limits.past("1", last));
   assert.equal(written(), before, "neither what counts already nor what is refused is a write");
   assert.deepEqual([refused.status, refused.retry], [429, 3600]);
-  assert.match(refused.error, /30 different past days/);
+  assert.match(refused.error, /40 different past days/);
   for (const text of ["", "2026-12-1", "2026-12-01 ", "%"]) assert.equal((await thrown(limits.past("2", text))).status, 400, text);
   await limits.past("2", last);
   assert.deepEqual(sqlite.prepare("SELECT symbols, past FROM days ORDER BY person").all().map((r) => ({ ...r })), [{ symbols: " A ", past: ` ${days.join(" ")} ` }, { symbols: " ", past: ` ${last} ` }]);
