@@ -1,6 +1,6 @@
 // Daily prices, volume and splits.
 import { cached } from "./db.ts";
-import { politeClient } from "./fetch.ts";
+import { HttpError, politeClient } from "./fetch.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 
 const get = politeClient(200);
@@ -84,10 +84,51 @@ async function fetchChart(client: typeof get, symbol: string, range: string): Pr
   return parseChart(symbol, (await (await client(url)).json()) as ChartAnswer);
 }
 
+/** Two years of sessions, which is as far back as anything over all stocks looks. */
+const KEPT = 505;
+
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
 export async function recentHistory(symbol: string): Promise<History> {
   const all = await fetchChart(getInBulk, symbol, "range=5y");
-  return { ...all, bars: all.bars.slice(-505) };
+  return { ...all, bars: all.bars.slice(-KEPT) };
+}
+
+/** What is kept of a stock's prices from one day to the next. */
+export type Kept = Pick<History, "bars" | "splits" | "dividends">;
+
+/** Fewer days in common than this can't show that the two are on the same share count. */
+const COMMON = 5;
+
+/**
+ * The stored prices with the last month's put over their end. Null where that wouldn't be right, and
+ * all of them have to be fetched: after a split, a spin-off or a correction, which change old prices.
+ */
+export function extendHistory(kept: Kept, month: History): History | null {
+  const stored = new Map(kept.bars.map((b) => [b.time, b]));
+  const common = month.bars.filter((b) => stored.has(b.time) && !stored.get(b.time)!.partial);
+  const [first] = common;
+  const known = new Set(kept.splits.map((s) => s.date));
+  if (!first || !kept.dividends || common.length < COMMON || month.splits.some((s) => !known.has(s.date))) return null;
+  // The oldest day in common has long settled, so any difference is an adjustment.
+  if (Math.abs(first.close / stored.get(first.time)!.close - 1) > 1e-4) return null;
+  const bars = [...kept.bars.filter((b) => b.time < first.time), ...month.bars.filter((b) => b.time >= first.time)];
+  const paid = new Map([...kept.dividends, ...(month.dividends ?? [])].map((d) => [d.date, d]));
+  return {
+    ...month,
+    bars: bars.slice(-KEPT),
+    splits: kept.splits,
+    dividends: [...paid.values()].sort((a, b) => a.date.localeCompare(b.date)),
+  };
+}
+
+/** The same as `recentHistory`, fetching only the last month where the rest is stored and still right. */
+export async function updatedHistory(symbol: string, kept: Kept | null): Promise<History> {
+  const month = kept?.bars.length ? await fetchChart(getInBulk, symbol, "range=1mo").catch((error: unknown) => {
+    if (error instanceof HttpError || !(error as Error).message.startsWith("No prices for")) throw error;
+    // It hasn't traded for a month, which doesn't mean that it never did.
+    return null;
+  }) : null;
+  return (month && extendHistory(kept!, month)) ?? recentHistory(symbol);
 }
 
 export function history(symbol: string): Promise<History> {
