@@ -2,7 +2,8 @@ import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, resolve } from "node:path";
 import { HOST, PORT, SEC_CONTACT } from "./config.ts";
-import { addToWatch, removeFromWatch, watchList } from "./db.ts";
+import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
+import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { companyFinancials } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
@@ -32,12 +33,30 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , what, arg] = url.pathname.split("/").map(decodeURIComponent);
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
   if (what === "watch") {
-    if (req.method === "GET") return watchList();
-    // A page from another site can't send these methods here without permission.
-    if (req.method === "PUT") addToWatch(await known(arg!));
-    else if (req.method === "DELETE") removeFromWatch(arg!);
-    else throw new HttpError(405, "Not allowed");
-    return watchList();
+    if (req.method === "GET") return readLists(db);
+    if (req.method !== "PUT" && req.method !== "DELETE") throw new HttpError(405, "Not allowed");
+    const id = Number(arg);
+    const target = url.searchParams.get("symbol");
+    const adding = req.method === "PUT";
+    if (target && adding) await known(target);
+    const lists = readLists(db);
+    if (arg && !lists.some(l => l.id === id)) throw new HttpError(404, "List no longer exists. Reload to refresh.");
+    if (target !== null) {
+      if (!arg || !target) throw new HttpError(400, "Choose a list and symbol");
+      setMember(db, id, target, adding);
+    } else if (adding) {
+      const name = url.searchParams.get("name")?.trim();
+      if (!name || name.length > 60) throw new HttpError(400, "Enter a name of 1–60 characters");
+      if (lists.some(l => l.id !== id && l.name.toLowerCase() === name.toLowerCase())) {
+        throw new HttpError(409, "Name already in use");
+      }
+      if (arg) renameList(db, id, name);
+      else createList(db, name);
+    } else {
+      if (!arg || lists.length <= 1) throw new HttpError(409, "Keep at least one list");
+      deleteList(db, id);
+    }
+    return readLists(db);
   }
   const symbol = await known(arg ?? "");
   if (what === "history") return history(symbol);

@@ -1,12 +1,12 @@
+import { initLists } from "./watchlists.ts";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { DATA_DIR } from "./config.ts";
 
-const db = new DatabaseSync(join(DATA_DIR, "stock-desk.sqlite"));
+export const db = new DatabaseSync(join(DATA_DIR, "stock-desk.sqlite"));
 db.exec(`
   PRAGMA journal_mode = WAL;
   CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, fetched_at INTEGER NOT NULL);
-  CREATE TABLE IF NOT EXISTS watch (symbol TEXT PRIMARY KEY, position INTEGER NOT NULL);
 `);
 
 const running = new Map<string, Promise<unknown>>();
@@ -37,20 +37,10 @@ export async function cached<T>(key: string, maxAge: number, fetchValue: () => P
 
 const STARTER = ["NVDA", "AAPL", "MSFT", "AMZN", "META", "GOOGL", "AVGO", "TSLA", "LLY", "COST", "NFLX", "PLTR"];
 
-export function watchList(): string[] {
-  return db.prepare("SELECT symbol FROM watch ORDER BY position").all().map((r) => String(r.symbol));
-}
-
-export function addToWatch(symbol: string): void {
-  db.prepare("INSERT OR IGNORE INTO watch SELECT ?, coalesce(max(position), 0) + 1 FROM watch").run(symbol);
-}
-
-export function removeFromWatch(symbol: string): void {
-  db.prepare("DELETE FROM watch WHERE symbol = ?").run(symbol);
-}
-
-// Only a brand new database gets the starter list, so an emptied list stays empty.
 if (db.prepare("PRAGMA user_version").get()!.user_version === 0) {
-  STARTER.forEach(addToWatch);
-  db.exec("PRAGMA user_version = 1");
+  db.exec("BEGIN; CREATE TABLE IF NOT EXISTS watch (symbol TEXT PRIMARY KEY, position INTEGER NOT NULL)");
+  const insert = db.prepare("INSERT OR IGNORE INTO watch VALUES (?, ?)");
+  STARTER.forEach((symbol, position) => insert.run(symbol, position));
+  db.exec("PRAGMA user_version = 1; COMMIT");
 }
+initLists(db);
