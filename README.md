@@ -31,8 +31,9 @@ first time takes about an hour or two more (slow on purpose, as SEC refuses fast
 GB of download, little of it kept; later only new filings are fetched.
 
 Once a day's data is published in this project's releases, the app takes it from there instead:
-every company's figures in one small download, checked against its checksums and put in place all at
-once. It looks every hour. If that fails the data already here stays in use, and the app does its
+every company's figures and the ratings in one small download, checked against its checksums and put in
+place all at once. It looks every hour. Those ratings show, with their day, until the app has worked out
+its own from the prices it downloads. If that fails the data already here stays in use, and the app does its
 own download only when the published data is missing or more than two sessions late. Your lists are
 never touched. `PUBLISHED=0` turns this off.
 
@@ -57,7 +58,8 @@ Reports above the table use stocks with prices on the latest stored session. New
 high in the preceding 252 sessions and are sorted by daily price change. Biggest volume rises lists
 stocks above their prior 50-session average volume, largest percentage increase first.
 The two base reports show stocks forming a base within 5% below its buy point or breaking out in
-the latest session. All four reports require a close of at least $10 and an average of at least
+the latest session. Just reported earnings lists results announced (8-K item 2.02) from a week before
+the latest session on; growth stays blank until the figures are in SEC's data. All five reports require a close of at least $10 and an average of at least
 100,000 shares per day over the preceding 50 sessions.
 
 ## Working on it
@@ -97,7 +99,7 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
   with the change and the after-tax margin (fiscal years on the monthly chart).
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
   the view.
-- Price bars and other chart types, volume with its average, moving averages, the S&P 500 for
+- Price bars, candles or a line of closes, volume with its average, moving averages, the S&P 500 for
   comparison, and a relative strength line: the stock's price divided by the S&P 500.
 - Highs and lows marked with their prices, earnings dates with the change, splits, the first
   trading day.
@@ -112,7 +114,7 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 
 ### The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
-- Ratings from 1 to 99 against all US stocks: relative strength (12, 6 and 3 months), earnings,
+- Ratings from 1 to 99 against US-listed companies: relative strength (12, 6 and 3 months), earnings,
   group strength, and one that combines them. Letters for buying and selling pressure, and for sales,
   margins and return on equity.
 - Growth over 3 years and how steady it is, margins, return on equity, cash flow, debt, price to

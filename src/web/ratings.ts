@@ -50,9 +50,7 @@ export function showRatings(root: HTMLElement, values: StockValues | string | nu
     if (label === "Earnings" && value === "—" && noEarnings) dd.title = `No earnings rating: ${noEarnings}.`;
     list.append(el("dt", label), dd);
   }
-  const head = el("h2", "Ratings");
-  if (values?.asOf) head.append(el("small", ` ${values.asOf}`));
-  root.replaceChildren(head, list, ...(note ? [el("p", note)] : []));
+  root.replaceChildren(el("h2", "Ratings"), list, ...(note ? [el("p", note)] : []));
 }
 
 export function showYears(root: HTMLElement, figures: Financials | string) {

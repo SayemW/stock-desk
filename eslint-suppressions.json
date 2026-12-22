@@ -4,17 +4,6 @@
       "count": 1
     }
   },
-  "src/server/main.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/server/measures.ts": {
     "@typescript-eslint/max-params": {
       "count": 1
@@ -28,26 +17,10 @@
       "count": 1
     }
   },
-  "src/shared/market.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/shared/measures.ts": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "src/shared/series.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
