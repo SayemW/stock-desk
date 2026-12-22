@@ -1,7 +1,7 @@
 // EPS, sales and margin in a strip under the chart, each period's figures between the bars it ran from and to.
 import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import type { Period } from "../shared/types.ts";
-import { keepHeights } from "./chart-heights.ts";
+import { keepHeights, type Fitted } from "./chart-heights.ts";
 import { amount, signed } from "./format.ts";
 import { overlay, type Scope } from "./overlay.ts";
 
@@ -133,13 +133,13 @@ export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time:
   middles.forEach((y, i) => context.fillText(strip.names[i]!, LOGO, y));
 }
 
-export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
+export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: (now: Fitted) => void) {
   let series: ISeriesApi<"Line"> | null = null;
   let strip: Strip = { columns: [], names: [] };
   let held: string[] = [];
   let redraw = () => {};
   const x = (time: string) => chart.timeScale().timeToCoordinate(time as Time);
-  const heights = keepHeights(chart, () => series?.getPane() ?? null);
+  const heights = keepHeights(chart, fitted, () => series?.getPane() ?? null);
 
   return {
     /** To be called when other panes have come or gone. */

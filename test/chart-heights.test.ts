@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { heights, shareOf, STRIP } from "../src/web/chart-heights.ts";
+import { heights, shareOf, STRIP, topRoom } from "../src/web/chart-heights.ts";
 
 const usual = { strip: true, share: 0.2, others: [] };
 const there = (total: number, asked = usual) => {
@@ -33,4 +33,11 @@ test("everything together is as high as the chart, with indicators too", () => {
 test("a kept part of the volume is used, and the usual one where it isn't right", () => {
   assert.equal(shareOf("0.35"), 0.35);
   for (const wrong of [null, "", "x", "0", "2"]) assert.equal(shareOf(wrong), 0.2);
+});
+
+test("the bars stay clear of the tools over them, however low the chart", () => {
+  for (const height of [130, 190, 300, 414, 700]) {
+    assert.ok(topRoom(height).bars * height >= 47.9, String(height));
+    assert.ok(topRoom(height).index * height >= 33.9, String(height));
+  }
 });

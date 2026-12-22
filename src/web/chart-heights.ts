@@ -38,10 +38,26 @@ export function shareOf(text: string | null): number {
   return share >= 0.05 && share <= 0.8 ? share : USUAL;
 }
 
+/** The tools' row over the prices, and the labels under it, which the bars keep clear of. */
+const TOOLS = 34, LABELS = 14;
+
+/** What the prices, and the S&P 500 above them, leave free at the top: parts of the height. */
+export function topRoom(prices: number) {
+  const part = (pixels: number, usual: number) => Math.min(0.4, Math.max(usual, pixels / prices));
+  return { bars: part(TOOLS + LABELS, 0.15), index: part(TOOLS, 0.05) };
+}
+
+/** What became of the prices and the volume. */
+export interface Fitted { prices: number; volume: boolean }
+
 type Pane = IPaneApi<Time>;
 
-/** Prices and volume are the first two panes; `strip` gives the figures' one, where there is one. */
-export function keepHeights(chart: IChartApi, strip: () => Pane | null = () => null) {
+/**
+ * Prices and volume are the first two panes; `strip` gives the figures' one, where there is one.
+ * `fitted` is called when the prices have another height, or the volume goes or comes.
+ */
+export function keepHeights(chart: IChartApi, fitted: (now: Fitted) => void, strip: () => Pane | null = () => null) {
+  let told = "";
   let set: number[] = [];
   let others: number[] = [];
   const total = (panes: readonly Pane[]) => panes.reduce((sum, pane) => sum + pane.getHeight(), 0);
@@ -55,6 +71,10 @@ export function keepHeights(chart: IChartApi, strip: () => Pane | null = () => n
     const wanted = heights(high, { strip: strip() !== null, share: shareOf(localStorage.getItem(KEPT)), others });
     set = panes.map((pane, i) => (i === 0 ? wanted.prices : i === 1 ? wanted.volume : pane === strip() ? wanted.strip : wanted.others[middle.indexOf(pane)]!));
     panes.forEach((pane, i) => { if (Math.abs(pane.getStretchFactor() - set[i]!) > 0.001) pane.setStretchFactor(set[i]!); });
+    const now = { prices: Math.round(wanted.prices), volume: wanted.volume > GONE };
+    if (told === JSON.stringify(now)) return;
+    told = JSON.stringify(now);
+    fitted(now);
   }
 
   /** A line between two panes was dragged, if they are no longer as high as they were made. */

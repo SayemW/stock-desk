@@ -1,5 +1,5 @@
 // The chart of prices within the day. It is one of its own, as its bars go by the minute, not the day.
-import { BarSeries, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
+import { BarSeries, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi, type ISeriesApi, type LineData, type UTCTimestamp } from "lightweight-charts";
 import { newYork } from "../shared/calendar.ts";
 import type { Indicator } from "../shared/indicators.ts";
 import type { Intraday, IntradayBar } from "../shared/intraday.ts";
@@ -7,8 +7,8 @@ import { percentChange, sma } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
 import type { ChartColors } from "./chart-colours.ts";
-import { openChart, paler, QUIET } from "./chart-series.ts";
-import { keepHeights } from "./chart-heights.ts";
+import { averageText, openChart, paler, QUIET } from "./chart-series.ts";
+import { keepHeights, topRoom } from "./chart-heights.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, rose, type ChartType } from "./chart-type.ts";
 import { amount, axisFormat, el, price, signed } from "./format.ts";
@@ -100,7 +100,10 @@ export class IntradayChart {
     this.#average = this.#chart.addSeries(LineSeries, { ...QUIET, color: colors.short, crosshairMarkerVisible: false });
     this.#volume = this.#chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
     this.#volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
-    this.#heights = keepHeights(this.#chart);
+    this.#heights = keepHeights(this.#chart, ({ prices, volume }) => {
+      this.#bars.priceScale().applyOptions({ scaleMargins: { top: topRoom(prices).bars, bottom: 0.08 } });
+      this.#volume.applyOptions({ visible: volume });
+    });
     this.#indicators = makeIndicators(this.#chart, colors);
     this.#chart.subscribeCrosshairMove((move) => this.#describe(move.time === undefined ? undefined : this.#times.indexOf(move.time as UTCTimestamp)));
   }
@@ -168,7 +171,7 @@ export class IntradayChart {
     const change = before === null ? "" : `  ${signed(percentChange(bar.close, before))} from the close before`;
     this.#legend.replaceChildren(
       el("span", `${when.format(this.#times[at]! * 1000)} in New York  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}${change}  Vol ${amount(bar.volume)}   `),
-      el("span", `${AVERAGE} avg  `, { style: `color:${this.#colors.short}` }),
+      ...averageText(AVERAGE, (this.#average.dataByIndex(at) as LineData | null)?.value, this.#colors.short),
       ...this.#indicators.describe(at),
     );
   }

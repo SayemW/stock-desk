@@ -1,11 +1,12 @@
 // The chart's window and its lines: the prices, their averages, the S&P 500, relative strength and volume.
-import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type AutoscaleInfo, type IChartApi } from "lightweight-charts";
+import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type AutoscaleInfo, type IChartApi, type LineData } from "lightweight-charts";
 import { relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
+import { topRoom, type Fitted } from "./chart-heights.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { rose, makeTypeSeries, type ChartType } from "./chart-type.ts";
 import { align } from "./compare.ts";
-import { axisFormat } from "./format.ts";
+import { axisFormat, el, price } from "./format.ts";
 
 /** Moving averages by timeframe: length and colour. The ten months are about the 200 days, so they have the longer one's. */
 export const AVERAGES: Record<Timeframe, [number, "short" | "long"][]> = {
@@ -16,6 +17,10 @@ export const AVERAGES: Record<Timeframe, [number, "short" | "long"][]> = {
 
 /** A colour as see-through as volume is, for the prices over it to stand out. */
 export const paler = (color: string) => `${color}80`;
+
+/** An average's value for the legend, in its colour; nothing where there aren't bars enough. */
+export const averageText = (length: number, value: number | null | undefined, color: string) =>
+  (value == null ? [] : [el("span", `${length} avg ${price(value)}  `, { style: `color:${color}` })]);
 
 export function openChart(container: HTMLElement, colors: ChartColors): IChartApi {
   return createChart(container, {
@@ -63,6 +68,8 @@ function addSeries(chart: IChartApi, colors: ChartColors) {
 
 export function makeSeries(chart: IChartApi, colors: ChartColors) {
   const { bars, typed, index, relative, volume, volumeAverage, averages } = addSeries(chart, colors);
+  let average = false;
+  let room: Fitted = { prices: 0, volume: true };
 
   return {
     bars,
@@ -75,7 +82,21 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
       typed.recolour();
       relative.applyOptions({ color: colors.strength });
     },
-    showVolumeAverage: (on: boolean) => volumeAverage.applyOptions({ visible: on }),
+    showVolumeAverage(on: boolean) {
+      average = on;
+      volumeAverage.applyOptions({ visible: on && room.volume });
+    },
+    /** The averages' values at a bar, counted from the first one drawn. */
+    averagesAt: (place: number) => averages.map((series) => (series.dataByIndex(place) as LineData | null)?.value ?? null),
+    /** The chart has another height. */
+    fitted(now: Fitted) {
+      room = now;
+      const top = topRoom(now.prices);
+      bars.priceScale().applyOptions({ scaleMargins: { top: top.bars, bottom: 0.14 } });
+      chart.priceScale("spx").applyOptions({ scaleMargins: { top: top.index, bottom: Math.min(0.7, 0.8 - top.index) } });
+      volume.applyOptions({ visible: now.volume });
+      volumeAverage.applyOptions({ visible: average && now.volume });
+    },
     /** Takes off what lies over the bars before they change, so that no days are left over from it. */
     clear() {
       typed.clear();
