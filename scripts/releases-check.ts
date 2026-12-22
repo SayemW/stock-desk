@@ -1,4 +1,4 @@
-// Checks the table of adjusted earnings before it is made public: figures in the agreed columns, and
+// Checks a table of adjusted earnings, by quarters or of their growth, before it is made public: figures in the agreed columns, and
 // no text of a release or address of a person. Says only where a fault is, never what it is.
 //   node scripts/releases-check.ts FILE
 import { readFileSync } from "node:fs";
@@ -20,21 +20,40 @@ export const COLUMNS: readonly (readonly [name: string, form: RegExp])[] = [
   ["how", /^[\w ()/:+-]{1,80}$/],
 ];
 
+const SEC = String.raw`https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/[\w./-]{1,150}`;
+/** The table of the growth over three years. */
+export const GROWTH_COLUMNS: typeof COLUMNS = [
+  COLUMNS[0]!,
+  ["end", /^(\d{4}-\d\d-\d\d)?$/],
+  ["now", PER_SHARE],
+  ["then", PER_SHARE],
+  ["year_end", /^(\d{4}-\d\d-\d\d)?$/],
+  ["year_now", PER_SHARE],
+  ["year_then", PER_SHARE],
+  ["filings", new RegExp(`^(${SEC}( ${SEC}){0,19})?$`)],
+  ["how", /^[\w ()/:;+-]{1,400}$/],
+];
+const headOf = (columns: typeof COLUMNS) => columns.map(([name]) => name).join(",");
+
 /** What is wrong with the table; empty if nothing is. */
 export function faults(csv: string): string[] {
   const [head, ...rows] = csv.trimEnd().split(/\r?\n/);
-  if (head !== COLUMNS.map(([name]) => name).join(",")) return ["line 1: not the agreed columns"];
+  const columns = [COLUMNS, GROWTH_COLUMNS].find((c) => head === headOf(c));
+  if (!columns) return ["line 1: not the agreed columns"];
   if (!rows.length) return ["no rows"];
   return rows.flatMap((row, i) => {
     const cells = row.split(",");
-    if (cells.length !== COLUMNS.length) return [`line ${i + 2}: not ${COLUMNS.length} cells`];
-    return COLUMNS.flatMap(([name, form], c) => (form.test(cells[c]!) ? [] : [`line ${i + 2}: ${name}`]));
+    if (cells.length !== columns.length) return [`line ${i + 2}: not ${columns.length} cells`];
+    return columns.flatMap(([name, form], c) => (form.test(cells[c]!) ? [] : [`line ${i + 2}: ${name}`]));
   });
 }
 
 /** How far the releases got us, for the log. */
 export function summary(csv: string): string {
-  const rows = csv.trimEnd().split(/\r?\n/).slice(1).map((r) => r.split(","));
+  const [head, ...rows] = csv.trimEnd().split(/\r?\n/).map((r) => r.split(","));
+  if (head!.join(",") === headOf(GROWTH_COLUMNS)) {
+    return `${rows.length} companies; both ends of the last four quarters for ${rows.filter((r) => r[2] && r[3]).length}, of the last year for ${rows.filter((r) => r[5] && r[6]).length}.`;
+  }
   const some = rows.filter((r) => r[2]), both = some.filter((r) => r[3]);
   const companies = (of: string[][]) => new Set(of.map((r) => r[0])).size;
   return `${rows.length} rows for ${companies(rows)} companies; adjusted EPS in ${some.length} (${companies(some)} companies), with the year before in ${both.length}; ${rows.filter((r) => !DAY.test(r[1]!)).length} without a quarter.`;
