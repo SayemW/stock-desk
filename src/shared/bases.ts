@@ -57,19 +57,29 @@ function highest(bars: Bar[], from: number, to: number): number {
   return at;
 }
 
-/** A cup whose right side has pulled back a little: the pullback's high is the one to pass. */
+/**
+ * A cup whose right side has pulled back a little: the pullback's high is the one to pass. It stays
+ * the one until a close clears it, so a day that only trades above it doesn't take the handle away.
+ */
 function handle(bars: Bar[], start: number, low: number, end: number): number | null {
   const top = bars[start]!.high;
-  const bottom = bars[low]!.low;
-  const middle = (top + bottom) / 2;
+  const middle = (top + bars[low]!.low) / 2;
   if (end - low < 3 * WEEK) return null;
-  const right = highest(bars, low + 1, end);
-  const peak = bars[right]!.high;
-  const length = end - right;
-  if (right - start < 6 * WEEK || right - low < 2 * WEEK || length < WEEK || length > 6 * WEEK) return null;
-  if (peak > top || peak < top * 0.88) return null;
-  const dip = bars[lowest(bars, right + 1, end)]!.low;
-  return dip >= middle && (peak - dip) / peak <= 0.12 ? peak : null;
+  // A pause well short of the right side's highest price is part of the way up, not a handle.
+  const near = bars[highest(bars, low + 1, end)]!.high * 0.98;
+  let best: number | null = null;
+  // The lowest low and highest close after the handle's top, gathered walking back from the end.
+  let dip = Infinity, close = -Infinity;
+  for (let right = end - 1; right >= end - 6 * WEEK && right - start >= 6 * WEEK && right - low >= 2 * WEEK; right--) {
+    dip = Math.min(dip, bars[right + 1]!.low);
+    close = Math.max(close, bars[right + 1]!.close);
+    const peak = bars[right]!.high;
+    if (end - right < WEEK || peak < near || peak > top || peak < top * 0.88 || close > cents(peak + 0.1)) continue;
+    // The handle as a whole sits in the upper half of the cup.
+    if ((peak + dip) / 2 < middle || (peak - dip) / peak > 0.12) continue;
+    if (best === null || peak > best) best = peak;
+  }
+  return best;
 }
 
 /** Two lows, the second at or under the first: the high between them is the one to pass. */
