@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HttpError } from "../src/server/fetch.ts";
 import { makeLive, parseSpark, readRequest } from "../src/server/live.ts";
-import { phaseAt, pricesAsOf, settledAt, withToday } from "../src/shared/live.ts";
+import { phaseAt, pricesAsOf, settledAt, withPrice, withToday } from "../src/shared/live.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -143,6 +143,14 @@ test("a page left open overnight has to load the days between again", () => {
   unfinished.bars[1]!.partial = true;
   assert.equal(withToday(unfinished, bar("2026-12-22", 110)), null, "yesterday was still trading");
   assert.deepEqual(closes(withToday(unfinished, bar("2026-12-21", 104))), [95, 104]);
+});
+
+test("the index takes a price on today's bar, or as a new one", () => {
+  const history = prices(["2026-12-21", 5], ["2026-12-22", 6]);
+  const moved = withPrice(history, { price: 12, change: null, at: TRADING });
+  assert.deepEqual(moved?.bars.at(-1), { time: "2026-12-22", open: 1, high: 12, low: 1, close: 12, volume: 1, partial: true });
+  assert.deepEqual(closes(withPrice(prices(["2026-12-21", 5]), { price: 7, change: null, at: TRADING })), [5, 7]);
+  assert.equal(withPrice(prices(["2026-12-18", 5]), { price: 7, change: null, at: TRADING }), null, "a day is missing");
 });
 
 test("a history from before today may miss today's split, so it isn't joined", () => {

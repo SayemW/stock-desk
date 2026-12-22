@@ -131,10 +131,22 @@ export interface Company {
   years: Period[];
   /** The latest four quarters against the same four years earlier; missing in figures stored before this was kept. */
   trailing?: { eps: Trailing | null; sales: Trailing | null };
+  /** The same against five years earlier; null where the quarters don't go back that far. */
+  trailing5?: { eps: Trailing | null; sales: Trailing | null };
+  /** The last five fiscal years, newest last; missing in figures stored before this was kept. */
+  annuals?: YearlyReturn[];
   /** The latest fiscal year, in US dollars; null where not filed. */
   annual: AnnualFigures;
-  /** The latest count of shares outstanding. */
+  /** The latest count of shares outstanding, on today's shares after a split. */
   shares: number | null;
+  /** The counts in the last two years' reports, newest last; missing in figures stored before this was kept. */
+  counts?: ShareCount[];
+}
+
+/** A company's shares outstanding, on today's shares, and the day the report that says so was filed. */
+export interface ShareCount {
+  from: string;
+  shares: number;
 }
 
 /** Four quarters' total, and the total of the same four `years` before. */
@@ -143,7 +155,7 @@ export interface Trailing {
   end: string;
   now: number;
   then: number;
-  /** 3, or 2 where that's as far back as the quarters go. */
+  /** 5 in `trailing5`; else 3, or 2 where that's as far back as the quarters go. */
   years: number;
 }
 
@@ -155,6 +167,9 @@ export interface AnnualFigures {
   operatingCashFlow: number | null;
   longTermDebt: number | null;
 }
+
+/** A fiscal year's profit and closing equity in US dollars, each null where not filed. */
+export type YearlyReturn = { end: string } & Pick<AnnualFigures, "netIncome" | "equity">;
 
 /** A stock's industry group, for the side panel. */
 export interface IndustryView {

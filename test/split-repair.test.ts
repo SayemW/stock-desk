@@ -49,12 +49,20 @@ test("as at an unlisted split, the days before are left out", () => {
   assert.deepEqual([closes(bars), bars.length, notes.length], [[15], 20, 1]);
 });
 
+test("a jump into a day that is still trading isn't judged until the day is over", () => {
+  const bars = days([30, 0.106, 6_000_000], [1, 2.98, 150_000]);
+  const open = bars.with(-1, { ...bars.at(-1)!, partial: true });
+  assert.deepEqual(repairSplits(open, []), { bars: open, splits: [], notes: [] });
+  assert.equal(repairSplits(bars, []).bars.length, 1);
+});
+
 test("what a stock really does stays as it is", () => {
   const real: [string, Bar[], Split[]][] = [
     ["a crash", days([30, 100, 1000], [20, 9, 90_000]), []],
     ["a crash on the day of a split", days([30, 116, 1000], [20, 9.2, 5000]), [split("2026-01-12", 0.0333)]],
     ["a rise with volume", days([30, 1, 1000], [20, 12, 500_000]), []],
     ["a rise with volume near a split", days([30, 1, 1000], [20, 9, 500_000]), [split("2026-01-12", 0.1)]],
+    ["a fall by nearly half as the year starts, before a 2:1 split", days([23, 100, 1000], [60, 53, 5000]), [split("2026-03-09", 2)]],
     ["a stock dividend", days([30, 100, 1000], [20, 95.2, 1000]), [split("2026-01-12", 1.05)]],
     ["a split already in the prices", days([30, 50, 1000], [20, 51, 1000]), [split("2026-01-12", 0.1)]],
     ["a split before the first day", days([3, 5, 1000], [20, 50, 1000]), [split("2025-11-03", 0.1)]],
