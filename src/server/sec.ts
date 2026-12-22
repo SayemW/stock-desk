@@ -262,9 +262,10 @@ export async function filingState(symbol: string) {
 export async function companyRecord(symbol: string, cik: number, splits: Split[]) {
   const { facts: own, announcements, reports } = await withPredecessor(cik, symbol, await fetchFacts(cik));
   const facts = await withJointReports(own, reports, fetchFacts);
-  const { quarters, years } = financials(facts, splits, announcements, reports);
+  const { quarters, years, currency } = financials(facts, splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {
+    ...(currency && { currency }),
     quarters: quarters.slice(-9),
     trailing: { eps: trailing(quarters, "eps"), sales: trailing(quarters, "sales") },
     trailing5: { eps: trailing(quarters, "eps", [5]), sales: trailing(quarters, "sales", [5]) },

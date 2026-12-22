@@ -135,11 +135,11 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
   return { ...stock, earned: yearsEarnings(company, n.shares, today), unsteady: unsteadiness(company.quarters) };
 }
 
-/** The latest four quarters' earnings in dollars; null when one is missing or they're old. */
-function yearsEarnings({ quarters }: Company, shares: number | null, today: number): number | null {
+/** The latest four quarters' earnings in dollars; null when one is missing, they're old or in another currency. */
+function yearsEarnings({ quarters, currency }: Company, shares: number | null, today: number): number | null {
   const four = quarters.slice(-4);
   const recent = four.length === 4 && today - Date.parse(four[3]!.end) <= 200 * 86_400_000;
-  if (!recent || !shares || four.some((q) => q.eps === null)) return null;
+  if (!recent || !shares || currency || four.some((q) => q.eps === null)) return null;
   return shares * four.reduce((sum, q) => sum + q.eps!, 0);
 }
 

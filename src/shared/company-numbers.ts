@@ -4,6 +4,8 @@ import { daysBetween, hasFigures, isRecent } from "./periods.ts";
 import type { Bar, Company, History, Period } from "./types.ts";
 
 export interface CompanyNumbers {
+  /** What cash from operations and debt are in, like "EUR"; absent for US dollars. */
+  currency?: string;
   marketValue: number | null;
   shares: number | null;
   /** The price over the last four quarters' earnings per share; null without a profit. */
@@ -111,7 +113,15 @@ function dividendYield(dividends: History["dividends"], price: number | null, to
   return (100 * paid) / price;
 }
 
-/** `receipt` withholds what needs the price and the share count to be of the same thing. */
+function valuation({ currency }: Company, price: number | null, marketValue: number | null, total: ReturnType<typeof lastFour>) {
+  if (currency) return { priceEarnings: null, priceSales: null };
+  return { priceEarnings: over(price || null, total("eps")), priceSales: over(marketValue, total("sales")) };
+}
+
+/**
+ * `receipt` withholds what needs the price and the share count to be of the same thing. A company that
+ * reports in another currency has nothing that sets the price, in dollars, against its figures.
+ */
 export function companyNumbers(company: Company, history: History, index: readonly Bar[], receipt: boolean, today = Date.now()): CompanyNumbers {
   const price = history.bars.at(-1)?.close ?? null;
   const shares = receipt ? null : company.shares;
@@ -122,11 +132,11 @@ export function companyNumbers(company: Company, history: History, index: readon
   const growth = threeYearGrowth(company, year, today);
   const eps = growth("eps"), sales = growth("sales");
   return {
+    ...(company.currency && { currency: company.currency }),
     marketValue,
     shares,
     epsEstimated: company.quarters.at(-1)?.epsEstimated ?? false,
-    priceEarnings: receipt ? null : over(price || null, total("eps")),
-    priceSales: over(marketValue, total("sales")),
+    ...valuation(company, receipt ? null : price, marketValue, total),
     epsGrowth: eps.rate,
     salesGrowth: sales.rate,
     byYear: { eps: eps.byYear, sales: sales.byYear },

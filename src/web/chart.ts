@@ -265,7 +265,7 @@ class StockChart {
   /** The strip under the chart, and the announcements. */
   #drawFigures({ history, figures, timeframe }: Request) {
     const { periods, unit } = stripFigures(figures, timeframe);
-    this.#over.strip.show(indexNamed(history.symbol) ? null : periods, [...this.#places.keys()], unit);
+    this.#over.strip.show(indexNamed(history.symbol) ? null : periods, [...this.#places.keys()], unit, figures?.currency);
     this.#over.earnings.show(earningsMarks(figures, this.#shown));
   }
 

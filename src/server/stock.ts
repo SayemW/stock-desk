@@ -68,7 +68,7 @@ async function companyOf(symbol: string, prices: History): Promise<Company | nul
   if (stored) return stored;
   const state = await filingState(symbol);
   if (!state) return null;
-  const record = await cached(`record:3:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
+  const record = await cached(`record:4:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
   return estimated({ symbol, sic: state.sic, industry: state.industry, ...record }, record);
 }
 
