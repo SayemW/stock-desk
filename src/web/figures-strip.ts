@@ -1,6 +1,7 @@
 // EPS, sales and margin in a strip under the chart, each period's figures between the bars it ran from and to.
 import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import type { Period } from "../shared/types.ts";
+import { keepHeights, type Fitted } from "./chart-heights.ts";
 import { amount, signed } from "./format.ts";
 import { overlay, type Scope } from "./overlay.ts";
 
@@ -69,9 +70,8 @@ function cell(row: Row, period: Period, before: Period | undefined): Cell {
 
 /** The chart library's logo has the bottom left corner. */
 const LOGO = 48;
-/** What a row needs to be read, and what the strip takes of the chart. */
+/** What a row needs to be read. */
 const ROW = 14;
-const HEIGHT = 4 * ROW;
 
 /** The middle of each row that fits in a strip this high; the last ones go first. */
 export function rowMiddles(height: number): number[] {
@@ -111,7 +111,8 @@ export function stripOf(periods: readonly Period[], times: readonly string[], un
 }
 
 export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time: string) => number | null, colors: StripColors) {
-  if (!strip.columns.length) return;
+  // On a low chart the strip has gone.
+  if (!strip.columns.length || mediaSize.height < ROW) return;
   context.font = "11px system-ui, sans-serif";
   context.textBaseline = "middle";
   const middles = rowMiddles(mediaSize.height);
@@ -132,39 +133,26 @@ export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time:
   middles.forEach((y, i) => context.fillText(strip.names[i]!, LOGO, y));
 }
 
-/** Gives the strip the height its rows need, whatever the chart's; the panes above share the rest. */
-function fit(chart: IChartApi, series: ISeriesApi<"Line"> | null) {
-  if (!series) return;
-  const panes = chart.panes(), strip = series.getPane();
-  const above = panes.filter((pane) => pane !== strip);
-  const total = panes.reduce((sum, pane) => sum + pane.getHeight(), 0);
-  if (!total) return;
-  const height = Math.min(HEIGHT, total / 4);
-  const factor = (above.reduce((sum, pane) => sum + pane.getStretchFactor(), 0) * height) / (total - height);
-  if (Math.abs(factor - strip.getStretchFactor()) > 0.001) strip.setStretchFactor(factor);
-}
-
-export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
+export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: (now: Fitted) => void) {
   let series: ISeriesApi<"Line"> | null = null;
   let strip: Strip = { columns: [], names: [] };
   let held: string[] = [];
   let redraw = () => {};
   const x = (time: string) => chart.timeScale().timeToCoordinate(time as Time);
-  // The chart measures its panes in the frame after its own size changes.
-  const fitSoon = () => requestAnimationFrame(() => fit(chart, series));
-  new ResizeObserver(fitSoon).observe(chart.chartElement());
+  const heights = keepHeights(chart, fitted, () => series?.getPane() ?? null);
 
   return {
     /** To be called when other panes have come or gone. */
-    fit: fitSoon,
+    fit: heights.soon,
     /** The same at once, for a chart that has its new size already. */
-    fitNow: () => fit(chart, series),
+    fitNow: heights.now,
     /** `periods` oldest first; null takes the strip away, as for an index. */
     show(periods: readonly Period[] | null, times: string[], unit: string) {
       if (!periods) {
         // The pane goes with its only series.
         if (series) chart.removeSeries(series);
         series = null;
+        heights.soon();
         return;
       }
       strip = stripOf(periods, times, unit);
@@ -172,7 +160,7 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
         series = chart.addSeries(LineSeries, { priceLineVisible: false, lastValueVisible: false }, chart.panes().length);
         held = [];
         redraw = overlay(series, (scope) => drawStrip(scope, strip, x, colors));
-        fitSoon();
+        heights.soon();
       }
       // The figures come after the prices, for the same bars: then only the text is new.
       if (times.length === held.length && times.every((time, i) => time === held[i])) return redraw();
