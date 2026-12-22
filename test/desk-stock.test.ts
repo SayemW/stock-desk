@@ -58,7 +58,7 @@ test("a stock's prices, figures and numbers come from one file, fetched once", a
   assert.deepEqual([figures.quarters.length, figures.note], [4, null]);
   assert.deepEqual(figures.quarters.map((q) => q.end), ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"]);
   assert.equal(numbers.marketValue, 829_000);
-  assert.deepEqual(fetched.toSorted(), ["first", "market", "stock/OLD"]);
+  assert.deepEqual(fetched.toSorted(), ["market", "stock/OLD"]);
 });
 
 test("only a stock that has older prices says so", async () => {

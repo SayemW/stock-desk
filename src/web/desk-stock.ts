@@ -13,8 +13,6 @@ import type { byNight, Night } from "./night.ts";
 const INDEX = "^GSPC";
 const BLANK: Record<string, Value> = Object.fromEntries(MEASURES.map(({ id }) => [id, null]));
 const isIndex = (symbol: string) => INDEXES.some((index) => index.symbol === symbol);
-/** The index of an industry group, which the server works out. */
-export const isGroup = (symbol: string) => symbol.startsWith("^") && !isIndex(symbol);
 
 /** Some listings aren't traded in their first days, and then nothing is missing. */
 const GAP = 14;
@@ -57,7 +55,7 @@ async function numbers(night: Night, symbol: string) {
 }
 
 export function makeAbout(ask: ReturnType<typeof byNight>) {
-  const of = <T>(question: (night: Night, symbol: string) => Promise<T>) => (symbol: string): Promise<T> | null => (isGroup(symbol) ? null : ask((night) => question(night, symbol)));
+  const of = <T>(question: (night: Night, symbol: string) => Promise<T>) => (symbol: string) => ask((night) => question(night, symbol));
   return {
     measures: of(measures),
     /** By the first part of the address. */

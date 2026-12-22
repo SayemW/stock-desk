@@ -72,7 +72,7 @@ test("reports, one stock and the search come from the table", async () => {
 
 test("what no file has is left to the server, and wrong questions are refused as there", async () => {
   const { ask, answer, fetched } = desk();
-  for (const path of ["watch", "live", "news/AVGO", "own", "toString", "groups", "reports/new-highs", "reports/toString"]) assert.equal(answer(path), null);
+  for (const path of ["watch", "live", "news/AVGO", "own", "toString", "groups", "history/^G-SOFTWARE", "values/^G-SOFTWARE", "reports/new-highs", "reports/toString"]) assert.equal(answer(path), null);
   await assert.rejects(ask("screen", { rules: [{ measure: "nothing" }] }), (error) => error instanceof Refused && error.status === 400);
   assert.deepEqual(fetched, []);
 });

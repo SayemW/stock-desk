@@ -1,6 +1,7 @@
 // The one place that knows in which ready-made file a figure is, and works out from the files what the
 // home server would answer. The rest of the page asks by the same addresses, wherever it runs.
 import { INDEXES } from "../shared/market.ts";
+import { isGroup } from "../shared/industry.ts";
 import type { Rule } from "../shared/measure-types.ts";
 import { AVERAGE_RISING, IN, MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
 import { lengthName } from "../shared/ready.ts";
@@ -9,7 +10,7 @@ import { search } from "../shared/search.ts";
 import { fromTable, justReported, readAsked, readScreen, resultsExpected, rowOf, screen, topRated, trendReport, values, type Stocks } from "../shared/stocks.ts";
 import { isTrend, TREND_REPORTS } from "../shared/trend-reports.ts";
 import type { SymbolInfo } from "../shared/types.ts";
-import { isGroup, makeAbout } from "./desk-stock.ts";
+import { makeAbout } from "./desk-stock.ts";
 import { byNight, type GetFile, type Night } from "./night.ts";
 import { Refused } from "./own.ts";
 
@@ -120,8 +121,7 @@ export function makeDesk(get: GetFile) {
 
   /** By the first part of the address, with what follows it and what is sent. Null where no file has it. */
   const answers: Record<string, (arg: string, payload: unknown, query: URLSearchParams) => Promise<unknown> | null> = {
-    ...about.answers,
-    row: (symbol) => (isGroup(symbol) ? null : row(symbol)),
+    ...about.answers, row,
     whole: about.whole,
     reports: (name) => (Object.hasOwn(REPORTS, name) || isTrend(name) ? reportOf(stocks, name) : null),
     values: (symbol, payload) => (symbol ? about.measures(symbol) : some(payload)),
@@ -135,6 +135,8 @@ export function makeDesk(get: GetFile) {
   /** The answer to what the page asks at `path`, or null where no file has it and a function is to be asked. */
   return function answer(path: string, payload?: unknown): Promise<unknown> | null {
     const [address = "", query = ""] = path.split("?"), [name = "", ...rest] = address.split("/").map(decodeURIComponent);
+    // No file has an industry group's index.
+    if (isGroup(rest[0] ?? "")) return null;
     return Object.hasOwn(answers, name) ? answers[name]!(rest.join("/"), payload, new URLSearchParams(query)) : null;
   };
 }
