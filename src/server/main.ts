@@ -3,7 +3,7 @@ import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, resolve } from "node:path";
 import { allBars, bulkStatus, download } from "./bulk.ts";
-import { companyStatus, downloadCompanies } from "./companies.ts";
+import { companyStatus, downloadCompanies, quarterlyGrowth } from "./companies.ts";
 import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
@@ -94,7 +94,12 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     const symbols = await stockSymbols();
     return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies) };
   }
-  if (what === "screen") return screen(url.searchParams.get("rules"), bulkStatus(await stockSymbols(), downloading));
+  if (what === "growth" && arg) return quarterlyGrowth(arg).get(arg) ?? null;
+  if (what === "screen") {
+    const symbols = await stockSymbols();
+    return screen(url.searchParams.get("rules"), bulkStatus(symbols, downloading),
+      () => companyStatus(symbols, fetchingCompanies).complete);
+  }
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {
     if (req.method === "GET") return readLists(db);

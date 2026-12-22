@@ -2,6 +2,7 @@
 import { bulkSplits } from "./bulk.ts";
 import { db } from "./db.ts";
 import { companyRecord, filingState } from "./sec.ts";
+import type { Growth } from "../shared/screens.ts";
 import type { Company } from "../shared/types.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS companies (
@@ -102,4 +103,19 @@ export async function downloadCompanies(
       }
     }),
   );
+}
+
+/** Only successful records, and only the newest quarter, even when that quarter has gaps. */
+export function quarterlyGrowth(symbol?: string): Map<string, Growth> {
+  const result = new Map<string, Growth>();
+  const query = db.prepare(`SELECT symbol, json_extract(data, '$.quarters[#-1]') AS quarter
+    FROM companies WHERE outcome = 'ok'${symbol === undefined ? "" : " AND symbol = ?"}`);
+  for (const row of query.iterate(...(symbol === undefined ? [] : [symbol]))) {
+    if (!row.quarter) continue;
+    const { end, epsChange, salesChange } = JSON.parse(String(row.quarter));
+    const age = Date.parse(new Date().toISOString().slice(0, 10)) - Date.parse(end);
+    if (!(age >= 0 && age <= 200 * 86_400_000)) continue;
+    result.set(String(row.symbol), { end, epsChange, salesChange });
+  }
+  return result;
 }

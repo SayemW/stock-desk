@@ -1,4 +1,5 @@
-import { fields, matches, screenValues } from "../shared/screens.ts";
+import { fields, matches, screenValues, needsGrowth, type Growth } from "../shared/screens.ts";
+import { api } from "./api.ts";
 import { el } from "./format.ts";
 import type { Panel } from "./panels.ts";
 import { groupScreens, readScreens } from "./screens.ts";
@@ -29,11 +30,20 @@ export const checklist: Panel = {
     if (!bars?.length) {
       results.append(el("p", stock.error ?? (bars ? "No prices available." : "Loading prices…")));
     }
-    const draw = () => {
+    let request = 0;
+    const draw = async () => {
+      const id = ++request;
       localStorage.setItem("checklist", picker.value);
       if (!bars?.length) return;
-      const values = screenValues(bars);
+
       const { rules } = screens.find(s => s.id === picker.value)!;
+      let growth: Growth | null = null;
+      if (needsGrowth(rules)) {
+        results.textContent = "Checking cached figures…";
+        growth = await api<Growth | null>(`growth/${encodeURIComponent(stock.symbol)}`).catch(() => null);
+        if (id !== request) return;
+      }
+      const values = { ...screenValues(bars), epsChange: growth?.epsChange ?? null, salesChange: growth?.salesChange ?? null };
       let count = 0;
       const items = el("div");
       for (const rule of rules) {
@@ -46,6 +56,7 @@ export const checklist: Panel = {
           `${met ? "Met" : "Missed"} · ${value!.toLocaleString(undefined, { maximumFractionDigits: 4 })}`;
         items.append(label, el("div", detail, { class: met === null ? "" : met ? "up" : "down" }));
       }
+      if (growth?.end) items.prepend(el("p", `Quarter ended ${growth.end}`));
       results.replaceChildren(el("p", `${count} of ${rules.length} met · chart prices through ${bars.at(-1)!.time}`), items);
     };
     picker.onchange = draw;

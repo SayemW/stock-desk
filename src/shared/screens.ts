@@ -2,6 +2,8 @@ import { priceFigures } from "./series.ts";
 import type { Bar, Row } from "./types.ts";
 
 export const fields = {
+  epsChange: "Quarterly GAAP EPS YoY (%)",
+  salesChange: "Quarterly sales YoY (%)",
   price: "Price ($)",
   change: "Daily change (%)",
   volume: "Volume (shares)",
@@ -15,6 +17,11 @@ export interface Rule {
   op: ">=" | "<=";
   value: number;
 }
+
+export type Growth = Pick<Row, "epsChange" | "salesChange"> & { end: string | null };
+
+export const needsGrowth = (rules: Rule[]) =>
+  rules.some(r => r.field === "epsChange" || r.field === "salesChange");
 
 export const maxRules = 20;
 
@@ -48,11 +55,12 @@ export function screenBuilder() {
       }
       rows.push({ symbol, name, ...screenValues(bars), epsChange: null, salesChange: null });
     },
-    run(rules: Rule[]) {
+    run(rules: Rule[], growth?: Map<string, Growth>) {
+      const candidates = growth ? rows.map(row => ({ ...row, ...growth.get(row.symbol) })) : rows;
       return {
         asOf,
         covered: rows.length,
-        rows: rows.filter(row => rules.every(rule => matches(rule, row[rule.field]))),
+        rows: candidates.filter(row => rules.every(rule => matches(rule, row[rule.field]))),
       };
     },
   };
