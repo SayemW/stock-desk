@@ -1,8 +1,9 @@
-// Asks for the latest prices of what's on the screen, about once a minute while someone can see it.
+// Asks for the latest prices of what's on the screen while someone can see it: the open stock's every few
+// seconds, those of the rows in view a few times a minute. When the market isn't open, once a minute.
 import { MOST_LIVE, type LiveAnswer } from "../shared/live.ts";
 import { post } from "./api.ts";
 
-const EVERY = 60_000;
+export const PACE = { open: 5000, rows: 20_000, quiet: 60_000 };
 /** Always asked for: every stock's strength line is measured against it. */
 export const INDEX = "^GSPC";
 
@@ -15,37 +16,48 @@ export interface LiveOptions {
   show: (answer: LiveAnswer) => void;
 }
 
-/** Starts asking. The server knows when the market is open, and asks nobody when it isn't. */
-export function startLive({ open, rows, show }: LiveOptions) {
-  let timer: number | undefined;
-  let request = 0;
+type Wanted = { symbols: string[]; open: string | null };
 
+/**
+ * Asks again and again, `every` ms after the last answer. Each failure in a row doubles that, up to the
+ * quiet pace: without an answer the last prices stay, with the time they are from.
+ */
+function rhythm(every: number, wanted: () => Wanted, show: (answer: LiveAnswer) => void) {
+  let timer: number | undefined, request = 0, failures = 0;
   async function ask() {
     clearTimeout(timer);
     if (document.hidden) return;
-    const mine = ++request;
-    const symbol = open();
-    const symbols = [INDEX, ...rows()].filter((s) => s !== symbol).slice(0, MOST_LIVE - 1);
-    if (symbol || symbols.length) {
-      // Without an answer the last prices stay, with the time they are from.
-      const answer = await post<LiveAnswer>("live", { symbols, open: symbol || null }).catch(() => null);
+    const mine = ++request, what = wanted();
+    let wait = PACE.quiet;
+    if (what.open || what.symbols.length) {
+      const answer = await post<LiveAnswer>("live", what).catch(() => null);
       // A newer request has its own answer and its own timer.
       if (mine !== request) return;
+      failures = answer ? 0 : failures + 1;
       if (answer) show(answer);
+      if (!answer || answer.phase === "open") wait = Math.min(PACE.quiet, every * 2 ** failures);
     }
-    timer = window.setTimeout(() => void ask(), EVERY);
+    timer = window.setTimeout(() => void ask(), wait);
   }
+  return ask;
+}
+
+/** Starts asking. The server knows when the market is open, and asks nobody when it isn't. */
+export function startLive({ open, rows, show }: LiveOptions) {
+  const askOpen = rhythm(PACE.open, () => ({ symbols: [], open: open() || null }), show);
+  const askRows = rhythm(PACE.rows, () => ({ symbols: [INDEX, ...rows()].filter((s) => s !== open()).slice(0, MOST_LIVE), open: null }), show);
+  const ask = () => { void askOpen(); void askRows(); };
 
   let soon: number | undefined;
   /** For when the stock or the rows in view change; several calls close together make one request. */
   function refresh() {
     clearTimeout(soon);
-    soon = window.setTimeout(() => void ask(), 250);
+    soon = window.setTimeout(ask, 250);
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) void ask();
+    if (!document.hidden) ask();
   });
-  void ask();
+  ask();
   return { refresh };
 }

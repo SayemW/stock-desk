@@ -4,6 +4,7 @@ import type { Value } from "../shared/measure-types.ts";
 import { isGroup } from "../shared/industry.ts";
 import { NAMES } from "../shared/names.ts";
 import type { History } from "../shared/types.ts";
+import { tint } from "./tint.ts";
 import { amount, direction, el, price, signed } from "./format.ts";
 
 export interface Fact { label: string; text: string; hint: string }
@@ -69,6 +70,8 @@ export function makeHeader(box: HTMLElement) {
   let wanted = "";
   let history: History | null = null;
   let stored: Values = {}, own: Values = {};
+  /** The price shown last, and whose it was. */
+  let seen: { symbol: string; price: number } | null = null;
 
   function draw() {
     // Without bars there is nothing to say about the price, stored or not.
@@ -77,7 +80,12 @@ export function makeHeader(box: HTMLElement) {
     figures.replaceChildren(...facts(values, { index: wanted.startsWith("^"), group: isGroup(wanted), partial: history?.bars.at(-1)?.partial }).map(column));
     const now = number(values, "price"), change = number(values, "change");
     last.replaceChildren();
-    if (now !== null) last.append(el("b", price(now)));
+    if (now !== null) {
+      const shown = el("b", price(now));
+      last.append(shown);
+      if (seen?.symbol === wanted) tint(shown, seen.price, now);
+      seen = { symbol: wanted, price: now };
+    }
     if (change !== null) last.append(el("span", signed(change), { class: direction(change) }));
   }
 

@@ -1,3 +1,4 @@
+import { tint } from "./tint.ts";
 import { newYork } from "../shared/calendar.ts";
 import { atPrice, type LiveQuote, type Stored as StoredValues } from "../shared/live.ts";
 import { choices, editColumns, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
@@ -255,16 +256,21 @@ class StockTable {
   };
 
   overlay(quotes: Record<string, TimedQuote>) {
-    const accepted = new Set<string>();
+    /** Those with a newer price, and what it was before. */
+    const accepted = new Map<string, number | undefined>();
     for (const [symbol, quote] of Object.entries(quotes)) {
       const previous = this.quotes.get(symbol);
       if (previous && (quote.day < previous.day || (quote.day === previous.day && quote.at < previous.at))) continue;
       if (superseded(quote.day, this.extra.get(symbol))) continue;
       this.quotes.set(symbol, quote);
-      accepted.add(symbol);
+      accepted.set(symbol, previous?.price);
     }
     for (const row of this.table.tBodies[0]?.rows ?? []) {
-      if (accepted.has(row.dataset.symbol ?? "")) this.reprice(row);
+      const symbol = row.dataset.symbol ?? "";
+      if (!accepted.has(symbol)) continue;
+      this.reprice(row);
+      const cell = row.cells[this.fields.findIndex((c) => c.key === "price")];
+      if (cell) tint(cell, accepted.get(symbol), this.quotes.get(symbol)!.price);
     }
   }
 

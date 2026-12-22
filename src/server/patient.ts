@@ -3,16 +3,16 @@ import { phaseAt, settledAt } from "../shared/live.ts";
 import { HttpError, Limited, politeClient } from "./fetch.ts";
 
 export const HOST = "https://query1.finance.yahoo.com/v8/finance";
-/** Just under the page's minute, so that its next request gets new prices. */
+/** Just under a minute, so that a page that asks every minute gets new prices. */
 const FRESH = 55_000;
 const PAUSE = 5 * 60_000;
 const LONGEST_PAUSE = 60 * 60_000;
 
-/** Whether something kept has to be asked for again. */
-export function stale(kept: { fetched: number } | undefined, now: number): boolean {
+/** Whether something kept has to be asked for again: during trading, once it's as old as `fresh`, in ms. */
+export function stale(kept: { fetched: number } | undefined, now: number, fresh = FRESH): boolean {
   if (!kept) return true;
   // Once closing prices are final, one more look at each stock is enough.
-  return phaseAt(now) === "after" ? kept.fetched < settledAt(now) : now - kept.fetched >= FRESH;
+  return phaseAt(now) === "after" ? kept.fetched < settledAt(now) : now - kept.fetched >= fresh;
 }
 
 type Get = (url: string) => Promise<Response>;

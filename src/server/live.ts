@@ -1,4 +1,4 @@
-// Prices as they move: a few Yahoo requests a minute for the stocks on the screen, shared by every tab.
+// Prices as they move, for the stocks on the screen. One answer from Yahoo serves everybody who looks at the same stock.
 import { newYork } from "../shared/calendar.ts";
 import { MOST_LIVE, phaseAt, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import { percentChange } from "../shared/series.ts";
@@ -6,6 +6,9 @@ import { readSpark, SPARK_MOST, sparkUrl, type SparkAnswer, type SparkDay } from
 import { HttpError } from "./fetch.ts";
 import { HOST, stale, yahooNow, type Patient } from "./patient.ts";
 import { parseChart, yahooName } from "./yahoo.ts";
+
+/** How old the open stock's price may be, and the others', in ms: just under the page's own pace. */
+export const FRESH = { open: 4500, rows: 19_000 };
 
 export type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: { meta: { chartPreviousClose?: number | null } }[] } };
 
@@ -22,6 +25,9 @@ export function parseSpark(symbols: string[], answer: SparkAnswer, over: boolean
     return [[symbol, { price, change: previousClose ? percentChange(price, previousClose) : null, at, ...(whole && { whole }) }] as const];
   }));
 }
+
+const withBar = (quote: LiveQuote, { bar: { close }, previousClose }: Today): LiveQuote =>
+  ({ ...quote, price: close, change: previousClose ? percentChange(close, previousClose) : quote.change });
 
 /** What was asked for, checked: the page sends this, but anything on this computer could. */
 export function readRequest(body: unknown): { symbols: string[]; open: string | null } {
@@ -65,10 +71,10 @@ export function makeLive(client: Patient, clock = Date.now) {
     const phase = phaseAt(now);
     if (phase === "closed") return { phase, quotes: {}, today: null };
     if (ready()) {
-      const old = symbols.filter((s) => stale(quotes.get(s), now));
+      const old = symbols.filter((s) => stale(quotes.get(s), now, FRESH.rows));
       const jobs: Promise<void>[] = [];
       for (let i = 0; i < old.length; i += SPARK_MOST) jobs.push(askQuotes(old.slice(i, i + SPARK_MOST)));
-      if (open && stale(bars.get(open), now)) jobs.push(askBar(open));
+      if (open && stale(bars.get(open), now, FRESH.open)) jobs.push(askBar(open));
       await Promise.all(jobs);
     }
     // A stock that hasn't traded today still has yesterday's price, which the stored bars know better.
@@ -77,8 +83,11 @@ export function makeLive(client: Patient, clock = Date.now) {
       const quote = quotes.get(s)?.quote;
       return quote && newYork(quote.at).day === today ? [[s, quote] as const] : [];
     });
-    const latest = open ? bars.get(open)?.today : null;
-    return { phase, quotes: Object.fromEntries(traded), today: latest?.bar.time === today ? latest : null };
+    const found = open ? bars.get(open)?.today : null, latest = found?.bar.time === today ? found : null;
+    const answer = Object.fromEntries(traded), quote = open ? answer[open] : undefined;
+    // The bar is asked for more often: the row of the open stock shows the same price as its chart.
+    if (open && quote && latest) answer[open] = withBar(quote, latest);
+    return { phase, quotes: answer, today: latest };
   };
 }
 

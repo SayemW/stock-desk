@@ -65,19 +65,22 @@ test("checks what is asked for", () => {
   }
 });
 
-test("asks in batches of 20, and not again within the minute", async () => {
+test("asks in batches of 20, for the open stock again after five seconds and for the others after twenty", async () => {
   const { state, live } = fake();
   const symbols = Array.from({ length: 45 }, (_, i) => `S${i}`);
   const answer = await live({ symbols, open: "S0" });
   assert.equal(state.urls.length, 4, "three batches and the open stock");
   assert.equal(Object.keys(answer.quotes).length, 45);
   assert.deepEqual(answer.today, { symbol: "S0", bar: { time: "2026-12-22", open: 101, high: 104, low: 99, close: 103, volume: 5000, partial: true }, previousClose: 100 });
-  state.now += 30_000;
+  state.now += 4000;
   await live({ symbols, open: "S0" });
   assert.equal(state.urls.length, 4);
-  state.now += 30_000;
+  state.now += 1000;
   await live({ symbols, open: "S0" });
-  assert.equal(state.urls.length, 8);
+  assert.equal(state.urls.length, 5, "the open stock's");
+  state.now += 15_000;
+  await live({ symbols, open: "S0" });
+  assert.equal(state.urls.length, 9);
 });
 
 test("two tabs asking at once share the requests", async () => {

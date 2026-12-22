@@ -4,7 +4,7 @@ import { INDEXES } from "../shared/market.ts";
 import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import { joined, type Every, type Intraday } from "../shared/intraday.ts";
-import type { Financials, History, SymbolInfo } from "../shared/types.ts";
+import type { Bar, Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import type { Frame } from "./arrangement.ts";
 import type { makeChart } from "./chart.ts";
@@ -28,6 +28,8 @@ interface Parts {
   chosen(symbol: string): void;
   /** Its prices are here. */
   priced(history: History): void;
+  /** The same stock's price has moved. */
+  moved(history: History): void;
 }
 
 const isIndex = (symbol: string) => symbol.startsWith("^");
@@ -49,6 +51,12 @@ interface Current {
 }
 
 const intradayPath = (symbol: string, every: Every) => `intraday/${enc(symbol)}?every=${every}`;
+
+/** How often newer bars within the day are asked for, in ms. */
+const MINUTES = 20_000;
+
+/** Whether nothing has traded since. */
+const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low;
 
 export class StockView {
   symbol = "";
@@ -118,6 +126,9 @@ export class StockView {
   async #moveIntraday(asked: Current, held: Intraday) {
     // The first request failed, or found nothing: it's made again, which also clears its message.
     if (!held.bars.length) return this.#drawIntraday(asked, held.every);
+    // The minutes come from their source once a minute, whatever the price does meanwhile.
+    if (Date.now() - this.#minutesAsked < MINUTES) return;
+    this.#minutesAsked = Date.now();
     const path = intradayPath(held.symbol, held.every);
     let newer = await api<Intraday>(`${path}&since=${held.bars.at(-1)!.at}`).catch(() => null);
     const whole = anotherDay(held.bars, newer?.bars ?? []);
@@ -130,14 +141,17 @@ export class StockView {
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
   update({ today, quotes }: LiveAnswer) {
+    this.#index = quotes[INDEX] ?? this.#index;
     const current = this.#current;
     if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;
     const joined = withToday(current.history, today);
     if (!joined) return void this.#reload(today);
+    if (same(joined.bars.at(-1), current.history.bars.at(-1))) return;
     // Changed in place: a drawing still waiting for the S&P 500 then takes the newer prices.
     current.history = joined;
     this.#showLatest(joined);
-    void this.#moveChart(quotes[INDEX]);
+    this.#parts.moved(joined);
+    void this.#moveChart(this.#index);
   }
 
   /** The index moves with the stock, or the strength line would end on a price of now over one of before. */
@@ -165,6 +179,12 @@ export class StockView {
     this.#showRanks();
     if (this.#current?.history.symbol === this.symbol) void this.#loadRanks();
   }
+
+  /** The S&P 500's latest price: it comes with the rows' answers. */
+  #index: LiveQuote | undefined;
+
+  /** When the bars within the day were last asked for. */
+  #minutesAsked = 0;
 
   #clear() {
     this.#values = null;

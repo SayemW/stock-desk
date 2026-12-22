@@ -95,6 +95,7 @@ const stock = new StockView({
     lists.showKeep();
     live.refresh();
   },
+  moved: ({ symbol, bars }) => { if (!pastDay()) alerts.moved(symbol, bars); },
   priced({ symbol, bars, fetchedAt }) {
     if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);
     const last = bars.at(-1), previous = bars.at(-2);
