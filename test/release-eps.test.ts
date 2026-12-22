@@ -274,3 +274,18 @@ test("a quarter's number with \"YTD\" is the year up to it", () => {
   const months = (n: number, now: number) => releaseEps(html, { end: END, official: { now, before: null }, months: n, number: 3 }).adjusted;
   assert.deepEqual([months(9, 0.27), read(html, { now: 0.1, before: null }).adjusted], [{ now: 0.38, before: 0.3 }, { now: 0.15, before: 0.11 }]);
 });
+
+test("a footnote's number right behind the year is no part of it, and each year may have a table of its own", () => {
+  const year = (heading: string, ...eps: string[]) => table(`|3:Three Months Ended ${heading}`, "Diluted earnings per share:", `Reported EPS|||$${eps[0]}`, `Adjusted EPS|||$${eps[1]}`);
+  const html = year("October 31, 20261", "0.62", "0.65") + year("October 31, 20251", "0.77", "0.62");
+  assert.deepEqual(releaseEps(html, { end: "2026-10-31", official: { now: 0.62, before: 0.77 }, number: 3 }).adjusted, { now: 0.65, before: 0.62 });
+});
+
+test("over columns with only the year, what stands closest before the table says for which months they are", () => {
+  const columns = ["|2:Fiscal 2024|2:Fiscal 2023", "|As Reported (GAAP)|Adjusted (non-GAAP)|As Reported (GAAP)|Adjusted (non-GAAP)"];
+  const html = `<p>Narrows Full-Year Earnings Outlook. Today reported the following results for the third quarter ended February 29 (adjusted for the applicable fiscal year):</p>${table(...columns, "Diluted EPS|$3.51|$3.86|$3.05|$3.41")}
+    <p>Last year's fourth quarter had a gain. For the full fiscal year, it reported the following results:</p>${table(...columns, "Diluted EPS|$17.21|$17.80|$15.48|$14.96")}`;
+  // The year before a leap day has none.
+  assert.deepEqual(releaseEps(html, { end: "2024-02-29", official: { now: 3.51, before: 3.05 }, number: 3 }).adjusted, { now: 3.86, before: 3.41 });
+  assert.deepEqual(releaseEps(html, { end: "2024-05-31", official: { now: 17.21, before: 15.48 }, months: 12, number: 4 }).adjusted, { now: 17.8, before: 14.96 });
+});
