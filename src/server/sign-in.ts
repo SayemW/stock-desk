@@ -1,7 +1,9 @@
 // Signing in with Google: what the app answers under /auth/, and the cookies.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
+import type { HttpError } from "./fetch.ts";
 import { makeGoogle, type Message, type UnderWay } from "./google.ts";
+import { checkMeant } from "./meant-for.ts";
 import { ruleOf, type Online } from "./online.ts";
 import { beginSession, endSession, forget, SESSION_DAYS, type Person } from "./sessions.ts";
 
@@ -82,9 +84,14 @@ export function makeSignIn(online: Online, db: DatabaseSync, showPage: (res: Ser
       endSession(db, sessionToken(req));
       signOut();
     } else if (asks === "POST /auth/forget") {
-      // Without a session there is no account to tell of.
-      if (!person) { res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: "Please sign in." })); return; }
-      forget(db, person.id);
+      try {
+        checkMeant(req, person, true);
+      } catch (error) {
+        const { status, message } = error as HttpError;
+        res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ error: message }));
+        return;
+      }
+      forget(db, person!.id);
       signOut();
     } else res.writeHead(404, { "content-type": "text/plain" }).end("Not found");
   }

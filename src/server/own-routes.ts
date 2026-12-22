@@ -3,16 +3,16 @@ import type { IncomingMessage } from "node:http";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { changes, drop, keep, take } from "./own.ts";
+import { checkMeant, signInFirst } from "./meant-for.ts";
 import { isPerson, type Person } from "./sessions.ts";
 
 type Body = () => Promise<unknown>;
 
-export const signInFirst = () => new HttpError(401, "Please sign in.");
-
-function ownerOf(person: Person | null): number {
+function ownerOf(req: IncomingMessage, person: Person | null): number {
   if (!person) throw signInFirst();
   // Without signing in all this stays in the browser, as it always has.
   if (!person.id) throw new HttpError(404, "Not found");
+  checkMeant(req, person, true);
   return person.id;
 }
 
@@ -25,7 +25,7 @@ async function sent(owner: number, body: Body): Promise<unknown> {
 
 /** GET what changed `since`; POST what a browser takes along when its person signs in. */
 export async function own(req: IncomingMessage, person: Person | null, query: URLSearchParams, body: Body) {
-  const owner = ownerOf(person);
+  const owner = ownerOf(req, person);
   if (req.method === "POST") {
     const items = ((await sent(owner, body)) as { items?: unknown } | null)?.items;
     if (!Array.isArray(items) || items.some((i) => typeof i !== "object" || i === null)) throw new HttpError(400, "Send the items");
@@ -40,7 +40,7 @@ export async function own(req: IncomingMessage, person: Person | null, query: UR
 
 /** PUT one item's value, or DELETE it. */
 export async function ownItem(req: IncomingMessage, person: Person | null, { kind, item }: { kind: string; item: string }, body: Body) {
-  const owner = ownerOf(person);
+  const owner = ownerOf(req, person);
   if (req.method === "PUT") return keep(db, owner, { kind, item, value: await sent(owner, body) });
   if (req.method === "DELETE") return drop(db, owner, kind, item);
   throw new HttpError(405, "Not allowed");

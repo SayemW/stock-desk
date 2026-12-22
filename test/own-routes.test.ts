@@ -7,7 +7,7 @@ import { db } from "../src/server/db.ts";
 import { readOnline, ruleOf } from "../src/server/online.ts";
 import { NAMES } from "../src/server/routes.ts";
 import { makeServer } from "../src/server/server.ts";
-import { beginSession } from "../src/server/sessions.ts";
+import { beginSession, personOf } from "../src/server/sessions.ts";
 import { listen } from "./google.ts";
 
 mkdirSync("dist", { recursive: true });
@@ -28,9 +28,15 @@ const ADDRESS = "https://desk.example.com";
 const online = readOnline({ GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS, WHO: "anyone" })!;
 const desk = await run(makeServer(online, "127.0.0.1"));
 
+/** The headers of a page that `name` has signed in on. */
+function signedIn(name: string) {
+  const token = beginSession(db, { google: name, name }, ruleOf(online));
+  return { cookie: `__Host-session=${token}`, "x-person": String(personOf(db, token, ruleOf(online))!.id) };
+}
+
 function as(name: string | null, at = desk, origin = ADDRESS) {
   const headers: Record<string, string> = { origin, "content-type": "application/json" };
-  if (name) headers.cookie = `__Host-session=${beginSession(db, { google: name, name }, ruleOf(online))}`;
+  if (name) Object.assign(headers, signedIn(name));
   return async (method: string, path: string, value?: unknown) => {
     const res = await fetch(`${at}/api/${path}`, { method, headers, body: value === undefined ? undefined : JSON.stringify(value) });
     return { status: res.status, body: await res.json() as unknown, kept: res.headers.get("cache-control") };
@@ -89,14 +95,34 @@ test("a list answers its owner only; for others it isn't there", async () => {
 test("a deleted account is gone with everything, in all its browsers", async () => {
   const [one, two, ben] = [as("cat"), as("cat"), as("ben")];
   await one("PUT", "own/note/AAPL", 1);
-  const elsewhere = await fetch(`${desk}/auth/forget`, { method: "POST", headers: { origin: "https://example.com", cookie: `__Host-session=${beginSession(db, { google: "cat", name: "cat" }, ruleOf(online))}` } });
+  const elsewhere = await fetch(`${desk}/auth/forget`, { method: "POST", headers: { origin: "https://example.com", ...signedIn("cat") } });
   assert.deepEqual([elsewhere.status, (await one("GET", "own")).status], [403, 200]);
-  const gone = await fetch(`${desk}/auth/forget`, { method: "POST", headers: { origin: ADDRESS, cookie: `__Host-session=${beginSession(db, { google: "cat", name: "cat" }, ruleOf(online))}` } });
+  const gone = await fetch(`${desk}/auth/forget`, { method: "POST", headers: { origin: ADDRESS, ...signedIn("cat") } });
   assert.equal(gone.status, 204);
   assert.match(gone.headers.getSetCookie()[0]!, /^__Host-session=; Max-Age=0;/);
   for (const ask of [one, two]) assert.equal((await ask("GET", "own")).status, 401);
   assert.equal((await ben("GET", "own")).status, 200);
   assert.deepEqual((await as("cat")("GET", "own") as { body: { items: unknown[] } }).body.items, []);
+});
+
+test("a tab still open for one person does nothing to the next, who signed in in another tab", async () => {
+  const [ann, ben] = [signedIn("ann"), signedIn("ben")];
+  const lists = (await as("ben")("GET", "watch")).body;
+  const ask = async (method: string, path: string, headers: Record<string, string>) => {
+    const res = await fetch(`${desk}/${path}`, { method, headers: { origin: ADDRESS, "content-type": "application/json", ...headers }, body: method === "PUT" || path === "api/own" && method === "POST" ? "{}" : undefined });
+    await res.arrayBuffer();
+    return res.status;
+  };
+  const asked = [["GET", "api/own"], ["POST", "api/own"], ["PUT", "api/own/note/A"], ["DELETE", "api/own/note/A"], ["POST", "auth/forget"], ["GET", "api/watch"], ["PUT", "api/watch?name=Tab"]] as const;
+  for (const [method, path] of asked) {
+    assert.equal(await ask(method, path, { cookie: ben.cookie, "x-person": ann["x-person"] }), 409, `${method} ${path}`);
+    // The session ended.
+    assert.equal(await ask(method, path, { "x-person": ann["x-person"] }), 401, `${method} ${path}`);
+    // What only the page's own parts ask has to say it; the lists are asked at home too.
+    if (!path.includes("watch")) assert.equal(await ask(method, path, { cookie: ben.cookie }), 400, `${method} ${path}`);
+  }
+  assert.deepEqual((await as("ben")("GET", "watch")).body, lists);
+  assert.deepEqual((await as("ben")("GET", "own") as { body: { items: unknown[] } }).body.items, []);
 });
 
 test("at home the lists are there without signing in, and the rest stays in the browser", async () => {
