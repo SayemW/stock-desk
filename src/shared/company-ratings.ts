@@ -7,15 +7,24 @@ function ratio(income: number | null, base: number | null) {
   return income !== null && base !== null && base > 0 ? income / base : null;
 }
 
-export function companyRatings(companies: Iterable<Company>) {
+export function companyRatings(companies: Iterable<Company>, asOf = new Date().toISOString().slice(0, 10)) {
+  const today = Date.parse(asOf);
+  function recent(end: string, days: number) {
+    const age = (today - Date.parse(end)) / 86_400_000;
+    return age >= 0 && age <= days;
+  }
   const rows = Array.from(companies, ({ symbol, quarters, years, annual }) => {
-    const latest = quarters.at(-1);
+    const quarter = quarters.at(-1);
+    const latest = quarter && recent(quarter.end, 200) ? quarter : null;
+    // Match the fiscal year used for annualFigures, skipping empty filing placeholders.
+    const year = years.findLast(y => y.eps !== null || y.sales !== null);
+    const income = year && recent(year.end, 550) ? annual.netIncome : null;
     return {
       symbol,
       earnings: latest?.epsChange ?? null,
       sales: latest?.salesChange ?? null,
-      margin: ratio(annual.netIncome, years.at(-1)?.sales ?? null),
-      roe: ratio(annual.netIncome, annual.equity),
+      margin: ratio(income, year?.sales ?? null),
+      roe: ratio(income, annual.equity),
     };
   });
   const ranks = rankMetrics(rows, metrics);
