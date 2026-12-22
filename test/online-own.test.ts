@@ -160,7 +160,7 @@ test("alerts: those waiting are read once, and each is met once", async () => {
   await keep(db, "2", alert("AAPL"));
   await keep(db, "2", note("AAPL"));
   // What no page of ours sends.
-  const wrong = [1, "text", [], { symbol: "aapl; x" }, { symbol: "AAPL", kind: "price", above: true, target: "9" }, { symbol: "AAPL", kind: "pivot", above: true }];
+  const wrong = [1, "text", [], { symbol: "aapl; x" }, { symbol: "AAPL", kind: "price", above: true, target: "9" }, { symbol: "AAPL", kind: "other", above: true }, { symbol: "AAPL", kind: "pivot", above: true, target: null }];
   for (const [i, value] of wrong.entries()) await keep(db, "2", { kind: "alert", item: `wrong ${i}`, value });
   const { version } = await alertChecks(db), [mine, other] = await waitingAlerts(db);
   await saveChecked(db, 1000);
@@ -176,6 +176,16 @@ test("alerts: those waiting are read once, and each is met once", async () => {
   assert.deepEqual(met!.value, { symbol: "AAPL", kind: "sma50", above: true, target: null, met: { at: 990, price: 200.5, level: 200 } });
   await db.batch(forgetOwn(db, "2"));
   assert.equal(await markMet(db, other!, { at: 990, price: 1, level: 1 }), false, "account deleted");
+});
+
+test("an alert goes to the check as a price or an average, from when it was set", async () => {
+  const db = await withPeople("1");
+  const set = (item: string, more: object) => keep(db, "1", { kind: "alert", item, value: { symbol: "BRK.B", above: true, target: 500, ...more } }, { now: 1000 });
+  await set("a", { kind: "pivot", since: 900 });
+  await set("b", { kind: "price", since: 5000 });
+  await set("c", { kind: "sma200", target: null });
+  const found = (await waitingAlerts(db)).sort((a, b) => a.item.localeCompare(b.item));
+  assert.deepEqual(found.map((a) => [a.kind, a.target, a.since]), [["price", 500, 900], ["price", 500, 1001], ["sma200", null, 1002]]);
 });
 
 test("no statement goes through a whole table", () => {

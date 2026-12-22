@@ -18,15 +18,17 @@ export interface Waiting extends Watched { person: string; item: string; changed
 /** `at` in ms. */
 export interface Met { at: number; price: number; level: number }
 
-const KINDS = ["price", "sma50", "sma200"];
+/** What the page calls a kind, and what it is to the check: a buy point is a price once it's set. */
+const KINDS = new Map<unknown, Watched["kind"]>([["price", "price"], ["pivot", "price"], ["sma50", "sma50"], ["sma200", "sma200"]]);
 const isNumber = (x: unknown) => typeof x === "number" && Number.isFinite(x);
 
 /** Null for what isn't an alert that can be checked: anybody can send anything, and one mustn't stop everybody's. */
 function watched(value: Record<string, unknown>, changed: number): Watched | null {
-  const { symbol, kind, above, target, since } = value;
-  const known = typeof symbol === "string" && /^\^?[A-Z][A-Z0-9.-]{0,9}$/.test(symbol) && KINDS.includes(kind as string);
-  if (!known || typeof above !== "boolean" || (kind === "price" && !(isNumber(target) && Number(target) > 0))) return null;
-  return { symbol, kind: kind as Watched["kind"], above, target: isNumber(target) ? Number(target) : null, since: isNumber(since) ? Number(since) : changed };
+  const { symbol, above, target, since } = value, kind = KINDS.get(value.kind);
+  const known = typeof symbol === "string" && /^[\^A-Z][A-Z0-9.$-]{0,14}$/.test(symbol);
+  if (!known || !kind || typeof above !== "boolean" || (kind === "price" && !(isNumber(target) && Number(target) > 0))) return null;
+  // A page whose clock is ahead would leave out the time until then.
+  return { symbol, kind, above, target: isNumber(target) ? Number(target) : null, since: isNumber(since) ? Math.min(Number(since), changed) : changed };
 }
 
 /** `version` is another one after any change to any alert: until then those read before still hold. */
