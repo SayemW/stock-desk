@@ -66,6 +66,7 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
 #panel dt { color: var(--dim); }
 #panel dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #panel p { color: var(--dim); }
+#panel textarea { display: block; width: 100%; margin-top: 10px; padding: 8px; resize: vertical; font: inherit; line-height: 1.6; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
 /* Not room for both: an open panel takes the figures' place. */
 @media (max-width: 1200px) { #top:has(#panel:not([hidden])) #figures { display: none; } }
 @media (max-width: 760px) {

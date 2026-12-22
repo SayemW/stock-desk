@@ -4,6 +4,7 @@ import type { BulkStatus } from "../server/bulk.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
+import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
 import { makeChart } from "./chart.ts";
 import { makePanels } from "./panels.ts";
@@ -14,7 +15,7 @@ import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const chart = makeChart($("#chart"), $("#legend"));
-const panels = makePanels($("#strip"), $("#panel"), [basesPanel]);
+const panels = makePanels($("#strip"), $("#panel"), [basesPanel, notesPanel(() => play(false))]);
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), select);
 const status = $("#status");
 const enc = encodeURIComponent;
@@ -244,7 +245,7 @@ input.onkeydown = (e) => {
 };
 
 document.addEventListener("keydown", (e) => {
-  if (e.target === input || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target === input || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") input.focus();
   else if (e.key === "ArrowDown") step(1);
   else if (e.key === "ArrowUp") step(-1);
