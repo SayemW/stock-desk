@@ -57,7 +57,12 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
     }
   };
   picker.onchange = run;
-  return { close, showing: () => picker.value !== "", run };
+  return {
+    close,
+    /** Any report, or the one named. */
+    showing: (name = picker.value) => name !== "" && picker.value === name,
+    run,
+  };
 }
 
 export function caption(report: Report, screen: boolean): [string, string] {
