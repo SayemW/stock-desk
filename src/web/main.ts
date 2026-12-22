@@ -5,7 +5,6 @@ import type { History, Market } from "../shared/types.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api, wholeHistory } from "./api.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
-import { basesPanel } from "./bases-panel.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
 import { checklist } from "./checklist.ts";
@@ -25,6 +24,7 @@ import { numbersPanel } from "./numbers.ts";
 import { ownersPanel } from "./owners.ts";
 import { makePanels } from "./panels.ts";
 import { partsNow, setPart, setupParts } from "./parts.ts";
+import { offerPatternReports, patternPanels } from "./patterns.ts";
 import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
@@ -64,7 +64,7 @@ const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw")
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
-  basesPanel,
+  ...patternPanels,
   industryPanel(open),
   checklist,
   numbersPanel,
@@ -104,6 +104,7 @@ const lists = makeLists({
   },
   chosen: () => reports.close(),
 });
+offerPatternReports($<HTMLSelectElement>("#reports"));
 const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title"), (found, column) => {
   player.stop();
   rows.cancel();
