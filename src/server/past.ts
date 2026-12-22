@@ -5,7 +5,7 @@ import type { Company } from "../shared/types.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies } from "./companies.ts";
 import { HttpError } from "./fetch.ts";
-import { measuresBuilder, type Measured, type Ranks } from "./measures.ts";
+import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay, readPrices, type Collector } from "./pass.ts";
 import { storedIndex } from "./refresh.ts";
 import { pastReport } from "./reports.ts";
@@ -62,17 +62,16 @@ async function workOut(day: string) {
   const strength = strengthBuilder(index, { ...(await listed()), outstanding });
   const measures = measuresBuilder(stocks, companies, index, day), reports = reportBuilder();
   await readPrices(symbols, [upTo(day, [strength, measures, { add: (symbol, bars) => reports.add(symbol, names.get(symbol)!, bars) }])]);
-  const measured = measures.finish();
   // The ratings of companies and groups are only stored as of now.
-  const ranks: Ranks & { measured: Measured } = { grades: null, prices: strength.finish(), measured };
-  return { ranks, reports: reports.finish() };
+  const ranks: Ranks = { grades: null, prices: strength.finish(), groups: new Map() };
+  return { ranks, measured: measures.result(), reports: reports.finish() };
 }
 
 let held: { day: string; found: ReturnType<typeof workOut> } | null = null;
 let forget: NodeJS.Timeout | undefined;
 
 /** Everything of a past session. One is kept; the first question about another day works that one out. */
-function past(day: string) {
+export function past(day: string) {
   clearTimeout(forget);
   forget = setTimeout(() => { held = null; }, KEPT_FOR).unref();
   if (held?.day !== day) {
@@ -83,10 +82,8 @@ function past(day: string) {
   return held!.found;
 }
 
-export const pastRanks = async (asked: string) => (await past((await pastDay(asked)).day)).ranks;
-
-export async function reportOn(name: string, asked: string) {
-  const { ranks, reports } = await past((await pastDay(asked)).day);
-  return pastReport(name, reports, ranks.measured);
+export async function reportOn(name: string, session: string) {
+  const { measured, reports } = await past(session);
+  return pastReport(name, reports, measured);
 }
 

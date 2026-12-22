@@ -21,6 +21,25 @@ test("a report about the period before doesn't bring the next one's figures earl
   assert.deepEqual([...late.values()], ["2026-06-10", "2026-07-20"]);
 });
 
+test("an announcement right after the period's end, or the one of the period before, isn't its results", () => {
+  const reports = [{ from: "2026-08-03", shares: 1 }, { from: "2026-11-16", shares: 1 }];
+  assert.deepEqual([...daysOut([period("2026-06-30", "2026-07-06"), period("2026-09-30", "2026-10-12")], reports).values()], ["2026-08-14", "2026-10-12"]);
+  assert.deepEqual([...daysOut([period("2026-06-30", "2026-10-13"), period("2026-09-30", "2026-10-13")], reports).values()], ["2026-10-13", "2026-11-16"]);
+});
+
+test("a guess for one period doesn't hold back the announcement of the next", () => {
+  assert.deepEqual([...daysOut([period("2025-09-30"), period("2025-12-31", "2026-02-26")]).values()], ["2026-04-18", "2026-02-26"]);
+});
+
+test("a report later than 200 days counts when the reports before it are known", () => {
+  assert.deepEqual([...daysOut([period("2025-12-31")], [{ from: "2025-11-10", shares: 1 }, { from: "2026-10-16", shares: 1 }]).values()], ["2026-10-16"]);
+});
+
+test("growth over years stays while its figure has nothing newer", () => {
+  const salesOnly = { ...company, quarters: [...company.quarters, period("2026-06-30", "2026-07-20", null)] };
+  assert.equal(companyOn(salesOnly, "2026-12-22").trailing?.eps?.now, 4);
+});
+
 test("without any day for it a period counts as out after 200 days", () => {
   assert.deepEqual([...daysOut([period("2025-12-31")]).values()], ["2026-07-19"]);
   assert.deepEqual([...daysOut([period("2025-12-31")], [{ from: "2027-01-15", shares: 1 }]).values()], ["2026-07-19"]);
