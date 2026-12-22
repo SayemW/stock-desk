@@ -24,6 +24,11 @@ export function columns(periods: readonly Period[], times: readonly string[]): C
   return out;
 }
 
+/** The same period a year earlier. */
+export function yearBefore(periods: readonly Period[], period: Period): Period | undefined {
+  return periods.find((p) => Math.abs((Date.parse(period.end) - Date.parse(p.end)) / 86_400_000 - 365) <= 20);
+}
+
 export interface StripColors {
   text: string;
   up: string;
@@ -35,7 +40,7 @@ export interface StripColors {
 /** The chart library's logo has the bottom left corner. */
 const LOGO = 48;
 
-export function stripPrimitive(chart: IChartApi, data: () => { columns: Column[]; unit: string }, colors: StripColors) {
+export function stripPrimitive(chart: IChartApi, data: () => { columns: Column[]; all: readonly Period[]; unit: string }, colors: StripColors) {
   return {
     paneViews: () => [{
       renderer: () => ({
@@ -44,9 +49,11 @@ export function stripPrimitive(chart: IChartApi, data: () => { columns: Column[]
           if (!shown.length) return;
           context.font = "11px system-ui, sans-serif";
           context.textBaseline = "middle";
+          const all = data().all;
           const rows = [
-            { y: mediaSize.height * 0.3, name: `${unit} EPS`, value: (p: Period) => (p.eps === null ? "—" : `${p.eps.toFixed(2)}${p.epsDerived ? "*" : ""}`), change: (p: Period) => p.epsChange },
-            { y: mediaSize.height * 0.72, name: `${unit} sales`, value: (p: Period) => (p.sales === null ? "—" : `${amount(p.sales)}${p.salesDerived ? "*" : ""}`), change: (p: Period) => p.salesChange },
+            { y: mediaSize.height * 0.2, name: `${unit} EPS`, of: (p: Period) => p.eps, show: (v: number) => v.toFixed(2), change: (p: Period) => p.epsChange },
+            { y: mediaSize.height * 0.5, name: `${unit} sales`, of: (p: Period) => p.sales, show: amount, change: (p: Period) => p.salesChange },
+            { y: mediaSize.height * 0.8, name: "Margin", of: (p: Period) => p.margin ?? null, show: (v: number) => `${v.toFixed(1)}%`, change: () => null },
           ];
           // The rows' names stay at the left, so the columns keep clear of them.
           const margin = LOGO + Math.max(...rows.map((r) => context.measureText(r.name).width)) + 8;
@@ -57,21 +64,24 @@ export function stripPrimitive(chart: IChartApi, data: () => { columns: Column[]
             context.fillStyle = colors.line;
             context.fillRect(Math.round(end), 0, 1, mediaSize.height);
             const left = Math.max(margin, start ?? margin), right = Math.min(mediaSize.width, end);
+            const before = yearBefore(all, period);
             for (const row of rows) {
-              const value = row.value(period);
+              const now = row.of(period);
+              const then = before ? row.of(before) : null;
+              const value = now === null ? "—" : row.show(now);
               const change = row.change(period);
               const percent = change === null ? "" : signed(change);
-              // Both where there's room, otherwise the change, which is what's compared.
+              const against = then === null ? value : `${value} vs ${row.show(then)}`;
+              // As much as there's room for: both years and the change, then less.
               const fits = (text: string) => context.measureText(text).width + 6 <= right - left;
-              const both = percent ? `${value}  ${percent}` : value;
-              const [first, second] = fits(both) ? [value, percent] : fits(percent || value) ? (percent ? ["", percent] : [value, ""]) : ["", ""];
+              const [first, second] = [[against, percent], [value, percent], ["", percent || value]].find(([x, y]) => fits(`${x}  ${y}`.trim())) ?? ["", ""];
               const gap = first && second ? context.measureText("  ").width : 0;
-              let x = (left + right - context.measureText(first).width - gap - context.measureText(second).width) / 2;
+              let x = (left + right - context.measureText(first!).width - gap - context.measureText(second!).width) / 2;
               context.fillStyle = colors.text;
-              context.fillText(first, x, row.y);
-              x += context.measureText(first).width + gap;
-              context.fillStyle = (change ?? 0) < 0 ? colors.down : colors.up;
-              context.fillText(second, x, row.y);
+              context.fillText(first!, x, row.y);
+              x += context.measureText(first!).width + gap;
+              context.fillStyle = change === null ? colors.text : change < 0 ? colors.down : colors.up;
+              context.fillText(second!, x, row.y);
             }
           }
           context.fillStyle = colors.background;
@@ -86,7 +96,7 @@ export function stripPrimitive(chart: IChartApi, data: () => { columns: Column[]
 
 export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
   let series: ISeriesApi<"Line"> | null = null;
-  let current = { columns: [] as Column[], unit: "" };
+  let current = { columns: [] as Column[], all: [] as readonly Period[], unit: "" };
 
   return {
     /** `periods` oldest first; null takes the strip away, as for an index. */
@@ -97,11 +107,11 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
         series = null;
         return;
       }
-      current = { columns: columns(periods, times), unit };
+      current = { columns: columns(periods, times), all: periods, unit };
       if (!series) {
         series = chart.addSeries(LineSeries, { priceLineVisible: false, lastValueVisible: false }, 2);
         series.attachPrimitive(stripPrimitive(chart, () => current, colors));
-        chart.panes()[2]!.setStretchFactor(0.45);
+        chart.panes()[2]!.setStretchFactor(0.65);
       }
       series.setData(times.map((time) => ({ time: time as Time })));
     },

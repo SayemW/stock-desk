@@ -111,11 +111,12 @@ function change(now: number | undefined, before: number | undefined): number | n
   return percentChange(now, before);
 }
 
-function periods(eps: Value[], sales: Value[], announcements: string[]): Period[] {
+function periods(eps: Value[], sales: Value[], income: Value[], announcements: string[]): Period[] {
   const ends = [...new Set([...eps, ...sales].map((v) => v.end))].sort();
   return ends.map((end) => {
     const e = eps.find((v) => v.end === end);
     const s = sales.find((v) => v.end === end);
+    const n = income.find((v) => v.end === end);
     return {
       start: (e ?? s)!.start,
       end,
@@ -123,6 +124,7 @@ function periods(eps: Value[], sales: Value[], announcements: string[]): Period[
       sales: s?.val ?? null,
       epsChange: change(e?.val, yearBefore(eps, end)?.val),
       salesChange: change(s?.val, yearBefore(sales, end)?.val),
+      margin: n && s && s.val > 0 ? (100 * n.val) / s.val : null,
       epsDerived: e?.derived ?? false,
       salesDerived: s?.derived ?? false,
       announced: announcements.find((a) => a > end && days(end, a) <= 100) ?? null,
@@ -213,8 +215,9 @@ export function financials(
 ): Financials {
   const eps = collect(data, EPS_TAGS, "USD/shares", splits);
   const sales = collect(data, SALES_TAGS, "USD", null);
-  const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), announcements);
-  const years = periods(eps.filter(isYear), sales.filter(isYear), announcements);
+  const income = collect(data, ANNUAL.netIncome, "USD", null);
+  const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), withDerivedQuarters(income), announcements);
+  const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear), announcements);
   const none = quarters.length === 0 && years.length === 0;
   const missing = none ? [] : missingReports(data, reports);
   const annual = (r: Report) => r.form === "10-K";

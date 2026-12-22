@@ -90,3 +90,12 @@ test("what the old company reports after the change stays its own", () => {
   const joined = joinFacts(older, newer, "2025-07-01")!;
   assert.deepEqual(financials(joined, []).quarters.map((q) => q.sales), [1, 2, 456]);
 });
+
+test("each quarter carries its after-tax margin", () => {
+  const fact = (val: number) => ({ start: "2026-01-01", end: "2026-03-31", val, filed: "2026-05-01" });
+  const { quarters } = financials({ facts: { "us-gaap": {
+    Revenues: { units: { USD: [fact(200)] } },
+    NetIncomeLoss: { units: { USD: [fact(50)] } },
+  } } }, []);
+  assert.equal(quarters[0]!.margin, 25);
+});

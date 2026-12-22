@@ -126,7 +126,7 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
         if (c.anchor === null || c.history.symbol === symbol || last < c.anchor) return [];
         const theirs = percentChange(c.closes[last]!, c.closes[c.anchor]!);
         const ours = percentChange(shown[last]!.close, shown[c.anchor]!.close);
-        return [el("div", `${c.history.symbol} ${signed(theirs)} · ${symbol} ${signed(ours)} from ${shown[c.anchor]!.time} to ${shown[last]!.time}, price only`, { style: `color:${c.color}` })];
+        return [el("div", `${c.history.symbol} ${signed(theirs)} · ${symbol} ${signed(ours)} from ${shown[c.anchor]!.time} to ${shown[last]!.time}`, { style: `color:${c.color}` })];
       });
     },
   };
