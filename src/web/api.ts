@@ -27,10 +27,11 @@ async function ask<T>(path: string, init: RequestInit): Promise<T> {
 }
 
 async function answered<T>(response: Response): Promise<T> {
-  const body = await response.json();
+  // Turned away before the API answers, it isn't JSON.
+  const body = await (response.ok ? response.json() : response.json().catch(() => ({})));
   // 412: the session is someone else's by now.
   if (response.status === 401 || response.status === 412) document.dispatchEvent(new Event("sign-in-needed"));
-  if (!response.ok) throw new Refused(response.status, body.error ?? `The server answered ${response.status}`);
+  if (!response.ok) throw new Refused(response.status, body.error ?? (response.status === 429 ? "That was a lot at once. Please wait a moment." : `The server answered ${response.status}`));
   return body as T;
 }
 
