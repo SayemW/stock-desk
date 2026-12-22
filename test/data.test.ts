@@ -42,6 +42,7 @@ test("the symbol file gives stocks only, and search ranks the symbol first", () 
 test("company names match however they are punctuated", () => {
   assert.equal(companyKey("ARISTA NETWORKS,INC."), companyKey("Arista Networks, Inc."));
   assert.equal(companyKey("ASML Holding N.V."), "asml");
+  assert.equal(companyKey("American Tower Corporation (REIT)"), companyKey("AMERICAN TOWER CORP /MA/"));
 });
 
 test("preferred shares and notes are left out, but not Preferred Bank or partnerships", () => {

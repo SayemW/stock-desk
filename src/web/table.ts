@@ -11,7 +11,7 @@ const COLUMNS: { key: keyof Row; title: string; text?: boolean; percent?: boolea
   { key: "volumeVsAverage", title: "Volume vs 50-day", percent: true },
   { key: "offHigh", title: "Off 52-week high", percent: true },
   { key: "yearChange", title: "1 year", percent: true },
-  { key: "epsChange", title: "Last qtr EPS", percent: true },
+  { key: "epsChange", title: "Last qtr GAAP EPS", percent: true },
   { key: "salesChange", title: "Last qtr sales", percent: true },
 ];
 

@@ -34,6 +34,9 @@ SEC_CONTACT=you@example.com ./start
 
 Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`).
 
+Earnings per share are GAAP diluted EPS as filed with SEC, not adjusted ("non-GAAP") EPS: SEC's data
+doesn't carry adjusted figures, and we haven't found a free source for them that needs no key.
+
 ## Working on it
 
 `npm test`, `npm run typecheck`. `src/server` gets and serves the data, `src/web` is the screen, and
