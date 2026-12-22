@@ -95,6 +95,9 @@ const THEMES: [from: number, to: number, name: string][] = [
   [7000, 8999, "Business services"],
 ];
 
+/** Every theme there is. */
+export const themes = (): Set<string> => new Set([...THEMES.map(([, , name]) => name), ...Object.values(BY_SYMBOL)]);
+
 /** Companies whose code puts them among quite different businesses. */
 const BY_SYMBOL: Record<string, string> = {
   // The code for chips covers the makers of the machines too.

@@ -6,8 +6,6 @@ export interface Member {
   industry: string;
   /** The stock's return over 6 months; null if it can't be worked out. */
   score: number | null;
-  /** False for stocks too small or thinly traded to be one of its strongest. */
-  counts?: boolean;
 }
 
 export interface Group {
@@ -19,11 +17,6 @@ export interface Group {
   of: number;
   /** Every stock in the group: strongest first, those without a score last. */
   members: Member[];
-}
-
-/** Its members that count, strongest first. */
-export function leaders({ members }: Pick<Group, "members">) {
-  return members.filter((m): m is Member & { score: number } => m.score !== null && m.counts !== false);
 }
 
 /**

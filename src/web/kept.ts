@@ -34,7 +34,8 @@ export const getHistory = (symbol: string) => get<History>(`history/${enc(symbol
 
 /** Asks for a stock that is likely to be opened next, whose first prices and figures come from other sites. */
 export function expect(symbol: string) {
-  for (const path of [`history/${enc(symbol)}`, `financials/${enc(symbol)}`]) get(path).catch(() => {});
+  const paths = [`history/${enc(symbol)}`, ...(symbol.startsWith("^") ? [] : [`financials/${enc(symbol)}`])];
+  for (const path of paths) get(path).catch(() => {});
 }
 
 /** The S&P 500; null if it can't be had, which only costs what is compared with it. */
