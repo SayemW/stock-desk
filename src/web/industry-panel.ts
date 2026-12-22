@@ -1,0 +1,53 @@
+// The Industry panel: how the stock's group ranks, and its place in it.
+import type { IndustryView } from "../shared/types.ts";
+import { api } from "./api.ts";
+import { direction, el, signed } from "./format.ts";
+import type { Panel } from "./panels.ts";
+
+function facts(view: IndustryView): [string, string, string?][] {
+  const rank = (r: number | null) => (r === null ? "—" : String(r));
+  return [
+    ["Rank now", view.rank === null ? "Not ranked" : `${view.rank} of ${view.of}`],
+    ["A week ago", rank(view.weekAgo)],
+    ["3 months ago", rank(view.quarterAgo)],
+    ["Change today", signed(view.change), direction(view.change)],
+    ["Stocks", String(view.size)],
+    ["At a new high", String(view.newHighs)],
+    ["At a new low", String(view.newLows)],
+    ["This stock's place", view.place === null ? "—" : `${view.place} of ${view.rated}`],
+  ];
+}
+
+export const industryPanel = (pick: (symbol: string) => void): Panel => ({
+  id: "industry",
+  title: "Industry",
+  symbolOnly: true,
+  async render(root, { symbol }) {
+    if (!symbol) return;
+    root.append(el("p", "Getting the group…"));
+    try {
+      const { view, complete } = await api<{ view: IndustryView | null; complete: boolean }>(`industry/${encodeURIComponent(symbol)}`);
+      const unfinished = complete ? [] : [el("p", "The download of all stocks isn't complete, so ranks may change.")];
+      if (!view) return root.replaceChildren(el("p", "This stock's industry isn't here (yet)."), ...unfinished);
+      const list = el("dl");
+      for (const [label, value, className] of facts(view)) list.append(el("dt", label), el("dd", value, className ? { class: className } : {}));
+      const strongest = el("ol");
+      for (const other of view.strongest) {
+        const button = el("button", other);
+        button.onclick = () => pick(other);
+        const item = el("li");
+        item.append(button);
+        strongest.append(item);
+      }
+      root.replaceChildren(
+        el("h3", view.name),
+        list,
+        ...(view.strongest.length ? [el("h3", "Strongest in the group"), strongest] : []),
+        el("p", "Groups are SEC's industry codes. A group's strength is the middle 12-month relative strength score of its stocks (40% the 3-month return, 20% each the 6, 9 and 12-month); 1 is the strongest. Groups with fewer than 3 such stocks aren't ranked."),
+        ...unfinished,
+      );
+    } catch (error) {
+      root.replaceChildren(el("p", (error as Error).message));
+    }
+  },
+});
