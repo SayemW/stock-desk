@@ -243,3 +243,14 @@ body.help dd { margin: 0; }
 }
 #tablewrap th.locked { z-index: 3; }
 #column-editor button { margin: 2px; }
+
+#tablewrap .flagging { all: unset; display: inline-block; margin-right: 5px; vertical-align: middle; cursor: pointer; }
+#tablewrap th .flagging { color: var(--dim); }
+#tablewrap th .flagging[aria-pressed=true] { color: var(--bg); background: var(--accent); border-radius: 3px; padding: 0 3px; }
+#tablewrap .flagging:focus-visible { outline: 2px solid var(--accent); }
+.flag { display: inline-block; vertical-align: top; box-sizing: border-box; width: 14px; height: 14px; border-radius: 3px; color: #fff; font: 700 10px/14px system-ui, sans-serif; text-align: center; }
+.flag:empty { border: 1px solid var(--line); }
+#tablewrap tr:hover .flag:empty { border-color: var(--dim); }
+.flags { position: fixed; margin: 0; padding: 4px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
+.flags button { display: flex; gap: 6px; align-items: center; width: 100%; padding: 3px 8px; font-size: 12px; text-align: left; border: 0; background: none; }
+.flags button:hover, .flags button[aria-pressed=true] { background: var(--pick); color: var(--ink); }
