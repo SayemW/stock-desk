@@ -1,7 +1,7 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { initLists, readLists, createList, renameList, deleteList, deleteLists, setMember, MOST } from "../src/server/watchlists.ts";
+import { initLists, readLists, createList, renameList, deleteList, deleteLists, putFirst, setMember, setMembers, MOST } from "../src/server/watchlists.ts";
 
 function legacy(t: TestContext) {
   const db = new DatabaseSync(":memory:");
@@ -123,4 +123,19 @@ test("lists, and stocks in one, have a limit for each person", (t) => {
   const id = createList(db, 2, "Long");
   for (let i = 0; i < MOST.stocks; i++) setMember(db, 2, id, `S${i}`, true);
   assert.throws(() => setMember(db, 2, id, "MORE", true), /room for 1000/);
+});
+
+test("many stocks go into a list at once or none of them, and back to their old places", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON; CREATE TABLE watch (symbol TEXT PRIMARY KEY, position INTEGER NOT NULL); PRAGMA user_version = 1");
+  initLists(db);
+  const id = createList(db, 0, "Many"), now = () => readLists(db, 0).find((l) => l.id === id)!.symbols;
+  setMembers(db, 0, id, ["A", "B", "C", "D"], true);
+  setMembers(db, 0, id, ["A", "C"], false);
+  setMembers(db, 0, id, ["E"], true);
+  assert.deepEqual(now(), ["B", "D", "E"]);
+  putFirst(db, 0, id, ["A", "B", "C", "D"]);
+  assert.deepEqual(now(), ["A", "B", "C", "D", "E"]);
+  assert.throws(() => setMembers(db, 0, id, Array.from({ length: MOST.stocks }, (_, i) => `S${i}`), true), /room for/);
+  assert.equal(now().length, 5);
 });

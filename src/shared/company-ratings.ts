@@ -57,7 +57,7 @@ export function companyRatings(companies: Iterable<Company>, asOf = new Date().t
       continue;
     }
     growth.set(company.symbol, found);
-    const parts = adjustedParts(company, today, usesAdjusted);
+    const parts = adjustedParts(company, usesAdjusted);
     if (parts.length) adjusted.set(company.symbol, parts);
   }
   const earnings = gradeScores(scoresByPlace(growth, EARNINGS_WEIGHTS, EARNINGS_MISSING), ratingAmong);

@@ -11,7 +11,7 @@ import { allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
 import { combine, priceParts } from "../src/shared/combined.ts";
 import { companyRatings } from "../src/shared/company-ratings.ts";
-import { unsteadiness } from "../src/shared/measures.ts";
+import { shownUnsteadiness } from "../src/shared/measures.ts";
 import { volumePressure } from "../src/shared/pressure.ts";
 import { rankMetrics } from "../src/shared/ratings.ts";
 import { strengthBuilder } from "../src/shared/strength.ts";
@@ -26,8 +26,7 @@ async function allRatings(): Promise<{ day: string; ratings: Saved }> {
   const stored = [...allCompanies(symbols)];
   const companies = companyRatings(stored, day);
   const steady = rankMetrics(stored.map(({ symbol, quarters }) => {
-    const strays = unsteadiness(quarters);
-    return { symbol, steadiness: strays === null ? null : -strays };
+    return { symbol, steadiness: shownUnsteadiness(quarters) };
   }), ["steadiness"]);
   const pressure = new Map<string, number | null>();
   const strength = strengthBuilder(index, await listed(stored)), others = priceParts();

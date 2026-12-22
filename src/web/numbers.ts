@@ -66,7 +66,7 @@ function show(container: HTMLElement, numbers: CompanyNumbers, peVsMarket: numbe
     ["Sales, a year", signed(numbers.salesGrowth) + (numbers.byYear.sales && numbers.salesGrowth !== null ? " †" : "")],
     ["Years EPS rose", (numbers.official?.yearsUp ? ADJ : "") + yearsText(numbers.yearsUp), title("yearsUp")],
   ]);
-  list("Latest quarter", [["After-tax margin", percent(numbers.netMargin)]]);
+  list("Latest quarter", [["Net margin", percent(numbers.netMargin)]]);
   list("Last fiscal year", [
     ["Gross margin", percent(numbers.grossMargin)],
     ["Operating margin", percent(numbers.operatingMargin)],
