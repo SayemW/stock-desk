@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { isHalfDay, isOpen, isSession, lastClosedSession, sessionBefore } from "../src/shared/calendar.ts";
+
+const weekdaysOff = (year: number) => {
+  const off: string[] = [];
+  for (let t = Date.UTC(year, 0, 1); t < Date.UTC(year + 1, 0, 1); t += 86_400_000) {
+    const d = new Date(t);
+    const day = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() % 6 !== 0 && !isSession(day)) off.push(day.slice(5));
+  }
+  return off;
+};
+
+test("the exchange's holidays, with those that fall on a weekend", () => {
+  assert.deepEqual(weekdaysOff(2026), ["01-01", "01-19", "02-16", "04-03", "05-25", "06-19", "07-03", "09-07", "11-26", "12-25"]);
+  // New Year's Day 2022 was a Saturday, and wasn't kept; Christmas and Juneteenth fell on Sundays.
+  assert.deepEqual(weekdaysOff(2022), ["01-17", "02-21", "04-15", "05-30", "06-20", "07-04", "09-05", "11-24", "12-26"]);
+  assert.ok(!isSession("2025-01-09")); // mourning for Jimmy Carter
+});
+
+test("half days", () => {
+  for (const day of ["2026-11-27", "2026-12-24", "2025-07-03", "2024-07-03"]) assert.ok(isHalfDay(day), day);
+  for (const day of ["2026-07-02", "2026-07-03", "2021-12-24", "2022-12-24", "2026-12-23"]) assert.ok(!isHalfDay(day), day);
+});
+
+test("open hours follow New York's clock through the year", () => {
+  assert.ok(isOpen(Date.parse("2026-12-22T14:30:00Z")) && !isOpen(Date.parse("2026-12-22T14:29:59Z")));
+  assert.ok(isOpen(Date.parse("2026-07-01T13:30:00Z")) && !isOpen(Date.parse("2026-07-01T20:00:00Z")));
+  assert.ok(isOpen(Date.parse("2026-12-24T17:59:00Z")) && !isOpen(Date.parse("2026-12-24T18:00:00Z")));
+  assert.ok(!isOpen(Date.parse("2026-12-25T16:00:00Z")));
+});
+
+test("the last session that is over", () => {
+  assert.equal(lastClosedSession(Date.parse("2026-12-22T21:00:00Z")), "2026-12-22");
+  assert.equal(lastClosedSession(Date.parse("2026-12-22T21:00:00Z"), 60), "2026-12-21");
+  assert.equal(lastClosedSession(Date.parse("2026-12-24T18:00:00Z")), "2026-12-24");
+  // After midnight UTC it is still the evening before in New York.
+  assert.equal(lastClosedSession(Date.parse("2026-12-29T02:00:00Z")), "2026-12-28");
+  assert.equal(lastClosedSession(Date.parse("2026-12-27T12:00:00Z")), "2026-12-24");
+  assert.equal(sessionBefore("2026-01-02"), "2025-12-31");
+});

@@ -1,3 +1,4 @@
+import { shortAmount } from "./screen-amount.ts";
 import { api, post } from "./api.ts";
 import type { ScreenResult } from "../shared/measure-types.ts";
 import { parseKey, validRule } from "../shared/measures.ts";
@@ -16,14 +17,20 @@ export function decodeRule(input: unknown): Rule {
   return { ...metric, [op === ">=" ? "min" : "max"]: value };
 }
 
+function limit(value: number | string | undefined, unit?: string) {
+  if (typeof value !== "number") return value;
+  if (unit === "$") return "$" + shortAmount(value);
+  if (unit === "shares") return shortAmount(value) + " shares";
+  return value + (unit ?? "");
+}
+
 export function describe(rule: Rule): string {
   const { measure, n, unit } = parseKey(rule.measure)!;
   const period = measure.period ? ` · ${rule.n ?? n}${rule.unit ?? unit}` : "";
-  const suffix = measure.unit ? " " + measure.unit : "";
-  const low = rule.min ?? rule.from;
-  const high = rule.max ?? rule.to;
+  const low = limit(rule.min ?? rule.from, measure.unit);
+  const high = limit(rule.max ?? rule.to, measure.unit);
   const range = low === undefined ? "≤ " + high : high === undefined ? "≥ " + low : low + " – " + high;
-  const bound = rule.grades?.join(", ") ?? (rule.is === undefined ? range + suffix : rule.is ? "Yes" : "No");
+  const bound = rule.grades?.join(", ") ?? (rule.is === undefined ? range : rule.is ? "Yes" : "No");
   return measure.name + period + " · " + bound;
 }
 

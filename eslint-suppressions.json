@@ -120,26 +120,7 @@
       "count": 1
     }
   },
-  "src/web/checklist.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/web/compare.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/web/criterion.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -184,19 +165,6 @@
   },
   "src/web/ratings.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/web/reports.ts": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "src/web/screens.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
