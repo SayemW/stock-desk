@@ -76,6 +76,13 @@ Nearly all weights and limits of the ratings are in `src/shared/formulas.ts`. Th
 run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
 it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 
+`npm run reference -- reference.csv` compares all ratings with another source's, from a file of yours, and
+tries other rules on one half of the stocks and judges them on the other. The file needs a column for the
+symbol and any of: strength over 12, 6 and 3 months, earnings, overall (1 to 99), and letters for business,
+industry and buying. Say what a column is with `--as "Its name=buying"` if it isn't recognised. It
+works without the network, on a copy of `DATA_DIR`. The answer goes into `reference-result.txt`, which names some of
+the stocks with the other source's ratings. Git ignores both files if they are called that and lie here.
+
 `npm run speed` times the app in a real browser; [docs/speed.md](docs/speed.md) says how and has the results.
 
 ## What it does
