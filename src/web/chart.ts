@@ -12,6 +12,8 @@ import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
+import { makeIndicatorPicker } from "./indicator-picker.ts";
+import { makeIndicators } from "./indicators.ts";
 import { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
 import { makePriceMarks } from "./price-marks.ts";
@@ -95,6 +97,14 @@ interface Request {
   timeframe: Timeframe;
 }
 
+/** Where the chart's controls and its legend go. */
+interface Places {
+  legend: HTMLElement;
+  toolbar: HTMLElement;
+  types: HTMLElement;
+  indicators: HTMLElement;
+}
+
 class StockChart {
   #colors = chartColors();
   #chart: IChartApi;
@@ -102,6 +112,8 @@ class StockChart {
   #over: ReturnType<typeof makeOverlays>;
   #compare: ReturnType<typeof makeCompare>;
   #type: () => ChartType;
+  #indicators: ReturnType<typeof makeIndicators>;
+  #chosen: ReturnType<typeof makeIndicatorPicker>;
   #legend: HTMLElement;
   #now: Request | null = null;
   /** The bars drawn, and how many older ones are left out until they're asked for. */
@@ -120,7 +132,7 @@ class StockChart {
   /** The controls that only go with days. */
   #daily: HTMLElement[];
 
-  constructor(container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, types: HTMLElement, comparing: CompareSource) {
+  constructor(container: HTMLElement, { legend, toolbar, types, indicators }: Places, comparing: CompareSource) {
     this.#legend = legend;
     this.#place = container;
     this.#daily = [toolbar, comparing.box];
@@ -132,6 +144,11 @@ class StockChart {
       else this.#series.setType(this.#shown, this.#type());
     });
     this.#compare = makeCompare(this.#chart, comparing, () => this.#describe());
+    this.#indicators = makeIndicators(this.#chart, this.#colors);
+    this.#chosen = makeIndicatorPicker(indicators, () => {
+      if (this.#within) return this.#intraday?.setIndicators(this.#chosen());
+      if (this.#now) this.#redraw(this.#now);
+    });
     this.#chart.subscribeCrosshairMove((move) => this.#describe(this.#places.get(move.time as string)));
     this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
   }
@@ -155,12 +172,12 @@ class StockChart {
   showIntraday(prices: Intraday) {
     this.#setWithin(true);
     this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors);
-    this.#intraday.show(prices, this.#type());
+    this.#intraday.show(prices, this.#type(), this.#chosen());
   }
 
   /** The same with newer bars: the view stays where it is. */
   updateIntraday(prices: Intraday) {
-    if (this.#within) this.#intraday?.update(prices, this.#type());
+    if (this.#within) this.#intraday?.update(prices, this.#type(), this.#chosen());
   }
 
   #setWithin(within: boolean) {
@@ -211,11 +228,14 @@ class StockChart {
     this.#places = new Map(this.#shown.map((b, i) => [b.time, i]));
     // Before the other series: days they still held from another timeframe would put their markers out.
     this.#compare.clear();
+    this.#indicators.clear();
     this.#series.clear();
     this.#drawFigures(now);
     this.#drawPrices(now, bars);
     if (view) this.#look(view);
     this.#compare.show(now.history.symbol, this.#shown, now.timeframe);
+    this.#indicators.show(bars, bars.map((b) => b.time), this.#hidden, this.#chosen());
+    this.#over.strip.fit();
     this.#drawing = false;
     this.#describe();
   }
@@ -266,9 +286,8 @@ class StockChart {
     // Changing a series moves the crosshair, when the bars and what is compared don't match yet.
     if (this.#drawing || this.#within) return;
     const bar = this.#shown[at];
-    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#about, this.#colors), ...this.#compare.describe()] : []));
+    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#about, this.#colors), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
   }
 }
 
-export const makeChart = (container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, types: HTMLElement, comparing: CompareSource) =>
-  new StockChart(container, legend, toolbar, types, comparing);
+export const makeChart = (container: HTMLElement, places: Places, comparing: CompareSource) => new StockChart(container, places, comparing);

@@ -69,7 +69,10 @@ to 400 lines and each function to 60 lines, complexity 15, 5 arguments and nesti
 any warning. There are no exceptions: don't add one. `src/server` gets and serves the data, `src/web` is the screen, and
 `src/shared` is what both use: the types and the arithmetic on price bars.
 
-Every rating's formula is in `src/shared/formulas.ts`. To see what a change there does to all stocks,
+The weights and limits of every rating are in `src/shared/formulas.ts`. The steps are beside it:
+`strength.ts` (relative strength), `group-index.ts` (industry groups), `earnings-rating.ts` and
+`company-ratings.ts` (earnings and business), `pressure.ts` (buying and selling) and `combined.ts`.
+`company-shares.ts` says which stocks the others are rated against. To see what a change does to all stocks,
 run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
 it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 
@@ -109,21 +112,30 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 - Over the chart, the company at a glance: last price and change, volume against normal, average
   volume in shares and dollars, distance from the 52-week high and to the buy point, daily range,
   market value, relative strength, and the industry group with its rank among all groups.
-- Drawing tools, comparing stocks, a crosshair, a library of indicators, saved layouts.
+- Drawing tools, comparing stocks, a crosshair, saved layouts.
+- Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD
+  and average true range, each with lengths of your choice.
 - Seeing everything as it was on a past day of the last year: prices, strength ratings, tables, screens
   and reports, with only the figures that were out by then.
 
 ### The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
 - Ratings from 1 to 99 against US-listed companies: relative strength (12, 6 and 3 months), earnings,
-  group strength, and one that combines them. Letters for buying and selling pressure, and for sales,
-  margins and return on equity.
+  the industry group, and one that combines them with the letters below and the distance from the
+  52-week high. The earnings rating uses the official figures filed with SEC, one-off items included.
+  Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
+  profit and share count, and marked ~.
+- Letters: A+ to E for buying and selling over the last 50 sessions, and A to E, a fifth of the
+  companies each, for sales growth, margins and return on equity. The Industry panel has one for the
+  group's rank, A+ to E. The help page says how each rating
+  is worked out.
 - Growth over 3 years and how steady it is, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
 - Its industry group: rank among all groups now, a week and 3 months ago, and its strongest stocks.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
-  hand, ranked by the 6-month strength of a daily index weighted by size, and split at $10B of market value where both sides have enough members. Where SEC's data
-  has no share count, $200M traded a day counts as large.
+  hand, and split at $10B of market value where both sides have enough members. Where SEC's data
+  has no share count, $200M traded a day counts as large. Each group has a daily index, its stocks'
+  changes weighted by market value, and the groups are ranked by the 6-month strength of those.
 - News headlines as links, alerts, and notes of your own.
 
 ### Side panels

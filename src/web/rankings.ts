@@ -53,7 +53,7 @@ async function fetchOwn(status: Status) {
 
 const NONE: Rankings = { prices: null, ratings: null, grades: null };
 
-/** Calls `changed` with each new set, more often while they're being worked out. `again` is for when the page shows another day. */
+/** Calls `changed` with each new set, more often while they're being worked out. Begins, or begins anew for another day, when what it returns is called. */
 export function followRankings(changed: (rankings: Rankings, progress: string) => void) {
   let timer: number | undefined;
 
@@ -77,12 +77,9 @@ export function followRankings(changed: (rankings: Rankings, progress: string) =
     clearTimeout(timer);
     timer = window.setTimeout(() => void look(), settled ? SETTLED : WORKING);
   }
-  void look();
-  return {
-    again() {
-      clearTimeout(timer);
-      if (!pastDay()) changed(NONE, "");
-      void look();
-    },
+  return () => {
+    clearTimeout(timer);
+    if (!pastDay()) changed(NONE, "");
+    void look();
   };
 }

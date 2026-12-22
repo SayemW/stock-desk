@@ -7,9 +7,10 @@ import { allCompanies } from "./companies.ts";
 import { HttpError } from "./fetch.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay, readPrices, type Collector } from "./pass.ts";
-import { storedIndex } from "./refresh.ts";
+import { rankingsDone, storedIndex } from "./refresh.ts";
 import { pastReport } from "./reports.ts";
 import { allSymbols } from "./symbols.ts";
+import { KEPT } from "./yahoo.ts";
 
 /** The 12-month rating looks this many sessions back, and two years of prices are stored. */
 const REACH = 252;
@@ -27,7 +28,8 @@ export interface PastDay {
 
 /** The latest session by `asked`, among those that can be shown: the last year's, without the latest one. */
 export function sessionBy(asked: string, sessions: readonly string[]): PastDay {
-  const shown = sessions.slice(REACH, -1);
+  // The index is stored from its beginning, the stocks only for so long.
+  const shown = sessions.slice(-KEPT).slice(REACH, -1);
   const at = shown.findLastIndex((day) => day <= asked);
   if (!shown.length) throw new HttpError(404, "There aren't enough prices stored to go back");
   if (at < 0) throw new HttpError(404, `Days before ${shown[0]} can't be shown: a year of prices before them is needed`);
@@ -39,9 +41,16 @@ export async function pastDay(asked: string): Promise<PastDay> {
   return sessionBy(asked, (await storedIndex(false)).map((b) => b.time));
 }
 
+/** The day last asked for. Someone stepping from day to day leaves most of them before they're worked out. */
+let wanted = "";
+function giveUpUnlessWanted(day: string) {
+  if (day !== wanted) throw new HttpError(409, "Another day was asked for meanwhile");
+}
+
 /** Passes on only the bars up to the day. */
 const upTo = (day: string, collectors: readonly Collector[]): Collector => ({
   add(symbol, bars) {
+    giveUpUnlessWanted(day);
     const end = bars.findLastIndex((b) => b.time <= day) + 1;
     if (end) for (const collector of collectors) collector.add(symbol, bars.slice(0, end));
   },
@@ -58,6 +67,7 @@ async function workOut(day: string) {
   const companies = new Map<string, Company>(), pause = giveWay();
   for (const company of allCompanies(symbols, day)) {
     companies.set(company.symbol, company);
+    giveUpUnlessWanted(day);
     await pause();
   }
   // Too small a company has no strength rating, by its shares of then.
@@ -72,19 +82,26 @@ async function workOut(day: string) {
   return { ranks, measured: measures.result(), reports: reports.finish() };
 }
 
-let held: { day: string; found: ReturnType<typeof workOut> } | null = null;
+interface Held {
+  day: string;
+  found: ReturnType<typeof workOut>;
+  done: boolean;
+  /** How many rankings there had been: after another the stored data may differ, by a split for one. */
+  after: number;
+}
+let held: Held | null = null;
 let forget: NodeJS.Timeout | undefined;
 
 /** Everything of a past session. One is kept; the first question about another day works that one out. */
 export function past(day: string) {
   clearTimeout(forget);
   forget = setTimeout(() => { held = null; }, KEPT_FOR).unref();
-  if (held?.day !== day) {
-    const found = workOut(day);
-    held = { day, found };
-    found.catch(() => { if (held?.found === found) held = null; });
-  }
-  return held!.found;
+  wanted = day;
+  if (held?.day === day && !(held.done && held.after !== rankingsDone())) return held.found;
+  const mine: Held = { day, found: workOut(day), done: false, after: rankingsDone() };
+  held = mine;
+  mine.found.then(() => { mine.done = true; }, () => { if (held === mine) held = null; });
+  return mine.found;
 }
 
 export async function reportOn(name: string, session: string) {

@@ -33,7 +33,6 @@ import { technicalPanel } from "./technical.ts";
 import { makeTree } from "./tree.ts";
 
 let rankings: Rankings = { prices: null, ratings: null, grades: null };
-let following: ReturnType<typeof followRankings> | undefined;
 
 /** Chosen by hand, which stops the player. */
 function open(symbol: string) {
@@ -51,7 +50,8 @@ async function step(by: number) {
 }
 
 const player = makePlayer($("#play"), () => void step(1));
-const chart = makeChart($("#chart"), $("#legend"), $("#draw"), $("#type"), { box: $("#compare"), load: (symbol) => wholeHistory<History>(symbol), search: findSymbols });
+const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") },
+  { box: $("#compare"), load: (symbol) => wholeHistory<History>(symbol), search: findSymbols });
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
@@ -140,11 +140,11 @@ function onKey(event: KeyboardEvent) {
   event.preventDefault();
 }
 
+const lookUpRankings = followRankings(setRankings);
+
 /** The page now shows another day, so all that depends on it is asked for again. */
 function onAnotherDay(stepped: boolean) {
   frames.show();
-  // The page was opened on this day, and nothing has been asked for yet.
-  if (!following) return;
   player.stop();
   forget();
   rows.cancel();
@@ -153,7 +153,7 @@ function onAnotherDay(stepped: boolean) {
   // Going from day to day is one step for the browser's Back button.
   const written = readAddress(location.hash).day === pastDay();
   if (stock.symbol && !written) history[stepped && pastDay() ? "replaceState" : "pushState"](null, "", "#" + addressOf(stock.symbol));
-  following.again();
+  lookUpRankings();
   if (stock.symbol) void stock.again();
   panels.redraw();
   if (reports.showing()) void reports.run();
@@ -189,7 +189,8 @@ const asked = readAddress(location.hash);
 // Before anything is asked for: a page opened on a past day never shows today's in between.
 const past = makePastBar($("#past"), $("#today"), onAnotherDay);
 if (asked.day) await past.go(asked.day);
-following = followRankings(setRankings);
+// Going to a past day has asked for its own.
+if (!pastDay()) lookUpRankings();
 window.addEventListener("hashchange", () => void onAddress());
 if (asked.symbol) void stock.select(asked.symbol);
 const watched = await lists.load();

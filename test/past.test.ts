@@ -82,6 +82,16 @@ test("nothing that came later changes what a past day shows", async () => {
   assert.deepEqual(await everything(), before);
 });
 
+test("a day left before it's worked out gives up, and the one asked for last is answered", async () => {
+  const days = [time(300), time(310), time(320), DAY].map((day) => ask("ratings", undefined, day).then((r) => r.date, (e: Error) => e.message));
+  const answers = await Promise.all(days);
+  assert.equal(answers[3], DAY);
+  assert.deepEqual(new Set(answers.slice(0, 3)), new Set(["Another day was asked for meanwhile"]));
+  // The same day asked for twice at once is one pass, and both get it.
+  const [a, b] = await Promise.all([ask("ratings", undefined, time(300)), ask("ratings", undefined, time(300))]);
+  assert.equal(a, b);
+});
+
 test("the day asked for becomes the session by it, within the last year", () => {
   const sessions = Array.from({ length: 300 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + 2 * i)).toISOString().slice(0, 10));
   const at = sessions[260]!, dayAfter = new Date(Date.parse(at) + 86_400_000).toISOString().slice(0, 10);
@@ -90,6 +100,9 @@ test("the day asked for becomes the session by it, within the last year", () => 
   assert.equal(sessionBy(sessions[252]!, sessions).before, null);
   assert.throws(() => sessionBy(sessions[251]!, sessions), /can't be shown/);
   assert.throws(() => sessionBy(at, sessions.slice(0, 200)), /enough prices/);
+  // The index goes back decades, the stocks two years.
+  const long = Array.from({ length: 5000 }, (_, i) => new Date(NOW - (4999 - i) * 86_400_000).toISOString().slice(0, 10));
+  assert.equal(sessionBy(long.at(-2)!, long).first, long[5000 - 505 + 252]);
 });
 
 test("what can't be shown for a past day is refused, never answered with today's", async () => {
