@@ -1,11 +1,15 @@
 // Other stocks drawn over the chart, each scaled to meet this one at the left edge of what's in view.
 import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
+import { BACKGROUND } from "./chart-colours.ts";
 import type { Bar, History, SymbolInfo } from "../shared/types.ts";
+import { makeEndLabel } from "./end-label.ts";
 import { el, signed } from "./format.ts";
+import { iconButton } from "./icons.ts";
+import { opensUnder } from "./menu.ts";
 
-const COLORS = ["#c2185b", "#00838f", "#6d4c41"];
-const LINE = { lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false } as const;
+const COLORS = ["#662200", "#00838f", "#8800cc"];
+const LINE = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false } as const;
 
 export interface CompareSource {
   box: HTMLElement;
@@ -29,6 +33,8 @@ export function align(bars: readonly Bar[], other: readonly Bar[]): (number | nu
 interface Compared {
   history: History;
   series: ISeriesApi<"Line">;
+  /** Its symbol, at the end of its line. */
+  name: ReturnType<typeof makeEndLabel>;
   color: string;
   closes: (number | null)[];
   /** The bar the two lines meet at. */
@@ -56,7 +62,10 @@ function drawFrom(c: Compared, from: number, shown: readonly Bar[], symbol: stri
   if (anchor === c.anchor) return false;
   c.anchor = anchor;
   // The stock itself would only be drawn over itself.
-  c.series.setData(c.history.symbol === symbol ? [] : points(c, shown));
+  const line = c.history.symbol === symbol ? [] : points(c, shown);
+  c.series.setData(line);
+  const last = line.at(-1);
+  c.name.show(c.history.symbol, last && { time: String(last.time), value: last.value });
   return true;
 }
 
@@ -75,7 +84,12 @@ function makePicker(source: CompareSource, add: (text: string) => Promise<void>)
   const input = el("input", "", { type: "search", placeholder: asks, "aria-label": "Compare with another stock or index", list: "compare-found" });
   const found = el("datalist", "", { id: "compare-found" });
   const chips = el("span");
-  source.box.append(chips, input, found);
+  const button = iconButton("compare", "Compare with other stocks or an index");
+  const list = el("div", "", { class: "indicators", role: "dialog", "aria-label": "Compare" });
+  list.append(input, chips, found);
+  source.box.append(button, list);
+  opensUnder(button, list);
+  list.addEventListener("toggle", (event) => { if ((event as ToggleEvent).newState === "open") input.focus({ preventScroll: true }); });
 
   async function suggest() {
     const text = input.value;
@@ -97,6 +111,7 @@ function makePicker(source: CompareSource, add: (text: string) => Promise<void>)
         chip.onclick = () => remove(c);
         return chip;
       }));
+      button.classList.toggle("on", compared.length > 0);
       input.hidden = compared.length >= COLORS.length;
     },
   };
@@ -131,7 +146,9 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
     // Another may have been added, or this one opened, while it loaded.
     const color = COLORS.find((free) => compared.every((c) => c.color !== free));
     if (!color || pointless()) return;
-    const next: Compared = { history, series: chart.addSeries(LineSeries, { ...LINE, color }), color, closes: [], anchor: null };
+    const series = chart.addSeries(LineSeries, { ...LINE, color });
+    const name = makeEndLabel(chart, series, "600 11px system-ui, sans-serif", () => ({ color, background: BACKGROUND }));
+    const next: Compared = { history, series, name, color, closes: [], anchor: null };
     compared.push(next);
     prepare(next);
     draw(next);

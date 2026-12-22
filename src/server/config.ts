@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { readOnline } from "./online.ts";
 
 export const PORT = Number(process.env.PORT ?? 4600);
 export const HOST = process.env.HOST ?? "127.0.0.1";
@@ -18,5 +19,7 @@ export const BULK = process.env.BULK !== "0";
  */
 const RELEASES = "https://github.com/SayemW/stock-desk/releases";
 export const PUBLISHED = process.env.PUBLISHED === "0" ? "" : (process.env.PUBLISHED ?? RELEASES).replace(/\/+$/, "");
+/** The settings for a public address where people sign in; null for the app on one's own computer. */
+export const ONLINE = readOnline(process.env);
 
 mkdirSync(DATA_DIR, { recursive: true });
