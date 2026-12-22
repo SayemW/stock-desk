@@ -17,7 +17,7 @@ const chart = (when: number) => ({ chart: { result: [{
 
 const bar = (time: string, close: number): Bar => ({ time, open: 1, high: 9, low: 1, close, volume: 1 });
 const prices = (...days: [string, number][]): History =>
-  ({ symbol: "A", bars: days.map(([time, close]) => bar(time, close)), splits: [], firstTradeDate: null, fetchedAt: "" });
+  ({ symbol: "A", bars: days.map(([time, close]) => bar(time, close)), splits: [], firstTradeDate: null, fetchedAt: "2026-12-29T15:00:00Z" });
 const closes = (h: History | null) => h?.bars.map((b) => b.close);
 
 /** A stand-in for Yahoo, with a clock that the test moves. */
@@ -143,6 +143,12 @@ test("a page left open overnight has to load the days between again", () => {
   unfinished.bars[1]!.partial = true;
   assert.equal(withToday(unfinished, bar("2026-12-22", 110)), null, "yesterday was still trading");
   assert.deepEqual(closes(withToday(unfinished, bar("2026-12-21", 104))), [95, 104]);
+});
+
+test("a history from before today may miss today's split, so it isn't joined", () => {
+  const history = { ...prices(["2026-12-21", 1000]), fetchedAt: "2026-12-22T04:59:00Z" }; // 23:59 the day before in New York
+  assert.equal(withToday(history, bar("2026-12-22", 100)), null, "a 10:1 split would read as -90%");
+  assert.deepEqual(closes(withToday({ ...history, fetchedAt: "2026-12-22T05:01:00Z" }, bar("2026-12-22", 990))), [1000, 990]);
 });
 
 test("says when the newest price is from, on New York's clock", () => {

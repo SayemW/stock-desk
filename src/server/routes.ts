@@ -66,7 +66,7 @@ const GENERAL: Record<string, (request: Request) => unknown> = {
 /** Addresses about something: /api/NAME/ARG. */
 const ABOUT: Record<string, (arg: string, request: Request) => unknown> = {
   growth: (symbol) => quarterlyGrowth(symbol).get(symbol) ?? null,
-  reports: async (name) => report(name, await priceStatus()),
+  reports: async (name) => report(name, await priceStatus(), (await figureStatus()).complete),
   watch: (id, { req, query }) => lists(req, id, query),
   owners,
 };
