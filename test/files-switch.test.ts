@@ -9,7 +9,7 @@ const MINUTE = 60_000;
 const first = (day: string, combined: number) => shortTable({ asOf: day, updated: `${day}T22:30:00.000Z`, symbols: ["AAA"], names: ["A Inc."], columns: {
   priceDay: [day], combined: [combined], strength12: [90], earnings: [80], industryRating: [null], price: [1],
 } });
-const nights: Record<string, unknown> = { "/n/one/first": first("2026-12-21", 70), "/n/two/first": first("2026-12-22", 75), "/n/one/stock/AAA": { company: { quarters: [], years: [] }, older: null } };
+const nights: Record<string, unknown> = { "/n/one/first": first("2026-12-21", 70), "/n/home-1/first": first("2026-12-21", 60), "/n/home-2/first": first("2026-12-22", 65), "/n/two/first": first("2026-12-22", 75), "/n/one/stock/AAA": { company: { quarters: [], years: [] }, older: null } };
 
 /** Our address, with the night that is the newest, or none. */
 function host(night: string | null) {
@@ -26,10 +26,10 @@ function host(night: string | null) {
   return { files, asked, state, combined };
 }
 
-test("where there are no files, the server is asked for everything, and the files only once", async () => {
+test("where there are no files, the server is asked for everything, and the files again only with how far it is", async () => {
   const { files, asked } = host(null);
   for (const path of ["values/AAA", "status", "watch"]) assert.equal(await files(path), null);
-  assert.deepEqual(asked, ["/n/current"]);
+  assert.deepEqual(asked, ["/n/current", "/n/current"]);
 });
 
 test("without a connection it isn't settled whether there are files", async () => {
@@ -73,4 +73,22 @@ test("where the files are gone, the server is asked again, by the same question"
   assert.equal(await files("status"), null);
   assert.equal(await files("values/AAA"), null);
   assert.deepEqual(asked, ["/n/current", "/n/one/first", "/n/current"]);
+});
+
+test("at home the server says how far the data is, and a new set is found with that question", async () => {
+  const { files, state, combined } = host(null);
+  assert.equal(await files("status"), null);
+  state.night = "home-1";
+  assert.equal(await files("status"), null);
+  assert.equal(await combined(), 60);
+  state.night = "home-2";
+  assert.equal(await files("status"), null);
+  assert.equal(await combined(), 65);
+});
+
+test("a set that goes while it's being read leaves the question to the server", async () => {
+  const { files, state, combined } = host("home-1");
+  await combined();
+  state.night = null;
+  assert.equal(await files("financials/AAA"), null);
 });

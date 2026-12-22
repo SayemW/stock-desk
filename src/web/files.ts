@@ -1,5 +1,6 @@
 // The ready-made files at our address (docs/ready-made.md), and the page's answers from them. Where the
 // server gives out none, every question goes to the server itself.
+import { HOME } from "../shared/ready.ts";
 import { answered } from "./answer.ts";
 import { makeDesk } from "./desk.ts";
 import { NotInFiles, type GetFile } from "./night.ts";
@@ -7,6 +8,8 @@ import { Refused } from "./own.ts";
 
 /** A new night comes once a day, and each look is one of the calls that a day has for everybody. */
 const LOOK = 30 * 60_000;
+/** On one's own computer a look costs nothing, and the server there says how far the data is. */
+const atHome = (night: string | null) => night === null || night.startsWith(HOME);
 
 export type Read = <T>(address: string, as: "text" | "json") => Promise<T>;
 
@@ -47,16 +50,20 @@ export function makeFiles(read: Read, now = Date.now) {
 
   /** The answer, or null where the server is to be asked. `seen` says whether someone is looking at the page. */
   return async function fromFiles<T>(path: string, payload?: unknown, seen = true): Promise<{ answer: T } | null> {
-    if ((await (night ??= look())) === null) return null;
+    const known = night !== null;
+    let tonight = await (night ??= look());
     // How far everything is, the page asks every few minutes. What it has stays good if this fails.
-    if (path === "status" && seen && now() - looked >= LOOK) await renew().catch(() => {});
-    // Meanwhile the server may have stopped giving out files.
-    if ((await night) === null) return null;
-    const found = answer(path, payload);
+    if (path === "status" && seen && known && (atHome(tonight) || now() - looked >= LOOK)) {
+      await renew().catch(() => {});
+      tonight = await night;
+    }
+    if (tonight === null || (path === "status" && atHome(tonight))) return null;
     try {
+      const found = answer(path, payload);
       return found && { answer: await (found as Promise<T>) };
     } catch (error) {
-      if (error instanceof NotInFiles) return null;
+      // Meanwhile the server may have stopped giving out files.
+      if (error instanceof NotInFiles || (await night) === null) return null;
       throw error;
     }
   };

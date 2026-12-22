@@ -35,7 +35,7 @@ test("there is no set before there are prices, and then one whose files are made
   assert.equal(bulkStatus(["AAA", "BRK.B"], false).complete, true);
   await buildMeasures(symbols, history("^GSPC").bars);
   const night = await nameNow();
-  assert.match(night, new RegExp(`^${LAST}-`));
+  assert.match(night, new RegExp(`^home-${LAST}-`));
   assert.equal(await nameNow(), night);
   assert.deepEqual((await read<{ symbols: string[] }>(`${night}/first`)).symbols, ["AAA", "BRK.B"]);
   assert.equal((await read<MarketFile>(`${night}/market`)).day, LAST);

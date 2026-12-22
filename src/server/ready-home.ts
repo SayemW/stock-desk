@@ -12,6 +12,7 @@ import { allSymbols } from "./symbols.ts";
 import { history } from "./yahoo.ts";
 import { INDEXES } from "../shared/market.ts";
 import { splitsFile, type SplitsFile } from "../shared/ready-past.ts";
+import { HOME } from "../shared/ready.ts";
 import type { SymbolInfo } from "../shared/types.ts";
 
 /** The set that the page reads now: another pass over the stocks makes another. */
@@ -27,7 +28,7 @@ let lastName = "";
 
 /** Never given twice, also not after a new start: a browser keeps the files of a set for good. */
 function newName(day: string): string {
-  const at = new Date().toISOString().replaceAll(":", "").replace(".", ""), name = `${day}-${at}`;
+  const at = new Date().toISOString().replaceAll(":", "").replace(".", ""), name = `${HOME}${day}-${at}`;
   lastName = name === lastName ? `${name}-2` : name;
   return lastName;
 }

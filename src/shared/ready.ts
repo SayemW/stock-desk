@@ -8,6 +8,9 @@ import type { OwnersShown } from "./owners.ts";
 import type { Rated } from "./strength.ts";
 import type { Company, Financials, History, Market, SymbolInfo } from "./types.ts";
 
+/** How the name of a set begins that one's own computer makes. */
+export const HOME = "home-";
+
 export interface StockFile extends SymbolInfo {
   bars: ShortBars;
   splits: History["splits"];

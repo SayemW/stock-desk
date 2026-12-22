@@ -67,7 +67,7 @@ export function makeServer(online: Online | null, host: string): Server {
       res.writeHead(night ? 200 : 404, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }).end(night ?? "There is no whole set yet");
     }
     // Only at home: at a public address nobody but the host gives these out.
-    else if (url.pathname.startsWith("/n/") && !online) await answer(req, res, url, { person, limits: null, job: () => ready(url.pathname), headers: /^\/n\/\d/.test(url.pathname) ? KEPT_FOR_GOOD : {} });
+    else if (url.pathname.startsWith("/n/") && !online) await answer(req, res, url, { person, limits: null, job: () => ready(url.pathname), headers: url.pathname.startsWith("/n/past/") ? {} : KEPT_FOR_GOOD });
     else await files(req, res, url.pathname);
   }
 
