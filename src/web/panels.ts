@@ -30,8 +30,8 @@ export interface Panel {
   closed?(): void;
 }
 
-/** How long the figures of the stock before may stay, in ms. */
-const PATIENCE = 500;
+/** How long the figures of the stock before may stay, pale, in ms: longer than an answer usually takes, as nothing jumps then. */
+const PATIENCE = 2000;
 
 /**
  * Shows what `render` makes in place of what is in `box` under its header: at once if it's made at
@@ -82,11 +82,7 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
   let open = panels.find((p) => p.id === localStorage.getItem("panel"));
 
   let waiting: number | undefined;
-
-  function fill() {
-    const panel = open;
-    if (panel) replace(box, (body) => panel.render(body, stock));
-  }
+  const fill = () => replace(box, (body) => open?.render(body, stock));
 
   /** `same`: the open panel stays, and only what it's about changes. */
   function draw(same = false) {
