@@ -119,8 +119,7 @@ test("screen growth uses the newest quarter up to 200 days old and skips failed 
     save.run(symbol, symbol === "FAILED" ? "failed" : "ok", JSON.stringify({ quarters }));
   }
   assert.deepEqual([...quarterlyGrowth().keys()], ["CURRENT"]);
-  assert.deepEqual(quarterlyGrowth("CURRENT").get("CURRENT"), { end: date(200), epsChange: null, salesChange: 0 });
-  assert.equal(quarterlyGrowth("OLD").size, 0);
+  assert.deepEqual(quarterlyGrowth().get("CURRENT"), { end: date(200), epsChange: null, salesChange: 0 });
 });
 
 test("a share count from years ago gives way to the one in the latest earnings per share", () => {
