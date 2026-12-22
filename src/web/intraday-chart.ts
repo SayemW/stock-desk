@@ -4,9 +4,10 @@ import { newYork } from "../shared/calendar.ts";
 import type { Indicator } from "../shared/indicators.ts";
 import type { Every, Intraday, IntradayBar } from "../shared/intraday.ts";
 import { percentChange, sma } from "../shared/series.ts";
+import type { Bar } from "../shared/types.ts";
 import { openChart, QUIET, type ChartColors } from "./chart-series.ts";
 import { makeTypeSeries, type ChartType } from "./chart-type.ts";
-import { amount, el, price, signed } from "./format.ts";
+import { amount, axisFormat, el, price, signed } from "./format.ts";
 import { makeIndicators } from "./indicators.ts";
 
 const AVERAGES = [[21, "#8a5cc2"], [50, "#2456a6"]] as const;
@@ -30,11 +31,22 @@ export function wallClock(bars: readonly Pick<IntradayBar, "at">[]): UTCTimestam
   });
 }
 
-/** For each bar, the close of the session before its own; null where that isn't known. */
-export function closesBefore(times: readonly number[], bars: readonly IntradayBar[], previousClose: number | null): (number | null)[] {
+/** Prices within the day, and the stock's daily bars. */
+export interface Within {
+  prices: Intraday;
+  daily: readonly Bar[];
+}
+
+/**
+ * For each bar, the close of the session before its own; null where that isn't known. It's the official
+ * one of the daily bars where they have it, as in the header: the last trade within the day can differ.
+ */
+export function closesBefore(times: readonly number[], { prices: { bars, previousClose }, daily }: Within): (number | null)[] {
+  const official = new Map(daily.map((bar, i) => [bar.time, daily[i - 1]?.close]));
   let before = previousClose;
   return bars.map((_, i) => {
-    if (i && Math.floor(times[i]! / DAY) !== Math.floor(times[i - 1]! / DAY)) before = bars[i - 1]!.close;
+    const time = times[i]!, begins = !i || Math.floor(time / DAY) !== Math.floor(times[i - 1]! / DAY);
+    if (begins) before = official.get(new Date(time * 1000).toISOString().slice(0, 10)) ?? (i ? bars[i - 1]!.close : previousClose);
     return before;
   });
 }
@@ -82,16 +94,16 @@ export class IntradayChart {
     this.#chart.subscribeCrosshairMove((move) => this.#describe(move.time === undefined ? undefined : this.#times.indexOf(move.time as UTCTimestamp)));
   }
 
-  show(prices: Intraday, type: ChartType, chosen: readonly Indicator[]) {
-    this.#draw(prices, type, chosen);
-    const count = prices.bars.length;
+  show(within: Within, type: ChartType, chosen: readonly Indicator[]) {
+    this.#draw(within, type, chosen);
+    const { prices } = within, count = prices.bars.length;
     this.#chart.timeScale().setVisibleLogicalRange({ from: count - VISIBLE[prices.every], to: count + 8 });
   }
 
   /** The same stock and minutes with newer bars: the view stays where it is. */
-  update(prices: Intraday, type: ChartType, chosen: readonly Indicator[]) {
+  update(within: Within, type: ChartType, chosen: readonly Indicator[]) {
     const view = this.#chart.timeScale().getVisibleLogicalRange();
-    this.#draw(prices, type, chosen);
+    this.#draw(within, type, chosen);
     if (view) this.#chart.timeScale().setVisibleLogicalRange(view);
   }
 
@@ -106,14 +118,15 @@ export class IntradayChart {
 
   #points = () => (this.#shown?.bars ?? []).map(({ open, high, low, close }, i) => ({ time: this.#times[i]!, open, high, low, close }));
 
-  #draw(prices: Intraday, type: ChartType, chosen: readonly Indicator[]) {
-    const { bars } = prices;
+  #draw(within: Within, type: ChartType, chosen: readonly Indicator[]) {
+    const { prices } = within, { bars } = prices;
     const { up, down } = this.#colors;
     this.#shown = prices;
     this.#times = wallClock(bars);
-    this.#before = closesBefore(this.#times, bars, prices.previousClose);
+    this.#before = closesBefore(this.#times, within);
     this.#typed.clear();
     this.#indicators.clear();
+    this.#bars.applyOptions({ priceFormat: axisFormat(bars.at(-1)?.close ?? 1) });
     this.#bars.setData(this.#points());
     this.#volume.setData(bars.map((b, i) => ({ time: this.#times[i]!, value: b.volume, color: b.close >= (bars[i - 1]?.close ?? b.open) ? up : down })));
     const closes = bars.map((b) => b.close);

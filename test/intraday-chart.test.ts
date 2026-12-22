@@ -18,8 +18,12 @@ test("the week the clocks change, each day has its own difference", () => {
 
 test("each day is measured from the last close of the day before it", () => {
   const bars = [bar("2026-12-21T14:30:00Z", 10), bar("2026-12-21T20:55:00Z", 12), bar("2026-12-22T14:30:00Z", 13), bar("2026-12-22T14:35:00Z", 14)];
-  assert.deepEqual(closesBefore(wallClock(bars), bars, 9), [9, 9, 12, 12]);
-  assert.deepEqual(closesBefore(wallClock(bars), bars, null), [null, null, 12, 12]);
+  const prices = { symbol: "A", every: 5 as const, previousClose: null, bars, fetchedAt: "" };
+  assert.deepEqual(closesBefore(wallClock(bars), { prices: { ...prices, previousClose: 9 }, daily: [] }), [9, 9, 12, 12]);
+  assert.deepEqual(closesBefore(wallClock(bars), { prices, daily: [] }), [null, null, 12, 12]);
+  // The official closes come first, where they are known.
+  const daily = ["2026-12-21", "2026-12-22"].map((time) => ({ time, open: 1, high: 1, low: 1, close: 12.5, volume: 1 }));
+  assert.deepEqual(closesBefore(wallClock(bars), { prices, daily }), [null, null, 12.5, 12.5]);
 });
 
 test("bars of another day are told from more of the same one", () => {
