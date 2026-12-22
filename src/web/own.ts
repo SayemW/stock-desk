@@ -15,13 +15,27 @@ export class Refused extends Error {
   }
 }
 
+/** The host answers nobody any more today. It begins again at midnight UTC. */
+export class UsedUp extends Refused {
+  constructor() {
+    const from = new Date(new Date().setUTCHours(24, 0, 0, 0)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    super(429, `Today's free visits are used up for everybody. It goes on at ${from}.`);
+  }
+}
+
+/** Why a request was turned away. Our own limits say when to come back; the host's doesn't. */
+export function refusal(response: Response, why?: string): Refused {
+  if (response.status !== 429) return new Refused(response.status, why ?? `The server answered ${response.status}`);
+  return why === undefined && !response.headers.has("retry-after") ? new UsedUp() : new Refused(429, why ?? "That was a lot at once. Please wait a moment.");
+}
+
 /** The server's side; the test has its own. */
 export interface Server {
   since(time: number | null): Promise<Answer>;
   put(id: ItemId, value: unknown): Promise<unknown>;
   remove(id: ItemId): Promise<unknown>;
-  /** Takes only what the account never had. */
-  along(items: ServerItem[]): Promise<unknown>;
+  /** Takes only what the account never had. `left` is what it had no room for. */
+  along(items: ServerItem[]): Promise<{ left?: ServerItem[] }>;
 }
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
@@ -98,23 +112,30 @@ export class Own {
     if (!next) return;
     const ids = changed(old, next).filter((id) => !staysHere(id));
     if (!ids.length) return;
-    this.#mark(ids);
+    this.#add("unsent", ids);
     this.onChange();
   }
 
   /** What the server doesn't have yet, also after a reload. */
-  unsent(person = this.#person): ItemId[] {
+  unsent = (person = this.#person) => this.#ids("unsent", person);
+  /** What the account has no room for, or doesn't take: it stays in this browser. */
+  left = (person = this.#person) => this.#ids("left", person);
+  /** What would be lost with this browser's copy. */
+  onlyHere = (person = this.#person) => [...new Set([...this.unsent(person), ...this.left(person)])];
+
+  #ids(list: "unsent" | "left", person: string | null): ItemId[] {
     if (person === null) return [];
-    try { return JSON.parse(this.#store.getItem(`${this.#start(person)}unsent`) ?? "[]") as ItemId[]; }
+    try { return JSON.parse(this.#store.getItem(`${this.#start(person)}${list}`) ?? "[]") as ItemId[]; }
     catch { return []; }
   }
 
-  #mark(ids: ItemId[]) {
-    this.#store.setItem(`${this.#start()}unsent`, JSON.stringify([...new Set([...this.unsent(), ...ids])]));
+  #add(list: "unsent" | "left", ids: readonly ItemId[]) {
+    if (ids.length) this.#store.setItem(`${this.#start()}${list}`, JSON.stringify([...new Set([...this.#ids(list, this.#person), ...ids])]));
   }
 
-  #sent(id: ItemId) {
-    this.#store.setItem(`${this.#start()}unsent`, JSON.stringify(this.unsent().filter((other) => other !== id)));
+  #drop(list: "unsent" | "left", id: ItemId) {
+    const held = this.#ids(list, this.#person);
+    if (held.includes(id)) this.#store.setItem(`${this.#start()}${list}`, JSON.stringify(held.filter((other) => other !== id)));
   }
 
   #valueOf(id: ItemId): unknown {
@@ -146,19 +167,32 @@ export class Own {
     const person = this.#person;
     let problem: string | null = null;
     for (const id of this.unsent()) {
-      const value = this.#valueOf(id);
-      try {
-        await (value === undefined ? server.remove(id) : server.put(id, value));
-      } catch (error) {
-        // Too big or not allowed will be so next time as well; anything else may pass.
-        if (!(error instanceof Refused) || ![400, 413].includes(error.status)) throw error;
-        problem = error.message;
-      }
+      const value = this.#valueOf(id), refused = await this.#sendOne(server, id, value);
       if (this.#person !== person) return null;
+      if (refused !== null) {
+        problem = refused;
+        this.#add("left", [id]);
+      } else {
+        this.#drop("left", id);
+        // There may be room now.
+        if (value === undefined) this.#add("unsent", this.left());
+      }
       // Changed again meanwhile, it still has to go.
-      if (JSON.stringify(this.#valueOf(id)) === JSON.stringify(value)) this.#sent(id);
+      if (JSON.stringify(this.#valueOf(id)) === JSON.stringify(value)) this.#drop("unsent", id);
     }
     return problem;
+  }
+
+  /** Why the server doesn't take it, or null where it has. */
+  async #sendOne(server: Server, id: ItemId, value: unknown): Promise<string | null> {
+    try {
+      await (value === undefined ? server.remove(id) : server.put(id, value));
+      return null;
+    } catch (error) {
+      // Too big or not allowed will be so next time as well; anything else may pass.
+      if (error instanceof Refused && [400, 413].includes(error.status)) return error.message;
+      throw error;
+    }
   }
 
   /** Takes what other devices have changed. What is still to be sent stays: it's the later change. */
@@ -172,7 +206,7 @@ export class Own {
   }
 
   #take({ items, whole }: Answer, first: boolean) {
-    const unsent = new Set(this.unsent()), byKey = new Map<string, Items>();
+    const unsent = new Set(this.onlyHere()), byKey = new Map<string, Items>();
     const all = whole || first;
     if (all) for (const key of this.#keys()) byKey.set(key, new Map());
     for (const { kind, item, value } of items) {
@@ -219,11 +253,15 @@ export class Own {
       for (const [id, value] of items) here.set(id, value);
     }
     const before = new Map(read.map((key) => [key, this.#store.getItem(key)]));
-    for (const part of inParts([...here].map(([id, value]) => itemOf(id, value)))) await server.along(part);
+    const left = new Set<ItemId>();
+    for (const part of inParts([...here].map(([id, value]) => itemOf(id, value)))) {
+      for (const { kind, item } of (await server.along(part)).left ?? []) left.add(`${kind}/${item}`);
+    }
     const answer = await server.since(null);
     this.#clearOthers(person);
     this.#person = person;
     const theirs: Items = new Map(answer.items.map(({ kind, item, value }) => [`${kind}/${item}` as ItemId, value]));
+    this.#add("left", [...left]);
     this.#takeAlong(here, theirs, answer);
     this.#store.setItem(`${this.#start()}since`, String(answer.now));
     this.#store.setItem(PERSON, person);
@@ -232,17 +270,17 @@ export class Own {
   }
 
   #takeAlong(here: Items, theirs: Items, answer: Answer) {
-    const other: ItemId[] = [], byKey = new Map<string, Items>(), unsent = new Set(this.unsent());
+    const other: ItemId[] = [], byKey = new Map<string, Items>(), unsent = new Set(this.unsent()), left = new Set(this.left());
     for (const [id, value] of here) {
       // Where the session had only ended, this copy may be ahead of the server's.
       const account = unsent.has(id) ? this.#valueOf(id) : theirs.get(id);
       const kept = staysHere(id) ? value : joined(id, account, value);
-      if (!staysHere(id) && JSON.stringify(kept) !== JSON.stringify(theirs.get(id))) other.push(id);
+      if (!staysHere(id) && !left.has(id) && JSON.stringify(kept) !== JSON.stringify(theirs.get(id))) other.push(id);
       const key = keyOf(id)!;
       byKey.set(key, (byKey.get(key) ?? new Map()).set(id, kept));
     }
     // First what differs from the server's, marked as still to be sent; then the rest of the server's around it.
-    if (other.length) this.#mark(other);
+    this.#add("unsent", other);
     for (const [key, items] of byKey) {
       const held = apart(key, this.getItem(key)) ?? new Map();
       this.#write(this.#place(key), together(key, new Map([...held, ...items])));
@@ -259,7 +297,7 @@ export class Own {
   #clearOthers(person: string) {
     const others = new Set(keysOf(this.#store).flatMap((place) => /^own:([^:]+):/.exec(place)?.[1] ?? []));
     others.delete(person);
-    for (const other of others) if (!this.unsent(other).length) this.#clear(other);
+    for (const other of others) if (!this.onlyHere(other).length) this.#clear(other);
   }
 
   /** The session has ended. The copy stays for when the same person signs in again, but isn't shown any more. */
