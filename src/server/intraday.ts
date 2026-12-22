@@ -6,8 +6,11 @@ import { HttpError } from "./fetch.ts";
 import { HOST, stale, yahooNow, type Patient } from "./patient.ts";
 import { yahooName } from "./yahoo.ts";
 
-/** As far back as Yahoo goes for each. */
-const RANGE: Record<Every, string> = { 1: "7d", 5: "60d", 15: "60d", 30: "60d", 60: "730d" };
+/**
+ * As far back as Yahoo goes for each. It counts 730 sessions, but for a stock first traded within
+ * them it starts at that day, and refuses if that's over 730 days ago: then two years are asked for.
+ */
+const RANGES: Record<Every, string[]> = { 1: ["7d"], 5: ["60d"], 15: ["60d"], 30: ["60d"], 60: ["730d", "2y"] };
 /** Stocks and intervals kept in memory: a few MB. */
 const KEPT = 20;
 const CLOSED_FRESH = 60 * 60_000;
@@ -44,19 +47,19 @@ interface Kept { answer: Intraday; fetched: number }
 export function makeIntraday({ ready, ask }: Patient, clock = Date.now) {
   const kept = new Map<string, Kept>();
 
-  /** What to ask for: nothing, today's bars, or all of them. */
-  function wanted(have: Kept | undefined, every: Every, now: number): string | null {
+  /** What to ask for, each if the one before is refused: nothing, today's bars, or all of them. */
+  function wanted(have: Kept | undefined, every: Every, now: number): string[] {
     const old = phaseAt(now) === "closed" ? !have || now - have.fetched >= CLOSED_FRESH : stale(have, now);
-    if (!old) return null;
+    if (!old) return [];
     // On another day the oldest bars have moved on too, and a split may have changed them all.
-    return have && newYork(have.fetched).day === newYork(now).day ? "1d" : RANGE[every];
+    return have && newYork(have.fetched).day === newYork(now).day ? ["1d"] : RANGES[every];
   }
 
   return async function intraday(symbol: string, every: Every): Promise<Intraday> {
     const key = `${symbol} ${every}`;
     const have = kept.get(key);
-    const range = wanted(have, every, clock());
-    if (range && ready()) {
+    for (const range of wanted(have, every, clock())) {
+      if (!ready() || kept.get(key) !== have) break;
       const url = `${HOST}/chart/${encodeURIComponent(yahooName(symbol))}?range=${range}&interval=${every}m&includePrePost=false`;
       await ask(url, (answer) => {
         const bars = onGrid(parseEntries(answer as Answer), every);
