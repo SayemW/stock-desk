@@ -33,10 +33,17 @@ let ratings: RatingReport = null;
 let downloading = false;
 const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 
-/** The S&P 500 up to the day the stored prices reach: later days would leave every stock without one. */
-async function storedIndex() {
+/** The day the stored prices reached when they were last compared; undefined before that. */
+let indexDay: string | null | undefined;
+
+/**
+ * The S&P 500 up to the day the stored prices reach: later days would leave every stock without one.
+ * Finding that day reads every stock's prices, so one stock's page uses the day found for the rankings.
+ */
+async function storedIndex(look = true) {
   const { bars } = await history(INDEX);
-  const day = storedDay(await stockSymbols());
+  if (look || indexDay === undefined) indexDay = storedDay(await stockSymbols());
+  const day = indexDay;
   return day ? bars.filter((b) => b.time <= day) : bars;
 }
 
@@ -176,7 +183,7 @@ async function measured(symbol: string) {
       history: prices,
       // The price measures still show if SEC can't be reached.
       company: await companyOf(symbol, prices).catch(() => null),
-      index: await storedIndex().catch(() => []),
+      index: await storedIndex(false).catch(() => []),
     };
   });
 }
