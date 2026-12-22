@@ -96,7 +96,7 @@ function makeFolders() {
 }
 
 function rowOf({ option, picker }: Entry, open: boolean, content: HTMLElement) {
-  const button = el("button", option.text, { title: option.text });
+  const button = el("button", option.text, { title: option.text, "data-opens": `${picker.id} ${option.value}` });
   if (open) button.setAttribute("aria-current", "true");
   button.disabled = picker.disabled;
   button.onclick = () => {

@@ -1,6 +1,8 @@
 // The ready-made files at our address (docs/ready-made.md), and the page's answers from them. Where the
 // server gives out none, every question goes to the server itself.
 import { HOME } from "../shared/ready.ts";
+import { readFiles } from "../shared/several.ts";
+import { SYMBOL } from "../shared/symbols.ts";
 import { answered } from "./answer.ts";
 import { makeDesk } from "./desk.ts";
 import type { GetFile } from "./night.ts";
@@ -155,3 +157,26 @@ export const fromFiles = <T>(path: string, payload?: unknown) => {
   files ??= makeFiles(place, () => document.dispatchEvent(new Event("new-night")));
   return files<T>(path, payload, path !== "status" || !document.hidden);
 };
+
+/**
+ * Puts these stocks' files into the browser's store with one request, so that they're there when they're
+ * opened. Nothing is done where there are no files, or no store to put them into.
+ */
+export async function fetchAhead(symbols: readonly string[]) {
+  const night = localStorage.getItem(NIGHT), files = night === null ? null : await store();
+  if (!files) return;
+  const address = (symbol: string) => addressOf(night!, `stock/${symbol}`);
+  const held = await Promise.all(symbols.map((symbol) => files.match(address(symbol), { ignoreVary: true })));
+  const missing = symbols.filter((symbol, i) => !held[i] && SYMBOL.test(symbol));
+  if (!missing.length) return;
+  const response = await fetch(addressOf(night!, `stocks/${missing.join(",")}`), { cache: "no-store", priority: "low" });
+  if (!response.ok) throw new Error(`No stocks ahead: ${response.status}`);
+  const found = await readFiles(new Uint8Array(await response.arrayBuffer()));
+  // Another night has come meanwhile, or nobody is signed in any more: nothing of this one may be left over.
+  if (localStorage.getItem(NIGHT) !== night) return;
+  await Promise.all([...found].map(([symbol, text]) => text === null ? null : files.put(address(symbol), new Response(text, { headers: { "content-type": "application/json" } }))));
+  if (gone.has(night!)) await Promise.all(symbols.map((symbol) => files.delete(address(symbol))));
+}
+
+/** Whether the files come from this computer, where fetching many costs nobody anything. */
+export const areNear = () => atHome(localStorage.getItem(NIGHT));
