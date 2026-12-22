@@ -1,0 +1,81 @@
+// SEC's "company facts": what was filed under each tag, and what of it to trust.
+import type { ShareCount, Split } from "../shared/types.ts";
+
+export interface Fact {
+  start?: string;
+  end: string;
+  val: number;
+  filed: string;
+  accn?: string;
+  form?: string;
+}
+
+// Proxy statements repeat some figures, at times rounded to millions and tagged as dollars.
+const isProxy = (f: Fact) => /14[AC]/.test(f.form ?? "");
+
+export interface CompanyFacts {
+  facts?: Record<string, Record<string, { units: Record<string, Fact[]> }>>;
+}
+
+/** What was filed under a tag like "us-gaap:Assets", in one unit. */
+export function filed(data: CompanyFacts, tag: string, unit: string): Fact[] {
+  const [taxonomy, name] = tag.split(":") as [string, string];
+  return data.facts?.[taxonomy]?.[name]?.units[unit] ?? [];
+}
+
+/** Far more than any correction: thousands or millions written as if they were dollars. */
+const MISSCALED = 500;
+
+/**
+ * What was filed under each of a figure's tags, without what repeats it wrongly: proxy statements,
+ * and amended reports whose pay tables give the profit in thousands, tagged as dollars.
+ */
+export function credible(data: CompanyFacts, tags: readonly string[], unit: string): Fact[][] {
+  const lists = tags.map((tag) => filed(data, tag, unit).filter((f) => !isProxy(f)));
+  const amended = (f: Fact) => f.form?.endsWith("/A") ?? false;
+  const period = (f: Fact) => `${f.start} ${f.end}`;
+  // Amounts per share differ as much between filings before and after a large split.
+  if (unit !== "USD" || !lists.some((list) => list.some(amended))) return lists;
+  const largest = new Map<string, number>();
+  for (const f of lists.flat()) if (!amended(f)) largest.set(period(f), Math.max(Math.abs(f.val), largest.get(period(f)) ?? 0));
+  const misscaled = (f: Fact) => amended(f) && f.val !== 0 && (largest.get(period(f)) ?? 0) > MISSCALED * Math.abs(f.val);
+  return lists.map((list) => list.filter((f) => !misscaled(f)));
+}
+
+/** How many of today's shares one share was when something was filed. */
+export const sharesSince = (splits: readonly Split[], day: string) => splits.reduce((x, s) => (s.date > day ? x * s.ratio : x), 1);
+
+/** An older count says nothing about the company now. */
+const SHARES_FOR = 500 * 86_400_000;
+/** Some report once a year, and then the count before is needed for the prices of a year ago. */
+const COUNTS_FOR = 900 * 86_400_000;
+
+const SHARES_TAGS = [
+  "dei:EntityCommonStockSharesOutstanding",
+  "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+  "us-gaap:WeightedAverageNumberOfSharesOutstandingBasic",
+];
+
+/**
+ * The counts on the covers of the last two years' reports, newest last. Companies with
+ * several share classes often give none there that SEC's data keeps (or only one from years ago), so
+ * then they are the average numbers of shares in earnings per share. Empty when neither is recent.
+ * A count filed before a split is put on today's shares, as prices are.
+ */
+export function shareCounts(data: CompanyFacts, splits: readonly Split[], today = Date.now()): ShareCount[] {
+  for (const tag of SHARES_TAGS) {
+    const age = (f: Fact) => today - Date.parse(f.end);
+    const facts = filed(data, tag, "shares").filter((f) => !isProxy(f) && age(f) >= 0 && age(f) <= COUNTS_FOR);
+    if (!facts.some((f) => age(f) <= SHARES_FOR)) continue;
+    // Of those ending last, the one filed last: the shortest period where a report gives two.
+    facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? ""));
+    const latest = new Map<string, ShareCount>();
+    for (const { filed: from, val } of facts) {
+      // Set again at the end, to stay in the order of what they count.
+      latest.delete(from);
+      latest.set(from, { from, shares: Math.round(val * sharesSince(splits, from)) });
+    }
+    return [...latest.values()];
+  }
+  return [];
+}

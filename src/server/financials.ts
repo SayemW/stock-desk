@@ -1,18 +1,7 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
 import { percentChange } from "../shared/series.ts";
+import { credible, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
-
-interface Fact {
-  start?: string;
-  end: string;
-  val: number;
-  filed: string;
-  accn?: string;
-  form?: string;
-}
-
-// Proxy statements repeat some figures, at times rounded to millions and tagged as dollars.
-const isProxy = (f: Fact) => /14[AC]/.test(f.form ?? "");
 
 /** A yearly or quarterly report in SEC's filing index. */
 export interface Report {
@@ -21,10 +10,6 @@ export interface Report {
   /** The end of the period it covers, and the day it was filed. */
   end: string;
   filed: string;
-}
-
-export interface CompanyFacts {
-  facts?: Record<string, Record<string, { units: Record<string, Fact[]> }>>;
 }
 
 /** Tags in order of preference: for each period the first that has it wins. */
@@ -64,33 +49,6 @@ const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) /
 const isQuarter = (v: Value) => days(v.start, v.end) >= 75 && days(v.start, v.end) <= 120;
 const isYear = (v: Value) => days(v.start, v.end) >= 350 && days(v.start, v.end) <= 380;
 
-/** What was filed under a tag like "us-gaap:Assets", in one unit. */
-function filed(data: CompanyFacts, tag: string, unit: string): Fact[] {
-  const [taxonomy, name] = tag.split(":") as [string, string];
-  return data.facts?.[taxonomy]?.[name]?.units[unit] ?? [];
-}
-
-/** Far more than any correction: thousands or millions written as if they were dollars. */
-const MISSCALED = 500;
-
-/**
- * What was filed under each of a figure's tags, without what repeats it wrongly: proxy statements,
- * and amended reports whose pay tables give the profit in thousands, tagged as dollars.
- */
-function credible(data: CompanyFacts, tags: readonly string[], unit: string): Fact[][] {
-  const lists = tags.map((tag) => filed(data, tag, unit).filter((f) => !isProxy(f)));
-  const amended = (f: Fact) => f.form?.endsWith("/A") ?? false;
-  const period = (f: Fact) => `${f.start} ${f.end}`;
-  if (!lists.some((list) => list.some(amended))) return lists;
-  const largest = new Map<string, number>();
-  for (const f of lists.flat()) if (!amended(f)) largest.set(period(f), Math.max(Math.abs(f.val), largest.get(period(f)) ?? 0));
-  const misscaled = (f: Fact) => amended(f) && f.val !== 0 && (largest.get(period(f)) ?? 0) > MISSCALED * Math.abs(f.val);
-  return lists.map((list) => list.filter((f) => !misscaled(f)));
-}
-
-/** How many of today's shares one share was when something was filed. */
-const sharesSince = (splits: readonly Split[], day: string) => splits.reduce((x, s) => (s.date > day ? x * s.ratio : x), 1);
-
 /** One value per period, the latest filed (so restatements win), on today's share count. */
 function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split[] | null): Value[] {
   const periods = new Map<string, Value>();
@@ -112,6 +70,38 @@ function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split
   return [...periods.values()];
 }
 
+/** Profit for common shares, and the average number of shares it's spread over. */
+const COMMON_INCOME_TAGS = [
+  "us-gaap:NetIncomeLossAvailableToCommonStockholdersDiluted",
+  "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic",
+  "us-gaap:NetIncomeLoss",
+  "ifrs-full:ProfitLossAttributableToOwnersOfParent",
+];
+const AVERAGE_SHARES_TAGS = [
+  "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+  "us-gaap:WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+  "us-gaap:WeightedAverageNumberOfSharesOutstandingBasic",
+  "ifrs-full:AdjustedWeightedAverageShares",
+  "ifrs-full:WeightedAverageShares",
+];
+
+/**
+ * Earnings per share worked out for a company that gives none, or has stopped: for the periods after
+ * the last one it gave.
+ */
+function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[]): Value[] {
+  const last = given.reduce((day, v) => (v.end > day ? v.end : day), "");
+  const later = (v: Value) => v.end > last;
+  const income = collect(data, COMMON_INCOME_TAGS, "USD", null).filter(later);
+  // Dividing by the ratio, as for amounts per share, is the wrong way round for a count.
+  const shares = new Map(collect(data, AVERAGE_SHARES_TAGS, "shares", splits.map((s) => ({ ...s, ratio: 1 / s.ratio })))
+    .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v.val]));
+  return income.flatMap((v) => {
+    const count = shares.get(`${v.start} ${v.end}`);
+    return count ? [{ ...v, val: round(v.val / count) }] : [];
+  });
+}
+
 /**
  * Earnings per share, with continuing operations' where nothing else is given. Not within a year of
  * a period for which the two differ: a business was discontinued then, and a quarter worked out from
@@ -125,7 +115,8 @@ function earnings(data: CompanyFacts, splits: Split[]): Value[] {
   const differ = continuing.filter((v) => (total.get(key(v)) ?? v.val) !== v.val);
   const given = new Set(usual.map(key));
   const usable = continuing.filter((v) => !given.has(key(v)) && !differ.some((d) => Math.abs(days(d.end, v.end)) <= 380));
-  return [...usual, ...usable];
+  const reported = [...usual, ...usable];
+  return [...reported, ...workedOut(data, splits, reported)];
 }
 
 /** Adds the quarters that only show as the difference of two running totals from the same start. */
@@ -350,24 +341,3 @@ export const yearlyReturns = (data: CompanyFacts, ends: readonly string[]): Year
   const { netIncome, equity } = annualFigures(data, end);
   return { end, netIncome, equity };
 });
-
-/** An older count says nothing about the company now. */
-const SHARES_FOR = 500 * 86_400_000;
-
-/**
- * The count on the latest report's cover. Companies with several share classes often give none
- * there that SEC's data keeps (or only one from years ago), so then it's the average number of
- * shares in the latest earnings per share. Null when neither is recent. A count filed before a
- * split is put on today's shares, as prices are.
- */
-export function sharesOutstanding(data: CompanyFacts, splits: readonly Split[], today = Date.now()): number | null {
-  const latest = (tag: string) => {
-    const facts = filed(data, tag, "shares").filter((f) => !isProxy(f) && Date.parse(f.end) <= today && today - Date.parse(f.end) <= SHARES_FOR);
-    // Of those ending last, the one filed last: the shortest period where a report gives two.
-    const best = facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? "")).at(-1);
-    return best ? Math.round(best.val * sharesSince(splits, best.filed)) : null;
-  };
-  return latest("dei:EntityCommonStockSharesOutstanding")
-    ?? latest("us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding")
-    ?? latest("us-gaap:WeightedAverageNumberOfSharesOutstandingBasic");
-}
