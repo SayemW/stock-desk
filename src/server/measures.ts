@@ -14,7 +14,8 @@ import { listingShares } from "../shared/groups.ts";
 import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { groupRating } from "../shared/formulas.ts";
-import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
+import { daysBefore } from "../shared/full-day.ts";
+import { fullDay, growthValues, meets, MEASURES, MAX_RULES, overPeriod, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
@@ -319,7 +320,8 @@ export function values(input: unknown, ranks: Ranks, { stocks, snapshot } = late
     if (!stock) return [];
     const have = keys.filter((k) => !COMPANY_ONLY.has(k) || k in stock.values);
     return [{ symbol: stock.symbol, name: stock.name, values: pick(stock, read(stock), have),
-      priceDay: stock.series.time.at(-1)!, partial: stock.series.partial }];
+      priceDay: stock.series.time.at(-1)!, partial: stock.series.partial,
+      before: daysBefore(stock.series, fullDay(stock.series)) }];
   });
   return { ...snapshot, rows };
 }
