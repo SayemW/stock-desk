@@ -10,7 +10,7 @@ import { holdSize, pictureOf } from "./chart-picture.ts";
 import { AVERAGES, chartColors, makeSeries, openChart, type ChartColors } from "./chart-series.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypePicker, type ChartType } from "./chart-type.ts";
-import { rearranged } from "./arrangement.ts";
+import { rearranged } from "./parts.ts";
 import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
