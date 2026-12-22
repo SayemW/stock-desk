@@ -49,7 +49,8 @@ export function beta(bars: readonly Bar[], index: readonly Bar[]): number | null
 /** `receipt` withholds what needs the price and the share count to be of the same thing. */
 export function companyNumbers(company: Company, history: History, index: readonly Bar[], receipt: boolean, today = Date.now()): CompanyNumbers {
   const price = history.bars.at(-1)?.close ?? null;
-  const recent = (end: string, days: number) => today - Date.parse(end) <= days * DAY;
+  // Not after today either: a date in the future is a slip in the data.
+  const recent = (end: string, days: number) => Date.parse(end) <= today && today - Date.parse(end) <= days * DAY;
   const four = company.quarters.slice(-4);
   // Four quarters in a row, the last one lately: otherwise their sum isn't a year's.
   const inARow = four.length === 4 && recent(four[3]!.end, 200) && Date.parse(four[3]!.end) - Date.parse(four[0]!.end) < 300 * DAY;
@@ -66,13 +67,18 @@ export function companyNumbers(company: Company, history: History, index: readon
     const now = year?.[key], before = then?.[key];
     return now != null && before != null && now > 0 && before > 0 ? 100 * ((now / before) ** (1 / 3) - 1) : null;
   };
-  const compared = years.slice(1).flatMap((y, i) => (y.eps === null || years[i]!.eps === null ? [] : [y.eps > years[i]!.eps!]));
+  // Only years next to each other: a missing one isn't bridged.
+  const compared = company.years.slice(1).flatMap((y, i) => {
+    const before = company.years[i]!;
+    const apart = (Date.parse(y.end) - Date.parse(before.end)) / DAY;
+    return y.eps === null || before.eps === null || Math.abs(apart - 365) > 45 ? [] : [y.eps > before.eps];
+  });
 
   const annual = year ? company.annual : null;
   const percent = (part: number | null | undefined, whole: number | null | undefined) =>
     part != null && whole != null && whole > 0 ? (100 * part) / whole : null;
   const paid = history.dividends
-    ?.filter((d) => today - Date.parse(d.date) <= 365 * DAY)
+    ?.filter((d) => recent(d.date, 365))
     .reduce((total, d) => total + d.amount, 0);
   return {
     marketValue,

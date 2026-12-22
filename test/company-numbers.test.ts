@@ -45,3 +45,10 @@ test("beta is two for a stock that moves twice as far as the index", () => {
   });
   assert.ok(Math.abs(beta(days.map((d) => d[0]), days.map((d) => d[1]))! - 2) < 1e-9);
 });
+
+test("a missing year isn't bridged, and a dividend still to come isn't counted", () => {
+  const gap = { ...company, years: [period("2023-12-31", 1, 500), { end: "2024-12-31", eps: null, sales: null } as Company["years"][number], period("2025-12-31", 3, 900)] };
+  const paid = { ...history, dividends: [{ date: "2027-01-10", amount: 2 }] };
+  const n = companyNumbers(gap, paid, [], false, today);
+  assert.deepEqual([n.yearsUp, n.dividendYield], [null, 0]);
+});

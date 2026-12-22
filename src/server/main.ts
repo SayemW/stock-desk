@@ -136,7 +136,9 @@ async function numbers(symbol: string) {
     company = { symbol, sic: state.sic, industry: state.industry, ...record };
   }
   const receipt = (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ?? false;
-  return companyNumbers(company, prices, (await history(INDEX)).bars, receipt);
+  // Only beta needs the S&P 500.
+  const index = await history(INDEX).then((h) => h.bars, () => []);
+  return companyNumbers(company, prices, index, receipt);
 }
 
 async function api(req: IncomingMessage, url: URL): Promise<unknown> {
