@@ -20,12 +20,16 @@ export interface History {
   splits: Split[];
   firstTradeDate: string | null;
   fetchedAt: string;
+  /** Cash paid per share, on today's shares, by the day it went ex-dividend. Oldest first. */
+  dividends?: { date: string; amount: number }[];
 }
 
 export interface SymbolInfo {
   symbol: string;
   name: string;
   exchange: string;
+  /** The listing is a depositary receipt: one stands for some other number of the company's shares. */
+  receipt?: boolean;
 }
 
 /** One fiscal quarter or year. A value is null where the filings don't give it. */

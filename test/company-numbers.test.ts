@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { beta, companyNumbers } from "../src/shared/company-numbers.ts";
+import type { Bar, Company, History } from "../src/shared/types.ts";
+
+const today = Date.parse("2026-12-22");
+const period = (end: string, eps: number, sales: number) => ({ end, eps, sales }) as Company["quarters"][number];
+const company: Company = {
+  symbol: "AAA", sic: "", industry: "", shares: 100,
+  quarters: ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map((end) => period(end, 1, 250)),
+  years: [period("2022-12-31", 1, 500), period("2023-12-31", 2, 600), period("2024-12-31", 1.5, 700), period("2025-12-31", 8, 1000)],
+  annual: { netIncome: 100, grossProfit: 400, operatingIncome: null, equity: 500, operatingCashFlow: 120, longTermDebt: 250 },
+};
+const history: History = {
+  symbol: "AAA", splits: [], firstTradeDate: null, fetchedAt: "",
+  bars: [{ time: "2026-12-21", close: 40 } as Bar],
+  dividends: [{ date: "2024-01-02", amount: 9 }, { date: "2026-06-01", amount: 1 }],
+};
+
+test("value, growth, margins and debt come from the last four quarters and the fiscal years", () => {
+  const n = companyNumbers(company, history, [], false, today);
+  assert.deepEqual(
+    [n.marketValue, n.priceEarnings, n.priceSales, n.dividendYield, n.grossMargin, n.operatingMargin, n.netMargin, n.returnOnEquity, n.debtToEquity, n.beta],
+    [4000, 10, 4, 2.5, 40, null, 10, 20, 0.5, null],
+  );
+  assert.ok(Math.abs(n.epsGrowth! - 100) < 1e-9);
+  assert.deepEqual(n.yearsUp, { up: 2, of: 3 });
+});
+
+test("a receipt has no market value, and old figures say nothing", () => {
+  const receipt = companyNumbers(company, history, [], true, today);
+  assert.deepEqual([receipt.marketValue, receipt.shares, receipt.priceEarnings, receipt.priceSales], [null, null, null, null]);
+  const later = companyNumbers(company, history, [], false, Date.parse("2029-01-01"));
+  assert.deepEqual([later.priceEarnings, later.netMargin, later.epsGrowth], [null, null, null]);
+});
+
+test("beta is two for a stock that moves twice as far as the index", () => {
+  let index = 100, stock = 100;
+  const days = Array.from({ length: 300 }, (_, i) => {
+    const change = i % 2 ? 0.01 : -0.008;
+    index *= 1 + change;
+    stock *= 1 + 2 * change;
+    const time = new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
+    return [{ time, close: stock } as Bar, { time, close: index } as Bar] as const;
+  });
+  assert.ok(Math.abs(beta(days.map((d) => d[0]), days.map((d) => d[1]))! - 2) < 1e-9);
+});
+
+test("a missing year isn't bridged, and a dividend still to come isn't counted", () => {
+  const gap = { ...company, years: [period("2023-12-31", 1, 500), { end: "2024-12-31", eps: null, sales: null } as Company["years"][number], period("2025-12-31", 3, 900)] };
+  const paid = { ...history, dividends: [{ date: "2027-01-10", amount: 2 }] };
+  const n = companyNumbers(gap, paid, [], false, today);
+  assert.deepEqual([n.yearsUp, n.dividendYield], [null, 0]);
+});

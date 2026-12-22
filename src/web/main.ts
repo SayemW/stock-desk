@@ -3,6 +3,8 @@ import type { Grades } from "../shared/combined.ts";
 import { checklist } from "./checklist.ts";
 import { showPressure } from "./pressure.ts";
 import { showRatings } from "./ratings.ts";
+import { showNumbers } from "./numbers.ts";
+import type { CompanyNumbers } from "../shared/company-numbers.ts";
 import type { RatingReport } from "../shared/ratings.ts";
 import type { BulkStatus } from "../server/bulk.ts";
 import type { CompanyStatus } from "../server/companies.ts";
@@ -99,6 +101,7 @@ async function select(next: string) {
   status.textContent = "";
   $("#title").textContent = `${next} …`;
   showFigures($("#financials"), "Getting the company's figures…");
+  showNumbers($("#numbers"), null);
   panels.show({ symbol, history: null });
   try {
     const history = await get<History>(`history/${enc(next)}`);
@@ -114,6 +117,10 @@ async function select(next: string) {
     $("#title").replaceChildren(el("b", next), ` ${[info?.name, info?.exchange, `first traded ${history.firstTradeDate ?? "?"}`].filter(Boolean).join(" · ")}`);
     await draw();
     if (market) return showFigures($("#financials"), "An index has no company figures.");
+    void get<CompanyNumbers | null>(`company/${enc(next)}`).then(
+      (found) => symbol === next && showNumbers($("#numbers"), found),
+      () => {},
+    );
     // Prices show at once; the figures follow.
     try {
       const figures = await get<Financials>(`financials/${enc(next)}`);
