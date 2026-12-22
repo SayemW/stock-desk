@@ -24,13 +24,14 @@ test("each measure has its own id, and periods are read from the key", () => {
 
 test("a rule needs the limits its measure takes, and a missing value fails it", () => {
   assert.ok(validRule({ measure: "price", min: 10 }));
-  assert.ok(validRule({ measure: "pressure", grades: ["A", "B"] }));
-  assert.ok(!validRule({ measure: "pressure", grades: ["F"] }));
+  assert.ok(validRule({ measure: "business", grades: ["A", "B"] }));
+  assert.ok(!validRule({ measure: "business", grades: ["F"] }));
+  assert.ok(!validRule({ measure: "pressure", grades: ["A"] }), "not shown any more");
   assert.ok(!validRule({ measure: "business", grades: ["A+"] }));
   assert.ok(validRule({ measure: "longAverages", is: false }));
   assert.ok(validRule({ measure: "firstTrade", from: "2025-01-01" }));
   assert.ok(!validRule({ measure: "price" }));
-  assert.ok(!validRule({ measure: "pressure", min: 1 }));
+  assert.ok(!validRule({ measure: "business", min: 1 }));
   assert.ok(!validRule({ measure: "description", min: 1 }));
   assert.ok(!meets({ measure: "longAverages", is: false }, null));
   assert.ok(meets({ measure: "longAverages", is: false }, false));
@@ -86,6 +87,6 @@ test("steadier earnings stray less from their line", () => {
 });
 
 test("a whole letter in a rule takes in its + and -", () => {
-  const rule = { measure: "pressure", grades: ["A", "C"] };
+  const rule = { measure: "business", grades: ["A", "C"] };
   assert.deepEqual(["A+", "A", "A-", "B+", "C-", "E", null].map((v) => meets(rule, v)), [true, true, true, false, true, false, false]);
 });
