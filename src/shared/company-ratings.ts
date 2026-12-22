@@ -1,4 +1,5 @@
 import type { Company } from "./types.ts";
+import { earningsScores } from "./earnings-rating.ts";
 import { rankMetrics } from "./ratings.ts";
 
 const metrics = ["earnings", "sales", "margin", "roe"] as const;
@@ -13,7 +14,9 @@ export function companyRatings(companies: Iterable<Company>, asOf = new Date().t
     const age = (today - Date.parse(end)) / 86_400_000;
     return age >= 0 && age <= days;
   }
-  const rows = Array.from(companies, ({ symbol, quarters, years, annual }) => {
+  const all = [...companies];
+  const earnings = earningsScores(all, asOf);
+  const rows = all.map(({ symbol, quarters, years, annual }) => {
     const quarter = quarters.at(-1);
     const latest = quarter && recent(quarter.end, 200) ? quarter : null;
     // Match the fiscal year used for annualFigures, skipping empty filing placeholders.
@@ -21,7 +24,7 @@ export function companyRatings(companies: Iterable<Company>, asOf = new Date().t
     const income = year && recent(year.end, 550) ? annual.netIncome : null;
     return {
       symbol,
-      earnings: latest?.epsChange ?? null,
+      earnings: earnings.scores.get(symbol) ?? null,
       sales: latest?.salesChange ?? null,
       margin: ratio(income, year?.sales ?? null),
       roe: ratio(income, annual.equity),
@@ -32,7 +35,7 @@ export function companyRatings(companies: Iterable<Company>, asOf = new Date().t
   for (const row of ranks.values()) {
     for (const key of metrics) if (row[key] !== null) counts[key]++;
   }
-  return { ranks: Object.fromEntries(ranks), counts };
+  return { ranks: Object.fromEntries(ranks), counts, unrated: Object.fromEntries(earnings.unrated) };
 }
 
 export type CompanyRatings = ReturnType<typeof companyRatings>;

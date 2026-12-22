@@ -192,6 +192,10 @@ createServer(handle).listen(PORT, HOST, () => {
   void Promise.all([stockSymbols(), history(INDEX)])
     .then(([symbols, index]) => buildGroups(symbols, index.bars))
     .catch((error) => console.error("Couldn't rank the industry groups:", error.message));
+  // And the company ratings from the figures kept, if they're all there.
+  void stockSymbols().then((symbols) => {
+    if (companyStatus(symbols, false).complete) grades = companyRatings(allCompanies(symbols));
+  }, () => {});
   if (process.env.BULK !== "0") {
     // Prices first: their splits are needed for the earnings.
     const refresh = () => refreshAll().then(refreshCompanies);
