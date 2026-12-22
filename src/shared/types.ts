@@ -79,6 +79,8 @@ export interface Report {
   rows: Row[];
   /** Stocks that had prices to look at, of how many there are. */
   covered: number;
+  /** Stocks with every value required by a saved screen. */
+  eligible?: number;
   expected: number;
   /** False while the download is unfinished or some prices are missing or old. */
   complete: boolean;

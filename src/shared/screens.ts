@@ -57,10 +57,12 @@ export function screenBuilder() {
     },
     run(rules: Rule[], growth?: Map<string, Growth>) {
       const candidates = growth ? rows.map(row => ({ ...row, ...growth.get(row.symbol) })) : rows;
+      const eligible = candidates.filter(row => rules.every(rule => Number.isFinite(row[rule.field])));
       return {
         asOf,
         covered: rows.length,
-        rows: candidates.filter(row => rules.every(rule => matches(rule, row[rule.field]))),
+        eligible: eligible.length,
+        rows: eligible.filter(row => rules.every(rule => matches(rule, row[rule.field]))),
       };
     },
   };

@@ -39,6 +39,8 @@ test("growth rules exclude missing figures without changing the cached price row
     ["A", { end: "2025-12-31", epsChange: 0, salesChange: -5 }],
     ["B", { end: "2025-12-31", epsChange: null, salesChange: 20 }],
   ]));
+  assert.equal(result.covered, 3);
+  assert.equal(result.eligible, 1);
   assert.deepEqual(result.rows.map(row => [row.symbol, row.salesChange]), [["A", -5]]);
   assert.equal(builder.run([price]).rows[0].epsChange, null);
 });
