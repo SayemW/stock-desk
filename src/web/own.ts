@@ -47,6 +47,8 @@ type Watcher = (key: string | null, value: string | null) => void;
 const PERSON = "own-person";
 /** As much as goes into one request, with room below the server's 200,000 characters. */
 const PART = 150_000;
+/** The server takes 1,000 things at once. */
+const THINGS = 500;
 
 const itemOf = (id: ItemId, value: unknown): ServerItem => ({ kind: id.slice(0, id.indexOf("/")), item: id.slice(id.indexOf("/") + 1), value });
 
@@ -56,7 +58,7 @@ export function inParts(items: ServerItem[], most = PART): ServerItem[][] {
   let room = 0;
   for (const item of items) {
     const size = JSON.stringify(item).length + 1;
-    if (!parts.length || size > room) {
+    if (!parts.length || size > room || parts.at(-1)!.length === THINGS) {
       parts.push([]);
       room = most;
     }

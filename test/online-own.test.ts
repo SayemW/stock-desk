@@ -4,7 +4,7 @@ import { testD1, wholeTables } from "./d1.ts";
 import { alertChecks, markMet, saveChecked, waitingAlerts } from "../src/functions/alert-store.ts";
 import type { Database } from "../src/functions/d1.ts";
 import { changeLists, readLists, starterList, STARTER } from "../src/functions/lists.ts";
-import { change, THERE } from "../src/functions/own-many.ts";
+import { AT_ONCE, change, THERE } from "../src/functions/own-many.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { changes, drop, forgetOwn, keep, LIMITS, startOwn, take } from "../src/functions/own.ts";
 
@@ -63,6 +63,18 @@ test("of many, those there's room for are kept, after what is deleted has made s
   const big = "x".repeat(60_000);
   assert.deepEqual((await change(db, "1", Array.from({ length: 10 }, (_, i) => note(`N${i}`, big)))).left.map((l) => l.item), ["N8", "N9"]);
   sumsHold(db, "1");
+});
+
+test("of many, what is the same already isn't written again, and too many at once are refused", async () => {
+  const db = await withPeople("1"), all = [flag("A", 1), flag("B", 2), note("C", 'a "quoted" word, ü')];
+  await change(db, "1", all, 10);
+  asked.length = 0;
+  assert.deepEqual(await change(db, "1", all, 20), { left: [] });
+  assert.equal(asked.length, 2, "only looked up");
+  await change(db, "1", [flag("A", 1), flag("B", 3)], 30);
+  assert.deepEqual((await changes(db, "1", 10)).items.map(({ item, value }) => [item, value]), [["B", 3]]);
+  sumsHold(db, "1");
+  await assert.rejects(change(db, "1", Array.from({ length: AT_ONCE + 1 }, (_, i) => flag(`S${i}`, null))), status(400));
 });
 
 test("what is there of many is looked up one by one, not in all of a person's things", async () => {

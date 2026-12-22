@@ -7,10 +7,14 @@ import { Refused } from "./refused.ts";
 /** `text` is null for one that is deleted. */
 interface Wanted { kind: Kind; item: string; text: string | null }
 export interface LeftOut { kind: Kind; item: string; error: string }
-interface There { size: number; live: boolean }
+/** `same`: with this very value already. */
+interface There { size: number; live: boolean; same: boolean }
+
+/** Of one request. All of us share the rows written in a day, and the time of a call is short. */
+export const AT_ONCE = 1000;
 
 /** CROSS, or the database goes through all the person's things for each of these. */
-export const THERE = `SELECT o.kind, o.item, o.size, o.value IS NOT NULL AS live
+export const THERE = `SELECT o.kind, o.item, o.size, o.value IS NOT NULL AS live, o.value = j.value ->> 2 AS same
   FROM json_each(?2) j CROSS JOIN own o ON o.person = ?1 AND o.kind = j.value ->> 0 AND o.item = j.value ->> 1`;
 const SUMS = `UPDATE own_people SET changed = max(?2, changed + 1), size = ?3, counts = ?4, marks = ?5, stamp = ?6
   WHERE person = ?1 AND changed = ?7 RETURNING changed`;
@@ -39,7 +43,9 @@ function plan(wanted: readonly Wanted[], there: ReadonlyMap<string, There>, sums
   }
   for (const one of wanted) {
     if (one.text === null) continue;
-    const { kind, item, text } = one, old = there.get(idOf(one)) ?? { size: 0, live: false }, count = counts[kind] ?? 0, longer = text.length - old.size;
+    const { kind, item, text } = one, old = there.get(idOf(one)) ?? { size: 0, live: false, same: false }, count = counts[kind] ?? 0, longer = text.length - old.size;
+    // Written again, it would only use up what may be written in a day.
+    if (old.same) continue;
     const error = tooMany(kind, count, old.live) ?? tooLong(size, longer);
     if (error) {
       left.push({ kind, item, error });
@@ -59,13 +65,14 @@ const tooLong = (size: number, longer: number) => (longer > 0 && size + longer >
 
 /** Keeps the items in place of what they were, and deletes those whose value is null. What there's no room for is `left`. */
 export async function change(db: Database, person: string, items: readonly Given[], now = Date.now()): Promise<{ left: LeftOut[] }> {
+  if (items.length > AT_ONCE) throw new Refused(400, `No more than ${AT_ONCE} at once`);
   // Of one that comes twice, the later counts.
-  const wanted = [...new Map(items.map(wantedOf).map((w) => [idOf(w), w])).values()], names = JSON.stringify(wanted.map(({ kind, item }) => [kind, item]));
+  const wanted = [...new Map(items.map(wantedOf).map((w) => [idOf(w), w])).values()], asked = JSON.stringify(wanted.map(({ kind, item, text }) => [kind, item, text]));
   for (let attempt = 0; attempt < 3; attempt++) {
-    const [sums, found] = await db.batch<Row>([db.prepare(SUMS_NOW).bind(person), db.prepare(THERE).bind(person, names)]);
+    const [sums, found] = await db.batch<Row>([db.prepare(SUMS_NOW).bind(person), db.prepare(THERE).bind(person, asked)]);
     const before = sums!.results[0];
     if (!before) throw NOBODY();
-    const there = new Map(found!.results.map((r) => [idOf(r as { kind: unknown; item: unknown }), { size: Number(r.size), live: !!r.live }]));
+    const there = new Map(found!.results.map((r) => [idOf(r as { kind: unknown; item: unknown }), { size: Number(r.size), live: !!r.live, same: !!r.same }]));
     const { changes, left, size, counts, marks } = plan(wanted, there, before);
     if (!changes.length) return { left };
     const stamp = crypto.randomUUID();

@@ -247,6 +247,7 @@ test("another tab's changes reach this one under the page's own names, and anoth
 test("what goes along is split into requests that aren't too big", () => {
   const item = (size: number): ServerItem => ({ kind: "note", item: "A", value: "x".repeat(size) });
   assert.deepEqual(inParts([item(50), item(50), item(500), item(10)], 200).map((p) => p.length), [2, 1, 1]);
+  assert.deepEqual(inParts(Array.from({ length: 1200 }, () => item(1))).map((p) => p.length), [500, 500, 200]);
   assert.deepEqual(inParts([]), []);
 });
 
