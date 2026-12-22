@@ -1,9 +1,11 @@
 // Signing in with Google: what the app answers under /auth/, and the cookies.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
+import type { HttpError } from "./fetch.ts";
 import { makeGoogle, type Message, type UnderWay } from "./google.ts";
+import { checkMeant } from "./meant-for.ts";
 import { ruleOf, type Online } from "./online.ts";
-import { beginSession, endSession, SESSION_DAYS, type Person } from "./sessions.ts";
+import { beginSession, endSession, forget, SESSION_DAYS, type Person } from "./sessions.ts";
 
 // The __Host- in front makes the browser hold them to https and to this host alone.
 const SESSION = "__Host-session";
@@ -74,12 +76,23 @@ export function makeSignIn(online: Online, db: DatabaseSync, showPage: (res: Ser
 
   async function answer(req: IncomingMessage, res: ServerResponse, url: URL, person: Person | null) {
     const asks = `${req.method} ${url.pathname}`;
+    const signOut = () => res.writeHead(204, { "set-cookie": set(SESSION, "", 0) }).end();
     if (asks === "GET /auth/me") res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ signIn: true, id: null, name: null, ...person }));
     else if (asks === "GET /auth/start") await start(res, url.searchParams.get("to"));
     else if (asks === "GET /auth/back") await finish(req, res, url);
     else if (asks === "POST /auth/out") {
       endSession(db, sessionToken(req));
-      res.writeHead(204, { "set-cookie": set(SESSION, "", 0) }).end();
+      signOut();
+    } else if (asks === "POST /auth/forget") {
+      try {
+        checkMeant(req, person, true);
+      } catch (error) {
+        const { status, message } = error as HttpError;
+        res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ error: message }));
+        return;
+      }
+      forget(db, person!.id);
+      signOut();
     } else res.writeHead(404, { "content-type": "text/plain" }).end("Not found");
   }
 
