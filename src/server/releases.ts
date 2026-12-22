@@ -85,8 +85,8 @@ export function exhibits(index: string, folder: string): string[] {
 }
 
 /** How many of today's shares one share of `day` has become. */
-const sinceSplit = (splits: readonly Split[], day: string) => splits.filter((s) => s.date > day).reduce((product, s) => product * s.ratio, 1);
-const times = ({ now, before }: Pair, factor: number): Pair => {
+export const sinceSplit = (splits: readonly Split[], day: string) => splits.filter((s) => s.date > day).reduce((product, s) => product * s.ratio, 1);
+export const times = ({ now, before }: Pair, factor: number): Pair => {
   const by = (x: number | null) => (x === null ? null : Number((x * factor).toFixed(4)));
   return { now: by(now), before: by(before) };
 };
