@@ -20,6 +20,9 @@ export interface Stocks extends Snapshot {
   before(i: number): Before | null;
 }
 
+/** Quarterly changes: missing for a company that hasn't been read yet, where null would say that it has none. */
+export const COMPANY_ONLY: ReadonlySet<string> = new Set(["epsChange0", "salesChange0"]);
+
 /** A table's columns for `Stocks.before`, which only whoever makes the table and `fromTable` need to know. */
 export const BEFORE: Readonly<Record<string, (before: Before) => Value>> = {
   beforeDay: (b) => b.day, beforeClose: (b) => b.close, beforeRanges: (b) => b.ranges, beforeAverage: (b) => b.fifty?.average ?? null,
@@ -54,7 +57,13 @@ export function fromTable({ asOf, updated, symbols, names, columns }: Table, clo
     const asked = parseKey(key), own = asked?.measure.period && closes(symbol);
     return own ? overPeriod(own, asked!.measure.id, asked!.n, asked!.unit) : undefined;
   }
-  return { asOf, updated, symbols, names, value: (i, key) => { const own = column(key); return own ? own[i] : overOwnPeriod(symbols[i]!, key); }, before: (i) => beforeIn(columns, i) };
+  function value(i: number, key: string): Value | undefined {
+    const own = column(key);
+    if (!own) return overOwnPeriod(symbols[i]!, key);
+    const unread = own[i] === null && COMPANY_ONLY.has(key) && columns.companyRead?.[i] === false;
+    return unread ? undefined : own[i];
+  }
+  return { asOf, updated, symbols, names, value, before: (i) => beforeIn(columns, i) };
 }
 
 const areKeys = (keys: unknown): keys is string[] =>
