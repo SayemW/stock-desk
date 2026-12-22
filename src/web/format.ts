@@ -2,8 +2,9 @@ const large = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximum
 export const price = (x: number) => (Math.abs(x) >= 10_000 ? large.format(x) : x.toFixed(Math.abs(x) < 1 ? 4 : 2));
 /** The chart's axis written like every other price: with four places for a stock under a dollar. */
 export const axisFormat = (latest: number) => ({ type: "custom" as const, formatter: price, minMove: latest < 1 ? 0.0001 : 0.01 });
-export const signed = (x: number | null) => (x === null ? "—" : `${x > 0 ? "+" : ""}${x.toFixed(Math.abs(x) >= 100 ? 0 : 1)}%`);
-export const direction = (x: number | null) => (x === null || x === 0 ? "" : x > 0 ? "up" : "down");
+const roundsToZero = (x: number) => Math.abs(x) < 0.05;
+export const signed = (x: number | null) => (x === null ? "—" : roundsToZero(x) ? "0.0%" : `${x > 0 ? "+" : ""}${x.toFixed(Math.abs(x) >= 100 ? 0 : 1)}%`);
+export const direction = (x: number | null) => (x === null || roundsToZero(x) ? "" : x > 0 ? "up" : "down");
 
 export function amount(x: number): string {
   for (const [size, letter] of [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]] as const) {
