@@ -36,7 +36,9 @@ function tableSheet(table: () => HTMLTableElement): HTMLElement[] {
   const report = $<HTMLSelectElement>("#reports").value !== "";
   const list = $<HTMLSelectElement>("#lists").selectedOptions[0]?.text ?? "";
   const title = report ? $("#report-title").getAttribute("aria-label") ?? "" : `${list}: ${$("#row-count").textContent}`;
-  return [el("h2", title), table()];
+  // The prices' time alone doesn't say of which day it is.
+  const printed = `Printed ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
+  return [el("h2", title), el("p", [printed, $("#asof").textContent].filter(Boolean).join(" · ")), table()];
 }
 
 export function setupPrinting({ table, chart, hold }: Sources) {

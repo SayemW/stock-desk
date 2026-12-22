@@ -9,7 +9,8 @@
 #paper .flagging { all: unset; margin-right: 5px; }
 #paper th .flagging { display: none; }
 #paper .flag:empty { visibility: hidden; }
-#paper h2 { font-size: 14px; margin: 0 0 6px; }
+#paper h2 { font-size: 14px; margin: 0; }
+#paper p { margin: 0 0 6px; color: var(--dim); }
 
 @page { size: landscape; margin: 10mm; }
 @media print {
