@@ -39,18 +39,32 @@ export function publishedRatings(): unknown {
   return row?.ratings ? JSON.parse(String(row.ratings)) : null;
 }
 
-/** How long after the close a day's build may take before it counts as late, in minutes. */
+/** How long after the close a day's build may take before it counts as missed, in minutes. */
 const SETTLE = 6 * 60;
 /** A build missed now and then is no reason for every copy of the app to ask SEC itself. */
 const MISSED = 2;
 
-/** Whether published data of this kind is recent enough to need no download of our own. */
+/** The session `missed` before the newest whose build should be out by now. */
+function due(now: number, missed: number): string {
+  let day = lastClosedSession(now, SETTLE);
+  for (let i = 0; i < missed; i++) day = sessionBefore(day);
+  return day;
+}
+
+/**
+ * Whether published data of this kind is recent enough to need no download of our own. A stock that
+ * splits after the build has its earnings on the old share count until the next one.
+ */
 export function covered(kind: FileKind, now = Date.now()): boolean {
   const state = PUBLISHED ? publishedState() : null;
-  if (!state?.kinds.includes(kind)) return false;
-  let oldest = lastClosedSession(now, SETTLE);
-  for (let i = 0; i < MISSED; i++) oldest = sessionBefore(oldest);
-  return state.day >= oldest;
+  return state !== null && state.kinds.includes(kind) && state.day >= due(now, MISSED);
+}
+
+/** The day of the company figures in use if they are over a session behind; null when there's nothing to say. */
+export function lateSince(now = Date.now()): string | null {
+  const state = publishedState();
+  // Older still, and our own download has taken over.
+  return state && covered("companies", now) && state.day < due(now, 1) ? state.day : null;
 }
 
 async function request(path: string, timeout: number): Promise<Response> {

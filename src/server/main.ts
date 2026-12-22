@@ -16,7 +16,7 @@ import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts"
 import { owners } from "./owners.ts";
 import { buildMeasures, screenStocks, stockValues, values } from "./measures.ts";
 import { news } from "./news.ts";
-import { covered, updatePublished } from "./published.ts";
+import { covered, lateSince, updatePublished } from "./published.ts";
 import { buildReports, market, report } from "./reports.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
@@ -221,7 +221,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   if (what === "company-ratings") return grades;
   if (what === "status") {
     const symbols = await stockSymbols();
-    return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies), ranking };
+    return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies), ranking, lateSince: lateSince() };
   }
   if (what === "measures") return MEASURES;
   if (what === "screen") return screenStocks(await body(req), { grades, prices: ratings });

@@ -24,7 +24,7 @@ after(() => { server.close(); server.closeAllConnections(); });
 
 process.env.DATA_DIR = folder;
 process.env.PUBLISHED = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-const { covered, publishedRatings, publishedState, updatePublished } = await import("../src/server/published.ts");
+const { covered, lateSince, publishedRatings, publishedState, updatePublished } = await import("../src/server/published.ts");
 const { allCompanies } = await import("../src/server/companies.ts");
 const { allBars } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
@@ -152,9 +152,11 @@ test("a swap waits for whoever is reading, who sees one day to the end", async (
 test("a missed build or two don't start our own download", () => {
   const at = (day: string) => Date.parse(`${day}T18:00:00Z`);
   assert.equal(covered("companies", at("2026-12-22")), true);
-  // Christmas and a weekend on the way: the last build due is Monday's, whose two before are the 24th and 23rd.
+  // At 13:00 in New York the newest build due is the day before's: on the 24th the 23rd's, two after ours.
   assert.equal(covered("companies", at("2026-12-24")), true);
-  assert.equal(covered("companies", at("2026-12-29")), false);
+  assert.equal(covered("companies", at("2026-12-28")), false);
+  // It says so after a second missed one, and no longer once our own download takes over.
+  assert.deepEqual(["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-28"].map((d) => lateSince(at(d))), [null, null, "2026-12-21", null]);
   db.exec(`UPDATE published SET kinds = '["ratings"]'`);
   assert.equal(covered("companies", at("2026-12-22")), false);
 });

@@ -5,7 +5,7 @@ import type { Grades } from "../shared/combined.ts";
 import type { RatingReport } from "../shared/ratings.ts";
 import { api } from "./api.ts";
 
-type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean };
+type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; lateSince: string | null };
 
 export interface Rankings {
   prices: BulkStatus | null;
@@ -16,9 +16,10 @@ export interface Rankings {
 const WORKING = 5000;
 const SETTLED = 300_000;
 
-function progress({ running, loaded, noData, expected, companies }: Status): string {
+function progress({ running, loaded, noData, expected, companies, lateSince }: Status): string {
   if (running) return `Downloading all stocks: ${loaded + noData} of ${expected}`;
-  return companies.running ? `Company figures: ${companies.loaded + companies.noData} of ${companies.expected}` : "";
+  if (companies.running) return `Company figures: ${companies.loaded + companies.noData} of ${companies.expected}`;
+  return lateSince ? `Company figures are from ${lateSince}: the daily update is late` : "";
 }
 
 async function fetchRankings(status: Status): Promise<Rankings> {
