@@ -107,8 +107,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   different windows. The count beside each rule shows how many stocks still match. Missing values fail
   that rule. Select a rule to edit it. Save and run stores screens in this browser. Stars save immediately.
   Dollar and share amounts accept K, M, B and T (for example, 500M or 10B). Checklist uses the selected stock’s chart data and shows when the last screen used another date.
-- The table sorts, lets you choose, save and lock columns, and exports as CSV.
-  Not there yet: flags on stocks, and printing.
+- The table sorts, lets you choose, save and lock columns, and exports as CSV. Keys 1 to 5 put
+  coloured flags on stocks, which it filters and sorts by. Not there yet: printing.
   Every table shows each stock's Combined, 12-month strength, EPS and industry group ratings
   once all figures are in.
 - Selecting a row changes the chart. Play steps through the rows by itself.
