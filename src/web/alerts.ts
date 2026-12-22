@@ -81,8 +81,10 @@ export function makeAlerts(select: (symbol: string) => void) {
   let redraw = () => {};
   const store = makeAlertStore(() => {
     const count = store.all().filter((a) => evaluate(a, store.latest(a.symbol)).met).length;
-    const button = document.querySelector('[data-panel="alerts"]');
-    if (button) button.textContent = count ? `Alerts (${count})` : "Alerts";
+    const button = document.querySelector<HTMLElement>('[data-panel="alerts"]');
+    if (count) button?.setAttribute("data-count", String(count));
+    else button?.removeAttribute("data-count");
+    if (button) button.title = count ? `Alerts: ${count} met` : "";
     redraw();
   });
 

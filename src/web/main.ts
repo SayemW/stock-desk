@@ -13,7 +13,7 @@ import { makeFlags } from "./flags.ts";
 import { el } from "./format.ts";
 import { industryPanel } from "./industry-panel.ts";
 import { hearOtherTabs, own } from "./keep.ts";
-import { expect, forget, getHistory, getIndex } from "./kept.ts";
+import { expect, forget, getHistory } from "./kept.ts";
 import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
@@ -71,7 +71,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   checklist,
   numbersPanel,
   ownersPanel,
-  technicalPanel(() => rankings.ratings, getIndex),
+  technicalPanel(() => rankings.ratings),
   newsPanel((symbol, days) => chart.setNews(symbol, days)),
   notesPanel(player.stop),
   marketPanel({ prices: getHistory, market: () => api<Market>("market"), open }),
