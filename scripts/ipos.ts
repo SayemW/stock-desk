@@ -5,6 +5,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { firstTrades } from "../src/server/first-trades.ts";
 import { findIpos, storedIpos, type Listed } from "../src/server/ipo.ts";
+import { SEC_CONTACT } from "../src/server/config.ts";
+import { tickerList } from "../src/server/sec.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { daysAfter } from "../src/shared/periods.ts";
 
@@ -32,6 +34,11 @@ async function writeListed(path: string) {
 }
 
 async function writeIpos(listed: Listed[], path: string) {
+  // Without it most companies would seem unknown to SEC.
+  if (SEC_CONTACT && !(await tickerList())) {
+    console.log("SEC's list of companies can't be had just now, so nothing was looked up.");
+    process.exit(1);
+  }
   const { failed, left } = await findIpos(listed, today);
   const wanted = new Set(listed.map((l) => l.symbol));
   const rows = storedIpos().filter((r) => wanted.has(r.symbol));
