@@ -289,3 +289,18 @@ test("over columns with only the year, what stands closest before the table says
   assert.deepEqual(releaseEps(html, { end: "2024-02-29", official: { now: 3.51, before: 3.05 }, number: 3 }).adjusted, { now: 3.86, before: 3.41 });
   assert.deepEqual(releaseEps(html, { end: "2024-05-31", official: { now: 17.21, before: 15.48 }, months: 12, number: 4 }).adjusted, { now: 17.8, before: 14.96 });
 });
+
+test("a day named before the table isn't joined to a fiscal year over the columns", () => {
+  const html = (sentence: string) => `<p>${sentence}</p>${table("|2:Fiscal 2026|2:Fiscal 2025", "|As Reported (GAAP)|Adjusted (non-GAAP)|As Reported (GAAP)|Adjusted (non-GAAP)", "Diluted EPS|$4.04|$4.82|$3.03|$4.05")}`;
+  // The quarter of fiscal 2026 ended in 2025.
+  const expected = { end: "2025-11-30", official: { now: 4.04, before: 3.03 }, number: 2 };
+  for (const derived of [false, true]) for (const sentence of ["Results for the second quarter ended November 30:", "Results for the quarter ended November 30:"]) {
+    assert.deepEqual(releaseEps(html(sentence), { ...expected, derived }).adjusted, { now: 4.82, before: 4.05 });
+  }
+});
+
+test("a reading that is a year off is refused, also where older official figures may have been restated", () => {
+  const html = table("|2:Three Months Ended November 30,", "|2025|2024", "Diluted EPS|3.03|2.10", "Adjusted diluted EPS|4.05|3.20");
+  const read = (now: number) => releaseEps(html, { end: "2025-11-30", official: { now, before: 3.03 }, derived: true, number: 2 }).adjusted.now;
+  assert.deepEqual([read(4.04), read(3.03)], [null, 4.05]);
+});
