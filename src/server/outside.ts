@@ -30,12 +30,15 @@ export function addressOf(req: IncomingMessage): string {
 const nameOf = (req: IncomingMessage) => `address ${addressOf(req)}`;
 
 /** What one server allows its visitors. */
+/** Each of these leads to Google. The page asks the others under /auth/ every time it opens. */
+const SIGNING_IN = new Set(["/auth/start", "/auth/back"]);
+
 export function visitorLimits() {
   const requests = allowance({ burst: 300, perSecond: 10 }), signingIn = allowance({ burst: 20, perSecond: 0.1 });
   return {
     /** Before anything else is done for a request, also finding the person: refuses an address that asks too much. `path` is the one that the routes go by. */
     admit(req: IncomingMessage, path: string) {
-      const name = nameOf(req), seconds = requests(name) || (path.startsWith("/auth/") ? signingIn(name) : 0);
+      const name = nameOf(req), seconds = requests(name) || (SIGNING_IN.has(path) ? signingIn(name) : 0);
       if (seconds) throw new Limited(429, seconds);
     },
     /** Runs `job` for whoever is behind a request. A person is held to the same as an address, wherever they come from. */

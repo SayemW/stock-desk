@@ -29,9 +29,10 @@ function serverAddress(text: string): string | null {
   return safe ? url.origin : null;
 }
 
-/** A stand-in for Google, for trials: only one on this machine itself. */
-function issuerFrom(standIn: string): string {
+/** A stand-in for Google, for trials: it asks for no password, so it and the app have to be on this machine alone. */
+function issuerFrom(standIn: string, address: string): string {
   if (!standIn) return GOOGLE;
+  if (!isLocalName(new URL(address).hostname)) throw new Error("GOOGLE_STAND_IN is for trials at localhost, not beside a public ADDRESS.");
   const url = URL.parse(standIn);
   if (!url || !isLocalName(url.hostname)) throw new Error("GOOGLE_STAND_IN has to be an address on this machine.");
   return url.origin;
@@ -54,7 +55,7 @@ export function readOnline(env: Record<string, string | undefined>): Online | nu
   if (who !== "invited" && who !== "anyone") throw new Error('WHO has to be "invited" or "anyone".');
   const invited = new Set(given("INVITED").toLowerCase().split(",").map((a) => a.trim()).filter(Boolean));
   if (who === "invited" && !invited.size) throw new Error("INVITED is empty, so nobody could sign in. Set it, or WHO=anyone.");
-  return { id: given("GOOGLE_CLIENT_ID"), secret: given("GOOGLE_CLIENT_SECRET"), address, who, invited, issuer: issuerFrom(given("GOOGLE_STAND_IN")) };
+  return { id: given("GOOGLE_CLIENT_ID"), secret: given("GOOGLE_CLIENT_SECRET"), address, who, invited, issuer: issuerFrom(given("GOOGLE_STAND_IN"), address) };
 }
 
 /**
