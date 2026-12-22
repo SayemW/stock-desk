@@ -84,8 +84,14 @@ function format(c: Column, value: Value | undefined) {
   return String(+value.toFixed(2)) + (c.unit === "x" ? "×" : "");
 }
 
-function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined) {
-  cell.textContent = cell.title = format(c, value);
+/** What rests on earnings per share, and so on an estimate where a company files none. */
+const ON_EPS = /^(epsChange\d|priceEarnings|peVsMarket)$/;
+
+function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined, estimated = false) {
+  const text = format(c, value);
+  const mark = estimated && value != null && ON_EPS.test(c.key);
+  cell.textContent = mark ? `~${text}` : text;
+  cell.title = mark ? `${text}, estimated from profit and share count` : text;
   if (c.text) cell.classList.add("text");
   if (c.percent && !LEVELS.has(c.key)) {
     cell.classList.remove("up", "down");
@@ -253,7 +259,7 @@ class StockTable {
       const cell = tr.insertCell();
       cell.style.overflow = "hidden";
       cell.style.textOverflow = "ellipsis";
-      fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key));
+      fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key), !!(entry.values?.epsEstimated ?? entry.epsEstimated));
     }
   }
 

@@ -4,6 +4,7 @@ import { db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
 import { yahooShares } from "./share-counts.ts";
 import { companyRecord, filingState } from "./sec.ts";
+import { estimated } from "../shared/eps-estimate.ts";
 import { isRecent } from "../shared/periods.ts";
 import type { Growth } from "../shared/screens.ts";
 import type { Company } from "../shared/types.ts";
@@ -51,15 +52,25 @@ export function companyStatus(symbols: string[], running: boolean): CompanyStatu
   };
 }
 
-/** Each of `symbols` whose figures are here, one at a time. SEC's share count comes before Yahoo's. */
+/** SEC's share count comes before Yahoo's, and earnings per share are estimated where none are filed. */
+function fromStored(symbol: string, data: string): Company {
+  const company = JSON.parse(data) as Company;
+  return estimated({ ...company, shares: company.shares ?? yahooShares(symbol) });
+}
+
+/** Each of `symbols` whose figures are here, one at a time. */
 export function* allCompanies(symbols: Iterable<string>): Generator<Company> {
   const wanted = new Set(symbols);
   for (const row of db.prepare("SELECT symbol, data FROM companies WHERE data IS NOT NULL ORDER BY symbol").iterate()) {
     const symbol = String(row.symbol);
-    if (!wanted.has(symbol)) continue;
-    const company = JSON.parse(String(row.data)) as Company;
-    yield { ...company, shares: company.shares ?? yahooShares(symbol) };
+    if (wanted.has(symbol)) yield fromStored(symbol, String(row.data));
   }
+}
+
+/** One company's figures, without going through all of them. */
+export function storedCompany(symbol: string): Company | undefined {
+  const row = db.prepare("SELECT data FROM companies WHERE symbol = ? AND data IS NOT NULL").get(symbol);
+  return row && fromStored(symbol, String(row.data));
 }
 
 /** A failure keeps the figures there already. */
