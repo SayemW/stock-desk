@@ -6,6 +6,8 @@ const DAY = 86_400_000;
 
 export const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY;
 
+export const daysAfter = (day: string, days: number) => new Date(Date.parse(day) + days * DAY).toISOString().slice(0, 10);
+
 /** Within `days` before `today`, and not after it: a date in the future is a slip in the data. */
 export function isRecent(end: string, today: number, days: number): boolean {
   const age = (today - Date.parse(end)) / DAY;

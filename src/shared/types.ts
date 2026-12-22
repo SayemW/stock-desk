@@ -90,12 +90,14 @@ export interface Watchlist {
   symbols: string[];
 }
 
-export type ReportName = "near-buy-point" | "breaking-out" | "new-highs" | "volume-leaders" | "just-reported";
+export type ReportName = "near-buy-point" | "breaking-out" | "new-highs" | "volume-leaders" | "just-reported" | "expected" | "top-rated";
 
 /** Stocks picked out of all of them. */
 export interface Report {
   title: string;
   rows: Row[];
+  /** A measure the table shows while this report is open, also where the columns chosen don't have it. */
+  column?: string;
   /** Stocks that had prices to look at, of how many there are. */
   covered: number;
   /** Stocks with every value required by a saved screen. */

@@ -65,7 +65,7 @@ const GENERAL: Record<string, (request: Request) => unknown> = {
 
 /** Addresses about something: /api/NAME/ARG. */
 const ABOUT: Record<string, (arg: string, request: Request) => unknown> = {
-  reports: async (name) => report(name, await priceStatus(), (await figureStatus()).complete),
+  reports: async (name) => report(name, await priceStatus(), (await figureStatus()).complete, ranks()),
   watch: (id, { req, query }) => lists(req, id, query),
   owners,
   /** `since`, in seconds, leaves out the bars before it, for the page's once-a-minute look. */

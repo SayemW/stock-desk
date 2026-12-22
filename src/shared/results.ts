@@ -1,5 +1,6 @@
 // When a company last announced its results, and whether SEC's data has that quarter's figures yet.
-import { daysBetween } from "./periods.ts";
+import { RESULTS_TIME } from "./as-of.ts";
+import { daysAfter, daysBetween } from "./periods.ts";
 import type { Period } from "./types.ts";
 
 /** Later than this after a quarter's end, an announcement is about the quarter after it. */
@@ -34,6 +35,45 @@ export const resultsValues = (results: Results | null, { time, close }: { time: 
   resultsFiled: results?.filed ?? null,
   sinceResults: results && moveSince(time, close, results.day),
 });
+
+/** 52 weeks, so that it falls on the same weekday. */
+const YEAR = 364;
+/** The next results come this many days after the last ones: sooner is the same quarter, later leaves one out. */
+const APART = { least: 45, most: 140 };
+/** How long after its expected day a company that hasn't reported is still waited for. */
+const LATE = 7;
+/** How far ahead the report of expected results looks. */
+const AHEAD = 14;
+
+/** From a quarter's end to the end of the next, in days: at least, and usually. */
+const QUARTER = { least: 80, usual: 91 };
+
+/** Days of results, without first estimates and the like that come right after a quarter's end, such as Tesla's deliveries. */
+const properDays = (quarters: readonly Period[]) =>
+  quarters.flatMap(({ end, announced }) => (announced && daysBetween(end, announced) >= RESULTS_TIME ? [announced] : []));
+
+/** The day of the last results; `latest` can be a first estimate for the quarter after the last one stored. */
+function lastDay(quarters: readonly Period[], proper: readonly string[], latest: Results): string | undefined {
+  const since = daysBetween(quarters.at(-1)!.end, latest.day);
+  const isEstimate = since < RESULTS_TIME || (since >= QUARTER.least && since < QUARTER.usual + RESULTS_TIME);
+  return isEstimate ? proper.at(-1) : latest.day;
+}
+
+/**
+ * When the next results should come: the day the same quarter's came a year ago, on the same weekday.
+ * Companies set the real day themselves. Null where last year's isn't known or has passed by a week.
+ */
+export function expectedResults(quarters: readonly Period[], latest: Results | null, today: string): string | null {
+  if (!latest || !quarters.length) return null;
+  const proper = properDays(quarters), last = lastDay(quarters, proper, latest);
+  if (!last) return null;
+  return proper.map((day) => daysAfter(day, YEAR)).sort().find((day) => {
+    const since = daysBetween(last, day);
+    return since >= APART.least && since <= APART.most && daysBetween(day, today) <= LATE;
+  }) ?? null;
+}
+
+export const isComing = (day: string, asOf: string) => daysBetween(asOf, day) <= AHEAD;
 
 /** How many days back from the latest session still count as just reported. */
 const RECENT = 7;

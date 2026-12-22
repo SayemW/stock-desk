@@ -34,6 +34,7 @@ export const MEASURES: Measure[] = [
   number("earnings", "epsGrowth", "EPS growth a year, 3 years", "EPS 3Y", percent),
   number("earnings", "yearEpsChange", "EPS change, last fiscal year", "EPS yr", percent),
   date("earnings", "reported", "Latest results announced", "Reported"),
+  date("earnings", "expected", "Next results expected (an estimate from last year's day)", "Expected"),
   flag("earnings", "resultsFiled", "Figures of the latest results are in", "Figures in"),
   number("earnings", "sinceResults", "Price change since the close before the results", "Since results", percent),
 

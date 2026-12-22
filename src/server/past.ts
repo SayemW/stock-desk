@@ -102,7 +102,7 @@ export function past(day: string) {
 }
 
 export async function reportOn(name: string, session: string) {
-  const { measured, reports } = await past(session);
-  return pastReport(name, reports, measured);
+  const { reports, ...then } = await past(session);
+  return pastReport(name, reports, then);
 }
 

@@ -2,8 +2,9 @@ import { quarterlyGrowth } from "./companies.ts";
 // Works the reports and market breadth out once after each download and keeps them.
 import type { BulkStatus } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
-import { justReported, type Measured } from "./measures.ts";
+import type { Measured, Ranks } from "./measures.ts";
 import { readPrices } from "./pass.ts";
+import { justReported, resultsExpected, topRated } from "./picked-reports.ts";
 import { breadthBuilder } from "../shared/market.ts";
 import { REPORTS, reportBuilder } from "../shared/reports.ts";
 import type { Bar, Market, Report, ReportName, SymbolInfo } from "../shared/types.ts";
@@ -39,10 +40,19 @@ export function buildReports(stocks: SymbolInfo[]): Promise<void> {
   return queue;
 }
 
-export function report(name: string, status: BulkStatus, figuresComplete: boolean): Report {
+/** The reports that go by measures and ratings, of the latest day or of a past one; null for the others. */
+function picked(name: string, ranks: Ranks, measured?: Measured) {
+  if (name === "just-reported") return justReported(measured);
+  if (name === "expected") return { ...resultsExpected(measured), column: "expected" };
+  return name === "top-rated" ? topRated(ranks, measured) : null;
+}
+
+export function report(name: string, status: BulkStatus, figuresComplete: boolean, ranks: Ranks): Report {
   if (!Object.hasOwn(REPORTS, name)) throw new HttpError(404, "No such report");
-  if (name === "just-reported") {
-    return { ...justReported(), title: REPORTS[name], expected: status.expected, complete: status.complete && figuresComplete };
+  const found = picked(name, ranks);
+  if (found) {
+    const complete = status.complete && figuresComplete && (name !== "top-rated" || !!ranks.grades?.strength);
+    return { ...found, title: REPORTS[name as ReportName], expected: status.expected, complete };
   }
   const snapshot = results(name as ReportName);
   // Figures can arrive after prices. Join at read time without changing cached report rows.
@@ -57,10 +67,12 @@ export function report(name: string, status: BulkStatus, figuresComplete: boolea
 type Found = ReturnType<ReturnType<typeof reportBuilder>["finish"]>;
 
 /** A report of a past day, from what was found and measured for it. */
-export function pastReport(name: string, found: Found, measured: Measured): Report {
+export function pastReport(name: string, found: Found, { measured, ranks }: { measured: Measured; ranks: Ranks }): Report {
   if (!Object.hasOwn(REPORTS, name)) throw new HttpError(404, "No such report");
   const all = { expected: measured.stocks.size, complete: true };
-  if (name === "just-reported") return { ...justReported(measured), title: REPORTS[name], ...all };
+  if (name === "top-rated") throw new HttpError(400, "Combined and EPS ratings aren't known for past days, so there are no top ratings");
+  const chosen = picked(name, ranks, measured);
+  if (chosen) return { ...chosen, title: REPORTS[name as ReportName], ...all };
   const snapshot = found(name as ReportName);
   const change = (symbol: string, key: string) => (measured.stocks.get(symbol)?.values[key] ?? null) as number | null;
   const rows = snapshot.rows.map((row) => ({ ...row, epsChange: change(row.symbol, "epsChange0"), salesChange: change(row.symbol, "salesChange0") }));

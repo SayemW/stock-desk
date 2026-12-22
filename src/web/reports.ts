@@ -17,7 +17,7 @@ async function runScreen(name: string, rules: Rule[], active: () => boolean): Pr
 }
 
 /** `own` are those that need no server: each fills the table itself and gives the line that says what it is. */
-export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[]) => void, leave: () => void, own: Readonly<Record<string, () => string>> = {}) {
+export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[], column?: string) => void, leave: () => void, own: Readonly<Record<string, () => string>> = {}) {
   const findScreen = setupScreens(picker);
   let request = 0;
   // The line is cut short where there is no room; pointing at it shows the rest.
@@ -50,7 +50,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
         else lastScreenDates.delete(screen.id);
         document.dispatchEvent(new Event("screens-changed"));
       }
-      show(report.rows);
+      show(report.rows, report.column);
       say(...caption(report, !!screen));
     } catch (error) {
       if (current === request) say((error as Error).message);

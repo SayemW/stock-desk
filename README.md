@@ -178,8 +178,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - Index charts, days of heavy selling, and how much of the market is rising.
 - Industry groups ranked in a table.
 - Reports: new highs, stocks near a buy point, breaking out today, earnings just reported, biggest
-  rises in volume. Not there yet: top ratings (until then, a screen with a minimum rating finds them),
-  and earnings coming up.
+  rises in volume, top ratings, and earnings expected within two weeks. No free source gives the days of
+  coming results, so those are estimates from the day each company reported a year before.
 
 ## Owners
 

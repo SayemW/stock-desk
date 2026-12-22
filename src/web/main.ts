@@ -97,10 +97,10 @@ const lists = makeLists({
   },
   chosen: () => reports.close(),
 });
-const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title"), (found) => {
+const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title"), (found, column) => {
   player.stop();
   rows.cancel();
-  table.setRows(found);
+  table.setRows(found, column);
   table.select(stock.symbol);
 }, lists.open, {
   flagged() {
