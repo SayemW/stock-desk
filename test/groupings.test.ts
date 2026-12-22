@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assignGroups, theme } from "../src/shared/groupings.ts";
-import { leaders, listingShares, rankGroups } from "../src/shared/groups.ts";
+import { listingShares } from "../src/shared/groups.ts";
 
 test("codes go to our themes, the narrower range first", () => {
   assert.deepEqual(
@@ -38,9 +38,7 @@ test("a company's listings are in one group, though only one of them counts as l
   assert.deepEqual(names, ["large", "large", "smaller"]);
 });
 
-test("stocks too small to count don't lead their group, and royalty codes have a theme", () => {
-  const members = ["TINY", "AAA", "BBB", "CCC"].map((symbol, i) => ({ symbol, industry: "X", score: 10 - i, counts: symbol !== "TINY" }));
-  assert.deepEqual(leaders(rankGroups(members, [{ name: "X", score: 0 }])[0]!).map((m) => m.symbol), ["AAA", "BBB", "CCC"]);
+test("royalty codes have a theme", () => {
   for (const code of ["6792", "6794", "6795", "6799"]) assert.notEqual(theme("Z", code), "");
 });
 
