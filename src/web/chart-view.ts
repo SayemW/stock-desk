@@ -104,7 +104,7 @@ export class ChartView {
       scale.applyOptions({ barSpacing: width });
       scale.scrollToPosition(within(this.#past, count, room), false);
     } else {
-      const last = this.#chart.panes()[0]!.getSeries()[0]!.data().length;
+      const last = this.#chart.panes()[0]!.getSeries()[0]!.data().length - 1;
       scale.setVisibleLogicalRange({ from: last - BARS, to: last + GAP });
     }
     this.leave();
