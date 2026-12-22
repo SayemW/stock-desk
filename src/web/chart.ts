@@ -10,7 +10,7 @@ import { makeDrawings } from "./drawings.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeEarningsMarks } from "./earnings-marks.ts";
 import { amount, el, price, signed } from "./format.ts";
-import { makePriceMarks } from "./price-marks.ts";
+import { makePriceMarks, type Level } from "./price-marks.ts";
 
 const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -57,6 +57,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
   /** The first bar's day, where it's the stock's first day of trading. */
   let firstDay = "";
   let baseText = "";
+  let levels: Level[] = [];
   let news = { symbol: "", days: [] as string[] };
   let onSymbol = "";
   let others: SeriesMarker<Time>[] = [];
@@ -82,7 +83,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
     const extremes = [...turned.highs.map((i) => at(i, true)), ...turned.lows.map((i) => at(i, false))];
     extremes.sort((a, b) => a.time.localeCompare(b.time));
     // Last, so that it's drawn first and wins over a price it would run into.
-    prices.show(firstDay ? [...extremes, at(0, false, `first trade ${firstDay}`)] : extremes);
+    prices.show(firstDay ? [...extremes, at(0, false, `first trade ${firstDay}`)] : extremes, levels);
   }
 
   function describe(bar: Bar | undefined, lengths: [number, string][]) {
@@ -139,6 +140,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
       const found = bases.show(market ? [] : history.bars, shown, timeframe);
       const selling = market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
       baseText = found.text;
+      levels = found.levels;
       onSymbol = history.symbol;
       others = [
         ...found.markers,

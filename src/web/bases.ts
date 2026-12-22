@@ -4,6 +4,7 @@ import { currentBase, findBases, isLight, STOP, type Base } from "../shared/base
 import type { Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { price, signed } from "./format.ts";
+import type { Level } from "./price-marks.ts";
 
 const DRAWN = 8;
 function summary(base: Base, close: number): string {
@@ -24,7 +25,7 @@ export function makeBases(chart: IChartApi, bars: ISeriesApi<"Bar">, color: stri
 
   return {
     /** Draws, and gives back the markers to add and a line of text about the current base. */
-    show(daily: Bar[], shown: Bar[], timeframe: Timeframe): { markers: SeriesMarker<Time>[]; text: string } {
+    show(daily: Bar[], shown: Bar[], timeframe: Timeframe): { markers: SeriesMarker<Time>[]; levels: Level[]; text: string } {
       for (const zone of zones) bars.removePriceLine(zone);
       zones = [];
       // A month is too coarse to show a base on.
@@ -32,20 +33,24 @@ export function makeBases(chart: IChartApi, bars: ISeriesApi<"Bar">, color: stri
       const drawn = all.slice(-DRAWN);
       const barOn = (day: string) => shown.find((b) => b.time >= day)!.time;
       const markers: SeriesMarker<Time>[] = [];
+      const levels: Level[] = [];
       lines.forEach((line, i) => {
         const base = drawn[i];
         if (!base) return line.setData([]);
         const from = barOn(base.start);
         const to = barOn(base.end);
+        if (from < to) levels.push({ price: base.pivot, from, to });
         line.setData(from < to ? [{ time: from, value: base.pivot }, { time: to, value: base.pivot }] : []);
         markers.push({ time: barOn(base.lowDay), position: "belowBar", shape: "square", size: 0, color, text: `${base.type} ${base.depth.toFixed(0)}%` });
         if (base.status !== "forming") markers.push({ time: to, position: "belowBar", shape: "arrowUp", color });
       });
 
       const base = currentBase(all, daily);
-      if (!base) return { markers, text: "" };
-      const zone = (at: number, title: string) =>
+      if (!base) return { markers, levels, text: "" };
+      const zone = (at: number, title: string) => {
+        levels.push({ price: at });
         zones.push(bars.createPriceLine({ price: at, title, color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true }));
+      };
       zone(base.pivot, "buy point");
       zone(base.pivot * 1.05, "buy up to");
       // Nothing to sell before the breakout.
@@ -53,7 +58,7 @@ export function makeBases(chart: IChartApi, bars: ISeriesApi<"Bar">, color: stri
         zone(base.pivot * (1 - STOP), "cut loss");
         zone(base.pivot * 1.2, "take profit");
       }
-      return { markers, text: summary(base, daily.at(-1)!.close) };
+      return { markers, levels, text: summary(base, daily.at(-1)!.close) };
     },
   };
 }
