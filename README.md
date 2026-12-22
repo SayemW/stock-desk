@@ -128,10 +128,13 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   with the change and the after-tax margin (fiscal years on the monthly chart).
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
   the view.
-- Price bars, candles or a line of closes, volume with its average, moving averages, the S&P 500 for
-  comparison, and a relative strength line: the stock's price divided by the S&P 500.
-- Highs and lows marked with their prices, earnings dates with the change, splits, the first
-  trading day.
+- Price bars, candles or a line of closes, volume, the averages of 50 and 200 days (10 and 40 weeks,
+  10 months, 50 bars within a day), the S&P 500, and a relative strength line: the stock's price
+  divided by the S&P 500, with its 12-month rating at the end.
+- Highs and lows marked with their prices, and earnings dates with the change. Under Indicators you can
+  switch on splits, the first trading day, an index's days of heavy selling, and average volume.
+- Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see
+  red and green apart, which a test measures.
 - Bases found and drawn (cup with handle, double bottom, flat base and others) with the buy point,
   the depth and length, and the zones for buying (up to 5% over the buy point) and, after the breakout,
   for taking a profit (from 20% over it) and cutting a loss (8% under it).

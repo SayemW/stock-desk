@@ -18,3 +18,10 @@
 .indicators button:disabled { opacity: 0.45; cursor: default; }
 .swatch { display: inline-block; width: 12px; height: 3px; margin-right: 4px; vertical-align: middle; }
 #compare input { width: 130px; padding: 1px 6px; font-size: 12px; }
+/* The chart has a plain white ground, and what lies over it too. */
+#chartside { --bg: #fff; background: var(--bg); }
+.indicators .extras { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.indicators .extras label, .colours label { display: flex; gap: 8px; align-items: center; padding: 3px 0; color: var(--ink); }
+.indicators .extras input { width: auto; margin: 0; }
+.indicators.colours { left: auto; width: 250px; }
+.colours input[type="color"] { width: 34px; height: 22px; margin: 0; padding: 1px; }

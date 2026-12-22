@@ -1,6 +1,6 @@
 // A picture of a chart for paper: at a size of its own, black on white, showing the same bars as the screen.
 import type { IChartApi } from "lightweight-charts";
-import type { ChartColors } from "./chart-series.ts";
+import type { ChartColors } from "./chart-colours.ts";
 
 /** About the shape of a sheet on its side, less the header. The text comes out at some 7 points. */
 const WIDTH = 1300, HEIGHT = 790;
