@@ -56,8 +56,8 @@ export function setupPrinting({ table, chart, hold }: Sources) {
   window.addEventListener("beforeprint", () => {
     clear();
     hold(true);
-    // Printed from the browser's menu, it's what fills the window.
-    const what = asked ?? (document.body.dataset.size === "full" ? "table" : "chart");
+    // Printed from the browser's menu, it's the larger of the two.
+    const what = asked ?? ($("#tablewrap").offsetHeight > $("#chart").offsetHeight ? "table" : "chart");
     paper = el("div", "", { id: "paper", class: what });
     paper.append(...(what === "table" ? tableSheet(table) : chartSheet(chart)));
     document.body.append(paper);

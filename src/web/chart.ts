@@ -239,6 +239,8 @@ class StockChart {
     if (this.#within || this.#now?.history.symbol !== history.symbol) return;
     this.#now.history = history;
     this.#now.index = index ?? this.#now.index;
+    const { timeframe } = this.#now;
+    this.#view.grow(aggregate(history.bars, timeframe).length - this.#hidden - this.#shown.length);
     this.#redraw(this.#now);
   }
 
