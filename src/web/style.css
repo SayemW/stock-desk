@@ -5,19 +5,10 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
-header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
 h1 { font-size: 15px; margin: 0; letter-spacing: 0.02em; }
 button, input, select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 9px; }
 button { cursor: pointer; }
 button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: white; }
-#search { position: relative; }
-#search input { width: 240px; }
-#search ul { position: absolute; z-index: 10; top: 100%; left: 0; width: 360px; margin: 2px 0 0; padding: 0; list-style: none; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
-#search li { display: flex; gap: 8px; padding: 4px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; }
-#search li b { width: 52px; flex: none; }
-#search li[aria-selected="true"] { background: var(--pick); }
-#status { color: var(--down); }
-#download { margin-left: auto; color: var(--dim); }
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* The page itself never scrolls, only its parts. */
 @media (min-width: 761px) { body:not(.help) { overflow: hidden; } }
@@ -96,13 +87,6 @@ body:has(#editor[open]) #table-line { display: none; }
 #chart, .intraday { flex: 1; min-height: 0; }
 /* Prices within the day take the daily chart's place, and leave out what only goes with days. */
 #chartside:not(.within) .intraday, .within #chart, #titlebar > [hidden] { display: none; }
-#past { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 5px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
-#past[hidden] { display: none; }
-#past form { display: flex; gap: 4px; }
-#past .problem { color: var(--down); }
-#past button:last-child { margin-left: auto; }
-.past #past { background: #f3d774; border-color: #b8952a; }
-.past #past a { color: inherit; }
 /* Still another stock's or day's chart. Prices that come at once shouldn't make it flicker. */
 #chartside.waiting { opacity: 0.25; transition: opacity 0.1s 0.15s; }
 .past { box-shadow: inset 0 0 0 3px #b8952a; }

@@ -8,7 +8,6 @@ import { api } from "./api.ts";
 import type { Frame } from "./arrangement.ts";
 import type { makeChart } from "./chart.ts";
 import { $ } from "./dom.ts";
-import { el } from "./format.ts";
 import { makeHeader } from "./header.ts";
 import { enc, get, getHistory, getIndex } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
@@ -52,7 +51,7 @@ const intradayPath = (symbol: string, every: Every) => `intraday/${enc(symbol)}?
 export class StockView {
   symbol = "";
   #parts: Parts;
-  #header = makeHeader($("#company"));
+  #header = makeHeader($("#masthead"));
   #current: Current | null = null;
   #values: StockValues | string | null = null;
   #rankings: Rankings = { prices: null, ratings: null, grades: null };
@@ -172,7 +171,6 @@ export class StockView {
     this.#showRanks();
     this.#header.show(this.symbol, null);
     $("#status").textContent = "";
-    $("#title").textContent = `${this.symbol} …`;
     showYears($("#years"), "Getting the company's figures…");
     this.#parts.panels.show({ symbol: this.symbol, history: null });
   }
@@ -219,8 +217,7 @@ export class StockView {
   async #loadTitle({ symbol, firstTradeDate }: History) {
     const info = await infoOf(symbol);
     if (this.symbol !== symbol) return;
-    const facts = [info?.name, info?.exchange, `first traded ${firstTradeDate ?? "?"}`].filter(Boolean);
-    $("#title").replaceChildren(el("b", symbol), ` ${facts.join(" · ")}`);
+    this.#header.named({ name: info?.name, exchange: info?.exchange, firstTrade: firstTradeDate });
   }
 
   async #loadFigures(history: History) {

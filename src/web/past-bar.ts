@@ -58,19 +58,14 @@ export function makePastBar(box: HTMLElement, opener: HTMLElement, changed: (ste
   function draw(problem = "") {
     document.body.classList.toggle("past", !!session);
     box.hidden = !session && !choosing;
-    box.replaceChildren(...(choosing ? asking(session, problem, go, close) : session ? showing(session, problem, go) : []));
+    box.replaceChildren(...(choosing ? asking(session, problem, go, () => ask(false)) : session ? showing(session, problem, go) : []));
     if (choosing) box.querySelector("input")!.focus();
   }
 
-  function choose() {
-    choosing = true;
-    draw();
-  }
-
-  /** Puts the question away. */
-  function close() {
+  /** Opens the question which day to show, or puts it away. */
+  function ask(on: boolean) {
     request++;
-    choosing = false;
+    choosing = on;
     draw();
   }
 
@@ -78,7 +73,7 @@ export function makePastBar(box: HTMLElement, opener: HTMLElement, changed: (ste
     const stepped = pastDay() !== null;
     session = null;
     setPastDay(null);
-    close();
+    ask(false);
     if (stepped) changed(stepped);
   }
 
@@ -101,12 +96,12 @@ export function makePastBar(box: HTMLElement, opener: HTMLElement, changed: (ste
     changed(stepped);
   }
 
-  opener.onclick = () => (choosing ? close() : choose());
+  opener.onclick = () => ask(!choosing);
   box.onkeydown = (event) => {
     if (event.key !== "Escape" || !choosing) return;
     // Only the question goes, not the past day behind it.
     event.stopPropagation();
-    close();
+    ask(false);
     opener.focus();
   };
   return { go };

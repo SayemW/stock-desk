@@ -1,10 +1,51 @@
-/* The top bar, and the band with the stock's name and price. */
-#asof { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-#today { color: var(--dim); font-variant-numeric: tabular-nums; }
+/* The top bar, and the band with the stock's name and price. Both have a fixed height, so that the chart never moves. */
+body > header { flex: none; height: 38px; display: flex; gap: 12px; align-items: center; padding: 0 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+header h1 { font-size: 13px; font-weight: 600; margin: 0; color: var(--dim); }
+#search { position: relative; }
+#search input { width: 240px; }
+#search ul { position: absolute; z-index: 10; top: 100%; left: 0; width: 360px; margin: 2px 0 0; padding: 0; list-style: none; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
+#search li { display: flex; gap: 8px; padding: 4px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+#search li b { width: 52px; flex: none; }
+#search li[aria-selected="true"] { background: var(--pick); }
+#timeframes { display: flex; gap: 2px; }
+#timeframes > button:not([aria-pressed="true"]), #today, #more-button { border-color: transparent; background: none; }
+#timeframes > button:hover:not([aria-pressed="true"], :disabled), #today:hover, #more-button:hover { background: var(--panel); }
+#timeframes > button:disabled { opacity: 0.45; cursor: default; }
+#status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--down); }
+#today { font-variant-numeric: tabular-nums; }
 #today:empty { visibility: hidden; }
-#masthead { display: flex; flex-wrap: wrap; align-items: baseline; padding: 3px 0; border-bottom: 1px solid var(--line); }
-#title { padding: 0 4px 0 10px; font-size: 14px; }
-#company { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 1px 10px 2px; min-height: 19px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#company small { color: var(--dim); font-size: 12px; }
-#company b { font-weight: 600; }
-#company .last { font-size: 14px; }
+#more-button { position: relative; font-size: 16px; line-height: 1; padding: 4px 9px; }
+/* A download is under way, or something else that the menu tells. */
+header:has(#download:not(:empty)) #more-button::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+#more { max-width: 280px; }
+#download, #asof { color: var(--dim); font-variant-numeric: tabular-nums; white-space: normal; }
+#download:empty, #asof:empty { display: none; }
+
+/* A past day: the date turns yellow, with the way back beside it. */
+#past, #past form { display: flex; gap: 6px; align-items: center; }
+#past[hidden] { display: none; }
+#past .problem { max-width: 320px; white-space: normal; line-height: 1.2; color: var(--down); }
+#past .problem:empty { display: none; }
+#past a { color: var(--accent); }
+.past #today, .past #today:hover { background: #f3d774; border-color: #b8952a; color: var(--ink); font-weight: 600; }
+
+#masthead { flex: none; height: 54px; display: flex; gap: 28px; align-items: center; padding: 0 12px; overflow: hidden; border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#company { flex: 1; min-width: 0; }
+#title, #group { overflow: hidden; text-overflow: ellipsis; }
+#title { font-size: 20px; line-height: 26px; }
+#group { height: 17px; font-size: 12px; line-height: 17px; color: var(--dim); }
+#facts { flex: none; display: flex; gap: 24px; font-size: 12px; line-height: 16px; }
+#facts dl { margin: 0; min-width: 138px; }
+#facts dl > div { display: flex; justify-content: space-between; gap: 12px; }
+#facts dt { color: var(--dim); }
+#facts dd { margin: 0; font-weight: 600; }
+/* As wide as most prices need, so that the figures beside it stay where they are. */
+#last { flex: none; min-width: 178px; display: flex; gap: 10px; align-items: baseline; justify-content: flex-end; }
+#last b { font-size: 26px; line-height: 30px; }
+#last span { font-size: 15px; font-weight: 600; }
+
+@media (max-width: 760px) {
+  body > header, #masthead { height: auto; flex-wrap: wrap; padding: 6px 10px; }
+  #masthead { gap: 6px 20px; }
+  #company { flex-basis: 100%; }
+}
