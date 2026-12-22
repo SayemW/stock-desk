@@ -63,3 +63,16 @@ test("the report lists recent results newest first and holds back an older quart
   assert.deepEqual(rows.map((r) => [r.symbol, r.epsChange, r.awaiting]), [["WAIT", null, true], ["IN", 50, undefined]]);
   assert.equal(covered, 5);
 });
+
+test("deliveries or a first estimate days after a quarter's end aren't its results, unless the company is always that quick", () => {
+  const ends = ["2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30"];
+  const usual = ["2025-10-22", "2026-01-28", "2026-04-22", "2026-07-22"], quick = ["2025-10-09", "2026-01-09", "2026-04-08", "2026-07-09"];
+  const of = (days: (string | null)[]) => ends.map((end, i) => quarter(end, days[i]!));
+  assert.deepEqual(latestResults(of(usual), "2026-10-02"), { day: "2026-07-22", filed: true });
+  assert.deepEqual(latestResults(of(usual), "2026-10-21"), { day: "2026-10-21", filed: false });
+  assert.deepEqual(latestResults(of(quick), "2026-10-08"), { day: "2026-10-08", filed: false });
+  // One early estimate among the earlier quarters doesn't make a company quick.
+  assert.equal(latestResults(of([...usual.slice(0, 3), "2026-07-02"]), "2026-10-02")!.day, "2026-07-02");
+  // Nothing to go by: it's taken for results, as before.
+  assert.equal(latestResults(of([null, null, null, null]), "2026-10-02")!.day, "2026-10-02");
+});

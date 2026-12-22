@@ -13,13 +13,29 @@ export interface Results {
   filed: boolean;
 }
 
+/** From a quarter's end to the end of the next, in days. */
+const QUARTER = 91;
+
+const isSoon = ({ end, announced }: Period) => daysBetween(end, announced!) < RESULTS_TIME;
+
+/**
+ * Whether an announcement `since` days after the last stored quarter's end is a first estimate, or
+ * deliveries as Tesla's, for the quarter after it: it came within days of that one's end, and the
+ * company's results usually don't. Delta's and Oracle's do.
+ */
+function isFirstEstimate(quarters: readonly Period[], since: number): boolean {
+  const known = quarters.filter((q) => q.announced).slice(-4);
+  return since < QUARTER + RESULTS_TIME && known.length > 0 && known.filter(isSoon).length * 2 < known.length;
+}
+
 /** `announced` is the company's latest announcement, which often comes days before the quarterly report. */
 export function latestResults(quarters: readonly Period[], announced?: string | null): Results | null {
   const last = quarters.at(-1);
   if (!last) return announced ? { day: announced, filed: false } : null;
-  if (announced && daysBetween(last.end, announced) > NEXT) return { day: announced, filed: false };
+  const since = announced ? daysBetween(last.end, announced) : 0;
+  if (announced && since > NEXT && !isFirstEstimate(quarters, since)) return { day: announced, filed: false };
   // A later announcement about the same quarter, such as a correction, isn't new results.
-  const day = last.announced ?? (announced && announced > last.end ? announced : null);
+  const day = last.announced ?? (announced && announced > last.end && since <= NEXT ? announced : null);
   return day ? { day, filed: last.eps !== null || last.sales !== null } : null;
 }
 
@@ -43,8 +59,6 @@ const LATE = 7;
 /** How far ahead the report of expected results looks. */
 const AHEAD = 14;
 
-/** From a quarter's end to the end of the next, in days. */
-const QUARTER = 91;
 /** A quarter's end can be this many days off its usual one and still be the same quarter. */
 const SAME = 20;
 
