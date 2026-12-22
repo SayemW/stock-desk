@@ -1,13 +1,13 @@
 # On a server of your own
 
-Stock desk at an address of its own, where people sign in with Google. What's needed: a small server with Debian or Ubuntu (1 GB of memory is enough), a name that leads to it, and ports 80 and 443 open.
+Stock desk at an address of its own, where people sign in with Google. What's needed: a small server used for nothing else, with Ubuntu 24.04 or Debian 12, or newer (tried: Ubuntu 24.04; 1 GB of memory is enough), a name that leads to it, and ports 80 and 443 open.
 
 Whether and where it goes online is for the person who owns the server, its address and the Google account to decide: these steps are theirs to take. A published package alone puts nothing online.
 
 ## Set it up
 
 1. **The name.** Let `desk.example.com` (yours, here and below) lead to the server's address.
-2. **Google.** In the [Google Cloud console](https://console.cloud.google.com/auth/clients), make an OAuth client of the type "Web application". Its authorised redirect address is `https://desk.example.com/auth/back`. It gives you a client ID and a secret.
+2. **Google.** In the [Google Cloud console](https://console.cloud.google.com/auth/overview), it first asks for the app's name and who it is for: "External". While the app's publishing status there is "Testing", Google lets in only the test users entered there, whoever is in `INVITED`; so enter them there too, or publish the app. Then, under [Clients](https://console.cloud.google.com/auth/clients), make an OAuth client of the type "Web application". Its authorised redirect address is `https://desk.example.com/auth/back`. It gives you a client ID and a secret.
 3. **On the server:**
 
    ```sh
@@ -19,7 +19,9 @@ Whether and where it goes online is for the person who owns the server, its addr
 
    The first installs Node, [Caddy](https://caddyserver.com) for https, the app and a service that starts it after every restart. In the settings go the client ID, the secret and who is invited.
 
-The first day's download takes a while. The page works meanwhile, and a restart carries on where it was.
+4. **Look:** `https://desk.example.com` shows the sign-in page. If not, `journalctl -u stock-desk -n 20` says which setting is missing or wrong. The name has to lead to the server first, or Caddy gets no certificate: `journalctl -u caddy -n 20`.
+
+The first download of all prices takes an hour or more. The page works meanwhile, and a restart carries on where it was.
 
 ## Settings
 
@@ -46,6 +48,6 @@ A change of `WHO` or `INVITED` signs everybody out once. Don't set `HOST`: the a
 
 - The data is in `/var/lib/stock-desk`, apart from the versions in `/opt/stock-desk`.
 - With another proxy than Caddy: exactly one, on the same machine, and it must write `X-Forwarded-For` itself rather than pass on what a visitor sent.
-- Node isn't updated with the system: `sudo rm -r /opt/node && sudo stock-desk setup desk.example.com` fetches the newest 22, and leaves settings and data as they are.
+- Node isn't updated with the system: `sudo rm -r /opt/node && sudo stock-desk setup desk.example.com` fetches the newest 22 and starts the app with it. Settings and data stay as they are.
 
 `scripts/server-trial.sh` goes through all this in a fresh Ubuntu container.

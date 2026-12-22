@@ -18,13 +18,14 @@ wait_for() { local want=$1 got=; shift; for _ in $(seq 60); do got=$(code "$@");
 settings() { in_box tee /etc/stock-desk.env >/dev/null; }
 journal() { in_box journalctl -u stock-desk --no-pager -o cat "$@"; }
 
+# Who may come in, and who is invited.
 complete() {
   settings <<EOF
 ADDRESS=https://$NAME
 GOOGLE_CLIENT_ID=trial
 GOOGLE_CLIENT_SECRET=trial
-WHO=invited
-INVITED=ann@example.com
+WHO=${1-invited}
+INVITED=${2-ann@example.com}
 GOOGLE_STAND_IN=http://localhost:4700
 EOF
 }
@@ -88,14 +89,33 @@ in_box curl -skI "https://$NAME/" | grep -qi '^strict-transport-security' || fai
 
 say "A new version, one that doesn't start, and back"
 rm -rf versions && mkdir -p versions && tar -xzf stock-desk.tar.gz -C versions
-pack() { (cd versions && echo "$1" > stock-desk/VERSION && tar -czf "$1.tar.gz" stock-desk && cp "$1.tar.gz" stock-desk.tar.gz && sha256sum stock-desk.tar.gz > "$1.tar.gz.sha256"); }
-pack newer
-in_box env PACKAGE=/package/versions/newer.tar.gz stock-desk update
-echo 'throw new Error("broken")' > versions/stock-desk/src/server/main.js; pack broken
-in_box env PACKAGE=/package/versions/broken.tar.gz stock-desk update && fail "a broken version stayed"
-[ "$(in_box readlink /opt/stock-desk/current)" = newer ] || fail "the one before didn't come back"
+main=versions/stock-desk/src/server/main.js; cp "$main" whole.js
+pack() { (cd versions && echo "$1" > stock-desk/VERSION && tar -czf stock-desk.tar.gz stock-desk && sha256sum stock-desk.tar.gz > "$1.tar.gz.sha256" && mv stock-desk.tar.gz "$1.tar.gz"); }
+update_to() { in_box env PACKAGE="/package/versions/$1.tar.gz" stock-desk update; }
+runs() { [ "$(in_box readlink /opt/stock-desk/current)" = "$1" ] && echo "ok $1 is there" || fail "$1 should be running"; }
+first=$(in_box readlink /opt/stock-desk/current)
+pack newer; update_to newer; runs newer
+echo 'throw new Error("broken")' > "$main"; echo '# broken' >> versions/stock-desk/deploy/stock-desk.service; pack broken
+update_to broken && fail "a broken version stayed"
+runs newer
+in_box grep -q '# broken' /etc/systemd/system/stock-desk.service && fail "the broken version's service stayed"
 wait_for 200 -b /root/ann.jar "https://$NAME/api/watch"
 echo "ok the sessions are still there"
+in_box stock-desk back; runs "$first"
+in_box stock-desk back; runs newer
+
+say "A newer Node, and anyone may look"
+old=$(in_box systemctl show stock-desk -p MainPID --value)
+in_box rm -r /opt/node
+in_box env PACKAGE=/package/versions/newer.tar.gz stock-desk setup "$NAME" >setup.log 2>&1 || { tail -30 setup.log; fail "setup again"; }
+[ "$(in_box systemctl show stock-desk -p MainPID --value)" != "$old" ] && echo "ok started again" || fail "the old Node goes on"
+in_box stock-desk setup other.example.com && fail "another name was taken without a word"
+complete anyone ''
+cp whole.js "$main"; sed -i '/^# broken$/d' versions/stock-desk/deploy/stock-desk.service; pack third; update_to third | grep "third is running"
+expect 200 "https://$NAME/api/ratings"
+complete; in_box systemctl restart stock-desk
+wait_for 401 -b /root/ann.jar "https://$NAME/api/watch"
+[ "$(sign_in ann)" = 303 ] && echo "ok a change of who may come in signs out, and Ann is in again" || fail "ann didn't come in"
 
 if [ "$SECONDS_OF_DOWNLOAD" -gt 0 ]; then
   say "The daily data, and a restart of the whole machine in the middle"

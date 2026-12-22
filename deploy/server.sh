@@ -68,47 +68,64 @@ answers() {
   return 1
 }
 
-needs_settings() { grep -Eq '^(GOOGLE_CLIENT_ID|GOOGLE_CLIENT_SECRET|INVITED)=$' "$SETTINGS"; }
+needs_settings() {
+  grep -Eq '^GOOGLE_CLIENT_(ID|SECRET)=[[:space:]]*$' "$SETTINGS" && return 0
+  grep -Eq '^WHO=[[:space:]]*anyone[[:space:]]*$' "$SETTINGS" && return 1
+  grep -Eq '^INVITED=[[:space:]]*$' "$SETTINGS"
+}
+
+# Runs that version, with the service and the script that came with it.
+run() {
+  point current "$1"
+  install -m 755 "$APP/$1/deploy/server.sh" /usr/local/sbin/stock-desk
+  install -m 644 "$APP/$1/deploy/stock-desk.service" /etc/systemd/system/stock-desk.service
+  systemctl daemon-reload
+  systemctl restart stock-desk
+  needs_settings || answers
+}
 
 update() {
   [ -f "$SETTINGS" ] || fail "Not set up yet: server.sh setup desk.example.com"
   version=$(unpack)
-  before=$(readlink "$APP/current" 2>/dev/null || true)
-  [ "$version" != "$before" ] || { echo "$version is running already."; return; }
-  point current "$version"
-  [ -z "$before" ] || point before "$before"
-  # The script and the service come with the version.
-  install -m 755 "$APP/current/deploy/server.sh" /usr/local/sbin/stock-desk
-  install -m 644 "$APP/current/deploy/stock-desk.service" /etc/systemd/system/stock-desk.service
-  systemctl daemon-reload
-  if needs_settings; then echo "$version is there. Fill in $SETTINGS, then: systemctl restart stock-desk"; return; fi
-  systemctl restart stock-desk
-  if answers; then
-    echo "$version is running."
-    # Only the one that runs and the one before are kept.
-    for old in "$APP"/*/; do
-      name=$(basename "$old")
-      case "$name" in current|before|"$version"|"$before") ;; *) rm -rf "${APP:?}/$name" ;; esac
-    done
+  now=$(readlink "$APP/current" 2>/dev/null || true)
+  if needs_settings; then
+    run "$version"
+    echo "$version is there, and starts once $SETTINGS is filled in. Then: systemctl restart stock-desk"
     return
   fi
-  [ -n "$before" ] || fail "It doesn't answer. See: journalctl -u stock-desk -n 20"
-  point current "$before"
-  systemctl restart stock-desk
-  fail "$version doesn't answer, so $before runs again. See: journalctl -u stock-desk"
+  if [ "$version" = "$now" ]; then
+    # Started again all the same, as Node or the settings may be new.
+    run "$version" || fail "$version is the newest, but doesn't answer. See: journalctl -u stock-desk -n 20"
+    echo "$version is the newest, and is running."
+    return
+  fi
+  if ! run "$version"; then
+    [ -n "$now" ] || fail "It doesn't answer. See: journalctl -u stock-desk -n 20"
+    run "$now" || fail "Neither $version nor $now answers. See: journalctl -u stock-desk"
+    fail "$version doesn't answer, so $now runs again. See: journalctl -u stock-desk"
+  fi
+  [ -z "$now" ] || point before "$now"
+  echo "$version is running."
+  # Only the one that runs and the one before are kept.
+  for old in "$APP"/*/; do
+    name=$(basename "$old")
+    case "$name" in current|before|"$version"|"$now") ;; *) rm -rf "${APP:?}/$name" ;; esac
+  done
 }
 
 back() {
   now=$(readlink "$APP/current") && before=$(readlink "$APP/before") || fail "There is no version before."
-  point current "$before" && point before "$now"
-  systemctl restart stock-desk
-  answers || fail "$before doesn't answer. See: journalctl -u stock-desk -n 20"
+  point before "$now"
+  run "$before" || fail "$before doesn't answer. See: journalctl -u stock-desk -n 20"
   echo "$before is running."
 }
 
 setup() {
   name=${1:-}
   case "$name" in *.*|localhost) ;; *) fail "Say at which name: server.sh setup desk.example.com" ;; esac
+  if [ -f "$SETTINGS" ] && ! grep -Fxq "ADDRESS=https://$name" "$SETTINGS"; then
+    fail "It's set up for another name. Change ADDRESS in $SETTINGS and the name in /etc/caddy/Caddyfile, then restart stock-desk and caddy."
+  fi
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q && apt-get install -qy --no-install-recommends ca-certificates curl xz-utils caddy
   install_node
