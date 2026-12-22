@@ -191,6 +191,9 @@ function isWholeYear(heads: readonly Cell[][], cell: Cell): boolean {
   }));
 }
 
+/** What stands last before the table of whom or when it's for: "for the third quarter ended February 29". Other periods may be named before that. */
+const closest = (before: string) => /.*\bfor the ((?:(?:full|fiscal|first|second|third|fourth) )*(?:quarter|year|(?:three|six|nine|twelve) months)\b[^(:.;]*)/is.exec(before)?.[1] ?? "";
+
 const inCents = (text: string) => /\bcents\b/i.test(text) && !/\bdollars\b/i.test(text);
 
 interface Place {
@@ -209,7 +212,7 @@ function figureAt(cell: Cell, label: string, { heads, before, section }: Place):
   // A long heading often names both bases, and then says nothing of a column.
   const named = columnBasis(over.filter((t) => t.length <= TITLE && !/reconcil/i.test(t)).join(" "));
   if (named === "neither" || (named === "official" && kind.basis === "adjusted")) return null;
-  const whole = completed(heading, ...titles, corner, ...tooShort(heads, cell), before.slice(-250));
+  const whole = completed(heading, ...titles, corner, ...tooShort(heads, cell), closest(before.slice(-250)), before.slice(-250));
   // Nothing around it says that it's only a part of the year.
   if (whole.length === null && over.some((t) => FISCAL_YEAR.test(t))) Object.assign(whole, { length: "other", months: 12 });
   return { ...asAdjusted(kind, label, named, section ?? sectionBasis(titles.join(" "))), heading: whole, unit: [label, ...over].some(inCents) ? 0.01 : 1 };
@@ -231,7 +234,8 @@ function sideOf({ months, day, year, number }: Heading, { end, months: asked = 3
     const back = latest - (year * 4 + (number ?? 0));
     return back === 0 ? "now" : back === 4 ? "before" : null;
   }
-  const off = daysBetween(`${year}-${day}`, end);
+  // The year before a leap day has none.
+  const off = daysBetween(`${year}-${day.replace("02-29", "02-28")}`, end);
   return Math.abs(off) <= NEAR ? "now" : Math.abs(off - YEAR) <= NEAR ? "before" : null;
 }
 

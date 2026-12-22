@@ -54,8 +54,11 @@ function fiscalNumber(text: string): number | null {
   return only(found.map(([, after, before, word]) => (word ? ORDINALS.indexOf(word.toLowerCase()) + 1 : Number(after ?? before))));
 }
 
+/** A footnote's number right behind the year, as in "October 31, 20261". */
+const NOTED = /(\b[a-z]{3,9}\.? \d{1,2}, 20[1-4]\d)\d(?!\d)/gi;
+
 function years(text: string): number[] {
-  const full = [...text.matchAll(/(?<![\d,.$])(20[1-4]\d)(?![\d,]|\.\d)/g)].map(([, y]) => Number(y));
+  const full = [...text.replace(NOTED, "$1").matchAll(/(?<![\d,.$])(20[1-4]\d)(?![\d,]|\.\d)/g)].map(([, y]) => Number(y));
   if (full.length) return full;
   // "Q3'26", "3Q26", "FY26"
   return [...text.matchAll(/(?:\bq[1-4]|\b[1-4]q|\bfy)\s*(?:fy)?\s*['’]?\s?(\d\d)\b/gi)].map(([, y]) => 2000 + Number(y));
