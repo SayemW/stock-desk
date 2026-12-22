@@ -5,6 +5,7 @@ import { INDEXES, sellingDays } from "../shared/market.ts";
 import { aggregate, relativeStrength, sma, turns, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
+import { makeCompare, type CompareSource } from "./compare.ts";
 import { makeDrawings } from "./drawings.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeEarningsMarks } from "./earnings-marks.ts";
@@ -23,7 +24,7 @@ const VISIBLE: Record<Timeframe, number> = { D: 250, W: 156, M: 120 };
 /** How many bars either side a high or low must beat to have its price written. */
 const TURN: Record<Timeframe, number> = { D: 10, W: 8, M: 6 };
 
-export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement) {
+export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, comparing: CompareSource) {
   const chart = createChart(container, {
     autoSize: true,
     layout: { background: { type: ColorType.Solid, color: color("--bg") }, textColor: color("--dim"), panes: { separatorColor: color("--line") } },
@@ -59,6 +60,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
   let news = { symbol: "", days: [] as string[] };
   let onSymbol = "";
   let others: SeriesMarker<Time>[] = [];
+  const compare = makeCompare(chart, comparing, () => describe(shown.at(-1), lengths));
 
   /** The markers of the last drawing with the news days added, one for each bar. */
   function mark() {
@@ -93,6 +95,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
       ...lengths.map(([length, c]) => el("span", `${length}-bar avg  `, { style: `color:${c}` })),
       el("span", "RS vs S&P 500", { style: "color:#d08a00" }),
       el("div", baseText, { style: "color:#7a7f1f" }),
+      ...compare.describe(),
     );
   }
 
@@ -114,6 +117,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
       firstDay = history.bars[0] && history.bars[0].time === history.firstTradeDate ? history.firstTradeDate : "";
       lengths = AVERAGES[timeframe];
       const closes = shown.map((b) => b.close);
+      compare.clear();
       // Before the other series: days it still held from another timeframe would put their markers out.
       // A month is too narrow for a quarter's figures, so there it's fiscal years.
       const periods = timeframe === "M" ? figures?.years : figures?.quarters;
@@ -153,6 +157,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
         return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${signed(q.epsChange)}` }] : [];
       }));
       chart.timeScale().setVisibleLogicalRange({ from: shown.length - VISIBLE[timeframe], to: shown.length + 10 });
+      compare.show(history.symbol, shown, timeframe);
       describe(shown.at(-1), lengths);
     },
   };

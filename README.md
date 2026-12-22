@@ -70,6 +70,8 @@ the latest session. All four reports require a close of at least $10 and an aver
   The chart reopens on the timeframe last used.
   Under the volume, each quarter's GAAP EPS and sales with the change from a year before (fiscal
   years on the monthly chart).
+  Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
+  the view.
 - Price bars and other chart types, volume with its average, moving averages, the S&P 500 for
   comparison, and a relative strength line: the stock's price divided by the S&P 500.
 - Highs and lows marked with their prices, earnings dates with the change, splits, the first
