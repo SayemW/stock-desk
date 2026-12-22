@@ -79,8 +79,12 @@ export function yearlyRate(then: number, now: number, span: number): number {
  * quarters, the growth a year over three and five years, and how steady its earnings are.
  */
 export const EARNINGS_WEIGHTS = { latest: 5, before: 4, earlier: 2, years3: 5, years5: 1, steady: 2 };
-/** Where a company without a figure stands on it, from 0 to 1, such as `{ years3: 0.2 }`. Those not named are left out. */
-export const EARNINGS_MISSING: Partial<typeof EARNINGS_WEIGHTS> = {};
+/**
+ * Where a company without a figure stands on it, from 0 to 1. Those not named are left out. Growth
+ * over three years is missing after a loss or a short record: left out, two strong quarters would
+ * put such a company at the top.
+ */
+export const EARNINGS_MISSING: Partial<typeof EARNINGS_WEIGHTS> = { years3: 0.1 };
 
 const average = (list: readonly number[]) => list.reduce((sum, x) => sum + x, 0) / list.length;
 
