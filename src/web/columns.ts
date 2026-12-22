@@ -19,54 +19,59 @@ export function layout(raw: string | null): Layout {
   return { visible: [...defaults], locked: ["symbol"] };
 }
 
+function action(text: string, click: () => void, title = text) {
+  const button = el("button", text, { title, "aria-label": title });
+  button.onclick = click;
+  return button;
+}
+function columnRow(id: string, draft: Layout, draw: () => void) {
+  const { visible, locked } = draft;
+  const row = el("div");
+  const check = el("input", "", { type: "checkbox" });
+  const name = el("label");
+  name.append(check, " " + label(id));
+  row.append(name);
+  const i = visible.indexOf(id);
+  check.checked = i >= 0;
+  check.disabled = id === "symbol";
+  check.onchange = () => {
+    if (check.checked) visible.push(id);
+    else {
+      visible.splice(i, 1);
+      draft.locked = locked.filter(k => k !== id);
+    }
+    draw();
+  };
+  if (i >= 0) {
+    const pin = action(locked.includes(id) ? "Unlock" : "Lock", () => {
+      draft.locked = locked.includes(id) ? locked.filter(k => k !== id) : [...locked, id];
+      draw();
+    });
+    row.append(pin);
+    for (const d of [-1, 1]) {
+      const move = action(d < 0 ? "↑" : "↓", () => {
+        visible.splice(i, 1);
+        visible.splice(i + d, 0, id);
+        draw();
+      }, "Move " + label(id) + (d < 0 ? " up" : " down"));
+      move.disabled = !visible[i + d];
+      row.append(move);
+    }
+  }
+  return row;
+}
+
 export function editColumns(current: Layout, apply: (next: Layout) => void) {
   let draft = structuredClone(current);
   const dialog = el("dialog", "", { id: "column-editor", "aria-label": "Table columns" });
   const rows = el("div");
   const search = el("input", "", { type: "search", placeholder: "Find a column", "aria-label": "Find a column" });
-  function action(text: string, click: () => void, title = text) {
-    const button = el("button", text, { title, "aria-label": title });
-    button.onclick = click;
-    return button;
-  }
   function draw() {
     rows.replaceChildren();
-    const { visible, locked } = draft;
+    const { visible } = draft;
     for (const id of [...visible, ...ids.filter(k => !visible.includes(k))]) {
       if (!label(id).toLowerCase().includes(search.value.trim().toLowerCase())) continue;
-      const row = el("div");
-      const check = el("input", "", { type: "checkbox" });
-      const name = el("label");
-      name.append(check, " " + label(id));
-      row.append(name);
-      const i = visible.indexOf(id);
-      check.checked = i >= 0;
-      check.disabled = id === "symbol";
-      check.onchange = () => {
-        if (check.checked) visible.push(id);
-        else {
-          visible.splice(i, 1);
-          draft.locked = locked.filter(k => k !== id);
-        }
-        draw();
-      };
-      if (i >= 0) {
-        const pin = action(locked.includes(id) ? "Unlock" : "Lock", () => {
-          draft.locked = locked.includes(id) ? locked.filter(k => k !== id) : [...locked, id];
-          draw();
-        });
-        row.append(pin);
-        for (const d of [-1, 1]) {
-          const move = action(d < 0 ? "↑" : "↓", () => {
-            visible.splice(i, 1);
-            visible.splice(i + d, 0, id);
-            draw();
-          }, "Move " + label(id) + (d < 0 ? " up" : " down"));
-          move.disabled = !visible[i + d];
-          row.append(move);
-        }
-      }
-      rows.append(row);
+      rows.append(columnRow(id, draft, draw));
     }
   }
   search.oninput = draw;
