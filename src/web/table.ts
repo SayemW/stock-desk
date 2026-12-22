@@ -1,4 +1,3 @@
-import { tint } from "./tint.ts";
 import { newYork } from "../shared/calendar.ts";
 import { atPrice, type LiveQuote, type Stored as StoredValues } from "../shared/live.ts";
 import { choices, editColumns, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
@@ -13,6 +12,8 @@ import { rowPicks } from "./picking.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
 import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
+import { BUFFER, HEIGHT, rowWindow, spacer } from "./table-window.ts";
+import { tint } from "./tint.ts";
 
 type Quote = Omit<LiveQuote, "at">;
 type TimedQuote = Quote & { at: number; day: string };
@@ -22,22 +23,6 @@ type Stored = Pick<Measured, "priceDay" | "partial">;
 export function superseded(day: string, stored?: Stored) {
   if (!stored) return false;
   return stored.priceDay > day || (stored.priceDay === day && !stored.partial);
-}
-
-const HEIGHT = 25;
-const BUFFER = 6;
-
-export function rowWindow(top: number, height: number, length: number) {
-  const start = Math.min(length, Math.max(0, Math.floor(top / HEIGHT)));
-  const end = Math.min(length, Math.ceil((top + Math.max(0, height)) / HEIGHT));
-  return { start, end };
-}
-
-function spacer(body: HTMLTableSectionElement, count: number) {
-  if (!count) return;
-  const tr = body.insertRow();
-  tr.setAttribute("aria-hidden", "true");
-  tr.style.height = count * HEIGHT + "px";
 }
 
 /** Always worked out from what is stored, so that putting in a second quote starts afresh. */
