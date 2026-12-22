@@ -52,6 +52,8 @@ its buy point, and those that broke out in the latest session. Stocks under $10 
 ### Finding and flipping through stocks
 - Search by symbol or company name.
 - Screens (saved sets of rules, in folders), lists, and reports, each opening as a table.
+  Choose Screens… to save price and volume rules in this browser. All rules must match on the latest
+  available trading day. Pick saved screens by folder in the report menu.
 - The table sorts, lets you choose, save and lock columns, flags stocks, prints and exports.
 - Selecting a row changes the chart. Play steps through the rows by itself.
 - The table can be small, half the window, or the whole window.
