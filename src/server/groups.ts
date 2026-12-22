@@ -2,6 +2,7 @@
 import { allCompanies } from "./companies.ts";
 import { readPrices } from "./pass.ts";
 import { allSymbols } from "./symbols.ts";
+import { countsOf } from "../shared/eps-estimate.ts";
 import { GROUP_SESSIONS, groupLetter, STRENGTH } from "../shared/formulas.ts";
 import { groupIndexes, strongestGroups, type Holding } from "../shared/group-index.ts";
 import { assignGroups } from "../shared/groupings.ts";
@@ -45,9 +46,6 @@ function standing(bars: readonly Bar[], shares: number | null) {
   const traded = recent.reduce((sum, b) => sum + b.close * b.volume, 0) / (recent.length || 1);
   return { marketValue: shares && last ? shares * last.close : null, traded, counts: !!last && last.close >= PRICE && traded >= TRADED };
 }
-
-/** The company's share counts; the latest for all days where only that is stored. */
-const countsOf = ({ counts, shares }: Company) => (counts?.length ? counts : shares ? [{ from: "", shares }] : []);
 
 /**
  * Collects the groups one stock at a time; `finish` puts the new ranking in place of the old.

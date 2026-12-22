@@ -71,7 +71,7 @@ function legendOf(bar: Bar, previous: Bar | undefined, { timeframe, hasIndex, ba
 function earningsMarks(figures: Financials | null, bars: readonly Bar[]): EarningsMark[] {
   return (figures?.quarters ?? []).flatMap((q) => {
     const bar = q.announced ? barFrom(bars, q.announced) : undefined;
-    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${signed(q.epsChange)}` }] : [];
+    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${q.epsEstimated ? "~" : ""}${signed(q.epsChange)}` }] : [];
   });
 }
 
