@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { testD1 } from "./d1.ts";
-import { STARTER } from "../src/functions/lists.ts";
-import { forgetOwn } from "../src/functions/own.ts";
+import { madeUp } from "./d1.ts";
+import { STARTER, starterList } from "../src/functions/lists.ts";
+import { forgetOwn, startOwn } from "../src/functions/own.ts";
 import { ownRoutes } from "../src/functions/own-routes.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { makeTickets } from "../src/functions/ticket.ts";
 import { whoAsks } from "../src/functions/who.ts";
 
 function open() {
-  const { d1, sqlite } = testD1(), sessions = sessionsIn(d1, "anyone", [forgetOwn]);
-  const app = ownRoutes(d1, whoAsks(sessions, makeTickets("trial")).bySession);
+  const db = madeUp(), { sqlite } = db;
+  const sessions = sessionsIn(db, "anyone", { starting: [(d, person) => startOwn(d, person, [starterList])], forgetting: [forgetOwn] });
+  const app = ownRoutes(db, whoAsks(sessions, makeTickets("trial")).bySession);
   async function signIn(name: string) {
-    const { token, person } = await sessions.begin({ google: name, name }, "");
-    return async (method: string, path: string, body?: unknown, meant = person.id) => {
+    const token = await sessions.begin({ google: name, name }, ""), { id } = (await sessions.find(token))!;
+    return async (method: string, path: string, body?: unknown, meant = id) => {
       const res = await app.request(path, { method, headers: { cookie: `__Host-session=${token}`, "x-person": meant }, ...(body !== undefined && { body: JSON.stringify(body) }) });
       return { status: res.status, cache: res.headers.get("cache-control"), body: await res.json() as Record<string, unknown> & { id: number; name: string; symbols: string[] }[] };
     };
@@ -21,7 +22,7 @@ function open() {
   return { app, sqlite, sessions, signIn };
 }
 
-test("a first visit begins with the starter list, whatever is asked for first", async () => {
+test("an account begins with the starter list, whatever is asked for first", async () => {
   const { signIn } = open(), ann = await signIn("ann"), ben = await signIn("ben");
   const { body, cache } = await ann("GET", "/watch");
   assert.deepEqual([body, cache], [[{ id: 1, ...STARTER }], "no-store"]);
@@ -70,7 +71,7 @@ test("things of one's own: kept, taken along, deleted, and refused where they ar
 test("after deleting the account nothing is there, and the next sign-in begins anew", async () => {
   const { sessions, signIn, sqlite } = open(), ann = await signIn("ann");
   await ann("PUT", "/own/note/A", "x");
-  await sessions.forget("1");
+  await sessions.forget(String(sqlite.prepare("SELECT id FROM people").get()!.id));
   assert.equal((await ann("PUT", "/own/note/A", "x")).status, 401);
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM own").get()!.n, 0);
   const again = await signIn("ann");

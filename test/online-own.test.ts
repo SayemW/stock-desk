@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { testD1 } from "./d1.ts";
+import { madeUp, wholeTables } from "./d1.ts";
 import { alertChecks, markMet, saveChecked, waitingAlerts } from "../src/functions/alert-store.ts";
 import type { Database } from "../src/functions/d1.ts";
 import { changeLists, readLists, starterList, STARTER } from "../src/functions/lists.ts";
@@ -9,10 +9,9 @@ import { changes, drop, forgetOwn, keep, LIMITS, startOwn, take } from "../src/f
 
 const asked: string[] = [];
 async function withPeople(...people: string[]) {
-  const { d1, sqlite } = testD1({ asked }), db = { ...d1, sqlite };
+  const db = madeUp((sql) => asked.push(sql));
   for (const person of people) {
-    sqlite.prepare("INSERT INTO people (id, google, name) VALUES (?, ?, 'Someone')").run(Number(person), `google-${person}`);
-    await startOwn(db, person, [starterList], 1);
+    await db.batch(startOwn(db, person, [starterList], 1));
   }
   return db;
 }
@@ -90,8 +89,8 @@ test("a change that comes between is seen, and what fits worked out again", asyn
   let between = true;
   const racing: Database = {
     prepare: (sql) => db.prepare(sql),
-    async batch<T>(all: Parameters<Database["batch"]>[0]) {
-      const answer = await db.batch<T>(all);
+    async batch(all) {
+      const answer = await db.batch(all);
       if (between) { between = false; await keep(db, "1", note("A", "first")); }
       return answer;
     },
@@ -125,9 +124,8 @@ test("a deleted account leaves nothing, and nothing can be kept for it afterward
   await keep(db, "1", alert("AAPL"));
   await keep(db, "2", alert("MSFT"));
   const { version } = await alertChecks(db);
-  await sessionsIn(db, "", [forgetOwn]).forget("1");
-  // A visit that was under way.
-  await startOwn(db, "1", [starterList]);
+  await sessionsIn(db, "", { forgetting: [forgetOwn] }).forget("1");
+
   assert.notEqual((await alertChecks(db)).version, version);
   const tables = db.sqlite.prepare("SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND c.name = 'person'").all().map((r) => String(r.name));
   assert.deepEqual(tables.sort(), ["own", "own_people", "sessions"]);
@@ -194,12 +192,28 @@ test("an alert goes to the check as a price or an average, from when it was set"
   assert.deepEqual(found.map((a) => [a.kind, a.target, a.since]), [["price", 500, 900], ["price", 500, 1001], ["sma200", null, 1002]]);
 });
 
+test("one person's alert can't stop everybody's check, by its length or its depth", async () => {
+  const db = await withPeople("1", "2");
+  await keep(db, "2", alert("AAPL"));
+  const deep = `${"[".repeat(1100)}${"]".repeat(1100)}`;
+  for (const extra of [JSON.parse(deep) as unknown, "x".repeat(500)]) {
+    const given = { ...alert("MSFT"), value: { ...alert("MSFT").value, extra } };
+    await assert.rejects(keep(db, "1", given), status(413));
+    await assert.rejects(take(db, "1", [given]), status(413));
+  }
+  // The longest there may be can still be met.
+  const long = { ...alert("MSFT").value, extra: "" };
+  long.extra = "x".repeat(LIMITS.alert - JSON.stringify(long).length);
+  await keep(db, "1", { kind: "alert", item: "MSFT", value: long });
+  for (const one of await waitingAlerts(db)) assert.equal(await markMet(db, one, { at: 1, price: 2, level: 2 }), true);
+  assert.deepEqual(await waitingAlerts(db), []);
+  sumsHold(db, "1");
+});
+
 test("no statement goes through a whole table", () => {
-  const { sqlite } = testD1(), statements = new Set(asked);
+  const { sqlite } = madeUp(), statements = new Set(asked);
   assert.ok(statements.size > 15);
   for (const sql of statements) {
-    const plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => String(r.detail));
-    const scans = plan.filter((d) => /^SCAN/.test(d) && !/^SCAN (old|j|CONSTANT ROW|own USING .*own_alerts)/.test(d));
-    assert.deepEqual(scans, [], sql);
+    assert.deepEqual(wholeTables(sqlite, sql), [], sql);
   }
 });

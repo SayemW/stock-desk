@@ -1,6 +1,6 @@
 // The lists of stocks. Each is one of a person's things, so they are kept, limited and deleted with those.
-import type { Database } from "./d1.ts";
-import { drop, keep, most, MOST_STOCKS, rows, STALE, type Given } from "./own.ts";
+import { rows, type Database } from "./d1.ts";
+import { drop, keep, most, MOST_STOCKS, STALE, type Given } from "./own.ts";
 import { Refused } from "./refused.ts";
 import type { Watchlist } from "../shared/types.ts";
 
