@@ -2,6 +2,7 @@
 import { closesAt, isSession, newYork, sessionBefore } from "./calendar.ts";
 import { fullDayValues, type Before, type WholeDay } from "./full-day.ts";
 import { officialKey, type Value } from "./measure-types.ts";
+import type { Outside } from "./outside-hours.ts";
 import type { Bar, History } from "./types.ts";
 
 export interface LiveQuote {
@@ -23,6 +24,8 @@ export interface LiveAnswer {
   quotes: Record<string, LiveQuote>;
   /** Today's bar so far for the stock on the chart. */
   today: Today | null;
+  /** Its price after the close or before the open, where there is one. */
+  outside?: Outside;
 }
 
 /** The most symbols in one request, the stock on the chart included. */

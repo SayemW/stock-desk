@@ -16,7 +16,7 @@ import { anotherDay } from "./intraday-chart.ts";
 import { getGroups } from "./industry-panel.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
-import { addressOf } from "./past.ts";
+import { addressOf, pastDay } from "./past.ts";
 import type { Rankings } from "./rankings.ts";
 import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
 
@@ -64,6 +64,7 @@ export class StockView {
 
   /** The same stock, for when the page shows another day. */
   async again() {
+    this.#header.outside(null);
     // The figures of the other day go first, as they'd stay until this day's are here.
     this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
     this.#parts.chart.setNews(this.symbol, []);
@@ -129,7 +130,8 @@ export class StockView {
   }
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
-  update({ today, quotes }: LiveAnswer) {
+  update({ today, quotes, outside }: LiveAnswer) {
+    this.#header.outside(pastDay() ? null : outside ?? null);
     const current = this.#current;
     if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;
     const joined = withToday(current.history, today);
