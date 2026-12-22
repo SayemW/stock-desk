@@ -1,5 +1,5 @@
 import type { Bar } from "../shared/types.ts";
-import { volumePressure } from "../shared/pressure.ts";
+import { SESSIONS, volumePressure } from "../shared/pressure.ts";
 import { el } from "./format.ts";
 
 export function showPressure(root: HTMLElement, bars: Bar[]) {
@@ -9,10 +9,10 @@ export function showPressure(root: HTMLElement, bars: Bar[]) {
   details.append(
     el("summary", "Buying and selling pressure · " + label),
     el("p", score
-      ? `Through ${bars.at(-1)!.time}, the volume balance was ${score.percent.toFixed(2)}%.`
-      : "Needs 51 daily closes and trading volume."),
-    el("p", "Over 50 sessions, subtract volume on down days from volume on up days and divide by all volume. Days are measured against the previous close. This is an estimate based on daily prices and volume."),
-    el("p", "A starts at +20%, B at +5%. C is between −5% and +5%. D starts at −5%, E at −20%."),
+      ? `Through ${bars.at(-1)!.time}, the score was ${score.percent > 0 ? "+" : ""}${score.percent.toFixed(1)} on a scale from −100 to +100.`
+      : `Needs ${SESSIONS + 1} days of prices and volume.`),
+    el("p", `Each of the last ${SESSIONS} sessions (about 13 weeks) is scored half on where the close sits between the day's low and high, and half on how far it moved from the close before, compared with the stock's usual daily move. Days with more volume count for more, but none for more than three average days.`),
+    el("p", "A starts at +8, B at +3. C is between −3 and +3. D starts at −3, E at −8. It's an estimate from daily bars: it can't see who bought or sold, and in our tests it did not predict later returns."),
   );
   root.replaceChildren(details);
 }
