@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stock desk</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>Stock desk</h1>
+    <div id="search">
+      <input type="search" placeholder="Symbol or company  ( / )" autocomplete="off" aria-label="Search stocks">
+      <ul hidden></ul>
+    </div>
+    <div id="timeframes" role="group" aria-label="Timeframe">
+      <button data-t="D">Daily</button><button data-t="W">Weekly</button><button data-t="M">Monthly</button>
+    </div>
+    <button id="keep"></button>
+    <span id="status" role="status"></span>
+  </header>
+  <main>
+    <section id="top">
+      <div id="chartside">
+        <div id="title"></div>
+        <div id="legend"></div>
+        <div id="chart"></div>
+      </div>
+      <aside id="figures"></aside>
+    </section>
+    <section id="bottom">
+      <div id="tools">
+        <strong>My list</strong>
+        <button id="play">▶ Play</button>
+        <div id="sizes" role="group" aria-label="Table size">
+          <button data-s="small">Small</button><button data-s="half">Half</button><button data-s="full">Full</button>
+        </div>
+      </div>
+      <div id="tablewrap"><table></table></div>
+    </section>
+  </main>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

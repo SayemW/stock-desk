@@ -1,0 +1,94 @@
+import {
+  BarSeries, ColorType, createChart, createSeriesMarkers, HistogramSeries, LineSeries, PriceScaleMode, type Time,
+} from "lightweight-charts";
+import { aggregate, relativeStrength, sma, type Timeframe } from "../shared/series.ts";
+import type { Bar, Financials, History } from "../shared/types.ts";
+import { amount, el, price, signed } from "./format.ts";
+
+const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/** Moving averages by timeframe: length and colour. */
+const AVERAGES: Record<Timeframe, [number, string][]> = {
+  D: [[21, "#8a5cc2"], [50, "#2456a6"], [200, "#9a6a2f"]],
+  W: [[10, "#2456a6"], [40, "#9a6a2f"]],
+  M: [[10, "#2456a6"]],
+};
+const VISIBLE: Record<Timeframe, number> = { D: 250, W: 156, M: 120 };
+
+export function makeChart(container: HTMLElement, legend: HTMLElement) {
+  const chart = createChart(container, {
+    autoSize: true,
+    layout: { background: { type: ColorType.Solid, color: color("--bg") }, textColor: color("--dim"), panes: { separatorColor: color("--line") } },
+    grid: { vertLines: { color: "#ecebe5" }, horzLines: { color: "#ecebe5" } },
+    rightPriceScale: { borderColor: color("--line"), mode: PriceScaleMode.Logarithmic },
+    timeScale: { borderColor: color("--line") },
+  });
+  const up = color("--up");
+  const down = color("--down");
+  const bars = chart.addSeries(BarSeries, { upColor: up, downColor: down, thinBars: false });
+  // Relative strength has a scale of its own, along the lower part of the price pane.
+  const rs = chart.addSeries(LineSeries, { color: "#d08a00", lineWidth: 1, priceScaleId: "rs", lastValueVisible: false, priceLineVisible: false });
+  chart.priceScale("rs").applyOptions({ scaleMargins: { top: 0.65, bottom: 0.02 } });
+  const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
+  const volumeAverage = chart.addSeries(LineSeries, { color: color("--ink"), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }, 1);
+  // The logarithmic scale is for prices only.
+  volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
+  chart.panes()[0]!.setStretchFactor(4);
+  chart.panes()[1]!.setStretchFactor(1);
+  const averages = [0, 1, 2].map(() => chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }));
+  const markers = createSeriesMarkers(bars);
+  let shown: Bar[] = [];
+
+  function describe(bar: Bar | undefined, lengths: [number, string][]) {
+    if (!bar) return legend.replaceChildren();
+    const i = shown.indexOf(bar);
+    const previous = shown[i - 1];
+    const change = previous ? ((bar.close - previous.close) / previous.close) * 100 : null;
+    legend.replaceChildren(
+      el("span", `${bar.time}  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}  ${signed(change)}  Vol ${amount(bar.volume)}   `),
+      ...lengths.map(([length, c]) => el("span", `${length}-bar avg  `, { style: `color:${c}` })),
+      el("span", "RS vs S&P 500", { style: "color:#d08a00" }),
+    );
+  }
+
+  let lengths = AVERAGES.D;
+  chart.subscribeCrosshairMove((move) => {
+    const time = move.time as string | undefined;
+    describe(time ? shown.find((b) => b.time === time) : shown.at(-1), lengths);
+  });
+
+  return {
+    show(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
+      shown = aggregate(history.bars, timeframe);
+      lengths = AVERAGES[timeframe];
+      const closes = shown.map((b) => b.close);
+      const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null ? [] : [{ time: shown[i]!.time, value }]));
+      bars.setData(shown);
+      averages.forEach((series, i) => {
+        const average = lengths[i];
+        series.setData(average ? line(sma(closes, average[0])) : []);
+        if (average) series.applyOptions({ color: average[1] });
+      });
+      volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: b.close >= (shown[i - 1]?.close ?? b.open) ? up : down })));
+      volumeAverage.setData(line(sma(shown.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
+      rs.setData(index ? relativeStrength(shown, aggregate(index.bars, timeframe)) : []);
+      // Each announcement goes on the first bar on or after its day.
+      markers.setMarkers([
+        ...(figures?.quarters ?? []).flatMap((q) => {
+          const bar = q.announced ? shown.find((b) => b.time >= q.announced!) : undefined;
+          if (!bar) return [];
+          const text = q.epsChange === null ? "E" : `E ${signed(q.epsChange)}`;
+          return [{ time: bar.time as Time, position: "belowBar" as const, shape: "circle" as const, color: color("--accent"), size: 0.6, text }];
+        }),
+        ...history.splits.flatMap((s) => {
+          const bar = shown.find((b) => b.time >= s.date);
+          if (!bar) return [];
+          const text = s.ratio >= 1 ? `${+s.ratio.toFixed(2)}:1` : `1:${+(1 / s.ratio).toFixed(2)}`;
+          return [{ time: bar.time as Time, position: "aboveBar" as const, shape: "square" as const, color: color("--dim"), size: 0.6, text }];
+        }),
+      ].sort((a, b) => String(a.time).localeCompare(String(b.time))));
+      chart.timeScale().setVisibleLogicalRange({ from: shown.length - VISIBLE[timeframe], to: shown.length + 3 });
+      describe(shown.at(-1), lengths);
+    },
+  };
+}

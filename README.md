@@ -10,6 +10,32 @@ nothing is copied from another product, in looks, text or data.
 Everything happens on one screen, so nothing has to be opened to compare stocks: the chart on top with
 the company's figures beside it, the table of stocks below, and panels that open at the side.
 
+## Run it
+
+Needs Node 22.18 or newer.
+
+```sh
+git clone https://github.com/SayemW/stock-desk.git && cd stock-desk
+./start
+```
+
+Then open http://localhost:4600. The first run installs the packages; each stock is downloaded the
+first time you look at it and kept in `data/`.
+
+SEC asks automated clients to say who to contact. Most company figures come through without it, but
+if some are missing, start with your own address, which is sent to SEC and nowhere else:
+
+```sh
+SEC_CONTACT=you@example.com ./start
+```
+
+Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`).
+
+## Working on it
+
+`npm test`, `npm run typecheck`. `src/server` gets and serves the data, `src/web` is the screen, and
+`src/shared` is what both use: the types and the arithmetic on price bars.
+
 ## What it does
 
 ### Finding and flipping through stocks

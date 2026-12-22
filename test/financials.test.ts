@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { financials, type CompanyFacts } from "../src/server/financials.ts";
+
+const f = (start: string, end: string, val: number, filed: string) => ({ start, end, val, filed });
+const facts = (eps: object[], sales: object[] = []) =>
+  ({ facts: { "us-gaap": {
+    EarningsPerShareDiluted: { units: { "USD/shares": eps } },
+    Revenues: { units: { USD: sales } },
+  } } }) as CompanyFacts;
+
+// A fiscal year ending in June: three reported quarters, running totals, and the year.
+const year = (y: number, q: [number, number, number, number], filed: string) => [
+  f(`${y - 1}-07-01`, `${y - 1}-09-30`, q[0], filed),
+  f(`${y - 1}-10-01`, `${y - 1}-12-31`, q[1], filed),
+  f(`${y}-01-01`, `${y}-03-31`, q[2], filed),
+  f(`${y - 1}-07-01`, `${y}-03-31`, q[0] + q[1] + q[2], filed),
+  f(`${y - 1}-07-01`, `${y}-06-30`, q[0] + q[1] + q[2] + q[3], filed),
+];
+
+test("the fourth quarter is the year less nine months, and changes are on a year before", () => {
+  const data = year(2025, [10, 10, 10, 10], "2025-08-01").concat(year(2026, [20, 5, 10, 15], "2026-08-01"));
+  const result = financials(facts([], data), []);
+  const last = result.quarters.at(-1)!;
+  assert.deepEqual([last.start, last.end, last.sales, last.salesDerived, last.salesChange], ["2026-04-01", "2026-06-30", 15, true, 50]);
+  assert.equal(result.quarters.length, 8);
+  assert.deepEqual(result.years.map((y) => y.sales), [40, 50]);
+});
+
+test("earnings filed before a split are put on today's shares", () => {
+  const data = [f("2025-01-01", "2025-03-31", 4, "2025-05-01"), f("2026-01-01", "2026-03-31", 1.5, "2026-05-01")];
+  const q = financials(facts(data), [{ date: "2025-09-01", ratio: 4 }]).quarters;
+  assert.deepEqual(q.map((p) => p.eps), [1, 1.5]);
+  assert.equal(q[1]!.epsChange, 50);
+});
+
+test("a restated figure replaces the first one", () => {
+  const data = [f("2025-01-01", "2025-03-31", 2, "2025-05-01"), f("2025-01-01", "2025-03-31", 1, "2026-05-01")];
+  assert.equal(financials(facts(data), []).quarters[0]!.eps, 1);
+});
+
+test("no percentage is given from a loss", () => {
+  const data = [f("2025-01-01", "2025-03-31", -1, "2025-05-01"), f("2026-01-01", "2026-03-31", 1, "2026-05-01")];
+  assert.equal(financials(facts(data), []).quarters[1]!.epsChange, null);
+});
+
+test("announcement days go to the quarter before them", () => {
+  const data = [f("2026-01-01", "2026-03-31", 1, "2026-05-01")];
+  assert.equal(financials(facts(data), [], ["2026-01-30", "2026-04-28"]).quarters[0]!.announced, "2026-04-28");
+});
+
+test("a company with nothing filed says so", () => {
+  assert.match(financials({}, []).note!, /no US-dollar/);
+});
