@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { HttpError } from "../src/server/fetch.ts";
 import { makeLive, parseSpark, readRequest } from "../src/server/live.ts";
 import { patient } from "../src/server/patient.ts";
-import { atPrice, phaseAt, pricesAsOf, settledAt, splitSince, withPrice, withToday } from "../src/shared/live.ts";
+import { atPrice, clockTime, newestAt, phaseAt, settledAt, splitSince, withPrice, withToday, type LiveAnswer, type Phase } from "../src/shared/live.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -171,6 +171,13 @@ test("a history from before today may miss today's split, so it isn't joined", (
   assert.deepEqual(closes(withToday({ ...history, fetchedAt: "2026-12-22T05:01:00Z" }, { bar: bar("2026-12-22", 990), previousClose: null })), [1000, 990]);
 });
 
+test("prices of the evening before take today's bar where the close before it tells of a split, and an index always", () => {
+  const history = { ...prices(["2026-12-21", 1000]), fetchedAt: "2026-12-21T22:30:00Z" };
+  assert.deepEqual(closes(withToday(history, { bar: bar("2026-12-22", 990), previousClose: 1000 })), [1000, 990]);
+  assert.deepEqual(closes(withToday(history, { bar: bar("2026-12-22", 101), previousClose: 100 })), [100, 101], "a 10:1 split overnight");
+  assert.deepEqual(closes(withPrice({ ...history, symbol: "^GSPC" }, { price: 1010, change: null, at: TRADING })), [1000, 1010]);
+});
+
 test("tells a split from any other difference between two closes", () => {
   assert.equal(splitSince(0.106, 3.18), 30);
   assert.equal(splitSince(1000, 100.02), 1 / 10);
@@ -189,10 +196,11 @@ test("on a split's first day the older bars are put on today's shares, once", ()
   assert.deepEqual(closes(withToday(prices(["2026-12-18", 0.106], ["2026-12-22", 3]), today)), [0.106, 3.1], "with a day missing nothing is compared");
 });
 
-test("says when the newest price is from, on New York's clock", () => {
-  const quote = (when: number) => ({ price: 1, change: null, at: when });
-  assert.equal(pricesAsOf({ phase: "open", quotes: { A: quote(TRADING - 60_000), B: quote(TRADING) }, today: null }), "12:40 in New York");
-  assert.equal(pricesAsOf({ phase: "closed", quotes: {}, today: null }), "");
+test("the time shown is the newest price's, and a quiet stock's answer doesn't set it back", () => {
+  const answer = (phase: Phase, ...times: number[]): LiveAnswer => ({ phase, quotes: Object.fromEntries(times.map((when, i) => [`S${i}`, { price: 1, change: null, at: when }])), today: null });
+  const newest = newestAt(answer("open", TRADING - 60_000, TRADING), 0);
+  assert.equal(clockTime(newest), "12:40");
+  assert.deepEqual([newestAt(answer("open", TRADING - 3_600_000), newest), newestAt(answer("open"), newest), newestAt(answer("closed"), newest)], [TRADING, TRADING, 0]);
 });
 
 test("what follows from the price moves with it, and the rest stays", () => {

@@ -72,13 +72,15 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
 
 /**
  * The history with today's bar put in, or as it was if the bar is older than what's there. Null when
- * days between are missing or unfinished, or when it was fetched before today, and so may miss them.
+ * days between are missing or unfinished, or when a split since it was fetched couldn't be told.
  * A page left open overnight has all of these: load the history again.
  */
 export function withToday(history: History, { bar, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
   const last = history.bars.at(-1);
   if (last && bar.time < last.time) return history;
-  if (newYork(Date.parse(history.fetchedAt)).day < bar.time) return null;
+  // Prices of the evening before may be of other shares: a split since shows only by the close before that Yahoo gives.
+  const mayHaveSplit = previousClose === null && !history.symbol.startsWith("^");
+  if (mayHaveSplit && newYork(Date.parse(history.fetchedAt)).day < bar.time) return null;
   const before = last?.time === bar.time ? history.bars.slice(0, -1) : history.bars;
   const latest = before.at(-1);
   // Only the close of the session before can be compared with the one Yahoo gives today.
@@ -137,8 +139,6 @@ const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", h
 /** "12:41", on New York's clock. */
 export const clockTime = (at: number) => clock.format(at);
 
-/** "12:41 in New York", for the newest of the prices; "" if there are none. */
-export function pricesAsOf(answer: LiveAnswer): string {
-  const times = Object.values(answer.quotes).map((q) => q.at);
-  return times.length ? `${clock.format(Math.max(...times))} in New York` : "";
-}
+/** When the newest of all prices so far traded: answers are about different stocks, and a quiet one doesn't set it back. */
+export const newestAt = ({ phase, quotes }: LiveAnswer, before: number) =>
+  phase === "closed" ? 0 : Math.max(before, ...Object.values(quotes).map((q) => q.at));

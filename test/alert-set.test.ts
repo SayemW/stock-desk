@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Quote, StockAlert } from "../src/shared/alerts.ts";
 import type { AlertStore } from "../src/web/alert-store.ts";
-import { put, reasons, toCent, towards, unheard, without } from "../src/web/alert-set.ts";
+import { put, putAll, reasons, toCent, towards, unheard, without } from "../src/web/alert-set.ts";
 import { nearest } from "../src/web/near.ts";
 
 const latest: NonNullable<Quote> = { fetchedAt: 0, date: "2026-12-22", price: 100, sma50: 90, sma200: 110 };
@@ -58,4 +58,25 @@ test("an alert is found by what it is, as each check brings new copies", () => {
 test("each reason is said once, with for how many", () => {
   assert.deepEqual(reasons(["full", "full", "A is there"]), ["2 not set: full", "A is there"]);
   assert.deepEqual(reasons(["a", "b", "c", "d", "e", "f", "g"]).slice(4), ["e", "And 2 more."]);
+});
+
+test("on many stocks an alert is stored in one go, and what couldn't be set is said", async () => {
+  const kept = store([{ symbol: "OLD", kind: "price", above: true, target: 150, since: 1 }]), { save } = kept, asked: number[] = [];
+  let saves = 0, known: Record<string, Quote> | null = { A: latest, B: { ...latest, price: 80 }, YOUNG: { ...latest, sma50: null } };
+  kept.save = (next) => { saves++; return save(next); };
+  kept.look = async (symbols) => { asked.push(symbols.length); return known ?? Object.fromEntries(symbols.map((s) => [s, latest])); };
+  const fifty = { kind: "sma50", target: null } as const;
+  const { set, refused } = await putAll(kept, ["A", "B", "YOUNG", "GONE"], fifty);
+  assert.deepEqual([set.map((a) => [a.symbol, a.above]), saves], [[["A", false], ["B", true]], 1]);
+  assert.ok(refused.length === 2 && /YOUNG has no 50-day average/.test(refused[0]!) && /No price of GONE/.test(refused[1]!));
+  assert.deepEqual(set.reduce(without, kept.all() as readonly StockAlert[]).map((a) => a.symbol), ["OLD"]);
+  // Only as many prices are asked for as there is room, and none for what is there already.
+  known = null;
+  const all = await putAll(kept, ["A", "B", ...Array.from({ length: 300 }, (_, i) => `S${i}`)], fifty);
+  assert.deepEqual([all.set.length, kept.all().length, reasons(all.refused)], [97, 100, ["2 not set: This alert already exists.", "203 not set: Remove an alert before adding more than 100."]]);
+  await putAll(kept, ["NEW"], fifty);
+  assert.deepEqual(asked, [4, 97]);
+  save([]);
+  kept.save = () => false;
+  assert.deepEqual(await putAll(kept, ["A"], fifty), { set: [], refused: ["Could not save alerts in this browser."] });
 });

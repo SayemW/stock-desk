@@ -1,6 +1,6 @@
 // Asks for the latest prices of what's on the screen while someone can see it: the open stock's every few
 // seconds, those of the rows in view a few times a minute. When the market isn't open, once a minute.
-import { MOST_LIVE, type LiveAnswer } from "../shared/live.ts";
+import { MOST_LIVE, type LiveAnswer, type LiveQuote } from "../shared/live.ts";
 import { post } from "./api.ts";
 
 export const PACE = { open: 5000, rows: 20_000, quiet: 60_000 };
@@ -42,10 +42,19 @@ function rhythm(every: number, wanted: () => Wanted, show: (answer: LiveAnswer) 
   return ask;
 }
 
+/** Prices that a panel wants beside those of the table, and what it does with them. */
+export interface Also { symbols: readonly string[]; act: (quotes: Record<string, LiveQuote>) => void }
+
 /** Starts asking. The server knows when the market is open, and asks nobody when it isn't. */
 export function startLive({ open, rows, show }: LiveOptions) {
   const askOpen = rhythm(PACE.open, () => ({ symbols: [], open: open() || null }), show);
-  const askRows = rhythm(PACE.rows, () => ({ symbols: [INDEX, ...rows()].filter((s) => s !== open()).slice(0, MOST_LIVE), open: null }), show);
+  let also: Also | null = null;
+  const askRows = rhythm(PACE.rows, () => {
+    const all = new Set([INDEX, ...also?.symbols ?? [], ...rows()]);
+    // The open stock has its own rhythm, but a panel hears of it here.
+    if (!also?.symbols.includes(open())) all.delete(open());
+    return { symbols: [...all].slice(0, MOST_LIVE), open: null };
+  }, (answer) => { show(answer); also?.act(answer.quotes); });
   const ask = () => { void askOpen(); void askRows(); };
 
   let soon: number | undefined;
@@ -59,5 +68,12 @@ export function startLive({ open, rows, show }: LiveOptions) {
     if (!document.hidden) ask();
   });
   ask();
-  return { refresh };
+  return {
+    refresh,
+    /** One panel at a time; null when it's closed. */
+    also(next: Also | null) {
+      also = next;
+      if (next) refresh();
+    },
+  };
 }

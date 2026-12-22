@@ -186,6 +186,13 @@ export function keptPrices(symbol: string): Kept | null {
   };
 }
 
+/** All that is stored of one stock's prices; null without any. */
+export function storedHistory(symbol: string): History | null {
+  const row = db.prepare("SELECT bars, splits, dividends, first_trade FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+  return row ? { symbol, bars: JSON.parse(String(row.bars)) as Bar[], splits: row.splits ? JSON.parse(String(row.splits)) as Split[] : [], fetchedAt: "",
+    firstTradeDate: row.first_trade ? String(row.first_trade) : null, ...(row.dividends && { dividends: JSON.parse(String(row.dividends)) as History["dividends"] }) } : null;
+}
+
 /** What is kept of each history besides its bars: missing for prices stored before it was. */
 export function storedExtras(): Map<string, Pick<History, "firstTradeDate" | "dividends">> {
   const rows = db.prepare("SELECT symbol, first_trade, dividends FROM prices WHERE bars IS NOT NULL").all();

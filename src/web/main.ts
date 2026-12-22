@@ -1,7 +1,7 @@
 import { backToPlace } from "./place.ts";
 import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
-import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
+import { clockTime, newestAt, type LiveAnswer } from "../shared/live.ts";
 import { isGroup } from "../shared/industry.ts";
 import type { Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
@@ -73,7 +73,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   later({ id: "technical", title: "Technical" }, (all) => all.technicalPanel()),
   later({ id: "news", title: "News", symbolOnly: true }, (all) => all.newsPanel((symbol, days) => chart.setNews(symbol, days))),
   later({ id: "notes", title: "Notes", symbolOnly: true }, (all) => all.notesPanel(player.stop)),
-  later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open })),
+  later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open, live: (also) => live.also(also) })),
 ]);
 const flags = makeFlags();
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), (symbol) => void stock.select(symbol), flags);
@@ -135,7 +135,7 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
 });
 
 const rowActions = makeRowActions($("#tablewrap"), {
-  flags, lists, picked: table.picks.now, clear: table.picks.clear,
+  flags, lists, alerts: alerts.store, picked: table.picks.now, clear: table.picks.clear,
   showing: () => (reports.showing("flagged") ? "flagged" : reports.showing() ? "other" : "list"),
   again: () => void reports.run(),
 });
@@ -153,12 +153,13 @@ function setRankings(next: Rankings, progress: string) {
   table.setScores(next.scores);
 }
 
+let newest = 0;
 function showLive(answer: LiveAnswer) {
   stock.update(answer);
   table.setLive(answer.quotes);
-  const prices = pricesAsOf(answer);
+  newest = newestAt(answer, newest);
   const day = rankings.day;
-  $("#asof").textContent = prices && `Prices ${prices}${day ? ` · ratings ${dayText(day)}` : ""}`;
+  $("#asof").textContent = newest ? `Prices ${clockTime(newest)} in New York${day ? ` · ratings ${dayText(day)}` : ""}` : "";
 }
 
 const typing = (target: EventTarget | null) =>

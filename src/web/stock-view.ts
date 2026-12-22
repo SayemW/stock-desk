@@ -17,7 +17,7 @@ import { enc, get, getGroups, getHistory, getIndex, getWhole } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
-import { addressOf } from "./past.ts";
+import { addressOf, pastDay } from "./past.ts";
 import { NONE, type Rankings } from "./rankings.ts";
 import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
 
@@ -69,6 +69,8 @@ export class StockView {
   #current: Current | null = null;
   #values: StockValues | string | null = null;
   #rankings = NONE;
+  /** The latest that came of the stock's day, which may be here before its other prices. */
+  #today: Today | null = null;
   /** Why there is no earnings rating, once that was asked for. */
   #unrated: string | null = null;
 
@@ -106,9 +108,10 @@ export class StockView {
     this.#parts.chosen(next);
     this.#clear();
     this.#current = null;
-    const history = await getHistory(next).catch((error: Error) => error.message);
+    const found = await getHistory(next).catch((error: Error) => error.message);
     if (this.symbol !== next) return;
-    if (typeof history === "string") return this.#fail(history);
+    if (typeof found === "string") return this.#fail(found);
+    const history = (!pastDay() && this.#today?.symbol === next && withToday(found, this.#today)) || found;
     this.#current = { history, figures: null };
     this.#showPrices(history);
     // Prices show at once; the rest follows as it comes.
@@ -177,6 +180,7 @@ export class StockView {
   update({ today, quotes }: LiveAnswer) {
     this.#index = quotes[INDEX] ?? this.#index;
     const current = this.#current;
+    this.#today = today ?? this.#today;
     if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;
     const joined = withToday(current.history, today);
     if (!joined) return void this.#reload(today);

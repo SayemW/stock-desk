@@ -144,7 +144,7 @@ export function makeAlerts(select: (symbol: string) => void) {
     redraw();
     changed();
   });
-  const { chart, lines } = makeAlertMenu(store);
+  const chart = makeAlertMenu(store);
   const panel: Panel = {
     id: "alerts",
     title: "Alerts",
@@ -179,8 +179,8 @@ export function makeAlerts(select: (symbol: string) => void) {
     panel,
     /** For the chart. */
     chart,
-    /** The lines about alerts for a menu on rows of the table. */
-    lines,
+    /** For the menu on rows of the table. */
+    store,
     /** `act` is called whenever an alert changes, or a price that one waits for. */
     watch(act: () => void) { changed = act; },
     /** Another price of the stock on the chart, for the next alert to go by. Nothing is drawn for it. */
