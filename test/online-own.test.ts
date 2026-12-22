@@ -4,7 +4,7 @@ import { testD1, wholeTables } from "./d1.ts";
 import { alertChecks, markMet, saveChecked, waitingAlerts } from "../src/functions/alert-store.ts";
 import type { Database } from "../src/functions/d1.ts";
 import { changeLists, readLists, starterList, STARTER } from "../src/functions/lists.ts";
-import { change } from "../src/functions/own-many.ts";
+import { change, THERE } from "../src/functions/own-many.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { changes, drop, forgetOwn, keep, LIMITS, startOwn, take } from "../src/functions/own.ts";
 
@@ -63,6 +63,11 @@ test("of many, those there's room for are kept, after what is deleted has made s
   const big = "x".repeat(60_000);
   assert.deepEqual((await change(db, "1", Array.from({ length: 10 }, (_, i) => note(`N${i}`, big)))).left.map((l) => l.item), ["N8", "N9"]);
   sumsHold(db, "1");
+});
+
+test("what is there of many is looked up one by one, not in all of a person's things", async () => {
+  const { sqlite } = await withPeople("1"), plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${THERE}`).all("1", "[]").map((r) => r.detail);
+  assert.ok(plan.includes("SEARCH o USING PRIMARY KEY (person=? AND kind=? AND item=?)"), plan.join("; "));
 });
 
 test("many changes at the same moment as another are worked out again", async () => {

@@ -9,8 +9,9 @@ interface Wanted { kind: Kind; item: string; text: string | null }
 export interface LeftOut { kind: Kind; item: string; error: string }
 interface There { size: number; live: boolean }
 
-const THERE = `SELECT o.kind, o.item, o.size, o.value IS NOT NULL AS live
-  FROM json_each(?2) j JOIN own o ON o.person = ?1 AND o.kind = j.value ->> 0 AND o.item = j.value ->> 1`;
+/** CROSS, or the database goes through all the person's things for each of these. */
+export const THERE = `SELECT o.kind, o.item, o.size, o.value IS NOT NULL AS live
+  FROM json_each(?2) j CROSS JOIN own o ON o.person = ?1 AND o.kind = j.value ->> 0 AND o.item = j.value ->> 1`;
 const SUMS = `UPDATE own_people SET changed = max(?2, changed + 1), size = ?3, counts = ?4, marks = ?5, stamp = ?6
   WHERE person = ?1 AND changed = ?7 RETURNING changed`;
 
