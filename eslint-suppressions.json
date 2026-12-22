@@ -178,17 +178,6 @@
       "count": 1
     }
   },
-  "src/web/main.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 3
-    },
-    "complexity": {
-      "count": 2
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/web/news-panel.ts": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
