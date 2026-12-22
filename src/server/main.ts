@@ -16,7 +16,7 @@ import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts"
 import { owners } from "./owners.ts";
 import { buildMeasures, screenStocks, stockValues, values } from "./measures.ts";
 import { news } from "./news.ts";
-import { buildReports, market, report, screen } from "./reports.ts";
+import { buildReports, market, report } from "./reports.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
@@ -33,10 +33,17 @@ let ratings: RatingReport = null;
 let downloading = false;
 const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 
-/** The S&P 500 up to the day the stored prices reach: later days would leave every stock without one. */
-async function storedIndex() {
+/** The day the stored prices reached when they were last compared; undefined before that. */
+let indexDay: string | null | undefined;
+
+/**
+ * The S&P 500 up to the day the stored prices reach: later days would leave every stock without one.
+ * Finding that day reads every stock's prices, so one stock's page uses the day found for the rankings.
+ */
+async function storedIndex(look = true) {
   const { bars } = await history(INDEX);
-  const day = storedDay(await stockSymbols());
+  if (look || indexDay === undefined) indexDay = storedDay(await stockSymbols());
+  const day = indexDay;
   return day ? bars.filter((b) => b.time <= day) : bars;
 }
 
@@ -176,7 +183,7 @@ async function measured(symbol: string) {
       history: prices,
       // The price measures still show if SEC can't be reached.
       company: await companyOf(symbol, prices).catch(() => null),
-      index: await storedIndex().catch(() => []),
+      index: await storedIndex(false).catch(() => []),
     };
   });
 }
@@ -195,14 +202,9 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies), ranking };
   }
   if (what === "measures") return MEASURES;
-  if (what === "screen" && req.method === "POST") return screenStocks(await body(req), { grades, prices: ratings });
+  if (what === "screen") return screenStocks(await body(req), { grades, prices: ratings });
   if (what === "values" && !arg) return values(await body(req), { grades, prices: ratings });
   if (what === "growth" && arg) return quarterlyGrowth(arg).get(arg) ?? null;
-  if (what === "screen") {
-    const symbols = await stockSymbols();
-    return screen(url.searchParams.get("rules"), bulkStatus(symbols, downloading),
-      () => companyStatus(symbols, fetchingCompanies).complete);
-  }
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "market") return market(bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {
