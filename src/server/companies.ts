@@ -59,7 +59,7 @@ export interface Source {
   record: typeof companyRecord;
 }
 
-/** Brings each company up to date. Figures are fetched again only when something new was filed. */
+/** Brings each company up to date. Figures are fetched again after a new filing or a split. */
 export async function downloadCompanies(
   symbols: string[],
   { source = { state: filingState, record: companyRecord } as Source, workers = 4, progress = (_done: number, _total: number) => {} } = {},
@@ -80,13 +80,16 @@ export async function downloadCompanies(
         try {
           const state = await source.state(symbol);
           const old = before.get(symbol);
+          // Earnings depend on the splits known, as well as on what was filed.
+          const splits = bulkSplits(symbol);
+          const basis = state && `${state.latest} ${JSON.stringify(splits)}`;
           if (!state) save(symbol, "none", null, null);
-          else if (old?.outcome === "ok" && old.filed === state.latest) {
+          else if (old?.outcome === "ok" && old.filed === basis) {
             db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
           } else {
-            const { cik, sic, industry, latest } = state;
-            const record = await source.record(symbol, cik, bulkSplits(symbol));
-            save(symbol, "ok", latest, { symbol, sic, industry, ...record });
+            const { cik, sic, industry } = state;
+            const record = await source.record(symbol, cik, splits);
+            save(symbol, "ok", basis, { symbol, sic, industry, ...record });
           }
           inARow = 0;
         } catch (error) {
