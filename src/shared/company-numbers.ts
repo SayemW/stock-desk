@@ -23,6 +23,7 @@ export interface CompanyNumbers {
   /** The last fiscal year's, as percents of sales. */
   grossMargin: number | null;
   operatingMargin: number | null;
+  /** Of the latest quarter; the other two are of the last fiscal year. */
   netMargin: number | null;
   returnOnEquity: number | null;
   operatingCashFlow: number | null;
@@ -106,12 +107,17 @@ function yearFigures(company: Company, year: Period | null) {
   return {
     grossMargin: percentOf(annual.grossProfit, sales),
     operatingMargin: percentOf(annual.operatingIncome, sales),
-    netMargin: percentOf(annual.netIncome, sales),
     returnOnEquity: percentOf(annual.netIncome, annual.equity),
     operatingCashFlow: annual.operatingCashFlow,
     longTermDebt: annual.longTermDebt,
     debtToEquity: over(annual.longTermDebt, annual.equity),
   };
+}
+
+/** The latest quarter's, unless that is too long ago. */
+function latestMargin(company: Company, today: number): number | null {
+  const latest = company.quarters.at(-1);
+  return latest && isRecent(latest.end, today, 200) ? (latest.margin ?? null) : null;
 }
 
 function dividendYield(dividends: History["dividends"], price: number | null, today: number): number | null {
@@ -166,6 +172,7 @@ export function companyNumbers(company: Company, history: History, index: readon
     salesGrowth: sales.rate,
     byYear: { eps: eps.byYear, sales: sales.byYear },
     ...yearFigures(company, year),
+    netMargin: latestMargin(company, today),
     beta: beta(history.bars, index),
     dividendYield: dividendYield(history.dividends, price, today),
   };

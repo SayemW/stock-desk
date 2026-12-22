@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readTable, shortTable } from "../src/shared/files.ts";
 import { lossKey } from "../src/shared/measure-types.ts";
-import { growthValues, MEASURES, meets, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule } from "../src/shared/measures.ts";
+import { growthValues, MEASURES, meets, overPeriod, pack, parseKey, priceValues, ruleKey, shownUnsteadiness, unsteadiness, validRule } from "../src/shared/measures.ts";
 import { fromTable, growthIn, values } from "../src/shared/stocks.ts";
 import type { Bar, Period } from "../src/shared/types.ts";
 
@@ -84,6 +84,10 @@ test("steadier earnings stray less from their line", () => {
   const jumpy = unsteadiness([1, 3, 1, 1, 0, 4, 1, 5, 0].map((e, i) => quarter(i, e)))!;
   assert.ok(steady < 0.01 && jumpy > steady);
   assert.equal(unsteadiness(Array.from({ length: 7 }, (_, i) => quarter(i, 1))), null);
+  // A loss in one quarter alone still leaves a profit over each four.
+  const seasonal = [1, -1, 3, 1, 1, -1, 3, 1, 1].map((e, i) => quarter(i, e)), once = [1, -9, 3, 1, 1, 1, 3, 1, 1].map((e, i) => quarter(i, e));
+  assert.equal(shownUnsteadiness(seasonal), unsteadiness(seasonal));
+  assert.ok(unsteadiness(once) !== null && shownUnsteadiness(once) === null);
 });
 
 test("a whole letter in a rule takes in its + and -", () => {

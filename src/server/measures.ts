@@ -15,7 +15,7 @@ import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { groupRating } from "../shared/formulas.ts";
 import { daysBefore } from "../shared/full-day.ts";
-import { fullDay, growthValues, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
+import { fullDay, growthValues, MEASURES, overPeriod, parseKey, priceValues, shownUnsteadiness, type Series } from "../shared/measures.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
@@ -154,7 +154,7 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
   });
   Object.assign(values, officialValues(shown, values, n.official, today));
   // How steady earnings are is told from more quarters than are ever all adjusted.
-  return { ...stock, earned: { shown: yearsEarnings(shown, n.shares, today), official: yearsEarnings(company, n.shares, today) }, unsteady: unsteadiness(company.quarters) };
+  return { ...stock, earned: { shown: yearsEarnings(shown, n.shares, today), official: yearsEarnings(company, n.shares, today) }, unsteady: shownUnsteadiness(company.quarters) };
 }
 
 /** The latest four quarters' earnings in dollars; null when one is missing, they're old or in another currency. */
@@ -205,12 +205,13 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
   function result(): Measured {
     // Which quarter's were known on a past day isn't stored.
     const funds: ReturnType<typeof fundCounts> = day ? new Map() : fundCounts();
-    const steadiness = rankMetrics([...next.values()].map((s) => ({ symbol: s.symbol, steady: s.unsteady === null ? null : -s.unsteady })), ["steady"]);
+    // From 1 for the steadiest to 99.
+    const steadiness = rankMetrics([...next.values()].map((s) => ({ symbol: s.symbol, unsteady: s.unsteady })), ["unsteady"]);
     const all = [...next.values()], part = listingShares([...next.keys()].flatMap((s) => companies.get(s) ?? []));
     const multiple = { shown: multipleOf(all, part, "shown"), official: multipleOf(all, part, "official") };
     for (const stock of next.values()) {
       Object.assign(stock.values, againstMarket(stock.values, multiple), {
-        steadiness: steadiness.get(stock.symbol)!.steady,
+        steadiness: steadiness.get(stock.symbol)!.unsteady,
         funds: funds.get(stock.symbol)?.funds ?? null,
         fundsChange: funds.get(stock.symbol)?.change ?? null,
       });

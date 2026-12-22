@@ -34,7 +34,7 @@ export const MEASURES: Measure[] = [
   number("ratings", ...named("strength3")),
   number("ratings", ...named("industryRating")),
   grade("ratings", ...named("business"), whole),
-  number("ratings", ...named("steadiness")),
+  number("ratings", "steadiness", `${NAMES.steadiness.name} (1 is the steadiest)`, NAMES.steadiness.short),
 
   ...quarters("earnings", "eps", "EPS"),
   flag("earnings", "epsSpeeding", "EPS growth speeding up", "EPS faster"),
@@ -83,7 +83,7 @@ export const MEASURES: Measure[] = [
   number("price", ...named("range"), percent),
   number("price", "beta", "Beta against the S&P 500", "Beta"),
 
-  number("margins", "netMargin", "After-tax margin, last fiscal year", "Net margin", percent),
+  number("margins", "netMargin", "After-tax margin, latest quarter", "Net margin", percent),
   number("margins", "operatingMargin", "Operating margin, last fiscal year", "Op margin", percent),
   number("margins", "grossMargin", "Gross margin, last fiscal year", "Gross margin", percent),
   number("margins", "returnOnEquity", "Return on equity", "ROE", percent),
@@ -286,13 +286,22 @@ export function growthValues(quarters: readonly Period[], years: readonly Period
   return { ...values, ...lossesIn(quarters.filter(() => current), yearly) };
 }
 
-/** How unsteady a company's four-quarter EPS has been, over as many quarters in a row as there are. */
-export function unsteadiness(quarters: readonly Period[]): number | null {
+/** A company's EPS over four quarters, as of each of as many quarters in a row as there are. */
+function yearlyTotals(quarters: readonly Period[]): number[] {
   const totals: number[] = [];
   for (let end = quarters.length; end >= 4; end--) {
     const four = quarters.slice(end - 4, end);
     if (four.some((q) => q.eps === null) || Date.parse(four[3]!.end) - Date.parse(four[0]!.end) > 300 * DAY) break;
     totals.unshift(four.reduce((sum, q) => sum + q.eps!, 0));
   }
-  return unsteadinessOf(totals);
+  return totals;
+}
+
+/** How unsteady a company's four-quarter EPS has been, as the EPS Rating takes it. */
+export const unsteadiness = (quarters: readonly Period[]) => unsteadinessOf(yearlyTotals(quarters));
+
+/** The same as Earnings Stability shows it: nothing for a company with a loss over any four of the quarters. */
+export function shownUnsteadiness(quarters: readonly Period[]): number | null {
+  const totals = yearlyTotals(quarters);
+  return totals.some((t) => t <= 0) ? null : unsteadinessOf(totals);
 }
