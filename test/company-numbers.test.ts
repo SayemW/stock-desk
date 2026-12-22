@@ -60,6 +60,9 @@ test("three-year growth takes the last four quarters against the same four then"
   assert.deepEqual(trailing(quarters, "eps"), { end: "2025-12-31", now: 16, then: 4, years: 3 });
   assert.deepEqual(trailing(quarters.slice(4), "sales"), { end: "2025-12-31", now: 3200, then: 800, years: 2 });
   assert.equal(trailing(quarters.toSpliced(14, 1), "eps"), null);
+  assert.equal(trailing(quarters, "eps", [5]), null);
+  const sixYears = [2020, 2021].flatMap((y) => ends.map((d) => period(`${y}-${d}`, 0.5, 50))).concat(quarters);
+  assert.deepEqual(trailing(sixYears, "eps", [5]), { end: "2025-12-31", now: 16, then: 2, years: 5 });
   const n = companyNumbers({ ...company, trailing: { eps: null, sales: { end: "2026-09-30", now: 800, then: 100, years: 3 } } }, history, [], false, today);
   assert.ok(Math.abs(n.salesGrowth! - 100) < 1e-9);
   assert.deepEqual(n.byYear, { eps: true, sales: false });
