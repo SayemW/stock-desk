@@ -126,9 +126,10 @@ in_box stock-desk setup other.example.com && fail "another name was taken withou
 complete anyone ''
 cp whole.js "$main"; sed -i '/^# broken$/d' versions/stock-desk/deploy/stock-desk.service; pack third; update_to third | grep "third is running"
 expect 200 "https://$NAME/api/ratings"
+# A session holds only under the rule it began with.
+in_box curl -sk -b /root/ann.jar "https://$NAME/auth/me" | grep -q '"name":null' && echo "ok signed out by the change" || fail "still signed in under another rule"
 complete; in_box systemctl restart stock-desk
-wait_for 401 -b /root/ann.jar "https://$NAME/api/watch"
-[ "$(sign_in ann)" = 303 ] && echo "ok a change of who may come in signs out, and Ann is in again" || fail "ann didn't come in"
+wait_for 200 -b /root/ann.jar "https://$NAME/api/watch"
 
 say "One visitor over the limit, and another beside"
 start="https://$NAME/auth/start?to=/"
