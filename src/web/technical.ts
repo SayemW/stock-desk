@@ -2,7 +2,7 @@
 import type { StockValues } from "../shared/measure-types.ts";
 import { NAMES } from "../shared/names.ts";
 import { dailyRange, percentChange } from "../shared/series.ts";
-import type { RatingReport } from "../shared/strength.ts";
+import type { Rated } from "../shared/strength.ts";
 import type { Bar } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { direction, el, signed } from "./format.ts";
@@ -25,11 +25,11 @@ export function changes(bars: readonly Bar[]): Line[] {
 
 const rating = (x: unknown) => (typeof x === "number" ? String(x) : "—");
 
-export function strengthLines(symbol: string, report: RatingReport): Line[] {
-  return [["Now", rating(report?.ratings[symbol]?.months12)], ...BEFORE.map((name, i): Line => [name, rating(report?.prior[i]?.ranks[symbol])])];
+export function strengthLines(now: unknown, before: Rated["before"]): Line[] {
+  return [["Now", rating(now)], ...BEFORE.map((name, i): Line => [name, rating(before[i]?.rank)])];
 }
 
-export function technicalPanel(getRatings: () => RatingReport): Panel {
+export function technicalPanel(): Panel {
   return {
     id: "technical",
     title: "Technical",
@@ -38,15 +38,15 @@ export function technicalPanel(getRatings: () => RatingReport): Panel {
         if (error) root.append(el("p", error));
         return;
       }
-      const report = getRatings(), own = report?.ratings[symbol];
       const range = dailyRange(history.bars);
-      root.append(...section("Change", figures(changes(history.bars))), ...section(NAMES.strength12.name, figures(strengthLines(symbol, report))));
-      // Only the last line has to be asked for.
-      const values = symbol.startsWith("^") ? null : await api<StockValues>(`values/${encodeURIComponent(symbol)}`).catch(() => null);
-      const high = values?.values.lineHigh;
+      root.append(...section("Change", figures(changes(history.bars))));
+      const about = <T>(name: string) => (symbol.startsWith("^") ? null : api<T>(`${name}/${encodeURIComponent(symbol)}`).catch(() => null));
+      const [found, rated] = await Promise.all([about<StockValues>("values"), about<Rated>("rated")]);
+      const values = found?.values, high = values?.lineHigh;
+      root.append(...section(NAMES.strength12.name, figures(strengthLines(values?.strength12, rated?.before ?? []))));
       root.append(...section("Also", figures([
-        [NAMES.strength6.name, rating(own?.months6)],
-        [NAMES.strength3.name, rating(own?.months3)],
+        [NAMES.strength6.name, rating(values?.strength6)],
+        [NAMES.strength3.name, rating(values?.strength3)],
         ["RS line at a 52-week high", typeof high === "boolean" ? (high ? "Yes" : "No") : "—"],
         [NAMES.range.name, range === null ? "—" : `${range.toFixed(1)}%`],
       ])));

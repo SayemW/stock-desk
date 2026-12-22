@@ -10,11 +10,12 @@ import { lossKey, type Value } from "../shared/measure-types.ts";
 import { MEASURES, ruleKey } from "../shared/measures.ts";
 import { TREND_REPORTS } from "../shared/trend-reports.ts";
 import { BEFORE, type Stocks } from "../shared/stocks.ts";
+import { ratedBefore } from "../shared/strength.ts";
 import type { ListedReports, PastFile, SplitsFile } from "../shared/ready-past.ts";
 import type { Bar, History, Market, Split, SymbolInfo } from "../shared/types.ts";
 
 /** The file of each of the stocks that has prices, one at a time. */
-export function* stockFiles(stocks: readonly SymbolInfo[], { prices }: Ranks): Generator<StockFile> {
+export function* stockFiles(stocks: readonly SymbolInfo[], { prices, grades }: Ranks): Generator<StockFile> {
   const infos = new Map(stocks.map((s) => [s.symbol, s])), extras = storedExtras();
   const announced = announcedDays(stocks.length === 1 ? stocks[0]!.symbol : undefined);
   for (const [symbol, bars] of allBars(infos.keys())) {
@@ -23,7 +24,7 @@ export function* stockFiles(stocks: readonly SymbolInfo[], { prices }: Ranks): G
     yield stockFile({
       ...infos.get(symbol)!, bars, splits: bulkSplits(symbol), dividends: own?.dividends ?? null, firstTrade: own?.firstTradeDate ?? null,
       company: storedCompany(symbol) ?? null, announced: announced.get(symbol) ?? null,
-      strengthBefore: (prices?.prior ?? []).flatMap(({ date, ranks }) => (date ? [{ date, rank: ranks[symbol] ?? null }] : [])),
+      strengthBefore: ratedBefore(prices?.prior ?? [], symbol), unrated: grades?.unrated[symbol],
     });
   }
 }

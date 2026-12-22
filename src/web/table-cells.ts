@@ -56,6 +56,13 @@ export function tableCsv(rows: Rated[], ids = layout(null).visible, COLUMNS: rea
 }
 
 export type Column = ReturnType<typeof columns>[number];
+
+/** In pixels; beside a symbol are its box and its flag. */
+export function widthOf({ key, title, text }: Column) {
+  if (key === "symbol") return 100;
+  return text ? 210 : Math.max(82, 28 + title.length * 7);
+}
+
 export type Sort = { key: Key; down: boolean };
 
 function format(c: Column, value: Value | undefined) {

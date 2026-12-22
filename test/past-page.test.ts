@@ -8,7 +8,12 @@ afterEach(() => { globalThis.fetch = real; setPastDay(null); });
 
 test("on a past day every question carries the day, and what can't be dated isn't asked", async () => {
   const asked: string[] = [];
-  globalThis.fetch = (async (path: string) => { asked.push(path); return new Response("{}"); }) as typeof fetch;
+  globalThis.fetch = (async (path: string) => {
+    // No ready-made files here: the server is asked.
+    if (path === "/n/current") return new Response("", { status: 404 });
+    asked.push(path);
+    return new Response("{}");
+  }) as typeof fetch;
   setPastDay("2026-03-13");
   await api("history/V");
   await post("values", {});

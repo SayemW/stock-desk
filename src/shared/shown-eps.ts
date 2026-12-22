@@ -6,7 +6,7 @@ import { epsChangeFrom } from "./series.ts";
 import type { AdjustedEps, AdjustedQuarter, Company, Period, Trailing } from "./types.ts";
 
 /** A release may give a period's last day as the end of its month. */
-const NEAR = 11;
+export const NEAR = 11;
 
 type Figures = Pick<Company, "quarters" | "years"> & Pick<Partial<Company>, "trailing">;
 type Pair = Pick<NonNullable<Period["adjusted"]>, "before"> & { now: number };
