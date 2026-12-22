@@ -92,9 +92,10 @@ export function followRankings(changed: (rankings: Rankings, progress: string) =
     clearTimeout(timer);
     timer = window.setTimeout(() => void look(), settled ? SETTLED : WORKING);
   }
-  return () => {
+  /** `quiet` where only newer ratings are there: what is shown stays until then. */
+  return (quiet = false) => {
     clearTimeout(timer);
-    if (!pastDay()) changed(NONE, "");
+    if (!pastDay() && !quiet) changed(NONE, "");
     void look();
   };
 }
