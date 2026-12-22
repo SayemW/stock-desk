@@ -2,8 +2,10 @@
 // encryption and the signature are @block65/webcrypto-web-push's.
 import { buildPushPayload } from "@block65/webcrypto-web-push";
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { rows, type Database, type Statement } from "./d1.ts";
+import { dayOf } from "./limits.ts";
 import { hashOf } from "./sessions.ts";
 import { sessionToken, type Asking, type whoAsks } from "./who.ts";
 
@@ -16,6 +18,8 @@ export interface Message {
 
 /** A person's devices that get a message: those signed in last. */
 const MOST_DEVICES = 5;
+/** Alerts that one person is told of in a day. Those after that are marked on the page only. */
+export const MOST_TOLD = 50;
 /** Messages sent at once: each takes the function's processor time, which is short. */
 export const MOST_SENT = 5;
 /** A message that a push service couldn't take is tried this often, and not after so long. */
@@ -62,6 +66,10 @@ function readDevice(sent: unknown): Device | null {
   return { endpoint, p256dh, auth };
 }
 
+function refuse(status: 400 | 413, error: string): never {
+  throw new HTTPException(status, { res: Response.json({ error }, { status }) });
+}
+
 /** /api/push: the public key, and whether this browser gets messages. */
 export function pushRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["bySession"]) {
   const app = new Hono<Asking>(), session = (c: Context) => hashOf(sessionToken(c));
@@ -73,9 +81,10 @@ export function pushRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["
     const { publicKey } = await keyOf(db), [device] = await rows(db, "SELECT endpoint FROM push_devices WHERE session = ?", await session(c));
     return c.json({ key: publicKey, endpoint: device?.endpoint ?? null });
   });
-  app.put("/", async (c) => {
+  app.put("/", bodyLimit({ maxSize: 4096, onError: () => refuse(413, "Too much at once") }), async (c) => {
     const device = readDevice(await c.req.json<unknown>().catch(() => null));
-    if (!device) throw new HTTPException(400, { res: Response.json({ error: "This browser's messages can't be reached." }, { status: 400 }) });
+    if (!device) refuse(400, "This browser's messages can't be reached.");
+    // It replaces the row of anybody who was signed in here before and has the same endpoint.
     await rows(db, "INSERT OR REPLACE INTO push_devices (session, person, endpoint, p256dh, auth) SELECT hash, person, ?, ?, ? FROM sessions WHERE hash = ?", device.endpoint, device.p256dh, device.auth, await session(c));
     return c.body(null, 204);
   });
@@ -102,8 +111,10 @@ export const pastPush = (db: Database, now: number): Statement[] => [
 export const inLine = (db: Database, person: string, message: Message, met: number, now: number) => (stamp: string): Statement[] => [
   db.prepare(`INSERT INTO push_waiting (session, person, text, met)
     SELECT d.session, d.person, ?, ? FROM push_devices d JOIN sessions s ON s.hash = d.session
-    WHERE d.person = ? AND s.ends > ? AND EXISTS (SELECT 1 FROM own_people WHERE person = ? AND stamp = ?) ORDER BY s.ends DESC LIMIT ?`)
-    .bind(JSON.stringify(message), met, person, now, person, stamp, MOST_DEVICES),
+    WHERE d.person = ? AND s.ends > ? AND EXISTS (SELECT 1 FROM own_people WHERE person = ? AND stamp = ?)
+    AND NOT EXISTS (SELECT 1 FROM days WHERE day = ? AND person = ? AND told >= ?) ORDER BY s.ends DESC LIMIT ?`)
+    .bind(JSON.stringify(message), met, person, now, person, stamp, dayOf(now), person, MOST_TOLD, MOST_DEVICES),
+  db.prepare("INSERT INTO days (day, person, calls, told) SELECT ?, person, 0, 1 FROM own_people WHERE person = ? AND stamp = ? ON CONFLICT DO UPDATE SET told = told + 1").bind(dayOf(now), person, stamp),
 ];
 
 interface Waiting extends Record<keyof Device, string> { session: string; person: string; text: string; met: number; tries: number }
@@ -130,17 +141,18 @@ async function sendOne(key: Key, address: string, { endpoint, p256dh, auth, text
   return status === 429 || status >= 500 ? "again" : "refused";
 }
 
-const OLDEST = "SELECT id FROM push_waiting ORDER BY id LIMIT ?";
+/** Each person's oldest, then each one's second: nobody's many hold up the others. */
+const NEXT = "SELECT id FROM push_waiting ORDER BY row_number() OVER (PARTITION BY person ORDER BY id), id LIMIT ?";
 
 /**
- * Sends those that have waited longest. Each is taken out of the line first, so that two runs at once
+ * Sends those that have waited longest, by turns between the people. Each is taken out of the line first, so that two runs at once
  * don't both send it, and put back if the push service couldn't take it. One that fails stops no other.
  */
-export async function sendOldest(db: Database, address: string, now: number): Promise<Sent> {
+export async function sendNext(db: Database, address: string, now: number): Promise<Sent> {
   const [found] = await db.batch<Waiting>([
     db.prepare(`SELECT w.session, w.person, w.text, w.met, w.tries, d.endpoint, d.p256dh, d.auth FROM push_waiting w
-      JOIN push_devices d ON d.session = w.session JOIN sessions s ON s.hash = d.session WHERE w.id IN (${OLDEST}) AND w.met >= ? AND s.ends > ?`).bind(MOST_SENT, now - TOO_LATE, now),
-    db.prepare(`DELETE FROM push_waiting WHERE id IN (${OLDEST})`).bind(MOST_SENT),
+      JOIN push_devices d ON d.session = w.session JOIN sessions s ON s.hash = d.session WHERE w.id IN (${NEXT}) AND w.met >= ? AND s.ends > ?`).bind(MOST_SENT, now - TOO_LATE, now),
+    db.prepare(`DELETE FROM push_waiting WHERE id IN (${NEXT})`).bind(MOST_SENT),
   ]);
   const waiting = found!.results, result: Sent = { sent: 0, again: 0, given_up: 0, waited: 0 };
   if (!waiting.length) return result;

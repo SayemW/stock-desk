@@ -9,7 +9,7 @@ import { importJWK, jwtVerify } from "jose";
 import { alertChecks, markMet, waitingAlerts, type Waiting } from "../src/functions/alert-store.ts";
 import { makeApp, onlineOf, type Env } from "../src/functions/app.ts";
 import { keep } from "../src/functions/own.ts";
-import { inLine, isPushService, MOST_SENT } from "../src/functions/push.ts";
+import { inLine, isPushService, MOST_SENT, MOST_TOLD } from "../src/functions/push.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { ruleOf } from "../src/server/online.ts";
 import { makeTimed, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
@@ -170,6 +170,60 @@ test("with more met than fit, the oldest go first and the others follow", async 
   assert.deepEqual(pushed.slice(0, 4).map((p) => ann.read(p.body).symbol).sort(), ["S5", "S6", "S7", "S8"]);
 });
 
+test("one person's many alerts hold up nobody else's, neither marked nor in line", async () => {
+  const { env, timed, price, person, sqlite } = open(), ann = await person("ann"), ben = await person("ben");
+  await ann.allow();
+  await ben.allow();
+  // Ann's are all met before Ben's.
+  for (let i = 0; i < 20; i++) {
+    await ann.watch(`S${i}`, 100);
+    price(`S${i}`, 101, NOW - MINUTE);
+  }
+  await ben.watch("NVDA", 100);
+  price("NVDA", 101);
+  const insert = sqlite.prepare("INSERT INTO push_waiting (session, person, text, met) SELECT session, person, '{}', ? FROM push_devices WHERE person = ?");
+  for (let i = 0; i < 40; i++) insert.run(NOW - MINUTE, ann.id);
+  await timed.minute(env, NOW);
+  assert.deepEqual([pushed.length, pushed.filter((p) => p.url === ben.subscription.endpoint).length], [MOST_SENT, 1]);
+});
+
+test("a person is told of so many alerts a day, and the others are marked all the same", async () => {
+  const { env, timed, price, person, sqlite } = open(), ann = await person("ann");
+  await ann.allow();
+  sqlite.prepare("INSERT INTO days (day, person, calls, told) VALUES ('2026-12-22', ?, 20, ?)").run(ann.id, MOST_TOLD - 1);
+  for (const symbol of ["A", "B"]) {
+    await ann.watch(symbol, 100);
+    price(symbol, 101);
+  }
+  const { met, sent } = (await timed.minute(env, NOW))!;
+  assert.deepEqual([met, sent], [2, 1]);
+  await ann.watch("C", 100);
+  price("C", 101, NOW + 1440 * MINUTE);
+  assert.equal((await timed.minute(env, NOW + 1440 * MINUTE))!.sent, 1);
+});
+
+test("a browser where somebody else signs in gets the messages of that person only", async () => {
+  const { env, timed, price, person, count } = open(), shared = "https://fcm.googleapis.com/fcm/send/shared";
+  const ann = await person("ann", shared), ben = await person("ben", shared);
+  assert.deepEqual([await ann.allow(), await ben.allow(), count("push_devices")], [204, 204, 1]);
+  await ann.watch("NVDA", 100);
+  await ben.watch("AMD", 100);
+  for (const symbol of ["NVDA", "AMD"]) price(symbol, 101);
+  await timed.minute(env, NOW);
+  assert.deepEqual(pushed.map((p) => ben.read(p.body).symbol), ["AMD"]);
+  // Allowed again by the same person, it stays one.
+  assert.deepEqual([await ben.allow(), count("push_devices")], [204, 1]);
+});
+
+test("a broken file of the night is told in the log without a piece of it", async (t) => {
+  const { env, timed, price, person } = open(), ann = await person("ann"), log = t.mock.method(console, "error", () => {});
+  env.ASSETS = { fetch: async (address) => new Response(address.endsWith("current") ? "n" : gzipSync('{"day": 123.45 x')) };
+  await ann.watch("NVDA", null, { kind: "sma50" });
+  price("NVDA", 101);
+  await timed.minute(env, NOW);
+  assert.deepEqual(log.mock.calls.map((c) => c.arguments), [["The night's file:", "SyntaxError"]]);
+});
+
 test("with more stocks than one minute has room for, all get their turn", async () => {
   const { env, timed, person, sqlite, requests } = open(), ann = await person("ann"), n = MOST_WATCHED + 30;
   const insert = sqlite.prepare("INSERT INTO own (person, kind, item, changed, size, value) VALUES (?, 'alert', ?, 1, 1, ?)");
@@ -215,6 +269,7 @@ test("only the browsers' push services are taken", async () => {
   const { person, count } = open(), ann = await person("ann"), { subscription: s } = ann;
   const wrong = [null, {}, { ...s, endpoint: "https://example.com/" }, { ...s, keys: { ...s.keys, p256dh: "x" } }, { ...s, keys: { p256dh: s.keys.p256dh } }, { ...s, endpoint: `${s.endpoint}${"x".repeat(1000)}` }];
   for (const body of wrong) assert.equal((await ann.ask("PUT", "/api/push", body)).status, 400);
+  assert.equal((await ann.ask("PUT", "/api/push", { ...s, more: "x".repeat(5000) })).status, 413);
   assert.equal(count("push_devices"), 0);
 });
 

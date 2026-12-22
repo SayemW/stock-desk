@@ -5,7 +5,7 @@ import { onlineOf, type Env } from "./app.ts";
 import { pastDays } from "./limits.ts";
 import { days, minutes } from "./prices.ts";
 import { ruleOf } from "../server/online.ts";
-import { pastPush, inLine, sendOldest, type Message, type Sent } from "./push.ts";
+import { pastPush, inLine, sendNext, type Message, type Sent } from "./push.ts";
 import { checkAlerts, turn, type Known, type Met, type Source } from "../shared/alert-check.ts";
 import { newYork } from "../shared/calendar.ts";
 import { phaseAt, settledAt } from "../shared/live.ts";
@@ -16,15 +16,18 @@ import type { KnownFile } from "../shared/ready.ts";
  * its 10 ms of processor time are the narrower limit.
  */
 export const MOST_WATCHED = 300;
-/** Alerts marked as met in one minute, which takes four of the 50 statements each. The others are found again in the next. */
+/** Alerts marked as met in one minute, which takes five of the 50 statements each. The others are found again in the next. */
 export const MOST_MET = 4;
 
 /** Kept from one minute to the next, as long as this copy of the function lives. */
 interface Memory { alerts?: { version: number; all: Waiting[] }; known?: { night: string; file: KnownFile } }
 
+/** Its text is ours, so it may be logged; that of any other error may quote a file, with its prices. */
+class NoFile extends Error {}
+
 async function fileAt({ ASSETS, ADDRESS }: Env, path: string): Promise<Response> {
   const file = await ASSETS.fetch(new URL(path, ADDRESS).href);
-  if (!file.ok || !file.body) throw new Error(`No ${path.split("/").at(-1)}: ${file.status}`);
+  if (!file.ok || !file.body) throw new NoFile(`No ${path.split("/").at(-1)}: ${file.status}`);
   return file;
 }
 
@@ -45,6 +48,16 @@ export function messageOf({ symbol, kind, above }: Waiting, { at, level }: Pick<
   const way = above ? "above" : "below", price = level.toFixed(2);
   const { minutes: past } = newYork(at), clock = `${Math.floor(past / 60)}:${String(past % 60).padStart(2, "0")}`;
   return { symbol, title: `${symbol} ${way} ${kind === "price" ? price : `its ${AVERAGES[kind]}, ${price}`}`, body: `At ${clock}, New York time` };
+}
+
+/** The earliest first, by turns: each person's first, then each one's second. Nobody's many hold up the others. */
+function inTurns(met: readonly Met<Waiting>[]): Met<Waiting>[] {
+  const counts = new Map<string, number>();
+  return met.toSorted((a, b) => a.at - b.at).map((one) => {
+    const { person } = one.alert, place = counts.get(person) ?? 0;
+    counts.set(person, place + 1);
+    return { one, place };
+  }).sort((a, b) => a.place - b.place).map(({ one }) => one);
 }
 
 /** Marks those met and puts their messages in line. One that fails stops no other, and is found again. */
@@ -78,7 +91,7 @@ export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, min
       const night = await nightOf(env);
       if (memory.known?.night !== night) memory.known = { night, file: await knownFile(env, night) };
     } catch (error) {
-      console.error("The check of the alerts:", (error as Error).message);
+      console.error("The night's file:", error instanceof NoFile ? error.message : (error as Error).name);
     }
     return memory.known?.file ?? null;
   }
@@ -94,7 +107,7 @@ export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, min
     }
     const looked = new Set(stocks), alerts = all.filter((a) => looked.has(a.symbol)), file = await knownOf(env);
     const found = await checkAlerts(alerts, { ...source, known: (symbol) => file && readKnown(file, symbol) }, now);
-    const met = found.met.toSorted((a, b) => a.at - b.at), first = met.slice(0, MOST_MET), failed = await tell(env, first, now);
+    const met = inTurns(found.met), first = met.slice(0, MOST_MET), failed = await tell(env, first, now);
     // Without any prices nothing was compared. In the evening it goes on until all that was met is told.
     const isDone = phaseAt(now) === "open" || (first.length === met.length && !failed);
     if (found.failed.length < alerts.length && isDone) await saveChecked(env.DB, now);
@@ -110,7 +123,7 @@ export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, min
         console.error("The check of the alerts:", (error as Error).name);
         return { stocks: 0, met: 0, later: 0, failed: 1 };
       });
-      return { ...checked, ...await sendOldest(env.DB, onlineOf(env).address, now) };
+      return { ...checked, ...await sendNext(env.DB, onlineOf(env).address, now) };
     },
     /** Once a day: ended sessions, the limits of the days before, and what is left of devices. */
     async daily(env: Env, now = Date.now()): Promise<void> {
