@@ -131,6 +131,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - Price bars, candles or a line of closes, volume, the averages of 50 and 200 days (10 and 40 weeks,
   10 months, 50 bars within a day), the S&P 500, and the RS line: the stock's price
   divided by the S&P 500, with the RS Rating at its end.
+- The line between prices and volume stays where you drag it. On a low chart the quarters' figures go
+  first, then the volume, so that the price bars keep the room.
 - Highs and lows marked with their prices, and earnings dates with the change. Under Indicators you can
   switch on splits, the first trading day, an index's days of heavy selling, and average volume.
 - Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see

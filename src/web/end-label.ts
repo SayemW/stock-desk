@@ -2,6 +2,7 @@
 import type { IChartApi, ISeriesApi, Time } from "lightweight-charts";
 import { NAMES } from "../shared/names.ts";
 import type { Rating } from "../shared/strength.ts";
+import { underTools } from "./chart-heights.ts";
 import { overlay } from "./overlay.ts";
 
 /** From the end of the line up to the text, and from the pane's edges. */
@@ -23,17 +24,18 @@ export const strengthText = (rating: Rating | null): Text | null =>
 
 /**
  * Where the text's baseline goes: over the line's end at `y`, or else under it, or as near as there is
- * room without covering a bar. `taken` has each bar's top and bottom, `most` is the lowest baseline.
+ * room without covering a bar. `taken` has each bar's top and bottom; the text is kept from `least` down
+ * to `most`, or goes under the line's end where there is no room at all.
  */
-export function clearBaseline(y: number, tall: number, taken: readonly (readonly [number, number])[], most: number): number {
+export function clearBaseline(y: number, tall: number, taken: readonly (readonly [number, number])[], [least, most]: readonly [number, number]): number {
   const over = y - CLEAR, under = y + CLEAR + tall;
-  const free = (at: number) => at - tall >= EDGE && at <= most && taken.every(([top, bottom]) => bottom < at - tall - 1 || top > at + 2);
+  const free = (at: number) => at - tall >= least && at <= most && taken.every(([top, bottom]) => bottom < at - tall - 1 || top > at + 2);
   if (free(over)) return over;
   for (let off = 0; off <= most; off += 4) {
     if (free(under + off)) return under + off;
     if (free(over - off)) return over - off;
   }
-  return over;
+  return over - tall >= least ? over : under;
 }
 
 /** The tops and bottoms of the bars between two places across. */
@@ -41,7 +43,7 @@ function barsBetween(chart: IChartApi, bars: ISeriesApi<"Bar">, left: number, ri
   const time = chart.timeScale(), from = time.coordinateToLogical(left), to = time.coordinateToLogical(right);
   const found: [number, number][] = [];
   if (from === null || to === null) return found;
-  for (let i = Math.floor(from); i <= Math.ceil(to); i++) {
+  for (let i = Math.floor(from) - 1; i <= Math.ceil(to) + 1; i++) {
     const bar = bars.dataByIndex(i);
     if (!bar || !("high" in bar)) continue;
     const top = bars.priceToCoordinate(bar.high), bottom = bars.priceToCoordinate(bar.low);
@@ -64,7 +66,9 @@ export function makeEndLabel(chart: IChartApi, line: ISeriesApi<"Line">, font: s
     context.font = WORDS;
     const before = text.words ? context.measureText(text.words).width + GAP : 0;
     const width = before + size.width, left = Math.min(x - width / 2, mediaSize.width - EDGE - width);
-    const at = bars ? clearBaseline(y, size.actualBoundingBoxAscent, barsBetween(chart, bars, left, left + width), mediaSize.height - FOOT) : y - CLEAR;
+    // Clear of the row of tools, too.
+    const taken = bars ? barsBetween(chart, bars, left, left + width) : [];
+    const at = clearBaseline(y, size.actualBoundingBoxAscent, taken, [Math.max(EDGE, underTools(chart)), mediaSize.height - FOOT]);
     // Over whatever else lies behind it, with an edge in the page's colour to be read by.
     const write = (part: string, from: number) => {
       context.strokeText(part, from, at);
