@@ -36,7 +36,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 150px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
 .menu > * { display: block; width: 100%; padding: 4px 10px; text-align: left; font-size: 13px; }
 .menu :is(button, a) { border: 0; border-radius: 3px; background: none; color: inherit; text-decoration: none; }
-.menu :is(button, a):is(:hover, :focus-visible), .menu :is([aria-pressed="true"], [aria-checked="true"]) { background: var(--pick); color: var(--ink); outline: none; }
+.menu :is(button, a):is(:hover, :focus-visible), .menu [aria-pressed="true"] { background: var(--pick); color: var(--ink); outline: none; }
 .menu [hidden] { display: none; }
 /* What the screening workspace opens over. */
 /* Screening occupies the chart area, with the results under it even where the table was put away. */
@@ -147,3 +147,4 @@ body.help dd { margin: 0; }
 .flags button { display: flex; gap: 6px; align-items: center; width: 100%; padding: 3px 8px; font-size: 12px; text-align: left; border: 0; background: none; }
 .flags button:hover, .flags button[aria-pressed=true] { background: var(--pick); color: var(--ink); }
 .menu .flag { margin-right: 7px; }
+.menu [aria-checked="true"]::after { content: "✓"; float: right; }
