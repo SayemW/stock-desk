@@ -22,23 +22,28 @@ export function opensUnder(button: HTMLButtonElement, list: HTMLElement, opening
   });
 }
 
+const itemsOf = (menu: HTMLElement) =>
+  [...menu.querySelectorAll<HTMLElement>("button, a")].filter((item) => !item.hidden && !(item as HTMLButtonElement).disabled);
+
+/** The arrow keys go from one line of a menu to the next, and around. */
+export function arrows(menu: HTMLElement, event: KeyboardEvent) {
+  const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!by) return;
+  const all = itemsOf(menu), at = all.indexOf(document.activeElement as HTMLElement);
+  all[(at + by + all.length) % all.length]?.focus();
+  event.preventDefault();
+}
+
 /** `opening` is called before each time the menu shows, to bring what it says up to date. */
 export function makeMenu(buttonAt: string, menuAt: string, opening?: () => void) {
   const button = $<HTMLButtonElement>(buttonAt), menu = $(menuAt);
-  const items = () => [...menu.querySelectorAll<HTMLElement>("button, a")].filter((item) => !item.hidden && !(item as HTMLButtonElement).disabled);
   menu.classList.add("menu");
   button.setAttribute("aria-haspopup", "menu");
   opensUnder(button, menu, opening);
   menu.addEventListener("toggle", (event) => {
     if ((event as ToggleEvent).newState !== "open") return;
-    items()[0]?.focus({ preventScroll: true });
+    itemsOf(menu)[0]?.focus({ preventScroll: true });
   });
   menu.addEventListener("click", (event) => { if ((event.target as Element).closest("button, a")) menu.hidePopover(); });
-  menu.addEventListener("keydown", (event) => {
-    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (!by) return;
-    const all = items(), at = all.indexOf(document.activeElement as HTMLElement);
-    all[(at + by + all.length) % all.length]?.focus();
-    event.preventDefault();
-  });
+  menu.addEventListener("keydown", (event) => arrows(menu, event));
 }
