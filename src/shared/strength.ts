@@ -65,7 +65,7 @@ export function changesOver({ close, first }: Pick<Days, "close" | "first">, las
 }
 
 /** Whether others are placed against it on a day: old enough, not nearly worthless and really traded. */
-function ranksOn({ close, volume, first }: Days, last: number): boolean {
+export function ranksOn({ close, volume, first }: Days, last: number): boolean {
   if (close[last]! < RANKED.price || last - first < RANKED.sessions) return false;
   let dollars = 0;
   for (let i = last - 49; i <= last; i++) dollars += close[i]! * volume[i]!;

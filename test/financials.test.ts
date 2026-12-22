@@ -145,3 +145,18 @@ test("without earnings per share they are worked out from profit for common shar
   assert.deepEqual(financials(data([f("2025-01-01", "2025-03-31", 2.9, "2025-05-01")]), split).quarters.map((q) => q.eps), [1.45, 4.5]);
   assert.deepEqual(financials(data([f("2026-01-01", "2026-03-31", 4.4, "2026-05-01")]), split).quarters.map((q) => q.eps), [4.4]);
 });
+
+test("a company that reports in another currency says so, and its old figures in dollars aren't shown", () => {
+  const recent = `${new Date().getUTCFullYear() - 1}-12-31`;
+  const inEuros = (unit: string, ...dollars: object[]) => ({ facts: { "ifrs-full": {
+    Revenue: { units: { USD: dollars } }, Assets: { units: { [unit]: [{ end: recent, val: 5, filed: recent }] } },
+  } } }) as CompanyFacts;
+  const old = f("2017-01-01", "2017-12-31", 28, "2018-02-28");
+  const { years, quarters, note } = financials(inEuros("EUR", old), []);
+  assert.deepEqual([years, quarters], [[], []]);
+  assert.match(note!, /another currency \(EUR\)/);
+  assert.match(financials(inEuros("CAD"), []).note!, /\(CAD\)/);
+  // One that is only late, or gives its recent figures in dollars as well.
+  assert.equal(financials(inEuros("USD", old), []).years.length, 1);
+  assert.equal(financials(inEuros("EUR", f(`${recent.slice(0, 4)}-01-01`, recent, 28, recent)), []).note, null);
+});
