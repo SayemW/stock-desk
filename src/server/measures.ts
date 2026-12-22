@@ -6,11 +6,12 @@ import { standings } from "./groups.ts";
 import { HttpError } from "./fetch.ts";
 import { readPrices } from "./pass.ts";
 import { packer } from "./series.ts";
+import { adjustedShown, allAdjustedShown } from "./shown.ts";
 import { yahooShares } from "./share-counts.ts";
 import { announcedBy } from "../shared/as-of.ts";
 import { currentBase, findBases, PATTERNS } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
-import { companyNumbers } from "../shared/company-numbers.ts";
+import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { groupRating } from "../shared/formulas.ts";
 import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
@@ -19,8 +20,9 @@ import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
 import { percentChange } from "../shared/series.ts";
-import type { Rule, ScreenResult, Snapshot, TableValues, StockValues, Value } from "../shared/measure-types.ts";
-import type { Bar, Company, History, SymbolInfo } from "../shared/types.ts";
+import { alike, hasAdjusted, officialOnly, withAdjusted } from "../shared/shown-eps.ts";
+import { officialKey, type Rule, type ScreenResult, type Snapshot, type TableValues, type StockValues, type Value } from "../shared/measure-types.ts";
+import type { AdjustedEps, Bar, Company, History, SymbolInfo } from "../shared/types.ts";
 
 interface Stock {
   symbol: string;
@@ -85,6 +87,20 @@ function valueWithoutFigures(info: SymbolInfo, company: Company | undefined, pri
 
 const estimates = (company: Company | undefined): Record<string, Value> => (company?.quarters.at(-1)?.epsEstimated ? { epsEstimated: true } : {});
 
+/** The values by official earnings, where those shown are by adjusted ones and differ. */
+function officialValues(shown: Company, values: Record<string, Value>, numbers: Partial<EpsNumbers> | undefined, today: number): Record<string, Value> {
+  if (!hasAdjusted(shown)) return {};
+  const { priceEarnings, epsGrowth } = numbers ?? {}, official = officialOnly(shown);
+  const all = { ...growthValues(official.quarters, official.years, today), ...(priceEarnings !== undefined && { priceEarnings }), ...(epsGrowth !== undefined && { epsGrowth }) };
+  return Object.fromEntries(Object.entries(all).flatMap(([key, value]) => (value === values[key] ? [] : [[officialKey(key), value]])));
+}
+
+/** The P/E beside that of the largest companies together. */
+function againstMarket(values: Record<string, Value>, multiple: number | null): Record<string, Value> {
+  const times = (pe: Value | undefined) => (typeof pe === "number" && multiple ? pe / multiple : null), official = values[officialKey("priceEarnings")];
+  return { peVsMarket: times(values.priceEarnings), ...(official !== undefined && { [officialKey("peVsMarket")]: times(official) }) };
+}
+
 /** What every stock is measured with. */
 interface Common {
   /** The past day that is measured; not there for the latest. */
@@ -94,10 +110,12 @@ interface Common {
   index: readonly Bar[];
   closes: ReadonlyMap<string, number>;
   packed: ReturnType<typeof packer>;
+  adjusted: ReadonlyMap<string, AdjustedEps>;
 }
 
-function commonFrom(index: readonly Bar[], day?: string): Common {
+function commonFrom(index: readonly Bar[], adjusted: Common["adjusted"], day?: string): Common {
   return {
+    adjusted,
     day,
     today: day ? Date.parse(day) : Date.now(),
     index,
@@ -106,7 +124,7 @@ function commonFrom(index: readonly Bar[], day?: string): Common {
   };
 }
 
-function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras, { index, closes, packed, day, today }: Common): Stock {
+function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras, { index, closes, packed, adjusted, day, today }: Common): Stock {
   const series = packed(info.symbol, bars);
   const base = PATTERNS ? currentBase(findBases(bars), bars) : undefined;
   const price = bars.at(-1)!.close, quarters = company?.quarters ?? [], results = latestResults(quarters, announced);
@@ -125,19 +143,22 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
   const stock: Stock = { symbol: info.symbol, name: info.name, series, values, earned: null, unsteady: null };
   if (!company) return stock;
   const history: History = { symbol: info.symbol, bars, splits: [], fetchedAt: "", ...extras };
-  const n = companyNumbers(company, history, index, info.receipt ?? false, today);
-  Object.assign(values, growthValues(company.quarters, company.years, today), {
+  const shown = withAdjusted(company, adjusted.get(info.symbol), day);
+  const n = companyNumbers(shown, history, index, info.receipt ?? false, today);
+  Object.assign(values, growthValues(shown.quarters, shown.years, today), {
     marketValue: n.marketValue, shares: n.shares, priceEarnings: n.priceEarnings, priceSales: n.priceSales,
     epsGrowth: n.epsGrowth, salesGrowth: n.salesGrowth, netMargin: n.netMargin, operatingMargin: n.operatingMargin,
     grossMargin: n.grossMargin, returnOnEquity: n.returnOnEquity, debtToEquity: n.debtToEquity, beta: n.beta,
     dividendYield: n.dividendYield,
   });
-  return { ...stock, earned: yearsEarnings(company, n.shares, today), unsteady: unsteadiness(company.quarters) };
+  Object.assign(values, officialValues(shown, values, n.official, today));
+  // How steady earnings are is told from more quarters than are ever all adjusted.
+  return { ...stock, earned: yearsEarnings(shown, n.shares, today), unsteady: unsteadiness(company.quarters) };
 }
 
 /** The latest four quarters' earnings in dollars; null when one is missing or they're old. */
 function yearsEarnings({ quarters }: Company, shares: number | null, today: number): number | null {
-  const four = quarters.slice(-4);
+  const four = alike(quarters.slice(-4));
   const recent = four.length === 4 && today - Date.parse(four[3]!.end) <= 200 * 86_400_000;
   if (!recent || !shares || four.some((q) => q.eps === null)) return null;
   return shares * four.reduce((sum, q) => sum + q.eps!, 0);
@@ -164,7 +185,7 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
   const infos = new Map(symbols.map((s) => [s.symbol, s]));
   const extras = storedExtras();
   const announced = announcedDays();
-  const common = commonFrom(index, day);
+  const common = commonFrom(index, allAdjustedShown(), day);
   const next = new Map<string, Stock>();
   let asOf: string | null = null;
 
@@ -186,10 +207,8 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
     const steadiness = rankMetrics([...next.values()].map((s) => ({ symbol: s.symbol, steady: s.unsteady === null ? null : -s.unsteady })), ["steady"]);
     const multiple = multipleOf([...next.values()], listingShares([...next.keys()].flatMap((s) => companies.get(s) ?? [])));
     for (const stock of next.values()) {
-      const pe = stock.values.priceEarnings;
-      Object.assign(stock.values, {
+      Object.assign(stock.values, againstMarket(stock.values, multiple), {
         steadiness: steadiness.get(stock.symbol)!.steady,
-        peVsMarket: typeof pe === "number" && multiple ? pe / multiple : null,
         funds: funds.get(stock.symbol)?.funds ?? null,
         fundsChange: funds.get(stock.symbol)?.change ?? null,
       });
@@ -265,8 +284,10 @@ function checked(keys: unknown): string[] {
   return keys;
 }
 
-const pick = ({ values }: Stock, value: (key: string) => Value, keys: string[]): Record<string, Value> =>
-  ({ ...Object.fromEntries(keys.map((k) => [k, value(k)])), ...(values.epsEstimated && { epsEstimated: true }) });
+const pick = ({ values }: Stock, value: (key: string) => Value, keys: string[]): Record<string, Value> => ({
+  ...Object.fromEntries(keys.map((k) => [k, value(k)])), ...(values.epsEstimated && { epsEstimated: true }),
+  ...Object.fromEntries(keys.map(officialKey).flatMap((k) => (values[k] === undefined ? [] : [[k, values[k]]]))),
+});
 
 export function screenStocks(input: unknown, ranks: Ranks, { stocks, snapshot } = latest): ScreenResult {
   const { rules, columns = [] } = (input ?? {}) as { rules?: unknown; columns?: unknown };
@@ -320,10 +341,9 @@ export async function stockValues(symbol: string, ranks: Ranks,
 
   function remeasured({ info, history, company, index }: NonNullable<typeof own>) {
     const extras = { ...history, announced: announcedDays(symbol).get(symbol) };
-    const stock = measure(info, history.bars, company ?? undefined, extras, commonFrom(index));
-    const pe = stock.values.priceEarnings;
-    Object.assign(stock.values, {
-      peVsMarket: typeof pe === "number" && marketMultiple ? pe / marketMultiple : null,
+    const adjusted = adjustedShown(symbol);
+    const stock = measure(info, history.bars, company ?? undefined, extras, commonFrom(index, new Map(adjusted && [[symbol, adjusted]])));
+    Object.assign(stock.values, againstMarket(stock.values, marketMultiple), {
       steadiness: built?.values.steadiness ?? null,
       funds: built?.values.funds ?? null,
       fundsChange: built?.values.fundsChange ?? null,

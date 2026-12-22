@@ -2,7 +2,7 @@
 import { lastScreenDates, setupScreens } from "./screens.ts";
 import type { Report, Row } from "../shared/types.ts";
 import { evaluateScreen } from "./screen-rules.ts";
-import type { Rule } from "../shared/measure-types.ts";
+import { officialKey, type Rule } from "../shared/measure-types.ts";
 import { api } from "./api.ts";
 
 const KEPT = "report";
@@ -10,10 +10,12 @@ const KEPT = "report";
 async function runScreen(name: string, rules: Rule[], active: () => boolean): Promise<Report> {
   const columns = ["price", "change", "volumeVsAverage", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0"];
   const result = await evaluateScreen(rules, columns, active);
+  const official = officialKey("epsChange0");
   const rows = result.rows.map(({ symbol, name, values }) => {
     const number = (key: string) => typeof values[key] === "number" ? values[key] : null;
     return { symbol, name, price: number("price")!, change: number("change"), volumeVsAverage: number("volumeVsAverage"),
-      offHigh: number("offHigh"), yearChange: number("changeOver:12:m"), epsChange: number("epsChange0"), salesChange: number("salesChange0") };
+      offHigh: number("offHigh"), yearChange: number("changeOver:12:m"), epsChange: number("epsChange0"), salesChange: number("salesChange0"),
+      ...(values.epsEstimated && { epsEstimated: true as const }), ...(official in values && { epsOfficial: number(official) }) };
   });
   return { title: name, rows, asOf: result.asOf, covered: result.total, expected: result.total, complete: !!result.asOf };
 }
