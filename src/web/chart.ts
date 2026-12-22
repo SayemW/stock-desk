@@ -6,6 +6,7 @@ import { aggregate, relativeStrength, sma, turns, type Timeframe } from "../shar
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { makeDrawings } from "./drawings.ts";
+import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeEarningsMarks } from "./earnings-marks.ts";
 import { amount, el, price, signed } from "./format.ts";
 import { makePriceMarks } from "./price-marks.ts";
@@ -49,6 +50,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
   const drawings = makeDrawings(chart, bars, toolbar);
   const earnings = makeEarningsMarks(chart, bars, color("--accent"), color("--bg"));
   const prices = makePriceMarks(chart, bars, color("--dim"));
+  const strip = makeFiguresStrip(chart, { text: color("--dim"), up, down, line: color("--line"), background: color("--bg") });
   let shown: Bar[] = [];
   let turned: { highs: number[]; lows: number[] } = { highs: [], lows: [] };
   /** The first bar's day, where it's the stock's first day of trading. */
@@ -112,6 +114,11 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
       firstDay = history.bars[0] && history.bars[0].time === history.firstTradeDate ? history.firstTradeDate : "";
       lengths = AVERAGES[timeframe];
       const closes = shown.map((b) => b.close);
+      // Before the other series: days it still held from another timeframe would put their markers out.
+      // A month is too narrow for a quarter's figures, so there it's fiscal years.
+      const periods = timeframe === "M" ? figures?.years : figures?.quarters;
+      const market = INDEXES.find((i) => i.symbol === history.symbol);
+      strip.show(market ? null : periods ?? [], shown.map((b) => b.time), timeframe === "M" ? "Year" : "Qtr");
       const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null ? [] : [{ time: shown[i]!.time, value }]));
       bars.setData(shown);
       drawings.show(history.symbol, shown.map((b) => b.time));
@@ -122,7 +129,6 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
       });
       volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: b.close >= (shown[i - 1]?.close ?? b.open) ? up : down })));
       volumeAverage.setData(line(sma(shown.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
-      const market = INDEXES.find((i) => i.symbol === history.symbol);
       // Against itself the S&P 500 would be a flat line.
       rs.setData(index && history.symbol !== index.symbol ? relativeStrength(shown, aggregate(index.bars, timeframe)) : []);
       // Bases and buy points are for stocks.
