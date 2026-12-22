@@ -1,59 +1,12 @@
 import { newYork } from "../shared/calendar.ts";
 import { choices, editColumns, layout, type Layout } from "./columns.ts";
-import { GRADES } from "../shared/measures.ts";
-import type { TableValues, Value } from "../shared/measure-types.ts";
+import type { TableValues } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { post } from "./api.ts";
-import { amount, direction, el, price, signed } from "./format.ts";
+import type { Flags } from "./flags.ts";
+import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
-
-/** A stock's ratings from 1 to 99; null where there is none. */
-export interface Scores {
-  combined: number | null;
-  strength: number | null;
-  earnings: number | null;
-  industry: number | null;
-}
-
-type Entry = Partial<Row> & Partial<Scores> & { symbol: string; loadFailed?: boolean };
-type Key = string;
-const fallback: Record<string, keyof Entry> = {
-  strength12: "strength", industryRating: "industry", epsChange0: "epsChange", salesChange0: "salesChange", "changeOver:12:m": "yearChange",
-};
-const titles: Record<string, string> = { symbol: "Symbol", name: "Company", combined: "Combined", earnings: "EPS rating", industryRating: "Group", change: "Change" };
-// Where a stock stands, not how far it moved: no plus sign, and no color for up or down.
-const LEVELS = new Set(["range", "closingRange", "netMargin", "operatingMargin", "grossMargin", "returnOnEquity", "dividendYield"]);
-export const percentText = (key: string, x: number) => (LEVELS.has(key) ? signed(x).replace("+", "") : signed(x));
-function columns(ids: string[]) {
-  return ids.map(key => {
-    const m = choices.get(key);
-    return { key, title: titles[key] ?? m!.short + (m!.period && key !== "changeOver:12:m" ? " " + key.split(":").slice(1).join("") : ""),
-      text: !m || m.kind === "text", percent: m?.unit === "%", unit: m?.unit };
-  });
-}
-type Rated = Entry & { values?: Record<string, Value> };
-function read(row: Rated, key: string) {
-  // The stored growth is from before the results this row is listed for.
-  if (row.awaiting && (key === "epsChange0" || key === "salesChange0")) return null;
-  if (row.values && key in row.values) return row.values[key];
-  return row[fallback[key] ?? key as keyof Entry];
-}
-
-// Keep numbers at source precision and label percentages in the header.
-export function tableCsv(rows: Rated[], ids = layout(null).visible): string {
-  const COLUMNS = columns(ids);
-  const header = COLUMNS.map(c => (c.title + (c.percent ? " (%)" : "")).replace(/.*,.*/, t => '"' + t + '"')).join(",");
-  const lines = rows.map(row => COLUMNS.map(c => {
-    const value = read(row, c.key);
-    if (value == null) return "";
-    if (typeof value !== "string") return String(value);
-    // Company names are external text. Keep formula-like strings literal in spreadsheets.
-    const text = /^\s*[=+@-]/.test(value) ? "'" + value : value;
-    return `"${text.replaceAll('"', '""')}"`;
-  }).join(","));
-  return [header, ...lines].join("\r\n") + "\r\n";
-}
-
+import { columns, compare, fill, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
 
 type Quote = { price: number; change: number | null };
 type TimedQuote = Quote & { at: number; day: string };
@@ -64,8 +17,6 @@ export function superseded(day: string, stored?: Stored) {
   return stored.priceDay > day || (stored.priceDay === day && !stored.partial);
 }
 
-type Column = ReturnType<typeof columns>[number];
-type Sort = { key: Key; down: boolean };
 const HEIGHT = 25;
 const BUFFER = 6;
 
@@ -73,41 +24,6 @@ export function rowWindow(top: number, height: number, length: number) {
   const start = Math.min(length, Math.max(0, Math.floor(top / HEIGHT)));
   const end = Math.min(length, Math.ceil((top + Math.max(0, height)) / HEIGHT));
   return { start, end };
-}
-
-function format(c: Column, value: Value | undefined) {
-  if (value == null) return "—";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "string") return value;
-  if (c.percent) return percentText(c.key, value);
-  if (c.key === "price") return price(value);
-  if (c.unit === "shares") return amount(value);
-  if (c.unit === "$") return "$" + (Math.abs(value) >= 1000 ? amount(value) : price(value));
-  return String(+value.toFixed(2)) + (c.unit === "x" ? "×" : "");
-}
-
-/** What rests on earnings per share, and so on an estimate where a company files none. */
-const ON_EPS = /^(epsChange\d|epsGrowth|priceEarnings|peVsMarket)$/;
-
-function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined, estimated = false) {
-  const text = format(c, value);
-  const mark = estimated && value != null && ON_EPS.test(c.key);
-  cell.textContent = mark ? `~${text}` : text;
-  cell.title = mark ? `${text}, estimated from profit and share count` : text;
-  if (c.text) cell.classList.add("text");
-  if (c.percent && !LEVELS.has(c.key)) {
-    cell.classList.remove("up", "down");
-    const color = direction((value as number) ?? null);
-    if (color) cell.classList.add(color);
-  }
-}
-
-export function compare(a: Rated, b: Rated, { key, down }: Sort) {
-  const x = read(a, key), y = read(b, key);
-  if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
-  const order = choices.get(key)?.kind === "grade" ? GRADES.indexOf(String(x)) - GRADES.indexOf(String(y))
-    : typeof x === "string" ? x.localeCompare(String(y)) : Number(x) - Number(y);
-  return down ? -order : order;
 }
 
 function spacer(body: HTMLTableSectionElement, count: number) {
@@ -133,15 +49,19 @@ class StockTable {
   quotes = new Map<string, TimedQuote>();
   generation = 0;
   count = document.querySelector<HTMLElement>("#row-count")!;
+  /** How many stocks the list has and of when, apart from the flags' filter. */
+  counted = "";
   table: HTMLTableElement;
   wrap: HTMLElement;
   pick: (symbol: string) => void;
+  flags: Flags;
   visibleKey = "";
   first = -1;
   last = -1;
 
-  constructor(table: HTMLTableElement, pick: (symbol: string) => void) {
+  constructor(table: HTMLTableElement, pick: (symbol: string) => void, flags: Flags) {
     this.table = table;
+    this.flags = flags;
     this.wrap = table.parentElement!;
     this.pick = pick;
     table.style.tableLayout = "fixed";
@@ -149,6 +69,11 @@ class StockTable {
     this.wrap.addEventListener("scroll", () => this.paint());
     new ResizeObserver(() => this.paint(true)).observe(this.wrap);
     document.querySelector<HTMLButtonElement>("#columns")!.onclick = () => editColumns(this.view, next => this.configure(next));
+    flags.attach({
+      symbols: () => this.entries.map(e => e.symbol),
+      redraw: () => { this.header(); this.draw(); },
+      sort: () => this.sortBy({ key: "flag", down: false }),
+    });
     this.header();
   }
 
@@ -168,15 +93,18 @@ class StockTable {
       const th = el("th", c.title + mark, c.text ? { class: "text" } : {});
       th.title = choices.get(c.key)?.name ?? c.title;
       th.style.width = (c.text && c.key !== "symbol" ? 210 : Math.max(82, 32 + c.title.length * 8)) + "px";
-      th.onclick = () => {
-        this.sort = { key: c.key, down: this.sort?.key === c.key ? !this.sort.down : !c.text };
-        this.wrap.scrollTop = 0;
-        this.header();
-        this.draw();
-      };
+      th.onclick = () => this.sortBy({ key: c.key, down: this.sort?.key === c.key ? !this.sort.down : !c.text });
+      if (c.key === "symbol") this.flags.heading(th);
       titles.append(th);
     }
     this.table.tHead = head;
+  }
+
+  sortBy(sort: Sort) {
+    this.sort = sort;
+    this.wrap.scrollTop = 0;
+    this.header();
+    this.draw();
   }
 
   async refresh() {
@@ -184,7 +112,8 @@ class StockTable {
     const symbols = this.entries.map(e => e.symbol);
     const ids = this.view.visible.filter(id => choices.has(id));
     this.count.removeAttribute("title");
-    this.count.textContent = symbols.length + (symbols.length === 1 ? " stock" : " stocks");
+    this.counted = symbols.length + (symbols.length === 1 ? " stock" : " stocks");
+    this.showCount();
     if (!symbols.length) return;
     try {
       const result = await post<TableValues>("values", { symbols, ids });
@@ -193,28 +122,36 @@ class StockTable {
       for (const [symbol, quote] of this.quotes) {
         if (superseded(quote.day, this.extra.get(symbol))) this.quotes.delete(symbol);
       }
-      if (pastDay()) this.count.textContent += " · as of " + result.asOf;
+      if (pastDay()) this.counted += " · as of " + result.asOf;
       else if (result.updated && result.rows.length) {
         const updated = new Date(result.updated);
         const stamp = updated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         const today = updated.toDateString() === new Date().toDateString();
-        this.count.textContent += " · updated " + (today ? stamp : updated.toLocaleDateString());
+        this.counted += " · updated " + (today ? stamp : updated.toLocaleDateString());
         this.count.title = "Measures updated " + updated.toLocaleString();
       }
       this.draw();
     } catch {
-      if (this.generation === request) this.count.textContent += " · measures unavailable";
+      if (this.generation !== request) return;
+      this.counted += " · measures unavailable";
+      this.showCount();
     }
   }
 
+  showCount() {
+    const about = this.flags.about();
+    this.count.textContent = about ? `${this.ordered.length} with ${about} of ${this.counted}` : this.counted;
+  }
+
   draw() {
-    this.ordered = this.entries.map(e => {
+    this.ordered = this.entries.filter(e => this.flags.shows(e.symbol)).map(e => {
       const row = this.extra.get(e.symbol);
-      const rated = { ...e, ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, loadFailed: false }) };
+      const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, loadFailed: false }) };
       return withQuote(rated, this.quotes.get(e.symbol));
     });
     const sort = this.sort;
     if (sort) this.ordered.sort((a, b) => compare(a, b, sort));
+    this.showCount();
     this.table.setAttribute("aria-rowcount", String(this.ordered.length + 1));
     this.paint(true);
   }
@@ -261,6 +198,7 @@ class StockTable {
       cell.style.overflow = "hidden";
       cell.style.textOverflow = "ellipsis";
       fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key), !!(entry.values?.epsEstimated ?? entry.epsEstimated));
+      if (c.key === "symbol") this.flags.mark(cell, entry.symbol);
     }
   }
 
@@ -308,7 +246,8 @@ class StockTable {
   }
 
   csv() {
-    return tableCsv(this.ordered.map(row => withQuote(row, this.quotes.get(row.symbol))), this.view.visible);
+    const flagged = this.ordered.some(row => row.flag);
+    return tableCsv(this.ordered.map(row => withQuote(row, this.quotes.get(row.symbol))), [...this.view.visible, ...(flagged ? ["flag"] : [])]);
   }
 
   reload() {
@@ -325,6 +264,7 @@ class StockTable {
     const previous = new Map(this.entries.map(e => [e.symbol, e]));
     this.entries = symbols.map(symbol => previous.get(symbol) ?? { symbol });
     this.extra.clear();
+    this.flags.settle();
     this.wrap.scrollTop = 0;
     this.reload();
   }
@@ -340,6 +280,7 @@ class StockTable {
   setRows(rows: Row[]) {
     this.entries = rows;
     this.extra.clear();
+    this.flags.settle();
     this.sort = null;
     this.wrap.scrollTop = 0;
     this.header();
@@ -375,6 +316,6 @@ class StockTable {
   }
 }
 
-export function makeTable(table: HTMLTableElement, pick: (symbol: string) => void) {
-  return new StockTable(table, pick);
+export function makeTable(table: HTMLTableElement, pick: (symbol: string) => void, flags: Flags) {
+  return new StockTable(table, pick, flags);
 }
