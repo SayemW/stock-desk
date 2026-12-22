@@ -7,7 +7,7 @@ const words = (columns: ReturnType<typeof facts>) => columns.map((column) => col
 test("the band has at most six figures, in two columns", () => {
   const values = {
     price: 120.5, change: -1.25, volumeVsAverage: 40, avgVolume: 2_500_000, dollarVolume: 301_000_000, offHigh: -3,
-    range: 2.345, toPivot: -1.5, marketValue: 4_200_000_000, strength12: 91,
+    range: 2.345, marketValue: 4_200_000_000, strength12: 91,
   };
   assert.deepEqual(words(facts(values)), [
     ["Market value $4.2B", "Off high -3.0%", "Daily range 2.3%"],

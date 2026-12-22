@@ -1,5 +1,5 @@
 // The alerts kept in this browser, and the latest price known for each of their stocks.
-import { levels, quote, type Quote, type StockAlert } from "../shared/alerts.ts";
+import { levels, quote, rests, type Quote, type StockAlert } from "../shared/alerts.ts";
 import type { Bar } from "../shared/types.ts";
 import { api } from "./api.ts";
 
@@ -31,7 +31,8 @@ export type AlertStore = ReturnType<typeof makeAlertStore>;
 /** `changed` is called whenever an alert or a price does. */
 export function makeAlertStore(changed: () => void) {
   const first = stored();
-  let alerts = first ?? [];
+  const resting = (first ?? []).filter(rests);
+  let alerts = (first ?? []).filter((a) => !rests(a));
   let quotes: Record<string, Quote> = {};
   let state: "checking" | "ready" | "failed" = "checking";
   let request = 0;
@@ -57,7 +58,7 @@ export function makeAlertStore(changed: () => void) {
     /** False if the browser wouldn't store them; then nothing has changed. */
     save(next: StockAlert[]): boolean {
       try {
-        localStorage.setItem(KEY, JSON.stringify(next));
+        localStorage.setItem(KEY, JSON.stringify([...next, ...resting]));
       } catch {
         return false;
       }

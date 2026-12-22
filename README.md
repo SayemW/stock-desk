@@ -71,10 +71,9 @@ doesn't carry adjusted figures, and we haven't found a free source for them that
 Reports above the table use stocks with prices on the latest stored session. New highs exceed every
 high in the preceding 252 sessions and are sorted by daily price change. Biggest volume rises lists
 stocks above their prior 50-session average volume, largest percentage increase first.
-The two base reports show stocks forming a base within 5% below its buy point or breaking out in
-the latest session. Just reported earnings lists results announced (8-K item 2.02) from a week before
-the latest session on; growth stays blank until the figures are in SEC's data. All five reports require a close of at least $10 and an average of at least
-100,000 shares per day over the preceding 50 sessions.
+Just reported earnings lists results announced (8-K item 2.02) from a week before the latest session
+on; growth stays blank until the figures are in SEC's data. All reports leave out stocks under $10 or
+with an average of less than 100,000 shares a day over the preceding 50 sessions.
 
 ## Working on it
 
@@ -132,12 +131,9 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   comparison, and a relative strength line: the stock's price divided by the S&P 500.
 - Highs and lows marked with their prices, earnings dates with the change, splits, the first
   trading day.
-- Bases found and drawn (cup with handle, double bottom, flat base and others) with the buy point,
-  the depth and length, and the zones for buying (up to 5% over the buy point) and, after the breakout,
-  for taking a profit (from 20% over it) and cutting a loss (8% under it).
 - Over the chart, the company at a glance: last price and change, volume against normal, average
-  volume in shares and dollars, distance from the 52-week high and to the buy point, daily range,
-  market value, relative strength, and the industry group with its rank among all groups.
+  volume in shares and dollars, distance from the 52-week high, daily range, market value, relative
+  strength, and the industry group with its rank among all groups.
 - Drawing tools, comparing stocks, a crosshair.
 - Layouts kept under a name, in the tree beside the table: chart type, indicators, timeframe, columns,
   the open side panel, and what was made smaller or put away.
@@ -167,14 +163,12 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - News headlines as links, alerts, and notes of your own.
 
 ### Side panels
-- Alerts compare cached daily prices with a price, a 50- or 200-day average, or a saved buy point.
+- Alerts compare cached daily prices with a price, or a 50- or 200-day average.
   The in-app count refreshes every five minutes while open. Alerts stay in this browser.
 - Owners: how many funds hold the stock by quarter, from filings.
 - Industry: the group's change, rank, size, new highs and lows, and this stock's place in it.
 - News: headlines, a filter, and a switch to mark them on the chart.
 - Checklist: the stock against a chosen screen's rules, each met or not.
-- Bases: the current one and the one before, with type, buy point, distance to it, stage, length,
-  depth and breakout day.
 - Technical: the change over a day to a year, and relative strength now, a week, a month, 6 months
   and a year ago.
 - Notes save automatically for each symbol in this browser only. Clearing site data removes them.
@@ -182,9 +176,13 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 ### The market
 - Index charts, days of heavy selling, and how much of the market is rising.
 - Industry groups ranked in a table.
-- Reports: new highs, stocks near a buy point, breaking out today, earnings just reported, biggest
-  rises in volume, top ratings, and earnings expected within two weeks. No free source gives the days of
-  coming results, so those are estimates from the day each company reported a year before.
+- Reports: new highs, biggest rises in volume, earnings just reported, top ratings, and earnings expected
+  within two weeks. No free source gives the days of coming results, so those are estimates from the
+  day each company reported a year before.
+
+### Planned
+- Chart patterns found by the app (cup with handle, double bottom, flat base). The code is there but
+  switched off (`PATTERNS` in `src/shared/bases.ts`) until it goes by the well-known rules.
 
 ## Owners
 
