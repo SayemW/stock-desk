@@ -21,9 +21,11 @@ export interface Measure {
   name: string;
   /** For a column heading or a tight line. */
   short: string;
-  /** A grade is a letter from A to E; a flag is yes or no; a date is YYYY-MM-DD; text can't be screened on. */
+  /** A grade is a letter, one of `letters`; a flag is yes or no; a date is YYYY-MM-DD; text can't be screened on. */
   kind: "number" | "grade" | "flag" | "date" | "text";
   unit?: "%" | "$" | "x" | "shares";
+  /** The letters a grade can be, best first. */
+  letters?: string[];
   /** Set where the measure takes a period, and can be in a screen more than once. */
   period?: { units: PeriodUnit[]; n: number; unit: PeriodUnit };
 }

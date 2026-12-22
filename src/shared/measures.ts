@@ -1,10 +1,14 @@
 // The list of measures, the arithmetic for those that come from prices, and how a rule is met.
 import { unsteadinessOf } from "./formulas.ts";
 import { type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
-import { percentChange, sma } from "./series.ts";
+import { percentChange, RANGE_DAYS, sma, trueRange } from "./series.ts";
 import type { Bar, Period } from "./types.ts";
 
-type Extra = Pick<Measure, "unit" | "period">;
+/** Every letter a grade can be, best first: the order to sort and list them in. */
+export const GRADES = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "E"];
+const whole = { letters: GRADES.filter((g) => g.length === 1) };
+
+type Extra = Pick<Measure, "unit" | "period" | "letters">;
 const make = (kind: Measure["kind"]) => (group: GroupId, id: string, name: string, short: string, extra: Extra = {}): Measure =>
   ({ id, group, name, short, kind, ...extra });
 const number = make("number"), grade = make("grade"), flag = make("flag"), date = make("date"), text = make("text");
@@ -21,8 +25,8 @@ export const MEASURES: Measure[] = [
   number("ratings", "strength6", "Relative strength, 6 months", "RS 6M"),
   number("ratings", "strength3", "Relative strength, 3 months", "RS 3M"),
   number("ratings", "industryRating", "Industry group rating", "Ind rtg"),
-  grade("ratings", "pressure", "Buying and selling pressure", "Buy/sell"),
-  grade("ratings", "business", "Sales, margins and return on equity", "Sales+profit"),
+  grade("ratings", "pressure", "Buying and selling pressure", "Buy/sell", whole),
+  grade("ratings", "business", "Sales, margins and return on equity", "Sales+profit", whole),
   number("ratings", "steadiness", "Earnings steadiness (99 is steadiest)", "Steady"),
 
   ...quarters("earnings", "eps", "EPS"),
@@ -105,15 +109,14 @@ export function ruleKey({ measure, n, unit }: Rule): string {
 }
 
 export const MAX_RULES = 40;
-const LETTERS = ["A", "B", "C", "D", "E"];
 
 const isBound = (x: unknown) => x === undefined || Number.isFinite(x);
 const isDay = (x: unknown) => x === undefined || (typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x));
 
 /** Whether a rule has the limits that its kind of measure goes by. */
-const LIMITS: Record<Measure["kind"], (rule: Rule) => boolean> = {
+const LIMITS: Record<Measure["kind"], (rule: Rule, measure: Measure) => boolean> = {
   number: ({ min, max }) => isBound(min) && isBound(max) && (min !== undefined || max !== undefined),
-  grade: ({ grades }) => Array.isArray(grades) && grades.length > 0 && grades.every((g) => LETTERS.includes(g)),
+  grade: ({ grades }, { letters }) => Array.isArray(grades) && grades.length > 0 && grades.every((g) => letters!.includes(g)),
   flag: ({ is }) => typeof is === "boolean",
   date: ({ from, to }) => isDay(from) && isDay(to) && (from !== undefined || to !== undefined),
   text: () => false,
@@ -123,7 +126,7 @@ export function validRule(input: unknown): input is Rule {
   if (!input || typeof input !== "object") return false;
   const rule = input as Rule;
   const found = typeof rule.measure === "string" && !rule.measure.includes(":") ? parseKey(ruleKey(rule)) : null;
-  return found !== null && LIMITS[found.measure.kind](rule);
+  return found !== null && LIMITS[found.measure.kind](rule, found.measure);
 }
 
 export function meets(rule: Rule, value: Value): boolean {
@@ -219,12 +222,12 @@ function fiftyDays(s: Series, full: number): Record<string, Value> {
   };
 }
 
-/** The average true range of 21 days, as a percent of the last one's close. */
+/** The mean of 21 days' true ranges, each a percent of its own close. */
 function averageRange(s: Series, full: number): number | null {
-  if (full < 21) return null;
+  if (full < RANGE_DAYS) return null;
   let sum = 0;
-  for (let i = full - 20; i <= full; i++) sum += Math.max(s.high[i]!, s.close[i - 1]!) - Math.min(s.low[i]!, s.close[i - 1]!);
-  return (100 * sum) / 21 / s.close[full]!;
+  for (let i = full - RANGE_DAYS + 1; i <= full; i++) sum += trueRange(s.high[i]!, s.low[i]!, s.close[i]!, s.close[i - 1]!);
+  return sum / RANGE_DAYS;
 }
 
 /** Whether each average is over the next longer one; null while one is missing. */
