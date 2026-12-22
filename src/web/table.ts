@@ -1,4 +1,5 @@
 import { newYork } from "../shared/calendar.ts";
+import { atPrice } from "../shared/live.ts";
 import { choices, editColumns, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
@@ -12,7 +13,8 @@ import { columns, compare, fill, read, tableCsv, type Entry, type Rated, type Sc
 
 type Quote = { price: number; change: number | null };
 type TimedQuote = Quote & { at: number; day: string };
-type Stored = Pick<TableValues["rows"][number], "priceDay" | "partial">;
+type Measured = TableValues["rows"][number];
+type Stored = Pick<Measured, "priceDay" | "partial">;
 
 export function superseded(day: string, stored?: Stored) {
   if (!stored) return false;
@@ -35,8 +37,10 @@ function spacer(body: HTMLTableSectionElement, count: number) {
   tr.style.height = count * HEIGHT + "px";
 }
 
-function withQuote(row: Rated, quote?: Quote): Rated {
-  return quote ? { ...row, values: { ...row.values, price: quote.price, change: quote.change } } : row;
+/** Always worked out from what is stored, so that putting in a second quote starts afresh. */
+export function withQuote(row: Rated, stored?: Pick<Measured, "values" | "priceDay">, quote?: Quote & { day: string }): Rated {
+  if (!quote) return row;
+  return { ...row, values: { ...row.values, ...(stored ? atPrice(stored.values, stored.priceDay, quote) : { price: quote.price, change: quote.change }) } };
 }
 
 class StockTable {
@@ -161,7 +165,7 @@ class StockTable {
     this.ordered = this.entries.filter(e => this.flags.shows(e.symbol)).map(e => {
       const row = this.extra.get(e.symbol);
       const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, loadFailed: false }) };
-      return withQuote(rated, this.quotes.get(e.symbol));
+      return this.priced(rated);
     });
     const sort = this.sort;
     if (sort) this.ordered.sort((a, b) => compare(a, b, sort));
@@ -169,6 +173,8 @@ class StockTable {
     this.table.setAttribute("aria-rowcount", String(this.ordered.length + 1));
     this.paint(true);
   }
+
+  priced = (row: Rated) => withQuote(row, this.extra.get(row.symbol), this.quotes.get(row.symbol));
 
   range() {
     return rowWindow(this.wrap.scrollTop, this.wrap.clientHeight - this.table.tHead!.offsetHeight, this.ordered.length);
@@ -201,7 +207,7 @@ class StockTable {
 
   renderRow(tr: HTMLTableRowElement, index: number) {
     const row = this.ordered[index]!;
-    const entry = withQuote(row, this.quotes.get(row.symbol));
+    const entry = this.priced(row);
     tr.dataset.symbol = entry.symbol;
     tr.style.height = HEIGHT + "px";
     tr.setAttribute("aria-rowindex", String(index + 2));
@@ -242,26 +248,32 @@ class StockTable {
   };
 
   overlay(quotes: Record<string, TimedQuote>) {
-    const accepted = new Map<string, TimedQuote>();
+    const accepted = new Set<string>();
     for (const [symbol, quote] of Object.entries(quotes)) {
       const previous = this.quotes.get(symbol);
       if (previous && (quote.day < previous.day || (quote.day === previous.day && quote.at < previous.at))) continue;
       if (superseded(quote.day, this.extra.get(symbol))) continue;
       this.quotes.set(symbol, quote);
-      accepted.set(symbol, quote);
+      accepted.add(symbol);
     }
     for (const row of this.table.tBodies[0]?.rows ?? []) {
-      const quote = accepted.get(row.dataset.symbol ?? "");
-      if (!quote) continue;
-      for (const [i, c] of this.fields.entries()) {
-        if (c.key === "price" || c.key === "change") fill(row.cells[i]!, c, quote[c.key]);
-      }
+      if (accepted.has(row.dataset.symbol ?? "")) this.reprice(row);
+    }
+  }
+
+  /** Writes again what goes with the price. */
+  reprice(row: HTMLTableRowElement) {
+    const shown = this.ordered[Number(row.getAttribute("aria-rowindex")) - 2];
+    if (shown?.symbol !== row.dataset.symbol || !shown) return;
+    const { values = {}, epsEstimated } = this.priced(shown);
+    for (const [i, c] of this.fields.entries()) {
+      if (c.key in values) fill(row.cells[i]!, c, values[c.key], !!(values.epsEstimated ?? epsEstimated));
     }
   }
 
   csv() {
     const flagged = this.ordered.some(row => row.flag);
-    return tableCsv(this.ordered.map(row => withQuote(row, this.quotes.get(row.symbol))), [...this.shown.visible, ...(flagged ? ["flag"] : [])]);
+    return tableCsv(this.ordered.map(this.priced), [...this.shown.visible, ...(flagged ? ["flag"] : [])]);
   }
 
   /** Every row as it stands, in a plain table for paper. */
