@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { companyRecord } = await import("../src/server/sec.ts");
+const { companyFinancials, companyRecord } = await import("../src/server/sec.ts");
 const { allCompanies, downloadCompanies } = await import("../src/server/companies.ts");
 const { db } = await import("../src/server/db.ts");
 
@@ -50,4 +50,16 @@ test("a company with a report missing is fetched again, one without isn't", asyn
   }
   assert.equal(records, 2);
   assert.equal([...allCompanies(["PAR"])][0]!.quarters[0]!.sales, 12);
+});
+
+test("the panel shows a company's own figures when SEC's lists fail, and the stored record waits for them", async (t) => {
+  const put = db.prepare("INSERT INTO cache (key, value, fetched_at) VALUES (?, ?, ?)");
+  put.run("cik:2:OWN", "5", Date.now());
+  put.run("submissions:3:5", JSON.stringify({ tickers: ["OWN"], sic: "", industry: "", announcements: [], succeeded: null,
+    reports: [{ form: "10-Q", accn: "b", end: day(400), filed: day(360) }, { form: "10-Q", accn: "a", end: q1, filed: day(110) }] }), Date.now());
+  put.run("facts:5", JSON.stringify(facts(sales("a", q1, 10))), Date.now());
+  t.mock.method(globalThis, "fetch", async (url: string) =>
+    (url.includes("/companyfacts/") ? new Response(JSON.stringify(facts(sales("a", q1, 10)))) : new Response("", { status: 500 })));
+  assert.deepEqual((await companyFinancials("OWN", [])).quarters.map((q) => q.sales), [10]);
+  await assert.rejects(companyRecord("OWN", 5, []), /500/);
 });
