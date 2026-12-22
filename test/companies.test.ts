@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
 const { allCompanies, companyStatus, downloadCompanies } = await import("../src/server/companies.ts");
+const { download } = await import("../src/server/bulk.ts");
 const { annualFigures, sharesOutstanding } = await import("../src/server/financials.ts");
 const { db } = await import("../src/server/db.ts");
 
@@ -39,6 +40,12 @@ test("figures are fetched again only after a new filing, and a failure keeps the
   broken = false;
   await run();
   assert.equal([...allCompanies(["AAA"])][0]!.shares, 2);
+  // A split that the price download learns of later.
+  await download(["AAA"], async () => ({
+    symbol: "AAA", bars: [], splits: [{ date: "2026-12-01", ratio: 4 }], firstTradeDate: null, fetchedAt: "",
+  }));
+  await run();
+  assert.equal([...allCompanies(["AAA"])][0]!.shares, 3);
 });
 
 test("a year's totals and closing balances are read for that year only", () => {
