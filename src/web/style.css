@@ -69,7 +69,10 @@ body:has(#editor[open]) #bottom { flex: none; height: min(220px, 28vh); }
 }
 
 #stage { position: relative; flex: 1; min-width: 0; display: flex; }
-#chart { flex: 1; min-height: 0; }
+#chart, .intraday { flex: 1; min-height: 0; }
+/* Prices within the day take the daily chart's place, and leave out what only goes with days. */
+#chartside:not(.within) .intraday, .within #chart, #titlebar > [hidden] { display: none; }
+#timeframes button { padding: 3px 7px; }
 #figures { width: 232px; flex: none; overflow: auto; padding: 6px 8px; }
 body.folded #figures { display: none; }
 #fold { flex: none; border: 0; border-width: 0 1px; border-style: solid; border-color: var(--line); border-radius: 0; background: var(--panel); color: var(--dim); padding: 0 1px; width: 14px; }
@@ -114,7 +117,7 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
   #top { flex: none; flex-direction: column; }
   #stage { flex-direction: column; }
   #chartside { order: -1; }
-  #chart { height: 420px; flex: none; }
+  #chart, .intraday { height: 420px; flex: none; }
   #figures { width: auto; }
   #fold { width: auto; padding: 2px; }
   #tree { width: 130px; }

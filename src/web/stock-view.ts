@@ -2,9 +2,10 @@
 import { INDEXES } from "../shared/market.ts";
 import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import type { StockValues } from "../shared/measure-types.ts";
-import type { Timeframe } from "../shared/series.ts";
+import { joined, type Every, type Intraday } from "../shared/intraday.ts";
 import type { Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
+import type { Frame } from "./arrangement.ts";
 import type { makeChart } from "./chart.ts";
 import { $ } from "./dom.ts";
 import { el } from "./format.ts";
@@ -18,7 +19,7 @@ import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
 interface Parts {
   chart: ReturnType<typeof makeChart>;
   panels: ReturnType<typeof makePanels>;
-  timeframe(): Timeframe;
+  timeframe(): Frame;
   /** Another stock was chosen. */
   chosen(symbol: string): void;
   /** Its prices are here. */
@@ -37,11 +38,20 @@ const infoOf = async (symbol: string) => {
   return found.find((s) => s.symbol === symbol);
 };
 
+interface Current {
+  history: History;
+  figures: Financials | null;
+  /** Prices within the day, while that is the chart. */
+  within?: Intraday;
+}
+
+const intradayPath = (symbol: string, every: Every) => `intraday/${enc(symbol)}?every=${every}`;
+
 export class StockView {
   symbol = "";
   #parts: Parts;
   #header = makeHeader($("#company"));
-  #current: { history: History; figures: Financials | null } | null = null;
+  #current: Current | null = null;
   #values: StockValues | string | null = null;
   #rankings: Rankings = { prices: null, ratings: null, grades: null };
 
@@ -65,9 +75,31 @@ export class StockView {
 
   async redraw() {
     const asked = this.#current;
+    const every = this.#parts.timeframe();
+    if (asked && typeof every === "number") return this.#drawIntraday(asked, every);
     const index = await getIndex();
-    // Another stock may have come meanwhile, and draws itself.
-    if (asked && asked === this.#current) this.#parts.chart.show(asked.history, index, asked.figures, this.#parts.timeframe());
+    const timeframe = this.#parts.timeframe();
+    // Another stock or timeframe may have come meanwhile, and draws itself.
+    if (asked && asked === this.#current && typeof timeframe !== "number") this.#parts.chart.show(asked.history, index, asked.figures, timeframe);
+  }
+
+  async #drawIntraday(asked: Current, every: Every) {
+    const { symbol } = asked.history;
+    const found = await get<Intraday>(intradayPath(symbol, every)).catch((error: Error) => error.message);
+    if (asked !== this.#current || every !== this.#parts.timeframe()) return;
+    const none = { symbol, every, previousClose: null, bars: [], fetchedAt: "" };
+    $("#status").textContent = typeof found === "string" ? found : "";
+    asked.within = typeof found === "string" ? none : found;
+    this.#parts.chart.showIntraday(asked.within);
+  }
+
+  /** The bars since the last one held, which was still trading. */
+  async #moveIntraday(asked: Current, held: Intraday) {
+    const since = held.bars.at(-1)?.at ?? 0;
+    const newer = await api<Intraday>(`${intradayPath(held.symbol, held.every)}&since=${since}`).catch(() => null);
+    if (!newer?.bars.length || asked !== this.#current || asked.within !== held || held.every !== this.#parts.timeframe()) return;
+    asked.within = { ...held, bars: joined(held.bars, newer.bars) };
+    this.#parts.chart.updateIntraday(asked.within);
   }
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
@@ -85,6 +117,7 @@ export class StockView {
   /** The index moves with the stock, or the strength line would end on a price of now over one of before. */
   async #moveChart(quote: LiveQuote | undefined) {
     const asked = this.#current;
+    if (asked?.within && asked.within.every === this.#parts.timeframe()) return this.#moveIntraday(asked, asked.within);
     const index = await getIndex();
     if (asked && asked === this.#current) this.#parts.chart.update(asked.history, index && quote ? withPrice(index, quote) : null);
   }
