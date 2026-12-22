@@ -145,10 +145,10 @@ test("lists: made, renamed, filled, and deleted but for the last", async () => {
   await assert.rejects(changeLists(db, "1", { make: "growth" }), status(409));
   await assert.rejects(changeLists(db, "1", { make: " " }), status(400));
   // Two browsers at the same moment: both stocks are there.
-  await Promise.all(["AMD", "NVDA"].map((symbol) => changeLists(db, "1", { id: 50, symbol, included: true })));
+  await Promise.all(["AMD", "NVDA"].map((symbol) => changeLists(db, "1", { id: 50, symbols: [symbol], included: true })));
   const renamed = await changeLists(db, "1", { id: 50, rename: "GROWTH" });
   assert.deepEqual([renamed[1]!.name, renamed[1]!.symbols.sort()], ["GROWTH", ["AMD", "NVDA"]]);
-  assert.deepEqual((await changeLists(db, "1", { id: 50, symbol: "AMD", included: false }))[1]!.symbols, ["NVDA"]);
+  assert.deepEqual((await changeLists(db, "1", { id: 50, symbols: ["AMD"], included: false }))[1]!.symbols, ["NVDA"]);
   await assert.rejects(changeLists(db, "2", { id: 50, remove: true }), status(404));
   assert.equal((await changeLists(db, "1", { id: 50, remove: true })).length, 1);
   assert.equal((await changeLists(db, "1", { make: "Again" }, 50))[1]!.id, 51, "never a number that one had before");

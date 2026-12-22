@@ -16,11 +16,13 @@ export async function readLists(db: Database, person: string): Promise<Kept[]> {
   return found.map((r) => ({ ...(JSON.parse(String(r.value)) as Omit<Watchlist, "id">), id: Number(r.item), changed: Number(r.changed) })).sort((a, b) => a.id - b.id);
 }
 
+interface Members { id: number; symbols: string[]; included: boolean; first?: boolean }
+
 export type Change =
   | { make: string; copy?: number }
   | { id: number; rename: string }
   | { id: number; remove: true }
-  | { id: number; symbol: string; included: boolean };
+  | Members;
 
 function named(name: string, lists: readonly Kept[], id?: number): string {
   name = name.trim();
@@ -29,11 +31,12 @@ function named(name: string, lists: readonly Kept[], id?: number): string {
   return name;
 }
 
-function withStock({ symbols }: Kept, symbol: string, included: boolean): string[] {
-  if (!included) return symbols.filter((s) => s !== symbol);
-  if (symbols.includes(symbol)) return symbols;
-  if (symbols.length >= MOST_STOCKS) throw new Refused(413, `A list has room for ${MOST_STOCKS} stocks`);
-  return [...symbols, symbol];
+/** `first` puts them at the beginning, in their order, and what else the list has behind them. */
+function withStocks(list: Kept, { symbols, included, first }: Members): string[] {
+  if (!included) return list.symbols.filter((s) => !symbols.includes(s));
+  const all = [...new Set(first ? [...symbols, ...list.symbols] : [...list.symbols, ...symbols])];
+  if (all.length > Math.max(MOST_STOCKS, list.symbols.length)) throw new Refused(413, `A list has room for ${MOST_STOCKS} stocks`);
+  return all;
 }
 
 async function once(db: Database, person: string, change: Change, now: number): Promise<void> {
@@ -56,8 +59,8 @@ async function once(db: Database, person: string, change: Change, now: number): 
   } else if ("rename" in change) {
     await put(list.id, { name: named(change.rename, lists, list.id), symbols: list.symbols }, list.changed);
   } else {
-    const symbols = withStock(list, change.symbol, change.included);
-    if (symbols.length !== list.symbols.length) await put(list.id, { name: list.name, symbols }, list.changed);
+    const symbols = withStocks(list, change);
+    if (symbols.join() !== list.symbols.join()) await put(list.id, { name: list.name, symbols }, list.changed);
   }
 }
 

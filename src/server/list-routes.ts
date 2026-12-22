@@ -5,7 +5,8 @@ import { HttpError } from "./fetch.ts";
 import { checkMeant, signInFirst } from "./meant-for.ts";
 import type { Person } from "./sessions.ts";
 import { known } from "./stock.ts";
-import { createList, deleteList, readLists, renameList, setMember, STARTER } from "./watchlists.ts";
+import { SYMBOL, symbolsIn } from "../shared/symbols.ts";
+import { createList, deleteList, readLists, putFirst, renameList, setMembers, STARTER } from "./watchlists.ts";
 
 const GONE = "List no longer exists. Reload to refresh.";
 
@@ -14,12 +15,14 @@ function has(owner: number, id: number) {
   if (!readLists(db, owner).some((l) => l.id === id)) throw new HttpError(404, GONE);
 }
 
-async function setStock(owner: number, id: number, symbol: string, adding: boolean) {
-  if (!id || !symbol) throw new HttpError(400, "Choose a list and symbol");
-  if (adding) await known(symbol);
+/** `first` gives a list back the order it had, also with stocks that aren't traded any more. */
+async function setStocks(owner: number, id: number, symbols: string[], adding: boolean, first: boolean) {
+  if (!id || !symbols.length || (first && !symbols.every((s) => SYMBOL.test(s)))) throw new HttpError(400, "Choose a list and symbol");
+  if (adding && !first) for (const symbol of symbols) await known(symbol);
   // The list may have been deleted in the meantime.
   has(owner, id);
-  setMember(db, owner, id, symbol, adding);
+  if (adding && first) putFirst(db, owner, id, symbols);
+  else setMembers(db, owner, id, symbols, adding);
 }
 
 /** Renames list `id`, or makes a new one without it. */
@@ -52,7 +55,7 @@ function removeList(owner: number, id: number) {
 /** What a visitor sees, who has no lists: the one that everybody begins with. */
 const FOR_VISITORS = [{ id: 0, name: "Watchlist", symbols: STARTER }];
 
-/** GET reads; PUT adds a stock with `symbol`, or makes or renames a list with `name`; DELETE removes either. */
+/** GET reads; PUT adds the stocks in `symbol`, with commas between them, or makes or renames a list with `name`; DELETE removes either. */
 export async function lists(req: IncomingMessage, person: Person | null, arg: string | undefined, query: URLSearchParams) {
   checkMeant(req, person);
   if (req.method === "GET") return person ? readLists(db, person.id) : FOR_VISITORS;
@@ -61,7 +64,7 @@ export async function lists(req: IncomingMessage, person: Person | null, arg: st
   const owner = person.id, id = Number(arg ?? 0);
   if (arg) has(owner, id);
   const symbol = query.get("symbol");
-  if (symbol !== null) await setStock(owner, id, symbol, req.method === "PUT");
+  if (symbol !== null) await setStocks(owner, id, symbolsIn(symbol), req.method === "PUT", query.has("first"));
   else if (req.method === "PUT") nameList(owner, id, query.get("name"), query.get("copy"));
   else removeList(owner, id);
   return readLists(db, owner);

@@ -1,18 +1,34 @@
+// Says in one line over the table what was just done, with "Undo" for a while. For whatever changes or
+// deletes something without asking first. The latest takes the place of the one before.
+import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 
-export function undo(text: string, restore: () => void, commit?: () => void) {
-  const notice = el("div", text + " ", { role: "status" });
-  notice.style.cssText = "position:fixed;left:16px;bottom:16px;z-index:99;padding:8px;background:var(--panel);border:1px solid var(--line)";
-  const back = el("button", "Undo");
-  function finish() {
-    clearTimeout(timer);
-    window.removeEventListener("pagehide", finish);
-    notice.remove();
-    commit?.();
+const WHILE = 20_000;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+let pending: (() => void) | undefined;
+function finish() {
+  const commit = pending;
+  pending = undefined;
+  commit?.();
+}
+window.addEventListener("pagehide", finish);
+
+export function say(text: string, undo?: () => unknown, commit?: () => void) {
+  finish();
+  pending = commit;
+  const line = $("#said"), away = () => line.replaceChildren();
+  clearTimeout(timer);
+  const said = el("span", text, { title: text });
+  line.replaceChildren(said);
+  if (undo) {
+    const button = el("button", "Undo", { type: "button" });
+    button.onclick = () => {
+      pending = undefined;
+      away();
+      undo();
+    };
+    line.append(button);
   }
-  const timer = setTimeout(finish, 8000);
-  window.addEventListener("pagehide", finish);
-  back.onclick = () => { commit = undefined; finish(); restore(); };
-  notice.append(back);
-  document.body.append(notice);
+  timer = setTimeout(() => { away(); finish(); }, WHILE);
 }

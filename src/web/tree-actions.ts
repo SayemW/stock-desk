@@ -2,7 +2,7 @@ import { choice, onMenu, openMenu, type Spot } from "./context-menu.ts";
 import { el } from "./format.ts";
 import type { makeLists } from "./lists.ts";
 import { changeScreen, openScreen, readScreens, type SavedScreen } from "./screens.ts";
-import { undo } from "./undo.ts";
+import { say } from "./undo.ts";
 
 type Lists = ReturnType<typeof makeLists>;
 
@@ -46,9 +46,8 @@ function removeList(lists: Lists, id: string, name: string) {
   if (lists.picker.options.length <= 1) return alert("Keep at least one list.");
   // Wait for Undo before deleting, so rules referring to this list keep their IDs.
   lists.hide(id, true);
-  undo("Deleted " + name, () => lists.hide(id, false), () => {
-    lists.hide(id, false);
-    void lists.change("watch/" + id, "DELETE");
+  say("Deleted " + name, () => lists.hide(id, false), () => {
+    void lists.remove(id);
   });
 }
 
@@ -58,7 +57,7 @@ function screenChoices(row: HTMLElement, screen: SavedScreen) {
     choice("Edit rules", () => openScreen(id)),
     choice("Move to folder", () => inline(row, "Folder", folder, next => changeScreen(id, { ...screen, folder: next }))),
     choice("Delete", () => {
-      if (changeScreen(id)) undo("Deleted " + name, () => { changeScreen(id, screen); });
+      if (changeScreen(id)) say("Deleted " + name, () => { changeScreen(id, screen); });
     }),
   ];
 }
