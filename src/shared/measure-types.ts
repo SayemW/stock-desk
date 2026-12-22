@@ -72,7 +72,15 @@ export interface StockValues extends Snapshot {
  * A column, or an id to ask values for, is a measure's id, or "id:n:unit" for a measure with a
  * period (as "changeOver:3:w"); values come back under the same string.
  */
-/** POST /api/screen {rules, columns}. Beside the ids asked for, `values` has `epsEstimated` where earnings per share are estimates. */
+/** Where a value rests on a company's adjusted earnings, the one by the official figures stands under this. */
+export const officialKey = (key: string) => `official:${key}`;
+/** The key of the value that is shown, for it or for its official one. */
+export const shownKey = (key: string) => key.replace(/^official:/, "");
+
+/**
+ * POST /api/screen {rules, columns}. Beside the ids asked for, `values` has `epsEstimated` where earnings per share
+ * are estimates, and what is official (`officialKey`) where a value is by adjusted ones.
+ */
 export interface ScreenResult extends Snapshot {
   /** Stocks looked at. */
   total: number;

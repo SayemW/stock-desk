@@ -1,4 +1,5 @@
 import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
+import { isGroup } from "../shared/industry.ts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
 import type { Rating } from "../shared/strength.ts";
@@ -16,6 +17,7 @@ import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEndLabel } from "./end-label.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
+import { markOf } from "./eps-mark.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
 import { own } from "./keep.ts";
@@ -71,7 +73,7 @@ function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLEl
 function earningsMarks(figures: Financials | null, bars: readonly Bar[]): EarningsMark[] {
   return (figures?.quarters ?? []).flatMap((q) => {
     const bar = q.announced ? barFrom(bars, q.announced) : undefined;
-    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${q.epsEstimated ? "~" : ""}${signed(q.epsChange)}` }] : [];
+    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${markOf(q)}${signed(q.epsChange)}` }] : [];
   });
 }
 
@@ -108,7 +110,8 @@ class StockChart {
   #over: ReturnType<typeof makeOverlays>;
   #compare: ReturnType<typeof makeCompare>;
   #types: ReturnType<typeof makeTypePicker>;
-  #type = (): ChartType => this.#types.now();
+  /** A group's index has no highs or lows, so it is always a line. */
+  #type = (): ChartType => (this.#now && isGroup(this.#now.history.symbol) ? "closes" : this.#types.now());
   #indicators: ReturnType<typeof makeIndicators>;
   #picker: ReturnType<typeof makeIndicatorPicker>;
   #chosen = () => this.#picker.now();
@@ -219,6 +222,7 @@ class StockChart {
     const bars = aggregate(history.bars, timeframe);
     if (this.#now && this.#now.timeframe !== timeframe) this.#view.onto(this.#shown.map((b) => b.time), bars.map((b) => b.time));
     this.#now = { history, index, figures, timeframe };
+    this.#types.only(isGroup(history.symbol));
     this.#hidden = leftOut(bars, earliestLine(history.symbol));
     this.#draw(this.#now, bars);
   }
@@ -268,7 +272,7 @@ class StockChart {
   /** The strip under the chart, and the announcements. */
   #drawFigures({ history, figures, timeframe }: Request) {
     const { periods, unit } = stripFigures(figures, timeframe);
-    this.#over.strip.show(indexNamed(history.symbol) ? null : periods, [...this.#places.keys()], unit);
+    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit);
     this.#over.earnings.show(earningsMarks(figures, this.#shown));
   }
 
@@ -281,7 +285,7 @@ class StockChart {
     const { strengthEnd, indexEnd } = this.#series.show(bars, this.#hidden, against, timeframe, this.#type());
     this.#over.drawings.show(symbol, [...this.#places.keys()]);
     // Bases and buy points are for stocks.
-    const found = this.#over.bases.show(market ? [] : history.bars, this.#shown, timeframe);
+    const found = this.#over.bases.show(symbol.startsWith("^") ? [] : history.bars, this.#shown, timeframe);
     const selling = this.#picker.has("selling") && market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
     this.#over.marks.show({
       symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, indexEnd, levels: found.levels,

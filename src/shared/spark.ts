@@ -1,0 +1,40 @@
+// Yahoo's answer about a day of up to 20 stocks at once. Its older address, as only that has the day's volume, high and low.
+export const SPARK = "https://query1.finance.yahoo.com/v7/finance/spark";
+/** Yahoo refuses more than this in one request. */
+export const SPARK_MOST = 20;
+
+interface Entry {
+  meta: { chartPreviousClose?: number | null; regularMarketVolume?: number | null; regularMarketDayHigh?: number | null; regularMarketDayLow?: number | null };
+  timestamp?: number[];
+  indicators?: { quote?: { close?: (number | null)[] }[] };
+}
+export interface SparkAnswer { spark: { result?: { symbol: string; response?: Entry[] }[] | null } }
+
+/** A stock's latest day so far. What Yahoo doesn't give is null. */
+export interface SparkDay {
+  price: number;
+  /** When it last traded, in ms. */
+  at: number;
+  previousClose: number | null;
+  high: number | null;
+  low: number | null;
+  volume: number | null;
+}
+
+/** By Yahoo's own symbols, which have a dash for a dot. */
+export const sparkUrl = (names: readonly string[]) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=1d`;
+
+function dayOf({ meta, timestamp, indicators }: Entry): SparkDay | null {
+  const price = indicators?.quote?.[0]?.close?.at(-1), seconds = timestamp?.at(-1);
+  if (price == null || seconds == null) return null;
+  return {
+    price, at: seconds * 1000, previousClose: meta.chartPreviousClose || null,
+    high: meta.regularMarketDayHigh ?? null, low: meta.regularMarketDayLow ?? null, volume: meta.regularMarketVolume ?? null,
+  };
+}
+
+/** The day of each stock that Yahoo has a price for, by Yahoo's symbol. */
+export const readSpark = ({ spark }: SparkAnswer): Map<string, SparkDay> => new Map((spark.result ?? []).flatMap(({ symbol, response }) => {
+  const day = response?.[0] && dayOf(response[0]);
+  return day ? [[symbol, day] as const] : [];
+}));

@@ -4,9 +4,12 @@ import type { BulkStatus } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
 import { stocksOf, type Measured, type Ranks } from "./measures.ts";
 import { readPrices } from "./pass.ts";
+import { allAdjustedShown } from "./shown.ts";
 import { breadthBuilder } from "../shared/market.ts";
+import { AVERAGE_RISING } from "../shared/measures.ts";
 import { isReport, REPORTS, reportBuilder } from "../shared/reports.ts";
-import { justReported, resultsExpected, topRated } from "../shared/stocks.ts";
+import { growthIn, justReported, resultsExpected, topRated, trendReport } from "../shared/stocks.ts";
+import { isTrend } from "../shared/trend-reports.ts";
 import type { Bar, Market, Report, SymbolInfo } from "../shared/types.ts";
 
 let results = reportBuilder().finish();
@@ -43,6 +46,7 @@ export function buildReports(stocks: SymbolInfo[]): Promise<void> {
 /** The reports that go by measures and ratings, of the latest day or of a past one; null for the others. */
 function picked(name: string, ranks: Ranks, measured?: Measured) {
   if (name === "just-reported") return justReported(stocksOf(ranks, measured));
+  if (isTrend(name)) return { ...trendReport(stocksOf(ranks, measured), name), column: AVERAGE_RISING };
   if (name === "expected") return { ...resultsExpected(stocksOf(ranks, measured)), column: "expected" };
   return name === "top-rated" ? topRated(stocksOf(ranks, measured)) : null;
 }
@@ -51,15 +55,17 @@ export function report(name: string, status: BulkStatus, figuresComplete: boolea
   if (!isReport(name)) throw new HttpError(404, "No such report");
   const found = picked(name, ranks);
   if (found) {
-    const complete = status.complete && figuresComplete && (name !== "top-rated" || !!ranks.grades?.strength);
+    const complete = status.complete && figuresComplete && (name !== "top-rated" || !!ranks.grades?.strength) && (!isTrend(name) || !!ranks.prices);
     return { ...found, title: REPORTS[name], expected: status.expected, complete };
   }
   const snapshot = results(name);
   // Figures can arrive after prices. Join at read time without changing cached report rows.
-  const growth = snapshot.rows.length ? quarterlyGrowth() : null;
+  const growth = snapshot.rows.length ? quarterlyGrowth(allAdjustedShown()) : null;
   const rows = snapshot.rows.map(row => {
     const quarter = growth?.get(row.symbol);
-    return quarter ? { ...row, epsChange: quarter.epsChange, salesChange: quarter.salesChange } : row;
+    if (!quarter) return row;
+    const { epsChange, salesChange, epsOfficial } = quarter;
+    return { ...row, epsChange, salesChange, ...(epsOfficial !== undefined && { epsOfficial }) };
   });
   return { ...snapshot, rows, expected: status.expected, complete: status.complete };
 }
@@ -74,8 +80,7 @@ export function pastReport(name: string, found: Found, { measured, ranks }: { me
   const chosen = picked(name, ranks, measured);
   if (chosen) return { ...chosen, title: REPORTS[name], ...all };
   const snapshot = found(name);
-  const change = (symbol: string, key: string) => (measured.stocks.get(symbol)?.values[key] ?? null) as number | null;
-  const rows = snapshot.rows.map((row) => ({ ...row, epsChange: change(row.symbol, "epsChange0"), salesChange: change(row.symbol, "salesChange0") }));
+  const rows = snapshot.rows.map((row) => ({ ...row, ...growthIn((key) => measured.stocks.get(row.symbol)?.values[key]) }));
   return { ...snapshot, rows, ...all };
 }
 

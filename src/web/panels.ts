@@ -1,5 +1,6 @@
 // The panels that open at the side of the screen, one at a time, from the strip at its edge.
 // A new panel is one entry in the list given to makePanels.
+import { isGroup } from "../shared/industry.ts";
 import type { History } from "../shared/types.ts";
 import { el } from "./format.ts";
 import { drawn, type Icon } from "./icons.ts";
@@ -64,7 +65,8 @@ function heading({ title, general }: Panel, symbol: string, close: () => void) {
   const head = el("header"), name = el("h2", title);
   const button = el("button", "×", { type: "button", "aria-label": `Close ${title}`, title: "Close" });
   button.onclick = close;
-  if (!general) name.append(el("small", symbol));
+  // A group's index has no symbol to go by.
+  if (!general && !isGroup(symbol)) name.append(el("small", symbol));
   head.append(name, button);
   return head;
 }

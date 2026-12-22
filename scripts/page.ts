@@ -11,5 +11,11 @@ export const PAGE = {
   logLevel: "warning",
 } as const satisfies BuildOptions;
 
+/** The small script of the page before signing in. */
+export const SIGN_IN = { ...PAGE, entryPoints: ["src/web/sign-in.ts"], outfile: "dist/sign-in.js", sourcemap: false } as const satisfies BuildOptions;
+
+/** All of the page's styles in one file: a third to a half less to fetch than each by itself. */
+export const STYLES = { ...PAGE, entryPoints: ["src/web/page.css"], outfile: "dist/page.css", sourcemap: false } as const satisfies BuildOptions;
+
 /** What isn't made but copied from src/web. */
-export const isCopied = (file: string) => /\.(html|css)$/.test(file);
+export const isCopied = (file: string) => file.endsWith(".html") || file === "style.css";

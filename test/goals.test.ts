@@ -4,15 +4,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { dayCost, HEAVY, ORDINARY, peopleWithin, PLANNED, shares } from "../scripts/day-cost.ts";
 import { faults, FIRST_VISIT, HOST, PARTS, SHARE, zipped, type ReadyFile } from "../scripts/goals.ts";
-import { isCopied, PAGE } from "../scripts/page.ts";
+import { isCopied, PAGE, STYLES } from "../scripts/page.ts";
 
 /** What isn't fetched on the first visit of someone who is signed in. */
-const LATER = new Set(["help.html", "sign-in.html"]);
+const LATER = new Set(["help.html", "sign-in.html", "privacy.html", "style.css"]);
 
 test("script, styles and page keep to their part of the first visit", async () => {
-  const { outputFiles } = await build({ ...PAGE, sourcemap: false, write: false });
+  const made = await Promise.all([PAGE, STYLES].map((what) => build({ ...what, sourcemap: false, write: false })));
   const copied = readdirSync("src/web").filter((f) => isCopied(f) && !LATER.has(f));
-  const size = zipped(outputFiles[0]!.contents) + copied.reduce((sum, f) => sum + zipped(readFileSync(`src/web/${f}`)), 0);
+  const size = made.reduce((sum, { outputFiles }) => sum + zipped(outputFiles[0]!.contents), 0) + copied.reduce((sum, f) => sum + zipped(readFileSync(`src/web/${f}`)), 0);
   assert.ok(size <= PARTS.page, `${size} bytes zipped, and ${PARTS.page} is the most`);
 });
 
