@@ -1,6 +1,7 @@
 // The combined rating, from the ratings worked out before it.
 import { businessScore, combinedScore, groupRating, type Components } from "./formulas.ts";
-import { rankMetrics, type RatingReport } from "./ratings.ts";
+import { rankMetrics } from "./ratings.ts";
+import type { RatingReport } from "./strength.ts";
 import type { CompanyRatings } from "./company-ratings.ts";
 import type { Group } from "./groups.ts";
 
@@ -18,7 +19,7 @@ export function combine(groups: readonly Group[], prices: NonNullable<RatingRepo
   const scores = combinedRatings(Object.entries(companies.ranks).map(([symbol, row]) => ({
     symbol,
     earnings: row.earnings,
-    strength: prices.ratings[symbol]?.months12 ?? null,
+    strength: prices.ratings[symbol]?.months12 ?? prices.hidden?.[symbol] ?? null,
     industry: industry.get(symbol) ?? null,
     business: businessScore([row.sales, row.margin, row.roe]),
   })));

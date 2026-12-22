@@ -15,39 +15,42 @@ export function letter(rating: number | null): string {
   return LETTERS.find(([from]) => rating >= from)?.[1] ?? "E";
 }
 
+// ---- Places ----
+
+/** How many of `sorted`, lowest first, are smaller than `value`. */
+export function countBelow(sorted: ArrayLike<number>, value: number): number {
+  let from = 0, to = sorted.length;
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if (sorted[middle]! < value) from = middle + 1;
+    else to = middle;
+  }
+  return from;
+}
+
+/** The rating, 1 to 99, of what is above `below` of the `count` ranked ones. */
+export function ratingAmong(below: number, count: number): number {
+  return Math.min(99, Math.floor((99 * below) / count) + 1);
+}
+
 // ---- Relative strength ----
 
-/** A stock's close so many sessions ago; null without one. */
-export type PriceAt = (sessionsAgo: number) => number | null;
+/** Periods in trading days, and what the place on each one's change counts. */
+export type Weighted = readonly (readonly [sessions: number, weight: number])[];
 
-/** The latest close over the average close of the last `sessions`, today's included. */
-export function againstAverage(at: PriceAt, sessions: number): number | null {
-  const latest = at(0);
-  if (latest === null) return null;
-  let total = 0;
-  for (let i = 0; i < sessions; i++) {
-    const price = at(i);
-    // A gap leaves out only the windows that need that price.
-    if (price === null) return null;
-    total += price;
-  }
-  return latest / (total / sessions);
-}
-
-/** The mean of the changes over 3, 6, 9 and 12 months, the last 3 months counting twice. */
-export function yearStrength(at: PriceAt): number | null {
-  const latest = at(0), p3 = at(63), p6 = at(126), p9 = at(189), p12 = at(252);
-  return latest && p3 && p6 && p9 && p12
-    ? (2 * (latest / p3 - 1) + (latest / p6 - 1) + (latest / p9 - 1) + (latest / p12 - 1)) / 5
-    : null;
-}
-
-/** What each strength rating ranks. */
 export const STRENGTH = {
-  months3: (at: PriceAt) => againstAverage(at, 63),
-  months6: (at: PriceAt) => againstAverage(at, 126),
-  months12: yearStrength,
-};
+  months3: [[1, 1], [2, 1], [3, 1], [5, 1], [8, 2], [13, 3], [21, 5], [34, 6], [55, 8], [65, 12]],
+  months6: [
+    [1, 2], [2, 2], [3, 2], [5, 2], [8, 2], [13, 2], [21, 3], [25, 1], [30, 2], [35, 3],
+    [45, 3], [50, 4], [55, 3], [60, 5], [70, 5], [80, 4], [90, 4], [100, 12], [130, 20],
+  ],
+  months12: [[65, 2], [130, 1], [195, 1], [252, 1]],
+} as const satisfies Record<string, Weighted>;
+
+/** Only stocks at this price or more, and trading for this many days before the latest, are ranked against. */
+export const RANKED = { price: 0.8, sessions: 252, dollarsADay: 5000 };
+/** A company worth less, or a stock that hasn't traded for this many days, shows no strength rating. */
+export const SHOWN = { marketValue: 16e6, sessions: 21 };
 
 // ---- Earnings ----
 
@@ -134,49 +137,45 @@ export function groupRating(rank: number, of: number): number | null {
   return ratingAt(of - rank, of);
 }
 
-// ---- Buying and selling pressure ----
+// ---- Buying and selling ----
 
 export interface PressureDay {
   high: number;
   low: number;
   close: number;
   volume: number;
-  /** The change from the day before, as a share. */
-  move: number;
+  /** The close of the day before. */
+  before: number;
 }
 
-/**
- * A day's volume counts up to this many times the median day's, so that one day can't decide the
- * grade: with 65 sessions no day can be more than 2 in 34 of the weight. The median, because a huge
- * day would raise an average and so its own limit.
- */
-const MOST_VOLUME = 2;
-const clamp = (x: number) => Math.max(-1, Math.min(1, x));
+/** A day's change counts this many times, and up to this much of it either way. */
+const CHANGE = { weight: 5, most: 0.08 };
 
 /**
- * Each day scores from -1 to +1: half for where the close sits between the low and the high, half for
- * how far it moved from the day before, against twice the stock's own typical daily move. The days
- * are averaged by their volume, as a percent; null without any volume.
+ * Each day scores where it closed between its true low and high, -1 to 1, and how far it moved. The
+ * true range takes in the close of the day before. Days count by their volume, and the newest of 50
+ * counts 50 times what the oldest does. Oldest first; null without any volume.
  */
 export function pressureScore(days: readonly PressureDay[]): number | null {
-  const typical = average(days.map((d) => Math.abs(d.move)));
-  const most = MOST_VOLUME * days.map((d) => d.volume).sort((a, b) => a - b)[days.length >> 1]!;
-  let total = 0, balance = 0;
-  for (const { high, low, close, volume, move } of days) {
-    const place = high > low ? clamp((2 * close - high - low) / (high - low)) : 0;
-    const size = typical ? clamp(move / (2 * typical)) : 0;
-    const weight = Math.min(volume, most);
-    balance += (weight * (place + size)) / 2;
-    total += weight;
-  }
-  return total ? (100 * balance) / total : null;
+  let score = 0, total = 0;
+  days.forEach(({ high, low, close, volume, before }, i) => {
+    const top = Math.max(high, before), bottom = Math.min(low, before);
+    const place = top > bottom ? (2 * close - top - bottom) / (top - bottom) : 0;
+    const change = Math.max(-CHANGE.most, Math.min(CHANGE.most, close / before - 1));
+    score += (i + 1) * volume * (place + CHANGE.weight * change);
+    total += (i + 1) * volume;
+  });
+  return total ? score / total : null;
 }
 
-export function pressureLetter(percent: number): string {
-  if (percent >= 8) return "A";
-  if (percent >= 3) return "B";
-  if (percent <= -8) return "E";
-  return percent <= -3 ? "D" : "C";
+/** The score each letter starts at. */
+const PRESSURE_LETTERS: [from: number, letter: string][] = [
+  [0.52, "A+"], [0.32, "A"], [0.27, "A-"], [0.21, "B+"], [0.15, "B"], [0.11, "B-"],
+  [0.09, "C+"], [0.03, "C"], [0, "C-"], [-0.02, "D+"], [-0.09, "D"], [-0.13, "D-"],
+];
+
+export function pressureLetter(score: number): string {
+  return PRESSURE_LETTERS.find(([from]) => score >= from)?.[1] ?? "E";
 }
 
 // ---- Combined ----
