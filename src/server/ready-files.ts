@@ -1,7 +1,7 @@
 // Makes the ready-made files from what is stored: at home when one is asked for, for the host all of them each night.
 import { allBars, bulkSplits, storedExtras, storedHistory } from "./bulk.ts";
 import { knownFrom } from "./alert-check.ts";
-import { announcedDays, storedCompany } from "./companies.ts";
+import { announcedDays, olderFigures, storedCompany } from "./companies.ts";
 import type { Ranks } from "./measures.ts";
 import { namesakes, ownersOf } from "./owners.ts";
 import { daysAfter } from "../shared/periods.ts";
@@ -27,7 +27,7 @@ function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate }: O
   const { symbol } = info, own = measured.get(symbol);
   return own ? stockFile({
     ...info, bars, splits, dividends: dividends ?? null, firstTrade: firstTradeDate, measured: own,
-    company: storedCompany(symbol) ?? null, owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
+    company: storedCompany(symbol) ?? null, older: olderFigures(symbol), owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
     strengthBefore: (prices?.prior ?? []).flatMap(({ date, ranks }) => (date ? [{ date, rank: ranks[symbol] ?? null }] : [])),
   }) : null;
 }

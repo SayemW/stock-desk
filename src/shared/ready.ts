@@ -3,6 +3,7 @@
 import { readBars, shortBars, type ShortBars } from "./files.ts";
 import { parseKey } from "./measures.ts";
 import type { TableValues } from "./measure-types.ts";
+import { allFigures, type ShortFigures } from "./older-figures.ts";
 import type { OwnersShown } from "./owners.ts";
 import type { Company, Financials, History, Market, SymbolInfo } from "./types.ts";
 
@@ -14,6 +15,8 @@ export interface StockFile extends SymbolInfo {
   firstTrade: string | null;
   /** Null for a stock whose company SEC has no figures of. */
   company: Company | null;
+  /** The quarters and years from before the company's own; null until they are stored. */
+  older: ShortFigures | null;
   /** The day of the latest results, which may be out before their figures are. */
   announced: string | null;
   /** Every measure of the stock, ratings included, as the table has them. */
@@ -32,9 +35,11 @@ export function stockFile(file: Omit<StockFile, "bars"> & { bars: History["bars"
 export const historyOf = ({ symbol, bars, splits, dividends, firstTrade }: StockFile, fetchedAt: string): History =>
   ({ symbol, bars: readBars(bars), splits, ...(dividends && { dividends }), firstTradeDate: firstTrade, fetchedAt });
 
-/** The stored quarters and years as the panel shows them. */
-export const financialsOf = ({ company }: StockFile): Financials =>
-  ({ quarters: company?.quarters ?? [], years: company?.years ?? [], note: company ? null : "SEC's data has no figures for this stock." });
+/** All quarters and years, as the panel shows them. Null where the older ones aren't stored yet: then the server is asked. */
+export function financialsOf({ company, older }: Pick<StockFile, "company" | "older">): Financials | null {
+  if (!company) return { quarters: [], years: [], note: "SEC's data has no figures for this stock." };
+  return older && allFigures(company, older);
+}
 
 export interface MarketFile {
   /** The session that the whole set is of. */
