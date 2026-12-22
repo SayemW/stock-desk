@@ -19,7 +19,7 @@ test("the measures engine screens only current rows and reports counts after eac
   const { join } = await import("node:path");
   process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "desk-screen-"));
   await import("../src/server/owners.ts");
-  const { buildMeasures, screenStocks } = await import("../src/server/measures.ts");
+  const { buildMeasures, measuresBuilder, screenStocks, values } = await import("../src/server/measures.ts");
   const { db } = await import("../src/server/db.ts");
   const { decodeRule } = await import("../src/web/screen-rules.ts");
   const yesterday = bar("2026-01-05", 20);
@@ -40,5 +40,13 @@ test("the measures engine screens only current rows and reports counts after eac
   assert.deepEqual(screenStocks({ rules: [growth] }, ranks).rows, []);
   assert.equal(screenStocks({ rules: [] }, ranks).rows.length, 3);
   assert.throws(() => screenStocks({ rules: [price] }, ranks), /Invalid screen rules/);
+
+  // The day before, beside the latest and without touching it.
+  const day = measuresBuilder(["OLD", "A"].map(symbol => ({ symbol, name: symbol, exchange: "" })), new Map(), []);
+  for (const symbol of ["OLD", "A"]) day.add(symbol, [yesterday]);
+  const past = day.result();
+  assert.deepEqual([screenStocks({ rules: [] }, ranks, past).asOf, screenStocks({ rules: [] }, ranks).asOf], [yesterday.time, today.time]);
+  const close = (from?: typeof past) => values({ symbols: ["A"], ids: ["price"] }, ranks, from).rows[0]!.values.price;
+  assert.deepEqual([close(past), close()], [20, 10]);
   db.close();
 });

@@ -31,16 +31,26 @@ interface Stock {
   unsteady: number | null;
 }
 
+type Standing = ReturnType<ReturnType<typeof standings>["get"]>;
+
 /** The ratings as they stand, which are ranked elsewhere. */
 export interface Ranks {
   grades: Grades | null;
   prices: RatingReport;
+  /** Each stock's industry group; the current ones where this is left out. */
+  groups?: ReadonlyMap<string, NonNullable<Standing>>;
 }
 
-let stocks = new Map<string, Stock>();
-let snapshot: Snapshot = { asOf: null, updated: null };
-/** The P/E of the 500 largest companies together, losses and all. */
-let marketMultiple: number | null = null;
+/** What one pass over all stocks gave. */
+export interface Measured {
+  stocks: ReadonlyMap<string, Stock>;
+  snapshot: Snapshot;
+  /** The P/E of the 500 largest companies together, losses and all. */
+  marketMultiple: number | null;
+}
+
+/** The latest, which everything below reads unless it's given another. */
+let latest: Measured = { stocks: new Map(), snapshot: { asOf: null, updated: null }, marketMultiple: null };
 
 /** Quarterly changes, which a table row can also have from its own request. */
 const COMPANY_ONLY = new Set(["epsChange0", "salesChange0"]);
@@ -135,7 +145,7 @@ function multipleOf(all: Stock[], part: ReadonlyMap<string, number>): number | n
   return largest.length === LARGEST && earned > 0 ? sum(value) / earned : null;
 }
 
-/** Every stock's measures, from the bars of each; `finish` puts them in place of the last ones. */
+/** Every stock's measures, from the bars of each: `result` gives them, and `finish` puts them in place of the latest. */
 export function measuresBuilder(symbols: readonly SymbolInfo[], companies: ReadonlyMap<string, Company>, index: readonly Bar[]) {
   const infos = new Map(symbols.map((s) => [s.symbol, s]));
   const extras = storedExtras();
@@ -143,32 +153,32 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
   const common = commonFrom(index);
   const next = new Map<string, Stock>();
   let asOf: string | null = null;
-  return {
-    add(symbol: string, bars: Bar[]) {
-      if (!bars.length) return;
-      const own = { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) };
-      next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), own, common));
-      const day = bars.at(-1)!.time;
-      if (!asOf || day > asOf) asOf = day;
-    },
-    finish() {
-      const funds = fundCounts();
-      const steadiness = rankMetrics([...next.values()].map((s) => ({ symbol: s.symbol, steady: s.unsteady === null ? null : -s.unsteady })), ["steady"]);
-      const multiple = multipleOf([...next.values()], listingShares([...next.keys()].flatMap((s) => companies.get(s) ?? [])));
-      for (const stock of next.values()) {
-        const pe = stock.values.priceEarnings;
-        Object.assign(stock.values, {
-          steadiness: steadiness.get(stock.symbol)!.steady,
-          peVsMarket: typeof pe === "number" && multiple ? pe / multiple : null,
-          funds: funds.get(stock.symbol)?.funds ?? null,
-          fundsChange: funds.get(stock.symbol)?.change ?? null,
-        });
-      }
-      marketMultiple = multiple;
-      stocks = next;
-      snapshot = { asOf, updated: new Date().toISOString() };
-    },
-  };
+
+  function add(symbol: string, bars: Bar[]) {
+    if (!bars.length) return;
+    const own = { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) };
+    next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), own, common));
+    const day = bars.at(-1)!.time;
+    if (!asOf || day > asOf) asOf = day;
+  }
+
+  function result(): Measured {
+    const funds = fundCounts();
+    const steadiness = rankMetrics([...next.values()].map((s) => ({ symbol: s.symbol, steady: s.unsteady === null ? null : -s.unsteady })), ["steady"]);
+    const multiple = multipleOf([...next.values()], listingShares([...next.keys()].flatMap((s) => companies.get(s) ?? [])));
+    for (const stock of next.values()) {
+      const pe = stock.values.priceEarnings;
+      Object.assign(stock.values, {
+        steadiness: steadiness.get(stock.symbol)!.steady,
+        peVsMarket: typeof pe === "number" && multiple ? pe / multiple : null,
+        funds: funds.get(stock.symbol)?.funds ?? null,
+        fundsChange: funds.get(stock.symbol)?.change ?? null,
+      });
+    }
+    return { stocks: next, snapshot: { asOf, updated: new Date().toISOString() }, marketMultiple: multiple };
+  }
+
+  return { add, result, finish: () => { latest = result(); } };
 }
 
 export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promise<void> {
@@ -189,8 +199,6 @@ function business(grades: Grades) {
   }
   return found;
 }
-
-type Standing = ReturnType<ReturnType<typeof standings>["get"]>;
 
 /** The stock's industry group; `rating` stands in for a group that isn't ranked. */
 function groupValues(standing: Standing, rating: number | null): Record<string, Value> {
@@ -217,8 +225,7 @@ function strengthValues(strength: Rating | undefined): Record<string, Value> {
 }
 
 /** What is ranked against other stocks, and can change between builds. */
-function ranked({ grades, prices }: Ranks) {
-  const groups = standings();
+function ranked({ grades, prices, groups = standings() }: Ranks) {
   const lower = grades && business(grades);
   const combined = grades?.strength;
   return (symbol: string): Record<string, Value> => {
@@ -254,7 +261,7 @@ function checked(keys: unknown): string[] {
 
 const pick = (value: (key: string) => Value, keys: string[]) => Object.fromEntries(keys.map((k) => [k, value(k)]));
 
-export function screenStocks(input: unknown, ranks: Ranks): ScreenResult {
+export function screenStocks(input: unknown, ranks: Ranks, { stocks, snapshot } = latest): ScreenResult {
   const { rules, columns = [] } = (input ?? {}) as { rules?: unknown; columns?: unknown };
   if (!Array.isArray(rules) || rules.length > MAX_RULES || !rules.every(validRule)) throw new HttpError(400, "Invalid screen rules");
   const keys = [...new Set([...checked(columns), ...(rules as Rule[]).map(ruleKey)])];
@@ -271,7 +278,7 @@ export function screenStocks(input: unknown, ranks: Ranks): ScreenResult {
 }
 
 /** Stocks whose results came out in the days up to the latest session, newest first, then the largest rise. */
-export function justReported(): { asOf: string | null; covered: number; rows: Row[] } {
+export function justReported({ stocks, snapshot } = latest): { asOf: string | null; covered: number; rows: Row[] } {
   const { asOf } = snapshot;
   const traded = [...stocks.values()].filter((s) => asOf !== null && s.series.time.at(-1) === asOf);
   const number = (s: Stock, id: string) => (typeof s.values[id] === "number" ? s.values[id] : null);
@@ -297,7 +304,7 @@ export function justReported(): { asOf: string | null; covered: number; rows: Ro
  * Values for some stocks; those without stored prices are left out. So is a figure of a company not
  * read yet, where null would say that there is none.
  */
-export function values(input: unknown, ranks: Ranks): TableValues {
+export function values(input: unknown, ranks: Ranks, { stocks, snapshot } = latest): TableValues {
   const { symbols, ids } = (input ?? {}) as { symbols?: unknown; ids?: unknown };
   if (!Array.isArray(symbols) || symbols.length > 10_000) throw new HttpError(400, "Choose symbols");
   const keys = checked(ids);
@@ -314,12 +321,20 @@ export function values(input: unknown, ranks: Ranks): TableValues {
 
 /**
  * Every measure of one stock, from the prices its chart shows, so that the two agree. What needs all
- * stocks to compare with comes from the last build.
+ * stocks to compare with comes from the latest pass.
  */
 export async function stockValues(symbol: string, ranks: Ranks,
   load: () => Promise<{ info: SymbolInfo; history: History; company: Company | null; index: Bar[] }>): Promise<StockValues> {
+  // Without the source, what was stored will do.
+  const own = await load().catch((error: unknown) => {
+    if (!latest.stocks.has(symbol)) throw error;
+    return null;
+  });
+  const { stocks, snapshot, marketMultiple } = latest;
   const built = stocks.get(symbol);
-  const fresh = await load().then(({ info, history, company, index }) => {
+  const fresh = own ? remeasured(own) : built!;
+
+  function remeasured({ info, history, company, index }: NonNullable<typeof own>) {
     const extras = { ...history, announced: announcedDays(symbol).get(symbol) };
     const stock = measure(info, history.bars, company ?? undefined, extras, commonFrom(index));
     const pe = stock.values.priceEarnings;
@@ -330,11 +345,8 @@ export async function stockValues(symbol: string, ranks: Ranks,
       fundsChange: built?.values.fundsChange ?? null,
     });
     return stock;
-  }, (error: unknown) => {
-    // Without the source, what was stored will do.
-    if (built) return built;
-    throw error;
-  });
+  }
+
   const all = MEASURES.map((m) => m.id);
   return { ...snapshot, asOf: fresh.series.time.at(-1) ?? null, symbol, name: fresh.name, values: pick(reader(ranks)(fresh), all) };
 }
