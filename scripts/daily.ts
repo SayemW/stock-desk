@@ -8,6 +8,7 @@ import { jsonFile, tableFile } from "./daily-files.ts";
 import { download, keptPrices } from "../src/server/bulk.ts";
 import { downloadCompanies } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
+import { foundOn } from "../src/server/found-splits.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { rankAll } from "../src/server/rankings.ts";
 import { allSymbols } from "../src/server/symbols.ts";
@@ -37,6 +38,8 @@ async function bringUpToDate(symbols: string[], session: string) {
   for (const name of ["Prices", "Prices, again"]) {
     await download(symbols, (s) => pricesUpTo(s, session), { since, progress: progress(name) });
   }
+  const found = foundOn(session);
+  console.log(`Unlisted splits found on their first day: ${found.length}${found.length ? ` (${found.join(", ")})` : ""}`);
   // After the prices: earnings per share depend on the splits.
   for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { since, progress: progress(name) });
   await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });
