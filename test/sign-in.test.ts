@@ -137,7 +137,10 @@ test("signing in leads nowhere outside, whatever it's asked", async () => {
 test("under \"anyone\" a visitor looks but has nothing of their own", async () => {
   const desk = await open({ WHO: "anyone", INVITED: "" });
   assert.equal((await fetch(`${desk}/api/measures`)).status, 200);
-  assert.equal((await fetch(`${desk}/api/watch`)).status, 401);
+  const [list, ...others] = await (await fetch(`${desk}/api/watch`)).json() as { name: string; symbols: string[] }[];
+  assert.deepEqual([list!.name, list!.symbols.length, others.length], ["Watchlist", 12, 0]);
+  assert.equal((await fetch(`${desk}/api/own`)).status, 401);
+  assert.equal((await fetch(`${desk}/auth/forget`, { method: "POST", headers: { origin: desk } })).status, 401);
   assert.deepEqual(await (await fetch(`${desk}/auth/me`)).json(), { signIn: true, id: null, name: null });
   assert.equal((await browser().signIn(desk, "ben")).status, 303);
 });

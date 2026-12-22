@@ -110,7 +110,7 @@ class StockTable {
       const mark = this.sort?.key === c.key ? (this.sort.down ? " ↓" : " ↑") : "";
       const th = el("th", c.title + mark, c.text ? { class: "text" } : {});
       th.title = choices.get(c.key)?.name ?? c.title;
-      th.style.width = (c.text && c.key !== "symbol" ? 210 : Math.max(82, 32 + c.title.length * 8)) + "px";
+      th.style.width = (c.text && c.key !== "symbol" ? 210 : Math.max(82, 28 + c.title.length * 7)) + "px";
       th.onclick = () => this.sortBy({ key: c.key, down: this.sort?.key === c.key ? !this.sort.down : !c.text });
       if (c.key === "symbol") this.flags.heading(th);
       titles.append(th);

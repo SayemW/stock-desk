@@ -2,6 +2,7 @@
 // line each. What needs a sentence shows while the pointer rests on the figure it belongs to.
 import type { BulkStatus } from "../server/bulk.ts";
 import type { StockValues, Value } from "../shared/measure-types.ts";
+import { NAMES } from "../shared/names.ts";
 import type { Financials } from "../shared/types.ts";
 import { amount, direction, el, month, signed } from "./format.ts";
 
@@ -16,6 +17,9 @@ export function ratingsMessage(status: BulkStatus): string {
 const rank = (v?: Value) => (typeof v === "number" ? String(v) : "—");
 const grade = (v?: Value) => (typeof v === "string" ? v : "—");
 
+/** The short name, and the whole one for the pointer where they differ. */
+const called = (id: keyof typeof NAMES) => ({ label: NAMES[id].short, ...(NAMES[id].name !== NAMES[id].short && { title: NAMES[id].name }) });
+
 /** One line of the ratings: its label, the value, and what the pointer brings up. */
 export interface RatingLine {
   label: string;
@@ -23,19 +27,19 @@ export interface RatingLine {
   title?: string;
 }
 
-/** The ratings, 12-month strength first. `noEarnings` says why a company has no earnings rating. */
+/** The ratings. `noEarnings` says why a company has no rating for its earnings. */
 export function ratingLines(v: StockValues["values"], noEarnings = ""): RatingLine[] {
-  const earnings: RatingLine = { label: "Earnings", value: rank(v.earnings) };
-  if (earnings.value === "—" && noEarnings) earnings.title = `No earnings rating: ${noEarnings}.`;
+  const earnings: RatingLine = { ...called("earnings"), value: rank(v.earnings) };
+  if (earnings.value === "—" && noEarnings) earnings.title = `No ${NAMES.earnings.name}: ${noEarnings}.`;
   return [
-    { label: "Strength, 12 months", value: rank(v.strength12) },
-    { label: "6 / 3 months", value: `${rank(v.strength6)} / ${rank(v.strength3)}`, title: "Strength over 6 and over 3 months" },
-    { label: "Combined", value: rank(v.combined) },
+    { ...called("strength12"), value: rank(v.strength12) },
+    { label: `${NAMES.strength6.short} / ${NAMES.strength3.short}`, value: `${rank(v.strength6)} / ${rank(v.strength3)}`, title: "6-month and 3-month RS Rating" },
+    { ...called("combined"), value: rank(v.combined) },
     earnings,
-    { label: "Industry group", value: rank(v.industryRating) },
-    { label: "Buying / selling", value: grade(v.pressure) },
-    { label: "Sales and profits", value: grade(v.business) },
-    { label: "Steadiness", value: rank(v.steadiness), title: "How steadily earnings have grown" },
+    { ...called("industryRating"), value: rank(v.industryRating) },
+    { ...called("pressure"), value: grade(v.pressure) },
+    { ...called("business"), value: grade(v.business) },
+    { ...called("steadiness"), value: rank(v.steadiness), title: `${NAMES.steadiness.name}: how steadily earnings have grown` },
   ];
 }
 
@@ -56,7 +60,7 @@ export function showRatings(root: HTMLElement, values: StockValues | string | nu
   if (values && note && lines.every(unknown)) return root.replaceChildren(remark("No ratings yet", note));
   const list = el("dl");
   for (const line of lines) {
-    const { label, value } = line, title = line.title ?? (unknown(line) ? note : "");
+    const { label, value } = line, title = [line.title, unknown(line) && note].filter(Boolean).join(". ");
     const about: Record<string, string> = title ? { title } : {};
     list.append(el("dt", label, about), el("dd", value, about));
   }
