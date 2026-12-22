@@ -86,3 +86,24 @@ test("a refusal is waited out, and a lasting one stops the pass", async () => {
   await downloadCompanies(["S1", "S2", "S3"], { source, workers: 1, pause: 1, each: 0 });
   assert.equal(asked, 3);
 });
+
+test("both workers keep to a wait the other lengthens, and both stop when one is shut out", async () => {
+  const { HttpError } = await import("../src/server/fetch.ts");
+  const calls: [string, number][] = [];
+  const start = Date.now();
+  const source = {
+    state: async (symbol: string) => {
+      calls.push([symbol, Date.now() - start]);
+      if (symbol === "P2") await new Promise((r) => setTimeout(r, 40));
+      throw new HttpError(429, "slow down");
+    },
+    record: async () => {
+      throw new Error("not reached");
+    },
+  };
+  await downloadCompanies(["P1", "P2", "P3"], { source, pause: 100, each: 0 });
+  assert.ok(calls.filter(([s]) => s === "P1")[1]![1] >= 130, JSON.stringify(calls));
+  assert.equal(calls.filter(([s]) => s === "P1").length, 3);
+  assert.ok(calls.filter(([s]) => s === "P2").length < 3, JSON.stringify(calls));
+  assert.ok(!calls.some(([s]) => s === "P3"));
+});

@@ -83,13 +83,19 @@ export async function downloadCompanies(
   let done = 0;
   let inARow = 0;
   let holdUntil = 0;
+  let shutOut = false;
+  // Another worker may lengthen the wait while this one sleeps.
+  const waitOut = async () => {
+    while (Date.now() < holdUntil) await sleep(holdUntil - Date.now());
+  };
   await Promise.all(
     Array.from({ length: workers }, async () => {
       for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
-        await sleep(holdUntil - Date.now());
         const started = Date.now();
         let fetched = false;
         for (let attempt = 1; ; attempt++) try {
+          await waitOut();
+          if (shutOut) return;
           const state = await source.state(symbol);
           const old = before.get(symbol);
           // Earnings depend on the splits known, as well as on what was filed.
@@ -111,11 +117,13 @@ export async function downloadCompanies(
           const refused = error instanceof HttpError && (error.status === 429 || error.status === 403);
           if (refused && attempt <= 2) {
             holdUntil = Math.max(holdUntil, Date.now() + pause);
-            await sleep(holdUntil - Date.now());
             continue;
           }
           // Still refused after waiting: more asking would only keep us shut out.
-          if (refused) queue.length = 0;
+          if (refused) {
+            shutOut = true;
+            queue.length = 0;
+          }
           save(symbol, "failed", null, null);
           // Offline or shut out: stop asking, and carry on another time.
           if (++inARow >= 25) queue.length = 0;
