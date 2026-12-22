@@ -41,6 +41,12 @@ test("a period without a column is worked out from the closes, and is left out w
   assert.deepEqual(values(stocks, asked).rows[0]!.values, {});
 });
 
+test("the usual period is found with its length named or left out", () => {
+  const usual = (key: string) => fromTable({ ...table, columns: { [key]: [7, 8, 9, 10] } });
+  for (const [has, asked] of [["vsAverage", "vsAverage:50:d"], ["vsAverage:50:d", "vsAverage"], ["changeOver", "changeOver:4:w"]]) assert.equal(usual(has!).value(1, asked!), 8);
+  assert.equal(usual("vsAverage").value(1, "vsAverage:50:w"), undefined);
+});
+
 test("the reports that go by measures and ratings come from the table too", () => {
   assert.deepEqual(justReported(stocks).rows.map((r) => [r.symbol, r.epsChange, r.awaiting]), [["B", null, true], ["A", 25, undefined]]);
   assert.deepEqual(resultsExpected(stocks).rows.map((r) => r.symbol), ["B", "A"]);

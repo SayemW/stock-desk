@@ -20,12 +20,24 @@ export interface Stocks extends Snapshot {
 /** The closes of a stock, for a period that the table has no column for. */
 export type Closes = (symbol: string) => Dated | null;
 
+/** The same measure's other name: a period that is the usual one may be named or left out. */
+function otherName(key: string): string | null {
+  const { measure: { id, period }, n, unit } = parseKey(key) ?? { measure: {} };
+  if (!period || n !== period.n || unit !== period.unit) return null;
+  return key === id ? `${id}:${n}:${unit}` : id!;
+}
+
 export function fromTable({ asOf, updated, symbols, names, columns }: Table, closes: Closes = () => null): Stocks {
+  const found = new Map<string, readonly Value[] | null>();
+  function column(key: string) {
+    if (!found.has(key)) found.set(key, [key, otherName(key)].flatMap((name) => (name !== null && Object.hasOwn(columns, name) ? [columns[name]!] : []))[0] ?? null);
+    return found.get(key)!;
+  }
   function overOwnPeriod(symbol: string, key: string) {
     const asked = parseKey(key), own = asked?.measure.period && closes(symbol);
     return own ? overPeriod(own, asked!.measure.id, asked!.n, asked!.unit) : undefined;
   }
-  return { asOf, updated, symbols, names, value: (i, key) => (Object.hasOwn(columns, key) ? columns[key]![i] : overOwnPeriod(symbols[i]!, key)) };
+  return { asOf, updated, symbols, names, value: (i, key) => { const own = column(key); return own ? own[i] : overOwnPeriod(symbols[i]!, key); } };
 }
 
 const areKeys = (keys: unknown): keys is string[] =>
