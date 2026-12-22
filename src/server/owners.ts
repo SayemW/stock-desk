@@ -2,7 +2,7 @@
 // (scripts/owners.ts), and published as one file, which the app takes from there.
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { allCompanies } from "./companies.ts";
+import { storedCompany } from "./companies.ts";
 import { bulkSplits } from "./bulk.ts";
 import { DATA_DIR, PUBLISHED } from "./config.ts";
 import { db } from "./db.ts";
@@ -13,7 +13,7 @@ import { allSymbols } from "./symbols.ts";
 import { WORTH } from "../shared/groups.ts";
 import { OWNERS_TAG, ownersShown, type Listing, type OwnerFile, type OwnersShown, type StockOwners } from "../shared/owners.ts";
 import { isPacked, type Packed } from "../shared/manifest.ts";
-import type { Company } from "../shared/types.ts";
+import type { Company, SymbolInfo } from "../shared/types.ts";
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS owner_quarters (day TEXT PRIMARY KEY, coverage INTEGER NOT NULL);
@@ -82,24 +82,29 @@ const held = (symbol: string) => {
   return row ? (JSON.parse(String(row.data)) as StockOwners) : null;
 };
 
+/** The symbols whose companies have the same name, by symbol: a company's classes, and now and then another company. */
+export function namesakes(all: readonly SymbolInfo[]): ReadonlyMap<string, readonly string[]> {
+  const byName = Map.groupBy(all, (s) => companyKey(s.name));
+  return new Map([...byName.values()].flatMap((alike) => alike.map((s) => [s.symbol, alike.map((a) => a.symbol)] as const)));
+}
+
 /** The company's listed classes that share one count of shares, the one asked for first. */
-async function classes(symbol: string): Promise<Company[]> {
-  const all = await allSymbols(), name = all.find((s) => s.symbol === symbol)?.name;
-  if (!name) return [];
-  const alike = all.filter((s) => companyKey(s.name) === companyKey(name)).map((s) => s.symbol);
-  const found = [...allCompanies(alike)], own = found.find((c) => c.symbol === symbol);
+function classes(symbol: string, alike: readonly string[]): Company[] {
+  const found = alike.flatMap((s) => storedCompany(s) ?? []), own = found.find((c) => c.symbol === symbol);
   const count = (c: Company) => (c.shares ?? 0) / (WORTH.get(c.symbol) ?? 1);
   return own ? [own, ...found.filter((c) => c !== own && c.sic === own.sic && count(c) === count(own))] : [];
 }
 
-/** What the Owners panel shows; without `quarters` before anything has been counted. */
-export async function owners(symbol: string): Promise<OwnersShown> {
+/** What the Owners panel shows, given the stock's `namesakes`; without `quarters` before anything has been counted. */
+export function ownersOf(symbol: string, alike: readonly string[] = []): OwnersShown {
   const quarters = db.prepare("SELECT day, coverage AS funds FROM owner_quarters ORDER BY day DESC").all() as unknown as OwnerFile["quarters"];
   const none = quarters.map(() => null), stock = held(symbol) ?? { funds: none, shares: none, largest: [] };
   const listing = (c: { symbol: string; counts?: Listing["counts"] }, of: StockOwners): Listing => ({ stock: of, splits: bulkSplits(c.symbol), counts: c.counts ?? [] });
-  const [own, ...others] = await classes(symbol);
+  const [own, ...others] = quarters.length ? classes(symbol, alike) : [];
   return ownersShown(quarters, [listing(own ?? { symbol }, stock), ...others.flatMap((c) => {
     const of = held(c.symbol);
     return of ? [listing(c, of)] : [];
   })]);
 }
+
+export const owners = async (symbol: string): Promise<OwnersShown> => ownersOf(symbol, namesakes(await allSymbols()).get(symbol));

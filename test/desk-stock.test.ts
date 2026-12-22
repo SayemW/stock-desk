@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shortBars, shortTable } from "../src/shared/files.ts";
+import { shortFigures, type ShortFigures } from "../src/shared/older-figures.ts";
 import { stockFile, type MarketFile } from "../src/shared/ready.ts";
 import type { Bar, Company, Financials, History, Market, Row } from "../src/shared/types.ts";
 import type { CompanyNumbers } from "../src/shared/company-numbers.ts";
@@ -18,8 +19,11 @@ const company: Company = {
   quarters: ["2026-03-31", "2026-06-30", "2026-09-30"].map((end) => ({ end, eps: 1, sales: 100, epsChange: 10, salesChange: 5, filed: end })) as unknown as Company["quarters"],
   annual: { netIncome: null, grossProfit: null, operatingIncome: null, equity: null, operatingCashFlow: null, longTermDebt: null },
 };
-const stock = (symbol: string, days: number, firstTrade: string | null, more: { company?: Company; receipt?: boolean } = {}) =>
-  stockFile({ symbol, name: symbol, exchange: "NYSE", bars: bars(days), splits: [], dividends: [], firstTrade, company: null, announced: null, strengthBefore: [], ...more });
+/** One quarter more than the company is stored with. */
+const older = shortFigures({ quarters: [{ ...company.quarters[0]!, start: "2025-10-01", end: "2025-12-31", announced: "2026-02-01" }], years: [] });
+const stock = (symbol: string, days: number, firstTrade: string | null, more: { company?: Company; older?: ShortFigures | null; receipt?: boolean } = {}) =>
+  stockFile({ symbol, name: symbol, exchange: "NYSE", bars: bars(days), splits: [], dividends: [], firstTrade, company: null, older: null, announced: null, strengthBefore: [], ...more,
+    owners: { quarters: [], largest: [] }, measured: { symbol, name: symbol, values: {}, priceDay: END, partial: false, before: null } });
 
 const symbols = ["OLD", "NEW", "ABR", "HALF"], blank = symbols.map(() => null);
 const market: Market = { days: [], expected: 4, complete: true };
@@ -31,7 +35,7 @@ const files: Record<string, unknown> = {
   market: { day: END, market, indexes: { "^GSPC": shortBars(bars(730)) } } satisfies MarketFile,
   "index/^IXIC": shortBars(bars(700)),
   "weeks/^GSPC": shortBars(bars(1500)),
-  "stock/OLD": stock("OLD", 730, "1999-01-04", { company }),
+  "stock/OLD": stock("OLD", 730, "1999-01-04", { company, older }),
   "stock/NEW": stock("NEW", 30, "2026-11-20"),
   "stock/ABR": stock("ABR", 730, null, { company, receipt: true }),
   "stock/HALF": stock("HALF", 300, null),
@@ -50,7 +54,8 @@ test("a stock's prices, figures and numbers come from one file, fetched once", a
   const { ask, fetched } = desk();
   const [prices, figures, numbers] = await Promise.all([ask<History>("history/OLD"), ask<Financials>("financials/OLD"), ask<CompanyNumbers>("company/OLD")]);
   assert.deepEqual([prices.bars.length, prices.bars.at(-1)!.close, prices.bars.at(-1)!.time], [730, 829, END]);
-  assert.deepEqual([figures.quarters.length, figures.note], [3, null]);
+  assert.deepEqual([figures.quarters.length, figures.note], [4, null]);
+  assert.deepEqual(figures.quarters.map((q) => q.end), ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"]);
   assert.equal(numbers.marketValue, 829_000);
   assert.deepEqual(fetched.toSorted(), ["first", "market", "stock/OLD"]);
 });
@@ -65,6 +70,10 @@ test("a company without figures has none, and a receipt has no market value", as
   assert.equal(await ask("company/NEW"), null);
   assert.match((await ask<Financials>("financials/NEW")).note!, /no figures/);
   assert.equal((await ask<CompanyNumbers>("company/ABR")).marketValue, null);
+});
+
+test("quarters and years that aren't all in the file are the server's to answer", async () => {
+  assert.equal(await desk().ask("financials/ABR"), undefined);
 });
 
 test("rows, the market and the indexes", async () => {
