@@ -2,9 +2,8 @@
 import { currentBase, findBases } from "../shared/bases.ts";
 import { pack, priceValues } from "../shared/measures.ts";
 import { percentChange } from "../shared/series.ts";
-import type { StockValues, Value } from "../shared/measure-types.ts";
+import type { Value } from "../shared/measure-types.ts";
 import type { History } from "../shared/types.ts";
-import { api } from "./api.ts";
 import { amount, direction, el, price, signed } from "./format.ts";
 
 export interface Fact { label: string; text: string; tone?: string; hint?: string }
@@ -70,16 +69,6 @@ export function makeHeader(box: HTMLElement) {
     }));
   }
 
-  async function load() {
-    const symbol = wanted;
-    if (!symbol || symbol.startsWith("^")) return;
-    const found = await api<StockValues>(`values/${encodeURIComponent(symbol)}`).catch(() => null);
-    if (!found || symbol !== wanted) return;
-    stored = found.values;
-    // Without bars there is nothing to say about the price or a base, stored or not.
-    if (history) draw();
-  }
-
   return {
     /** The stock on the chart and its prices, or null while they're on the way. */
     show(symbol: string, next: History | null) {
@@ -87,11 +76,14 @@ export function makeHeader(box: HTMLElement) {
       wanted = symbol;
       history = next;
       own = next ? barValues(next) : {};
-      if (!next) return box.replaceChildren();
-      draw();
-      void load();
+      if (next) draw();
+      else box.replaceChildren();
     },
-    /** Ranks arrive and change while the download goes on. */
-    refresh: () => void load(),
+    /** What the server measured, for the facts that bars alone don't give. */
+    measured(values: Record<string, Value>) {
+      stored = values;
+      // Without bars there is nothing to say about the price or a base, stored or not.
+      if (history) draw();
+    },
   };
 }
