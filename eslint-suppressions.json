@@ -40,21 +40,8 @@
       "count": 1
     }
   },
-  "src/shared/bases.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/shared/company-numbers.ts": {
     "complexity": {
-      "count": 1
-    }
-  },
-  "src/shared/drawings.ts": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -93,39 +80,6 @@
   "src/web/compare.ts": {
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/web/drawings.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/web/figures-strip.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "src/web/price-marks.ts": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "test/bases.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/earnings-marks.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "test/price-marks.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
     }
   }
 }
