@@ -11,7 +11,15 @@ DATA_DIR=/path/to/copy npm run speed
 It never downloads all stocks, but prices older than a day are fetched again for the six stocks it
 switches between, before anything is timed.
 
+The goals for the online version, and what the free host allows, are in `scripts/goals.ts`. CI fails when the
+page itself gets too large, or when a day of fifty people would take more than half of what is free. That sum,
+with its assumptions, is `scripts/day-cost.ts`; `node scripts/day-cost.ts` prints it.
+
 ## Reading it
+
+- **Goal online**: what the ready-made version is to reach. The app on one's own computer is measured
+  against it meanwhile. "First visit, slow line and processor" starts with an empty cache, 10 Mbit/s with
+  40 ms of delay and a processor four times slower. It has no goal of its own yet.
 
 - **Median, slowest**: from the action until the result is painted, which is what a person waits for.
   Anything else the computer is doing makes these longer.
