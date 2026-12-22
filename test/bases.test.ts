@@ -70,7 +70,7 @@ test("stages count up and start again after an undercut", () => {
 
 test("later days never change an earlier breakout", () => {
   const bars = path(60, up, [15, 92], [20, 99], [1, 102], [20, 125], [15, 115], [20, 123], [3, 128], [40, 80]);
-  const facts = (b: Bar[]) => findBases(b).filter((x) => x.status !== "forming").map(({ status, ...rest }) => rest);
+  const facts = (b: Bar[]) => findBases(b).filter((x) => x.status !== "forming").map((x) => ({ ...x, status: "" }));
   const all = facts(bars);
   assert.ok(all.length >= 2);
   for (let n = 1; n <= bars.length; n++) {

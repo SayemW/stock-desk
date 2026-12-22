@@ -1,6 +1,5 @@
 // Every rating at a glance: one line each, beside the chart, with the fiscal years next to them.
 import type { BulkStatus } from "../server/bulk.ts";
-import { letter } from "../shared/company-ratings.ts";
 import type { StockValues, Value } from "../shared/measure-types.ts";
 import type { Financials } from "../shared/types.ts";
 import { amount, direction, el, month, signed } from "./format.ts";

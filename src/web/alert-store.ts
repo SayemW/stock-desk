@@ -1,0 +1,75 @@
+// The alerts kept in this browser, and the latest price known for each of their stocks.
+import { levels, quote, type Quote, type StockAlert } from "../shared/alerts.ts";
+import type { Bar } from "../shared/types.ts";
+import { api } from "./api.ts";
+
+const KEY = "stock-desk:alerts";
+
+function valid(a: Partial<StockAlert> | null): a is StockAlert {
+  return !!a && typeof a.symbol === "string" && typeof a.kind === "string" && Object.hasOwn(levels, a.kind) &&
+    typeof a.above === "boolean" && (a.target === null || Number.isFinite(a.target));
+}
+
+/** Null if what is stored can't be read, so that it's never written over. */
+function stored(): StockAlert[] | null {
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    return Array.isArray(found) && found.every(valid) ? found : null;
+  } catch {
+    return null;
+  }
+}
+
+function newer(chart: Quote | undefined, bulk: Quote | undefined): Quote | null {
+  if (!bulk || !chart) return bulk ?? chart ?? null;
+  if (chart.date !== bulk.date) return chart.date > bulk.date ? chart : bulk;
+  return chart.fetchedAt > bulk.fetchedAt ? chart : bulk;
+}
+
+export type AlertStore = ReturnType<typeof makeAlertStore>;
+
+/** `changed` is called whenever an alert or a price does. */
+export function makeAlertStore(changed: () => void) {
+  const first = stored();
+  let alerts = first ?? [];
+  let quotes: Record<string, Quote> = {};
+  let state: "checking" | "ready" | "failed" = "checking";
+  let request = 0;
+  const viewed = new Map<string, Quote>();
+
+  async function refresh() {
+    const id = ++request;
+    const params = new URLSearchParams();
+    for (const symbol of new Set(alerts.map((a) => a.symbol))) params.append("symbol", symbol);
+    const found = alerts.length ? await api<Record<string, Quote>>(`alert-quotes?${params}`).catch(() => null) : {};
+    if (request !== id) return;
+    if (found) quotes = found;
+    state = found ? "ready" : "failed";
+    changed();
+  }
+
+  return {
+    readable: first !== null,
+    all: () => alerts,
+    state: () => state,
+    latest: (symbol: string) => newer(viewed.get(symbol), quotes[symbol]),
+    refresh,
+    /** False if the browser wouldn't store them; then nothing has changed. */
+    save(next: StockAlert[]): boolean {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(next));
+      } catch {
+        return false;
+      }
+      alerts = next;
+      state = "checking";
+      changed();
+      void refresh();
+      return true;
+    },
+    observe(symbol: string, bars: Bar[], fetchedAt: string) {
+      viewed.set(symbol, quote(bars, Date.parse(fetchedAt) || 0));
+      changed();
+    },
+  };
+}

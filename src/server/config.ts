@@ -12,5 +12,11 @@ export const SEC_CONTACT = process.env.SEC_CONTACT ?? "";
 export const USER_AGENT = "stock-desk/0.1";
 /** False with BULK=0: nothing is downloaded for all stocks, and what's stored is what there is. */
 export const BULK = process.env.BULK !== "0";
+/**
+ * Where the daily build is published: the project's releases on GitHub. PUBLISHED=0 leaves it out,
+ * and the app then downloads everything itself.
+ */
+const RELEASES = "https://github.com/SayemW/stock-desk/releases";
+export const PUBLISHED = process.env.PUBLISHED === "0" ? "" : (process.env.PUBLISHED ?? RELEASES).replace(/\/+$/, "");
 
 mkdirSync(DATA_DIR, { recursive: true });

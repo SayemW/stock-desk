@@ -5,10 +5,15 @@ export function makeTree(root: HTMLElement, lists: HTMLSelectElement, reports: H
   const search = el("input", "", { type: "search", placeholder: "Find lists, screens…", "aria-label": "Filter lists, screens and reports" });
   const content = el("div");
   root.append(search, content);
+  lists.hidden = reports.hidden = true;
+  const activeList = el("strong");
+  activeList.style.cssText = "max-width: 14ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis";
+  lists.before(activeList);
   const folded = new Set<string>();
   function draw() {
     const query = search.value.trim().toLowerCase();
     content.replaceChildren();
+    activeList.title = activeList.textContent = lists.selectedOptions[0]?.text ?? "";
     function section(title: string, picker: HTMLSelectElement, options: HTMLOptionElement[], folder = "") {
       const matches = options.filter(o => o.value && (title + " " + o.text).toLowerCase().includes(query));
       if (!matches.length) return;
@@ -17,7 +22,9 @@ export function makeTree(root: HTMLElement, lists: HTMLSelectElement, reports: H
       group.open = !!query || !folded.has(key);
       const summary = el("summary", title);
       summary.onclick = () => {
-        if (!query) group.open ? folded.add(key) : folded.delete(key);
+        if (query) return;
+        if (group.open) folded.add(key);
+        else folded.delete(key);
       };
       group.append(summary);
       for (const option of matches) {
