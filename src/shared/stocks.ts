@@ -1,6 +1,7 @@
 // Screens, the table's values and the reports that pick stocks by them, over all stocks at once. They
 // run on the server from its memory, and in the browser from a ready-made table.
 import type { Table } from "./files.ts";
+import type { Before } from "./full-day.ts";
 import type { Rule, ScreenResult, Snapshot, TableValues, Value } from "./measure-types.ts";
 import { IN, MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
 import { MIN_PRICE, MIN_VOLUME, TOP } from "./reports.ts";
@@ -15,6 +16,22 @@ export interface Stocks extends Snapshot {
    * and "epsEstimated". Undefined where it isn't known yet, while null says that there is none.
    */
   value(i: number, key: string): Value | undefined;
+  /** What today's whole-day figures are worked out from, once the day is over. */
+  before(i: number): Before | null;
+}
+
+/** A table's columns for `Stocks.before`, which only whoever makes the table and `fromTable` need to know. */
+export const BEFORE: Readonly<Record<string, (before: Before) => Value>> = {
+  beforeDay: (b) => b.day, beforeClose: (b) => b.close, beforeRanges: (b) => b.ranges, beforeAverage: (b) => b.fifty?.average ?? null,
+  beforeDollars: (b) => b.fifty?.dollars ?? null, beforeUp: (b) => b.fifty?.up ?? null, beforeDown: (b) => b.fifty?.down ?? null,
+};
+
+function beforeIn(columns: Table["columns"], i: number): Before | null {
+  const of = <T extends Value>(key: string) => (columns[key]?.[i] ?? null) as T | null;
+  const day = of<string>("beforeDay"), average = of<number>("beforeAverage");
+  if (day === null) return null;
+  const fifty = average === null ? null : { average, dollars: of<number>("beforeDollars")!, up: of<number>("beforeUp")!, down: of<number>("beforeDown")! };
+  return { day, close: of<number>("beforeClose")!, fifty, ranges: of<number>("beforeRanges") };
 }
 
 /** The closes of a stock, for a period that the table has no column for. */
@@ -37,7 +54,7 @@ export function fromTable({ asOf, updated, symbols, names, columns }: Table, clo
     const asked = parseKey(key), own = asked?.measure.period && closes(symbol);
     return own ? overPeriod(own, asked!.measure.id, asked!.n, asked!.unit) : undefined;
   }
-  return { asOf, updated, symbols, names, value: (i, key) => { const own = column(key); return own ? own[i] : overOwnPeriod(symbols[i]!, key); } };
+  return { asOf, updated, symbols, names, value: (i, key) => { const own = column(key); return own ? own[i] : overOwnPeriod(symbols[i]!, key); }, before: (i) => beforeIn(columns, i) };
 }
 
 const areKeys = (keys: unknown): keys is string[] =>
@@ -109,7 +126,7 @@ export function values(stocks: Stocks, { symbols, ids }: { symbols: readonly str
     if (i === undefined) return [];
     const known = ids.filter((id) => stocks.value(i, id) !== undefined);
     return [{ symbol, name: stocks.names[i]!, values: pick(stocks, i, known),
-      priceDay: String(stocks.value(i, "priceDay")), partial: stocks.value(i, "partial") === true }];
+      priceDay: String(stocks.value(i, "priceDay")), partial: stocks.value(i, "partial") === true, before: stocks.before(i) }];
   });
   return { asOf: stocks.asOf, updated: stocks.updated, rows };
 }

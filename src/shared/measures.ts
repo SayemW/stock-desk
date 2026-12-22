@@ -3,7 +3,8 @@ import { PATTERN_MEASURE, PATTERNS } from "./bases.ts";
 import { unsteadinessOf } from "./formulas.ts";
 import { NAMES } from "./names.ts";
 import { type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
-import { percentChange, RANGE_DAYS, sma, trueRange } from "./series.ts";
+import { percentChange, sma } from "./series.ts";
+import { daysBefore, fullDayValues } from "./full-day.ts";
 import type { Bar, Period } from "./types.ts";
 
 /** Every letter a grade can be, best first: the order to sort and list them in. */
@@ -178,6 +179,9 @@ export function pack(bars: readonly Bar[]): Series {
   };
 }
 
+/** The latest finished day; -1 without one. */
+export const fullDay = (s: Series) => s.close.length - (s.partial ? 2 : 1);
+
 const mean = (list: ArrayLike<number>, from: number, to: number) => {
   let sum = 0;
   for (let i = from; i < to; i++) sum += list[i]!;
@@ -208,43 +212,9 @@ export function overPeriod(s: Dated, id: string, n: number, unit: PeriodUnit): n
 }
 
 /** What needs whole days' volume and range; `full` is the latest finished day, -1 without one. */
-function fullDayValues(s: Series, full: number): Record<string, Value> {
+function ofFullDay(s: Series, full: number): Record<string, Value> {
   if (full < 0) return { volume: null, volumeVsAverage: null, avgVolume: null, dollarVolume: null, upDownVolume: null, closingRange: null, range: null };
-  const volume = s.volume[full]!, low = s.low[full]!, high = s.high[full]!;
-  return {
-    volume,
-    ...fiftyDays(s, full),
-    closingRange: high > low ? (100 * (s.close[full]! - low)) / (high - low) : null,
-    range: averageRange(s, full),
-  };
-}
-
-/** Volume over the 50 days up to `full`, the average being of the 50 before it. */
-function fiftyDays(s: Series, full: number): Record<string, Value> {
-  if (full < 50) return { volumeVsAverage: null, avgVolume: null, dollarVolume: null, upDownVolume: null };
-  const average = mean(s.volume, full - 50, full);
-  let dollars = 0, up = 0, down = 0;
-  for (let i = full - 49; i <= full; i++) {
-    const close = s.close[i]!, before = s.close[i - 1]!, volume = s.volume[i]!;
-    dollars += close * volume;
-    if (close > before) up += volume;
-    else if (close < before) down += volume;
-  }
-  return {
-    volumeVsAverage: average ? percentChange(s.volume[full]!, average) : null,
-    avgVolume: average,
-    dollarVolume: dollars / 50,
-    upDownVolume: down ? up / down : null,
-  };
-}
-
-/** The mean of 21 days' true ranges, each a percent of its own close. */
-function averageRange(s: Series, full: number): number | null {
-  if (full < RANGE_DAYS) return null;
-  let sum = 0;
-  for (let i = full - RANGE_DAYS + 1; i <= full; i++) sum += trueRange(s.high[i]!, s.low[i]!, s.close[i]!, s.close[i - 1]!);
-  // A stored close of 0 would make it infinite.
-  return Number.isFinite(sum) ? sum / RANGE_DAYS : null;
+  return fullDayValues(daysBefore(s, full - 1), { close: s.close[full]!, high: s.high[full]!, low: s.low[full]!, volume: s.volume[full]! });
 }
 
 /** Whether each average is over the next longer one; null while one is missing. */
@@ -279,7 +249,7 @@ export function priceValues(s: Series, index: ReadonlyMap<string, number>): Reco
     aboveLow: percentChange(price, Math.min(...s.low.subarray(year))),
     lineOffHigh: line,
     lineHigh: line === null ? null : line >= 0,
-    ...fullDayValues(s, s.partial ? last - 1 : last),
+    ...ofFullDay(s, fullDay(s)),
   };
 }
 
