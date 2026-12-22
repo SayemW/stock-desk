@@ -5,6 +5,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { makeGoogle } from "../server/google.ts";
 import { readOnline, ruleOf } from "../server/online.ts";
 import type { Database } from "./d1.ts";
+import { fileRoutes } from "./files.ts";
 import { forgetDays, makeLimits, type Limiter } from "./limits.ts";
 import { starterList } from "./lists.ts";
 import { ownRoutes } from "./own-routes.ts";
@@ -54,5 +55,6 @@ export function makeApp(env: Env) {
   app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online), sessions, checks }));
   app.route("/api/push", pushRoutes(DB, checks.bySession));
   app.route("/api", ownRoutes(DB, checks.bySession, limits));
+  app.route("/", fileRoutes(env, checks, limits));
   return { app, limits, ...checks };
 }
