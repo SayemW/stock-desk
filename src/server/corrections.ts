@@ -16,6 +16,8 @@ export const CORRECTIONS: readonly Correction[] = [
   // It was Rallybio, and also paid out $13.90 a share that day, which stays in the prices as a drop.
   { symbol: "AVZO", date: "2026-11-23", ratio: 1 / 2, jump: 0.3135, source: "https://www.sec.gov/Archives/edgar/data/0001739410/000119312526478423/d128039d8k.htm" },
   { symbol: "CCG", date: "2026-07-20", ratio: 1 / 35, jump: 33, source: "https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-508" },
+  // The jump is only half of 80, as Yahoo has no prices for the 17th, when it halved to about $0.01.
+  // Should Yahoo add that day, the jump becomes about 77 and has to be changed here.
   { symbol: "COOT", date: "2026-12-18", ratio: 1 / 80, jump: 38.3, source: "https://www.sec.gov/Archives/edgar/data/1959994/000121390026130009/ea0315223-6k_australian.htm" },
   { symbol: "DKI", date: "2026-05-11", ratio: 1 / 16, jump: 15.54, source: "https://www.manilatimes.net/2026/05/07/tmt-newswire/globenewswire/darkiris-inc-announces-16-for-1-share-consolidation/2338369" },
   { symbol: "DUKR", date: "2026-03-06", ratio: 1 / 25, jump: 25.53, source: "https://www.sec.gov/Archives/edgar/data/1638911/000121390026024093/ea0279505-8k_duke.htm" },
