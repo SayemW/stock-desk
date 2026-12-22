@@ -99,6 +99,7 @@ export function setupScreens(picker: HTMLSelectElement) {
     const active = picker.value;
     refresh();
     dialog.close();
+    document.dispatchEvent(new Event("screens-changed"));
     if (!item && active !== saved.value && active === picker.value) return;
     picker.value = item?.id ?? "";
     picker.dispatchEvent(new Event("change"));
