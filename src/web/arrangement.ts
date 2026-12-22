@@ -1,5 +1,6 @@
 // How the page is arranged: the table's height, the block beside the chart, and the timeframe.
 // Each stays as it was left.
+import { EVERY, type Every } from "../shared/intraday.ts";
 import type { Timeframe } from "../shared/series.ts";
 import { $, press } from "./dom.ts";
 
@@ -29,19 +30,21 @@ export function setupArrangement() {
   setFolded(localStorage.getItem("folded") === "1");
 }
 
-const isTimeframe = (value: string | null | undefined): value is Timeframe => value === "D" || value === "W" || value === "M";
+/** Days, weeks or months, or the minutes in a bar. */
+export type Frame = Timeframe | Every;
+const FRAMES: Frame[] = ["D", "W", "M", ...EVERY];
+const frameNamed = (name: string | null | undefined) => FRAMES.find((frame) => String(frame) === name);
 
 /** The timeframe in use; `changed` is called when another is chosen. */
 export function makeTimeframes(changed: () => void) {
-  const saved = localStorage.getItem("timeframe");
-  let timeframe: Timeframe = isTimeframe(saved) ? saved : "D";
-  press("#timeframes", "t", timeframe);
+  let timeframe = frameNamed(localStorage.getItem("timeframe")) ?? "D";
+  press("#timeframes", "t", String(timeframe));
   $("#timeframes").onclick = (event) => {
-    const next = (event.target as HTMLElement).dataset.t;
-    if (!isTimeframe(next)) return;
+    const next = frameNamed((event.target as HTMLElement).dataset.t);
+    if (!next) return;
     timeframe = next;
-    localStorage.setItem("timeframe", next);
-    press("#timeframes", "t", next);
+    localStorage.setItem("timeframe", String(next));
+    press("#timeframes", "t", String(next));
     changed();
   };
   return () => timeframe;

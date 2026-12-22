@@ -1,15 +1,17 @@
 // Brings all stocks' data up to date, and works out from it what needs every stock.
-import { combine, type Grades } from "../shared/combined.ts";
+import { combine, priceParts, type Grades } from "../shared/combined.ts";
 import { companyRatings } from "../shared/company-ratings.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import { bulkStatus, download, storedDay } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
-import { currentGroups, groupsBuilder } from "./groups.ts";
+import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay, readPrices } from "./pass.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
+import { downloadShareCounts } from "./share-counts.ts";
+import { repairStored } from "./stored-repair.ts";
 import { allSymbols } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
 import type { Company } from "../shared/types.ts";
@@ -87,6 +89,8 @@ async function readCompanies(symbols: string[]) {
 }
 
 async function rankStored() {
+  // Prices as they were are better than no ratings; what wasn't put right is tried again next time.
+  await repairStored().catch((error: unknown) => console.error("Couldn't put old prices right:", (error as Error).message));
   const stocks = await allSymbols();
   const symbols = stocks.map((s) => s.symbol);
   const companies = await readCompanies(symbols);
@@ -98,14 +102,14 @@ async function rankStored() {
     await buildReports(stocks);
     throw error;
   });
-  const reports = reportsBuilder(stocks), strength = strengthBuilder(index, await listed());
-  const groups = groupsBuilder(companies, index), measures = measuresBuilder(stocks, companies, index);
-  await readPrices(symbols, [reports, strength, groups, measures]);
+  const reports = reportsBuilder(stocks), strength = strengthBuilder(index, await listed()), others = priceParts();
+  const groups = groupsBuilder(companies, index, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index);
+  await readPrices(symbols, [reports, strength, others, groups, measures]);
   reports.finish();
   const prices = bulkStatus(symbols, false).complete ? strength.finish() : null;
   ratings = prices;
   groups.finish();
-  if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next);
+  if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next, others.parts);
   measures.finish();
 }
 
@@ -143,6 +147,8 @@ export async function refresh() {
     if (!covered("prices")) await refreshAll();
     else if (changed) await rank();
     if (!covered("companies")) await refreshCompanies();
+    // Last, as it takes some minutes the first time, and the ratings hardly need it.
+    if (await downloadShareCounts(await allSymbols())) await rank();
   } catch (error) {
     console.error("Couldn't bring the data up to date:", (error as Error).message);
   } finally {

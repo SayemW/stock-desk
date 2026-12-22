@@ -5,15 +5,16 @@ import { db } from "./db.ts";
 import { standings } from "./groups.ts";
 import { HttpError } from "./fetch.ts";
 import { readPrices } from "./pass.ts";
+import { yahooShares } from "./share-counts.ts";
 import { currentBase, findBases } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
-import { businessScore, groupRating, letter } from "../shared/formulas.ts";
+import { groupRating } from "../shared/formulas.ts";
 import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
-import type { RatingReport } from "../shared/strength.ts";
+import type { Rating, RatingReport } from "../shared/strength.ts";
 import { MIN_PRICE, MIN_VOLUME } from "../shared/reports.ts";
 import { justOut, latestResults, resultsValues } from "../shared/results.ts";
 import { percentChange } from "../shared/series.ts";
@@ -64,8 +65,29 @@ function fundCounts() {
 /** What is known of a stock besides its bars and figures. `announced` is its latest results day. */
 type Extras = Pick<History, "firstTradeDate" | "dividends"> & { announced?: string | null };
 
-function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras,
-  index: readonly Bar[], closes: ReadonlyMap<string, number>, intern: (day: string) => string): Stock {
+/** A company that SEC's data doesn't have can still be worth something. */
+function valueWithoutFigures(info: SymbolInfo, company: Company | undefined, price: number) {
+  const shares = company || info.receipt ? null : yahooShares(info.symbol);
+  return shares && { shares, marketValue: shares * price };
+}
+
+/** What every stock is measured with. `intern` keeps one copy of each day's text. */
+interface Common {
+  index: readonly Bar[];
+  closes: ReadonlyMap<string, number>;
+  intern: (day: string) => string;
+}
+
+function commonFrom(index: readonly Bar[]): Common {
+  const days = new Map<string, string>();
+  return {
+    index,
+    closes: new Map(index.map((b) => [b.time, b.close])),
+    intern: (day) => days.get(day) ?? (days.set(day, day), day),
+  };
+}
+
+function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras, { index, closes, intern }: Common): Stock {
   const series = pack(bars, intern);
   const base = currentBase(findBases(bars), bars);
   const price = bars.at(-1)!.close;
@@ -77,22 +99,27 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
     exchange: info.exchange,
     description: company?.industry || null,
     ...resultsValues(latestResults(company?.quarters ?? [], announced), series),
+    ...valueWithoutFigures(info, company, price),
   };
-  let earned: number | null = null;
-  if (company) {
-    const history: History = { symbol: info.symbol, bars, splits: [], fetchedAt: "", ...extras };
-    const n = companyNumbers(company, history, index, info.receipt ?? false);
-    Object.assign(values, growthValues(company.quarters, company.years, Date.now()), {
-      marketValue: n.marketValue, shares: n.shares, priceEarnings: n.priceEarnings, priceSales: n.priceSales,
-      epsGrowth: n.epsGrowth, salesGrowth: n.salesGrowth, netMargin: n.netMargin, operatingMargin: n.operatingMargin,
-      grossMargin: n.grossMargin, returnOnEquity: n.returnOnEquity, debtToEquity: n.debtToEquity, beta: n.beta,
-      dividendYield: n.dividendYield,
-    });
-    const four = company.quarters.slice(-4);
-    const recent = four.length === 4 && Date.now() - Date.parse(four[3]!.end) <= 200 * 86_400_000;
-    if (recent && n.shares && four.every((q) => q.eps !== null)) earned = n.shares * four.reduce((sum, q) => sum + q.eps!, 0);
-  }
-  return { symbol: info.symbol, name: info.name, series, values, earned, unsteady: company ? unsteadiness(company.quarters) : null };
+  const stock: Stock = { symbol: info.symbol, name: info.name, series, values, earned: null, unsteady: null };
+  if (!company) return stock;
+  const history: History = { symbol: info.symbol, bars, splits: [], fetchedAt: "", ...extras };
+  const n = companyNumbers(company, history, index, info.receipt ?? false);
+  Object.assign(values, growthValues(company.quarters, company.years, Date.now()), {
+    marketValue: n.marketValue, shares: n.shares, priceEarnings: n.priceEarnings, priceSales: n.priceSales,
+    epsGrowth: n.epsGrowth, salesGrowth: n.salesGrowth, netMargin: n.netMargin, operatingMargin: n.operatingMargin,
+    grossMargin: n.grossMargin, returnOnEquity: n.returnOnEquity, debtToEquity: n.debtToEquity, beta: n.beta,
+    dividendYield: n.dividendYield,
+  });
+  return { ...stock, earned: yearsEarnings(company, n.shares), unsteady: unsteadiness(company.quarters) };
+}
+
+/** The latest four quarters' earnings in dollars; null when one is missing or they're old. */
+function yearsEarnings({ quarters }: Company, shares: number | null): number | null {
+  const four = quarters.slice(-4);
+  const recent = four.length === 4 && Date.now() - Date.parse(four[3]!.end) <= 200 * 86_400_000;
+  if (!recent || !shares || four.some((q) => q.eps === null)) return null;
+  return shares * four.reduce((sum, q) => sum + q.eps!, 0);
 }
 
 /** What the largest companies are valued at over what they earned, each company counted once. */
@@ -113,15 +140,14 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
   const infos = new Map(symbols.map((s) => [s.symbol, s]));
   const extras = storedExtras();
   const announced = announcedDays();
-  const closes = new Map(index.map((b) => [b.time, b.close]));
-  const days = new Map<string, string>();
-  const intern = (day: string) => days.get(day) ?? (days.set(day, day), day);
+  const common = commonFrom(index);
   const next = new Map<string, Stock>();
   let asOf: string | null = null;
   return {
     add(symbol: string, bars: Bar[]) {
       if (!bars.length) return;
-      next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) }, index, closes, intern));
+      const own = { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) };
+      next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), own, common));
       const day = bars.at(-1)!.time;
       if (!asOf || day > asOf) asOf = day;
     },
@@ -152,40 +178,43 @@ export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promis
   builder.finish();
 }
 
-/** Ranks the mean of each company's sales, margin and return ranks, once for each set of grades. */
-const businessGrades = new WeakMap<Grades, Map<string, string>>();
-function business(grades: Grades) {
-  let found = businessGrades.get(grades);
-  if (!found) {
-    const means = Object.entries(grades.ranks).map(([symbol, r]) => ({ symbol, mean: businessScore([r.sales, r.margin, r.roe]) }));
-    found = new Map([...rankMetrics(means, ["mean"])].flatMap(([s, r]) => (r.mean === null ? [] : [[s, letter(r.mean)] as const])));
-    businessGrades.set(grades, found);
+type Standing = ReturnType<ReturnType<typeof standings>["get"]>;
+
+/** The stock's industry group; `rating` stands in for a group that isn't ranked. */
+function groupValues(standing: Standing, rating: number | null): Record<string, Value> {
+  const group = standing?.group;
+  if (!group) {
+    return {
+      industryRating: rating, groupName: standing?.name ?? null,
+      groupRank: null, groupCount: null, groupRankGain: null, groupReturn: null, groupStocks: null,
+    };
   }
-  return found;
+  return {
+    industryRating: groupRating(group.rank, group.of),
+    groupName: standing.name,
+    groupRank: group.rank,
+    groupCount: group.of,
+    groupRankGain: standing.rankBefore === null ? null : standing.rankBefore - group.rank,
+    groupReturn: 100 * group.score,
+    groupStocks: group.members.length,
+  };
+}
+
+function strengthValues(strength: Rating | undefined): Record<string, Value> {
+  return { strength12: strength?.months12 ?? null, strength6: strength?.months6 ?? null, strength3: strength?.months3 ?? null };
 }
 
 /** What is ranked against other stocks, and can change between builds. */
-function ranked(ranks: Ranks) {
+function ranked({ grades, prices }: Ranks) {
   const groups = standings();
-  const lower = ranks.grades && business(ranks.grades);
+  const combined = grades?.strength;
   return (symbol: string): Record<string, Value> => {
-    const strength = ranks.prices?.ratings[symbol];
-    const standing = groups.get(symbol);
-    const group = standing?.group;
     return {
-      combined: ranks.grades?.strength?.combined[symbol] ?? null,
-      earnings: ranks.grades?.ranks[symbol]?.earnings ?? null,
-      strength12: strength?.months12 ?? null,
-      strength6: strength?.months6 ?? null,
-      strength3: strength?.months3 ?? null,
-      business: lower?.get(symbol) ?? null,
-      industryRating: group ? groupRating(group.rank, group.of) : (ranks.grades?.strength?.industry[symbol] ?? null),
-      groupName: standing?.name ?? null,
-      groupRank: group?.rank ?? null,
-      groupCount: group?.of ?? null,
-      groupRankGain: group && standing.rankBefore !== null ? standing.rankBefore - group.rank : null,
-      groupReturn: group ? 100 * group.score : null,
-      groupStocks: group?.members.length ?? null,
+      combined: combined?.combined[symbol] ?? null,
+      earnings: grades?.ranks[symbol]?.earnings ?? null,
+      ...strengthValues(prices?.ratings[symbol]),
+      business: grades?.ranks[symbol]?.business ?? null,
+      ...groupValues(groups.get(symbol), combined?.industry[symbol] ?? null),
     };
   };
 }
@@ -278,7 +307,8 @@ export async function stockValues(symbol: string, ranks: Ranks,
   load: () => Promise<{ info: SymbolInfo; history: History; company: Company | null; index: Bar[] }>): Promise<StockValues> {
   const built = stocks.get(symbol);
   const fresh = await load().then(({ info, history, company, index }) => {
-    const stock = measure(info, history.bars, company ?? undefined, { ...history, announced: announcedDays(symbol).get(symbol) }, index, new Map(index.map((b) => [b.time, b.close])), (d) => d);
+    const extras = { ...history, announced: announcedDays(symbol).get(symbol) };
+    const stock = measure(info, history.bars, company ?? undefined, extras, commonFrom(index));
     const pe = stock.values.priceEarnings;
     Object.assign(stock.values, {
       peVsMarket: typeof pe === "number" && marketMultiple ? pe / marketMultiple : null,

@@ -93,7 +93,8 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 - The table can be small, half the window, or the whole window.
 
 ### The chart
-- Daily, weekly and monthly, from the first trading day on, and intraday where the data allows.
+- Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
+  back as the data goes: about a week, two months and, by the hour, three years.
   The chart reopens on the timeframe last used.
   Under the volume, each quarter's GAAP EPS and sales against the same quarter a year before,
   with the change and the after-tax margin (fiscal years on the monthly chart).
@@ -121,7 +122,7 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
   earnings and to sales, beta, dividend, market value, shares.
 - Its industry group: rank among all groups now, a week and 3 months ago, and its strongest stocks.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
-  hand, ranked by 6-month return weighted by size, and split at $10B of market value where both sides have enough members. Where SEC's data
+  hand, ranked by the 6-month strength of a daily index weighted by size, and split at $10B of market value where both sides have enough members. Where SEC's data
   has no share count, $200M traded a day counts as large.
 - News headlines as links, alerts, and notes of your own.
 

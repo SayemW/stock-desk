@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HttpError } from "../src/server/fetch.ts";
 import { makeLive, parseSpark, readRequest } from "../src/server/live.ts";
-import { phaseAt, pricesAsOf, settledAt, withPrice, withToday } from "../src/shared/live.ts";
+import { patient } from "../src/server/patient.ts";
+import { phaseAt, pricesAsOf, settledAt, splitSince, withPrice, withToday } from "../src/shared/live.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -10,7 +11,7 @@ const TRADING = at("2026-12-22T17:40:00Z"); // a Tuesday, 12:40 in New York
 
 const spark = (price: number, when: number, before = 100) => ({ timestamp: [when / 1000], close: [price], chartPreviousClose: before });
 const chart = (when: number) => ({ chart: { result: [{
-  meta: { exchangeTimezoneName: "America/New_York", currentTradingPeriod: { regular: { end: at("2026-12-22T21:00:00Z") / 1000 } } },
+  meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose: 100, currentTradingPeriod: { regular: { end: at("2026-12-22T21:00:00Z") / 1000 } } },
   timestamp: [when / 1000],
   indicators: { quote: [{ open: [101], high: [104], low: [99], close: [103], volume: [5000] }] },
 }] } });
@@ -23,7 +24,7 @@ const closes = (h: History | null) => h?.bars.map((b) => b.close);
 /** A stand-in for Yahoo, with a clock that the test moves. */
 function fake(start = TRADING) {
   const state = { now: start, urls: [] as string[], fail: null as Error | null, traded: null as number | null };
-  const live = makeLive(async (url) => {
+  const client = patient(async (url) => {
     state.urls.push(url);
     if (state.fail) throw state.fail;
     const when = state.traded ?? state.now;
@@ -31,6 +32,7 @@ function fake(start = TRADING) {
     const names = new URL(url).searchParams.get("symbols")!.split(",");
     return Response.json(Object.fromEntries(names.map((n) => [n, spark(105, when)])));
   }, () => state.now);
+  const live = makeLive(client, () => state.now);
   return { state, live };
 }
 
@@ -62,7 +64,7 @@ test("asks in batches of 20, and not again within the minute", async () => {
   const answer = await live({ symbols, open: "S0" });
   assert.equal(state.urls.length, 4, "three batches and the open stock");
   assert.equal(Object.keys(answer.quotes).length, 45);
-  assert.deepEqual(answer.today, { symbol: "S0", bar: { time: "2026-12-22", open: 101, high: 104, low: 99, close: 103, volume: 5000, partial: true } });
+  assert.deepEqual(answer.today, { symbol: "S0", bar: { time: "2026-12-22", open: 101, high: 104, low: 99, close: 103, volume: 5000, partial: true }, previousClose: 100 });
   state.now += 30_000;
   await live({ symbols, open: "S0" });
   assert.equal(state.urls.length, 4);
@@ -130,19 +132,19 @@ test("a stock Yahoo doesn't know doesn't stop the others", async (t) => {
 
 test("today's bar replaces today's, follows yesterday's, and never goes before a later one", () => {
   const history = prices(["2026-12-21", 5], ["2026-12-22", 6]);
-  assert.deepEqual(closes(withToday(history, bar("2026-12-22", 7))), [5, 7]);
-  assert.deepEqual(closes(withToday(history, bar("2026-12-23", 8))), [5, 6, 8]);
-  assert.equal(withToday(history, bar("2026-12-18", 1)), history);
+  assert.deepEqual(closes(withToday(history, { bar: bar("2026-12-22", 7), previousClose: null })), [5, 7]);
+  assert.deepEqual(closes(withToday(history, { bar: bar("2026-12-23", 8), previousClose: null })), [5, 6, 8]);
+  assert.equal(withToday(history, { bar: bar("2026-12-18", 1), previousClose: null }), history);
   assert.deepEqual(closes(history), [5, 6], "the kept history isn't changed");
-  assert.deepEqual(closes(withToday(prices(["2026-12-24", 5]), bar("2026-12-28", 6))), [5, 6], "over Christmas and a weekend");
+  assert.deepEqual(closes(withToday(prices(["2026-12-24", 5]), { bar: bar("2026-12-28", 6), previousClose: null })), [5, 6], "over Christmas and a weekend");
 });
 
 test("a page left open overnight has to load the days between again", () => {
-  assert.equal(withToday(prices(["2026-12-18", 95], ["2026-12-21", 100]), bar("2026-12-23", 110)), null, "a day is missing");
+  assert.equal(withToday(prices(["2026-12-18", 95], ["2026-12-21", 100]), { bar: bar("2026-12-23", 110), previousClose: null }), null, "a day is missing");
   const unfinished = prices(["2026-12-18", 95], ["2026-12-21", 100]);
   unfinished.bars[1]!.partial = true;
-  assert.equal(withToday(unfinished, bar("2026-12-22", 110)), null, "yesterday was still trading");
-  assert.deepEqual(closes(withToday(unfinished, bar("2026-12-21", 104))), [95, 104]);
+  assert.equal(withToday(unfinished, { bar: bar("2026-12-22", 110), previousClose: null }), null, "yesterday was still trading");
+  assert.deepEqual(closes(withToday(unfinished, { bar: bar("2026-12-21", 104), previousClose: null })), [95, 104]);
 });
 
 test("the index takes a price on today's bar, or as a new one", () => {
@@ -155,8 +157,26 @@ test("the index takes a price on today's bar, or as a new one", () => {
 
 test("a history from before today may miss today's split, so it isn't joined", () => {
   const history = { ...prices(["2026-12-21", 1000]), fetchedAt: "2026-12-22T04:59:00Z" }; // 23:59 the day before in New York
-  assert.equal(withToday(history, bar("2026-12-22", 100)), null, "a 10:1 split would read as -90%");
-  assert.deepEqual(closes(withToday({ ...history, fetchedAt: "2026-12-22T05:01:00Z" }, bar("2026-12-22", 990))), [1000, 990]);
+  assert.equal(withToday(history, { bar: bar("2026-12-22", 100), previousClose: null }), null, "a 10:1 split would read as -90%");
+  assert.deepEqual(closes(withToday({ ...history, fetchedAt: "2026-12-22T05:01:00Z" }, { bar: bar("2026-12-22", 990), previousClose: null })), [1000, 990]);
+});
+
+test("tells a split from any other difference between two closes", () => {
+  assert.equal(splitSince(0.106, 3.18), 30);
+  assert.equal(splitSince(1000, 100.02), 1 / 10);
+  assert.equal(splitSince(90, 60), 1 / 1.5);
+  for (const [stored, before] of [[100, 100], [100, 100.4], [100, 88], [100, 170]] as const) assert.equal(splitSince(stored, before), 1);
+});
+
+test("on a split's first day the older bars are put on today's shares, once", () => {
+  // ZBAO, 1-for-30 on 2026-12-22: Yahoo's own older bars weren't adjusted that day.
+  const history = { ...prices(["2026-12-18", 0.127], ["2026-12-21", 0.106], ["2026-12-22", 3.02]), fetchedAt: "2026-12-22T15:00:00Z" };
+  const today = { bar: bar("2026-12-22", 3.1), previousClose: 3.18 };
+  const joined = withToday(history, today)!;
+  assert.deepEqual(closes(joined)!.map((x) => +x.toFixed(4)), [3.81, 3.18, 3.1]);
+  assert.equal(joined.bars[0]!.volume, 1 / 30);
+  assert.deepEqual(closes(withToday(joined, today)), closes(joined), "the next minute changes nothing more");
+  assert.deepEqual(closes(withToday(prices(["2026-12-18", 0.106], ["2026-12-22", 3]), today)), [0.106, 3.1], "with a day missing nothing is compared");
 });
 
 test("says when the newest price is from, on New York's clock", () => {

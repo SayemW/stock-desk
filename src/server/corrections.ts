@@ -1,0 +1,60 @@
+// What is wrong in Yahoo's daily prices and no rule can find: looked up by hand, with a source each.
+import type { Bar, History, Split } from "../shared/types.ts";
+
+interface Correction extends Split {
+  symbol: string;
+  /**
+   * The day's open over the close before it, as Yahoo has them. Once Yahoo puts its prices right the
+   * jump is another one, and the row no longer applies. Later splits don't change it.
+   */
+  jump: number;
+  source: string;
+}
+
+/** Changes of the share count that Yahoo left out of the days before them. */
+export const CORRECTIONS: readonly Correction[] = [
+  // It was Rallybio, and also paid out $13.90 a share that day, which stays in the prices as a drop.
+  { symbol: "AVZO", date: "2026-11-23", ratio: 1 / 2, jump: 0.3135, source: "https://www.sec.gov/Archives/edgar/data/0001739410/000119312526478423/d128039d8k.htm" },
+  { symbol: "GNS", date: "2026-11-20", ratio: 1 / 10, jump: 8, source: "https://www.investing.com/news/company-news/genius-group-executes-1for10-reverse-stock-split-93CH-5041893" },
+  // It was Jeffs' Brands.
+  { symbol: "NEXR", date: "2024-11-20", ratio: 1 / 13, jump: 11.6, source: "https://www.sec.gov/Archives/edgar/data/0001885408/000121390026038003/ea0281989-20f_nexera.htm" },
+  // Ten receipts became three.
+  { symbol: "POM", date: "2026-10-21", ratio: 3 / 10, jump: 1.4286, source: "https://www.sec.gov/Archives/edgar/data/0001877971/000121390026110501/ea0308609-6k_pomdoctor.htm" },
+  // A stock dividend of 8%.
+  { symbol: "VABK", date: "2026-11-20", ratio: 1.08, jump: 0.9161, source: "https://www.sec.gov/Archives/edgar/data/0001572334/000119312526454539/vabk-ex99_1.htm" },
+];
+
+/** How far the jump may be from the one in the table: Yahoo rounds low prices. */
+const SAME = 0.02;
+/** A first price without trades is false when the first trade is this far from it, up or down. */
+const FAR = Math.log(1.25);
+
+const round = (x: number) => Math.round(x * 10_000) / 10_000;
+
+/** `bar` as it would be on the share count after a split of `ratio`. */
+function onCountAfter(bar: Bar, ratio: number): Bar {
+  const price = (x: number) => round(x / ratio);
+  return { ...bar, open: price(bar.open), high: price(bar.high), low: price(bar.low), close: price(bar.close), volume: Math.round(bar.volume * ratio) };
+}
+
+/** New listings can start with a day without trades, at a price that nobody paid. */
+function withoutFalseStart(bars: Bar[]): Bar[] {
+  const [first, second] = bars;
+  if (!first || !second || first.volume > 0 || second.volume === 0) return bars;
+  return Math.abs(Math.log(second.open / first.close)) > FAR ? bars.slice(1) : bars;
+}
+
+/** Yahoo's prices with the table applied. Doing it again changes nothing. */
+export function corrected(all: History, table: readonly Correction[] = CORRECTIONS): History {
+  let { bars, splits } = all;
+  for (const { symbol, date, ratio, jump } of table) {
+    if (symbol !== all.symbol) continue;
+    const at = bars.findIndex((b) => b.time === date);
+    if (at < 1 || Math.abs(bars[at]!.open / bars[at - 1]!.close / jump - 1) > SAME) continue;
+    bars = bars.map((b, i) => i < at ? onCountAfter(b, ratio) : b);
+    if (!splits.some((s) => s.date === date)) {
+      splits = [...splits, { date, ratio }].sort((a, b) => a.date.localeCompare(b.date));
+    }
+  }
+  return { ...all, bars: withoutFalseStart(bars), splits };
+}

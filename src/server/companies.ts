@@ -2,6 +2,7 @@
 import { bulkSplits, covers } from "./bulk.ts";
 import { db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
+import { yahooShares } from "./share-counts.ts";
 import { companyRecord, filingState } from "./sec.ts";
 import { isRecent } from "../shared/periods.ts";
 import type { Growth } from "../shared/screens.ts";
@@ -19,7 +20,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-const READING = 4;
+const READING = 5;
 
 /** How often to look for a new filing. */
 const FRESH = 24 * 3_600_000;
@@ -50,11 +51,14 @@ export function companyStatus(symbols: string[], running: boolean): CompanyStatu
   };
 }
 
-/** Each of `symbols` whose figures are here, one at a time. */
+/** Each of `symbols` whose figures are here, one at a time. SEC's share count comes before Yahoo's. */
 export function* allCompanies(symbols: Iterable<string>): Generator<Company> {
   const wanted = new Set(symbols);
   for (const row of db.prepare("SELECT symbol, data FROM companies WHERE data IS NOT NULL ORDER BY symbol").iterate()) {
-    if (wanted.has(String(row.symbol))) yield JSON.parse(String(row.data)) as Company;
+    const symbol = String(row.symbol);
+    if (!wanted.has(symbol)) continue;
+    const company = JSON.parse(String(row.data)) as Company;
+    yield { ...company, shares: company.shares ?? yahooShares(symbol) };
   }
 }
 

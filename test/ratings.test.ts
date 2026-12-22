@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rankMetrics } from "../src/shared/ratings.ts";
+import { gradeScores, rankMetrics, scoresByPlace } from "../src/shared/ratings.ts";
 
 const keys = ["x", "y", "z"] as const;
 const a = { symbol: "A", x: 2, y: 0.5, z: 0 };
@@ -24,4 +24,17 @@ test("invalid observations and singletons stay unrated", () => {
 
 test("rejects double counting", () => {
   assert.throws(() => rankMetrics([a, a], keys), /Duplicate/);
+});
+
+test("places run from 0 to 1 on each figure, among those that have it", () => {
+  const rows = new Map([
+    ["LOW", { x: -9, y: 5 }], ["MIDDLE", { x: 0, y: null }], ["HIGH", { x: 1e9, y: 6 }], ["NONE", { x: null, y: NaN }],
+  ]);
+  assert.deepEqual([...scoresByPlace(rows, { x: 3, y: 1 })], [["LOW", 0], ["MIDDLE", 0.5], ["HIGH", 1]]);
+});
+
+test("scores are graded by how many are below, and one alone isn't", () => {
+  const share = (below: number, count: number) => below / count;
+  assert.deepEqual([...gradeScores(new Map([["A", 7], ["B", 1], ["C", 7], ["D", 9]]), share).values()], [0.25, 0, 0.25, 0.75]);
+  assert.equal(gradeScores(new Map([["A", 7]]), share).size, 0);
 });

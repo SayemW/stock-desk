@@ -1,0 +1,138 @@
+// The chart of prices within the day. It is one of its own, as its bars go by the minute, not the day.
+import { BarSeries, HistogramSeries, LineSeries, LineStyle, PriceScaleMode, type IChartApi, type IPriceLine, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
+import { newYork } from "../shared/calendar.ts";
+import type { Every, Intraday, IntradayBar } from "../shared/intraday.ts";
+import { percentChange, sma } from "../shared/series.ts";
+import { openChart, QUIET, type ChartColors } from "./chart-series.ts";
+import { makeTypeSeries, type ChartType } from "./chart-type.ts";
+import { amount, el, price, signed } from "./format.ts";
+
+const AVERAGES = [[21, "#8a5cc2"], [50, "#2456a6"]] as const;
+/** Bars in view at first: a day of minutes, three days of five, and so on. */
+const VISIBLE: Record<Every, number> = { 1: 390, 5: 234, 15: 260, 30: 195, 60: 210 };
+const DAY = 86_400;
+
+/** What the clock in New York shows, as if it were UTC: the library writes times in UTC. */
+export function wallClock(bars: readonly Pick<IntradayBar, "at">[]): UTCTimestamp[] {
+  // Worked out once a day: the clocks never change during a session.
+  const ahead = new Map<number, number>();
+  return bars.map(({ at }) => {
+    const utcDay = Math.floor(at / DAY);
+    let offset = ahead.get(utcDay);
+    if (offset === undefined) {
+      const { day, minutes } = newYork(at * 1000);
+      offset = Date.parse(`${day}T00:00:00Z`) / 1000 + minutes * 60 - (at - (at % 60));
+      ahead.set(utcDay, offset);
+    }
+    return (at + offset) as UTCTimestamp;
+  });
+}
+
+/** For each bar, the close of the session before its own; null where that isn't known. */
+export function closesBefore(times: readonly number[], bars: readonly IntradayBar[], previousClose: number | null): (number | null)[] {
+  let before = previousClose;
+  return bars.map((_, i) => {
+    if (i && Math.floor(times[i]! / DAY) !== Math.floor(times[i - 1]! / DAY)) before = bars[i - 1]!.close;
+    return before;
+  });
+}
+
+/** Whether newer bars end on a later day than those held, or none were held. */
+export function anotherDay(held: readonly IntradayBar[], newer: readonly IntradayBar[]): boolean {
+  const last = newer.at(-1);
+  const before = held.at(-1);
+  return last !== undefined && (before === undefined || newYork(last.at * 1000).day > newYork(before.at * 1000).day);
+}
+
+const when = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+export class IntradayChart {
+  #box = el("div", "", { class: "intraday" });
+  #colors: ChartColors;
+  #legend: HTMLElement;
+  #chart: IChartApi;
+  #bars: ISeriesApi<"Bar">;
+  #typed: ReturnType<typeof makeTypeSeries>;
+  #volume: ISeriesApi<"Histogram">;
+  #averages: ISeriesApi<"Line">[];
+  #closeLine: IPriceLine | null = null;
+  #shown: Intraday | null = null;
+  #times: UTCTimestamp[] = [];
+  #before: (number | null)[] = [];
+
+  /** Takes the place of `beside` when it's shown. */
+  constructor(beside: HTMLElement, legend: HTMLElement, colors: ChartColors) {
+    this.#colors = colors;
+    this.#legend = legend;
+    beside.after(this.#box);
+    this.#chart = openChart(this.#box, colors);
+    // Within days, equal steps in price say more than equal percentages.
+    this.#chart.applyOptions({ rightPriceScale: { mode: PriceScaleMode.Normal, scaleMargins: { top: 0.08, bottom: 0.08 } }, timeScale: { timeVisible: true, secondsVisible: false } });
+    this.#bars = this.#chart.addSeries(BarSeries, { upColor: colors.up, downColor: colors.down, thinBars: false });
+    this.#typed = makeTypeSeries(this.#chart, this.#bars, colors);
+    this.#averages = AVERAGES.map(([, color]) => this.#chart.addSeries(LineSeries, { ...QUIET, color, crosshairMarkerVisible: false }));
+    this.#volume = this.#chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
+    this.#volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
+    this.#chart.panes()[0]!.setStretchFactor(5);
+    this.#chart.panes()[1]!.setStretchFactor(1);
+    this.#chart.subscribeCrosshairMove((move) => this.#describe(move.time === undefined ? undefined : this.#times.indexOf(move.time as UTCTimestamp)));
+  }
+
+  show(prices: Intraday, type: ChartType) {
+    this.#draw(prices, type);
+    const count = prices.bars.length;
+    this.#chart.timeScale().setVisibleLogicalRange({ from: count - VISIBLE[prices.every], to: count + 8 });
+  }
+
+  /** The same stock and minutes with newer bars: the view stays where it is. */
+  update(prices: Intraday, type: ChartType) {
+    const view = this.#chart.timeScale().getVisibleLogicalRange();
+    this.#draw(prices, type);
+    if (view) this.#chart.timeScale().setVisibleLogicalRange(view);
+  }
+
+  setType(type: ChartType) {
+    this.#typed.show(this.#points(), type);
+  }
+
+  #points = () => (this.#shown?.bars ?? []).map(({ open, high, low, close }, i) => ({ time: this.#times[i]!, open, high, low, close }));
+
+  #draw(prices: Intraday, type: ChartType) {
+    const { bars } = prices;
+    const { up, down } = this.#colors;
+    this.#shown = prices;
+    this.#times = wallClock(bars);
+    this.#before = closesBefore(this.#times, bars, prices.previousClose);
+    this.#typed.clear();
+    this.#bars.setData(this.#points());
+    this.#volume.setData(bars.map((b, i) => ({ time: this.#times[i]!, value: b.volume, color: b.close >= (bars[i - 1]?.close ?? b.open) ? up : down })));
+    const closes = bars.map((b) => b.close);
+    this.#averages.forEach((series, k) => {
+      series.setData(sma(closes, AVERAGES[k]![0]).flatMap((value, i) => (value === null ? [] : [{ time: this.#times[i]!, value }])));
+    });
+    this.setType(type);
+    this.#markClose();
+    this.#describe();
+  }
+
+  /** A line at the close of the session before the latest. */
+  #markClose() {
+    if (this.#closeLine) this.#bars.removePriceLine(this.#closeLine);
+    const at = this.#before.at(-1);
+    this.#closeLine = at == null ? null : this.#bars.createPriceLine({ price: at, title: "prior close", color: this.#colors.text, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true });
+  }
+
+  /** The legend for the bar at a place, or the latest. */
+  #describe(place?: number) {
+    const bars = this.#shown?.bars ?? [];
+    const at = place === undefined || place < 0 ? bars.length - 1 : place;
+    const bar = bars[at];
+    if (!bar) return this.#legend.replaceChildren("No prices within the day for this stock.");
+    const before = this.#before[at] ?? null;
+    const change = before === null ? "" : `  ${signed(percentChange(bar.close, before))} from the close before`;
+    this.#legend.replaceChildren(
+      el("span", `${when.format(this.#times[at]! * 1000)} in New York  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}${change}  Vol ${amount(bar.volume)}   `),
+      ...AVERAGES.map(([length, color]) => el("span", `${length}-bar avg  `, { style: `color:${color}` })),
+    );
+  }
+}

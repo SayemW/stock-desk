@@ -228,7 +228,8 @@ function averageRange(s: Series, full: number): number | null {
   if (full < RANGE_DAYS) return null;
   let sum = 0;
   for (let i = full - RANGE_DAYS + 1; i <= full; i++) sum += trueRange(s.high[i]!, s.low[i]!, s.close[i]!, s.close[i - 1]!);
-  return sum / RANGE_DAYS;
+  // A stored close of 0 would make it infinite.
+  return Number.isFinite(sum) ? sum / RANGE_DAYS : null;
 }
 
 /** Whether each average is over the next longer one; null while one is missing. */
