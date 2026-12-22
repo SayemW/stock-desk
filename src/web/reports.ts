@@ -19,10 +19,12 @@ async function runScreen(name: string, rules: Rule[], active: () => boolean): Pr
 export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[]) => void, leave: () => void) {
   const findScreen = setupScreens(picker);
   let request = 0;
+  // The line is cut short where there is no room; pointing at it shows the rest.
+  const say = (text: string) => { title.textContent = title.title = text; };
   const close = () => {
     request++;
     picker.value = "";
-    title.textContent = "";
+    say("");
   };
   picker.onchange = async () => {
     const name = picker.value;
@@ -33,7 +35,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
     const current = ++request;
     const screen = findScreen(name);
     show([]);
-    title.textContent = "Loading…";
+    say("Loading…");
     try {
       const report = screen ? await runScreen(screen.name, screen.rules, () => current === request) : await api<Report>(`reports/${name}`);
       if (current !== request) return;
@@ -46,11 +48,11 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
       const coverage = screen ? `of ${report.covered} with prices` : report.eligible === undefined
         ? `in ${report.covered} of ${report.expected} stocks`
         : `among ${report.eligible} with all required values · ${report.covered} of ${report.expected} with prices`;
-      title.textContent = report.asOf
+      say(report.asOf
         ? `${report.title}: ${report.rows.length} found ${coverage} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`
-        : `${report.title}: no prices to look at yet. Try again when the download is further on.`;
+        : `${report.title}: no prices to look at yet. Try again when the download is further on.`);
     } catch (error) {
-      if (current === request) title.textContent = (error as Error).message;
+      if (current === request) say((error as Error).message);
     }
   };
   return { close, showing: () => picker.value !== "" };

@@ -28,6 +28,8 @@ export function makeTree(root: HTMLElement, lists: HTMLSelectElement, reports: H
           picker.value = option.value;
           picker.dispatchEvent(new Event("change"));
           draw();
+          // Drawing again replaced the button that was pressed.
+          content.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
         };
         group.append(button);
       }

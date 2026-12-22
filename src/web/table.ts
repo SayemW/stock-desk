@@ -17,6 +17,9 @@ const fallback: Record<string, keyof Entry> = {
   strength12: "strength", industryRating: "industry", epsChange0: "epsChange", salesChange0: "salesChange", "changeOver:12:m": "yearChange",
 };
 const titles: Record<string, string> = { symbol: "Symbol", name: "Company", combined: "Combined", earnings: "EPS rating", industryRating: "Group", change: "Change" };
+// Where a stock stands, not how far it moved: no plus sign, and no color for up or down.
+const LEVELS = new Set(["range", "closingRange", "netMargin", "operatingMargin", "grossMargin", "returnOnEquity", "dividendYield"]);
+export const percentText = (key: string, x: number) => (LEVELS.has(key) ? signed(x).replace("+", "") : signed(x));
 function columns(ids: string[]) {
   return ids.map(key => {
     const m = choices.get(key);
@@ -120,15 +123,22 @@ export function makeTable(table: HTMLTableElement, pick: (symbol: string) => voi
         const value = read(entry, c.key);
         const text = c.key === "name" && entry.loadFailed ? "Couldn't be loaded"
           : value == null ? "—" : typeof value === "boolean" ? value ? "Yes" : "No"
-          : typeof value === "string" ? value : c.percent ? signed(value)
+          : typeof value === "string" ? value : c.percent ? percentText(c.key, value)
           : c.key === "price" ? price(value) : c.unit === "shares" ? amount(value)
           : c.unit === "$" ? "$" + (Math.abs(value) >= 1000 ? amount(value) : price(value))
           : String(+value.toFixed(2)) + (c.unit === "x" ? "×" : "");
-        const classes = c.text ? "text" : c.percent ? direction((value as number) ?? null) : "";
+        const classes = c.text ? "text" : c.percent && !LEVELS.has(c.key) ? direction((value as number) ?? null) : "";
         tr.append(el("td", text, { class: classes, title: text }));
       }
     }
     table.replaceChildren(head, body);
+    pin();
+  }
+
+  /** Puts each locked column where the ones before it end. */
+  function pin() {
+    const titles = table.tHead?.rows[0];
+    if (!titles) return;
     let offset = 0;
     for (const [i, id] of view.visible.entries()) {
       if (!view.locked.includes(id)) continue;
@@ -140,6 +150,9 @@ export function makeTable(table: HTMLTableElement, pick: (symbol: string) => voi
       offset += titles.cells[i]!.getBoundingClientRect().width;
     }
   }
+
+  // The columns widen with the window.
+  new ResizeObserver(pin).observe(table);
 
   return {
     csv: () => tableCsv(ordered(), view.visible),
