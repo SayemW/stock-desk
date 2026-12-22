@@ -110,8 +110,8 @@ test("a stock opened by a link is there without the table of all stocks", async 
   assert.deepEqual(fetched, ["stock/OLD", "market", "stock/NOPE", "first"]);
 });
 
-test("an industry group's index is the server's to work out", () => {
-  for (const path of ["history", "row", "values", "financials"]) assert.equal(desk().answer(`${path}/^G-Semiconductors`), null);
+test("of an industry group no stock's figures are asked for", () => {
+  for (const path of ["row", "values", "financials"]) assert.equal(desk().answer(`${path}/^G-Semiconductors`), null);
 });
 
 test("the same stock again needs no other fetch", async () => {

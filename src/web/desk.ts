@@ -1,7 +1,7 @@
 // The one place that knows in which ready-made file a figure is, and works out from the files what the
 // home server would answer. The rest of the page asks by the same addresses, wherever it runs.
 import { INDEXES } from "../shared/market.ts";
-import { isGroup } from "../shared/industry.ts";
+import { isGroup, readStocksOf, type Groups } from "../shared/industry.ts";
 import type { Rule } from "../shared/measure-types.ts";
 import { AVERAGE_RISING, IN, MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
 import { lengthName } from "../shared/ready.ts";
@@ -11,6 +11,7 @@ import { search } from "../shared/search.ts";
 import { fromTable, justReported, listedReport, readAsked, readScreen, resultsExpected, rowOf, screen, topRated, trendReport, values, type Stocks } from "../shared/stocks.ts";
 import { isTrend, TREND_REPORTS } from "../shared/trend-reports.ts";
 import type { SymbolInfo } from "../shared/types.ts";
+import { groupHistory, IN_GROUPS, inGroup, stocksReport } from "./desk-groups.ts";
 import { makeAbout } from "./desk-stock.ts";
 import { byNight, type GetFile, type Night } from "./night.ts";
 import { Refused } from "./own.ts";
@@ -75,8 +76,12 @@ const REPORTS = {
 
 const isListed = (name: string): name is keyof ListedReports => (LISTED as readonly string[]).includes(name);
 
+/** Whether the files answer this report. */
+const isHere = (name: string) => Object.hasOwn(REPORTS, name) || isTrend(name) || isListed(name) || readStocksOf(name) !== null;
+
 async function reportOf(night: Night, name: string) {
   const stocks = (wanted: Wanted) => stocksOf(night, wanted);
+  if (readStocksOf(name)) return stocksReport(...await Promise.all([stocks({ keys: IN_GROUPS }), night.file<Groups>("groups")]), name);
   const whole = (found: ReturnType<typeof topRated>) => ({ ...found, expected: found.covered, complete: true });
   if (isTrend(name)) {
     const { title, rules } = TREND_REPORTS[name];
@@ -131,7 +136,9 @@ export function makeDesk(get: GetFile) {
   const answers: Record<string, (arg: string, payload: unknown, query: URLSearchParams) => Promise<unknown> | null> = {
     ...about.answers, row,
     whole: about.whole,
-    reports: (name) => (Object.hasOwn(REPORTS, name) || isTrend(name) || isListed(name) ? ask((night) => reportOf(night, name)) : null),
+    groups: () => ask((night) => night.file<Groups>("groups")),
+    industry: (symbol) => stocks({ keys: IN_GROUPS }).then((found) => inGroup(found, symbol)),
+    reports: (name) => (isHere(name) ? ask((night) => reportOf(night, name)) : null),
     values: (symbol, payload) => (symbol ? about.measures(symbol) : some(payload)),
     screen: (_, payload) => runScreen(payload),
     search: (_, _payload, query) => stocks({ keys: [] }).then((found) => search(listOf(found), query.get("q") ?? "")),
@@ -143,8 +150,9 @@ export function makeDesk(get: GetFile) {
   /** The answer to what the page asks at `path`, or null where no file has it and a function is to be asked. */
   return function answer(path: string, payload?: unknown): Promise<unknown> | null {
     const [address = "", query = ""] = path.split("?"), [name = "", ...rest] = address.split("/").map(decodeURIComponent);
-    // No file has an industry group's index.
-    if (isGroup(rest[0] ?? "")) return null;
+    const [about = ""] = rest;
+    // Of a group there are only its index and its place among the others.
+    if (isGroup(about)) return name === "history" ? ask((night) => groupHistory(night, about)) : null;
     return Object.hasOwn(answers, name) ? answers[name]!(rest.join("/"), payload, new URLSearchParams(query)) : null;
   };
 }
