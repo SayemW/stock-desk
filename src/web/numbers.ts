@@ -1,7 +1,8 @@
-import type { CompanyNumbers } from "../shared/company-numbers.ts";
+import type { CompanyNumbers, EpsNumbers } from "../shared/company-numbers.ts";
 import { api } from "./api.ts";
+import { ADJ, officially } from "./eps-mark.ts";
 import { amount, el, signed } from "./format.ts";
-import type { StockValues } from "../shared/measure-types.ts";
+import { officialKey, type StockValues } from "../shared/measure-types.ts";
 import type { Panel } from "./panels.ts";
 
 const fixed = (x: number | null, digits = 1) => (x === null ? "—" : x.toFixed(digits));
@@ -24,8 +25,8 @@ export const numbersPanel: Panel = {
         api<StockValues>(`values/${asked}`).catch(() => null),
       ]);
       waiting.remove();
-      const against = measured?.values.peVsMarket;
-      if (found) show(root, found, typeof against === "number" ? against : null);
+      const against = measured?.values.peVsMarket, official = measured?.values[officialKey("peVsMarket")];
+      if (found) show(root, found, typeof against === "number" ? against : null, typeof official === "number" ? official : null);
       else root.append(el("p", "SEC has no figures for it."));
     } catch (error) {
       waiting.textContent = (error as Error).message;
@@ -33,28 +34,37 @@ export const numbersPanel: Panel = {
   },
 };
 
-function show(container: HTMLElement, numbers: CompanyNumbers, peVsMarket: number | null) {
-  const list = (title: string, rows: [string, string][]) => {
+const yearsText = (years: CompanyNumbers["yearsUp"] | undefined) => (years ? `${years.up} of ${years.of}` : "—");
+
+/** What says that a number rests on adjusted or on estimated earnings, and for the pointer the one by official ones. */
+function marksOf({ official = {}, epsEstimated }: CompanyNumbers) {
+  const texts = { priceEarnings: fixed(official.priceEarnings ?? null), epsGrowth: signed(official.epsGrowth ?? null), yearsUp: yearsText(official.yearsUp) };
+  return {
+    by: (value: number | null, key: keyof EpsNumbers) => (value === null ? "" : key in official ? ADJ : epsEstimated ? "~" : ""),
+    title: (key: keyof EpsNumbers) => (key in official ? officially(texts[key]) : ""),
+  };
+}
+
+function show(container: HTMLElement, numbers: CompanyNumbers, peVsMarket: number | null, officialVsMarket: number | null) {
+  const list = (title: string, rows: [label: string, value: string, title?: string][]) => {
     const dl = el("dl");
-    for (const [label, value] of rows) dl.append(el("dt", label), el("dd", value));
+    for (const [label, value, title] of rows) dl.append(el("dt", label), el("dd", value, title ? { title } : {}));
     container.append(el("h3", title), dl);
   };
-  const up = numbers.yearsUp;
-  /** A mark on what rests on estimated earnings. */
-  const by = (value: number | null) => (numbers.epsEstimated && value !== null ? "~" : "");
+  const { by, title } = marksOf(numbers);
   list("Value", [
     ["Market value", money(numbers.marketValue)],
     ["Shares", numbers.shares === null ? "—" : amount(numbers.shares)],
-    ["Price / earnings", by(numbers.priceEarnings) + fixed(numbers.priceEarnings)],
-    ["P/E vs big companies", peVsMarket === null ? "—" : `${by(peVsMarket)}${fixed(peVsMarket, 2)}×`],
+    ["Price / earnings", by(numbers.priceEarnings, "priceEarnings") + fixed(numbers.priceEarnings), title("priceEarnings")],
+    ["P/E vs big companies", peVsMarket === null ? "—" : `${by(peVsMarket, "priceEarnings")}${fixed(peVsMarket, 2)}×`, officialVsMarket === null ? "" : officially(`${fixed(officialVsMarket, 2)}×`)],
     ["Price / sales", fixed(numbers.priceSales)],
     ["Dividend yield", percent(numbers.dividendYield)],
     ["Beta", fixed(numbers.beta, 2)],
   ]);
   list("Growth over 3 years", [
-    ["EPS, a year", by(numbers.epsGrowth) + signed(numbers.epsGrowth) + (numbers.byYear.eps && numbers.epsGrowth !== null ? " †" : "")],
+    ["EPS, a year", by(numbers.epsGrowth, "epsGrowth") + signed(numbers.epsGrowth) + (numbers.byYear.eps && numbers.epsGrowth !== null ? " †" : ""), title("epsGrowth")],
     ["Sales, a year", signed(numbers.salesGrowth) + (numbers.byYear.sales && numbers.salesGrowth !== null ? " †" : "")],
-    ["Years EPS rose", up ? `${up.up} of ${up.of}` : "—"],
+    ["Years EPS rose", (numbers.official?.yearsUp ? ADJ : "") + yearsText(numbers.yearsUp), title("yearsUp")],
   ]);
   list("Last fiscal year", [
     ["Gross margin", percent(numbers.grossMargin)],
@@ -66,5 +76,5 @@ function show(container: HTMLElement, numbers: CompanyNumbers, peVsMarket: numbe
     ["Debt / equity", fixed(numbers.debtToEquity, 2)],
   ]);
   if (numbers.byYear.eps || numbers.byYear.sales) container.append(el("p", "† from fiscal years"));
-  if (by(numbers.priceEarnings) || by(numbers.epsGrowth)) container.append(el("p", "~ from estimated earnings: profit over the share count"));
+  if (by(numbers.priceEarnings, "priceEarnings") === "~" || by(numbers.epsGrowth, "epsGrowth") === "~") container.append(el("p", "~ from estimated earnings: profit over the share count"));
 }
