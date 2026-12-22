@@ -85,3 +85,27 @@ export interface Report {
   /** The latest trading day among the prices; null before there are any. */
   asOf: string | null;
 }
+
+/** A company's figures, kept for every stock so that they can be ranked and screened. */
+export interface Company {
+  symbol: string;
+  /** SEC's industry code and its name; "" if unknown. */
+  sic: string;
+  industry: string;
+  /** Newest last. */
+  quarters: Period[];
+  years: Period[];
+  /** The latest fiscal year, in US dollars; null where not filed. */
+  annual: AnnualFigures;
+  /** The latest count of shares outstanding. */
+  shares: number | null;
+}
+
+export interface AnnualFigures {
+  netIncome: number | null;
+  grossProfit: number | null;
+  operatingIncome: number | null;
+  equity: number | null;
+  operatingCashFlow: number | null;
+  longTermDebt: number | null;
+}

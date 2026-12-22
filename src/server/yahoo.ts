@@ -64,7 +64,11 @@ async function fetchChart(client: typeof get, symbol: string, range: string): Pr
   return parseChart(symbol, (await (await client(url)).json()) as ChartAnswer);
 }
 
-export const recentHistory = (symbol: string) => fetchChart(getInBulk, symbol, "range=2y");
+/** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
+export async function recentHistory(symbol: string): Promise<History> {
+  const all = await fetchChart(getInBulk, symbol, "range=5y");
+  return { ...all, bars: all.bars.slice(-505) };
+}
 
 export function history(symbol: string): Promise<History> {
   // period1 is before 1970 so that old stocks start at their first trading day.
