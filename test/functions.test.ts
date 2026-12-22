@@ -6,7 +6,7 @@ import { SignJWT } from "jose";
 import { makeApp } from "../src/functions/app.ts";
 import { sessionsIn, SESSION_DAYS } from "../src/functions/sessions.ts";
 import { makeTickets, TICKET_SECONDS } from "../src/functions/ticket.ts";
-import { testD1 } from "./d1.ts";
+import { testD1, wholeTables } from "./d1.ts";
 import { fakeGoogle, listen } from "./google.ts";
 
 const servers: Server[] = [];
@@ -217,8 +217,7 @@ test("every statement goes by an index", async () => {
   await change(ann, "/auth/out", (await me(ann)).id!);
   assert.ok(new Set(asked).size >= 9);
   for (const sql of new Set(asked)) {
-    const plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...Array<null>(sql.split("?").length - 1).fill(null)).map((r) => String(r.detail));
-    assert.ok(plan.every((line) => !line.startsWith("SCAN")), `${sql}: ${plan.join("; ")}`);
+    assert.deepEqual(wholeTables(sqlite, sql), [], sql);
   }
 });
 
