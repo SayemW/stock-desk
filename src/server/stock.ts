@@ -4,7 +4,7 @@ import { companyOn, historyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
 import { INDEXES } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
-import type { Company, Financials, History, Row } from "../shared/types.ts";
+import type { Company, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
 import { storedCompany } from "./companies.ts";
 import { cached } from "./db.ts";
 import { HttpError } from "./fetch.ts";
@@ -38,16 +38,27 @@ export async function figures(symbol: string, prices: History, day?: string): Pr
   return stored ? estimated(found, stored) : found;
 }
 
+/** What a row says of the company itself. A receipt stands for some number of shares that isn't known. */
+export function aboutCompany(company: Company | undefined, price: number, receipt = false): Pick<Row, "marketValue" | "description"> {
+  if (!company) return {};
+  return { marketValue: company.shares && !receipt ? company.shares * price : null, description: company.industry || null };
+}
+
+async function infoOf(symbol: string): Promise<Pick<SymbolInfo, "name" | "receipt">> {
+  return INDEXES.find((i) => i.symbol === symbol) ?? (await allSymbols()).find((s) => s.symbol === symbol) ?? { name: symbol };
+}
+
 export async function row(symbol: string, day?: string): Promise<Row> {
   const all = await history(symbol), prices = day ? historyOn(all, day) : all;
   if (!prices.bars.length) throw new HttpError(404, `${symbol} wasn't traded yet`);
-  const name = INDEXES.find((i) => i.symbol === symbol)?.name ?? (await allSymbols()).find((s) => s.symbol === symbol)?.name ?? symbol;
+  const { name, receipt } = await infoOf(symbol);
   // The price columns still show if SEC can't be reached.
   const found = INDEXES.some((i) => i.symbol === symbol) ? null : await figures(symbol, prices, day).catch(() => null);
   const last = found?.quarters.at(-1);
   return {
     symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null,
     ...(last?.epsEstimated && { epsEstimated: true }),
+    ...aboutCompany(storedCompany(symbol, day), prices.bars.at(-1)!.close, receipt),
   };
 }
 
