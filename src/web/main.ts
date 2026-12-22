@@ -101,7 +101,18 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
   rows.cancel();
   table.setRows(found);
   table.select(stock.symbol);
-}, lists.open);
+}, lists.open, {
+  flagged() {
+    const symbols = flags.all();
+    player.stop();
+    rows.cancel();
+    table.setSymbols(symbols);
+    table.select(stock.symbol);
+    // While the first download runs, most have no measures: those are asked for one by one, as in a list.
+    void table.unmeasured().then((missing) => { if (reports.showing("flagged")) void rows.load(missing); });
+    return symbols.length ? "All flagged stocks" : "No flags yet: keys 1 to 5 flag the open stock";
+  },
+});
 
 function setRankings(next: Rankings, progress: string) {
   rankings = next;
