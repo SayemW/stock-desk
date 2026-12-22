@@ -3,12 +3,17 @@ import { findBases } from "./bases.ts";
 import { priceFigures, yearExtremes } from "./series.ts";
 import type { Bar, Report, ReportName, Row } from "./types.ts";
 
+/** What a stock needs for the top ratings: the combined rating, and each of strength and earnings. */
+export const TOP = { combined: 95, parts: 80 };
+
 export const REPORTS: Record<ReportName, string> = {
   "near-buy-point": "Near a buy point",
   "breaking-out": "Breaking out today",
   "new-highs": "New highs vs prior 252 sessions",
   "volume-leaders": "Volume increases vs prior 50 sessions",
   "just-reported": "Results announced in the past week",
+  expected: "Results expected within two weeks, going by last year's day",
+  "top-rated": `Combined ${TOP.combined}+, 12-month strength and EPS rating ${TOP.parts}+`,
 };
 
 /** Thinner or cheaper stocks than this are left out: their patterns say little. */

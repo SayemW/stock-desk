@@ -16,11 +16,10 @@ import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, pack, parseKey, p
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
-import { MIN_PRICE, MIN_VOLUME } from "../shared/reports.ts";
-import { justOut, latestResults, resultsValues } from "../shared/results.ts";
+import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
 import { percentChange } from "../shared/series.ts";
 import type { Rule, ScreenResult, Snapshot, TableValues, StockValues, Value } from "../shared/measure-types.ts";
-import type { Bar, Company, History, Row, SymbolInfo } from "../shared/types.ts";
+import type { Bar, Company, History, SymbolInfo } from "../shared/types.ts";
 
 interface Stock {
   symbol: string;
@@ -52,6 +51,7 @@ export interface Measured {
 
 /** The latest, which everything below reads unless it's given another. */
 let latest: Measured = { stocks: new Map(), snapshot: { asOf: null, updated: null }, marketMultiple: null };
+export const latestMeasured = () => latest;
 
 /** Quarterly changes, which a table row can also have from its own request. */
 const COMPANY_ONLY = new Set(["epsChange0", "salesChange0"]);
@@ -109,7 +109,7 @@ function commonFrom(index: readonly Bar[], day?: string): Common {
 function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras, { index, closes, intern, day, today }: Common): Stock {
   const series = pack(bars, intern);
   const base = currentBase(findBases(bars), bars);
-  const price = bars.at(-1)!.close;
+  const price = bars.at(-1)!.close, quarters = company?.quarters ?? [], results = latestResults(quarters, announced);
   const values: Record<string, Value> = {
     ...priceValues(series, closes),
     pressure: volumePressure(bars.filter((b) => !b.partial))?.grade ?? null,
@@ -118,7 +118,8 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
     exchange: info.exchange,
     description: company?.industry || null,
     ...estimates(company),
-    ...resultsValues(latestResults(company?.quarters ?? [], announced), series),
+    ...resultsValues(results, series),
+    expected: expectedResults(quarters, results, new Date(today).toISOString().slice(0, 10)),
     ...valueWithoutFigures(info, company, price, day),
   };
   const stock: Stock = { symbol: info.symbol, name: info.name, series, values, earned: null, unsteady: null };
@@ -281,29 +282,6 @@ export function screenStocks(input: unknown, ranks: Ranks, { stocks, snapshot } 
   });
   const rows = left.map(({ stock, value }) => ({ symbol: stock.symbol, name: stock.name, values: pick(stock, value, keys) }));
   return { ...snapshot, total, after, rows };
-}
-
-/** Stocks whose results came out in the days up to the latest session, newest first, then the largest rise. */
-export function justReported({ stocks, snapshot } = latest): { asOf: string | null; covered: number; rows: Row[] } {
-  const { asOf } = snapshot;
-  const traded = [...stocks.values()].filter((s) => asOf !== null && s.series.time.at(-1) === asOf);
-  const number = (s: Stock, id: string) => (typeof s.values[id] === "number" ? s.values[id] : null);
-  const day = (s: Stock) => s.values.reported as string | null;
-  const found = traded.filter((s) => day(s) && justOut(day(s)!, asOf!) &&
-    number(s, "price")! >= MIN_PRICE && (number(s, "avgVolume") ?? 0) >= MIN_VOLUME);
-  found.sort((a, b) => day(b)!.localeCompare(day(a)!) ||
-    (number(b, "sinceResults") ?? -Infinity) - (number(a, "sinceResults") ?? -Infinity) || a.symbol.localeCompare(b.symbol));
-  const rows = found.map((s): Row => {
-    const awaiting = !s.values.resultsFiled;
-    return {
-      symbol: s.symbol, name: s.name, price: number(s, "price")!, change: number(s, "change"),
-      volumeVsAverage: number(s, "volumeVsAverage"), offHigh: number(s, "offHigh"), yearChange: overPeriod(s.series, "changeOver", 12, "m"),
-      // Until the new figures are in, the stored growth is an older quarter's.
-      epsChange: awaiting ? null : number(s, "epsChange0"), salesChange: awaiting ? null : number(s, "salesChange0"),
-      ...(awaiting && { awaiting }), ...(s.values.epsEstimated && { epsEstimated: true }),
-    };
-  });
-  return { asOf, covered: traded.length, rows };
 }
 
 /**

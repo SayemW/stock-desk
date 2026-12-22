@@ -71,9 +71,9 @@ const ON_EPS = /^(epsChange\d|epsGrowth|priceEarnings|peVsMarket)$/;
 
 export function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined, estimated = false) {
   const text = format(c, value);
-  const mark = estimated && value != null && ON_EPS.test(c.key);
+  const guess = c.key === "expected", mark = value != null && (guess || (estimated && ON_EPS.test(c.key)));
   cell.textContent = mark ? `~${text}` : text;
-  cell.title = mark ? `${text}, estimated from profit and share count` : text;
+  cell.title = mark ? `${text}, estimated from ${guess ? "the day of last year's results" : "profit and share count"}` : text;
   if (c.text) cell.classList.add("text");
   if (c.percent && !LEVELS.has(c.key)) {
     cell.classList.remove("up", "down");

@@ -19,6 +19,13 @@ export function layout(raw: string | null): Layout {
   return { visible: [...defaults], locked: ["symbol"] };
 }
 
+/** The same with one more column after those that name the stock, unless it's there already. */
+export function withColumn(view: Layout, id?: string): Layout {
+  if (!id || view.visible.includes(id)) return view;
+  const after = Math.max(...view.visible.map((key, i) => (key === "symbol" || key === "name" || view.locked.includes(key) ? i : -1)));
+  return { ...view, visible: view.visible.toSpliced(after + 1, 0, id) };
+}
+
 function action(text: string, click: () => void, title = text) {
   const button = el("button", text, { title, "aria-label": title });
   button.onclick = click;

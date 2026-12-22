@@ -37,7 +37,8 @@ test("the report lists recent results newest first and holds back an older quart
   const { db } = await import("../src/server/db.ts");
   await import("../src/server/owners.ts"); // makes the tables the measures read
   const { announcedDays } = await import("../src/server/companies.ts");
-  const { buildMeasures, justReported } = await import("../src/server/measures.ts");
+  const { buildMeasures } = await import("../src/server/measures.ts");
+  const { justReported } = await import("../src/server/picked-reports.ts");
   const now = Date.now();
   const day = (back: number) => new Date(now - back * 86_400_000).toISOString().slice(0, 10);
   const bars = (price: number, last = 0): Bar[] => Array.from({ length: 60 }, (_, i) => {

@@ -14,7 +14,7 @@ export const REPORT_TIME = 45;
  * The stored announcement is the first one after a period's end. Sooner than this it is mostly about a
  * single charge or a first estimate, as ABBV's are, and the results come weeks later.
  */
-const RESULTS_TIME = 12;
+export const RESULTS_TIME = 12;
 
 const later = (day: string, days: number) => new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 

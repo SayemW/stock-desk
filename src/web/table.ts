@@ -1,5 +1,5 @@
 import { newYork } from "../shared/calendar.ts";
-import { choices, editColumns, layout, type Layout } from "./columns.ts";
+import { choices, editColumns, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { post } from "./api.ts";
@@ -44,8 +44,11 @@ class StockTable {
   selected = "";
   sort: Sort | null = null;
   scores: (symbol: string) => Partial<Scores> = () => ({});
+  /** The columns chosen, and those shown: a report can bring one of its own. */
   view = layout(localStorage.getItem("stock-columns"));
-  fields = columns(this.view.visible);
+  shown = this.view;
+  own: string | undefined;
+  fields = columns(this.shown.visible);
   extra = new Map<string, TableValues["rows"][number]>();
   quotes = new Map<string, TimedQuote>();
   generation = 0;
@@ -81,11 +84,18 @@ class StockTable {
 
   configure(next: Layout) {
     this.view = next;
-    this.fields = columns(next.visible);
-    if (this.sort && this.sort.key !== "flag" && !next.visible.includes(this.sort.key)) this.sort = null;
-    this.header();
+    this.arrange(this.own);
     this.reload();
     rearranged();
+  }
+
+  /** Sets the columns up again, with the report's `own` if it has one. */
+  arrange(own?: string) {
+    this.own = own;
+    this.shown = withColumn(this.view, own);
+    this.fields = columns(this.shown.visible);
+    if (this.sort && this.sort.key !== "flag" && !this.shown.visible.includes(this.sort.key)) this.sort = null;
+    this.header();
   }
 
   header() {
@@ -113,7 +123,7 @@ class StockTable {
   async refresh() {
     const request = ++this.generation;
     const symbols = this.entries.map(e => e.symbol);
-    const ids = this.view.visible.filter(id => choices.has(id));
+    const ids = this.shown.visible.filter(id => choices.has(id));
     this.count.removeAttribute("title");
     this.counted = symbols.length + (symbols.length === 1 ? " stock" : " stocks");
     this.showCount();
@@ -209,8 +219,8 @@ class StockTable {
     const titles = this.table.tHead!.rows[0]!;
     const offsets = [...titles.cells].map(cell => cell.getBoundingClientRect().width);
     let offset = 0;
-    for (const [i, id] of this.view.visible.entries()) {
-      if (!this.view.locked.includes(id)) continue;
+    for (const [i, id] of this.shown.visible.entries()) {
+      if (!this.shown.locked.includes(id)) continue;
       for (const row of this.table.rows) {
         const cell = row.cells[i];
         if (!cell) continue;
@@ -250,7 +260,7 @@ class StockTable {
 
   csv() {
     const flagged = this.ordered.some(row => row.flag);
-    return tableCsv(this.ordered.map(row => withQuote(row, this.quotes.get(row.symbol))), [...this.view.visible, ...(flagged ? ["flag"] : [])]);
+    return tableCsv(this.ordered.map(row => withQuote(row, this.quotes.get(row.symbol))), [...this.shown.visible, ...(flagged ? ["flag"] : [])]);
   }
 
   /** Every row as it stands, in a plain table for paper. */
@@ -284,6 +294,7 @@ class StockTable {
     this.extra.clear();
     this.flags.settle();
     this.wrap.scrollTop = 0;
+    if (this.own) this.arrange();
     this.reload();
   }
 
@@ -295,13 +306,13 @@ class StockTable {
     this.draw();
   }
 
-  setRows(rows: Row[]) {
+  setRows(rows: Row[], own?: string) {
     this.entries = rows;
     this.extra.clear();
     this.flags.settle();
     this.sort = null;
     this.wrap.scrollTop = 0;
-    this.header();
+    this.arrange(own);
     this.reload();
   }
 
