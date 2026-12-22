@@ -1,6 +1,6 @@
 // Ranks the industry groups from the stored prices and companies, now and in the past.
-import { allBars } from "./bulk.ts";
 import { allCompanies } from "./companies.ts";
+import { readPrices } from "./pass.ts";
 import { GROUP_SESSIONS } from "../shared/formulas.ts";
 import { assignGroups } from "../shared/groupings.ts";
 import { leaders, listingShares, rankGroups, type Group } from "../shared/groups.ts";
@@ -84,12 +84,7 @@ export function groupsBuilder(companies: ReadonlyMap<string, Company>, index: re
 export async function buildGroups(symbols: string[], index: Bar[]): Promise<void> {
   const companies = new Map([...allCompanies(symbols)].map((c) => [c.symbol, c]));
   const builder = groupsBuilder(companies, index);
-  let done = 0;
-  for (const [symbol, bars] of allBars(companies.keys())) {
-    builder.add(symbol, bars);
-    // Let requests through between batches.
-    if (++done % 50 === 0) await new Promise((r) => setImmediate(r));
-  }
+  await readPrices(companies.keys(), [builder]);
   builder.finish();
 }
 
