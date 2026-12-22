@@ -4,7 +4,7 @@ import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
 import type { History, Market } from "../shared/types.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api, wholeHistory } from "./api.ts";
-import { FRAMES, makeTimeframes, setFolded, setSize, setupArrangement } from "./arrangement.ts";
+import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { basesPanel } from "./bases-panel.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
@@ -18,11 +18,13 @@ import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { marketPanel } from "./market-panel.ts";
+import { makeMenu } from "./menu.ts";
 import { newsPanel } from "./news-panel.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { numbersPanel } from "./numbers.ts";
 import { ownersPanel } from "./owners.ts";
 import { makePanels } from "./panels.ts";
+import { partsNow, setPart, setupParts } from "./parts.ts";
 import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
@@ -35,6 +37,9 @@ import { dayText, StockView } from "./stock-view.ts";
 import { makeTable } from "./table.ts";
 import { technicalPanel } from "./technical.ts";
 import { makeTree } from "./tree.ts";
+
+// Before the chart, which is drawn as big as its place is.
+setupParts();
 
 let rankings: Rankings = { prices: null, ratings: null, grades: null };
 
@@ -178,15 +183,14 @@ function onAnotherDay(stepped: boolean) {
 }
 
 const arrangement = (): Arrangement => ({
-  size: document.body.dataset.size!, folded: document.body.classList.contains("folded"), panel: panels.opened(), timeframe: frames.chosen(),
+  parts: partsNow(), panel: panels.opened(), timeframe: frames.chosen(),
   type: chart.choices.type.now(), indicators: chart.choices.indicators.now(), columns: table.view,
 });
 
 /** Only what differs, so that no request or drawing is done twice. */
-function arrange({ size, folded, panel, timeframe, type, indicators, columns }: Arrangement) {
+function arrange({ parts, panel, timeframe, type, indicators, columns }: Arrangement) {
   const now = arrangement(), { choices } = chart;
-  if (size !== now.size) setSize(size);
-  if (folded !== now.folded) setFolded(folded);
+  for (const [name, part] of Object.entries(parts)) if (JSON.stringify(part) !== JSON.stringify(now.parts[name])) setPart(name, part);
   panels.choose(panel);
   if (type !== now.type) choices.type.choose(type as ChartType);
   if (JSON.stringify(indicators) !== JSON.stringify(now.indicators)) choices.indicators.choose(indicators);
@@ -216,10 +220,10 @@ async function onAddress() {
 const live = startLive({ open: () => stock.symbol, rows: table.visible, show: showLive });
 makeTree($("#tree"), lists.picker, $<HTMLSelectElement>("#reports"));
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
-setupArrangement();
+makeMenu("#more-button", "#more");
+makeMenu("#table-button", "#table-menu");
 document.addEventListener("arrangement-changed", makeLayouts($("#tree"), {
   known: {
-    size: [...document.querySelectorAll<HTMLElement>("#sizes [data-s]")].map((b) => b.dataset.s!),
     panel: ["", ...panels.ids], timeframe: FRAMES.map(String), type: NAMES,
   },
   now: arrangement, arrange,

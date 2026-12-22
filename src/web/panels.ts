@@ -1,7 +1,7 @@
 // The panels that open at the side of the screen, one at a time, from the strip at its edge.
 // A new panel is one entry in the list given to makePanels.
 import type { History } from "../shared/types.ts";
-import { rearranged } from "./arrangement.ts";
+import { rearranged } from "./parts.ts";
 import { el } from "./format.ts";
 
 /** What a panel is told about: the stock on the chart, and its prices once they're here. */
@@ -30,7 +30,7 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
   let open = panels.find((p) => p.id === localStorage.getItem("panel"));
 
   function draw() {
-    for (const button of strip.querySelectorAll("button")) {
+    for (const button of strip.querySelectorAll<HTMLElement>("[data-panel]")) {
       button.setAttribute("aria-pressed", String(button.dataset.panel === open?.id));
     }
     box.hidden = !open;
@@ -53,10 +53,11 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
     rearranged();
   }
 
+  const fold = strip.firstElementChild;
   for (const panel of panels) {
     const button = el("button", panel.title, { "data-panel": panel.id });
     button.onclick = () => choose(open === panel ? undefined : panel);
-    strip.append(button);
+    strip.insertBefore(button, fold);
   }
 
   return {

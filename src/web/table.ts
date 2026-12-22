@@ -3,7 +3,7 @@ import { choices, editColumns, layout, withColumn, type Layout } from "./columns
 import type { TableValues } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { post } from "./api.ts";
-import { rearranged } from "./arrangement.ts";
+import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
