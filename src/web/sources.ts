@@ -11,7 +11,7 @@ const optionsOf = (selector: string, kind: string) =>
 function sources(): Sources {
   return [
     ["Lists", [...optionsOf("#lists > option", "list"), ["flags:any", "All flagged stocks"], ...COLORS.map(([name], i): [string, string] => [`flags:${i + 1}`, `Flag ${i + 1} ${name}`])]],
-    ["Reports", optionsOf("#reports > option:not([data-as-list])", "report")],
+    ["Reports", optionsOf("#reports > option:not([data-as-list], [data-groups], [data-stocks-of])", "report")],
     ["Screens", optionsOf("#reports > optgroup > option", "screen")],
   ];
 }
