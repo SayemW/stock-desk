@@ -7,7 +7,6 @@ export const NAMES = {
   combined: { name: "Composite Rating", short: "Composite" },
   earnings: { name: "EPS Rating", short: "EPS Rating" },
   industryRating: { name: "Group RS Rating", short: "Group RS" },
-  pressure: { name: "Accumulation/Distribution", short: "Accum/Dist" },
   business: { name: "Sales, margins and return on equity", short: "Sales, margins, ROE" },
   steadiness: { name: "Earnings Stability", short: "EPS Stability" },
   offHigh: { name: "Off 52-week high", short: "Off 52-wk high" },

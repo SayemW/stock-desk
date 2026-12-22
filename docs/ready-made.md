@@ -11,7 +11,7 @@ set each time. There is none while a session is missing between the set and the 
 ## The files
 
 Each night's set has a name of its own in its address, `/n/NIGHT/…`, so a browser may keep a file for good and never mixes two nights.
-A version on the host holds tonight's set and last night's. If a file is gone, the page starts afresh with the current set.
+A version on the host holds tonight's set. If a file is gone, the page starts afresh with the current set.
 
 | File | What | Zipped |
 |---|---|---|
@@ -19,9 +19,11 @@ A version on the host holds tonight's set and last night's. If a file is gone, t
 | `NIGHT/first` | symbols, names, all ratings and the usual columns: what a first visit ends with | about 230 KB |
 | `NIGHT/table` | every other measure, also the 50- and 200-day averages, "new high" and the last full day's sums for `atPrice` | about 400 KB |
 | `NIGHT/stock/SYMBOL` | **two years** of bars, splits, dividends, first trading day, results days, all quarters and years of the company in a short form, earlier RS Ratings, owners | about 8 KB |
-| `NIGHT/market` | breadth, groups, S&P 500 for two years, status | about 20 KB |
+| `NIGHT/stocks/AAPL,MSFT,…` | up to 25 of those in one answer, for loading ahead: made when asked for by joining them, see `shared/several.ts` | about 6 KB a stock |
+| `NIGHT/market` | breadth, S&P 500 for two years, status | about 20 KB |
+| `NIGHT/groups` | the industry groups with their ranks and changes; which stocks are in one is in `table`, as `groupName` | about 11 KB |
 | `NIGHT/period/MEASURE-LENGTH` | one of the two measures that take a period, for one length, all stocks | about 45 KB |
-| `NIGHT/group/NAME` | two years of one industry group's index | about 130 files, small |
+| `NIGHT/group/SYMBOL` | two years of one industry group's index, by its symbol: `^G-PAYMENTS` | about 130 files of 3 KB |
 | `past/DAY` | the table of one past day; never changed | about 0.6 MB |
 | `NIGHT/splits` | splits since each past day, which the browser applies | small |
 
@@ -51,6 +53,25 @@ allows on a first call. Google is asked for no e-mail address.
 
 `src/shared/goals.ts` has the numbers and CI the tests (#207). The free plan's 100,000 calls a day are for everybody together, so there is a limit per
 person, and at the limit the page says so.
+
+## Trying it on one's own computer
+
+The host's own tool runs the functions, the files and the database here, without an account. It is a package of its own in `host/`, as it's
+large and the app doesn't need it.
+
+```sh
+npm run build && DATA_DIR=... node scripts/ready.ts /some/new/folder      # holds prices: keep it to yourself
+node scripts/host-files.ts /some/new/folder 2026-12-22-2230               # into host/files
+node test/google.ts 4700 &                                                # stands in for Google
+cd host && npm ci
+printf 'GOOGLE_CLIENT_ID=trial\nGOOGLE_CLIENT_SECRET=trial\nADDRESS=http://localhost:4600\nWHO=anyone\nGOOGLE_STAND_IN=http://localhost:4700\n' > .dev.vars
+npm run tables && npm run dev
+```
+
+The settings are in `host/wrangler.jsonc`. Every address goes through the functions except the page's own files, which are named there. Of a
+night's files only the kinds named in `src/functions/files.ts` are given out: `known` holds the last close of every stock and is for the check
+of the alerts alone. **Only tonight's set is sent,** not last night's too: keeping that would mean storing prices somewhere between two nights.
+A page that is open meanwhile begins anew with the new set.
 
 ## What isn't known until the user's account tries it
 

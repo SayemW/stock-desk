@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { after, test } from "node:test";
 import { bulkStatus, download } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
+import { buildGroups } from "../src/server/groups.ts";
 import { buildMeasures } from "../src/server/measures.ts";
 import { reaches } from "../src/server/ready-home.ts";
 import { makeServer } from "../src/server/server.ts";
@@ -10,6 +11,7 @@ import { lastClosedSession } from "../src/shared/calendar.ts";
 import { INDEXES } from "../src/shared/market.ts";
 import type { PastFile } from "../src/shared/ready-past.ts";
 import { historyOf, type MarketFile, type StockFile } from "../src/shared/ready.ts";
+import { readFiles } from "../src/shared/several.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const LAST = lastClosedSession(Date.now(), 0);
@@ -34,6 +36,7 @@ test("there is no set before there are prices, and then one whose files are made
   assert.equal((await get("current")).status, 404);
   await download(["AAA", "BRK.B"], async (symbol) => history(symbol));
   assert.equal(bulkStatus(["AAA", "BRK.B"], false).complete, true);
+  await buildGroups([], history("^GSPC").bars);
   await buildMeasures(symbols, history("^GSPC").bars);
   const night = await nameNow();
   assert.match(night, new RegExp(`^home-${LAST}-`));
@@ -45,8 +48,18 @@ test("there is no set before there are prices, and then one whose files are made
   assert.match((await get(`${night}/stock/AAA`)).headers.get("cache-control")!, /immutable/);
   assert.equal((await get("current")).headers.get("cache-control"), "no-store");
   assert.deepEqual(historyOf(await read<StockFile>(`${night}/stock/BRK.B`), "").bars, history("BRK.B").bars);
-  for (const path of ["table", "reports", "splits", "period/changeOver-3m", "weeks/%5EGSPC", "index/%5EIXIC"]) assert.equal((await get(`${night}/${path}`)).status, 200, path);
+  for (const path of ["table", "groups", "reports", "splits", "period/changeOver-3m", "weeks/%5EGSPC", "index/%5EIXIC"]) assert.equal((await get(`${night}/${path}`)).status, 200, path);
   for (const path of ["stock/NOPE", "period/changeOver-37d", "toString", "stock/", "known"]) assert.equal((await get(`${night}/${path}`)).status, 404, path);
+});
+
+test("several stocks come in one answer, each as it is by itself", async () => {
+  const night = await nameNow(), answer = await get(`${night}/stocks/AAA,NOPE,BRK.B`);
+  assert.deepEqual([answer.status, answer.headers.get("content-encoding"), answer.headers.get("cache-control")], [200, null, "no-store"]);
+  const files = await readFiles(new Uint8Array(await answer.arrayBuffer()));
+  assert.deepEqual([...files.keys()], ["AAA", "NOPE", "BRK.B"]);
+  assert.equal(files.get("NOPE"), null);
+  for (const symbol of ["AAA", "BRK.B"]) assert.deepEqual(JSON.parse(files.get(symbol)!), await read(`${night}/stock/${symbol}`));
+  assert.deepEqual([(await get(`${night}/stocks/first`)).status, (await get("home-gone/stocks/AAA")).status], [400, 404]);
 });
 
 test("another pass over the stocks makes another set, and the one before it is gone", async () => {

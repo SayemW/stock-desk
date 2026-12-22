@@ -10,13 +10,19 @@ export interface SavedScreen {
   folder: string;
   name: string;
   rules: Rule[];
-  /** Rules on what is switched off now, to come back with it. A screen with no others isn't shown. */
+  /** Rules on what is switched off or not shown now, kept to come back with it. A screen with no others isn't shown. */
   resting?: unknown[];
 }
 
 export const key = "stock-desk:screens";
 
-const rests = (rule: unknown) => !PATTERNS && (rule as Rule | null)?.measure === PATTERN_MEASURE;
+/** The letter for buying and selling pressure, which only counts in the Composite Rating now. */
+const GONE = "pressure";
+
+function rests(rule: unknown) {
+  const measure = (rule as Rule | null)?.measure;
+  return measure === GONE || (!PATTERNS && measure === PATTERN_MEASURE);
+}
 
 /** Every screen in the storage, also one that has only resting rules. */
 export function storedScreens(raw: string | null): SavedScreen[] {

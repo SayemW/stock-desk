@@ -15,11 +15,11 @@ const group = (name: string, more: Partial<GroupRow> = {}): GroupRow => ({
 
 test("a stock's place counts those that are better, equals share one, and letters go by their order", () => {
   const rows = [
-    stock("A", { earnings: 90, pressure: "B+", business: null }), stock("B", { earnings: 95, pressure: "A-", business: "A" }),
-    stock("C", { earnings: 90, pressure: "B+", business: "E" }), stock("D", { earnings: null, pressure: "B", business: "C" }),
+    stock("A", { earnings: 90, business: null }), stock("B", { earnings: 95, business: "A" }),
+    stock("C", { earnings: 90, business: "E" }), stock("D", { earnings: null, business: "C" }),
   ];
   const places = Object.fromEntries(placesOf("A", rows).map(({ measure, place, of }) => [measure, [place, of]]));
-  assert.deepEqual(places, { earnings: [2, 3], strength12: [null, 0], pressure: [2, 4], business: [null, 3], combined: [null, 0] });
+  assert.deepEqual(places, { earnings: [2, 3], strength12: [null, 0], business: [null, 3], combined: [null, 0] });
   assert.deepEqual(placeLines(placesOf("A", rows)).slice(0, 2), [["EPS Rating", "2 of 3"], ["RS Rating", "—"]]);
 });
 

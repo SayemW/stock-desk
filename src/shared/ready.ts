@@ -12,6 +12,8 @@ import type { Company, Financials, History, Market, SymbolInfo } from "./types.t
 export const HOME = "home-";
 
 export interface StockFile extends SymbolInfo {
+  /** When the figures of the whole set were ready, as the tables say too. */
+  updated: string | null;
   bars: ShortBars;
   splits: History["splits"];
   /** Null where they weren't fetched, which isn't the same as none paid. */
@@ -50,6 +52,7 @@ export function financialsOf({ company, older }: Pick<StockFile, "company" | "ol
 export interface MarketFile {
   /** The session that the whole set is of. */
   day: string;
+  updated: string | null;
   market: Market;
   /** Two years of the S&P 500. The other indexes have a file each, as `ShortBars`: "index/^IXIC". */
   indexes: Record<string, ShortBars>;
