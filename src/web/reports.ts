@@ -30,7 +30,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
     picker.value = "";
     say("");
   };
-  picker.onchange = async () => {
+  const run = async () => {
     const name = picker.value;
     if (!name) {
       close();
@@ -54,7 +54,8 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
       if (current === request) say((error as Error).message);
     }
   };
-  return { close, showing: () => picker.value !== "" };
+  picker.onchange = run;
+  return { close, showing: () => picker.value !== "", run };
 }
 
 export function caption(report: Report, screen: boolean): [string, string] {

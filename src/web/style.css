@@ -91,6 +91,17 @@ body.folded #figures { display: none; }
 #help { color: var(--accent); }
 #asof { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #today { color: var(--dim); font-variant-numeric: tabular-nums; }
+#today:empty { visibility: hidden; }
+#past { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 5px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#past[hidden] { display: none; }
+#past form { display: flex; gap: 4px; }
+#past .problem { color: var(--down); }
+#past button:last-child { margin-left: auto; }
+.past #past { background: #f3d774; border-color: #b8952a; }
+.past #past a { color: inherit; }
+/* Still another day's chart. */
+#chartside.waiting { opacity: 0.25; }
+.past { box-shadow: inset 0 0 0 3px #b8952a; }
 #lower { flex: 1; min-height: 0; display: flex; }
 #tree { width: 220px; flex: none; overflow: auto; border-right: 1px solid var(--line); }
 #tree:empty { display: none; }

@@ -14,6 +14,7 @@ import { enc, get, getHistory, getIndex } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
+import { addressOf } from "./past.ts";
 import type { Rankings } from "./rankings.ts";
 import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
 
@@ -60,28 +61,46 @@ export class StockView {
     this.#parts = parts;
   }
 
+  /** The same stock, for when the page shows another day. The chart keeps its view. */
+  async again() {
+    $("#chartside").classList.add("waiting");
+    // The figures of the other day go first, as they'd stay until this day's are here.
+    this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
+    this.#parts.chart.setNews(this.symbol, []);
+    await this.#open(this.symbol, true);
+  }
+
   async select(next: string) {
+    location.hash = addressOf(next);
+    await this.#open(next, false);
+  }
+
+  async #open(next: string, keepView: boolean) {
     this.symbol = next;
-    location.hash = next;
     this.#parts.chosen(next);
     this.#clear();
+    this.#current = null;
     const history = await getHistory(next).catch((error: Error) => error.message);
     if (this.symbol !== next) return;
     if (typeof history === "string") return this.#fail(history);
     this.#current = { history, figures: null };
     this.#showPrices(history);
     // Prices show at once; the rest follows as it comes.
-    await Promise.all([this.redraw(), this.#loadTitle(history), this.#loadRanks(), this.#loadFigures(history)]);
+    await Promise.all([this.redraw(keepView), this.#loadTitle(history), this.#loadRanks(), this.#loadFigures(history)]);
   }
 
-  async redraw() {
+  async redraw(keepView = false) {
     const asked = this.#current;
     const every = this.#parts.timeframe();
     if (asked && typeof every === "number") return this.#drawIntraday(asked, every);
     const index = await getIndex();
     const timeframe = this.#parts.timeframe();
     // Another stock or timeframe may have come meanwhile, and draws itself.
-    if (asked && asked === this.#current && typeof timeframe !== "number") this.#parts.chart.show(asked.history, index, asked.figures, timeframe);
+    if (!asked || asked !== this.#current || typeof timeframe === "number") return;
+    $("#chartside").classList.remove("waiting");
+    const { chart } = this.#parts;
+    if (keepView) chart.moveTo(asked.history, index, asked.figures, timeframe);
+    else chart.show(asked.history, index, asked.figures, timeframe);
   }
 
   async #drawIntraday(asked: Current, every: Every) {
@@ -91,6 +110,7 @@ export class StockView {
     const none = { symbol, every, previousClose: null, bars: [], fetchedAt: "" };
     $("#status").textContent = typeof found === "string" ? found : "";
     asked.within = typeof found === "string" ? none : found;
+    $("#chartside").classList.remove("waiting");
     this.#parts.chart.showIntraday(asked.within);
   }
 

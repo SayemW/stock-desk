@@ -1,5 +1,6 @@
 import { api } from "./api.ts";
 import { el } from "./format.ts";
+import { pastDay } from "./past.ts";
 import type { Panel } from "./panels.ts";
 
 interface Count {
@@ -43,8 +44,8 @@ export const ownersPanel: Panel = {
       root.append(help, el("p", "Source: SEC Form N-PORT"), el("a", "Public data mirror", {
         href: "https://huggingface.co/datasets/trader298/sec-nport", target: "_blank", rel: "noopener noreferrer",
       }));
-    } catch {
-      root.replaceChildren(el("p", "Couldn't read the local fund data. Reopen Owners to retry."));
+    } catch (error) {
+      root.replaceChildren(el("p", pastDay() ? (error as Error).message : "Couldn't read the local fund data. Reopen Owners to retry."));
     }
   },
 };

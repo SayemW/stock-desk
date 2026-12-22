@@ -111,7 +111,9 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
   const has = (other: string) => compared.some((c) => c.history.symbol === other);
 
   const draw = (c: Compared) => drawFrom(c, Math.ceil(chart.timeScale().getVisibleLogicalRange()?.from ?? 0), shown, symbol);
-  const prepare = (c: Compared) => empty(c, align(shown, aggregate(c.history.bars, timeframe)));
+  // Only up to the last day shown: on a past day the rest is still to come, and would move the latest week's or month's end.
+  const upToShown = (bars: Bar[]) => bars.filter((b) => b.time <= (shown.at(-1)?.time ?? ""));
+  const prepare = (c: Compared) => empty(c, align(shown, aggregate(upToShown(c.history.bars), timeframe)));
 
   function remove(c: Compared) {
     chart.removeSeries(c.series);

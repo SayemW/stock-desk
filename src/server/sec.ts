@@ -242,7 +242,9 @@ export async function companyFinancials(symbol: string, splits: Split[]): Promis
   const cik = await cikOf(symbol);
   if (cik === null) return NOT_FOUND;
   const { facts, announcements, reports } = await withPredecessor(cik, symbol, await companyFacts(cik));
-  return financials(await withJointReports(facts, reports, companyFacts), splits, announcements, reports);
+  // The company's own figures still show if the other lists can't be had.
+  const all = await withJointReports(facts, reports, companyFacts).catch(() => facts);
+  return financials(all, splits, announcements, reports);
 }
 
 /** What a company has filed lately; `latest` changes when there's a new report. */
