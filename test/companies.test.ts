@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { allCompanies, companyStatus, downloadCompanies } = await import("../src/server/companies.ts");
+const { allCompanies, companyStatus, downloadCompanies, quarterlyGrowth } = await import("../src/server/companies.ts");
 const { download } = await import("../src/server/bulk.ts");
 const { annualFigures, sharesOutstanding } = await import("../src/server/financials.ts");
 const { db } = await import("../src/server/db.ts");
@@ -63,4 +63,19 @@ test("a year's totals and closing balances are read for that year only", () => {
   const figures = annualFigures(data, "2025-12-31");
   assert.deepEqual([figures.netIncome, figures.equity, figures.grossProfit], [40, 200, null]);
   assert.equal(sharesOutstanding(data), 7);
+});
+
+test("screen growth uses the newest quarter up to 200 days old and skips failed refreshes", () => {
+  const date = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const save = db.prepare("INSERT INTO companies VALUES (?, ?, 'a', ?, 0)");
+  for (const [symbol, days] of [["CURRENT", 200], ["OLD", 201], ["FAILED", 0], ["FUTURE", -1]] as const) {
+    const quarters = [
+      { end: date(250), epsChange: 90, salesChange: 50 },
+      { end: date(days), epsChange: null, salesChange: 0 },
+    ];
+    save.run(symbol, symbol === "FAILED" ? "failed" : "ok", JSON.stringify({ quarters }));
+  }
+  assert.deepEqual([...quarterlyGrowth().keys()], ["CURRENT"]);
+  assert.deepEqual(quarterlyGrowth("CURRENT").get("CURRENT"), { end: date(200), epsChange: null, salesChange: 0 });
+  assert.equal(quarterlyGrowth("OLD").size, 0);
 });
