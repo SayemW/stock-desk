@@ -1,8 +1,9 @@
 // Reads a quarter's adjusted and official earnings per share, and those of the year before, from the
 // tables of a results release. In doubt it gives no figure: a wrong pair moves a rating a lot.
-import { readTables, type Cell, type Table } from "./html-tables.ts";
+import { readTables, textOf, type Cell, type Table } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
 import { columnBasis, completed, kindByColumn, readHeading, rowKind, speaksOfAdjusted, type Heading, type RowKind } from "./release-periods.ts";
+import { pairInText } from "./release-text.ts";
 
 export interface Pair {
   now: number | null;
@@ -21,6 +22,10 @@ export interface Expected {
   end: string;
   /** The official figures as they stood when the release came out. */
   official: Pair;
+  /** The official figure is a year less its other quarters, and so can differ a little, or by a sold business. */
+  derived?: boolean;
+  /** Which quarter of the company's fiscal year it is. */
+  number?: number | null;
 }
 
 interface Figure extends RowKind {
@@ -120,13 +125,15 @@ function figureAt(cell: Cell, label: string, { heads, before, section }: Place):
   const text = over.join(" "), corner = heads.flatMap((row) => row.filter((c) => c.from === 0 && !overIt(c)).map((c) => c.text)).join(" ");
   const kind = rowKind(label) ?? kindByColumn(label, over);
   if (!kind) return null;
+  // A heading alone in its row often covers fewer columns than it's meant for.
+  const alone = heads.flatMap((row) => (row.length === 1 && row[0]!.from > 0 && !overIt(row[0]!) ? [row[0]!.text] : []));
   const heading = readHeading(text);
   // A title over the whole table often names both bases, and then says nothing of a column.
   const named = columnBasis(over.filter((t) => t.length <= TITLE && !/reconcil/i.test(t)).join(" "));
   const implied = named === null && section === "adjusted" && kind.basis === "official" && !/\bgaap\b|\breported\b/i.test(label);
   const basis = implied ? "adjusted" : named;
   if (!heading || basis === "neither" || (basis === "official" && kind.basis === "adjusted")) return null;
-  return { ...kind, implied, label: basis === "adjusted" && kind.basis === "official" ? `Adjusted: ${label}` : label, basis: basis === "adjusted" ? "adjusted" : kind.basis, heading: completed(heading, corner, before.slice(-250)) };
+  return { ...kind, implied, label: basis === "adjusted" && kind.basis === "official" ? `Adjusted: ${label}` : label, basis: basis === "adjusted" ? "adjusted" : kind.basis, heading: completed(heading, corner, ...alone, before.slice(-250)) };
 }
 
 const YEAR = 364.5, NEAR = 11;
@@ -158,8 +165,8 @@ const distinct = (values: readonly number[]) => [...new Set(values)];
 /** Those the rest gives way to, if there are any. */
 const prefer = <T>(list: readonly T[], test: (item: T) => boolean) => (list.some(test) ? list.filter(test) : [...list]);
 
-/** The one pair the figures agree on; "several" if they don't. */
-function agreed(all: readonly Placed[]): { pair: Pair; label: string } | "several" | null {
+/** The one pair the figures agree on; "several" if they don't, null without any. */
+function agreed(all: readonly Placed[]): { pair: Pair; label: string } | string | null {
   let figures = prefer(prefer(all.filter((f) => f.diluted !== false), (f) => !f.implied), (f) => f.diluted === true);
   figures = prefer(prefer(figures, (f) => !f.narrower), (f) => !f.continuing);
   if (!figures.length) return null;
@@ -191,16 +198,21 @@ function matches(figures: readonly Placed[], known: number | null): boolean | nu
   return now.some((f) => near(f.value, known));
 }
 
+/** The official pair. Of several, as with and without a sold business, the one with the figure that's `known` is meant. */
+function meant(official: readonly Placed[], known: number | null): Pair {
+  const others = new Set(official.filter((f) => known !== null && f.side === "now" && !near(f.value, known)).map((f) => f.row));
+  const found = agreed(official.filter((f) => !others.has(f.row)));
+  return found && typeof found !== "string" ? found.pair : NONE;
+}
+
 /** Without a figure from SEC, the official one under a date in the release tells which of its undated columns is meant. */
 function datedOfficial(figures: readonly Figure[], end: string): number | null {
   const found = agreed(figures.flatMap((f): Placed[] => {
     const side = f.heading.day && f.basis === "official" && sideOf(f.heading, end, 0);
     return side ? [{ ...f, side }] : [];
   }));
-  return found && found !== "several" ? found.pair.now : null;
+  return found && typeof found !== "string" ? found.pair.now : null;
 }
-
-const plainText = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&(?:nbsp|#160|#xa0);/gi, " ").replace(/\s+/g, " ");
 
 /** Reads one release, whose text is `html`. */
 export function releaseEps(html: string, expected: Expected): ReleaseEps {
@@ -214,30 +226,41 @@ export function releaseEps(html: string, expected: Expected): ReleaseEps {
   const latest = latestOf(figures, known);
   const placed = asOfficial(figures.flatMap((f): Placed[] => { const side = sideOf(f.heading, expected.end, latest); return side ? [{ ...f, side }] : []; }), known);
   const official = placed.filter((f) => f.basis === "official"), adjusted = prefer(placed.filter((f) => f.basis === "adjusted"), (f) => f.heading.day !== null);
-  const match = matches(official, known);
-  // Of several official figures, as with and without a sold business, SEC's is the one meant.
-  const other = (f: Placed) => known !== null && match === true && f.side === "now" && !near(f.value, known);
-  const others = new Set(official.filter(other).map((f) => f.row));
-  const ours = agreed(official.filter((f) => !others.has(f.row))), theirs = agreed(adjusted);
+  const match = matches(official, known), ours = meant(official, match ? known : null), theirs = agreed(adjusted);
   const day = placed.find((f) => f.side === "now" && f.heading.day)?.heading;
   const found: Omit<ReleaseEps, "how"> = {
-    end: day ? `${day.year}-${day.day}` : null, adjusted: NONE,
-    official: ours && ours !== "several" ? ours.pair : NONE,
+    end: day ? `${day.year}-${day.day}` : null, adjusted: NONE, official: ours,
   };
-  if (!theirs && figures.every((f) => f.basis === "official") && speaksOfAdjusted(plainText(html))) return { ...found, how: "not sure: it speaks of adjusted EPS but no row was found" };
-  const doubt = doubtOf(figures, theirs, match, adjusted.every((f) => f.heading.day === null));
-  if (doubt || !theirs || theirs === "several") return { ...found, how: doubt ?? "no adjusted EPS" };
-  return { ...found, adjusted: theirs.pair, how: labelled(theirs, match === null || expected.official.now === null) };
+  if (!theirs && figures.every((f) => f.basis === "official")) {
+    const none = figures.length ? "no adjusted EPS in its tables" : "no EPS in its tables";
+    return fromText(textOf(html), found, expected.official) ?? { ...found, how: none };
+  }
+  const undated = match === null && !adjusted.some((f) => isDated(f.heading, expected));
+  const answer = answerOf(theirs, match === false && !expected.derived, undated);
+  return typeof answer === "string" ? { ...found, how: answer } : { ...found, adjusted: answer.pair, how: labelled(answer, !match || expected.official.now === null) };
 }
 
 /** The row's label, after what the figure lacks. */
 const labelled = ({ pair, label }: { pair: Pair; label: string }, unchecked: boolean) =>
   [unchecked ? "Unchecked" : "", pair.before === null ? "One side only" : "", label].filter(Boolean).join(": ");
 
-function doubtOf(figures: readonly Figure[], theirs: ReturnType<typeof agreed>, match: boolean | null, undated: boolean): string | null {
-  if (!theirs) return figures.some((f) => f.basis === "adjusted") ? "not sure: no adjusted EPS under a heading for the quarter" : figures.length ? "no adjusted EPS in its tables" : "no EPS in its tables";
-  if (theirs === "several") return "not sure: several adjusted figures";
+/** What the text gives where the tables have nothing adjusted; null if it doesn't speak of it. */
+function fromText(text: string, found: Omit<ReleaseEps, "how">, known: Pair): ReleaseEps | null {
+  if (!speaksOfAdjusted(text)) return null;
+  const read = pairInText(text, known);
+  if (!read) return { ...found, how: "not sure: it speaks of adjusted EPS but no row was found" };
+  return { ...found, official: known, adjusted: read.pair, how: `In the text: ${read.label.slice(-60)}` };
+}
+
+/** Whether a heading says by itself which quarter it is: by a day, or by the right number in about the right fiscal year. */
+const isDated = ({ day, number, year }: Heading, { end, number: expected }: Expected) =>
+  day !== null || (expected != null && number === expected && year !== null && Math.abs(year - Number(end.slice(0, 4))) <= 1);
+
+/** The pair, or why it isn't to be trusted. */
+function answerOf(theirs: ReturnType<typeof agreed>, differs: boolean, undated: boolean): Exclude<ReturnType<typeof agreed>, null> {
+  if (!theirs) return "not sure: no adjusted EPS under a heading for the quarter";
+  if (typeof theirs === "string") return `not sure: ${theirs} adjusted figures`;
   if (theirs.pair.now === null) return "not sure: adjusted EPS only for the year before";
-  if (match === false) return "not sure: its official EPS is not the one in SEC data";
-  return undated && match === null ? "not sure: no date over the columns and no official EPS to check by" : null;
+  if (differs) return "not sure: its official EPS is not the one in SEC data";
+  return undated ? "not sure: no date over the columns and no official EPS to check by" : theirs;
 }
