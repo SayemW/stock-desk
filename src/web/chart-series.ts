@@ -1,5 +1,6 @@
 // The chart's window and its lines: the prices, their averages, the S&P 500, relative strength and volume.
-import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi, type LineData } from "lightweight-charts";
+import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, MismatchDirection, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi, type LineData } from "lightweight-charts";
+import { nearest } from "./near.ts";
 import { relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { topRoom, underTools, type Fitted } from "./chart-heights.ts";
@@ -95,6 +96,15 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
     },
     /** The averages' values at a bar, counted from the first one drawn. */
     averagesAt: (place: number) => averages.map((series) => (series.dataByIndex(place) as LineData | null)?.value ?? null),
+    /** Which of the two averages runs through a place on the chart. */
+    averageAt({ x, y }: { x: number; y: number }) {
+      const at = chart.timeScale().coordinateToLogical(x);
+      const heights = at === null ? [] : averages.map((series) => {
+        const value = (series.dataByIndex(at, MismatchDirection.NearestLeft) as LineData | null)?.value;
+        return value === undefined ? null : series.priceToCoordinate(value);
+      });
+      return (["sma50", "sma200"] as const)[nearest(heights, y)] ?? null;
+    },
     /** The chart has another height. */
     fitted(now: Fitted) {
       room = now;

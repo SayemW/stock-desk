@@ -138,6 +138,8 @@ export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolba
   });
 
   return {
+    /** Whether a click draws. */
+    inHand: () => state.tool !== null,
     heard(changed: string | null) { if (symbol && (changed === key(symbol) || changed === null)) set({ drawings: kept(symbol) }); },
     /** Shows the drawings of the stock now on the chart, over its bars. */
     show(next: string, barTimes: string[]) {

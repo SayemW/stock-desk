@@ -1,3 +1,4 @@
+import { makeAlertLines, type ChartAlerts } from "./alert-lines.ts";
 import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
@@ -111,6 +112,8 @@ class StockChart {
   #types: ReturnType<typeof makeTypePicker>;
   #type = (): ChartType => this.#types.now();
   #indicators: ReturnType<typeof makeIndicators>;
+  #alerts: ReturnType<typeof makeAlertLines>;
+  #asked: ChartAlerts;
   #picker: ReturnType<typeof makeIndicatorPicker>;
   #chosen = () => this.#picker.now();
   #legend: HTMLElement;
@@ -129,7 +132,8 @@ class StockChart {
   /** The controls that only go with days. */
   #daily: HTMLElement[];
 
-  constructor(container: HTMLElement, { legend, toolbar, types, indicators }: Places, comparing: CompareSource) {
+  constructor(container: HTMLElement, { legend, toolbar, types, indicators }: Places, comparing: CompareSource, alerts: ChartAlerts) {
+    this.#asked = alerts;
     this.#legend = legend;
     this.#place = container;
     this.#daily = [toolbar, comparing.box];
@@ -137,6 +141,9 @@ class StockChart {
     this.#view = new ChartView(this.#chart, "scrolled");
     this.#series = makeSeries(this.#chart, this.#colors);
     this.#over = makeOverlays(this.#chart, this.#series, this.#colors, toolbar);
+    this.#alerts = makeAlertLines(this.#chart, this.#series.bars, {
+      colors: this.#colors, alerts, busy: this.#over.drawings.inHand, averageAt: (at) => (this.#now?.timeframe === "D" ? this.#series.averageAt(at) : null),
+    });
     this.#types = makeTypePicker(types, () => {
       rearranged();
       if (this.#within) this.#intraday?.setType(this.#type());
@@ -183,13 +190,19 @@ class StockChart {
   /** Prices within the day, in place of the daily chart until `show` is called. */
   showIntraday(prices: Intraday, daily: readonly Bar[]) {
     this.#setWithin(true);
-    this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors);
+    this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors, this.#asked);
     this.#intraday.show({ prices, daily }, this.#type(), this.#chosen());
   }
 
   /** The same with newer bars: the view stays where it is. */
   updateIntraday(prices: Intraday, daily: readonly Bar[]) {
     if (this.#within) this.#intraday?.update({ prices, daily }, this.#type(), this.#chosen());
+  }
+
+  /** Alerts were set, moved, met or removed. */
+  refreshAlerts() {
+    this.#alerts.refresh();
+    this.#intraday?.refreshAlerts();
   }
 
   /** Keeps the chart's size while the page is printed. */
@@ -281,6 +294,7 @@ class StockChart {
     this.#series.showVolumeAverage(this.#picker.has("volume"));
     const { strengthEnd, indexEnd } = this.#series.show(bars, this.#hidden, against, timeframe, this.#type());
     this.#over.drawings.show(symbol, [...this.#places.keys()]);
+    this.#alerts.show(symbol);
     // Bases and buy points are for stocks.
     const found = this.#over.bases.show(market ? [] : history.bars, this.#shown, timeframe);
     const selling = this.#picker.has("selling") && market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
@@ -309,4 +323,4 @@ class StockChart {
   }
 }
 
-export const makeChart = (container: HTMLElement, places: Places, comparing: CompareSource) => new StockChart(container, places, comparing);
+export const makeChart = (container: HTMLElement, places: Places, comparing: CompareSource, alerts: ChartAlerts) => new StockChart(container, places, comparing, alerts);
