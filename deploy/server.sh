@@ -3,12 +3,17 @@
 #   server.sh setup desk.example.com   everything needed: Node, Caddy for https, a service. Then the settings.
 #   server.sh update                   the newest version. If it doesn't answer, the one before comes back.
 #   server.sh back                     the version before.
+#   server.sh save                     a copy of what people keep: accounts, lists, notes and so on. Also before each update.
+#   server.sh restore FILE             puts such a copy in place of what is there; everyone signs in again.
+#   server.sh adopt FILE               gives the lists of a copy saved at home to the only account.
 # For a trial, PACKAGE=/path/stock-desk.tar.gz takes that file (with its .sha256 beside it) instead of the newest.
 set -eu
 umask 022
 REPO=SayemW/stock-desk
 APP=/opt/stock-desk
 SETTINGS=/etc/stock-desk.env
+DATA=/var/lib/stock-desk
+COPIES=$DATA/copies
 PORT=4600
 
 fail() { echo "$*" >&2; exit 1; }
@@ -68,6 +73,26 @@ answers() {
   return 1
 }
 
+# As the service's own user, or the files would belong to root.
+own() { runuser -u stock-desk -- env -i DATA_DIR="$DATA" /opt/node/bin/node --disable-warning=ExperimentalWarning "$APP/current/scripts/own.js" "$@"; }
+
+save() {
+  install -d -o stock-desk -g stock-desk -m 700 "$COPIES"
+  own save "$COPIES/own-$(date -u +%Y%m%d-%H%M%S).sqlite"
+  # Only the newest five are kept: whoever deletes their account is still in them.
+  find "$COPIES" -name 'own-????????-??????.sqlite' | sort -r | tail -n +6 | while read -r old; do rm -f "$old"; done
+}
+
+# `restore` or `adopt`, from a file that the service's user needn't be able to read where it is.
+take() {
+  [ -f "${2:-}" ] || fail "There is no such file. The copies are in $COPIES"
+  install -d -o stock-desk -g stock-desk -m 700 "$COPIES"
+  from="$COPIES/taken-$(date -u +%Y%m%d-%H%M%S).sqlite"
+  install -o stock-desk -g stock-desk -m 600 "$2" "$from"
+  own "$1" "$from" || { rm -f "$from"; exit 1; }
+  rm -f "$from"
+}
+
 needs_settings() {
   grep -Eq '^GOOGLE_CLIENT_(ID|SECRET)=[[:space:]]*$' "$SETTINGS" && return 0
   grep -Eq '^WHO=[[:space:]]*anyone[[:space:]]*$' "$SETTINGS" && return 1
@@ -99,6 +124,8 @@ update() {
     echo "$version is the newest, and is running."
     return
   fi
+  # A copy that fails stops the update.
+  [ -z "$now" ] || [ ! -f "$DATA/stock-desk.sqlite" ] || save
   if ! run "$version"; then
     [ -n "$now" ] || fail "It doesn't answer. See: journalctl -u stock-desk -n 20"
     run "$now" || fail "Neither $version nor $now answers. See: journalctl -u stock-desk"
@@ -158,5 +185,7 @@ case "${1:-}" in
   setup) setup "${2:-}" ;;
   update) update ;;
   back) back ;;
-  *) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 1 ;;
+  save) save ;;
+  restore|adopt) take "$1" "${2:-}" ;;
+  *) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac

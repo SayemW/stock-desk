@@ -43,10 +43,15 @@ A change of `WHO` or `INVITED` signs everybody out once. Don't set `HOST`: the a
 |---|---|
 | The newest version | `sudo stock-desk update`; if it doesn't answer, the one before comes back |
 | The version before | `sudo stock-desk back` |
+| A copy of what people keep | `sudo stock-desk save`, into `/var/lib/stock-desk/copies`. Each update makes one first; the newest five are kept |
+| Put a copy back | `sudo stock-desk restore FILE`. Everyone signs in again |
+| Bring the lists from home | at home `node scripts/own.ts save FILE`, on the server `sudo stock-desk adopt FILE`, while there's only one account |
 | Its log | `journalctl -u stock-desk` |
 | Is it running? | `systemctl status stock-desk` |
 
 - The data is in `/var/lib/stock-desk`, apart from the versions in `/opt/stock-desk`.
+- The copies hold names and Google's ids of the accounts. Keep some elsewhere too, where only you can read them; everything else is downloaded again by itself.
+- Someone who deletes their account is still in older copies, and comes back with a `restore` of one: delete such accounts again after it. What was there before a `restore` lies beside the copies as `….before-…`, until you delete it.
 - With another proxy than Caddy: exactly one, on the same machine, and it must write `X-Forwarded-For` itself rather than pass on what a visitor sent.
 - Node isn't updated with the system: `sudo rm -r /opt/node && sudo stock-desk setup desk.example.com` fetches the newest 22 and starts the app with it. Settings and data stay as they are.
 

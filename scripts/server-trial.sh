@@ -104,6 +104,19 @@ echo "ok the sessions are still there"
 in_box stock-desk back; runs "$first"
 in_box stock-desk back; runs newer
 
+say "A copy of what people keep, and back"
+lists() { in_box curl -sk -b /root/ann.jar "https://$NAME/api/watch"; }
+add() { code -X PUT -b /root/ann.jar -H "Origin: https://$NAME" -H "X-Person: 1" "https://$NAME/api/watch?name=$1"; }
+[ "$(add Kept)" = 200 ] || fail "no new list"
+in_box stock-desk save
+[ "$(add Later)" = 200 ] || fail "no second list"
+in_box sh -c 'cp "$(ls /var/lib/stock-desk/copies/own-*.sqlite | tail -1)" /root/copy && stock-desk restore /root/copy'
+expect 401 -b /root/ann.jar "https://$NAME/api/watch"
+[ "$(sign_in ann)" = 303 ] || fail "ann didn't come in after the copy was put back"
+now=$(lists)
+[[ "$now" == *'"Kept"'* && "$now" != *'"Later"'* ]] && echo "ok as it was when saved" || fail "not what was saved"
+[ -z "$(in_box find /var/lib/stock-desk ! -user stock-desk)" ] || fail "some of the data belongs to another user"
+
 say "A newer Node, and anyone may look"
 old=$(in_box systemctl show stock-desk -p MainPID --value)
 in_box rm -r /opt/node
@@ -116,6 +129,15 @@ expect 200 "https://$NAME/api/ratings"
 complete; in_box systemctl restart stock-desk
 wait_for 401 -b /root/ann.jar "https://$NAME/api/watch"
 [ "$(sign_in ann)" = 303 ] && echo "ok a change of who may come in signs out, and Ann is in again" || fail "ann didn't come in"
+
+say "One visitor over the limit, and another beside"
+start="https://$NAME/auth/start?to=/"
+for _ in $(seq 40); do code "$start" >/dev/null; done
+expect 429 "$start"
+# Caddy writes the address over what a visitor claims.
+expect 429 -H "X-Forwarded-For: 203.0.113.7" "$start"
+other=$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$NAME:443:$address" "$start")
+[ "$other" != 429 ] && [ "$other" != 000 ] && echo "ok $other for the other" || fail "the other visitor got $other"
 
 if [ "$SECONDS_OF_DOWNLOAD" -gt 0 ]; then
   say "The daily data, and a restart of the whole machine in the middle"

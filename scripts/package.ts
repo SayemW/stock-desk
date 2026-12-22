@@ -1,5 +1,6 @@
-// Puts everything a server needs to run the app into one folder: the server as a single file and the
-// page as built. It needs Node there, and nothing is installed or built. Run `npm run build` first.
+// Puts everything a server needs to run the app into one folder: the server as a single file, the
+// page as built, and what copies the personal tables. It needs Node there, and nothing is installed or
+// built. Run `npm run build` first.
 import { build } from "esbuild";
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -9,13 +10,14 @@ if (!process.argv[2] || (existsSync(out) && readdirSync(out).length)) throw new 
 if (!existsSync("dist/index.html")) throw new Error("The page isn't built: npm run build");
 
 await build({
-  entryPoints: ["src/server/main.ts"],
+  // As deep as in the repository, as the server looks for the page two folders up.
+  entryPoints: ["src/server/main.ts", "scripts/own.ts"],
+  outbase: ".",
+  outdir: out,
   bundle: true,
   platform: "node",
   target: "node22",
   format: "esm",
-  // As deep as in the repository, as the server looks for the page two folders up.
-  outfile: join(out, "src/server/main.js"),
   sourcemap: "linked",
   sourcesContent: false,
   legalComments: "eof",
