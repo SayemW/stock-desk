@@ -1,0 +1,90 @@
+BLANK-OK     AERT 2026-03-31 mine none/none table / | no EPS in its tables | none # No per-share figure of any kind in the release, neither adjusted nor GAAP; only net income and Adjusted EBITDA 
+BLANK-OK     AERT 2026-06-30 mine none/none table / | no EPS in its tables | none # No per-share figure of any kind in the release, neither adjusted nor GAAP; only net income and Adjusted EBITDA 
+BLANK-OK     AERT 2026-09-30 mine none/none table / | no EPS in its tables | none # No per-share figure of any kind in the release, neither adjusted nor GAAP; only net income and Adjusted EBITDA 
+BLANK-OK     BTOC 2026-03-31 mine none/none table / | no adjusted EPS in its tables | none # Armlogi Holding Corp. No adjusted EPS. Basic and diluted combined. Before the 1-for-16 reverse split.  OFFICIAL app -1.76/-1.44 mine -0.11/-0.09
+BLANK-OK     CNX 2026-03-31 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS: only Adjusted Net Income in millions of dollars, and FCF per share as guidance. The PR Newswi 
+BLANK-OK     CNX 2026-06-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS: only Adjusted Net Income in millions of dollars, and FCF per share as guidance. The PR Newswi 
+BLANK-OK     CNX 2026-09-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS: only Adjusted Net Income in millions of dollars, and FCF per share as guidance. The PR Newswi 
+BLANK-OK     EGBN 2026-03-31 mine none/none table / | not sure: it speaks of adjusted EPS but no row was found | none # No adjusted EPS; non-GAAP per-share figure is tangible book value only. 
+BLANK-OK     EGBN 2026-06-30 mine none/none table / | no EPS in its tables | none # No adjusted EPS; non-GAAP per-share figure is tangible book value only. 
+BLANK-OK     EGBN 2026-09-30 mine none/none table / | no EPS in its tables | none # No adjusted EPS; non-GAAP per-share figure is tangible book value only. 
+BLANK-OK     IMRX 2026-03-31 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; GAAP row is basic and diluted combined 
+BLANK-OK     IMRX 2026-06-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; GAAP row is basic and diluted combined 
+BLANK-OK     IMRX 2026-09-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; GAAP row is basic and diluted combined 
+BLANK-OK     ITW 2026-03-31 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS: the release gives GAAP EPS only (non-GAAP tables cover organic growth, return on capital, tax 
+BLANK-OK     ITW 2026-06-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS: the release gives GAAP EPS only (non-GAAP tables cover organic growth, return on capital, tax 
+BLANK-OK     ITW 2026-09-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS: the release gives GAAP EPS only (non-GAAP tables cover organic growth, return on capital, tax 
+BLANK-OK     LNSR 2026-03-31 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; release has adjusted EBITDA in dollars only. Diluted is really printed as 0.00 (basic 1.56). 
+BLANK-OK     LNSR 2026-06-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; release has adjusted EBITDA in dollars only. Basic is 0.14. 
+BLANK-OK     LNSR 2026-09-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; release has adjusted EBITDA in dollars only. 
+BLANK-OK     MS 2026-03-31 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; non-GAAP per-share figure is tangible book value only. 
+BLANK-OK     MS 2026-06-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; non-GAAP per-share figure is tangible book value only. 
+BLANK-OK     MS 2026-09-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; non-GAAP per-share figure is tangible book value only. 
+BLANK-OK     NHP 2026-03-31 mine none/none table / | no adjusted EPS in its tables | none # National Healthcare Properties (REIT). No adjusted EPS; has FFO and Normalized FFO per diluted share only; GAA 
+BLANK-OK     NHP 2026-06-30 mine none/none table / | no adjusted EPS in its tables | none # National Healthcare Properties (REIT). No adjusted EPS; has FFO and Normalized FFO per diluted share only; GAA 
+BLANK-OK     NHP 2026-09-30 mine none/none table / | no adjusted EPS in its tables | none # National Healthcare Properties (REIT). No adjusted EPS; has FFO and Normalized FFO per diluted share only 
+BLANK-OK     NVCT 2026-03-31 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; GAAP row is basic and diluted combined 
+BLANK-OK     NVCT 2026-06-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; GAAP row is basic and diluted combined 
+BLANK-OK     NVCT 2026-09-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; GAAP row is basic and diluted combined; text names one-time licence and milestone costs in do 
+BLANK-OK     RILY 2026-03-31 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; has Adjusted EBITDA and Operating Adjusted EBITDA in dollars only. Official figure is the tot 
+BLANK-OK     RILY 2026-06-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; has Adjusted EBITDA and Operating Adjusted EBITDA in dollars only. Official figure is the tot 
+BLANK-OK     RILY 2026-09-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS; has Adjusted EBITDA and Operating Adjusted EBITDA in dollars only. Official figure is the tot 
+BLANK-OK     VFF 2026-03-31 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS, only Adjusted EBITDA in dollars. Headline says 0.03 per share, which is basic; diluted is 0.0 
+BLANK-OK     VFF 2026-06-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS, only Adjusted EBITDA in dollars. Official is total diluted; diluted from continuing operation 
+BLANK-OK     VFF 2026-09-30 mine none/none table / | no adjusted EPS in its tables | none # No adjusted EPS, only Adjusted EBITDA in dollars. Official is total diluted; diluted from continuing operation 
+EXTRA        HWC 2026-06-30 mine none/none table 1.55/1.37 | In the text: Adjusted EPS | none # No adjusted EPS printed. Text says there were no supplemental disclosure items this quarter, and items of $0.0 
+MISSED       CLX 2026-06-30 mine 1.66/2.87 table / | not sure: several adjusted figures | As adjusted (Non-GAAP) # Fiscal Q4 2026 release; full-year columns stand beside the quarter (year: adjusted 5.53 vs 7.72). Row stands u 
+MISSED       CLX 2026-09-30 mine 1.55/0.85 table / | not sure: several adjusted figures | As adjusted (non-GAAP) # Row stands under the heading Adjusted Diluted Earnings Per Share (EPS); text calls it Adjusted EPS. Fiscal Q1  
+MISSED       VELO 2026-03-31 mine -0.20/-0.67 table / | not sure: its official EPS is not the one in SEC data | Non-GAAP net loss per share – basic and diluted # Basic and diluted combined in one row; a loss. As printed in this release; the company later revised this quar 
+MISSED       VELO 2026-06-30 mine -0.30/-0.81 table / | not sure: its official EPS is not the one in SEC data | Non-GAAP net loss per share – basic and diluted # Basic and diluted combined in one row; a loss. As printed in this release; the company later revised this quar 
+NOROW        BHM 2026-03-31 mine unread/unread
+NOROW        BHM 2026-06-30 mine unread/unread
+NOROW        BHM 2026-09-30 mine unread/unread
+NOROW        BTOC 2026-06-30 mine none/none
+NOROW        BTOC 2026-09-30 mine none/none
+NOROW        GGG 2026-03-27 mine 0.66/0.70
+NOROW        GGG 2026-06-26 mine 0.91/0.78
+NOROW        GGG 2026-09-25 mine 0.81/0.77
+NOROW        OLOX 2026-03-31 mine none/none
+NOROW        OLOX 2026-06-30 mine none/none
+NOROW        OLOX 2026-09-30 mine none/none
+RIGHT        CLX 2026-03-31 mine 1.64/1.45 table 1.64/1.45 | As adjusted (Non-GAAP) (5)(6) |  
+RIGHT        DMC 2026-03-27 mine 0.63/0.81 table 0.63/0.81 | As adjusted |  
+RIGHT        DMC 2026-06-26 mine 0.72/1.41 table 0.72/1.41 | As adjusted |  
+RIGHT        DMC 2026-09-25 mine 0.50/0.69 table 0.5/0.69 | As adjusted |  
+RIGHT        FFIV 2026-03-31 mine 3.90/3.42 table 3.9/3.42 | Non-GAAP net income per share diluted |  
+RIGHT        FFIV 2026-06-30 mine 4.73/4.16 table 4.73/4.16 | Non-GAAP net income per share diluted |  
+RIGHT        FFIV 2026-09-30 mine 4.42/4.39 table 4.42/4.39 | Non-GAAP net income per share diluted |  
+RIGHT        H 2026-03-31 mine 0.63/0.46 table 0.63/0.46 | Adjusted diluted earnings per share |  
+RIGHT        H 2026-06-30 mine 1.12/0.68 table 1.12/0.68 | Adjusted diluted earnings per share |  
+RIGHT        H 2026-09-30 mine 1.27/-0.30 table 1.27/-0.3 | Adjusted diluted earnings (losses) per share |  
+RIGHT        HD 2026-05-03 mine 3.43/3.56 table 3.43/3.56 | Adjusted diluted earnings per share (Non-GAAP) |  
+RIGHT        HD 2026-08-02 mine 4.92/4.68 table 4.92/4.68 | Adjusted diluted earnings per share (Non-GAAP) |  
+RIGHT        HD 2026-11-01 mine 3.86/3.74 table 3.86/3.74 | Adjusted diluted earnings per share (Non-GAAP) |  
+RIGHT        HLLY 2026-03-29 mine 0.05/0.02 table 0.05/0.02 | Adjusted Diluted EPS |  
+RIGHT        HLLY 2026-06-28 mine 0.20/0.09 table 0.2/0.09 | Adjusted Diluted EPS |  
+RIGHT        HLLY 2026-09-27 mine 0.06/0.03 table 0.06/0.03 | Adjusted Diluted EPS |  
+RIGHT        HWC 2026-09-30 mine 1.66/1.49 table 1.66/1.49 | Adjusted earnings per share - diluted |  
+RIGHT        III 2026-03-31 mine 0.09/0.07 table 0.09/0.07 | Adjusted earnings per share Diluted |  
+RIGHT        III 2026-06-30 mine 0.10/0.08 table 0.1/0.08 | Adjusted earnings per share Diluted |  
+RIGHT        III 2026-09-30 mine 0.10/0.09 table 0.1/0.09 | Adjusted earnings per share Diluted |  
+RIGHT        LGIH 2026-03-31 mine 0.24/0.17 table 0.24/0.17 | Adjusted diluted earnings per share |  
+RIGHT        LGIH 2026-06-30 mine 1.16/1.36 table 1.16/1.36 | Adjusted diluted earnings per share |  
+RIGHT        LGIH 2026-09-30 mine 1.05/0.85 table 1.05/0.85 | Adjusted diluted earnings per share |  
+RIGHT        NBHC 2026-03-31 mine 0.72/0.63 table 0.72/0.63 | Adjusted earnings per share - diluted (non-GAAP) |  
+RIGHT        NBHC 2026-09-30 mine 0.06/0.96 table 0.06/0.96 | Adjusted earnings per share - diluted (non-GAAP) |  
+RIGHT        NCMI 2026-04-02 mine -0.23/-0.24 table -0.23/-0.24 | Adjusted net loss per share - diluted (2) |  
+RIGHT        NCMI 2026-07-02 mine -0.10/-0.11 table -0.1/-0.11 | Adjusted loss per share - diluted (2) |  
+RIGHT        NCMI 2026-10-01 mine 0.33/0.00 table 0.33/0 | Adjusted income (loss) per share - diluted (2) |  
+RIGHT        NVDA 2026-04-26 mine 1.87/0.78 table 1.87/0.78 | Adjusted: Diluted earnings per share |  
+RIGHT        NVDA 2026-07-26 mine 2.22/1.01 table 2.22/1.01 | Adjusted: Diluted earnings per share |  
+RIGHT        NVDA 2026-10-25 mine 2.68/1.27 table 2.68/1.27 | Adjusted: Diluted earnings per share |  
+RIGHT        SONO 2026-03-28 mine -0.02/-0.18 table -0.02/-0.18 | Non-GAAP (loss) earnings per share diluted |  
+RIGHT        SONO 2026-06-27 mine 0.27/0.18 table 0.27/0.18 | Non-GAAP earnings per share diluted |  
+RIGHT        SONO 2026-10-03 mine 0.04/-0.06 table 0.04/-0.06 | Non-GAAP earnings (loss) per share diluted |  
+RIGHT        VELO 2026-09-30 mine -0.34/-0.54 table -0.34/-0.54 | Non-GAAP net loss per share basic and diluted1 2 |  
+RIGHT        WCC 2026-03-31 mine 3.37/2.21 table 3.37/2.21 | Adjusted earnings per diluted share |  
+RIGHT        WCC 2026-06-30 mine 4.57/3.39 table 4.57/3.39 | Adjusted earnings per diluted share |  
+RIGHT        WCC 2026-09-30 mine 5.77/3.92 table 5.77/3.92 | Adjusted earnings per diluted share |  
+WRONG        HWC 2026-03-31 mine 1.52/none table 1.52/1.38 | In the text: Adjusted EPS | Excluding the impact of the supplemental disclosure item, EPS would be # Adjusted only in sentences, not in a table; also diluted earnings per share, adjusted for the supplemental dis 
+WRONG        NBHC 2026-06-30 mine 0.78/unread table 0.78/0.88 | Adjusted earnings per share - diluted (non-GAAP) | Earnings per share - diluted # Adjusted read from the summary table, column '2026 Adjusted, QTD', and the CEO's sentence. The copy is cut off 
