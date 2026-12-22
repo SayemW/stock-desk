@@ -48,6 +48,14 @@ export async function tableFile(db: DatabaseSync, table: "companies" | "prices",
   return pack(table, raw, dir, `${table}.sqlite.gz`);
 }
 
+/**
+ * Takes Yahoo's prices out of the database, and out of the file it's in. The splits stay: should a
+ * stock's next download fail, its earnings per share still need them.
+ */
+export function withoutPrices(db: DatabaseSync): void {
+  db.exec("UPDATE prices SET bars = NULL, dividends = NULL, fetched_at = 0; DELETE FROM cache WHERE key LIKE 'history:%'; VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
+}
+
 export async function jsonFile(kind: "ratings", data: unknown, dir: string): Promise<PublishedFile> {
   const raw = join(dir, `${kind}.json`);
   writeFileSync(raw, JSON.stringify(data));

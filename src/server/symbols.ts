@@ -35,8 +35,8 @@ export function parseSymbols(file: string): SymbolInfo[] {
   });
 }
 
-export function allSymbols(): Promise<SymbolInfo[]> {
-  return cached("symbols:2", 24 * 3_600_000, async () => {
+export function allSymbols(maxAge = 24 * 3_600_000): Promise<SymbolInfo[]> {
+  return cached("symbols:2", maxAge, async () => {
     const res = await get("https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt");
     const list = parseSymbols(await res.text());
     if (list.length < 3000) throw new Error("The symbol file looks cut short");

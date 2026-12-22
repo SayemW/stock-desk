@@ -1,5 +1,7 @@
 # Stock desk
 
+[![Daily data](https://github.com/SayemW/stock-desk/actions/workflows/daily.yml/badge.svg)](https://github.com/SayemW/stock-desk/actions/workflows/daily.yml)
+
 A web app for people who pick US growth stocks: one screen with a chart, the company's earnings and
 sales beside it, our own ratings, and screens and lists to flip through quickly. It runs on your own
 computer with one command, for your own use, and needs no account or key.
@@ -159,7 +161,7 @@ These answered without a key on 22 December 2026:
 The prices are for personal use, so downloaded data stays out of this repository. After each
 close the [daily build](.github/workflows/daily.yml) works out the company figures and ratings for all
 stocks and publishes them as a release. Yahoo's prices aren't part of it unless the repository's owner
-sets the variable `PUBLISH_PRICES` to `yes`; a secret `SEC_CONTACT` is sent to SEC as described above. Tests use small
+sets the variable `PUBLISH_PRICES` to `yes`, nor are they kept between runs; a secret `SEC_CONTACT` is sent to SEC as described above. Tests use small
 made-up data or a few recorded answers. Analysts' estimates aren't in any of these; where a number
 can't be had, the app says so instead of showing a made-up one.
 

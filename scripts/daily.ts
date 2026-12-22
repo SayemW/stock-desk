@@ -59,7 +59,8 @@ const out = process.argv[2];
 if (!out) throw new Error("Say where to write the files");
 const session = lastClosedSession(Date.now(), SETTLED);
 console.log(`Building ${session}${WITH_PRICES ? ", prices included" : ", without the prices"}.`);
-const symbols = (await allSymbols()).map((s) => s.symbol);
+// Yesterday's list may still be stored, without the day's new listings.
+const symbols = (await allSymbols(3_600_000)).map((s) => s.symbol);
 await bringUpToDate(symbols, session);
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
 const day = checkDay(db, { session, symbols, index, rankings: await rankAll(symbols, index) });

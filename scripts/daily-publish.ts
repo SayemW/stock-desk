@@ -10,7 +10,8 @@ import { replaceable, surplus, unlike, type Asset, type Release } from "./daily-
 
 const gh = (...args: string[]) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 const releases = () => JSON.parse(gh("release", "list", "--limit", "100", "--json", "tagName,isDraft")) as Release[];
-const remove = (tag: string) => gh("release", "delete", tag, "--yes", "--cleanup-tag");
+// A draft has no tag yet, and gh fails on cleaning up one that isn't there.
+const remove = ({ tagName, isDraft }: Release) => gh("release", "delete", tagName, "--yes", ...(isDraft ? [] : ["--cleanup-tag"]));
 const FORCED = process.env.FORCE === "true";
 
 function needed() {
@@ -24,7 +25,8 @@ function publish(dir: string) {
   const manifest = readManifest(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")));
   if (!manifest) throw new Error("The manifest isn't whole");
   const tag = releaseTag(manifest.day);
-  if (replaceable(releases(), tag, FORCED)) remove(tag);
+  const there = replaceable(releases(), tag, FORCED);
+  if (there) remove(there);
   const notes = `Data for ${manifest.day}, built ${manifest.built}. The app fetches it by itself.`;
   const paths = [...manifest.files.map((f) => f.name), "manifest.json"].map((name) => join(dir, name));
   gh("release", "create", tag, ...paths, "--draft", "--title", `Data for ${manifest.day}`, "--notes", notes);

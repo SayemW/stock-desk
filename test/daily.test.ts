@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { problems, type DayFacts } from "../scripts/daily-check.ts";
 import { checkDay } from "../scripts/daily-facts.ts";
-import { jsonFile, tableFile } from "../scripts/daily-files.ts";
+import { jsonFile, tableFile, withoutPrices } from "../scripts/daily-files.ts";
 import { replaceable, surplus, unlike } from "../scripts/daily-releases.ts";
 
 const whole: DayFacts = {
@@ -63,11 +63,11 @@ test("a table goes into a file of its own, with checksums that hold", async () =
 test("a published day stays unless forced, and only old days of data are removed", () => {
   const releases = [{ tagName: "data-2026-12-22", isDraft: false }, { tagName: "data-2026-12-21", isDraft: true }, { tagName: "v1.0", isDraft: false }];
   assert.throws(() => replaceable(releases, "data-2026-12-22", false), /already published/);
-  assert.equal(replaceable(releases, "data-2026-12-22", true), true);
-  assert.equal(replaceable(releases, "data-2026-12-21", false), true);
-  assert.equal(replaceable(releases, "data-2026-12-23", false), false);
+  assert.equal(replaceable(releases, "data-2026-12-22", true), releases[0]);
+  assert.equal(replaceable(releases, "data-2026-12-21", false), releases[1]);
+  assert.equal(replaceable(releases, "data-2026-12-23", false), undefined);
   const days = Array.from({ length: 9 }, (_, i) => ({ tagName: `data-2026-12-0${i + 1}`, isDraft: false }));
-  assert.deepEqual(surplus([...days, ...releases.slice(2)]), ["data-2026-12-02", "data-2026-12-01"]);
+  assert.deepEqual(surplus([...days, ...releases.slice(2)]).map((r) => r.tagName), ["data-2026-12-02", "data-2026-12-01"]);
 });
 
 test("an upload that arrived short or changed is noticed", () => {
@@ -76,4 +76,15 @@ test("an upload that arrived short or changed is noticed", () => {
   assert.deepEqual(unlike([file], [{ name: file.name, size: 5, digest: "sha256:aa" }, manifest]), []);
   assert.deepEqual(unlike([file], [{ name: file.name, size: 5, digest: "sha256:ab" }, manifest]), ["ratings.json.gz"]);
   assert.deepEqual(unlike([file], [{ name: file.name, size: 4 }]), ["ratings.json.gz", "manifest.json"]);
+});
+
+test("prices that aren't to be published leave nothing behind in the file that is kept", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "daily-")), "app.sqlite");
+  const db = new DatabaseSync(path);
+  db.exec(`PRAGMA journal_mode = WAL; CREATE TABLE prices (bars TEXT, dividends TEXT, splits TEXT, fetched_at INTEGER); CREATE TABLE cache (key TEXT, value TEXT);
+    INSERT INTO prices VALUES ('SECRETBARS', 'SECRETBARS', '[2]', 9); INSERT INTO cache VALUES ('history:^GSPC', 'SECRETBARS'), ('cik:2:A', 'kept')`);
+  withoutPrices(db);
+  assert.ok(!readFileSync(path).includes("SECRETBARS") && !readFileSync(`${path}-wal`).includes("SECRETBARS"));
+  assert.deepEqual({ ...db.prepare("SELECT * FROM prices").get() }, { bars: null, dividends: null, splits: "[2]", fetched_at: 0 });
+  assert.deepEqual(db.prepare("SELECT value FROM cache").all().map((r) => r.value), ["kept"]);
 });
