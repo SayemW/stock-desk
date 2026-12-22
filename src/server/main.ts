@@ -1,9 +1,10 @@
+import { companyRatings, type CompanyRatings } from "../shared/company-ratings.ts";
 import { ratingReport, type RatingReport } from "../shared/ratings.ts";
 import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, resolve } from "node:path";
 import { allBars, bulkStatus, download } from "./bulk.ts";
-import { companyStatus, downloadCompanies } from "./companies.ts";
+import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
@@ -50,12 +51,14 @@ async function refreshAll() {
   }
 }
 
+let grades: CompanyRatings | null = null;
 let fetchingCompanies = false;
 
 /** Then every company's figures; only new filings are fetched after the first time. */
 async function refreshCompanies() {
   if (fetchingCompanies) return;
   fetchingCompanies = true;
+  grades = null;
   try {
     const symbols = await stockSymbols();
     await downloadCompanies(symbols, {
@@ -63,7 +66,8 @@ async function refreshCompanies() {
         if (done % 500 === 0 || done === total) console.log(`Company figures: ${done} of ${total} stocks.`);
       },
     });
-    const { loaded, noData, failed } = companyStatus(symbols, false);
+    const { loaded, noData, failed, complete } = companyStatus(symbols, false);
+    if (complete) grades = companyRatings(allCompanies(symbols));
     console.log(`Figures for ${loaded} companies; none for ${noData}; ${failed} failed.`);
   } catch (error) {
     console.error("Couldn't download company figures:", (error as Error).message);
@@ -90,6 +94,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , what, arg] = url.pathname.split("/").map(decodeURIComponent);
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
   if (what === "ratings") return ratings && bulkStatus(await stockSymbols(), downloading).complete ? ratings : null;
+  if (what === "company-ratings") return grades;
   if (what === "status") {
     const symbols = await stockSymbols();
     return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies) };

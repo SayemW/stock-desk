@@ -54,7 +54,7 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
   body[data-size] #bottom { height: 360px; flex: none; }
 }
 #ratings :is(th, td):first-child { text-align: left; }
-#ratings summary { color: var(--dim); cursor: pointer; margin: 4px 0 10px; }
+#grades summary, #ratings summary { color: var(--dim); cursor: pointer; margin: 4px 0 10px; }
 #strip { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 3px; background: var(--panel); border-left: 1px solid var(--line); }
 #strip button { writing-mode: vertical-rl; padding: 9px 3px; }
 #panel { width: 250px; flex: none; overflow: auto; border-left: 1px solid var(--line); padding: 6px 10px; }
