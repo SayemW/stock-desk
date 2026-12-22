@@ -70,7 +70,7 @@ type Found = ReturnType<ReturnType<typeof reportBuilder>["finish"]>;
 export function pastReport(name: string, found: Found, { measured, ranks }: { measured: Measured; ranks: Ranks }): Report {
   if (!isReport(name)) throw new HttpError(404, "No such report");
   const all = { expected: measured.stocks.size, complete: true };
-  if (name === "top-rated") throw new HttpError(400, "Combined and EPS ratings aren't known for past days, so there are no top ratings");
+  if (name === "top-rated") throw new HttpError(400, "The Composite and EPS Ratings aren't known for past days, so there are no top ratings");
   const chosen = picked(name, ranks, measured);
   if (chosen) return { ...chosen, title: REPORTS[name], ...all };
   const snapshot = found(name);
