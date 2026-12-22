@@ -1,9 +1,10 @@
-// The Alerts panel: a form for the stock on the chart, and every alert with where it stands.
+// The Alerts panel: every alert with where it stands, and a form for the stock on the chart behind a button.
 import { evaluate, levels, rests, type StockAlert } from "../shared/alerts.ts";
 import { currentBase, findBases } from "../shared/bases.ts";
 import type { Bar } from "../shared/types.ts";
 import { makeAlertStore, type AlertStore } from "./alert-store.ts";
 import { el, price } from "./format.ts";
+import { section, wideButton } from "./panel-parts.ts";
 import type { Panel } from "./panels.ts";
 import { pastDay } from "./past.ts";
 
@@ -32,7 +33,7 @@ function makeForm(store: AlertStore, symbol: string) {
   const amount = el("input", "", { type: "number", step: "any", min: "0", placeholder: "Price ($)", "aria-label": "Price ($)" });
   kind.onchange = () => { amount.disabled = amount.hidden = kind.value !== "price"; };
   const form = el("form", "", { id: "alert-form" });
-  form.append(direction, kind, amount, el("button", "Add alert", { type: "submit" }));
+  form.append(direction, kind, amount, el("button", "Add", { type: "submit" }));
   form.onsubmit = (event) => {
     event.preventDefault();
     const type = kind.value as StockAlert["kind"];
@@ -58,21 +59,32 @@ function standing(store: AlertStore, met: boolean | null): string {
   return store.state() === "checking" ? "Checking…" : "Unavailable";
 }
 
-function lines(store: AlertStore, item: StockAlert, select: (symbol: string) => void): HTMLElement[] {
+function line(store: AlertStore, item: StockAlert, select: (symbol: string) => void): HTMLElement {
   const last = store.latest(item.symbol);
   const { target, met } = evaluate(item, last);
-  const go = el("button", item.symbol);
+  const go = el("button", item.symbol, { type: "button", class: "name" });
   go.onclick = () => select(item.symbol);
-  const remove = el("button", "Remove", { "aria-label": `Remove ${item.symbol} alert` });
+  const remove = el("button", "×", { type: "button", "aria-label": `Remove ${item.symbol} alert`, title: "Remove" });
   remove.onclick = () => save(store, store.all().filter((a) => a !== item));
-  const head = el("header");
-  head.append(go, remove);
-  const label = `${item.above ? "≥" : "≤"} ${levels[item.kind]} ${target === null ? "" : price(target)}`;
+  const level = [item.above ? "At or above" : "At or below", item.kind === "price" ? "" : levels[item.kind].toLowerCase(), target === null ? "" : price(target)];
+  const row = el("li", "", last ? { title: `${price(last.price)} on ${last.date}` } : {});
+  row.append(go, el("span", level.filter(Boolean).join(" ")), el("b", standing(store, met), { class: met ? "up" : "" }), remove);
+  return row;
+}
+
+/** Those met first, each kind under a heading of its own. */
+function listed(store: AlertStore, select: (symbol: string) => void): HTMLElement[] {
+  const all = store.all(), isMet = (item: StockAlert) => evaluate(item, store.latest(item.symbol)).met === true;
+  const under = (title: string, items: StockAlert[]) => {
+    if (!items.length) return [];
+    const list = el("ul", "", { class: "alerts" });
+    list.append(...items.map((item) => line(store, item, select)));
+    return section(title, list);
+  };
   return [
-    head,
-    el("h3", label),
-    el("div", standing(store, met), { class: met ? "up" : "" }),
-    ...(last ? [el("p", `${price(last.price)} · ${last.date}`)] : []),
+    ...(store.state() === "failed" ? [el("p", "The last check failed. These are the values from before.")] : []),
+    ...(all.length ? [] : [el("p", "No alerts yet.")]),
+    ...under("Met", all.filter(isMet)), ...under("Waiting", all.filter((item) => !isMet(item))),
   ];
 }
 
@@ -81,8 +93,10 @@ export function makeAlerts(select: (symbol: string) => void) {
   let redraw = () => {};
   const store = makeAlertStore(() => {
     const count = store.all().filter((a) => evaluate(a, store.latest(a.symbol)).met).length;
-    const button = document.querySelector('[data-panel="alerts"]');
-    if (button) button.textContent = count ? `Alerts (${count})` : "Alerts";
+    const button = document.querySelector<HTMLElement>('[data-panel="alerts"]');
+    if (count) button?.setAttribute("data-count", String(count));
+    else button?.removeAttribute("data-count");
+    if (button) button.title = count ? `Alerts: ${count} met` : "";
     redraw();
   });
 
@@ -102,14 +116,15 @@ export function makeAlerts(select: (symbol: string) => void) {
         if (symbol === stock.symbol && root.isConnected) show(bars);
       };
       const list = el("div");
-      root.append(form, list);
+      form.hidden = true;
+      const set = wideButton("Set alert", () => {
+        form.hidden = !form.hidden;
+        if (!form.hidden) form.querySelector<HTMLElement>("select")?.focus();
+      });
+      root.append(list, set, form);
       redraw = () => {
         if (!list.isConnected) return;
-        list.replaceChildren(
-          ...(store.state() === "failed" ? [el("p", "Refresh failed. Showing previous values.")] : []),
-          ...(store.all().length ? [] : [el("p", "No alerts yet.")]),
-          ...store.all().flatMap((item) => lines(store, item, select)),
-        );
+        list.replaceChildren(...listed(store, select));
       };
       redraw();
     },
