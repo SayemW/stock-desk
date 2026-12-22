@@ -2,7 +2,7 @@ import { shortAmount } from "./screen-amount.ts";
 import { api, post } from "./api.ts";
 import type { ScreenResult } from "../shared/measure-types.ts";
 import { parseKey, validRule } from "../shared/measures.ts";
-import type { Rule } from "../shared/measure-types.ts";
+import type { Rule, Value } from "../shared/measure-types.ts";
 import { validRules } from "../shared/screens.ts";
 
 /** Decode older browser saves without writing them back until the user saves. */
@@ -22,6 +22,15 @@ function limit(value: number | string | undefined, unit?: string) {
   if (unit === "$") return "$" + shortAmount(value);
   if (unit === "shares") return shortAmount(value) + " shares";
   return value + (unit ?? "");
+}
+
+export function checklistValue(rule: Rule, value: NonNullable<Value>) {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value !== "number") return value;
+  const unit = parseKey(rule.measure)!.measure.unit;
+  if (unit !== "$" && unit !== "shares") return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
+  const rounded = Math.abs(value) >= 1e6 ? Number(value.toPrecision(5)) : value;
+  return (rounded === value ? "" : "≈ ") + limit(rounded, unit);
 }
 
 export function describe(rule: Rule): string {
