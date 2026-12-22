@@ -19,7 +19,6 @@ import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { makeMenu } from "./menu.ts";
-import { notesPanel } from "./notes-panel.ts";
 import { later, makePanels } from "./panels.ts";
 import { partsNow, setPart, setupParts } from "./parts.ts";
 import { offerPatternReports, patternPanels } from "./patterns.ts";
@@ -72,7 +71,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   later({ id: "owners", title: "Owners", symbolOnly: true }, (all) => all.ownersPanel),
   later({ id: "technical", title: "Technical" }, (all) => all.technicalPanel()),
   later({ id: "news", title: "News", symbolOnly: true }, (all) => all.newsPanel((symbol, days) => chart.setNews(symbol, days))),
-  notesPanel(player.stop),
+  later({ id: "notes", title: "Notes", symbolOnly: true }, (all) => all.notesPanel(player.stop)),
   later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open })),
 ]);
 const flags = makeFlags();

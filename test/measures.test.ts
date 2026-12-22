@@ -42,6 +42,9 @@ test("price measures from daily bars", () => {
   assert.equal(v.longAverages, true);
   assert.equal(v.lineHigh, true);
   assert.equal(v.avgVolume, 1000);
+  // The average has the latest full day in it, and what that day is compared with hasn't.
+  const busy = priceValues(pack([...rising.slice(0, -1), { ...rising.at(-1)!, volume: 6000 }]), new Map());
+  assert.deepEqual([busy.avgVolume, busy.volumeVsAverage], [1100, 500]);
   assert.equal(v.dollarVolume, 1000 * (350 + 399) / 2);
   assert.equal(v.closingRange, 50);
   assert.equal(overPeriod(series, "changeOver", 1, "w"), ((399 - 394) / 394) * 100);

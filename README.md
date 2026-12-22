@@ -67,6 +67,8 @@ Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISH
 
 Earnings per share are GAAP diluted EPS as filed with SEC, not adjusted ("non-GAAP") EPS: SEC's data
 doesn't carry adjusted figures, and we haven't found a free source for them that needs no key.
+A company that reports in another currency has its figures in that one, per ordinary share, and no P/E or
+price to sales, as the price is in dollars.
 
 Reports above the table use stocks with prices on the latest stored session. New highs exceed every
 high in the preceding 252 sessions and are sorted by daily price change. Biggest volume rises lists
@@ -155,7 +157,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   EPS Rating, Group RS Rating, and the Composite Rating, which combines these (the 12-month RS Rating
   only) with the letters below and the distance from the 52-week high. The EPS Rating uses the official figures filed with SEC, one-off items included.
   Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
-  profit and share count, and marked ~.
+  profit for common shares and share count, and marked ~.
 - Letters: A+ to E for Accumulation/Distribution over the last 50 sessions, and A to E, a fifth of the
   companies each, for sales, margins and return on equity. The help page says how each rating is worked out.
 - Growth over 3 years, Earnings Stability, margins, return on equity, cash flow, debt, price to
