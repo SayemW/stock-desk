@@ -39,6 +39,9 @@ export function ratingLines(v: StockValues["values"], noEarnings = ""): RatingLi
   ];
 }
 
+/** Whether a line has no figure at all. */
+export const unknown = ({ value }: RatingLine) => /^[— /]+$/.test(value);
+
 /** One line of text in the block, with the longer version for the pointer. */
 const remark = (text: string, title = text) => el("p", text, { title });
 
@@ -48,10 +51,12 @@ const remark = (text: string, title = text) => el("p", text, { title });
  */
 export function showRatings(root: HTMLElement, values: StockValues | string | null, note = "", noEarnings = "") {
   if (typeof values === "string") return root.replaceChildren(remark(values));
-  // Where nothing has been ranked yet, one short line stands for all the dashes.
-  if (note) return root.replaceChildren(remark("No ratings yet", note));
+  const lines = ratingLines(values?.values ?? {}, noEarnings);
+  // Some ratings need no ranking. Where there isn't even one of those, a short line stands for all the dashes.
+  if (values && note && lines.every(unknown)) return root.replaceChildren(remark("No ratings yet", note));
   const list = el("dl");
-  for (const { label, value, title } of ratingLines(values?.values ?? {}, noEarnings)) {
+  for (const line of lines) {
+    const { label, value } = line, title = line.title ?? (unknown(line) ? note : "");
     const about: Record<string, string> = title ? { title } : {};
     list.append(el("dt", label, about), el("dd", value, about));
   }
