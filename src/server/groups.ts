@@ -4,7 +4,7 @@ import { allCompanies } from "./companies.ts";
 import { GROUP_SESSIONS } from "../shared/formulas.ts";
 import { assignGroups } from "../shared/groupings.ts";
 import { leaders, listingShares, rankGroups, type Group } from "../shared/groups.ts";
-import { percentChange } from "../shared/series.ts";
+import { percentChange, yearExtremes } from "../shared/series.ts";
 import type { Bar, Company, IndustryView } from "../shared/types.ts";
 
 /** Sessions back: now, a week ago and three months ago. */
@@ -39,12 +39,7 @@ function returned(bars: readonly Bar[], { from, to }: ReturnType<typeof span>): 
 /** What the latest day did to the stock's price and its year's high and low. */
 function latestDay(bars: readonly Bar[]): Day {
   const last = bars.at(-1)!, previous = bars.at(-2);
-  const year = bars.slice(-252, -1);
-  return {
-    change: previous ? percentChange(last.close, previous.close) : null,
-    high: year.length === 251 && year.every((b) => b.high < last.high),
-    low: year.length === 251 && year.every((b) => b.low > last.low),
-  };
+  return { change: previous ? percentChange(last.close, previous.close) : null, ...yearExtremes(bars) };
 }
 
 /** The stock's size, and whether it speaks for its group. */

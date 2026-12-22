@@ -1,0 +1,66 @@
+// How the prices are drawn: bars, candles or a line of closes.
+import { CandlestickSeries, LineSeries, type IChartApi, type ISeriesApi } from "lightweight-charts";
+import type { Bar } from "../shared/types.ts";
+import { el } from "./format.ts";
+
+const TYPES = {
+  bars: ["Bars", "Open, high, low and close as bars"],
+  candles: ["Candles", "Open, high, low and close as candles"],
+  closes: ["Closes", "A line through the closes"],
+} as const;
+export type ChartType = keyof typeof TYPES;
+const NAMES = Object.keys(TYPES) as ChartType[];
+
+/** A type kept from an earlier visit; bars where there's none, or one we don't know. */
+export const chartType = (kept: string | null): ChartType => NAMES.find((name) => name === kept) ?? "bars";
+
+/** A button for each type; `changed` is called when another is chosen. The choice stays for the next visit. */
+export function makeTypePicker(box: HTMLElement, changed: () => void): () => ChartType {
+  let type = chartType(localStorage.getItem("chart-type"));
+  const buttons = NAMES.map((name) => el("button", TYPES[name][0], { title: TYPES[name][1] }));
+  const press = () => buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(NAMES[i] === type)));
+  buttons.forEach((button, i) => {
+    button.onclick = () => {
+      type = NAMES[i]!;
+      localStorage.setItem("chart-type", type);
+      press();
+      changed();
+    };
+  });
+  box.append(...buttons);
+  press();
+  return () => type;
+}
+
+/**
+ * `bars` always holds the prices: the drawings, marks and buy points hang on it, and its highs and
+ * lows set the scale. For another type it's see-through, and a series of that type lies over it.
+ */
+export function makeTypeSeries(chart: IChartApi, bars: ISeriesApi<"Bar">, { up, down, ink }: { up: string; down: string; ink: string }) {
+  const candles = chart.addSeries(CandlestickSeries, {
+    upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, visible: false,
+  });
+  const line = chart.addSeries(LineSeries, { color: ink, lineWidth: 2, visible: false });
+  let drawn: ChartType = "bars";
+
+  /** Only a series that holds something is emptied: the library takes its time over each change. */
+  function clear() {
+    if (drawn === "candles") candles.setData([]);
+    if (drawn === "closes") line.setData([]);
+    drawn = "bars";
+  }
+  return {
+    clear,
+    show(shown: Bar[], type: ChartType) {
+      clear();
+      const own = type === "bars";
+      const color = own ? { upColor: up, downColor: down } : { upColor: "transparent", downColor: "transparent" };
+      bars.applyOptions({ ...color, lastValueVisible: own, priceLineVisible: own });
+      candles.applyOptions({ visible: type === "candles" });
+      line.applyOptions({ visible: type === "closes" });
+      if (type === "candles") candles.setData(shown);
+      if (type === "closes") line.setData(shown.map((b) => ({ time: b.time, value: b.close })));
+      drawn = type;
+    },
+  };
+}
