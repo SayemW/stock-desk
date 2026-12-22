@@ -30,12 +30,13 @@ export function parseSymbols(file: string): SymbolInfo[] {
       .replace(/\s+-\s+.*$/, "")
       .replace(/\s+(Class [A-Z] )?(Common Stock|Common Shares|Ordinary Shares|American Depositary Shares|Common Units|Depositary Units).*$/i, "")
       .replace(/(Inc\.|Corporation|Company) New$/, "$1");
-    return [{ symbol, name, exchange: EXCHANGES[at(cells, "Listing Exchange")] ?? "" }];
+    const receipt = /\bdepositary (shares?|receipts?)/i.test(security) && /american|\bADS\b|\bADR\b/i.test(security);
+    return [{ symbol, name, exchange: EXCHANGES[at(cells, "Listing Exchange")] ?? "", ...(receipt && { receipt }) }];
   });
 }
 
 export function allSymbols(): Promise<SymbolInfo[]> {
-  return cached("symbols", 24 * 3_600_000, async () => {
+  return cached("symbols:2", 24 * 3_600_000, async () => {
     const res = await get("https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt");
     const list = parseSymbols(await res.text());
     if (list.length < 3000) throw new Error("The symbol file looks cut short");

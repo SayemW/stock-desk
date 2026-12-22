@@ -13,7 +13,10 @@ interface ChartAnswer {
     result?: {
       meta: { exchangeTimezoneName: string; firstTradeDate?: number | null };
       timestamp?: number[];
-      events?: { splits?: Record<string, { date: number; numerator: number; denominator: number }> };
+      events?: {
+        splits?: Record<string, { date: number; numerator: number; denominator: number }>;
+        dividends?: Record<string, { date: number; amount: number }>;
+      };
       indicators: { quote: Record<"open" | "high" | "low" | "close" | "volume", (number | null)[]>[] };
     }[];
   };
@@ -49,8 +52,12 @@ export function parseChart(symbol: string, answer: ChartAnswer): History {
     .filter((s) => isShareSplit(s.numerator, s.denominator))
     .map((s) => ({ date: day(s.date), ratio: s.numerator / s.denominator }))
     .sort((a, b) => a.date.localeCompare(b.date));
+  const dividends = Object.values(result.events?.dividends ?? {})
+    .map((d) => ({ date: day(d.date), amount: d.amount }))
+    .sort((a, b) => a.date.localeCompare(b.date));
   return {
     symbol,
+    dividends,
     bars: [...bars.values()],
     splits,
     firstTradeDate: result.meta.firstTradeDate != null ? day(result.meta.firstTradeDate) : null,
@@ -60,7 +67,7 @@ export function parseChart(symbol: string, answer: ChartAnswer): History {
 
 async function fetchChart(client: typeof get, symbol: string, range: string): Promise<History> {
   const name = encodeURIComponent(symbol.replace(".", "-"));
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=1d&events=split`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=1d&events=div%7Csplit`;
   return parseChart(symbol, (await (await client(url)).json()) as ChartAnswer);
 }
 

@@ -1,6 +1,7 @@
 import { combine, type Grades } from "../shared/combined.ts";
 import { alertQuotes } from "./alerts.ts";
 import { companyRatings } from "../shared/company-ratings.ts";
+import { companyNumbers } from "../shared/company-numbers.ts";
 import { ratingReport, type RatingReport } from "../shared/ratings.ts";
 import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -9,13 +10,13 @@ import { allBars, bulkStatus, download, storedDay } from "./bulk.ts";
 import { allCompanies, companyStatus, downloadCompanies, quarterlyGrowth } from "./companies.ts";
 import { HOST, PORT, SEC_CONTACT, BULK } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
-import { db } from "./db.ts";
+import { cached, db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts";
 import { owners } from "./owners.ts";
 import { news } from "./news.ts";
 import { buildReports, market, report, screen } from "./reports.ts";
-import { companyFinancials } from "./sec.ts";
+import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
 import { INDEXES } from "../shared/market.ts";
@@ -115,6 +116,20 @@ async function row(symbol: string): Promise<Row> {
   return { symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null };
 }
 
+/** The stored company, or its figures fetched now if the pass hasn't reached it. Null if SEC has none. */
+async function numbers(symbol: string) {
+  let [company] = allCompanies([symbol]);
+  const prices = await history(symbol);
+  if (!company) {
+    const state = await filingState(symbol);
+    if (!state) return null;
+    const record = await cached(`record:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
+    company = { symbol, sic: state.sic, industry: state.industry, ...record };
+  }
+  const receipt = (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ?? false;
+  return companyNumbers(company, prices, (await history(INDEX)).bars, receipt);
+}
+
 async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , what, arg] = url.pathname.split("/").map(decodeURIComponent);
   if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
@@ -166,6 +181,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   if (what === "industry") {
     return { view: industryOf(symbol), complete: bulkStatus(await stockSymbols(), downloading).complete && companyStatus(await stockSymbols(), fetchingCompanies).complete };
   }
+  if (what === "company" && !symbol.startsWith("^")) return numbers(symbol);
   if (what === "history") return history(symbol);
   if (what === "row") return row(symbol);
   if (what === "financials" && !symbol.startsWith("^")) return companyFinancials(symbol, (await history(symbol)).splits);
