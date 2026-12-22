@@ -1,4 +1,5 @@
 import { USER_AGENT } from "./config.ts";
+import { outgoing } from "./limits.ts";
 
 export class HttpError extends Error {
   status: number;
@@ -8,11 +9,23 @@ export class HttpError extends Error {
   }
 }
 
+/** Refused by this server itself, for `seconds`: it says nothing about the one that would have been asked. */
+export class Limited extends HttpError {
+  seconds: number;
+  constructor(status: number, seconds: number) {
+    super(status, status === 429 ? "That was a lot at once. Please wait a moment." : "Busy just now. Please try again in a moment.");
+    this.seconds = seconds;
+  }
+}
+
+const refusal = outgoing();
+
 /** Requests to one host, spaced at least `gap` ms apart. */
 export function politeClient(gap: number, userAgent = USER_AGENT) {
   let next = 0;
   return async function get(url: string): Promise<Response> {
-    const at = Math.max(Date.now(), next);
+    const at = Math.max(Date.now(), next), refused = refusal(new URL(url).host, at - Date.now());
+    if (refused) throw new Limited(refused.status, refused.seconds);
     next = at + gap;
     await new Promise((r) => setTimeout(r, at - Date.now()));
     const res = await fetch(url, { headers: { "user-agent": userAgent }, signal: AbortSignal.timeout(30_000) });
