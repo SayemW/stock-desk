@@ -5,6 +5,8 @@ import { alike, hasAdjusted, officialOnly, yearBeforeEps } from "./shown-eps.ts"
 import type { Bar, Company, History, Period } from "./types.ts";
 
 export interface CompanyNumbers {
+  /** What cash from operations and debt are in, like "EUR"; absent for US dollars. */
+  currency?: string;
   marketValue: number | null;
   shares: number | null;
   /** The price over the last four quarters' earnings per share; null without a profit. */
@@ -141,7 +143,10 @@ function officialNumbers(company: Company, price: number | null, today: number):
   return other.length ? { official: Object.fromEntries(other) } : {};
 }
 
-/** `receipt` withholds what needs the price and the share count to be of the same thing. */
+/**
+ * `receipt` withholds what needs the price and the share count to be of the same thing. A company that
+ * reports in another currency has nothing that sets the price, in dollars, against its figures.
+ */
 export function companyNumbers(company: Company, history: History, index: readonly Bar[], receipt: boolean, today = Date.now()): CompanyNumbers {
   const price = history.bars.at(-1)?.close ?? null;
   const shares = receipt ? null : company.shares;
@@ -149,14 +154,15 @@ export function companyNumbers(company: Company, history: History, index: readon
   const total = lastFour(company.quarters, today), latest = company.quarters.at(-1);
   const year = lastYear(company, today);
   const growth = threeYearGrowth(company, year, today);
-  const eps = growth("eps"), sales = growth("sales"), priced = receipt ? null : price;
+  const eps = growth("eps"), sales = growth("sales"), priced = receipt || company.currency ? null : price;
   return {
+    ...(company.currency && { currency: company.currency }),
     marketValue,
     shares,
     epsEstimated: officialOnly(company).quarters.at(-1)?.epsEstimated ?? false,
     ...epsNumbers(company, priced, today),
     ...officialNumbers(company, priced, today),
-    priceSales: over(marketValue, total("sales")),
+    priceSales: company.currency ? null : over(marketValue, total("sales")),
     salesGrowth: sales.rate,
     byYear: { eps: eps.byYear, sales: sales.byYear },
     ...yearFigures(company, year),

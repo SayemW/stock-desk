@@ -25,6 +25,28 @@ export interface Intraday {
   fetchedAt: string;
 }
 
+/** Yahoo's answer about prices within the day. */
+export interface MinutesAnswer {
+  chart: { result?: {
+    meta: { chartPreviousClose?: number | null };
+    timestamp?: number[];
+    indicators: { quote: Partial<Record<"open" | "high" | "low" | "close" | "volume", (number | null)[]>>[] };
+  }[] };
+}
+
+const round = (x: number) => Math.round(x * 10_000) / 10_000;
+
+/** The entries Yahoo has prices for; a bar in which nothing traded comes as nulls. */
+export function parseEntries(answer: MinutesAnswer): IntradayBar[] {
+  const result = answer.chart.result?.[0];
+  const quote = result?.indicators.quote[0] ?? {};
+  return (result?.timestamp ?? []).flatMap((at, i) => {
+    const open = quote.open?.[i], high = quote.high?.[i], low = quote.low?.[i], close = quote.close?.[i];
+    if (open == null || high == null || low == null || close == null) return [];
+    return [{ at, open: round(open), high: round(high), low: round(low), close: round(close), volume: quote.volume?.[i] ?? 0 }];
+  });
+}
+
 const OPENS = 9 * 60 + 30;
 
 /** The start of the bar that a moment belongs to, counted from the open; null outside regular hours. */

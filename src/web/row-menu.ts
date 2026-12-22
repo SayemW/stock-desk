@@ -1,0 +1,97 @@
+// The lines of the menus for the table's rows: flag them, put them into a list, copy them. Fetched at the
+// first use, with later.ts. Nothing asks first; what was done is said over the table, with Undo for a while.
+import { choice, openMenu, type Spot } from "./context-menu.ts";
+import { chip, COLORS, nameOf } from "./flags.ts";
+import { el } from "./format.ts";
+import type { Change } from "./list-changes.ts";
+import type { Page } from "./row-actions.ts";
+import { say } from "./undo.ts";
+
+type Symbols = readonly string[];
+
+const stocks = (symbols: Symbols) => (symbols.length === 1 ? symbols[0]! : `${symbols.length} stocks`);
+
+function flagging({ flags, showing, again }: Page) {
+  /** Shows the flagged stocks anew, if they're in the table and some have no flag now. */
+  function set(next: ReadonlyMap<string, number>, text: string) {
+    const back = flags.set(next), redraw = () => { if (showing() === "flagged") again(); };
+    if ([...next.values()].includes(0)) redraw();
+    say(text, () => { back(); redraw(); });
+  }
+  const none = (symbols: Symbols, text: string) => set(new Map(symbols.map((s) => [s, 0])), text);
+  const all = (symbols: Symbols, flag: number) => symbols.every((s) => flags.of(s) === flag);
+
+  /** The flag that all of them have is taken off, as with one stock. */
+  function put(symbols: Symbols, flag: number) {
+    if (!flag || all(symbols, flag)) none(symbols, `No flag on ${stocks(symbols)}`);
+    else set(new Map(symbols.map((s) => [s, flag])), `Flag ${nameOf(flag)} on ${stocks(symbols)}`);
+  }
+
+  const lines = (symbols: Symbols) => [
+    ...COLORS.map(([name], i) => {
+      const line = choice(name, () => put(symbols, i + 1), chip(i + 1));
+      line.setAttribute("role", "menuitemcheckbox");
+      line.setAttribute("aria-checked", String(all(symbols, i + 1)));
+      return line;
+    }),
+    ...(symbols.some((s) => flags.of(s)) ? [choice("No flag", () => put(symbols, 0))] : []),
+  ];
+
+  function removing() {
+    const flagged = flags.all();
+    const line = (name: string, symbols: Symbols, flag?: number) =>
+      choice(`Remove ${name} (${symbols.length})`, () => none(symbols, `Removed ${name} from ${stocks(symbols)}`), flag ? chip(flag) : undefined);
+    const colours = COLORS.flatMap(([name], i) => {
+      const own = flagged.filter((s) => flags.of(s) === i + 1);
+      return own.length ? [line(name, own, i + 1)] : [];
+    });
+    return [line("all flags", flagged), ...colours];
+  }
+  return { put, lines, removing };
+}
+
+function listing({ lists, showing }: Page) {
+  const told = (change: Change | null, text: string) => { if (change) say(text, change.count ? change.undo : undefined); };
+  const now = () => (showing() === "list" ? lists.all().find((l) => l.id === lists.now()) : undefined);
+
+  async function add(symbols: Symbols, id: number, name: string) {
+    const change = await lists.put(id, symbols, true), already = symbols.length - (change?.count ?? 0);
+    told(change, change?.count ? `Added to “${name}”: ${change.count}${already ? `, and ${already} already there` : ""}` : `Already in “${name}”: ${stocks(symbols)}`);
+  }
+  async function addToNew(symbols: Symbols) {
+    const change = await lists.make(symbols);
+    told(change, `New list “${change?.name}” with ${stocks(symbols)}`);
+  }
+  const choose = (at: Spot, symbols: Symbols) => openMenu(at, `Add ${stocks(symbols)} to a list`, [
+    ...lists.all().filter((l) => l.id !== now()?.id).map(({ id, name }) => choice(name, () => void add(symbols, id, name))),
+    choice("New list…", () => void addToNew(symbols)),
+  ]);
+
+  return (symbols: Symbols) => {
+    const open = now();
+    return [
+      choice("Add to a list…", (at) => choose(at, symbols)),
+      ...(open ? [choice(`Take off “${open.name}”`, () => void lists.put(open.id, symbols, false).then((change) => told(change, `Taken off “${open.name}”: ${stocks(symbols)}`)))] : []),
+    ];
+  };
+}
+
+async function copy(symbols: Symbols) {
+  try {
+    await navigator.clipboard.writeText(symbols.join(", "));
+    say(`Copied: ${stocks(symbols)}`);
+  } catch { alert("The browser didn't let the symbols be copied."); }
+}
+
+export function rowMenu(page: Page) {
+  const { put, lines, removing } = flagging(page), linesOfLists = listing(page);
+  return {
+    put,
+    open: (at: Spot, symbols: Symbols) => openMenu(at, stocks(symbols), [
+      el("strong", stocks(symbols)), ...lines(symbols), ...linesOfLists(symbols),
+      choice(symbols.length === 1 ? "Copy symbol" : "Copy symbols", () => void copy(symbols)),
+    ]),
+    /** To remove the flags in one colour, or all. */
+    remove: (at: Spot) => openMenu(at, "Remove flags", removing()),
+  };
+}

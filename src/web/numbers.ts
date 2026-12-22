@@ -7,7 +7,7 @@ import type { Panel } from "./panels.ts";
 
 const fixed = (x: number | null, digits = 1) => (x === null ? "—" : x.toFixed(digits));
 const percent = (x: number | null) => (x === null ? "—" : `${x.toFixed(1)}%`);
-const money = (x: number | null) => (x === null ? "—" : `$${amount(x)}`);
+const money = (x: number | null, currency?: string) => (x === null ? "—" : `${currency ? `${currency} ` : "$"}${amount(x)}`);
 
 export const numbersPanel: Panel = {
   id: "numbers",
@@ -71,10 +71,11 @@ function show(container: HTMLElement, numbers: CompanyNumbers, peVsMarket: numbe
     ["Gross margin", percent(numbers.grossMargin)],
     ["Operating margin", percent(numbers.operatingMargin)],
     ["Return on equity", percent(numbers.returnOnEquity)],
-    ["Cash from operations", money(numbers.operatingCashFlow)],
-    ["Long-term debt", money(numbers.longTermDebt)],
+    ["Cash from operations", money(numbers.operatingCashFlow, numbers.currency)],
+    ["Long-term debt", money(numbers.longTermDebt, numbers.currency)],
     ["Debt / equity", fixed(numbers.debtToEquity, 2)],
   ]);
+  if (numbers.currency) container.append(el("p", `Reports in ${numbers.currency}: no P/E or price to sales, as the price is in dollars`));
   if (numbers.byYear.eps || numbers.byYear.sales) container.append(el("p", "† from fiscal years"));
   if (by(numbers.priceEarnings, "priceEarnings") === "~" || by(numbers.epsGrowth, "epsGrowth") === "~") container.append(el("p", "~ from estimated earnings: profit over the share count"));
 }

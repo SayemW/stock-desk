@@ -4,8 +4,8 @@ import type { BulkStatus } from "../server/bulk.ts";
 import type { StockValues, Value } from "../shared/measure-types.ts";
 import { NAMES } from "../shared/names.ts";
 import { isMarked } from "../shared/shown-eps.ts";
-import type { Financials } from "../shared/types.ts";
-import { markOf, officialTitle } from "./eps-mark.ts";
+import type { Financials, Period } from "../shared/types.ts";
+import { changeText, epsTitle, markOf } from "./eps-mark.ts";
 import { amount, direction, el, month, signed } from "./format.ts";
 
 export function ratingsMessage(status: BulkStatus): string {
@@ -79,6 +79,18 @@ export function lacking({ years, missing }: Financials): string {
     .map((r) => `SEC's data lacks the ${r.form} for ${month(r.end)} (filed ${r.filed}).`).join("\n");
 }
 
+/** One year's row; `unit` stands before the sales in the title. */
+function yearCells(p: Period, unit: string): HTMLElement[] {
+  const sales = p.sales === null ? "" : `Sales ${unit}${amount(p.sales)}`;
+  const about = epsTitle(p), title: Record<string, string> = about ? { title: about } : {};
+  return [
+    el("td", month(p.end)),
+    el("td", p.eps === null ? "—" : markOf(p) + p.eps.toFixed(2), title),
+    el("td", changeText(p), { class: direction(p.epsChange), ...title }),
+    el("td", signed(p.salesChange), { class: direction(p.salesChange), ...(sales && { title: sales }) }),
+  ];
+}
+
 export function showYears(root: HTMLElement, figures: Financials | string) {
   if (typeof figures === "string") return root.replaceChildren(...(figures ? [remark(figures)] : []));
   if (figures.note) return root.replaceChildren(remark(figures.note));
@@ -87,20 +99,11 @@ export function showYears(root: HTMLElement, figures: Financials | string) {
   const table = el("table");
   table.createTHead().insertRow().append(
     el("th", gaps ? "Year to *" : "Year to", gaps ? { title: gaps } : {}),
-    el("th", "EPS", { title: `${adjusted ? "Earnings per share: the company's adjusted ones where it says adj., else the official (GAAP) ones" : "Official (GAAP) earnings per share"}. ~ marks an estimate: profit over the share count` }),
-    el("th", "Change", { title: "Change in EPS from the year before" }),
+    el("th", figures.currency ? `EPS, ${figures.currency}` : "EPS", { title: `${adjusted ? "Earnings per share: the company's adjusted ones where it says adj., else the official (GAAP) ones" : "Official (GAAP) earnings per share"}. ~ marks an estimate: profit over the share count` }),
+    el("th", "Change", { title: "Change in EPS from the year before. L marks one from a loss, in percent of that loss" }),
     el("th", "Sales", { title: "Change in sales from the year before" }),
   );
-  const body = table.createTBody();
-  for (const p of figures.years.slice(-YEARS)) {
-    const sales = p.sales === null ? "" : `Sales $${amount(p.sales)}`;
-    const official = officialTitle(p), title: Record<string, string> = official ? { title: official } : {};
-    body.insertRow().append(
-      el("td", month(p.end)),
-      el("td", p.eps === null ? "—" : markOf(p) + p.eps.toFixed(2), title),
-      el("td", signed(p.epsChange), { class: direction(p.epsChange), ...title }),
-      el("td", signed(p.salesChange), { class: direction(p.salesChange), ...(sales && { title: sales }) }),
-    );
-  }
+  const body = table.createTBody(), unit = figures.currency ? `${figures.currency} ` : "$";
+  for (const p of figures.years.slice(-YEARS)) body.insertRow().append(...yearCells(p, unit));
   root.replaceChildren(table);
 }

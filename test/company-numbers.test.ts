@@ -34,6 +34,12 @@ test("a receipt has no market value, and old figures say nothing", () => {
   assert.deepEqual([later.priceEarnings, later.netMargin, later.epsGrowth], [null, null, null]);
 });
 
+test("figures in another currency aren't set against a price in dollars", () => {
+  const n = companyNumbers({ ...company, currency: "EUR" }, history, [], false, today);
+  assert.deepEqual([n.currency, n.priceEarnings, n.priceSales], ["EUR", null, null]);
+  assert.deepEqual([n.marketValue, n.netMargin, n.returnOnEquity], [4000, 13, 20]);
+});
+
 test("beta is two for a stock that moves twice as far as the index", () => {
   let index = 100, stock = 100;
   const days = Array.from({ length: 300 }, (_, i) => {

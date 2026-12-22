@@ -3,10 +3,10 @@ import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
 import { isGroup } from "../shared/industry.ts";
-import type { History, Market } from "../shared/types.ts";
+import type { Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
 import { makeAlerts } from "./alerts.ts";
-import { api, wholeHistory } from "./api.ts";
+import { api } from "./api.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
@@ -14,12 +14,11 @@ import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
 import { dayText, el } from "./format.ts";
 import { hearOtherTabs, own } from "./keep.ts";
-import { expect, forget, getGroups, getHistory } from "./kept.ts";
+import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
 import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { makeMenu } from "./menu.ts";
-import { notesPanel } from "./notes-panel.ts";
 import { later, makePanels } from "./panels.ts";
 import { partsNow, setPart, setupParts } from "./parts.ts";
 import { offerPatternReports, patternPanels } from "./patterns.ts";
@@ -60,9 +59,10 @@ async function step(by: number) {
 }
 
 const player = makePlayer($("#play"), () => void step(1));
-const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") },
-  { box: $("#compare"), load: (symbol) => wholeHistory<History>(symbol), search: findSymbols });
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
+const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") },
+  { box: $("#compare"), load: getWhole, search: findSymbols }, alerts.chart);
+alerts.watch(() => chart.refreshAlerts());
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
   ...patternPanels,
@@ -72,7 +72,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   later({ id: "owners", title: "Owners", symbolOnly: true }, (all) => all.ownersPanel),
   later({ id: "technical", title: "Technical" }, (all) => all.technicalPanel()),
   later({ id: "news", title: "News", symbolOnly: true }, (all) => all.newsPanel((symbol, days) => chart.setNews(symbol, days))),
-  notesPanel(player.stop),
+  later({ id: "notes", title: "Notes", symbolOnly: true }, (all) => all.notesPanel(player.stop)),
   later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open })),
 ]);
 const flags = makeFlags();
@@ -141,9 +141,13 @@ const rowActions = makeRowActions($("#tablewrap"), {
 table.picks.changed = rowActions.show;
 
 function setRankings(next: Rankings, progress: string) {
+  const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
   $("#download").textContent = progress;
   panels.refresh("technical");
+  // The groups are worked out along with the ratings: just after the start there are none yet.
+  if (newer) panels.refresh("industry");
+  if (newer && reports.showing("all-groups")) void reports.run();
   stock.setRankings(next);
   table.setScores(next.scores);
 }
@@ -188,6 +192,17 @@ function onKey(event: KeyboardEvent) {
 }
 
 const lookUpRankings = followRankings(setRankings);
+
+document.addEventListener("new-night", () => {
+  // A past day stays as it is.
+  if (pastDay()) return;
+  forget();
+  lookUpRankings(true);
+  void table.refresh();
+  // The live price goes on top of the new prices.
+  void stock.renew().then(live.refresh);
+  panels.refresh(panels.opened());
+});
 
 /** The page now shows another day, so all that depends on it is asked for again. */
 function onAnotherDay(stepped: boolean) {

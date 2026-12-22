@@ -60,6 +60,7 @@ export async function row(symbol: string, day?: string): Promise<Row> {
   const last = found?.quarters.at(-1);
   return {
     symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null,
+    ...(last?.epsFromLoss && { epsFromLoss: true }),
     ...(last?.epsEstimated && { epsEstimated: true }),
     ...(last && isMarked(last) && { epsOfficial: last.adjusted!.epsChange }),
     ...aboutCompany(storedCompany(symbol, day), prices.bars.at(-1)!.close, receipt),
@@ -72,7 +73,7 @@ async function companyOf(symbol: string, prices: History): Promise<Company | nul
   if (stored) return stored;
   const state = await filingState(symbol);
   if (!state) return null;
-  const record = await cached(`record:3:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
+  const record = await cached(`record:5:${symbol}`, 24 * 3_600_000, async () => ({ ...await companyRecord(symbol, state.cik, prices.splits), older: undefined }));
   return estimated({ symbol, sic: state.sic, industry: state.industry, ...record }, record);
 }
 
