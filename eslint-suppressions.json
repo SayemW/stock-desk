@@ -51,21 +51,10 @@
   "src/shared/company-numbers.ts": {
     "complexity": {
       "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
     }
   },
   "src/shared/drawings.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/shared/earnings-rating.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
@@ -84,11 +73,6 @@
     "complexity": {
       "count": 3
     },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "src/shared/ratings.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
