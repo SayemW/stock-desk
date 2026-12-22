@@ -55,7 +55,7 @@ test("adjusted earnings go before official ones, each where it's there, and only
   assert.ok(typeof used !== "string");
   // Nothing can be said on a quarter before of zero, so that one stays official.
   assert.deepEqual([used.latest, used.before, used.earlier, used.years3, used.years5], [0.5, 0.5, 0, 1, 0]);
-  assert.deepEqual(adjustedParts(c, true), ["latest", "before", "years3"]);
+  assert.deepEqual(adjustedParts(c, true), ["latest", "before", "years3", "profit"]);
   assert.deepEqual(earningsGrowth(c, today, false), earningsGrowth({ ...c, adjusted: undefined }, today, true));
   assert.deepEqual(adjustedParts(c, false), []);
 });
@@ -69,4 +69,14 @@ test("an adjusted start of three years ago without a profit gives no rate, and o
   assert.equal(years3({ end: "2026-09-30", now: 1, then: -1 }), null);
   assert.equal(years3({ end: "2026-09-26", now: 8, then: 1 }), 1);
   assert.equal(years3({ end: "2026-06-30", now: 8, then: 1 }), 0);
+});
+
+test("growth over three years of more than double a year counts as missing, as it began at next to nothing", () => {
+  const years3 = (then: number) => growth(company([1, 1, 1, 1, 1, 1, 1], [then, 1, 1, 8])).years3;
+  assert.deepEqual([years3(1), years3(0.9), years3(-1)], [1, null, null]);
+});
+
+test("a profit is what the latest four quarters add up to, and unknown with fewer in a row", () => {
+  const profit = (list: (number | null)[]) => growth(company(list)).profit;
+  assert.deepEqual([profit([1, 1, 1, -2, 1, 1, 1]), profit([1, 1, 1, -4, 1, 1, 1]), profit([1, 1, 1, null, 1, 1, 1])], [1, 0, null]);
 });

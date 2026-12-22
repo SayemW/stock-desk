@@ -35,12 +35,11 @@ export function rankMetrics<K extends string>(
   return result;
 }
 
-/** Each one's score by its places among all that have a figure, higher being better; those with no figure at all are left out. */
-export function scoresByPlace<K extends string>(rows: ReadonlyMap<string, Record<K, number | null>>, weights: Record<K, number>,
-  missing?: Partial<Record<K, number>>): Map<string, number> {
-  const parts = Object.keys(weights) as K[];
-  const places = new Map([...rows.keys()].map((symbol) => [symbol, Object.fromEntries(parts.map((part) => [part, null])) as Record<K, number | null>]));
+/** Each one's place from 0 to 1 among all that have a figure, higher being better; null without one. Those in `asIs` are places already. */
+export function placesAmong<K extends string>(rows: ReadonlyMap<string, Record<K, number | null>>, parts: readonly K[], asIs: readonly K[] = []): Map<string, Record<K, number | null>> {
+  const places = new Map([...rows].map(([symbol, row]) => [symbol, Object.fromEntries(parts.map((part) => [part, asIs.includes(part) ? row[part] : null])) as Record<K, number | null>]));
   for (const part of parts) {
+    if (asIs.includes(part)) continue;
     const values = [...rows].flatMap(([symbol, row]) => {
       const value: number | null = row[part];
       return value === null || !Number.isFinite(value) ? [] : [[symbol, value] as const];
@@ -48,7 +47,13 @@ export function scoresByPlace<K extends string>(rows: ReadonlyMap<string, Record
     const last = values.length - 1;
     for (const [symbol, position] of positions(values)) places.get(symbol)![part] = last ? position / last : 0.5;
   }
-  return new Map([...places].flatMap(([symbol, own]) => {
+  return places;
+}
+
+/** Each one's score by its places; those with no figure at all are left out. */
+export function scoresByPlace<K extends string>(rows: ReadonlyMap<string, Record<K, number | null>>, weights: Record<K, number>,
+  missing?: Partial<Record<K, number>>, asIs?: readonly K[]): Map<string, number> {
+  return new Map([...placesAmong(rows, Object.keys(weights) as K[], asIs)].flatMap(([symbol, own]) => {
     const score = placesScore(own, weights, missing);
     return score === null ? [] : [[symbol, score] as const];
   }));

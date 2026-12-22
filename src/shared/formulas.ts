@@ -87,15 +87,21 @@ export const ADJUSTED = false;
 
 /**
  * What a company's place on each figure counts: the changes from a year before of the latest three
- * quarters, the growth a year over three and five years, and how steady its earnings are.
+ * quarters, the growth a year over three and five years, how steady its earnings are, and whether the
+ * latest four quarters add up to a profit.
  */
-export const EARNINGS_WEIGHTS = { latest: 5, before: 4, earlier: 2, years3: 5, years5: 1, steady: 2 };
+export const EARNINGS_WEIGHTS = { latest: 5, before: 3.6, earlier: 1.6, years3: 3.2, years5: 1.8, steady: 2, profit: 0.7 };
+/** No place among the others: 1 for a profit, 0 without one. */
+export const EARNINGS_AS_IS: readonly (keyof typeof EARNINGS_WEIGHTS)[] = ["profit"];
 /**
- * Where a company without a figure stands on it, from 0 to 1. Those not named are left out. Growth
- * over three years is missing after a loss or a short record: left out, two strong quarters would
- * put such a company at the top.
+ * Where a company without a figure stands on it, 0 being the last place and 1 the first. Those not named
+ * are left out. Growth over three years is missing after a loss or a short record: left out, two strong
+ * quarters would put such a company at the top. Too few quarters to be steady counts less than the last.
  */
-export const EARNINGS_MISSING: Partial<typeof EARNINGS_WEIGHTS> = { years3: 0.1 };
+export const EARNINGS_MISSING: Partial<typeof EARNINGS_WEIGHTS> = { years3: 0, years5: 0.5, steady: -0.4 };
+/** Growth a year over three years above this, as a share, began at next to nothing. It counts as missing. */
+const MOST_GROWTH = 1;
+export const believable = (growth: number | null) => (growth !== null && growth <= MOST_GROWTH ? growth : null);
 
 const average = (list: readonly number[]) => list.reduce((sum, x) => sum + x, 0) / list.length;
 

@@ -1,8 +1,8 @@
 // Question 4: earnings after a loss, above all one from before a listing.
-import { EARNINGS_MISSING, EARNINGS_WEIGHTS, placesScore, ratingAmong } from "../../src/shared/formulas.ts";
+import { EARNINGS_AS_IS, EARNINGS_MISSING, EARNINGS_WEIGHTS, placesScore, ratingAmong } from "../../src/shared/formulas.ts";
 import { earningsGrowth, type Growth } from "../../src/shared/earnings-rating.ts";
 import { daysBetween } from "../../src/shared/periods.ts";
-import { gradeScores, positions } from "../../src/shared/ratings.ts";
+import { gradeScores, placesAmong } from "../../src/shared/ratings.ts";
 import type { Company } from "../../src/shared/types.ts";
 import type { Ours } from "./ours.ts";
 import { furthest, GAP_HEAD, gapCells, pairs, table, variants } from "./text.ts";
@@ -40,12 +40,7 @@ export function earningsUnder(rule: Rule, companies: Iterable<Company>, firstDay
     const found = earningsGrowth(company, Date.parse(asOf));
     if (typeof found !== "string") growth.set(symbol, found);
   }
-  const parts = Object.keys(EARNINGS_WEIGHTS) as (keyof Growth)[];
-  const places = new Map([...growth.keys()].map((s) => [s, Object.fromEntries(parts.map((p) => [p, null])) as Growth]));
-  for (const part of parts) {
-    const values = [...growth].flatMap(([s, g]) => (g[part] !== null && Number.isFinite(g[part]) ? [[s, g[part]] as const] : []));
-    for (const [s, position] of positions(values)) places.get(s)![part] = position / (values.length - 1);
-  }
+  const places = placesAmong(growth, Object.keys(EARNINGS_WEIGHTS) as (keyof Growth)[], EARNINGS_AS_IS);
   const scores = new Map<string, number>();
   for (const [symbol, own] of places) {
     const score = placesScore({ ...own, ...changesFromLoss(rule, all.get(symbol)!, own, firstDays.get(symbol)) }, EARNINGS_WEIGHTS, EARNINGS_MISSING);

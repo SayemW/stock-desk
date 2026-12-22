@@ -286,13 +286,16 @@ export function growthValues(quarters: readonly Period[], years: readonly Period
   return { ...values, ...lossesIn(quarters.filter(() => current), yearly) };
 }
 
-/** How unsteady a company's four-quarter EPS has been, over as many quarters in a row as there are. */
-export function unsteadiness(quarters: readonly Period[]): number | null {
+/** A company's EPS over four quarters, up to each of as many quarters in a row as there are; the latest last. */
+export function fourQuarterTotals(quarters: readonly Period[]): number[] {
   const totals: number[] = [];
   for (let end = quarters.length; end >= 4; end--) {
     const four = quarters.slice(end - 4, end);
     if (four.some((q) => q.eps === null) || Date.parse(four[3]!.end) - Date.parse(four[0]!.end) > 300 * DAY) break;
     totals.unshift(four.reduce((sum, q) => sum + q.eps!, 0));
   }
-  return unsteadinessOf(totals);
+  return totals;
 }
+
+/** How unsteady a company's four-quarter EPS has been. */
+export const unsteadiness = (quarters: readonly Period[]): number | null => unsteadinessOf(fourQuarterTotals(quarters));
