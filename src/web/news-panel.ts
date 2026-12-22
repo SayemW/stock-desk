@@ -7,8 +7,10 @@ import type { Panel } from "./panels.ts";
 /** `mark` is told which days of which stock to mark: none when the switch is off. */
 export function newsPanel(mark: (symbol: string, days: string[]) => void): Panel {
   let marking = localStorage.getItem("news-marks") === "on";
+  let marked = "";
   return {
     id: "news",
+    closed: () => mark(marked, []),
     title: "News",
     symbolOnly: true,
     async render(root, { symbol }) {
@@ -35,6 +37,7 @@ export function newsPanel(mark: (symbol: string, days: string[]) => void): Panel
             }),
           );
           if (!found.length) list.append(el("li", headlines.length ? "None match." : "No recent headlines."));
+          marked = symbol;
           mark(symbol, marking ? found.map((h) => h.day) : []);
         };
         filter.oninput = show;

@@ -34,10 +34,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
     void select(s);
   }),
   checklist,
-  newsPanel((s, days) => {
-    chart.setNews(s, days);
-    void draw();
-  }),
+  newsPanel((s, days) => chart.setNews(s, days)),
   notesPanel(() => play(false)),
   marketPanel({
     prices: (s) => get<History>(`history/${enc(s)}`),
