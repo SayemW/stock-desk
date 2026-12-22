@@ -1,4 +1,5 @@
 import { GROUPS, type Measure, type Rule } from "../shared/measure-types.ts";
+import { PATTERN_MEASURE, PATTERNS } from "../shared/bases.ts";
 import { MAX_RULES } from "../shared/measures.ts";
 import { decodeRule, describe, evaluateScreen } from "./screen-rules.ts";
 import { editCriterion } from "./criterion.ts";
@@ -10,6 +11,8 @@ export interface SavedScreen {
   folder: string;
   name: string;
   rules: Rule[];
+  /** Rules on what is switched off now, to come back with it. A screen with no others isn't shown. */
+  resting?: unknown[];
 }
 
 const key = "stock-desk:screens";
@@ -17,14 +20,25 @@ const key = "stock-desk:screens";
 // Remember the actual response date. A later bulk refresh can change the available session.
 export const lastScreenDates = new Map<string, string>();
 
-export function readScreens(): SavedScreen[] {
-  const screens = JSON.parse(localStorage.getItem(key) ?? "[]");
+const rests = (rule: unknown) => !PATTERNS && (rule as Rule | null)?.measure === PATTERN_MEASURE;
+
+/** Every screen in the storage, also one that has only resting rules. */
+export function storedScreens(raw: string | null): SavedScreen[] {
+  const screens = JSON.parse(raw ?? "[]");
   if (!Array.isArray(screens) || !screens.every(s => s && typeof s.id === "string" &&
-    typeof s.name === "string" && typeof s.folder === "string" && Array.isArray(s.rules) && s.rules.length > 0 && s.rules.length <= MAX_RULES)) {
+    typeof s.name === "string" && typeof s.folder === "string" && Array.isArray(s.rules) && s.rules.length <= MAX_RULES &&
+    s.rules.length + (s.resting?.length ?? 0) > 0)) {
     throw new Error("Couldn't read saved screens");
   }
-  for (const s of screens) s.rules = s.rules.map(decodeRule);
-  return screens.sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
+  return screens.map(({ resting: before = [], ...s }) => {
+    const all: unknown[] = [...s.rules, ...before], resting = all.filter(rests);
+    return { ...s, rules: all.filter((r) => !rests(r)).slice(0, MAX_RULES).map(decodeRule), ...(resting.length ? { resting } : {}) };
+  });
+}
+
+export function readScreens(): SavedScreen[] {
+  return storedScreens(localStorage.getItem(key)).filter((s) => s.rules.length)
+    .sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
 }
 
 export function groupScreens(picker: HTMLSelectElement, screens: SavedScreen[]) {
@@ -240,9 +254,11 @@ class ScreenEditor {
 
   commit(item?: SavedScreen) {
     try {
-      const next = readScreens().filter(s => s.id !== this.saved.value);
+      const all = storedScreens(localStorage.getItem(key)), next = all.filter(s => s.id !== this.saved.value);
       if (item) {
-        if (next.some(s => s.folder === item.folder && s.name === item.name)) return alert("Name already used in this folder.");
+        const resting = all.find(s => s.id === item.id)?.resting;
+        if (resting) item.resting = resting;
+        if (next.some(s => s.rules.length && s.folder === item.folder && s.name === item.name)) return alert("Name already used in this folder.");
         next.push(item);
       }
       localStorage.setItem(key, JSON.stringify(next));
