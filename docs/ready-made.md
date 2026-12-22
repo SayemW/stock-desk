@@ -19,6 +19,7 @@ A version on the host holds tonight's set and last night's. If a file is gone, t
 | `NIGHT/first` | symbols, names, all ratings and the usual columns: what a first visit ends with | about 230 KB |
 | `NIGHT/table` | every other measure, also the 50- and 200-day averages, "new high" and the last full day's sums for `atPrice` | about 400 KB |
 | `NIGHT/stock/SYMBOL` | **two years** of bars, splits, dividends, first trading day, results days, all quarters and years of the company in a short form, earlier RS Ratings, owners | about 8 KB |
+| `NIGHT/stocks/AAPL,MSFT,…` | up to 25 of those in one answer, for loading ahead: made when asked for by joining them, see `shared/several.ts` | about 6 KB a stock |
 | `NIGHT/market` | breadth, S&P 500 for two years, status | about 20 KB |
 | `NIGHT/groups` | the industry groups with their ranks and changes; which stocks are in one is in `table`, as `groupName` | about 11 KB |
 | `NIGHT/period/MEASURE-LENGTH` | one of the two measures that take a period, for one length, all stocks | about 45 KB |
