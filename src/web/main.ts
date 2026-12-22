@@ -78,16 +78,17 @@ async function select(next: string) {
   }
 }
 
+// A late watchlist response must never replace a report row for the same symbol.
+let rowGeneration = 0;
 async function loadRows(symbols: string[]) {
+  const generation = ++rowGeneration;
   const queue = [...symbols];
   await Promise.all(
     [1, 2, 3].map(async () => {
       for (let s = queue.shift(); s; s = queue.shift()) {
-        try {
-          table.update(await get<Row>(`row/${enc(s)}`));
-        } catch {
-          table.update({ symbol: s, loadFailed: true });
-        }
+        const row = await get<Row>(`row/${enc(s)}`).catch(() => ({ symbol: s, loadFailed: true }));
+        if (generation !== rowGeneration) return;
+        table.update(row);
       }
     }),
   );
@@ -132,6 +133,7 @@ const reports = makeReports(
   $("#report-title"),
   (rows) => {
     play(false);
+    rowGeneration++;
     table.setRows(rows);
     table.select(symbol);
   },
