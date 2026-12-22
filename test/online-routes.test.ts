@@ -51,6 +51,11 @@ test("lists as the page asks for them", async () => {
   await ben("GET", "/watch");
   assert.equal((await ben("PUT", `${at}?symbol=AAPL`)).status, 404);
   assert.deepEqual((await ann("DELETE", `${at}?symbol=BRK.B`)).body[1]!.symbols, []);
+  assert.deepEqual((await ann("PUT", `${at}?symbol=A,B,b,C`)).body[1]!.symbols, ["A", "B", "C"]);
+  assert.deepEqual((await ann("DELETE", `${at}?symbol=A,C`)).body[1]!.symbols, ["B"]);
+  assert.deepEqual((await ann("PUT", `${at}?symbol=C,A&first`)).body[1]!.symbols, ["C", "A", "B"]);
+  assert.equal((await ann("PUT", `${at}?symbol=D,%3Cb%3E`)).status, 400);
+  assert.deepEqual((await ann("DELETE", `${at}?symbol=A,B,C`)).body[1]!.symbols, []);
   assert.equal((await ann("DELETE", at)).body.length, 1);
   assert.equal((await ann("DELETE", "/watch/1")).status, 409);
 });
@@ -62,9 +67,10 @@ test("things of one's own: kept, taken along, deleted, and refused where they ar
   const { changed } = (await ann("DELETE", "/own/flag/AAPL")).body;
   assert.deepEqual((await ann("GET", `/own?since=${String(body.now)}`)).body.items, [{ kind: "flag", item: "AAPL", value: null, changed }]);
   assert.equal((await ann("PUT", "/own/note/A%2FB", "x")).status, 200);
+  assert.deepEqual((await ann("PUT", "/own", { items: [{ kind: "flag", item: "A", value: 1 }, { kind: "note", item: "A/B", value: null }] })).body, { left: [] });
   for (const [method, path, sent, status] of [
     ["GET", "/own?since=-1", undefined, 400], ["PUT", "/own/other/A", "x", 404], ["PUT", "/own/note/A", null, 400],
-    ["PUT", "/own/note/A", "x".repeat(64_000), 413], ["PUT", "/own/note/A", "x".repeat(300_000), 413], ["POST", "/own", { items: [1] }, 400], ["POST", "/own", 5, 400],
+    ["PUT", "/own/note/A", "x".repeat(64_000), 413], ["PUT", "/own/note/A", "x".repeat(300_000), 413], ["POST", "/own", { items: [1] }, 400], ["PUT", "/own", { items: [1] }, 400], ["PUT", "/own", {}, 400], ["POST", "/own", 5, 400],
   ] as const) assert.equal((await ann(method, path, sent)).status, status, `${method} ${path}`);
   assert.equal((await ann("PUT", "/own/note/A", "x", "2")).status, 412);
 });

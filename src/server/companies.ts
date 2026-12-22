@@ -6,6 +6,7 @@ import { yahooShares } from "./share-counts.ts";
 import { companyRecord, filingState } from "./sec.ts";
 import { companyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
+import { shortFigures, type OlderFigures, type ShortFigures } from "../shared/older-figures.ts";
 import { hasFigures, isRecent } from "../shared/periods.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import { inSingleShares } from "../shared/share-units.ts";
@@ -13,8 +14,9 @@ import type { Growth } from "../shared/screens.ts";
 import type { AdjustedEps, Company, Period } from "../shared/types.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS companies (
-  symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL
+  symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT
 )`);
+if (!db.prepare("PRAGMA table_info(companies)").all().some((c) => c.name === "older")) db.exec("ALTER TABLE companies ADD COLUMN older TEXT");
 
 /** SEC refused after about 1,800 companies at four a second. */
 const EACH = 1000;
@@ -24,7 +26,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-const READING = 5;
+const READING = 6;
 
 /** How often to look for a new filing. */
 const FRESH = 24 * 3_600_000;
@@ -78,13 +80,20 @@ export function storedCompany(symbol: string, day?: string): Company | undefined
   return row && fromStored(symbol, String(row.data), day);
 }
 
+/** The quarters and years from before those in `storedCompany`. */
+export function olderFigures(symbol: string): ShortFigures | null {
+  const data = db.prepare("SELECT older FROM companies WHERE symbol = ?").get(symbol)?.older;
+  return data ? JSON.parse(String(data)) as ShortFigures : null;
+}
+
 /** A failure keeps the figures there already. */
-function save(symbol: string, outcome: "ok" | "none" | "failed", filed: string | null, data: Company | null): void {
-  db.prepare(`INSERT INTO companies VALUES (?, ?, ?, ?, ?)
+function save(symbol: string, outcome: "ok" | "none" | "failed", filed: string | null, data: Company | null, older?: OlderFigures): void {
+  db.prepare(`INSERT INTO companies (symbol, outcome, filed, data, checked_at, older) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT (symbol) DO UPDATE SET outcome = excluded.outcome, checked_at = excluded.checked_at,
       filed = CASE WHEN excluded.outcome = 'failed' THEN companies.filed ELSE excluded.filed END,
-      data = CASE WHEN excluded.outcome = 'failed' THEN companies.data ELSE excluded.data END`)
-    .run(symbol, outcome, filed, data && JSON.stringify(data), Date.now());
+      data = CASE WHEN excluded.outcome = 'failed' THEN companies.data ELSE excluded.data END,
+      older = CASE WHEN excluded.outcome = 'failed' THEN companies.older ELSE excluded.older END`)
+    .run(symbol, outcome, filed, data && JSON.stringify(data), Date.now(), older ? JSON.stringify(shortFigures(older)) : null);
 }
 
 /** The day of each company's latest results announcement, from what its figures were read after (`basis` below). */
@@ -97,9 +106,11 @@ export function announcedDays(symbol?: string): Map<string, string> {
   }));
 }
 
+type CompanyRecord = Awaited<ReturnType<typeof companyRecord>>;
+
 export interface Source {
   state: typeof filingState;
-  record: typeof companyRecord;
+  record: (...asked: Parameters<typeof companyRecord>) => Promise<Omit<CompanyRecord, "older"> & { older?: OlderFigures }>;
 }
 
 interface Options {
@@ -148,8 +159,8 @@ async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean 
   await pass.gate.wait();
   if (pass.shutOut) return null;
   const { cik, sic, industry } = state;
-  const record = await pass.source.record(symbol, cik, splits);
-  save(symbol, "ok", basis, { symbol, sic, industry, ...record });
+  const { older, ...record } = await pass.source.record(symbol, cik, splits);
+  save(symbol, "ok", basis, { symbol, sic, industry, ...record }, older);
   return true;
 }
 
@@ -218,9 +229,9 @@ export function quarterlyGrowth(adjusted?: ReadonlyMap<string, AdjustedEps>): Ma
   for (const row of query.iterate()) {
     if (!row.quarter) continue;
     const symbol = String(row.symbol), quarters = [JSON.parse(String(row.quarter)) as Period];
-    const [quarter] = withAdjusted({ quarters, years: [] }, adjusted?.get(symbol)).quarters, { end, epsChange, salesChange } = quarter!;
+    const [quarter] = withAdjusted({ quarters, years: [] }, adjusted?.get(symbol)).quarters, { end, epsChange, epsFromLoss, salesChange } = quarter!;
     if (!isRecent(end, today, 200)) continue;
-    result.set(symbol, { end, epsChange, salesChange, ...(isMarked(quarter!) && { epsOfficial: quarter!.adjusted!.epsChange }) });
+    result.set(symbol, { end, epsChange, salesChange, ...(epsFromLoss && { epsFromLoss }), ...(isMarked(quarter!) && { epsOfficial: quarter!.adjusted!.epsChange }) });
   }
   return result;
 }

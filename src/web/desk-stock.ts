@@ -1,10 +1,10 @@
 // What the page asks about one stock or an index, read out of its ready-made file.
-import { companyNumbers } from "../shared/company-numbers.ts";
 import { readBars, type ShortBars } from "../shared/files.ts";
 import { INDEXES } from "../shared/market.ts";
 import { daysBetween } from "../shared/periods.ts";
 import { financialsOf, historyOf, type MarketFile } from "../shared/ready.ts";
 import { priceFigures } from "../shared/series.ts";
+import type { Rated } from "../shared/strength.ts";
 import type { Bar, History, Row } from "../shared/types.ts";
 import type { byNight, Night } from "./night.ts";
 
@@ -38,6 +38,8 @@ async function history(night: Night, symbol: string): Promise<History> {
 
 async function numbers(night: Night, symbol: string) {
   const [file, index] = await Promise.all([night.stock(symbol), indexBars(night, INDEX)]);
+  // Only the Numbers panel asks for it, whose script this is part of.
+  const { companyNumbers } = await import("./later.ts");
   // Its prices and the S&P 500's end on the same day, as both are of one night.
   return file.company && companyNumbers(file.company, historyOf(file, ""), index, file.receipt ?? false);
 }
@@ -50,6 +52,10 @@ export function makeAbout(ask: ReturnType<typeof byNight>) {
       history: of(history),
       financials: of(async (night, symbol) => financialsOf(await night.stock(symbol))),
       company: of(numbers),
+      rated: of(async (night, symbol): Promise<Rated> => {
+        const { strengthBefore, unrated } = await night.stock(symbol);
+        return { before: strengthBefore, unrated: unrated ?? null };
+      }),
       market: () => ask(async (night) => (await night.file<MarketFile>("market")).market),
     },
     indexRow: ({ symbol, name }: { symbol: string; name: string }): Promise<Row> =>

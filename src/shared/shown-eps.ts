@@ -2,11 +2,11 @@
 // the same one a year before, and otherwise the official ones for both. This is the only place that decides
 // it. The ratings have their own rule, and start from the official figures.
 import { daysBetween } from "./periods.ts";
-import { percentChange } from "./series.ts";
+import { epsChangeFrom } from "./series.ts";
 import type { AdjustedEps, AdjustedQuarter, Company, Period, Trailing } from "./types.ts";
 
 /** A release may give a period's last day as the end of its month. */
-const NEAR = 11;
+export const NEAR = 11;
 
 type Figures = Pick<Company, "quarters" | "years"> & Pick<Partial<Company>, "trailing">;
 type Pair = Pick<NonNullable<Period["adjusted"]>, "before"> & { now: number };
@@ -24,12 +24,11 @@ function pairFor(rows: readonly AdjustedQuarter[], end: string): Pair | null {
 function shownPeriod(period: Period, rows: readonly AdjustedQuarter[]): Period {
   const pair = pairFor(rows, period.end);
   if (!pair) return period;
-  const { epsEstimated, ...rest } = period;
+  const { epsEstimated, epsFromLoss, ...rest } = period;
   return {
     ...rest, eps: pair.now,
-    // As with the official ones: from a loss or from nothing a percentage says nothing true.
-    epsChange: pair.before > 0 ? percentChange(pair.now, pair.before) : null,
-    adjusted: { before: pair.before, eps: period.eps, epsChange: period.epsChange, ...(epsEstimated && { epsEstimated }) },
+    ...epsChangeFrom(pair.now, pair.before),
+    adjusted: { before: pair.before, eps: period.eps, epsChange: period.epsChange, ...(epsFromLoss && { epsFromLoss }), ...(epsEstimated && { epsEstimated }) },
   };
 }
 
@@ -56,7 +55,11 @@ export function withAdjusted<T extends Figures>(figures: T, adjusted: AdjustedEp
 
 /** A period by its official earnings. */
 export function officialPeriod({ adjusted, ...period }: Period): Period {
-  return adjusted ? { ...period, eps: adjusted.eps, epsChange: adjusted.epsChange, ...(adjusted.epsEstimated && { epsEstimated: true }) } : period;
+  if (!adjusted) return period;
+  const { eps, epsChange, epsFromLoss, epsEstimated } = adjusted;
+  const official: Period = { ...period, eps, epsChange, ...(epsEstimated && { epsEstimated }), ...(epsFromLoss && { epsFromLoss }) };
+  if (!epsFromLoss) delete official.epsFromLoss;
+  return official;
 }
 
 /** The same figures with the official earnings per share only: `withAdjusted` undone. */

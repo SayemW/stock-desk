@@ -1,18 +1,21 @@
 import { build } from "esbuild";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { relative } from "node:path";
 import { test } from "node:test";
 import { dayCost, HEAVY, ORDINARY, peopleWithin, PLANNED, shares } from "../scripts/day-cost.ts";
 import { faults, FIRST_VISIT, HOST, PARTS, SHARE, zipped, type ReadyFile } from "../scripts/goals.ts";
-import { isCopied, PAGE, STYLES } from "../scripts/page.ts";
+import { atOnce, isCopied, PAGE, STYLES } from "../scripts/page.ts";
 
 /** What isn't fetched on the first visit of someone who is signed in. */
 const LATER = new Set(["help.html", "sign-in.html", "privacy.html", "style.css"]);
 
 test("script, styles and page keep to their part of the first visit", async () => {
-  const made = await Promise.all([PAGE, STYLES].map((what) => build({ ...what, sourcemap: false, write: false })));
-  const copied = readdirSync("src/web").filter((f) => isCopied(f) && !LATER.has(f));
-  const size = made.reduce((sum, { outputFiles }) => sum + zipped(outputFiles[0]!.contents), 0) + copied.reduce((sum, f) => sum + zipped(readFileSync(`src/web/${f}`)), 0);
+  const [page, styles] = await Promise.all([build({ ...PAGE, sourcemap: false, write: false }), build({ ...STYLES, write: false })]);
+  const first = atOnce(page.metafile), script = page.outputFiles.filter(({ path }) => first.includes(relative(".", path)));
+  assert.ok(script.length === first.length && page.outputFiles.length > first.length);
+  const copied = readdirSync("src/web").filter((f) => isCopied(f) && !LATER.has(f)).map((f) => readFileSync(`src/web/${f}`));
+  const size = [...[...script, ...styles.outputFiles].map((f) => f.contents), ...copied].reduce((sum, one) => sum + zipped(one), 0);
   assert.ok(size <= PARTS.page, `${size} bytes zipped, and ${PARTS.page} is the most`);
 });
 
@@ -41,7 +44,7 @@ test("files that are too many, too large or missing are named", () => {
   const good = [file("first.json", PARTS.first), file("stocks/AAPL.json", 9000)];
   assert.deepEqual(faults(good, parts), []);
   assert.deepEqual(faults(good.slice(0, 1), parts), ['no file for "stock"']);
-  assert.match(faults([...good, file("stocks/KO.json", PARTS.stock + 1)], parts).join(), /^stocks\/KO\.json has 15361 bytes zipped/);
+  assert.match(faults([...good, file("stocks/KO.json", PARTS.stock + 1)], parts).join(), /^stocks\/KO\.json has 12289 bytes zipped/);
   assert.match(faults([...good, file("past.json", 9, HOST.fileBytes + 1)], parts).join(), /^past\.json has .* more than the host takes/);
   const many = Array.from({ length: 18_001 }, (_, i) => file(`${i}`, 1));
   assert.deepEqual(faults(many, {}), ["18001 files, and 18000 is the most"]);

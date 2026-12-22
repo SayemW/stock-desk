@@ -32,7 +32,7 @@ NAMES.forEach((symbol, i) => {
   db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, dividends) VALUES (?, 'ok', ?, 0, '[]', ?)")
     .run(symbol, JSON.stringify(bars(0.001 * (i + 1))), JSON.stringify([{ date: time(300), amount: 1 }]));
   const quarters = [quarter(30, 50, 1), quarter(120, 140, 2), quarter(210, 230, 3), quarter(300, 320, 4)];
-  db.prepare("INSERT INTO companies VALUES (?, 'ok', ?, ?, 0)").run(symbol, `5 0001-26-1 ${time(320)} []`, JSON.stringify({
+  db.prepare("INSERT INTO companies (symbol, outcome, filed, data, checked_at) VALUES (?, 'ok', ?, ?, 0)").run(symbol, `5 0001-26-1 ${time(320)} []`, JSON.stringify({
     symbol, sic: "3674", industry: "Chips", quarters, years: [], shares: 5e6, counts: [{ from: time(330), shares: 4e6 }],
     annual: { netIncome: null, grossProfit: null, operatingIncome: null, equity: null, operatingCashFlow: null, longTermDebt: null },
   }));

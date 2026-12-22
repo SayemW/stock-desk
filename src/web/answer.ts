@@ -1,0 +1,15 @@
+// What every answer from our address goes through, whether it is worked out for the question or a file.
+import { refusal, UsedUp } from "./own.ts";
+
+export async function answered<T>(response: Response): Promise<T> {
+  // Turned away before the API answers, it isn't JSON.
+  const body = await (response.ok ? response.json() : response.json().catch(() => ({})));
+  // 412: the session is someone else's by now.
+  if (response.status === 401 || response.status === 412) document.dispatchEvent(new Event("sign-in-needed"));
+  if (!response.ok) {
+    const why = refusal(response, body.error);
+    if (why instanceof UsedUp) document.dispatchEvent(new CustomEvent("used-up", { detail: why.message }));
+    throw why;
+  }
+  return body as T;
+}

@@ -2,7 +2,7 @@
 // run on the server from its memory, and in the browser from a ready-made table.
 import type { Table } from "./files.ts";
 import type { Before } from "./full-day.ts";
-import { officialKey, shownKey, type Rule, type ScreenResult, type Snapshot, type TableValues, type Value } from "./measure-types.ts";
+import { lossKey, officialKey, shownKey, type Rule, type ScreenResult, type Snapshot, type TableValues, type Value } from "./measure-types.ts";
 import { IN, MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
 import { MIN_PRICE, MIN_VOLUME, TOP } from "./reports.ts";
 import { isComing, justOut } from "./results.ts";
@@ -14,7 +14,7 @@ export interface Stocks extends Snapshot {
   names: readonly string[];
   /**
    * A measure by "id" or "id:n:unit", or what is known beside them: "priceDay", "partial"
-   * and "epsEstimated"; under `officialKey` the official value, where the one shown is by adjusted earnings. Undefined where it isn't known yet, while null says that there is none.
+   * and "epsEstimated"; under `officialKey` the official value, where the one shown is by adjusted earnings. Under `lossKey` true, where a change is from a loss. Undefined where it isn't known yet, while null says that there is none.
    */
   value(i: number, key: string): Value | undefined;
   /** What today's whole-day figures are worked out from, once the day is over. */
@@ -27,14 +27,14 @@ export const COMPANY_ONLY: ReadonlySet<string> = new Set(["epsChange0", "salesCh
 /** A table's columns for `Stocks.before`, which only whoever makes the table and `fromTable` need to know. */
 export const BEFORE: Readonly<Record<string, (before: Before) => Value>> = {
   beforeDay: (b) => b.day, beforeClose: (b) => b.close, beforeRanges: (b) => b.ranges, beforeAverage: (b) => b.fifty?.average ?? null,
-  beforeDollars: (b) => b.fifty?.dollars ?? null, beforeUp: (b) => b.fifty?.up ?? null, beforeDown: (b) => b.fifty?.down ?? null,
+  beforeVolume: (b) => b.fifty?.volume ?? null, beforeDollars: (b) => b.fifty?.dollars ?? null, beforeUp: (b) => b.fifty?.up ?? null, beforeDown: (b) => b.fifty?.down ?? null,
 };
 
 function beforeIn(columns: Table["columns"], i: number): Before | null {
   const of = <T extends Value>(key: string) => (columns[key]?.[i] ?? null) as T | null;
-  const day = of<string>("beforeDay"), average = of<number>("beforeAverage");
+  const day = of<string>("beforeDay"), average = of<number>("beforeAverage"), volume = of<number>("beforeVolume");
   if (day === null) return null;
-  const fifty = average === null ? null : { average, dollars: of<number>("beforeDollars")!, up: of<number>("beforeUp")!, down: of<number>("beforeDown")! };
+  const fifty = average === null || volume === null ? null : { average, volume, dollars: of<number>("beforeDollars")!, up: of<number>("beforeUp")!, down: of<number>("beforeDown")! };
   return { day, close: of<number>("beforeClose")!, fifty, ranges: of<number>("beforeRanges") };
 }
 
@@ -60,6 +60,7 @@ export function fromTable({ asOf, updated, symbols, names, columns }: Table, clo
   }
   function value(i: number, key: string) {
     const own = column(key), shown = shownKey(key);
+    if (key.startsWith(lossKey(""))) return own?.[i] || undefined;
     if (!own) return overOwnPeriod(symbols[i]!, key);
     const unread = own[i] === null && COMPANY_ONLY.has(key) && columns.companyRead?.[i] === false;
     // A table has the shown value itself where it isn't by adjusted earnings.
@@ -71,13 +72,13 @@ export function fromTable({ asOf, updated, symbols, names, columns }: Table, clo
 const areKeys = (keys: unknown): keys is string[] =>
   Array.isArray(keys) && keys.length <= 200 && keys.every((k) => typeof k === "string" && parseKey(k));
 
-/** These of a stock's values, and what the page has to know of them: that they are estimates, or the official ones. */
+/** These of a stock's values, and what the page has to know of them: that they are estimates, from a loss, or the official ones. */
 export function pick(stocks: Stocks, i: number, keys: readonly string[]): Record<string, Value> {
   const values: Record<string, Value> = Object.fromEntries(keys.map((k) => [k, stocks.value(i, k) ?? null]));
   if (stocks.value(i, "epsEstimated")) values.epsEstimated = true;
-  for (const key of keys.map(officialKey)) {
-    const official = stocks.value(i, key);
-    if (official !== undefined) values[key] = official;
+  for (const key of keys.flatMap((k) => [officialKey(k), lossKey(k)])) {
+    const more = stocks.value(i, key);
+    if (more !== undefined) values[key] = more;
   }
   return values;
 }
@@ -148,9 +149,12 @@ export function values(stocks: Stocks, { symbols, ids }: { symbols: readonly str
 }
 
 /** How earnings and sales grew in the latest quarter, for a row. */
-export function growthIn(value: (key: string) => Value | undefined): Pick<Row, "epsChange" | "salesChange" | "epsOfficial"> {
+export function growthIn(value: (key: string) => Value | undefined): Pick<Row, "epsChange" | "epsFromLoss" | "salesChange" | "epsOfficial"> {
   const number = (found: Value | undefined) => (typeof found === "number" ? found : null), official = value(officialKey("epsChange0"));
-  return { epsChange: number(value("epsChange0")), salesChange: number(value("salesChange0")), ...(official !== undefined && { epsOfficial: number(official) }) };
+  return {
+    epsChange: number(value("epsChange0")), salesChange: number(value("salesChange0")),
+    ...(value(lossKey("epsChange0")) && { epsFromLoss: true as const }), ...(official !== undefined && { epsOfficial: number(official) }),
+  };
 }
 
 type Picked = Pick<Report, "asOf" | "covered" | "rows">;
@@ -188,7 +192,7 @@ export function justReported(stocks: Stocks): Picked {
   const found = enough.filter((i) => day(i) && justOut(day(i)!, asOf!));
   found.sort((a, b) => day(b)!.localeCompare(day(a)!) || since(b) - since(a) || byName(a, b));
   // Until the new figures are in, the stored growth is an older quarter's.
-  const rows = found.map((i) => (stocks.value(i, "resultsFiled") ? row(i) : { ...row(i), epsChange: null, salesChange: null, epsOfficial: undefined, awaiting: true }));
+  const rows = found.map((i) => (stocks.value(i, "resultsFiled") ? row(i) : { ...row(i), epsChange: null, epsFromLoss: undefined, salesChange: null, epsOfficial: undefined, awaiting: true }));
   return { asOf, covered, rows };
 }
 

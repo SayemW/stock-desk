@@ -6,6 +6,18 @@ const ALSO: Record<string, string[]> = { google: ["GOOGL", "GOOG"], facebook: ["
 
 const words = (text: string) => text.replace(/['’]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
 
+/** Names taken apart, as every letter typed goes through all of them. */
+const apart = new WeakMap<SymbolInfo, { symbol: string; name: string; parts: string[] }>();
+function partsOf(info: SymbolInfo) {
+  const held = apart.get(info);
+  if (held) return held;
+  const name = info.name.toLowerCase(), parts = words(name);
+  if (parts[0] === "the") parts.shift();
+  const made = { symbol: info.symbol.toLowerCase(), name, parts };
+  apart.set(info, made);
+  return made;
+}
+
 export function search(list: readonly SymbolInfo[], text: string, limit = 12): SymbolInfo[] {
   const q = text.trim().toLowerCase();
   if (!q) return [];
@@ -15,13 +27,10 @@ export function search(list: readonly SymbolInfo[], text: string, limit = 12): S
   const ticker = q.replace(/[-/ ]/g, ".");
   const known = new Set(Object.entries(ALSO).flatMap(([name, symbols]) => (q.length >= 4 && name.startsWith(q) ? symbols : [])));
   const rank = (s: SymbolInfo) => {
-    const symbol = s.symbol.toLowerCase();
-    const name = s.name.toLowerCase();
+    const { symbol, name, parts } = partsOf(s);
     if (symbol === q || symbol === ticker) return 0;
     if (symbol.startsWith(q)) return 1;
     if (name.startsWith(q) || known.has(s.symbol)) return 2;
-    const parts = words(name);
-    if (parts[0] === "the") parts.shift();
     // Where in the name the words run on into what was typed.
     const at = loose ? parts.findIndex((_, i) => parts.slice(i).join("").startsWith(loose)) : -1;
     if (at === 0) return 2.5;
