@@ -1,8 +1,9 @@
 // The alerts kept in this browser, and the latest price known for each of their stocks.
 import { levels, quote, rests, type Quote, type StockAlert } from "../shared/alerts.ts";
 import type { Bar } from "../shared/types.ts";
+import { MOST_LIVE, type LiveAnswer } from "../shared/live.ts";
 import { begun, makeChecker } from "./alert-checker.ts";
-import { api } from "./api.ts";
+import { api, post } from "./api.ts";
 import { own } from "./keep.ts";
 
 const KEY = "stock-desk:alerts";
@@ -26,6 +27,19 @@ function newer(chart: Quote | undefined, bulk: Quote | undefined): Quote | null 
   if (!bulk || !chart) return bulk ?? chart ?? null;
   if (chart.date !== bulk.date) return chart.date > bulk.date ? chart : bulk;
   return chart.fetchedAt > bulk.fetchedAt ? chart : bulk;
+}
+
+/** The averages as stored, with the prices of now, for stocks that aren't on the chart. */
+async function look(symbols: readonly string[]): Promise<Record<string, Quote>> {
+  const parts = Array.from({ length: Math.ceil(symbols.length / MOST_LIVE) }, (_, i) => symbols.slice(i * MOST_LIVE, (i + 1) * MOST_LIVE));
+  const found = await Promise.all(parts.map(async (some) => {
+    const [stored, live] = await Promise.all([
+      api<Record<string, Quote>>(`alert-quotes?${new URLSearchParams(some.map((s) => ["symbol", s]))}`),
+      post<LiveAnswer>("live", { symbols: some, open: null }),
+    ]);
+    return Object.entries(stored).map(([symbol, quote]) => [symbol, quote && { ...quote, price: live.quotes[symbol]?.price ?? quote.price }] as const);
+  }));
+  return Object.fromEntries(found.flat());
 }
 
 /** The latest price known for each stock with an alert. */
@@ -92,6 +106,7 @@ export function makeAlertStore(changed: () => void) {
     all: () => alerts,
     state: quotes.state,
     latest: quotes.latest,
+    look,
     refresh: quotes.refresh,
     observe: quotes.observe,
     /** False if the browser wouldn't store them; then nothing has changed. */
