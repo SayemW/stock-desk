@@ -52,8 +52,11 @@ export function companyRatings(companies: Iterable<Company>, asOf = new Date().t
     if (business.has(company.symbol)) throw new Error("Duplicate symbol " + company.symbol);
     business.set(company.symbol, businessFigures(company, today));
     const found = earningsGrowth(company, today, usesAdjusted);
-    if (typeof found === "string") unrated[company.symbol] = found;
-    else growth.set(company.symbol, found);
+    if (typeof found === "string") {
+      unrated[company.symbol] = found;
+      continue;
+    }
+    growth.set(company.symbol, found);
     const parts = adjustedParts(company, today, usesAdjusted);
     if (parts.length) adjusted.set(company.symbol, parts);
   }

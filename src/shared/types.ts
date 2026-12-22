@@ -131,7 +131,6 @@ export interface Market {
   complete: boolean;
 }
 
-/** A company's figures, kept for every stock so that they can be ranked and screened. */
 /**
  * Earnings per share as a company adjusts them itself, without what it calls one-off, from its results
  * releases. Both sides of each comparison are adjusted; what a release gives for one side only isn't here.
@@ -143,6 +142,7 @@ export interface AdjustedEarnings {
   growth: { end: string; now: number; then: number } | null;
 }
 
+/** A company's figures, kept for every stock so that they can be ranked and screened. */
 export interface Company {
   symbol: string;
   /** SEC's industry code and its name; "" if unknown. */

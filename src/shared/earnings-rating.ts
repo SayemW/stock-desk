@@ -32,6 +32,7 @@ function adjustedGrowth({ quarters, growth }: AdjustedEarnings, last: string, to
   };
   // A release may give a quarter's last day as the end of its month.
   const latest = change(0, 10), before = change(91, 25), earlier = change(182, 25);
+  // The three years' growth isn't tied to `last`: where the newest release is missing, that of a quarter before is meant to count.
   return {
     ...(latest && { latest: latest.is }),
     ...(before && { before: before.is }),
