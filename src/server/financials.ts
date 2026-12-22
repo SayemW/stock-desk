@@ -150,7 +150,7 @@ function change(now: number | undefined, before: number | undefined): number | n
 const marginOf = (income: Value | undefined, sales: Value | undefined) =>
   income && sales && sales.val > 0 ? (100 * income.val) / sales.val : null;
 
-function periods(eps: Value[], sales: Value[], income: Value[], announcements: string[]): Period[] {
+function periods(eps: Value[], sales: Value[], income: Value[]): Period[] {
   const ends = [...new Set([...eps, ...sales].map((v) => v.end))].sort();
   /** The period's value of one figure, and its change on a year before. */
   const figure = (list: Value[], end: string) => {
@@ -170,7 +170,7 @@ function periods(eps: Value[], sales: Value[], income: Value[], announcements: s
       margin: marginOf(income.find((v) => v.end === end), s.found),
       epsDerived: e.derived,
       salesDerived: s.derived,
-      announced: announcements.find((a) => a > end && days(end, a) <= 100) ?? null,
+      announced: null,
     };
   });
 }
@@ -260,6 +260,26 @@ function withGaps(list: Period[], ends: string[]): Period[] {
   return list.sort((a, b) => a.end.localeCompare(b.end));
 }
 
+/** Days after a period's end: few companies have its results sooner than this. */
+const TOO_SOON = 12;
+/** An announcement after this may be about the next period; used where the report's own day isn't known. */
+const REPORT_DUE = 75;
+/** An announcement after this is about the next period. */
+const NEXT_RESULTS = 100;
+
+/**
+ * The day a period's results were announced: the first announcement after its end. One within days
+ * of the end is often about a single charge or a first estimate, so then it's the last one up to
+ * the day of the report, which is the same one for those that really are that quick.
+ */
+function resultsDay(end: string, announcements: readonly string[], reports: readonly Report[]): string | null {
+  const after = announcements.filter((a) => a > end && days(end, a) <= NEXT_RESULTS);
+  const first = after[0];
+  if (!first || days(end, first) >= TOO_SOON) return first ?? null;
+  const filed = reports.filter((r) => Math.abs(days(r.end, end)) <= 10).map((r) => r.filed).sort()[0];
+  return after.findLast((a) => (filed ? a <= filed : days(end, a) <= REPORT_DUE)) ?? first;
+}
+
 /** `announcements` are the days of results announcements, oldest first. */
 export function financials(
   data: CompanyFacts,
@@ -270,15 +290,16 @@ export function financials(
   const eps = earnings(data, splits);
   const sales = collect(data, SALES_TAGS, "USD", null);
   const income = collect(data, ANNUAL.netIncome, "USD", null);
-  const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), withDerivedQuarters(income), announcements);
-  const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear), announcements);
+  const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), withDerivedQuarters(income));
+  const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear));
   const none = quarters.length === 0 && years.length === 0;
   const missing = none ? [] : missingReports(data, reports);
   const annual = (r: Report) => r.form === "10-K";
+  const dated = (list: Period[]) => list.map((p) => ({ ...p, announced: resultsDay(p.end, announcements, reports) }));
   return {
     // A year's report is also where the fourth quarter comes from.
-    quarters: withGaps(quarters, missing.map((r) => r.end)),
-    years: withGaps(years, missing.filter(annual).map((r) => r.end)),
+    quarters: dated(withGaps(quarters, missing.map((r) => r.end))),
+    years: dated(withGaps(years, missing.filter(annual).map((r) => r.end))),
     missing: missing.map((r) => ({ end: r.end, filed: r.filed, form: r.form })),
     note: none ? "SEC's filings give no US-dollar earnings or sales for this company." : null,
   };

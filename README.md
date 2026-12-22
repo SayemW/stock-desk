@@ -66,8 +66,7 @@ the latest session on; growth stays blank until the figures are in SEC's data. A
 
 `npm test`, `npm run typecheck`, `npm run lint`; CI runs all three and the build. Lint holds each file
 to 400 lines and each function to 60 lines, complexity 15, 5 arguments and nesting 4, and fails on
-any warning. `eslint-suppressions.json` lists what is still to be brought within the limits: fix an
-entry, run `npx eslint . --prune-suppressions`, and never add one. `src/server` gets and serves the data, `src/web` is the screen, and
+any warning. There are no exceptions: don't add one. `src/server` gets and serves the data, `src/web` is the screen, and
 `src/shared` is what both use: the types and the arithmetic on price bars.
 
 Every rating's formula is in `src/shared/formulas.ts`. To see what a change there does to all stocks,

@@ -50,6 +50,21 @@ test("announcement days go to the quarter before them", () => {
   assert.equal(financials(facts(data), [], ["2026-01-30", "2026-04-28"]).quarters[0]!.announced, "2026-04-28");
 });
 
+test("an announcement within days of the quarter's end isn't the results where another came before the report", () => {
+  const day = (announcements: string[], filed?: string) => {
+    const reports = filed ? [{ form: "10-Q", accn: "a", end: "2026-03-31", filed }] : [];
+    return financials(facts([{ ...f("2026-01-01", "2026-03-31", 1, "2026-05-08"), accn: "a" }]), [], announcements, reports).quarters[0]!.announced;
+  };
+  assert.equal(day(["2026-04-03", "2026-04-29", "2026-05-20"], "2026-05-08"), "2026-04-29");
+  // A report of the last few days isn't among `reports` yet.
+  assert.equal(day(["2026-04-03", "2026-04-29"]), "2026-04-29");
+  // One that is this quick, and its next quarter's.
+  assert.equal(day(["2026-04-08", "2026-07-09"], "2026-04-08"), "2026-04-08");
+  assert.equal(day(["2026-04-08", "2026-07-09"]), "2026-04-08");
+  // A later one, such as a correction, changes nothing for an ordinary first one.
+  assert.equal(day(["2026-04-14", "2026-05-01"], "2026-05-08"), "2026-04-14");
+});
+
 test("a company with nothing filed says so", () => {
   assert.match(financials({}, []).note!, /no US-dollar/);
 });

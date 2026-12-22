@@ -42,6 +42,13 @@ function points(c: Compared, shown: readonly Bar[]) {
   return c.closes.flatMap((close, i) => (close === null ? [] : [{ time: shown[i]!.time as Time, value: close * scale }]));
 }
 
+/** Takes the line off the chart until it's drawn again, on bars it has these closes for. */
+function empty(c: Compared, closes: (number | null)[] = []) {
+  c.closes = closes;
+  c.anchor = null;
+  c.series.setData([]);
+}
+
 /** Scales the line to meet the stock at the first bar it can from `from` on; false if it stands as it was. */
 function drawFrom(c: Compared, from: number, shown: readonly Bar[], symbol: string): boolean {
   const at = c.closes.findIndex((close, i) => i >= from && close !== null);
@@ -104,12 +111,7 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
   const has = (other: string) => compared.some((c) => c.history.symbol === other);
 
   const draw = (c: Compared) => drawFrom(c, Math.ceil(chart.timeScale().getVisibleLogicalRange()?.from ?? 0), shown, symbol);
-
-  function prepare(c: Compared) {
-    c.closes = align(shown, aggregate(c.history.bars, timeframe));
-    c.anchor = null;
-    c.series.setData([]);
-  }
+  const prepare = (c: Compared) => empty(c, align(shown, aggregate(c.history.bars, timeframe)));
 
   function remove(c: Compared) {
     chart.removeSeries(c.series);
@@ -143,10 +145,7 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
     /** Takes the lines off before the bars change, so that no days are left over from them. */
     clear() {
       shown = [];
-      for (const c of compared) {
-        c.series.setData([]);
-        [c.closes, c.anchor] = [[], null];
-      }
+      compared.forEach((c) => empty(c));
     },
     show(next: string, bars: Bar[], by: Timeframe) {
       [symbol, shown, timeframe] = [next, bars, by];
