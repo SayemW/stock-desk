@@ -78,6 +78,9 @@ its buy point, and those that broke out in the latest session. Stocks under $10 
 - Growth over 3 years and how steady it is, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
 - Its industry group: rank among all groups now, a week and 3 months ago, and its strongest stocks.
+  The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
+  hand, and split at $10B of market value where both sides have enough members. Where SEC's data
+  has no share count, $200M traded a day counts as large.
 - News headlines as links, alerts, and notes of your own.
 
 ### Side panels

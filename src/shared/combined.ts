@@ -16,12 +16,16 @@ interface Components {
   industry: number | null;
 }
 
-/** Rank equal-weight sums without rounding intermediate averages or imputing missing components. */
+/** Industry counts for half as much as each of the others: groups are a rough thing. */
+export const COMBINED_WEIGHTS = { strength: 2, earnings: 2, industry: 1 };
+
+/** Rank weighted sums without rounding intermediate averages or imputing missing components. */
 export function combinedRatings(rows: Iterable<Components>) {
   return rankMetrics(Array.from(rows, ({ symbol, strength, earnings, industry }) => ({
     symbol,
     combined: strength === null || earnings === null || industry === null
-      ? null : strength + earnings + industry,
+      ? null
+      : COMBINED_WEIGHTS.strength * strength + COMBINED_WEIGHTS.earnings * earnings + COMBINED_WEIGHTS.industry * industry,
   })), ["combined"]);
 }
 
