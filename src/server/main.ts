@@ -16,7 +16,7 @@ import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts"
 import { owners } from "./owners.ts";
 import { buildMeasures, screenStocks, stockValues, values } from "./measures.ts";
 import { news } from "./news.ts";
-import { buildReports, market, report, screen } from "./reports.ts";
+import { buildReports, market, report } from "./reports.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
@@ -195,14 +195,9 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies), ranking };
   }
   if (what === "measures") return MEASURES;
-  if (what === "screen" && req.method === "POST") return screenStocks(await body(req), { grades, prices: ratings });
+  if (what === "screen") return screenStocks(await body(req), { grades, prices: ratings });
   if (what === "values" && !arg) return values(await body(req), { grades, prices: ratings });
   if (what === "growth" && arg) return quarterlyGrowth(arg).get(arg) ?? null;
-  if (what === "screen") {
-    const symbols = await stockSymbols();
-    return screen(url.searchParams.get("rules"), bulkStatus(symbols, downloading),
-      () => companyStatus(symbols, fetchingCompanies).complete);
-  }
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "market") return market(bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {
