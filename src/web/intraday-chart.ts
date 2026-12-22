@@ -2,18 +2,17 @@
 import { BarSeries, HistogramSeries, LineSeries, LineStyle, PriceScaleMode, type IChartApi, type IPriceLine, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import { newYork } from "../shared/calendar.ts";
 import type { Indicator } from "../shared/indicators.ts";
-import type { Every, Intraday, IntradayBar } from "../shared/intraday.ts";
+import type { Intraday, IntradayBar } from "../shared/intraday.ts";
 import { percentChange, sma } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
 import { openChart, QUIET, type ChartColors } from "./chart-series.ts";
+import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, type ChartType } from "./chart-type.ts";
 import { amount, axisFormat, el, price, signed } from "./format.ts";
 import { makeIndicators } from "./indicators.ts";
 
 const AVERAGES = [[21, "#8a5cc2"], [50, "#2456a6"]] as const;
-/** Bars in view at first: a day of minutes, three days of five, and so on. */
-const VISIBLE: Record<Every, number> = { 1: 390, 5: 234, 15: 260, 30: 195, 60: 210 };
 const DAY = 86_400;
 
 /** What the clock in New York shows, as if it were UTC: the library writes times in UTC. */
@@ -72,6 +71,7 @@ export class IntradayChart {
   #colors: ChartColors;
   #legend: HTMLElement;
   #chart: IChartApi;
+  #view: ChartView;
   #bars: ISeriesApi<"Bar">;
   #typed: ReturnType<typeof makeTypeSeries>;
   #volume: ISeriesApi<"Histogram">;
@@ -88,6 +88,7 @@ export class IntradayChart {
     this.#legend = legend;
     beside.after(this.#box);
     this.#chart = openChart(this.#box, colors);
+    this.#view = new ChartView(this.#chart, "scrolled-within");
     // Within days, equal steps in price say more than equal percentages.
     this.#chart.applyOptions({ rightPriceScale: { mode: PriceScaleMode.Normal, scaleMargins: { top: 0.08, bottom: 0.08 } }, timeScale: { timeVisible: true, secondsVisible: false } });
     this.#bars = this.#chart.addSeries(BarSeries, { upColor: colors.up, downColor: colors.down, thinBars: false });
@@ -101,21 +102,21 @@ export class IntradayChart {
     this.#chart.subscribeCrosshairMove((move) => this.#describe(move.time === undefined ? undefined : this.#times.indexOf(move.time as UTCTimestamp)));
   }
 
+  /** The view keeps the width of its bars, and its distance from the latest one. */
   show(within: Within, type: ChartType, chosen: readonly Indicator[]) {
+    const held = this.#shown, { every, bars } = within.prices;
+    if (held && held.every !== every) this.#view.onto(held.bars.map((b) => b.at), bars.map((b) => b.at));
     this.#draw(within, type, chosen);
-    const { prices } = within, count = prices.bars.length;
-    this.#chart.timeScale().setVisibleLogicalRange({ from: count - VISIBLE[prices.every], to: count + 8 });
   }
 
-  /** The same stock and minutes with newer bars: the view stays where it is. */
+  /** The same stock and minutes with newer bars. */
   update(within: Within, type: ChartType, chosen: readonly Indicator[]) {
-    const view = this.#chart.timeScale().getVisibleLogicalRange();
+    this.#view.grow(within.prices.bars.length - (this.#shown?.bars.length ?? 0));
     this.#draw(within, type, chosen);
-    if (view) this.#chart.timeScale().setVisibleLogicalRange(view);
   }
 
   hold = (on: boolean) => holdSize(this.#chart, on);
-  picture = () => pictureOf(this.#chart, this.#colors);
+  picture = () => this.#view.aside(() => pictureOf(this.#chart, this.#colors));
 
   setType(type: ChartType) {
     this.#typed.show(this.#points(), type);
@@ -131,6 +132,7 @@ export class IntradayChart {
   #draw(within: Within, type: ChartType, chosen: readonly Indicator[]) {
     const { prices } = within, { bars } = prices;
     const { up, down } = this.#colors;
+    this.#view.leave();
     this.#shown = prices;
     this.#times = wallClock(bars);
     this.#before = closesBefore(this.#times, within);
@@ -146,6 +148,7 @@ export class IntradayChart {
     this.setType(type);
     this.#markClose();
     this.setIndicators(chosen);
+    this.#view.look(bars.length);
   }
 
   /** A line at the close of the session before the latest. */

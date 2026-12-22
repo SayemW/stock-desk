@@ -122,7 +122,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 ### The chart
 - Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
   back as the data goes: about a week, two months and, by the hour, three years.
-  The chart reopens on the timeframe last used.
+  The chart reopens on the timeframe last used, and another stock or timeframe shows with bars as wide
+  and as far from the latest one as you left them.
   Under the volume, each quarter's GAAP EPS and sales against the same quarter a year before,
   with the change and the after-tax margin (fiscal years on the monthly chart).
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
