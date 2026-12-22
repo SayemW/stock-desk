@@ -3,6 +3,8 @@
 export interface Heading {
   /** Null where the words say neither, or both. */
   length: "quarter" | "other" | null;
+  /** How many months it is of; `SO_FAR` for a year to date, null where the words don't say. */
+  months: number | null;
   /** "09-30", if a day is named. */
   day: string | null;
   year: number | null;
@@ -17,6 +19,22 @@ const NUMBERS = /\b(\d{1,2})\/(\d{1,2})\/(20)?(\d\d)\b/g;
 
 const QUARTER = /\b(?:three|3)[- ]months?\b|\b(?:1[2-7]|twelve|thirteen|fourteen|sixteen|seventeen)[- ]weeks?\b|\bquarter(?:s|ly)?\b|\bq[1-4]\b|\bq[1-4](?=['’ ]?(?:fy)?\d\d)|\b[1-4]q/i;
 const LONGER = /\b(?:six|nine|twelve|6|9|12)[- ]months?\b|\b(?:2[4-8]|3[6-9]|40|5[23]|twenty|thirty|forty|fifty)[- ](?:\w+[- ])?weeks?\b|\b(?:fiscal |full[- ]?|calendar )?years?[- ]ended\b|\bfull[- ]?(?:fiscal )?year\b|\byear[- ]to[- ]date\b|\bytd\b|\btrailing\b|\bannual\b/i;
+const LONGER_BY: readonly [months: number, words: RegExp][] = [
+  [6, /\b(?:six|6)[- ]months?\b|\b(?:2[4-8]|twenty[- ](?:four|five|six|seven|eight))[- ]weeks?\b/i],
+  [9, /\b(?:nine|9)[- ]months?\b|\b(?:3[6-9]|40|thirty[- ](?:six|seven|eight|nine)|forty)[- ]weeks?\b/i],
+  [12, /\b(?:twelve|12)[- ]months?\b|\b(?:5[23]|fifty[- ](?:two|three))[- ]weeks?\b|\byears?[- ]ended\b|\bfull[- ]?(?:fiscal )?year\b|\bannual\b/i],
+];
+/** The fiscal year up to the end of the quarter, however many months that is. */
+export const SO_FAR = 0;
+/** Twelve months that end with any quarter, not with the fiscal year. */
+const ROLLING = /\btrailing\b/i;
+
+function monthsOf(text: string): number | null {
+  const found = LONGER_BY.filter(([, words]) => words.test(text));
+  if (ROLLING.test(text) || found.length > 1) return null;
+  return found[0]?.[0] ?? (/\byear[- ]to[- ]date\b|\bytd\b/i.test(text) ? SO_FAR : null);
+}
+
 /** Not what was earned: a change, or what's hoped for. */
 const NOT_ACTUAL = /%|\bchange\b|\bvariance\b|\bvs\b|\bincrease\b|\bgrowth\b|\bguidance\b|\boutlook\b|\bforecast|\bestimate|\bexpected\b|\bprojected\b|\bpro forma\b|\blow\b|\bhigh\b|\brange\b|\bmidpoint\b/i;
 
@@ -56,23 +74,24 @@ export function readHeading(text: string): Heading | null {
   const quarter = QUARTER.test(text), longer = LONGER.test(text), found = days(text);
   return {
     length: quarter === longer ? null : quarter ? "quarter" : "other",
+    months: quarter === longer ? null : quarter ? 3 : monthsOf(text),
     day: only(found.days), year: only([...years(text), ...found.years]), number: fiscalNumber(text),
   };
 }
 
 /** `heading` with what it lacks taken from the text beside or before the table. */
 export function completed(heading: Heading, ...others: string[]): Heading {
-  let { length, day, year, number } = heading;
+  let { length, months, day, year, number } = heading;
   for (const text of others) {
     const other = readHeading(text.replace(/[%]/g, "").replace(new RegExp(NOT_ACTUAL.source, "gi"), ""));
     if (!other) continue;
-    length ??= other.length;
+    if (length === null) ({ length, months } = other);
     // A day beside the table is only about the quarter's end if nothing in the column says which quarter.
     if (number === null) day ??= other.day;
     year ??= other.year;
     if (day === null) number ??= other.number;
   }
-  return { length, day, year, number };
+  return { length, months, day, year, number };
 }
 
 export type Basis = "adjusted" | "official" | "neither";

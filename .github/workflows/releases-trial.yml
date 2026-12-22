@@ -7,6 +7,11 @@ on:
         description: How many of the list to read, from the top
         type: number
         default: 20
+      table:
+        description: What to read, the last quarters or the growth over three years
+        type: choice
+        options: [quarters, growth]
+        default: quarters
 permissions:
   contents: read
 concurrency:
@@ -32,15 +37,19 @@ jobs:
       - name: Read the releases at SEC
         shell: bash
         # The log is public. The script prints counts only; should a line hold an address all the same, it is left out.
-        run: node --disable-warning=ExperimentalWarning scripts/releases-trial.ts companies.txt releases.csv 2>&1 | sed -uE '/@|%40/d'
+        run: |
+          script=scripts/releases-trial.ts
+          if [ "$TABLE" = growth ]; then script=scripts/releases-growth.ts; fi
+          node --disable-warning=ExperimentalWarning "$script" companies.txt releases.csv 2>&1 | sed -uE '/@|%40/d'
         env:
+          TABLE: ${{ inputs.table }}
           DATA_DIR: ${{ runner.temp }}/data
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
       - name: Check that the table holds figures and nothing else
         run: node scripts/releases-check.ts releases.csv
       - uses: actions/upload-artifact@v4
         with:
-          name: releases
+          name: ${{ inputs.table == 'growth' && 'releases-growth' || 'releases' }}
           path: releases.csv
           if-no-files-found: error
           retention-days: 14

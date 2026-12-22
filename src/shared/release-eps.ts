@@ -2,7 +2,7 @@
 // tables of a results release. In doubt it gives no figure: a wrong pair moves a rating a lot.
 import { readTables, textOf, type Cell, type Table } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
-import { columnBasis, completed, kindByColumn, readHeading, rowKind, speaksOfAdjusted, type Heading, type RowKind } from "./release-periods.ts";
+import { columnBasis, completed, kindByColumn, readHeading, rowKind, SO_FAR, speaksOfAdjusted, type Heading, type RowKind } from "./release-periods.ts";
 import { pairInText } from "./release-text.ts";
 
 export interface Pair {
@@ -24,6 +24,8 @@ export interface Expected {
   official: Pair;
   /** The official figure is a year less its other quarters, and so can differ a little, or by a sold business. */
   derived?: boolean;
+  /** How many months up to `end` are asked for, instead of the quarter: the fiscal year so far, or all of it. */
+  months?: number;
   /** Which quarter of the company's fiscal year it is. */
   number?: number | null;
 }
@@ -139,8 +141,8 @@ function figureAt(cell: Cell, label: string, { heads, before, section }: Place):
 const YEAR = 364.5, NEAR = 11;
 
 /** Which side of the change a figure is on; `latest` is the newest fiscal quarter named without a day. */
-function sideOf({ length, day, year, number }: Heading, end: string, latest: number): keyof Pair | null {
-  if (length !== "quarter" || year === null) return null;
+function sideOf({ months, day, year, number }: Heading, { end, months: asked = 3 }: Expected, latest: number): keyof Pair | null {
+  if (year === null || (months !== asked && (months !== SO_FAR || asked === 3))) return null;
   if (day === null) {
     const back = latest - (year * 4 + (number ?? 0));
     return back === 0 ? "now" : back === 4 ? "before" : null;
@@ -152,9 +154,9 @@ function sideOf({ length, day, year, number }: Heading, end: string, latest: num
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0151;
 
 /** The fiscal quarter the release is of, by its number: the one with the official EPS that's known, or the newest. */
-function latestOf(figures: readonly Figure[], known: number | null): number {
+function latestOf(figures: readonly Figure[], known: number | null, months = 3): number {
   const named = figures.flatMap(({ heading: h, basis, value }) =>
-    h.length === "quarter" && h.day === null && h.year !== null ? [{ at: h.year * 4 + (h.number ?? 0), same: basis === "official" && known !== null && near(value, known) }] : []);
+    h.months === months && h.day === null && h.year !== null ? [{ at: h.year * 4 + (h.number ?? 0), same: basis === "official" && known !== null && near(value, known) }] : []);
   return Math.max(...prefer(named, (n) => n.same).map((n) => n.at));
 }
 
@@ -206,9 +208,9 @@ function meant(official: readonly Placed[], known: number | null): Pair {
 }
 
 /** Without a figure from SEC, the official one under a date in the release tells which of its undated columns is meant. */
-function datedOfficial(figures: readonly Figure[], end: string): number | null {
+function datedOfficial(figures: readonly Figure[], expected: Expected): number | null {
   const found = agreed(figures.flatMap((f): Placed[] => {
-    const side = f.heading.day && f.basis === "official" && sideOf(f.heading, end, 0);
+    const side = f.heading.day && f.basis === "official" && sideOf(f.heading, expected, 0);
     return side ? [{ ...f, side }] : [];
   }));
   return found && typeof found !== "string" ? found.pair.now : null;
@@ -222,9 +224,9 @@ export function releaseEps(html: string, expected: Expected): ReleaseEps {
     rows += table.rows.length;
     return found;
   });
-  const known = expected.official.now ?? datedOfficial(figures, expected.end);
-  const latest = latestOf(figures, known);
-  const placed = asOfficial(figures.flatMap((f): Placed[] => { const side = sideOf(f.heading, expected.end, latest); return side ? [{ ...f, side }] : []; }), known);
+  const known = expected.official.now ?? datedOfficial(figures, expected);
+  const latest = latestOf(figures, known, expected.months);
+  const placed = asOfficial(figures.flatMap((f): Placed[] => { const side = sideOf(f.heading, expected, latest); return side ? [{ ...f, side }] : []; }), known);
   const official = placed.filter((f) => f.basis === "official"), adjusted = prefer(placed.filter((f) => f.basis === "adjusted"), (f) => f.heading.day !== null);
   const match = matches(official, known), ours = meant(official, match ? known : null), theirs = agreed(adjusted);
   const day = placed.find((f) => f.side === "now" && f.heading.day)?.heading;
