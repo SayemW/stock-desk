@@ -22,6 +22,8 @@ export interface ReleaseRow {
 export interface Filing {
   accn: string;
   filed: string;
+  /** Not filed as results, so that it may hold no release at all. */
+  perhaps?: boolean;
 }
 
 const NONE: Pair = { now: null, before: null };
@@ -31,9 +33,28 @@ const RECENT = 330;
 const NEXT = 100, QUARTER = 91;
 const DAY = 86_400_000;
 
-interface Recent { form: string[]; items: string[]; accessionNumber: string[]; filingDate: string[] }
+/** A release filed elsewhere comes out within this many days of the report. */
+const BESIDE = 4;
 
-/** The filings that announce results, newest first. SEC keeps the older ones of a company that files a lot on pages of their own. */
+interface Recent { form: string[]; items: string[]; accessionNumber: string[]; filingDate: string[]; reportDate: string[] }
+interface Listed extends Filing { form: string; items: string; end: string }
+
+const listed = (page: Recent): Listed[] => page.form.map((form, i) => ({
+  form, items: page.items[i]!, accn: page.accessionNumber[i]!, filed: page.filingDate[i]!, end: page.reportDate[i]!,
+}));
+
+/**
+ * For a quarterly or yearly report without results announced before it: the report itself, which some
+ * companies attach the release to, and what they filed for another reason about the same day.
+ */
+export function perhapsResults(all: readonly Listed[], results: readonly Filing[]): Filing[] {
+  const reports = all.filter((f) => /^10-[QK]$/.test(f.form) && !results.some((r) => r.filed > f.end && daysBetween(f.filed, r.filed) <= BESIDE));
+  return reports.flatMap((report) => [
+    ...all.filter((f) => f.form === "8-K" && f.items.includes("9.01") && Math.abs(daysBetween(report.filed, f.filed)) <= BESIDE), report,
+  ]).map(({ accn, filed }) => ({ accn, filed, perhaps: true }));
+}
+
+/** The filings that announce results, or may do so, newest first. SEC keeps the older ones of a company that files a lot on pages of their own. */
 export async function announcements(cik: number, now: number, reach = RECENT): Promise<Filing[]> {
   const from = new Date(now - reach * DAY).toISOString().slice(0, 10);
   const answer = await askSec(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`);
@@ -42,10 +63,9 @@ export async function announcements(cik: number, now: number, reach = RECENT): P
   for (const { name, filingTo } of files) {
     if (filingTo > from && /^CIK[\w-]+\.json$/.test(name)) pages.push((await (await askSec(`https://data.sec.gov/submissions/${name}`)).json()) as Recent);
   }
-  return pages.flatMap((page) => page.form.flatMap((form, i) => {
-    const filed = page.filingDate[i]!;
-    return form === "8-K" && page.items[i]!.includes("2.02") && filed > from ? [{ accn: page.accessionNumber[i]!, filed }] : [];
-  })).sort((a, b) => b.filed.localeCompare(a.filed));
+  const all = pages.flatMap(listed).filter((f) => f.filed > from);
+  const results = all.filter((f) => f.form === "8-K" && f.items.includes("2.02")).map(({ accn, filed }) => ({ accn, filed }));
+  return [...results, ...perhapsResults(all, results)].sort((a, b) => b.filed.localeCompare(a.filed));
 }
 
 /** The end of the quarter that results announced on `filed` are of. SEC's data may not have it yet. */
@@ -160,8 +180,10 @@ export async function resultsReleases(symbol: string, count = 3, now = Date.now(
   if (!ends.length) return none("no quarters in SEC data to go by");
   const byQuarter = [...Map.groupBy(filings, (f) => quarterOf(f.filed, ends))].flatMap(([end, of]) => (end ? [{ end, of }] : []));
   const rows: ReleaseRow[] = [];
-  for (const { end, of } of byQuarter.sort((a, b) => b.end.localeCompare(a.end)).slice(0, count)) {
-    rows.push(await readQuarter({ symbol, cik: state.cik, quarters, years, splits, text: fetchText }, end, of));
+  for (const { end, of } of byQuarter.sort((a, b) => b.end.localeCompare(a.end))) {
+    if (rows.length === count) break;
+    const row = await readQuarter({ symbol, cik: state.cik, quarters, years, splits, text: fetchText }, end, of);
+    if (row.adjusted.now !== null || !of.every((f) => f.perhaps)) rows.push(row);
   }
-  return rows;
+  return rows.length ? rows : none("no results release in its filings");
 }

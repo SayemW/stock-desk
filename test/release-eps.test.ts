@@ -215,3 +215,27 @@ test("a long title over the table still says which day its columns are of", () =
     "Diluted earnings per share|0.53|0.94||", "Diluted earnings per share, excluding specified items|1.42|1.30||");
   assert.deepEqual(read(html).adjusted, { now: 1.42, before: 1.3 });
 });
+
+test("a line or the units among the figures doesn't end the headings over the columns", () => {
+  const { adjusted, official } = read(table(...QUARTER_AND_YEAR, "Consolidated|4:(Unaudited)", "|4:($ thousands, except per share data)", "Diluted Earnings Per Share",
+    "Amounts on GAAP basis|2.30|1.72|1.64|2.96", "Restructuring charges, after-tax|0.32|(0.26)|3.67|0.36", "Non-GAAP amounts(7)|$ 2.62|$ 1.46|$ 5.31|$ 3.32"));
+  assert.deepEqual([adjusted, official.now], [{ now: 2.62, before: 1.46 }, null]);
+  assert.deepEqual(read(table(...QUARTER_AND_YEAR, "Diluted EPS|3.22|2.69|10.42|8.51", "5:NON-GAAP", "Adjusted earnings per share|3.52|3.03|12.00|10.24")).adjusted, { now: 3.52, before: 3.03 });
+  // One about a forecast does.
+  assert.equal(read(table(...QUARTER_AND_YEAR, "Net income|10|9|30|28", "5:Outlook for the full year 2026", "Adjusted diluted EPS|2.62|1.46|5.31|3.32")).adjusted.now, null);
+});
+
+test("\"as reported\" below a line about adjusted earnings is the official figure", () => {
+  const { adjusted, official } = read(table("|2:Three Months Ended September 30,", "|2026|2025", "Adjusted Diluted Earnings Per Share (EPS)",
+    "As reported (GAAP)|1.39|0.65", "Restructuring|0.16|0.20", "As adjusted (Non-GAAP)|1.55|0.85"));
+  assert.deepEqual([adjusted, official], [{ now: 1.55, before: 0.85 }, { now: 1.39, before: 0.65 }]);
+});
+
+test("of a company's parts and what they come to, only the last counts; the period can stand in the corner", () => {
+  const quarter = (year: number, ...rows: string[]) => table("5:Preliminary", `Three Months Ended September 30, ${year}|Power|Wind|Other|The Company`, "Net income|1,620|1,491|1,664|4,775", ...rows);
+  const now = quarter(2026, "Earnings per share, assuming dilution|0.77|0.71|0.80|2.28", "Adjusted earnings per share|0.77|0.59|(0.12)|1.24");
+  const { adjusted, official } = read(now + quarter(2025, "Earnings per share, assuming dilution|0.71|0.62|(0.15)|1.18", "Adjusted earnings per share|0.71|0.53|(0.11)|1.13"));
+  assert.deepEqual([adjusted, official], [{ now: 1.24, before: 1.13 }, { now: 2.28, before: 1.18 }]);
+  // Columns that don't add up leave it open.
+  assert.equal(read(quarter(2026, "Adjusted earnings per share|0.77|0.59|0.12|1.24")).adjusted.now, null);
+});
