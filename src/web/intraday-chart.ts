@@ -37,6 +37,12 @@ export interface Within {
   daily: readonly Bar[];
 }
 
+/** The official close, unless it's far from the last trade: on a split's first day it can still be on the old shares. */
+function nearest(official: number | undefined, traded: number | null): number | null {
+  if (official === undefined) return traded;
+  return traded === null || Math.abs(official / traded - 1) < 0.2 ? official : traded;
+}
+
 /**
  * For each bar, the close of the session before its own; null where that isn't known. It's the official
  * one of the daily bars where they have it, as in the header: the last trade within the day can differ.
@@ -46,7 +52,7 @@ export function closesBefore(times: readonly number[], { prices: { bars, previou
   let before = previousClose;
   return bars.map((_, i) => {
     const time = times[i]!, begins = !i || Math.floor(time / DAY) !== Math.floor(times[i - 1]! / DAY);
-    if (begins) before = official.get(new Date(time * 1000).toISOString().slice(0, 10)) ?? (i ? bars[i - 1]!.close : previousClose);
+    if (begins) before = nearest(official.get(new Date(time * 1000).toISOString().slice(0, 10)), i ? bars[i - 1]!.close : previousClose);
     return before;
   });
 }

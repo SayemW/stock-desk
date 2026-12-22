@@ -24,6 +24,9 @@ test("each day is measured from the last close of the day before it", () => {
   // The official closes come first, where they are known.
   const daily = ["2026-12-21", "2026-12-22"].map((time) => ({ time, open: 1, high: 1, low: 1, close: 12.5, volume: 1 }));
   assert.deepEqual(closesBefore(wallClock(bars), { prices, daily }), [null, null, 12.5, 12.5]);
+  // Before a 1-for-10 split, on the old shares still.
+  const old = daily.map((bar) => ({ ...bar, close: 1.25 }));
+  assert.deepEqual(closesBefore(wallClock(bars), { prices, daily: old }), [null, null, 12, 12]);
 });
 
 test("bars of another day are told from more of the same one", () => {
