@@ -1,4 +1,19 @@
+// Which funds hold a stock. Counted from SEC's files by a run of its own when there's a new quarter
+// (scripts/owners.ts), and published as one file, which the app takes from there.
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { allCompanies } from "./companies.ts";
+import { bulkSplits } from "./bulk.ts";
+import { DATA_DIR, PUBLISHED } from "./config.ts";
 import { db } from "./db.ts";
+import { HttpError } from "./fetch.ts";
+import { fetchFile, request } from "./published.ts";
+import { companyKey } from "./sec.ts";
+import { allSymbols } from "./symbols.ts";
+import { WORTH } from "../shared/groups.ts";
+import { OWNERS_TAG, ownersShown, type Listing, type OwnerFile, type OwnersShown, type StockOwners } from "../shared/owners.ts";
+import { isPacked, type Packed } from "../shared/manifest.ts";
+import type { Company } from "../shared/types.ts";
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS owner_quarters (day TEXT PRIMARY KEY, coverage INTEGER NOT NULL);
@@ -6,26 +21,85 @@ db.exec(`
     day TEXT NOT NULL REFERENCES owner_quarters(day), symbol TEXT NOT NULL, funds INTEGER NOT NULL,
     PRIMARY KEY(day, symbol)
   );
+  CREATE TABLE IF NOT EXISTS owner_stocks (symbol TEXT PRIMARY KEY, data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS owner_file (id INTEGER PRIMARY KEY CHECK (id = 1), sha256 TEXT NOT NULL);
 `);
 
-export function owners(symbol: string) {
-  return db.prepare(`
-    SELECT q.day, q.coverage, c.funds FROM owner_quarters q
-    LEFT JOIN owner_counts c ON c.day = q.day AND c.symbol = ?
-    ORDER BY q.day DESC
-  `).all(symbol);
-}
-
-export function storeCounts(day: string, coverage: number, rows: { symbol: string; funds: number }[]) {
-  if (!rows.length || !coverage) throw new Error("No matching fund positions for " + day);
-  db.exec("BEGIN");
+/** Puts a whole file in the place of what was there. `sha256` tells it from the next. */
+export function storeOwners({ quarters, stocks }: OwnerFile, sha256: string): void {
+  if (!quarters.length || !Object.keys(stocks).length) throw new Error("no funds in the file");
+  const quarter = db.prepare("INSERT INTO owner_quarters VALUES (?, ?)"), count = db.prepare("INSERT INTO owner_counts VALUES (?, ?, ?)");
+  const keep = db.prepare("INSERT INTO owner_stocks VALUES (?, ?)");
+  db.exec("BEGIN IMMEDIATE");
   try {
-    db.prepare("INSERT INTO owner_quarters VALUES (?, ?)").run(day, coverage);
-    const add = db.prepare("INSERT INTO owner_counts VALUES (?, ?, ?)");
-    for (const row of rows) add.run(day, row.symbol, row.funds);
+    db.exec("DELETE FROM owner_counts; DELETE FROM owner_quarters; DELETE FROM owner_stocks");
+    for (const { day, funds } of quarters) quarter.run(day, funds);
+    for (const [symbol, stock] of Object.entries(stocks)) {
+      keep.run(symbol, JSON.stringify(stock));
+      quarters.forEach(({ day }, i) => { if (stock.funds[i]) count.run(day, symbol, stock.funds[i]); });
+    }
+    db.prepare("INSERT OR REPLACE INTO owner_file VALUES (1, ?)").run(sha256);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+async function announced(): Promise<Packed | null> {
+  try {
+    const file = await (await request(`download/${OWNERS_TAG}/manifest.json`, 30_000)).json();
+    if (!isPacked(file)) throw new Error("the file is of a kind this version can't read; updating the app may help");
+    return file;
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** Takes the published counts if they aren't those that are here; true if so. A failure leaves what there was. */
+export async function updateOwners(): Promise<boolean> {
+  if (!PUBLISHED) return false;
+  const folder = join(DATA_DIR, "incoming-owners");
+  try {
+    const file = await announced();
+    if (!file || db.prepare("SELECT 1 FROM owner_file WHERE sha256 = ?").get(file.rawSha256)) return false;
+    await rm(folder, { recursive: true, force: true });
+    await mkdir(folder, { recursive: true });
+    const path = await fetchFile(OWNERS_TAG, file, join(folder, "owners.json"));
+    storeOwners(JSON.parse(await readFile(path, "utf8")) as OwnerFile, file.rawSha256);
+    return true;
+  } catch (error) {
+    console.error("Kept the funds there were; couldn't use the published:", (error as Error).message);
+    return false;
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
+const held = (symbol: string) => {
+  const row = db.prepare("SELECT data FROM owner_stocks WHERE symbol = ?").get(symbol);
+  return row ? (JSON.parse(String(row.data)) as StockOwners) : null;
+};
+
+/** The company's listed classes that share one count of shares, the one asked for first. */
+async function classes(symbol: string): Promise<Company[]> {
+  const all = await allSymbols(), name = all.find((s) => s.symbol === symbol)?.name;
+  if (!name) return [];
+  const alike = all.filter((s) => companyKey(s.name) === companyKey(name)).map((s) => s.symbol);
+  const found = [...allCompanies(alike)], own = found.find((c) => c.symbol === symbol);
+  const count = (c: Company) => (c.shares ?? 0) / (WORTH.get(c.symbol) ?? 1);
+  return own ? [own, ...found.filter((c) => c !== own && c.sic === own.sic && count(c) === count(own))] : [];
+}
+
+/** What the Owners panel shows; without `quarters` before anything has been counted. */
+export async function owners(symbol: string): Promise<OwnersShown> {
+  const quarters = db.prepare("SELECT day, coverage AS funds FROM owner_quarters ORDER BY day DESC").all() as unknown as OwnerFile["quarters"];
+  const none = quarters.map(() => null), stock = held(symbol) ?? { funds: none, shares: none, largest: [] };
+  const listing = (c: { symbol: string; counts?: Listing["counts"] }, of: StockOwners): Listing => ({ stock: of, splits: bulkSplits(c.symbol), counts: c.counts ?? [] });
+  const [own, ...others] = await classes(symbol);
+  return ownersShown(quarters, [listing(own ?? { symbol }, stock), ...others.flatMap((c) => {
+    const of = held(c.symbol);
+    return of ? [listing(c, of)] : [];
+  })]);
 }

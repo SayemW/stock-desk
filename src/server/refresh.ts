@@ -8,6 +8,7 @@ import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay, readPrices } from "./pass.ts";
+import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
@@ -157,8 +158,9 @@ export async function refresh() {
     if (!covered("prices")) await refreshAll();
     else if (changed) await rank();
     if (!covered("companies")) await refreshCompanies();
+    const funds = await updateOwners();
     // Last, as it takes some minutes the first time, and the ratings hardly need it.
-    if (await downloadShareCounts(await allSymbols())) await rank();
+    if (await downloadShareCounts(await allSymbols()) || funds) await rank();
   } catch (error) {
     console.error("Couldn't bring the data up to date:", (error as Error).message);
   } finally {

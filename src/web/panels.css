@@ -56,6 +56,18 @@
 #panel .alerts button { align-self: start; line-height: 18px; }
 #panel .alerts .name { width: 46px; text-align: left; font-weight: 600; color: var(--ink); }
 
+/* The largest holders: a fund's name with its part, and under it its shares in each quarter. */
+#panel .holders { list-style: none; margin: 0; padding: 0; line-height: 18px; font-variant-numeric: tabular-nums; }
+#panel .holders li { margin: 0; padding: 4px 0; }
+#panel .holders li + li { border-top: 1px solid var(--line); }
+#panel .holders div { display: flex; gap: 8px; }
+#panel .holders .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#panel .holders .shares { font-size: 11px; color: var(--dim); }
+#panel .holders .shares span { flex: 1; text-align: right; }
+#panel .holders .up { color: var(--up); }
+#panel .holders .down { color: var(--down); }
+#panel .holders .head { color: var(--dim); }
+
 /* Headlines in the text's colour, with who and when small under each. */
 #panel .news { list-style: none; margin: 8px 0; padding: 0; }
 #panel .news li { margin: 0; padding: 7px 0; border-top: 1px solid var(--line); line-height: 18px; }
