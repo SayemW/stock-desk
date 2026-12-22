@@ -1,5 +1,5 @@
 // What is wrong in Yahoo's daily prices and no rule can find: looked up by hand, with a source each.
-import type { Bar, History, Split } from "../shared/types.ts";
+import type { Bar, History, Split } from "./types.ts";
 
 interface Correction extends Split {
   symbol: string;

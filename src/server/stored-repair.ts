@@ -2,7 +2,7 @@
 import { db } from "./db.ts";
 // Makes the table.
 import "./bulk.ts";
-import { CORRECTIONS } from "./corrections.ts";
+import { CORRECTIONS } from "../shared/corrections.ts";
 import { giveWay } from "./pass.ts";
 import { PRICE_READING, repaired } from "./yahoo.ts";
 import type { Bar, Split } from "../shared/types.ts";
