@@ -9,7 +9,7 @@ import { colourNames } from "../src/web/chart-colours.ts";
 const OLD = [
   /Strength, 12|12-month strength|Relative strength, |RS 12M|12M rank|[Ss]trength line|Strength against|strength rating/,
   /\bCombined\b|[Cc]ombined rating/, /EPS rating|[Ee]arnings rating|EPS rtg/, /[Ii]ndustry (group )?rating|Ind rtg/,
-  /[Bb]uying \/ selling|[Bb]uying and selling|Buy\/sell/, /[Ss]ales and profits|Sales\+profit/, /Steadiness|Earnings steadiness|"Steady"/,
+  /[Bb]uying \/ selling|[Bb]uying and selling(?! pressure from)|Buy\/sell/, /[Ss]ales and profits|Sales\+profit/, /Steadiness|Earnings steadiness|"Steady"/,
   /Off high|Vol vs avg|[Vv]olume vs average|"In dollars"|[Ss]horter average|[Ll]onger average|"Daily range"/, /\bSMR\b|Acc\/Dis\b/,
 ];
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");

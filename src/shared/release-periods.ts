@@ -18,10 +18,10 @@ const DAY_FIRST = /\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|de
 const NUMBERS = /\b(\d{1,2})\/(\d{1,2})\/(20)?(\d\d)\b/g;
 
 const QUARTER = /\b(?:three|3)[- ]months?\b|\b(?:1[2-7]|twelve|thirteen|fourteen|sixteen|seventeen)[- ]weeks?\b|\bquarter(?:s|ly)?\b|\bqtrs?\b|\bq[1-4]\b|\bq[1-4](?=['’ ]?(?:fy)?\d\d)|\b[1-4]q/i;
-const LONGER = /\b(?:six|nine|twelve|6|9|12)[- ]months?\b|\b(?:2[4-8]|3[6-9]|40|5[23]|twenty|thirty|forty|fifty)[- ](?:\w+[- ])?weeks?\b|\b(?:fiscal |full[- ]?|calendar )?years?[- ]ended\b|\bfull[- ]?(?:fiscal )?year\b|\byear[- ]to[- ]date\b|\bytd\b|\b(?:fy|fiscal years?)\b(?!\s*['’]?\d)|\btrailing\b|\bannual\b/i;
+const LONGER = /\b(?:two|three)[- ](?:fiscal )?quarters\b|\b(?:six|nine|twelve|6|9|12)[- ]months?\b|\b(?:2[4-8]|3[6-9]|40|5[23]|twenty|thirty|forty|fifty)[- ](?:\w+[- ])?weeks?\b|\b(?:fiscal |full[- ]?|calendar )?years?[- ]ended\b|\bfull[- ]?(?:fiscal )?year\b|\byear[- ]to[- ]date\b|\bytd\b|\b(?:fy|fiscal years?)\b(?!\s*['’]?\d)|\btrailing\b|\bannual\b/i;
 const LONGER_BY: readonly [months: number, words: RegExp][] = [
-  [6, /\b(?:six|6)[- ]months?\b|\b(?:2[4-8]|twenty[- ](?:four|five|six|seven|eight))[- ]weeks?\b/i],
-  [9, /\b(?:nine|9)[- ]months?\b|\b(?:3[6-9]|40|thirty[- ](?:six|seven|eight|nine)|forty)[- ]weeks?\b/i],
+  [6, /\btwo[- ](?:fiscal )?quarters\b|\b(?:six|6)[- ]months?\b|\b(?:2[4-8]|twenty[- ](?:four|five|six|seven|eight))[- ]weeks?\b/i],
+  [9, /\bthree[- ](?:fiscal )?quarters\b|\b(?:nine|9)[- ]months?\b|\b(?:3[6-9]|40|thirty[- ](?:six|seven|eight|nine)|forty)[- ]weeks?\b/i],
   [12, /\b(?:twelve|12)[- ]months?\b|\b(?:5[23]|fifty[- ](?:two|three))[- ]weeks?\b|\byears?[- ]ended\b|\bfull[- ]?(?:fiscal )?year\b|\b(?:fy|fiscal years?)\b(?!\s*['’]?\d)|\bannual\b/i],
 ];
 /** The fiscal year up to the end of the quarter, however many months that is. */
@@ -75,8 +75,8 @@ function days(text: string): { days: string[]; years: number[] } {
   return { days: found, years: also };
 }
 
-/** "Q3'23 YTD" is the year up to that quarter, not the quarter. */
-const UP_TO = /(?:\bq[1-4]|\b[1-4]q)[ '’\d]{0,8}(?:ytd|year[- ]to[- ]date)\b/i;
+/** "Q3'23 YTD" or "First Three Quarters" is the year up to that quarter, not the quarter. */
+const UP_TO = /\b(?:two|three)[- ](?:fiscal )?quarters\b|(?:\bq[1-4]|\b[1-4]q)[ '’\d]{0,8}(?:ytd|year[- ]to[- ]date)\b/i;
 
 /** Null for a column that doesn't hold what was earned in a period. */
 export function readHeading(text: string): Heading | null {

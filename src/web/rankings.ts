@@ -4,14 +4,16 @@ import type { CompanyStatus } from "../server/companies.ts";
 import type { Grades } from "../shared/combined.ts";
 import type { RatingReport } from "../shared/strength.ts";
 import { api } from "./api.ts";
+import type { Scores } from "./desk.ts";
 import { pastDay } from "./past.ts";
 
-type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; lateSince: string | null; ratingsFrom: string | null };
+type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; lateSince: string | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
 
 export interface Rankings {
   prices: BulkStatus | null;
-  ratings: RatingReport;
-  grades: Grades | null;
+  /** The session the ratings are of; null while there are none. */
+  day: string | null;
+  scores: (symbol: string) => Scores;
 }
 
 const WORKING = 5000;
@@ -32,8 +34,20 @@ function progress(status: Status): string {
 const askRatings = () => api<RatingReport>("ratings").catch(() => null);
 const askGrades = () => api<Grades>("company-ratings").catch(() => null);
 
+interface Reports { ratings: RatingReport; grades: Grades | null }
+
+const withScores = (prices: BulkStatus | null, { ratings, grades }: Reports): Rankings => ({
+  prices, day: ratings?.date ?? null,
+  scores: (symbol) => ({
+    combined: grades?.strength?.combined[symbol] ?? null,
+    strength: ratings?.ratings[symbol]?.months12 ?? null,
+    earnings: grades?.ranks[symbol]?.earnings ?? null,
+    industry: grades?.strength?.industry[symbol] ?? null,
+  }),
+});
+
 /** The published ratings on the page: the same all through a download, and a megabyte or more. */
-let published: Omit<Rankings, "prices"> | null = null;
+let published: Reports | null = null;
 
 async function fetchPublished(from: string) {
   if (published?.ratings?.date === from) return published;
@@ -51,7 +65,7 @@ async function fetchOwn(status: Status) {
   return { ratings, grades };
 }
 
-const NONE: Rankings = { prices: null, ratings: null, grades: null };
+export const NONE = withScores(null, { ratings: null, grades: null });
 
 /** Calls `changed` with each new set, more often while they're being worked out. Begins, or begins anew for another day, when what it returns is called. */
 export function followRankings(changed: (rankings: Rankings, progress: string) => void) {
@@ -61,7 +75,7 @@ export function followRankings(changed: (rankings: Rankings, progress: string) =
   async function lookBack() {
     changed(NONE, "Working out that day's ratings…");
     const ratings = await askRatings();
-    changed({ ...NONE, ratings }, ratings ? "" : "That day's ratings couldn't be worked out");
+    changed(withScores(null, { ratings, grades: null }), ratings ? "" : "That day's ratings couldn't be worked out");
   }
 
   async function look() {
@@ -69,17 +83,19 @@ export function followRankings(changed: (rankings: Rankings, progress: string) =
     const status = await api<Status>("status").catch(() => null);
     // The page has gone to a past day meanwhile, which was looked up then.
     if (pastDay()) return;
-    if (status) {
+    if (status?.night) changed({ prices: status, ...(await api<Omit<Rankings, "prices">>("scores")) }, "");
+    else if (status) {
       const found = await (status.ratingsFrom ? fetchPublished(status.ratingsFrom) : fetchOwn(status));
-      changed({ prices: status, ...found }, progress(status));
+      changed(withScores(status, found), progress(status));
     }
     const settled = status && !status.running && !status.companies.running && !status.ranking;
     clearTimeout(timer);
     timer = window.setTimeout(() => void look(), settled ? SETTLED : WORKING);
   }
-  return () => {
+  /** `quiet` where only newer ratings are there: what is shown stays until then. */
+  return (quiet = false) => {
     clearTimeout(timer);
-    if (!pastDay()) changed(NONE, "");
+    if (!pastDay() && !quiet) changed(NONE, "");
     void look();
   };
 }

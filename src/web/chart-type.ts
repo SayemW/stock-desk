@@ -32,7 +32,14 @@ export function makeTypePicker(box: HTMLElement, changed: () => void) {
   box.append(...buttons);
   press();
   own.on("chart-type", (value) => choose(chartType(value)));
-  return { now: () => type, choose };
+  return {
+    now: () => type, choose,
+    /** Without highs and lows there is only the line, so nothing to choose. */
+    only: (line: boolean) => buttons.forEach((button, i) => {
+      button.disabled = line;
+      button.setAttribute("aria-pressed", String(NAMES[i] === (line ? "closes" : type)));
+    }),
+  };
 }
 
 /** Whether a price rose, against the close before; the first of all against its own open. */

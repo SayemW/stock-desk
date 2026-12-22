@@ -1,8 +1,9 @@
 // What the table's cells say: which value a column shows, how it is written, sorted and exported.
 import { GRADES } from "../shared/measures.ts";
-import type { Value } from "../shared/measure-types.ts";
+import { lossKey, officialKey, type Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
-import { choices, layout } from "./columns.ts";
+import { choices, GROUP_COLUMNS, layout } from "./columns.ts";
+import { ADJ, FROM_LOSS, LOSS, officially } from "./eps-mark.ts";
 import { amount, direction, price, signed } from "./format.ts";
 
 /** A stock's ratings from 1 to 99; null where there is none. */
@@ -29,6 +30,9 @@ export function columns(ids: string[]) {
       text: !m || m.kind === "text", percent: m?.unit === "%", unit: m?.unit };
   });
 }
+/** The same where the rows are industry groups. */
+export const groupColumns = () => [...GROUP_COLUMNS].map(([key, { short, kind, unit }]) =>
+  ({ key, title: short, text: kind === "text", percent: unit === "%", unit }));
 export type Rated = Entry & { values?: Record<string, Value> };
 export function read(row: Rated, key: string) {
   // The stored growth is from before the results this row is listed for.
@@ -38,8 +42,7 @@ export function read(row: Rated, key: string) {
 }
 
 // Keep numbers at source precision and label percentages in the header.
-export function tableCsv(rows: Rated[], ids = layout(null).visible): string {
-  const COLUMNS = columns(ids);
+export function tableCsv(rows: Rated[], ids = layout(null).visible, COLUMNS: readonly Column[] = columns(ids)): string {
   const header = COLUMNS.map(c => (c.title + (c.percent ? " (%)" : "")).replace(/.*,.*/, t => '"' + t + '"')).join(",");
   const lines = rows.map(row => COLUMNS.map(c => {
     const value = read(row, c.key);
@@ -53,6 +56,13 @@ export function tableCsv(rows: Rated[], ids = layout(null).visible): string {
 }
 
 export type Column = ReturnType<typeof columns>[number];
+
+/** In pixels; beside a symbol are its box and its flag. */
+export function widthOf({ key, title, text }: Column) {
+  if (key === "symbol") return 100;
+  return text ? 210 : Math.max(82, 28 + title.length * 7);
+}
+
 export type Sort = { key: Key; down: boolean };
 
 function format(c: Column, value: Value | undefined) {
@@ -69,11 +79,36 @@ function format(c: Column, value: Value | undefined) {
 /** What rests on earnings per share, and so on an estimate where a company files none. */
 const ON_EPS = /^(epsChange\d|epsGrowth|priceEarnings|peVsMarket)$/;
 
-export function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined, estimated = false) {
-  const text = format(c, value);
-  const guess = c.key === "expected", mark = value != null && (guess || (estimated && ON_EPS.test(c.key)));
-  cell.textContent = mark ? `~${text}` : text;
-  cell.title = mark ? `${text}, estimated from ${guess ? "the day of last year's results" : "profit and share count"}` : text;
+/** What a row says of the earnings under a column. */
+export interface Earned {
+  estimated?: boolean;
+  /** A change from a loss. */
+  fromLoss?: boolean;
+  /** The value by the official figures; only there where the one shown is by adjusted ones. */
+  official?: Value;
+}
+
+export function earnedOf({ values, epsEstimated, epsFromLoss, epsOfficial }: Rated, key: Key): Earned {
+  const stored = values?.[officialKey(key)], official = stored === undefined && key === "epsChange0" ? epsOfficial : stored;
+  // The values asked for go before the row's own.
+  const fromLoss = values && key in values ? values[lossKey(key)] === true : key === "epsChange0" && !!epsFromLoss;
+  return { estimated: !!(values?.epsEstimated ?? epsEstimated), fromLoss, ...(official !== undefined && { official }) };
+}
+
+/** A cell's text, and what it says for the pointer. */
+function written(c: Column, value: Value | undefined, { estimated, fromLoss, official }: Earned): { text: string; title: string } {
+  if (value == null && official === undefined) return { text: "—", title: "—" };
+  const text = (fromLoss && value != null ? LOSS : "") + format(c, value), about = fromLoss ? `. ${FROM_LOSS}` : "";
+  if (official !== undefined) return { text: ADJ + text, title: officially(format(c, official)) + about };
+  const guess = c.key === "expected";
+  if (!guess && !(estimated && ON_EPS.test(c.key))) return { text, title: text + about };
+  return { text: `~${text}`, title: `${text}, estimated from ${guess ? "the day of last year's results" : "profit and share count"}${about}` };
+}
+
+export function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined, earned: Earned = {}) {
+  const { text, title } = written(c, value, earned);
+  cell.textContent = text;
+  cell.title = title;
   if (c.text) cell.classList.add("text");
   if (c.percent && !LEVELS.has(c.key)) {
     cell.classList.remove("up", "down");

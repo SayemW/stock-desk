@@ -2,8 +2,8 @@
 import { PATTERN_MEASURE, PATTERNS } from "./bases.ts";
 import { unsteadinessOf } from "./formulas.ts";
 import { NAMES } from "./names.ts";
-import { type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
-import { percentChange, sma } from "./series.ts";
+import { lossKey, type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
+import { monthsBefore, percentChange, sma } from "./series.ts";
 import { daysBefore, fullDayValues } from "./full-day.ts";
 import type { Bar, Period } from "./types.ts";
 
@@ -22,6 +22,10 @@ const quarters = (group: "earnings" | "sales", key: string, what: string) =>
   AGO.map((when, i) => number(group, `${key}Change${i}`, `${what} change, ${when.toLowerCase()}`, i ? `${what} ${i}Q ago` : `${what} chg`, percent));
 const named = (id: keyof typeof NAMES): [string, string, string] => [id, NAMES[id].name, NAMES[id].short];
 
+/** In the trend reports too. */
+export const AVERAGE_RISING = "average200Rising";
+const MOST_RISING = 8;
+
 export const MEASURES: Measure[] = [
   number("ratings", ...named("combined")),
   number("ratings", ...named("earnings")),
@@ -29,7 +33,6 @@ export const MEASURES: Measure[] = [
   number("ratings", ...named("strength6")),
   number("ratings", ...named("strength3")),
   number("ratings", ...named("industryRating")),
-  grade("ratings", ...named("pressure"), whole),
   grade("ratings", ...named("business"), whole),
   number("ratings", ...named("steadiness")),
 
@@ -65,6 +68,7 @@ export const MEASURES: Measure[] = [
   number("price", "vsAverage", "Price against its moving average", "Vs avg", { ...percent, period: { units: ["d", "w"], n: 50, unit: "d" } }),
   flag("price", "shortAverages", "Averages in order: 10 over 21 over 50 days", "10>21>50"),
   flag("price", "longAverages", "Averages in order: 50 over 150 over 200 days", "50>150>200"),
+  number("price", AVERAGE_RISING, "200-day average rising, months in a row (up to 8)", "200d rising"),
   number("price", ...named("offHigh"), percent),
   number("price", "aboveLow", "Above the 52-week low", "Off low", percent),
   ...(PATTERNS ? [number("price", PATTERN_MEASURE, "Left to the buy point (below 0 is past it)", "To buy pt", percent)] : []),
@@ -188,15 +192,6 @@ const mean = (list: ArrayLike<number>, from: number, to: number) => {
   return sum / (to - from);
 };
 
-function monthsBefore(day: string, months: number): string {
-  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
-  const at = new Date(Date.UTC(y, m - 1 - months, 1));
-  // The end of a shorter month stands for a day it doesn't have.
-  const last = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 0)).getUTCDate();
-  at.setUTCDate(Math.min(d, last));
-  return at.toISOString().slice(0, 10);
-}
-
 /** The measures that take a period. A week is five sessions. */
 export function overPeriod(s: Dated, id: string, n: number, unit: PeriodUnit): number | null {
   const count = s.close.length, price = s.close[count - 1];
@@ -223,6 +218,15 @@ function averagesInOrder(closes: number[], lengths: number[]): boolean | null {
   return found.includes(null) ? null : found.every((v, i) => !i || found[i - 1]! > v!);
 }
 
+/** For how many months in a row the 200-day average has risen, a month being 20 sessions; null before there are two to compare. */
+function averageRising({ close }: Series): number | null {
+  const averages: number[] = [];
+  for (let end = close.length; end >= 200 && averages.length <= MOST_RISING; end -= 20) averages.push(mean(close, end - 200, end));
+  if (averages.length < 2) return null;
+  const stops = averages.findIndex((average, i) => i > 0 && averages[i - 1]! <= average);
+  return (stops < 0 ? averages.length : stops) - 1;
+}
+
 /** How far the stock's price over the index's is from its highest in a year. */
 function lineOffHigh(s: Series, year: number, index: ReadonlyMap<string, number>): number | null {
   const line: number[] = [];
@@ -236,7 +240,9 @@ function lineOffHigh(s: Series, year: number, index: ReadonlyMap<string, number>
 
 /** The measures that need only the bars, and the index's close by day for the strength line. */
 export function priceValues(s: Series, index: ReadonlyMap<string, number>): Record<string, Value> {
-  const last = s.close.length - 1, year = Math.max(0, last - 251);
+  const last = s.close.length - 1, yearAgo = monthsBefore(s.time[last]!, 12);
+  let year = last;
+  while (year > 0 && s.time[year - 1]! >= yearAgo) year--;
   const price = s.close[last]!;
   const closes = Array.from(s.close.subarray(Math.max(0, last - 199)));
   const line = lineOffHigh(s, year, index);
@@ -245,6 +251,7 @@ export function priceValues(s: Series, index: ReadonlyMap<string, number>): Reco
     change: last ? percentChange(price, s.close[last - 1]!) : null,
     shortAverages: averagesInOrder(closes, [10, 21, 50]),
     longAverages: averagesInOrder(closes, [50, 150, 200]),
+    [AVERAGE_RISING]: averageRising(s),
     offHigh: percentChange(price, Math.max(...s.high.subarray(year))),
     aboveLow: percentChange(price, Math.min(...s.low.subarray(year))),
     lineOffHigh: line,
@@ -254,6 +261,12 @@ export function priceValues(s: Series, index: ReadonlyMap<string, number>): Reco
 }
 
 const DAY = 86_400_000;
+
+/** Which of the changes in earnings are from a loss. */
+function lossesIn(quarters: readonly Period[], year: Period | undefined): Record<string, Value> {
+  const changes = { yearEpsChange: year, epsChange0: quarters.at(-1), epsChange1: quarters.at(-2), epsChange2: quarters.at(-3), epsChange3: quarters.at(-4) };
+  return Object.fromEntries(Object.entries(changes).flatMap(([key, period]) => (period?.epsFromLoss ? [[lossKey(key), true]] : [])));
+}
 
 /** Quarterly and yearly changes; nothing once the latest quarter is over 200 days old. */
 export function growthValues(quarters: readonly Period[], years: readonly Period[], today: number): Record<string, Value> {
@@ -270,7 +283,7 @@ export function growthValues(quarters: readonly Period[], years: readonly Period
     const [now, before] = [values[`${key}Change0`], values[`${key}Change1`]];
     values[`${key}Speeding`] = typeof now === "number" && typeof before === "number" ? now > before : null;
   }
-  return values;
+  return { ...values, ...lossesIn(quarters.filter(() => current), yearly) };
 }
 
 /** How unsteady a company's four-quarter EPS has been, over as many quarters in a row as there are. */

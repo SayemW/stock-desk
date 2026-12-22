@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluate, quote, type StockAlert } from "../src/shared/alerts.ts";
-import { refusal } from "../src/web/alerts.ts";
+import { refusal } from "../src/web/alert-set.ts";
 
 const alert: StockAlert = { symbol: "ABC", kind: "price", target: 10, above: true };
 const bar = { time: "2026-01-02", open: 10, high: 10, low: 10, close: 10, volume: 100 };
@@ -27,5 +27,8 @@ test("an alert is refused without a positive price, or when it is there already"
   assert.match(refusal([], { ...alert, target: NaN }), /positive/);
   assert.match(refusal([alert], { ...alert }), /already/);
   assert.equal(refusal([alert], { ...alert, above: false }), "");
+  const young = quote(Array(60).fill(bar));
+  assert.match(refusal([], { ...alert, kind: "sma200", target: null }, young), /no 200-day average yet/);
+  assert.match(refusal([], alert, young), /there already/);
   assert.match(refusal(Array(100).fill(alert), { ...alert, target: 5 }), /more than 100/);
 });

@@ -92,6 +92,12 @@ export function* allBars(symbols: Iterable<string>): Generator<[string, Bar[]]> 
   }
 }
 
+/** One stock's, as stored; none for one without. */
+export function barsOf(symbol: string): Bar[] {
+  const row = db.prepare("SELECT bars FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+  return row ? JSON.parse(String(row.bars)) as Bar[] : [];
+}
+
 function save(symbol: string, outcome: "ok" | "none" | "failed", history: History | null): void {
   // A failed refresh is recorded as one, and keeps the bars there already.
   db.prepare(`INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, first_trade, dividends, reading)
@@ -178,6 +184,13 @@ export function keptPrices(symbol: string): Kept | null {
     splits: row.splits ? (JSON.parse(String(row.splits)) as Split[]) : [],
     dividends: row.dividends ? (JSON.parse(String(row.dividends)) as History["dividends"]) : undefined,
   };
+}
+
+/** All that is stored of one stock's prices; null without any. */
+export function storedHistory(symbol: string): History | null {
+  const row = db.prepare("SELECT bars, splits, dividends, first_trade FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+  return row ? { symbol, bars: JSON.parse(String(row.bars)) as Bar[], splits: row.splits ? JSON.parse(String(row.splits)) as Split[] : [], fetchedAt: "",
+    firstTradeDate: row.first_trade ? String(row.first_trade) : null, ...(row.dividends && { dividends: JSON.parse(String(row.dividends)) as History["dividends"] }) } : null;
 }
 
 /** What is kept of each history besides its bars: missing for prices stored before it was. */

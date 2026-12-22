@@ -1,7 +1,7 @@
 // The short forms in which bars and tables are kept in files. Zipped, two years of a stock's bars take
 // 4 KB instead of 8. What is read back is what was written, prices to a ten-thousandth of a dollar.
 import { parseKey } from "./measures.ts";
-import type { Value } from "./measure-types.ts";
+import { officialKey, shownKey, type Value } from "./measure-types.ts";
 import type { Bar } from "./types.ts";
 
 const DAY = 86_400_000;
@@ -62,8 +62,8 @@ export interface Table {
   columns: Record<string, Value[]>;
 }
 
-/** Texts are listed once, with each stock's place in that list; flags are 1 and 0. */
-type ShortColumn = (number | null)[] | { flags: (0 | 1 | null)[] } | { texts: string[]; at: (number | null)[] };
+/** Texts are listed once, with each stock's place in that list; flags are 1 and 0; and what is mostly like another column of the file has only the places where it isn't. */
+type ShortColumn = (number | null)[] | { like: string; but: [i: number, value: Value][] } | { flags: (0 | 1 | null)[] } | { texts: string[]; at: (number | null)[] };
 export interface ShortTable extends Omit<Table, "columns"> {
   columns: Record<string, ShortColumn>;
 }
@@ -73,12 +73,25 @@ const digits = (n: number) => (value: number) => Number(value.toPrecision(n));
 /** No more of a number than the page can show. */
 const SHOWN = { "%": decimals(2), x: decimals(3), $: digits(5), shares: digits(5) };
 
+/** Whether somebody may well type this as a screen's limit: 1.5, 20 or 125, but not 1.37. */
+const isRound = (value: number) => Number(value.toPrecision(Math.abs(value) < 100 ? 2 : 3)) === value;
+
+/** 19.997 written as 20 would pass "at least 20". Where rounding ends on such a number, as many digits more are kept as tell the two apart. */
+const clear = (round: (value: number) => number) => (value: number) => {
+  let written = round(value);
+  for (let n = 4; written !== value && isRound(written) && n <= 15; n++) written = digits(n)(value);
+  return written;
+};
+
 function rounding(key: string): (value: number) => number {
-  const measure = parseKey(key)?.measure;
+  const measure = parseKey(shownKey(key))?.measure;
   // A price is what everything about today is worked out from.
   if (!measure || measure.id === "price") return decimals(4);
-  return measure.unit ? SHOWN[measure.unit] : decimals(3);
+  return clear(measure.unit ? SHOWN[measure.unit] : decimals(3));
 }
+
+/** One measure's value as a file has it. */
+export const written = (key: string, value: Value): Value => (typeof value === "number" ? rounding(key)(value) : value);
 
 function shortColumn(key: string, values: readonly Value[]): ShortColumn {
   const kind = typeof values.find((v) => v !== null);
@@ -94,11 +107,22 @@ function shortColumn(key: string, values: readonly Value[]): ShortColumn {
 export const shortTable = (table: Table): ShortTable =>
   ({ ...table, columns: Object.fromEntries(Object.entries(table.columns).map(([key, values]) => [key, shortColumn(key, values)])) });
 
-function readColumn(column: ShortColumn): Value[] {
+/** The official values beside those that are `shown` for `key`, or nothing where no stock has one of its own. */
+export function officialColumn(key: string, shown: readonly Value[], official: readonly (Value | undefined)[]): Record<string, ShortColumn> {
+  const but = official.flatMap((v, i): [number, Value][] => (v === undefined || written(key, v) === written(key, shown[i]!) ? [] : [[i, written(key, v)]]));
+  return but.length ? { [officialKey(key)]: { like: key, but } } : {};
+}
+
+function readColumn(column: ShortColumn, all: ShortTable["columns"]): Value[] {
   if (Array.isArray(column)) return column;
+  if ("like" in column) {
+    const values = [...readColumn(all[column.like]!, all)];
+    for (const [i, value] of column.but) values[i] = value;
+    return values;
+  }
   if ("flags" in column) return column.flags.map((flag) => (flag === null ? null : flag === 1));
   return column.at.map((place) => (place === null ? null : column.texts[place]!));
 }
 
 export const readTable = (short: ShortTable): Table =>
-  ({ ...short, columns: Object.fromEntries(Object.entries(short.columns).map(([key, column]) => [key, readColumn(column)])) });
+  ({ ...short, columns: Object.fromEntries(Object.entries(short.columns).map(([key, column]) => [key, readColumn(column, short.columns)])) });

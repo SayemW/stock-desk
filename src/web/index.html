@@ -3,20 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stock desk</title>
-  <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/header.css">
-  <link rel="stylesheet" href="/chart.css">
-  <link rel="stylesheet" href="/block.css">
-  <link rel="stylesheet" href="/lower.css">
-  <link rel="stylesheet" href="/account.css">
-  <link rel="stylesheet" href="/print.css">
+  <title>Stock Desk</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="manifest" href="/app.webmanifest">
+  <link rel="stylesheet" href="/page.css">
 </head>
 <body>
   <header>
-    <h1>Stock desk</h1>
+    <h1><a href="/" title="Start again with the first list"><img src="/logo.svg" alt="" width="24" height="24"><span>Stock Desk</span></a></h1>
     <div id="search">
-      <input type="search" placeholder="Symbol or company  ( / )" autocomplete="off" aria-label="Search stocks">
+      <input type="search" placeholder="Type a symbol or company" autocomplete="off" aria-label="Search stocks">
       <ul hidden></ul>
     </div>
     <div id="timeframes" role="group" aria-label="Timeframe">
@@ -35,6 +32,7 @@
       <a id="help" href="/help.html" target="_blank">Help</a>
       <span id="download"></span>
       <span id="asof" title="When the newest price on the screen traded, and the close the ratings were worked out from"></span>
+      <span id="no-advice">Prices can be late or wrong. Nothing here is advice.</span>
       <div id="account" hidden></div>
     </div>
   </header>
@@ -92,9 +90,13 @@
           <option value="just-reported">Just reported earnings</option>
           <option value="expected">Earnings expected</option>
           <option value="top-rated">Top ratings</option>
+          <option value="all-groups" data-groups>Industry groups</option>
+          <option value="trend-5-months">Rising trend, 5 months or more</option>
+          <option value="trend-1-month">Rising trend, 1 to 3 months</option>
         </select>
         <strong id="table-name"></strong>
         <span id="row-count"></span>
+        <span id="said" role="status"></span>
         <span id="report-title" role="status"></span>
         <button id="play">▶ Play</button>
         <button id="table-button" title="Lists, screens, columns, export, print and layouts" aria-label="More for the table">⋯</button>

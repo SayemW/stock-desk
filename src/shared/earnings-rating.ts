@@ -2,6 +2,7 @@
 import { ADJUSTED, EARNINGS_WEIGHTS, yearlyRate } from "./formulas.ts";
 import { unsteadiness } from "./measures.ts";
 import { daysBetween, growthOver, isRecent, type Grown } from "./periods.ts";
+import { NEAR } from "./shown-eps.ts";
 import type { AdjustedEarnings, Company, Period } from "./types.ts";
 
 /** A period that has earnings. */
@@ -25,26 +26,26 @@ function changeOverYear(quarters: readonly Reported[], now: Reported | undefined
 }
 
 /** The growth figures that a company's adjusted earnings give, for the same quarters as the official ones. */
-function adjustedGrowth({ quarters, growth }: AdjustedEarnings, last: string, today: number): Partial<Growth> {
+function adjustedGrowth({ quarters, growth }: AdjustedEarnings, last: string): Partial<Growth> {
   const change = (ago: number, leeway: number) => {
     const found = quarters.find((q) => Math.abs(daysBetween(q.end, last) - ago) <= leeway);
     return found?.before ? { is: (found.now - found.before) / Math.abs(found.before) } : null;
   };
-  // A release may give a quarter's last day as the end of its month.
-  const latest = change(0, 10), before = change(91, 25), earlier = change(182, 25);
-  // The three years' growth isn't tied to `last`: where the newest release is missing, that of a quarter before is meant to count.
+  const latest = change(0, NEAR), before = change(91, 25), earlier = change(182, 25);
+  // As the page shows it: growth up to another quarter than the newest one gives way to the official figure.
+  const isSame = growth && Math.abs(daysBetween(growth.end, last)) <= NEAR;
   return {
     ...(latest && { latest: latest.is }),
     ...(before && { before: before.is }),
     ...(earlier && { earlier: earlier.is }),
-    ...(growth && isRecent(growth.end, today, 200) && { years3: growth.then > 0 ? yearlyRate(growth.then, growth.now, 3) : null }),
+    ...(isSame && { years3: growth.then > 0 ? yearlyRate(growth.then, growth.now, 3) : null }),
   };
 }
 
 /** The figures of a company's growth that are from its adjusted earnings; empty where all are official. */
-export function adjustedParts(company: Rated, today: number, isUsed = ADJUSTED): (keyof Growth)[] {
+export function adjustedParts(company: Rated, isUsed = ADJUSTED): (keyof Growth)[] {
   const last = reported(company.quarters).at(-1);
-  return isUsed && company.adjusted && last ? (Object.keys(adjustedGrowth(company.adjusted, last.end, today)) as (keyof Growth)[]) : [];
+  return isUsed && company.adjusted && last ? (Object.keys(adjustedGrowth(company.adjusted, last.end)) as (keyof Growth)[]) : [];
 }
 
 type Rated = Grown & Pick<Company, "adjusted">;
@@ -63,7 +64,7 @@ export function earningsGrowth(company: Rated, today: number, isUsed = ADJUSTED)
     earlier: changeOverYear(quarters, earlier(quarters, last.end, 182, 25)),
     years3: growthOver(company, "eps", 3, today),
     years5: growthOver(company, "eps", 5, today),
-    ...(isUsed && company.adjusted && adjustedGrowth(company.adjusted, last.end, today)),
+    ...(isUsed && company.adjusted && adjustedGrowth(company.adjusted, last.end)),
   };
   if (Object.values(growth).every((g) => g === null)) return "there are no earlier earnings to compare with";
   return { ...growth, steady: strays === null ? null : -strays };

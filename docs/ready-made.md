@@ -1,0 +1,92 @@
+# The online version: ready-made files
+
+What the online version is made of, and who builds what. Nothing is published before the user says so.
+
+**The idea:** a nightly run works everything out and writes files. A free host (Cloudflare Workers) gives them out, and the
+browser does the rest: screens, sorting, lists, reports. Only sign-in, one's own things, live prices, news and alerts are
+functions. **One app, not two:** at home the same page reads the same files, made by the home server from its database when asked for. The
+home server's sets are named `home-…`: how far the data is, the page then asks the server, and looks for a new
+set each time. There is none while a session is missing between the set and the live price.
+
+## The files
+
+Each night's set has a name of its own in its address, `/n/NIGHT/…`, so a browser may keep a file for good and never mixes two nights.
+A version on the host holds tonight's set. If a file is gone, the page starts afresh with the current set.
+
+| File | What | Zipped |
+|---|---|---|
+| `/n/current` | the name of the current set, never kept | tiny |
+| `NIGHT/first` | symbols, names, all ratings and the usual columns: what a first visit ends with | about 230 KB |
+| `NIGHT/table` | every other measure, also the 50- and 200-day averages, "new high" and the last full day's sums for `atPrice` | about 400 KB |
+| `NIGHT/stock/SYMBOL` | **two years** of bars, splits, dividends, first trading day, results days, all quarters and years of the company in a short form, earlier RS Ratings, owners | about 8 KB |
+| `NIGHT/stocks/AAPL,MSFT,…` | up to 25 of those in one answer, for loading ahead: made when asked for by joining them, see `shared/several.ts` | about 6 KB a stock |
+| `NIGHT/market` | breadth, S&P 500 for two years, status | about 20 KB |
+| `NIGHT/groups` | the industry groups with their ranks and changes; which stocks are in one is in `table`, as `groupName` | about 11 KB |
+| `NIGHT/period/MEASURE-LENGTH` | one of the two measures that take a period, for one length, all stocks | about 45 KB |
+| `NIGHT/group/SYMBOL` | two years of one industry group's index, by its symbol: `^G-PAYMENTS` | about 130 files of 3 KB |
+| `past/DAY` | the table of one past day; never changed | about 0.6 MB |
+| `NIGHT/splits` | splits since each past day, which the browser applies | small |
+
+- **Two years and not five** in a stock's file, until we know how long the upload takes: it is 24 MB a night instead of 60. The rest of
+  the history is asked for when somebody looks further back.
+- **No file holds the closing prices of all stocks.** A length nobody made a file for is said to be missing, not guessed.
+- **Every file with a price goes through the sign-in check,** `first`, `table`, `period` and `past` too. A new kind of file is closed until somebody opens it.
+- Files are zipped the night before and handed on unread.
+- `past/DAY` counts once however many nights are held, but may have to be sent again each night. If so, it goes to D1, a row a day.
+
+## The functions
+
+Hono with `zod/mini` for routes and checks, `openid-client` and `jose` for signing in, `@block65/webcrypto-web-push` for notifications, and D1's own
+calls with numbered SQL files. Better Auth was tried and measured: it works, but takes several times the 10 ms of processor time that the free plan
+allows on a first call. Google is asked for no e-mail address.
+
+| Function | Notes |
+|---|---|
+| sign-in, session, deleting an account | Google only. Deleting takes everything with that person in it |
+| files | the sign-in check and a most of different stocks a day per person, then the file |
+| own things | by person and time, asked for on coming back and every five minutes |
+| live prices | 20 stocks a request to Yahoo, one answer for everybody for a minute; while the market is closed only the open stock's price outside regular trading (`shared/outside-hours.ts`), one request for one stock |
+| long history, minutes, news | the answer handed on unread; the browser reads it |
+| alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked |
+
+## What it has to keep to
+
+`src/shared/goals.ts` has the numbers and CI the tests (#207). The free plan's 100,000 calls a day are for everybody together, so there is a limit per
+person, and at the limit the page says so.
+
+## Trying it on one's own computer
+
+The host's own tool runs the functions, the files and the database here, without an account. It is a package of its own in `host/`, as it's
+large and the app doesn't need it.
+
+```sh
+npm run build && DATA_DIR=... node scripts/ready.ts /some/new/folder      # holds prices: keep it to yourself
+node scripts/host-files.ts /some/new/folder 2026-12-22-2230               # into host/files
+node test/google.ts 4700 &                                                # stands in for Google
+cd host && npm ci
+printf 'GOOGLE_CLIENT_ID=trial\nGOOGLE_CLIENT_SECRET=trial\nADDRESS=http://localhost:4600\nWHO=anyone\nGOOGLE_STAND_IN=http://localhost:4700\n' > .dev.vars
+npm run tables && npm run dev
+```
+
+The settings are in `host/wrangler.jsonc`. Every address goes through the functions except the page's own files, which are named there. Of a
+night's files only the kinds named in `src/functions/files.ts` are given out: `known` holds the last close of every stock and is for the check
+of the alerts alone. **Only tonight's set is sent,** not last night's too: keeping that would mean storing prices somewhere between two nights.
+A page that is open meanwhile begins anew with the new set.
+
+## What isn't known until the user's account tries it
+
+How long 6,000 files take to upload, whether Yahoo answers from the host's network, and the real processor time of a function.
+If Yahoo doesn't answer, the page shows the last close and says so.
+
+## Who builds what
+
+| Part | Who |
+|---|---|
+| form of the files, and what makes them | clever-mint |
+| the page reading them (`desk.ts`), before signing in, privacy page | sunny-lark |
+| sign-in, limits, push, the timed function | plucky-cedar |
+| D1: own things, alerts, deleting; owners' data | glad-sprout |
+| the host: configuration, upload, local tool, live prices and history | cosy-basil |
+| goals, tests in CI, the sum of a day's cost | brave-otter |
+| safety: reads everything that touches a secret, a price or a person | kind-carrot |
+| the alert check, side panels, this page | stock-desk-maker |

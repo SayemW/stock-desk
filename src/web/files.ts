@@ -1,0 +1,179 @@
+// The ready-made files at our address (docs/ready-made.md), and the page's answers from them. Where the
+// server gives out none, every question goes to the server itself.
+import { HOME } from "../shared/ready.ts";
+import { answered } from "./answer.ts";
+import { makeDesk } from "./desk.ts";
+import type { GetFile } from "./night.ts";
+import { Refused } from "./own.ts";
+import { NIGHT, STORE } from "./place.ts";
+
+/** A new night comes once a day, and each look is one of the calls that a day has for everybody. */
+const LOOK = 30 * 60_000;
+/** On one's own computer a look costs nothing, and the server there says how far the data is. */
+const atHome = (night: string | null | undefined) => night === null || !!night?.startsWith(HOME);
+
+export interface Place {
+  /** The name of the newest night; null where there are no files. */
+  current(): Promise<string | null>;
+  file(night: string, name: string): Promise<unknown>;
+  /** The night that this browser has files of since the last visit. */
+  held(): string | null;
+  /** From now on this is the one: the files of any other can go. Null where there are none any more. */
+  hold(night: string | null): void;
+}
+
+/** The night is over, and another is there. */
+class Over extends Error {}
+
+/** The files of one night. Where its first part is asked for a second time, it has turned out to be over. */
+function ofNight(night: string, place: Place, again: () => Promise<void>): GetFile {
+  let begun = false;
+  return async (file) => {
+    if (file === "first" && begun) await again();
+    if (file !== "first") return place.file(night, file);
+    begun = true;
+    return place.file(night, file).catch(async (error: unknown) => {
+      // It's gone, and the browser hasn't kept it either.
+      if (error instanceof Refused && error.status === 404) await again();
+      throw error;
+    });
+  };
+}
+
+type Desk = ReturnType<typeof makeDesk>;
+
+/** The answer from the files of the night that is there when it's done. */
+async function answerOf<T>(desk: () => Desk | null, path: string, payload: unknown): Promise<{ answer: T } | null> {
+  for (;;) {
+    const asked = desk(), found = asked?.(path, payload);
+    if (!found) return null;
+    try {
+      const value = await found;
+      // The file is there, but not what is asked for.
+      return value === undefined ? null : { answer: value as T };
+    } catch (error) {
+      if (!(error instanceof Over) || asked === desk()) throw error;
+    }
+  }
+}
+
+/** `changed` is called when all answers are of a newer night than before. */
+export function makeFiles(place: Place, changed: () => void, now = Date.now) {
+  /** Null where there are no files at all; unset until that is known. */
+  let night: string | null | undefined = place.held() ?? undefined;
+  let desk: Desk | null = null;
+  let looking: Promise<void> | null = null, looked = -Infinity;
+
+  const deskOf = (name: string) => makeDesk(ofNight(name, place, async () => {
+    // One that was only being made ready isn't whole, and the page stays with what it has.
+    if (night !== name) throw new Over();
+    looked = -Infinity;
+    await look();
+    if (night !== name) throw new Over();
+  }));
+
+  async function take(name: string | null) {
+    if (name === night) return;
+    const next = name === null ? null : deskOf(name), before = night;
+    // What the page shows is all there before it goes over, so that nothing is empty in between.
+    if (before) await next?.("scores")?.then(() => next("values", { symbols: [], ids: [] }));
+    night = name;
+    desk = next;
+    place.hold(name);
+    if (before) changed();
+  }
+
+  /** Asks for the newest night, once at a time, and online no more often than every half hour. */
+  function look(): Promise<void> {
+    if (looking) return looking;
+    if (!atHome(night) && now() - looked < LOOK) return Promise.resolve();
+    looked = now();
+    const asked = place.current().then(take);
+    // Without an answer, the next question asks again where nothing is known yet.
+    looking = asked.finally(() => { looking = null; });
+    looking.catch(() => { if (night === undefined) looked = -Infinity; });
+    return looking;
+  }
+
+  if (night) desk = deskOf(night);
+
+  /** The answer, or null where the server is to be asked. `seen` says whether someone is looking at the page. */
+  return async function fromFiles<T>(path: string, payload?: unknown, seen = true): Promise<{ answer: T } | null> {
+    if (night === undefined) await look();
+    // The night of the last visit answers at once. Whether there's a newer one is asked meanwhile, and again
+    // with the question how far everything is, which the page repeats every few minutes.
+    else if (seen && (looked === -Infinity || path === "status")) look().catch(() => {});
+    if (path === "status" && atHome(night)) return null;
+    return answerOf<T>(() => desk, path, payload);
+  };
+}
+
+const addressOf = (night: string, name: string) => `/n/${night}/${name.split("/").map(encodeURIComponent).join("/")}`;
+/** None in a private window of some browsers, or at an address without encryption: then each visit fetches what it needs. */
+const store = () => (typeof caches === "undefined" ? Promise.resolve(null) : caches.open(STORE).catch(() => null));
+
+/** Nights that were here and are over. */
+const gone = new Set<string>();
+
+async function clearBut(night: string | null) {
+  const files = await store();
+  for (const { url } of await files?.keys() ?? []) if (night === null || !new URL(url).pathname.startsWith(`/n/${night}/`)) await files!.delete(url);
+}
+
+const place: Place = {
+  async current() {
+    const response = await fetch("/n/current", { cache: "no-store" });
+    if (response.status === 404) return null;
+    return response.ok ? (await response.text()).trim() : answered<never>(response);
+  },
+  async file(night, name) {
+    const address = addressOf(night, name), files = await store(), held = await files?.match(address, { ignoreVary: true });
+    if (held) return held.json();
+    // In one store only, and that is the one which can be cleared.
+    const response = await fetch(address, files ? { cache: "no-store" } : {});
+    if (response.ok) {
+      // One that was still on its way when its night ended isn't kept either.
+      files?.put(address, response.clone()).then(() => gone.has(night) && files.delete(address)).catch(() => {});
+    }
+    return answered(response);
+  },
+  held: () => localStorage.getItem(NIGHT),
+  hold(night) {
+    const before = localStorage.getItem(NIGHT);
+    if (before !== null) gone.add(before);
+    if (night === null) localStorage.removeItem(NIGHT);
+    else {
+      gone.delete(night);
+      localStorage.setItem(NIGHT, night);
+    }
+    void clearBut(night).catch(() => {});
+  },
+};
+
+let files: ReturnType<typeof makeFiles> | null = null;
+export const fromFiles = <T>(path: string, payload?: unknown) => {
+  files ??= makeFiles(place, () => document.dispatchEvent(new Event("new-night")));
+  return files<T>(path, payload, path !== "status" || !document.hidden);
+};
+
+/**
+ * Puts these stocks' files into the browser's store, so that they're there when they're opened. Nothing
+ * is done where there are no files, or no store to put them into. A stock that has no file is left out.
+ */
+export async function fetchAhead(symbols: readonly string[]) {
+  const night = localStorage.getItem(NIGHT), files = night === null ? null : await store();
+  for (const symbol of files ? symbols : []) {
+    const address = addressOf(night!, `stock/${symbol}`);
+    if (await files!.match(address, { ignoreVary: true })) continue;
+    const response = await fetch(address, { cache: "no-store", priority: "low" });
+    // Another night has come meanwhile, or nobody is signed in any more: nothing of this one may be left over.
+    if (localStorage.getItem(NIGHT) !== night) return;
+    if (response.ok) {
+      await files!.put(address, response);
+      if (gone.has(night!)) return void await files!.delete(address);
+    } else if (response.status !== 404) throw new Error(`No ${symbol} ahead: ${response.status}`);
+  }
+}
+
+/** Whether the files come from this computer, where fetching many costs nobody anything. */
+export const areNear = () => atHome(localStorage.getItem(NIGHT));

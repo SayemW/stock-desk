@@ -8,11 +8,20 @@
 #years :is(th, td):first-child { padding-left: 0; text-align: left; color: var(--dim); }
 #ratings dl { display: grid; grid-template-columns: auto auto; gap: 0 10px; margin: 0; }
 #ratings dt { color: var(--dim); white-space: nowrap; }
-#ratings dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
+/* As wide as "99 / 99", the widest of them, whatever this stock has. */
+#ratings dd { min-width: 5.5ch; margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
 /* One line whatever it says; the pointer brings up the rest. */
 :is(#years, #ratings) p { margin: 0; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The edge stays where it is from one stock to the next. */
-#years { min-width: 195px; }
-#years p { width: 195px; }
+/* The edge stays where it is from one stock to the next: there is room for a change like "L +1350%". */
+#years { min-width: 34ch; }
+#years p { width: 34ch; }
 #ratings { min-width: 155px; }
 #ratings p { width: 155px; }
+/* Where the chart is too narrow for both, the block goes under the row of tools. */
+#chartside { container-type: inline-size; }
+@container (max-width: 800px) {
+  #block { top: 34px; max-width: calc(100% - 80px); }
+  .charttools-away #block { top: 6px; }
+  #legend { top: 34px; right: 80px; }
+  .charttools-away #legend { top: 7px; }
+}

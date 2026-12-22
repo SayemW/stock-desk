@@ -11,7 +11,7 @@ import type { Financials, Split } from "../shared/types.ts";
 // SEC allows ten requests a second.
 const polite = politeClient(150, SEC_CONTACT ? `${USER_AGENT} ${SEC_CONTACT}` : USER_AGENT);
 /** Everything asked of SEC goes through here. Node's own errors can hold the contact address, so they stay here. */
-export const askSec = (url: string) => polite(url).catch((error) => {
+export const askSec = (url: string, timeout?: number) => polite(url, timeout).catch((error) => {
   throw error instanceof HttpError ? error : new Error(`${new URL(url).host} couldn't be reached`);
 });
 const HOUR = 3_600_000;
@@ -252,20 +252,25 @@ export async function filingState(symbol: string) {
   return { cik, sic, industry, latest: `${reports[0]?.accn ?? ""} ${announcements.at(-1) ?? ""}` };
 }
 
+/** How many quarters and years every rating and screen reads. Those before them are kept apart. */
+const QUARTERS = 9, YEARS = 6;
+
 /** Everything kept about a company, worked out the same way as the panel's figures. */
 export async function companyRecord(symbol: string, cik: number, splits: Split[]) {
   const { facts: own, announcements, reports } = await withPredecessor(cik, symbol, await fetchFacts(cik));
   const facts = await withJointReports(own, reports, fetchFacts);
-  const { quarters, years } = financials(facts, splits, announcements, reports);
+  const { quarters, years, currency, missing } = financials(facts, splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {
-    quarters: quarters.slice(-9),
+    ...(currency && { currency }),
+    quarters: quarters.slice(-QUARTERS),
     trailing: { eps: trailing(quarters, "eps"), sales: trailing(quarters, "sales") },
     trailing5: { eps: trailing(quarters, "eps", [5]), sales: trailing(quarters, "sales", [5]) },
-    years: years.slice(-6),
+    years: years.slice(-YEARS),
     annuals: yearlyReturns(facts, years.slice(-5).map((y) => y.end)),
     annual: annualFigures(facts, years.findLast((y) => y.eps !== null || y.sales !== null)?.end),
     shares: counts.at(-1)?.shares ?? null,
     counts,
+    older: { quarters: quarters.slice(0, -QUARTERS), years: years.slice(0, -YEARS), missing },
   };
 }
