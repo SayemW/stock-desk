@@ -65,11 +65,11 @@ export class StockView {
   async redraw() {
     const asked = this.#current;
     const index = await getIndex();
-    // Another stock, or this one's figures, may have come meanwhile and draw themselves.
+    // Another stock may have come meanwhile, and draws itself.
     if (asked && asked === this.#current) this.#parts.chart.show(asked.history, index, asked.figures, this.#parts.timeframe());
   }
 
-  /** Today's bar so far, for the header and the date; the chart keeps its scroll. */
+  /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
   update(today: LiveAnswer["today"]) {
     const current = this.#current;
     if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;
@@ -77,6 +77,7 @@ export class StockView {
     if (!joined) return void this.#reload(today.bar);
     // Changed in place: a drawing still waiting for the S&P 500 then takes the newer prices.
     current.history = joined;
+    this.#parts.chart.update(joined);
     this.#showLatest(joined);
   }
 
@@ -161,8 +162,8 @@ export class StockView {
     if (this.symbol !== symbol) return;
     showYears($("#years"), figures);
     if (typeof figures === "string") return;
-    // The history there may have today's newer prices by now.
-    this.#current = { history: this.#current?.history ?? history, figures };
-    await this.redraw();
+    // Where the prices are still to be drawn, that takes the figures along.
+    if (this.#current) this.#current.figures = figures;
+    this.#parts.chart.setFigures(symbol, figures);
   }
 }

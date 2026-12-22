@@ -63,21 +63,25 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
     relative,
     /** Takes the index off before the bars change, so that no days are left over from it. */
     clear: () => index.setData([]),
-    /** Draws the bars and what is worked out from them, with the index's bars (none for no index). */
-    show(shown: Bar[], market: Bar[], timeframe: Timeframe) {
-      const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null ? [] : [{ time: shown[i]!.time, value }]));
-      const closes = shown.map((b) => b.close);
+    /**
+     * Draws the bars but the first `hidden`, and what is worked out from all of them, with the
+     * index's bars (none for no index).
+     */
+    show(all: Bar[], hidden: number, market: Bar[], timeframe: Timeframe) {
+      const shown = all.slice(hidden);
+      const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null || i < hidden ? [] : [{ time: all[i]!.time, value }]));
+      const closes = all.map((b) => b.close);
       bars.setData(shown);
       averages.forEach((series, i) => {
         const average = AVERAGES[timeframe][i];
         series.setData(average ? line(sma(closes, average[0])) : []);
         if (average) series.applyOptions({ color: average[1] });
       });
-      volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: b.close >= (closes[i - 1] ?? b.open) ? colors.up : colors.down })));
-      volumeAverage.setData(line(sma(shown.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
+      volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: b.close >= (closes[hidden + i - 1] ?? b.open) ? colors.up : colors.down })));
+      volumeAverage.setData(line(sma(all.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
       const strength = relativeStrength(shown, market);
       relative.setData(strength);
-      const against = line(align(shown, market));
+      const against = line(align(all, market));
       index.setData(against);
       return { lastStrength: strength.at(-1)?.time, hasIndex: against.length > 0 };
     },
