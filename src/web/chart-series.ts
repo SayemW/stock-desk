@@ -32,7 +32,8 @@ export function openChart(container: HTMLElement, colors: ChartColors): IChartAp
     grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
     // The room at the bottom is for the labels under the lows and the earnings strip.
     rightPriceScale: { borderColor: colors.border, mode: PriceScaleMode.Logarithmic, scaleMargins: { top: 0.15, bottom: 0.14 } },
-    timeScale: { borderColor: colors.border },
+    // The wheel makes bars wider from the right edge: the latest stays in view, on the next stock too.
+    timeScale: { borderColor: colors.border, rightBarStaysOnScroll: true },
   });
 }
 
