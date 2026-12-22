@@ -22,3 +22,5 @@ export const TREND_REPORTS: Record<TrendReport, { title: string; rules: Rule[] }
     rules: [...TREND, { measure: "average200Rising", min: 1, max: 3 }, { measure: "avgVolume", min: 100_000 }],
   },
 };
+
+export const isTrend = (name: string): name is TrendReport => Object.hasOwn(TREND_REPORTS, name);

@@ -2,12 +2,13 @@ import { quarterlyGrowth } from "./companies.ts";
 // Works the reports and market breadth out once after each download and keeps them.
 import type { BulkStatus } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
-import type { Measured, Ranks } from "./measures.ts";
+import { stocksOf, type Measured, type Ranks } from "./measures.ts";
 import { readPrices } from "./pass.ts";
-import { justReported, resultsExpected, topRated } from "./picked-reports.ts";
-import { isTrend, trendReport } from "./trend-reports.ts";
 import { breadthBuilder } from "../shared/market.ts";
+import { AVERAGE_RISING } from "../shared/measures.ts";
 import { isReport, REPORTS, reportBuilder } from "../shared/reports.ts";
+import { justReported, resultsExpected, topRated, trendReport } from "../shared/stocks.ts";
+import { isTrend } from "../shared/trend-reports.ts";
 import type { Bar, Market, Report, SymbolInfo } from "../shared/types.ts";
 
 let results = reportBuilder().finish();
@@ -43,10 +44,10 @@ export function buildReports(stocks: SymbolInfo[]): Promise<void> {
 
 /** The reports that go by measures and ratings, of the latest day or of a past one; null for the others. */
 function picked(name: string, ranks: Ranks, measured?: Measured) {
-  if (name === "just-reported") return justReported(measured);
-  if (isTrend(name)) return trendReport(name, ranks, measured);
-  if (name === "expected") return { ...resultsExpected(measured), column: "expected" };
-  return name === "top-rated" ? topRated(ranks, measured) : null;
+  if (name === "just-reported") return justReported(stocksOf(ranks, measured));
+  if (isTrend(name)) return { ...trendReport(stocksOf(ranks, measured), name), column: AVERAGE_RISING };
+  if (name === "expected") return { ...resultsExpected(stocksOf(ranks, measured)), column: "expected" };
+  return name === "top-rated" ? topRated(stocksOf(ranks, measured)) : null;
 }
 
 export function report(name: string, status: BulkStatus, figuresComplete: boolean, ranks: Ranks): Report {

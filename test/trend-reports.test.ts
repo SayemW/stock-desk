@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { trendReport } from "../src/server/trend-reports.ts";
-import type { Measured, Ranks } from "../src/server/measures.ts";
+import { stocksOf, type Measured, type Ranks } from "../src/server/measures.ts";
 import { meets, pack, priceValues, ruleKey, validRule } from "../src/shared/measures.ts";
+import { trendReport } from "../src/shared/stocks.ts";
 import { TREND_REPORTS } from "../src/shared/trend-reports.ts";
 import type { Bar } from "../src/shared/types.ts";
 
@@ -34,7 +34,7 @@ const ranks = (of: Record<string, number>) => ({ grades: null, prices: { ratings
 
 test("the two reports divide a young trend from an old one, and need a strong RS Rating", () => {
   const all = measured({ OLD: [...flat(280), ...up(120)], YOUNG: [...flat(340), ...up(60)], FLAT: flat(400), WEAK: [...flat(280), ...up(120)] });
-  const of = (name: keyof typeof TREND_REPORTS) => trendReport(name, ranks({ OLD: 90, YOUNG: 95, FLAT: 99, WEAK: 69 }), all).rows.map((r) => r.symbol);
+  const of = (name: keyof typeof TREND_REPORTS) => trendReport(stocksOf(ranks({ OLD: 90, YOUNG: 95, FLAT: 99, WEAK: 69 }), all), name).rows.map((r) => r.symbol);
   assert.deepEqual(of("trend-5-months"), ["OLD"]);
   assert.deepEqual(of("trend-1-month"), ["YOUNG"]);
 });
