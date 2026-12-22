@@ -3,6 +3,8 @@ import { MOST_LIVE, type LiveAnswer } from "../shared/live.ts";
 import { post } from "./api.ts";
 
 const EVERY = 60_000;
+/** Always asked for: every stock's strength line is measured against it. */
+export const INDEX = "^GSPC";
 
 export interface LiveOptions {
   /** The stock on the chart, or "" before there is one. */
@@ -23,7 +25,7 @@ export function startLive({ open, rows, show }: LiveOptions) {
     if (document.hidden) return;
     const mine = ++request;
     const symbol = open();
-    const symbols = rows().filter((s) => s !== symbol).slice(0, MOST_LIVE - 1);
+    const symbols = [INDEX, ...rows()].filter((s) => s !== symbol).slice(0, MOST_LIVE - 1);
     if (symbol || symbols.length) {
       // Without an answer the last prices stay, with the time they are from.
       const answer = await post<LiveAnswer>("live", { symbols, open: symbol || null }).catch(() => null);

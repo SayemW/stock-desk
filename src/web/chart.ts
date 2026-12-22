@@ -1,26 +1,48 @@
-import { createSeriesMarkers, type IChartApi } from "lightweight-charts";
+import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
+import type { Rating } from "../shared/strength.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import { AVERAGES, chartColors, makeSeries, openChart, type ChartColors } from "./chart-series.ts";
+import { makeTypePicker, type ChartType } from "./chart-type.ts";
 import { makeCompare, type CompareSource } from "./compare.ts";
-import { makeDrawings } from "./drawings.ts";
+import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { amount, el, price, signed } from "./format.ts";
 import { makePriceMarks } from "./price-marks.ts";
+import { makeStrengthLabel } from "./strength-label.ts";
 
 const VISIBLE: Record<Timeframe, number> = { D: 250, W: 156, M: 120 };
+/** Bars drawn at first, ten years of days: the library takes as long as there are bars, seen or not. */
+const LOADED = 2520;
+/** How near the oldest drawn bar the view comes before the rest are drawn too. */
+const NEAR = 100;
+
+/** How many of the oldest bars to leave out at first, so that a stock shows at once: none from `needed` on. */
+export function leftOut(bars: readonly Bar[], needed: string | null): number {
+  const most = Math.max(0, bars.length - LOADED);
+  const first = needed === null ? undefined : barFrom(bars, needed);
+  return first ? Math.min(most, bars.indexOf(first)) : most;
+}
+
+/** A base older than the bars drawn has its marks put on the first of them, where they don't belong. */
+const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: number) =>
+  hidden ? markers.filter((m) => String(m.time) > shown[0]!.time) : markers;
+
+const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
+
+interface Range { from: number; to: number }
 
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
 function makeOverlays(chart: IChartApi, { bars, relative }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
   const markers = createSeriesMarkers(bars);
-  const strength = createSeriesMarkers(relative);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
   const earnings = makeEarningsMarks(chart, bars, colors.accent, colors.background);
+  const strength = makeStrengthLabel(chart, relative, colors.strength, colors.background);
   const prices = makePriceMarks(chart, bars, colors.text);
   const strip = makeFiguresStrip(chart, { text: colors.text, up: colors.up, down: colors.down, line: colors.border, background: colors.background });
   return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
@@ -63,53 +85,157 @@ function stripFigures(figures: Financials | null, timeframe: Timeframe) {
   return timeframe === "M" ? { periods: figures?.years ?? [], unit: "Year" } : { periods: figures?.quarters ?? [], unit: "Qtr" };
 }
 
-export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, comparing: CompareSource) {
-  const colors = chartColors();
-  const chart = openChart(container, colors);
-  const series = makeSeries(chart, colors);
-  const { bases, drawings, earnings, strip, marks } = makeOverlays(chart, series, colors, toolbar);
-  const compare = makeCompare(chart, comparing, () => describe());
-  let shown: Bar[] = [];
-  let places = new Map<string, number>();
-  let about: Legend = { timeframe: "D", hasIndex: false, baseText: "" };
+/** What the chart is asked to show. */
+interface Request {
+  history: History;
+  index: History | null;
+  figures: Financials | null;
+  timeframe: Timeframe;
+}
+
+class StockChart {
+  #colors = chartColors();
+  #chart: IChartApi;
+  #series: ReturnType<typeof makeSeries>;
+  #over: ReturnType<typeof makeOverlays>;
+  #compare: ReturnType<typeof makeCompare>;
+  #type: () => ChartType;
+  #legend: HTMLElement;
+  #now: Request | null = null;
+  /** The bars drawn, and how many older ones are left out until they're asked for. */
+  #shown: Bar[] = [];
+  #hidden = 0;
+  #places = new Map<string, number>();
+  #about: Legend = { timeframe: "D", hasIndex: false, baseText: "" };
+  #drawing = false;
+  /** The view asked for, until the library has moved there. */
+  #coming: Range | null = null;
+
+  constructor(container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, types: HTMLElement, comparing: CompareSource) {
+    this.#legend = legend;
+    this.#chart = openChart(container, this.#colors);
+    this.#series = makeSeries(this.#chart, this.#colors);
+    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, toolbar);
+    this.#type = makeTypePicker(types, () => this.#series.setType(this.#shown, this.#type()));
+    this.#compare = makeCompare(this.#chart, comparing, () => this.#describe());
+    this.#chart.subscribeCrosshairMove((move) => this.#describe(this.#places.get(move.time as string)));
+    this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
+  }
+
+  setStrength(symbol: string, rating: Rating | null) {
+    this.#over.marks.setStrength(symbol, rating);
+  }
+
+  setNews(symbol: string, days: string[]) {
+    this.#over.marks.setNews(symbol, days);
+  }
+
+  /** Figures that came after the prices. Only they are drawn; another stock's are ignored. */
+  setFigures(symbol: string, figures: Financials) {
+    if (this.#now?.history.symbol !== symbol) return;
+    this.#now.figures = figures;
+    this.#drawFigures(this.#now);
+  }
+
+  show(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
+    this.#now = { history, index, figures, timeframe };
+    const bars = aggregate(history.bars, timeframe);
+    this.#hidden = leftOut(bars, earliestLine(history.symbol));
+    this.#draw(this.#now, bars, { from: bars.length - VISIBLE[timeframe], to: bars.length + 10 });
+  }
+
+  /** The same stock with newer prices: the view stays where it is. Another stock's are ignored. */
+  update(history: History, index: History | null) {
+    if (this.#now?.history.symbol !== history.symbol) return;
+    this.#now.history = history;
+    this.#now.index = index ?? this.#now.index;
+    this.#redraw(this.#now);
+  }
+
+  /** Draws the bars left out so far, once the view comes near them. */
+  #reachBack() {
+    const view = this.#view();
+    if (!this.#now || !view || !this.#hidden || this.#drawing || view.from - this.#hidden >= NEAR) return;
+    this.#hidden = 0;
+    this.#redraw(this.#now, view);
+  }
+
+  /** The bars in view, or about to be, counted from the first there is, drawn or not. */
+  #view(): Range | null {
+    if (this.#coming) return this.#coming;
+    const range = this.#chart.timeScale().getVisibleLogicalRange();
+    return range && { from: range.from + this.#hidden, to: range.to + this.#hidden };
+  }
+
+  #redraw(now: Request, view = this.#view()) {
+    this.#draw(now, aggregate(now.history.bars, now.timeframe), view);
+  }
+
+  #draw(now: Request, bars: Bar[], view: Range | null) {
+    // While the series change, the view jumps about.
+    this.#drawing = true;
+    this.#shown = bars.slice(this.#hidden);
+    this.#places = new Map(this.#shown.map((b, i) => [b.time, i]));
+    // Before the other series: days they still held from another timeframe would put their markers out.
+    this.#compare.clear();
+    this.#series.clear();
+    this.#drawFigures(now);
+    this.#drawPrices(now, bars);
+    if (view) this.#look(view);
+    this.#compare.show(now.history.symbol, this.#shown, now.timeframe);
+    this.#drawing = false;
+    this.#describe();
+  }
+
+  /** Moves the view. The library does so on the next frame, and until then tells where it was before. */
+  #look(view: Range) {
+    this.#coming = view;
+    this.#chart.timeScale().setVisibleLogicalRange({ from: view.from - this.#hidden, to: view.to - this.#hidden });
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (this.#coming !== view) return;
+      this.#coming = null;
+      this.#reachBack();
+    }));
+  }
+
+  /** The strip under the chart, and the announcements. */
+  #drawFigures({ history, figures, timeframe }: Request) {
+    const { periods, unit } = stripFigures(figures, timeframe);
+    this.#over.strip.show(indexNamed(history.symbol) ? null : periods, [...this.#places.keys()], unit);
+    this.#over.earnings.show(earningsMarks(figures, this.#shown));
+  }
+
+  #drawPrices({ history, index, timeframe }: Request, bars: Bar[]) {
+    const { symbol } = history;
+    const market = indexNamed(symbol);
+    // Against itself the S&P 500 would be a flat line.
+    const against = index && symbol !== index.symbol ? aggregate(index.bars, timeframe) : [];
+    const { strengthEnd, hasIndex } = this.#series.show(bars, this.#hidden, against, timeframe);
+    this.#series.setType(this.#shown, this.#type());
+    this.#over.drawings.show(symbol, [...this.#places.keys()]);
+    // Bases and buy points are for stocks.
+    const found = this.#over.bases.show(market ? [] : history.bars, this.#shown, timeframe);
+    const selling = market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
+    this.#over.marks.show({
+      symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, levels: found.levels,
+      firstDay: firstTrade(history),
+      markers: [
+        ...inView(found.markers, this.#shown, this.#hidden),
+        ...sellingMarkers(selling, this.#colors.down),
+        ...splitMarkers(history.splits, bars, this.#colors.text),
+      ],
+    });
+    this.#about = { timeframe, hasIndex, baseText: found.text };
+  }
 
   /** Writes the legend for the bar at a place, or the latest. */
-  function describe(at = shown.length - 1) {
-    const bar = shown[at];
-    legend.replaceChildren(...(bar ? [...legendOf(bar, shown[at - 1], about, colors), ...compare.describe()] : []));
+  #describe(at = this.#shown.length - 1) {
+    // Changing a series moves the crosshair, when the bars and what is compared don't match yet.
+    if (this.#drawing) return;
+    const bar = this.#shown[at];
+    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#about, this.#colors), ...this.#compare.describe()] : []));
   }
-  chart.subscribeCrosshairMove((move) => describe(places.get(move.time as string)));
-
-  return {
-    setStrength: marks.setStrength,
-    setNews: marks.setNews,
-    show(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
-      const { symbol } = history;
-      const market = INDEXES.find((i) => i.symbol === symbol);
-      shown = aggregate(history.bars, timeframe);
-      const times = shown.map((b) => b.time);
-      places = new Map(times.map((time, i) => [time, i]));
-      // Before the other series: days they still held from another timeframe would put their markers out.
-      compare.clear();
-      series.clear();
-      const { periods, unit } = stripFigures(figures, timeframe);
-      strip.show(market ? null : periods, times, unit);
-      // Against itself the S&P 500 would be a flat line.
-      const { lastStrength, hasIndex } = series.show(shown, index && symbol !== index.symbol ? aggregate(index.bars, timeframe) : [], timeframe);
-      drawings.show(symbol, times);
-      // Bases and buy points are for stocks.
-      const found = bases.show(market ? [] : history.bars, shown, timeframe);
-      const selling = market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
-      marks.show({
-        symbol, bars: shown, timeframe, lastStrength, levels: found.levels,
-        firstDay: firstTrade(history),
-        markers: [...found.markers, ...sellingMarkers(selling, colors.down), ...splitMarkers(history.splits, shown, colors.text)],
-      });
-      earnings.show(earningsMarks(figures, shown));
-      chart.timeScale().setVisibleLogicalRange({ from: shown.length - VISIBLE[timeframe], to: shown.length + 10 });
-      compare.show(symbol, shown, timeframe);
-      about = { timeframe, hasIndex, baseText: found.text };
-      describe();
-    },
-  };
 }
+
+export const makeChart = (container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, types: HTMLElement, comparing: CompareSource) =>
+  new StockChart(container, legend, toolbar, types, comparing);

@@ -6,6 +6,13 @@ import { overlay, type Scope } from "./overlay.ts";
 
 const COLOR = "#8b3f7d";
 const key = (symbol: string) => `stock-desk:drawings:${symbol}`;
+const kept = (symbol: string) => parseDrawings(localStorage.getItem(key(symbol)));
+
+/** The earliest day a line on the stock's chart reaches back to, or null. */
+export function earliestLine(symbol: string): string | null {
+  const days = kept(symbol).flatMap((d) => (d.kind === "line" ? [d.from.time, d.to.time] : []));
+  return days.length ? days.reduce((a, b) => (a < b ? a : b)) : null;
+}
 
 /** The buttons, in the order they stand. */
 function makeButtons(toolbar: HTMLElement) {
@@ -134,7 +141,7 @@ export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolba
       times = barTimes;
       if (next === symbol) return redraw();
       symbol = next;
-      set({ drawings: parseDrawings(localStorage.getItem(key(symbol))), tool: null, start: null, pointer: null });
+      set({ drawings: kept(symbol), tool: null, start: null, pointer: null });
     },
   };
 }

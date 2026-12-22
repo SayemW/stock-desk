@@ -66,11 +66,14 @@ const againstVolume = (jump: number, volume: number) => jump > 0 && volume > jum
 function seamOf(bars: readonly Bar[], split: Split, factor: number): number {
   const wanted = Math.log(factor);
   // A small split's jump is within what a stock can do in a day, so it has to fit well.
-  const room = Math.abs(wanted) < Math.log(4) ? 0.1 : Math.min(0.5, Math.abs(wanted) / 4);
+  const small = Math.abs(wanted) < Math.log(4);
+  const room = small ? 0.1 : Math.min(0.5, Math.abs(wanted) / 4);
   let best = -1, least = room;
   for (const i of seams(bars, split)) {
     const off = Math.min(...jumps(bars, i).map((j) => Math.abs(j - wanted)));
-    if (off < least && (off < EXACT || !againstVolume(wanted, volumeChange(bars, i)))) [best, least] = [i, off];
+    // Even better at the start of the year, far from the split's own day.
+    const far = (bars[i + NEAR]?.time ?? split.date) < split.date;
+    if (off < (small && far ? Math.min(least, EXACT) : least) && (off < EXACT || !againstVolume(wanted, volumeChange(bars, i)))) [best, least] = [i, off];
   }
   return best;
 }
@@ -101,10 +104,11 @@ function repairOne(bars: Bar[], split: Split, listedTwice: boolean): Bar[] {
 /**
  * The last recent day on which the price rises as at a reverse split that isn't listed; -1 if there
  * is none. Volume falls with the count, where a real rise comes with more. The other way round can't
- * be told: a crash brings volume just as a split would.
+ * be told: a crash brings volume just as a split would. A day still trading isn't judged, as its
+ * volume isn't a day's yet.
  */
 function unlisted(bars: readonly Bar[]): number {
-  for (let i = bars.length - 1; i > Math.max(0, bars.length - RECENT); i--) {
+  for (let i = bars.length - (bars.at(-1)?.partial ? 2 : 1); i > Math.max(0, bars.length - RECENT); i--) {
     const rise = jumps(bars, i)[0];
     if (rise > UNLISTED && volumeChange(bars, i) < -rise / 3) return i;
   }

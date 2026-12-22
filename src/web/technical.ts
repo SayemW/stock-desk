@@ -1,4 +1,4 @@
-import { priorSessions, type RatingReport } from "../shared/ratings.ts";
+import { priorSessions, type RatingReport } from "../shared/strength.ts";
 import { dailyRange, percentChange } from "../shared/series.ts";
 import type { History } from "../shared/types.ts";
 import { direction, el, signed } from "./format.ts";

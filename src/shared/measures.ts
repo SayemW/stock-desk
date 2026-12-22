@@ -1,10 +1,14 @@
 // The list of measures, the arithmetic for those that come from prices, and how a rule is met.
 import { unsteadinessOf } from "./formulas.ts";
 import { type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
-import { percentChange, sma } from "./series.ts";
+import { percentChange, RANGE_DAYS, sma, trueRange } from "./series.ts";
 import type { Bar, Period } from "./types.ts";
 
-type Extra = Pick<Measure, "unit" | "period">;
+/** Every letter a grade can be, best first: the order to sort and list them in. */
+export const GRADES = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "E"];
+const whole = { letters: GRADES.filter((g) => g.length === 1) };
+
+type Extra = Pick<Measure, "unit" | "period" | "letters">;
 const make = (kind: Measure["kind"]) => (group: GroupId, id: string, name: string, short: string, extra: Extra = {}): Measure =>
   ({ id, group, name, short, kind, ...extra });
 const number = make("number"), grade = make("grade"), flag = make("flag"), date = make("date"), text = make("text");
@@ -21,8 +25,8 @@ export const MEASURES: Measure[] = [
   number("ratings", "strength6", "Relative strength, 6 months", "RS 6M"),
   number("ratings", "strength3", "Relative strength, 3 months", "RS 3M"),
   number("ratings", "industryRating", "Industry group rating", "Ind rtg"),
-  grade("ratings", "pressure", "Buying and selling pressure", "Buy/sell"),
-  grade("ratings", "business", "Sales, margins and return on equity", "Sales+profit"),
+  grade("ratings", "pressure", "Buying and selling pressure", "Buy/sell", whole),
+  grade("ratings", "business", "Sales, margins and return on equity", "Sales+profit", whole),
   number("ratings", "steadiness", "Earnings steadiness (99 is steadiest)", "Steady"),
 
   ...quarters("earnings", "eps", "EPS"),
@@ -105,29 +109,32 @@ export function ruleKey({ measure, n, unit }: Rule): string {
 }
 
 export const MAX_RULES = 40;
-const LETTERS = ["A", "B", "C", "D", "E"];
+
+const isBound = (x: unknown) => x === undefined || Number.isFinite(x);
+const isDay = (x: unknown) => x === undefined || (typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x));
+
+/** Whether a rule has the limits that its kind of measure goes by. */
+const LIMITS: Record<Measure["kind"], (rule: Rule, measure: Measure) => boolean> = {
+  number: ({ min, max }) => isBound(min) && isBound(max) && (min !== undefined || max !== undefined),
+  grade: ({ grades }, { letters }) => Array.isArray(grades) && grades.length > 0 && grades.every((g) => letters!.includes(g)),
+  flag: ({ is }) => typeof is === "boolean",
+  date: ({ from, to }) => isDay(from) && isDay(to) && (from !== undefined || to !== undefined),
+  text: () => false,
+};
 
 export function validRule(input: unknown): input is Rule {
   if (!input || typeof input !== "object") return false;
   const rule = input as Rule;
   const found = typeof rule.measure === "string" && !rule.measure.includes(":") ? parseKey(ruleKey(rule)) : null;
-  if (!found) return false;
-  const bound = (x: unknown) => x === undefined || Number.isFinite(x);
-  const day = (x: unknown) => x === undefined || (typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x));
-  switch (found.measure.kind) {
-    case "number": return bound(rule.min) && bound(rule.max) && (rule.min !== undefined || rule.max !== undefined);
-    case "grade": return Array.isArray(rule.grades) && rule.grades.length > 0 && rule.grades.every((g) => LETTERS.includes(g));
-    case "flag": return typeof rule.is === "boolean";
-    case "date": return day(rule.from) && day(rule.to) && (rule.from !== undefined || rule.to !== undefined);
-    default: return false;
-  }
+  return found !== null && LIMITS[found.measure.kind](rule, found.measure);
 }
 
 export function meets(rule: Rule, value: Value): boolean {
   if (value === null) return false;
   if (typeof value === "boolean") return value === rule.is;
   if (typeof value === "number") return value >= (rule.min ?? -Infinity) && value <= (rule.max ?? Infinity);
-  if (rule.grades) return rule.grades.includes(value);
+  // An A in a rule takes in A+ and A-.
+  if (rule.grades) return rule.grades.includes(value) || rule.grades.includes(value.charAt(0));
   return value >= (rule.from ?? "") && value <= (rule.to ?? "9999");
 }
 
@@ -185,58 +192,78 @@ export function overPeriod(s: Series, id: string, n: number, unit: PeriodUnit): 
   return back >= 0 ? percentChange(price, s.close[back]!) : null;
 }
 
-/** The measures that need only the bars, and the index's close by day for the strength line. */
-export function priceValues(s: Series, index: ReadonlyMap<string, number>): Record<string, Value> {
-  const count = s.close.length, last = count - 1;
-  // The latest finished day, for what needs a whole day's volume and range.
-  const full = s.partial ? last - 1 : last;
-  const price = s.close[last]!;
-  const year = Math.max(0, count - 252);
-  const average50 = full >= 50 ? mean(s.volume, full - 50, full) : null;
-  let dollars = 0, up = 0, down = 0;
-  if (full >= 50) {
-    for (let i = full - 49; i <= full; i++) {
-      dollars += s.close[i]! * s.volume[i]!;
-      if (s.close[i]! > s.close[i - 1]!) up += s.volume[i]!;
-      else if (s.close[i]! < s.close[i - 1]!) down += s.volume[i]!;
-    }
-  }
-  const closes = Array.from(s.close.subarray(Math.max(0, count - 200)));
-  const average = (length: number) => sma(closes, length).at(-1) ?? null;
-  const inOrder = (...lengths: number[]) => {
-    const found = lengths.map(average);
-    return found.includes(null) ? null : found.every((v, i) => !i || found[i - 1]! > v!);
+/** What needs whole days' volume and range; `full` is the latest finished day, -1 without one. */
+function fullDayValues(s: Series, full: number): Record<string, Value> {
+  if (full < 0) return { volume: null, volumeVsAverage: null, avgVolume: null, dollarVolume: null, upDownVolume: null, closingRange: null, range: null };
+  const volume = s.volume[full]!, low = s.low[full]!, high = s.high[full]!;
+  return {
+    volume,
+    ...fiftyDays(s, full),
+    closingRange: high > low ? (100 * (s.close[full]! - low)) / (high - low) : null,
+    range: averageRange(s, full),
   };
-  let range: number | null = null;
-  if (full >= 21) {
-    let sum = 0;
-    for (let i = full - 20; i <= full; i++) sum += Math.max(s.high[i]!, s.close[i - 1]!) - Math.min(s.low[i]!, s.close[i - 1]!);
-    range = (100 * sum) / 21 / s.close[full]!;
+}
+
+/** Volume over the 50 days up to `full`, the average being of the 50 before it. */
+function fiftyDays(s: Series, full: number): Record<string, Value> {
+  if (full < 50) return { volumeVsAverage: null, avgVolume: null, dollarVolume: null, upDownVolume: null };
+  const average = mean(s.volume, full - 50, full);
+  let dollars = 0, up = 0, down = 0;
+  for (let i = full - 49; i <= full; i++) {
+    const close = s.close[i]!, before = s.close[i - 1]!, volume = s.volume[i]!;
+    dollars += close * volume;
+    if (close > before) up += volume;
+    else if (close < before) down += volume;
   }
+  return {
+    volumeVsAverage: average ? percentChange(s.volume[full]!, average) : null,
+    avgVolume: average,
+    dollarVolume: dollars / 50,
+    upDownVolume: down ? up / down : null,
+  };
+}
+
+/** The mean of 21 days' true ranges, each a percent of its own close. */
+function averageRange(s: Series, full: number): number | null {
+  if (full < RANGE_DAYS) return null;
+  let sum = 0;
+  for (let i = full - RANGE_DAYS + 1; i <= full; i++) sum += trueRange(s.high[i]!, s.low[i]!, s.close[i]!, s.close[i - 1]!);
+  return sum / RANGE_DAYS;
+}
+
+/** Whether each average is over the next longer one; null while one is missing. */
+function averagesInOrder(closes: number[], lengths: number[]): boolean | null {
+  const found = lengths.map((length) => sma(closes, length).at(-1) ?? null);
+  return found.includes(null) ? null : found.every((v, i) => !i || found[i - 1]! > v!);
+}
+
+/** How far the stock's price over the index's is from its highest in a year. */
+function lineOffHigh(s: Series, year: number, index: ReadonlyMap<string, number>): number | null {
   const line: number[] = [];
-  for (let i = year; i < count; i++) {
+  for (let i = year; i < s.close.length; i++) {
     const at = index.get(s.time[i]!);
     if (at) line.push(s.close[i]! / at);
   }
   // Half a year at least, and only if it reaches the latest day.
-  const lineOffHigh = line.length >= 126 && index.has(s.time[last]!) ? percentChange(line.at(-1)!, Math.max(...line)) : null;
-  const low = full < 0 ? 0 : s.low[full]!, high = full < 0 ? 0 : s.high[full]!;
+  return line.length >= 126 && index.has(s.time.at(-1)!) ? percentChange(line.at(-1)!, Math.max(...line)) : null;
+}
+
+/** The measures that need only the bars, and the index's close by day for the strength line. */
+export function priceValues(s: Series, index: ReadonlyMap<string, number>): Record<string, Value> {
+  const last = s.close.length - 1, year = Math.max(0, last - 251);
+  const price = s.close[last]!;
+  const closes = Array.from(s.close.subarray(Math.max(0, last - 199)));
+  const line = lineOffHigh(s, year, index);
   return {
     price,
     change: last ? percentChange(price, s.close[last - 1]!) : null,
-    shortAverages: inOrder(10, 21, 50),
-    longAverages: inOrder(50, 150, 200),
+    shortAverages: averagesInOrder(closes, [10, 21, 50]),
+    longAverages: averagesInOrder(closes, [50, 150, 200]),
     offHigh: percentChange(price, Math.max(...s.high.subarray(year))),
     aboveLow: percentChange(price, Math.min(...s.low.subarray(year))),
-    lineOffHigh,
-    lineHigh: lineOffHigh === null ? null : lineOffHigh >= 0,
-    volume: full < 0 ? null : s.volume[full]!,
-    volumeVsAverage: average50 ? percentChange(s.volume[full]!, average50) : null,
-    avgVolume: average50,
-    dollarVolume: full >= 50 ? dollars / 50 : null,
-    upDownVolume: down ? up / down : null,
-    closingRange: high > low ? (100 * (s.close[full]! - low)) / (high - low) : null,
-    range,
+    lineOffHigh: line,
+    lineHigh: line === null ? null : line >= 0,
+    ...fullDayValues(s, s.partial ? last - 1 : last),
   };
 }
 

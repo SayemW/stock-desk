@@ -2,6 +2,7 @@
 import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi } from "lightweight-charts";
 import { relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
+import { makeTypeSeries } from "./chart-type.ts";
 import { align } from "./compare.ts";
 
 /** The colours the chart takes from the page, and those of its own lines. */
@@ -37,8 +38,10 @@ export function openChart(container: HTMLElement, colors: ChartColors): IChartAp
 /** A line with no price written at its end. */
 const QUIET = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false } as const;
 
-function addSeries(chart: IChartApi, { up, down, ink, market, strength }: ChartColors) {
+function addSeries(chart: IChartApi, colors: ChartColors) {
+  const { up, down, ink, market, strength } = colors;
   const bars = chart.addSeries(BarSeries, { upColor: up, downColor: down, thinBars: false });
+  const typed = makeTypeSeries(chart, bars, colors);
   // The S&P 500 in a band along the top, on a scale of its own: its course, without squeezing the prices.
   const index = chart.addSeries(LineSeries, { ...QUIET, color: market, priceScaleId: "spx", crosshairMarkerVisible: false });
   chart.priceScale("spx").applyOptions({ mode: PriceScaleMode.Logarithmic, scaleMargins: { top: 0.02, bottom: 0.72 } });
@@ -52,34 +55,43 @@ function addSeries(chart: IChartApi, { up, down, ink, market, strength }: ChartC
   chart.panes()[0]!.setStretchFactor(4);
   chart.panes()[1]!.setStretchFactor(1);
   const averages = [0, 1, 2].map(() => chart.addSeries(LineSeries, { ...QUIET, crosshairMarkerVisible: false }));
-  return { bars, index, relative, volume, volumeAverage, averages };
+  return { bars, typed, index, relative, volume, volumeAverage, averages };
 }
 
 export function makeSeries(chart: IChartApi, colors: ChartColors) {
-  const { bars, index, relative, volume, volumeAverage, averages } = addSeries(chart, colors);
+  const { bars, typed, index, relative, volume, volumeAverage, averages } = addSeries(chart, colors);
 
   return {
     bars,
     relative,
-    /** Takes the index off before the bars change, so that no days are left over from it. */
-    clear: () => index.setData([]),
-    /** Draws the bars and what is worked out from them, with the index's bars (none for no index). */
-    show(shown: Bar[], market: Bar[], timeframe: Timeframe) {
-      const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null ? [] : [{ time: shown[i]!.time, value }]));
-      const closes = shown.map((b) => b.close);
+    /** Draws the same bars another way. */
+    setType: typed.show,
+    /** Takes off what lies over the bars before they change, so that no days are left over from it. */
+    clear() {
+      typed.clear();
+      index.setData([]);
+    },
+    /**
+     * Draws the bars but the first `hidden`, and what is worked out from all of them, with the
+     * index's bars (none for no index).
+     */
+    show(all: Bar[], hidden: number, market: Bar[], timeframe: Timeframe) {
+      const shown = all.slice(hidden);
+      const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null || i < hidden ? [] : [{ time: all[i]!.time, value }]));
+      const closes = all.map((b) => b.close);
       bars.setData(shown);
       averages.forEach((series, i) => {
         const average = AVERAGES[timeframe][i];
         series.setData(average ? line(sma(closes, average[0])) : []);
         if (average) series.applyOptions({ color: average[1] });
       });
-      volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: b.close >= (closes[i - 1] ?? b.open) ? colors.up : colors.down })));
-      volumeAverage.setData(line(sma(shown.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
+      volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: b.close >= (closes[hidden + i - 1] ?? b.open) ? colors.up : colors.down })));
+      volumeAverage.setData(line(sma(all.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
       const strength = relativeStrength(shown, market);
       relative.setData(strength);
-      const against = line(align(shown, market));
+      const against = line(align(all, market));
       index.setData(against);
-      return { lastStrength: strength.at(-1)?.time, hasIndex: against.length > 0 };
+      return { strengthEnd: strength.at(-1), hasIndex: against.length > 0 };
     },
   };
 }

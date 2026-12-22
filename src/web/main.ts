@@ -44,7 +44,7 @@ function step(by: number) {
 }
 
 const player = makePlayer($("#play"), () => step(1));
-const chart = makeChart($("#chart"), $("#legend"), $("#draw"), { box: $("#compare"), load: getHistory, search: findSymbols });
+const chart = makeChart($("#chart"), $("#legend"), $("#draw"), $("#type"), { box: $("#compare"), load: getHistory, search: findSymbols });
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
@@ -108,7 +108,7 @@ function setRankings(next: Rankings, progress: string) {
 }
 
 function showLive(answer: LiveAnswer) {
-  stock.update(answer.today);
+  stock.update(answer);
   table.setLive(answer.quotes);
   const prices = pricesAsOf(answer);
   const day = rankings.ratings?.date;
