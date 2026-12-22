@@ -7,7 +7,8 @@ import type { Company, Financials, History, Market, SymbolInfo } from "./types.t
 export interface StockFile extends SymbolInfo {
   bars: ShortBars;
   splits: History["splits"];
-  dividends: NonNullable<History["dividends"]>;
+  /** Null where they weren't fetched, which isn't the same as none paid. */
+  dividends: NonNullable<History["dividends"]> | null;
   firstTrade: string | null;
   /** Null for a stock whose company SEC has no figures of. */
   company: Company | null;
@@ -23,7 +24,7 @@ export function stockFile(file: Omit<StockFile, "bars"> & { bars: History["bars"
 }
 
 export const historyOf = ({ symbol, bars, splits, dividends, firstTrade }: StockFile, fetchedAt: string): History =>
-  ({ symbol, bars: readBars(bars), splits, dividends, firstTradeDate: firstTrade, fetchedAt });
+  ({ symbol, bars: readBars(bars), splits, ...(dividends && { dividends }), firstTradeDate: firstTrade, fetchedAt });
 
 /** The stored quarters and years as the panel shows them. */
 export const financialsOf = ({ company }: StockFile): Financials =>
@@ -33,8 +34,14 @@ export interface MarketFile {
   /** The session that the whole set is of. */
   day: string;
   market: Market;
-  /** The indexes, two years of each. */
+  /** Two years of the S&P 500. The other indexes have a file each, as `ShortBars`: "index/^IXIC". */
   indexes: Record<string, ShortBars>;
+}
+
+/** Of each stock its last close, the means of its latest 49 and 199 closes, and its splits of the last year. */
+export interface KnownFile {
+  day: string;
+  stocks: Record<string, [close: number, mean49: number | null, mean199: number | null, splits?: [date: string, ratio: number][]]>;
 }
 
 /** The lengths there is a file for, in sessions and in months. A week is five sessions. */

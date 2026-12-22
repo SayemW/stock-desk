@@ -2,6 +2,7 @@ import { backToPlace } from "./place.ts";
 import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
+import { isGroup } from "../shared/industry.ts";
 import type { History, Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
 import { makeAlerts } from "./alerts.ts";
@@ -13,7 +14,7 @@ import { checklist } from "./checklist.ts";
 import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
 import { dayText, el } from "./format.ts";
-import { industryPanel } from "./industry-panel.ts";
+import { getGroups, industryPanel } from "./industry-panel.ts";
 import { hearOtherTabs, own } from "./keep.ts";
 import { expect, forget, getHistory } from "./kept.ts";
 import { startLive } from "./live.ts";
@@ -72,7 +73,7 @@ alerts.watch(() => chart.refreshAlerts());
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
   ...patternPanels,
-  industryPanel(open),
+  industryPanel({ open, report: (name) => reports.open(name) }),
   checklist,
   numbersPanel,
   ownersPanel,
@@ -127,6 +128,15 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
     // While the first download runs, most have no measures: those are asked for one by one, as in a list.
     void table.unmeasured().then((missing) => { if (reports.showing("flagged")) void rows.load(missing); });
     return symbols.length ? "All flagged stocks" : "No flags yet: keys 1 to 5 flag the open stock";
+  },
+  async "all-groups"() {
+    player.stop();
+    rows.cancel();
+    const { groups, complete } = await getGroups();
+    if (!reports.showing("all-groups")) return "";
+    table.setGroups(groups.map((group) => ({ symbol: group.symbol, name: group.name, values: { ...group, group: group.name } })));
+    table.select(stock.symbol);
+    return complete ? "" : "Partial: the download isn't complete, so ranks may change";
   },
 });
 
@@ -225,7 +235,7 @@ async function onAddress() {
   if (symbol !== stock.symbol) void stock.select(symbol);
 }
 
-const live = startLive({ open: () => stock.symbol, rows: table.visible, show: showLive });
+const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => table.visible().filter((symbol) => !isGroup(symbol)), show: showLive });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
   ofList: [$("#rename-list"), $("#delete-list")], newScreen: () => $("#screens").click(),

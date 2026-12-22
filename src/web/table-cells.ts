@@ -2,7 +2,7 @@
 import { GRADES } from "../shared/measures.ts";
 import { officialKey, type Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
-import { choices, layout } from "./columns.ts";
+import { choices, GROUP_COLUMNS, layout } from "./columns.ts";
 import { ADJ, officially } from "./eps-mark.ts";
 import { amount, direction, price, signed } from "./format.ts";
 
@@ -30,6 +30,9 @@ export function columns(ids: string[]) {
       text: !m || m.kind === "text", percent: m?.unit === "%", unit: m?.unit };
   });
 }
+/** The same where the rows are industry groups. */
+export const groupColumns = () => [...GROUP_COLUMNS].map(([key, { short, kind, unit }]) =>
+  ({ key, title: short, text: kind === "text", percent: unit === "%", unit }));
 export type Rated = Entry & { values?: Record<string, Value> };
 export function read(row: Rated, key: string) {
   // The stored growth is from before the results this row is listed for.
@@ -39,8 +42,7 @@ export function read(row: Rated, key: string) {
 }
 
 // Keep numbers at source precision and label percentages in the header.
-export function tableCsv(rows: Rated[], ids = layout(null).visible): string {
-  const COLUMNS = columns(ids);
+export function tableCsv(rows: Rated[], ids = layout(null).visible, COLUMNS: readonly Column[] = columns(ids)): string {
   const header = COLUMNS.map(c => (c.title + (c.percent ? " (%)" : "")).replace(/.*,.*/, t => '"' + t + '"')).join(",");
   const lines = rows.map(row => COLUMNS.map(c => {
     const value = read(row, c.key);
