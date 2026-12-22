@@ -156,3 +156,62 @@ test("without tables, a pair is taken only where nothing else could be meant", (
   const loss = read("<div>Loss per diluted share $ ( 0.05 ) $ ( 0.12 ) Adjusted loss per diluted share $ ( 0.02 ) $ ( 0.09 ) end</div>", { now: -0.05, before: -0.12 });
   assert.deepEqual(loss.adjusted, { now: -0.02, before: -0.09 });
 });
+
+test("cells a browser hides take no columns", () => {
+  const hidden = `<td colspan="3" style="display:none"></td>`;
+  const html = `<table><tr><td></td>${hidden}<td colspan="2">Three Months Ended March 31,</td></tr><tr><td></td><td>2026</td><td>2025</td></tr>
+    <tr><td>Diluted EPS</td><td>0.12</td><td>0.06</td></tr><tr><td>Adjusted diluted EPS</td>${hidden}<td>0.14</td><td>0.07</td></tr></table>`;
+  assert.deepEqual(readTables(html)[0]!.rows[0]!.map((c) => [c.from, c.to]), [[0, 1], [1, 3]]);
+  assert.deepEqual(releaseEps(html, { end: "2026-03-31", official: { now: 0.12, before: 0.06 } }).adjusted, { now: 0.14, before: 0.07 });
+});
+
+test("a line above says what net income below it holds, and doesn't end the headings", () => {
+  const heads = ["|2:Three Months Ended September 30,", "|2026|2025"];
+  const lines = table(...heads, "Net income|9,637|6,081", "3:Diluted Earnings Per Share As Reported", "Net income|0.26|0.17", "3:Adjusted Diluted Earnings Per Share", "Net income|0.35|0.30");
+  assert.deepEqual(read(lines, { now: 0.26, before: 0.17 }).adjusted, { now: 0.35, before: 0.3 });
+  // A title that names both sums and figures per share leaves sums what they are.
+  const title = table("3:Reconciliation of Adjusted Net Income and Adjusted Earnings per Share", ...heads, "Adjusted net income|1,083.9|966.1", "3:Adjusted Earnings per Share", "Basic|3.03|2.69", "Diluted|3.02|2.68");
+  assert.deepEqual(read(title, { now: 2.89, before: 2.49 }).adjusted, { now: 3.02, before: 2.68 });
+});
+
+test("net income under \"Per share\" is earnings per share, and a sum beside it isn't", () => {
+  const html = table("|2:Three months ended|2:Three months ended", "|2:September 30, 2026|2:September 30, 2025", "||Per||Per", "|Amount|Diluted Share|Amount|Diluted Share",
+    "Net income attributable to the company|308.68|5.22|372.95|5.86", "Impairment|1.00|0.02|2.00|0.04", "Adjusted net income attributable to the company|308.68|5.24|362.29|5.69");
+  const found = read(html, { now: 5.22, before: 5.86 });
+  assert.deepEqual([found.adjusted, found.official], [{ now: 5.24, before: 5.69 }, { now: 5.22, before: 5.86 }]);
+});
+
+test("a heading that names the units doesn't make a sum earnings per share", () => {
+  const html = table("|2:Three Months Ended September 30, (in millions, except per share data)", "|2026|2025", "Adjusted net income|53.12|49.85", "Diluted EPS|0.52|0.57");
+  assert.equal(read(html, { now: 0.52, before: 0.57 }).adjusted.now, null);
+});
+
+test("the year before may stand only in a row that says less", () => {
+  const html = table("Quarter ended September 30, 2026|Reported|Adjusted", "Diluted EPS|0.66|1.08") + table("|2:Three Months Ended September 30,", "|2026|2025", "Adjusted EPS|1.08|0.41");
+  assert.deepEqual(read(html, { now: 0.66, before: -0.28 }).adjusted, { now: 1.08, before: 0.41 });
+});
+
+test("figures before tax, before provisions, or at other exchange rates aren't adjusted EPS", () => {
+  const heads = ["|2:Three Months Ended September 30,", "|2026|2025"], known = { now: 0.32, before: 0.1 };
+  const tax = table(...heads, "Net income per share before non-GAAP tax adjustments - diluted|1.01|0.69", "Net income per share after non-GAAP tax adjustments - diluted|0.81|0.55");
+  const ptpp = table(...heads, "Core earnings PTPP diluted earnings per share|1.01|0.69", "Core diluted earnings per share|0.81|0.55");
+  const rates = table(...heads, "Adjusted diluted EPS|0.81|0.55") + table("4:Schedules - Currency Neutral Results", ...heads.map((row) => `${row}|`), "Adjusted diluted EPS|0.83|0.55|");
+  for (const html of [tax, ptpp, rates]) assert.deepEqual(read(html, known).adjusted, { now: 0.81, before: 0.55 });
+});
+
+test("a title about non-GAAP measures doesn't make an \"as reported\" row adjusted", () => {
+  const html = table("3:NON-GAAP FINANCIAL MEASURES", "|2:Three Months Ended September 30,", "|2026|2025", "Diluted earnings per share, as reported|3.04|2.67", "Adjusted diluted earnings per share|3.02|2.47");
+  const found = read(html, { now: 3.04, before: 2.67 });
+  assert.deepEqual([found.adjusted, found.official], [{ now: 3.02, before: 2.47 }, { now: 3.04, before: 2.67 }]);
+});
+
+test("distributable earnings are named, and not taken", () => {
+  const html = `<p>Distributable Earnings of $1.2 billion, or $0.34 per share</p>${table("|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|0.40|0.35")}`;
+  assert.equal(read(html).how, "no adjusted EPS in its tables (distributable earnings only)");
+});
+
+test("a long title over the table still says which day its columns are of", () => {
+  const html = table("5:The Company and Subsidiaries, Condensed Consolidated Statement of Earnings, Third Quarter Ended September 30, 2026 and 2025", "|2026|2025||",
+    "Diluted earnings per share|0.53|0.94||", "Diluted earnings per share, excluding specified items|1.42|1.30||");
+  assert.deepEqual(read(html).adjusted, { now: 1.42, before: 1.3 });
+});
