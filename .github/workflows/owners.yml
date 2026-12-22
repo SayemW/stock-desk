@@ -1,8 +1,6 @@
 name: Owners
 on:
-  schedule:
-    # Sundays, when the daily data isn't built. SEC has a new quarter four times a year; without one this is over in a minute.
-    - cron: "23 9 * * 0"
+  # By hand only, until the first numbers have been looked at. Then also on Sundays, when the daily data isn't built.
   workflow_dispatch:
     inputs:
       new:
@@ -14,32 +12,38 @@ on:
         default: false
 permissions:
   contents: write
-# Never beside the daily run: SEC counts what both ask. By hand, not between 21:00 and 10:00 UTC either:
-# of two runs that wait here, GitHub drops the older.
+# Never beside the daily run: SEC counts what both ask. With this queue none of those waiting is dropped.
 concurrency:
   group: daily-data
+  queue: max
 jobs:
   count:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      GH_TOKEN: ${{ github.token }}
       DATA_DIR: ${{ github.workspace }}/data
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci --omit=dev --include=optional --ignore-scripts
       - run: node scripts/owners-publish.ts fetch owners
+        # Only these two steps get the token: the others run code that others wrote.
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: node --disable-warning=ExperimentalWarning scripts/owners.ts owners "$NEW"
         env:
-          NEW: ${{ inputs.new || '1' }}
-      - if: github.event_name == 'schedule' || inputs.publish
+          NEW: ${{ inputs.new }}
+      - if: inputs.publish
         run: node scripts/owners-publish.ts publish owners
+        env:
+          GH_TOKEN: ${{ github.token }}
       # To look at a trial's numbers. Only what SEC itself publishes is in it.
-      - if: github.event_name == 'workflow_dispatch' && !inputs.publish
+      - if: ${{ !inputs.publish }}
         uses: actions/upload-artifact@v4
         with:
           name: owners
