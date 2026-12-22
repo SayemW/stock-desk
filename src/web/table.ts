@@ -3,7 +3,9 @@ import { choices, editColumns, layout, type Layout } from "./columns.ts";
 import { GRADES } from "../shared/measures.ts";
 import type { TableValues, Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
+import { post } from "./api.ts";
 import { amount, direction, el, price, signed } from "./format.ts";
+import { pastDay } from "./past.ts";
 
 /** A stock's ratings from 1 to 99; null where there is none. */
 export interface Scores {
@@ -185,15 +187,14 @@ class StockTable {
     this.count.textContent = symbols.length + (symbols.length === 1 ? " stock" : " stocks");
     if (!symbols.length) return;
     try {
-      const response = await fetch("/api/values", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbols, ids }) });
-      if (!response.ok) throw new Error();
-      const result: TableValues = await response.json();
+      const result = await post<TableValues>("values", { symbols, ids });
       if (this.generation !== request) return;
       this.extra = new Map(result.rows.map(row => [row.symbol, row]));
       for (const [symbol, quote] of this.quotes) {
         if (superseded(quote.day, this.extra.get(symbol))) this.quotes.delete(symbol);
       }
-      if (result.updated && result.rows.length) {
+      if (pastDay()) this.count.textContent += " · as of " + result.asOf;
+      else if (result.updated && result.rows.length) {
         const updated = new Date(result.updated);
         const stamp = updated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         const today = updated.toDateString() === new Date().toDateString();
@@ -326,6 +327,14 @@ class StockTable {
     this.extra.clear();
     this.wrap.scrollTop = 0;
     this.reload();
+  }
+
+  /** Forgets every value, before the same stocks are shown on another day. */
+  clear() {
+    this.entries = this.entries.map(({ symbol }) => ({ symbol }));
+    this.quotes.clear();
+    this.extra.clear();
+    this.draw();
   }
 
   setRows(rows: Row[]) {

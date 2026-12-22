@@ -11,7 +11,7 @@ const BATCH = 20;
 
 type SparkAnswer = Record<string, { timestamp?: number[]; close?: (number | null)[]; chartPreviousClose?: number | null } | undefined>;
 
-type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: { meta: { chartPreviousClose?: number | null } }[] } };
+export type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: { meta: { chartPreviousClose?: number | null } }[] } };
 
 /** The latest price of each symbol that Yahoo has one for. */
 export function parseSpark(symbols: string[], answer: SparkAnswer): Map<string, LiveQuote> {

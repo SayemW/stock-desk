@@ -5,6 +5,7 @@ import type { Bar } from "../shared/types.ts";
 import { makeAlertStore, type AlertStore } from "./alert-store.ts";
 import { el, price } from "./format.ts";
 import type { Panel } from "./panels.ts";
+import { pastDay } from "./past.ts";
 
 const MOST = 100;
 const REFRESH = 300_000;
@@ -94,7 +95,8 @@ export function makeAlerts(select: (symbol: string) => void) {
         return;
       }
       const { form, setBars: show } = makeForm(store, stock.symbol);
-      show(stock.history?.bars ?? []);
+      // Alerts are about today: a past day's buy point isn't one to wait for.
+      show(pastDay() ? [] : stock.history?.bars ?? []);
       setBars = (symbol, bars) => {
         if (symbol === stock.symbol && root.isConnected) show(bars);
       };

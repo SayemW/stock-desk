@@ -100,6 +100,9 @@ test("the day asked for becomes the session by it, within the last year", () => 
   assert.equal(sessionBy(sessions[252]!, sessions).before, null);
   assert.throws(() => sessionBy(sessions[251]!, sessions), /can't be shown/);
   assert.throws(() => sessionBy(at, sessions.slice(0, 200)), /enough prices/);
+  // The index goes back decades, the stocks two years.
+  const long = Array.from({ length: 5000 }, (_, i) => new Date(NOW - (4999 - i) * 86_400_000).toISOString().slice(0, 10));
+  assert.equal(sessionBy(long.at(-2)!, long).first, long[5000 - 505 + 252]);
 });
 
 test("what can't be shown for a past day is refused, never answered with today's", async () => {
