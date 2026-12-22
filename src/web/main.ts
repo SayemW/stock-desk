@@ -140,7 +140,7 @@ const rowActions = makeRowActions($("#tablewrap"), {
 table.picks.changed = rowActions.show;
 
 function setRankings(next: Rankings, progress: string) {
-  const { ratings, grades } = next, newer = ratings && ratings.date !== rankings.ratings?.date;
+  const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
   $("#download").textContent = progress;
   panels.refresh("technical");
