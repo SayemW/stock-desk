@@ -34,6 +34,8 @@ const ADVANCE_DAYS = 26 * WEEK;
 const ADVANCE = 1.3;
 /** Volume on the breakout day, against average, that counts as heavy enough. */
 export const BREAKOUT_VOLUME = 1.4;
+/** Judged on the figure as shown, to one decimal, so that "1.4×" is never called light. */
+export const isLight = (ratio: number) => Math.round(ratio * 10) / 10 < BREAKOUT_VOLUME;
 /** How far under the buy point the loss is cut; a breakout that closes under this has failed. */
 export const STOP = 0.08;
 
@@ -164,4 +166,15 @@ export function findBases(bars: Bar[]): Base[] {
   const s = bars.length ? shape(bars, start, bars.length - 1) : null;
   if (s && advanced(bars, start)) found.push(describe(s, bars.length - 1, false));
   return found;
+}
+
+/** How many days after a breakout a base still counts as the current one. */
+const FRESH = 40;
+
+/** The base that can still be acted on: forming, or broken out of lately and holding. */
+export function currentBase(bases: Base[], daily: Bar[]): Base | undefined {
+  const base = bases.at(-1);
+  if (!base || base.status === "failed") return undefined;
+  if (base.status === "forming") return base;
+  return daily.slice(-FRESH).some((b) => b.time === base.end) ? base : undefined;
 }

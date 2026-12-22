@@ -55,3 +55,25 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
 }
 #ratings :is(th, td):first-child { text-align: left; }
 #ratings summary { color: var(--dim); cursor: pointer; margin: 4px 0 10px; }
+#strip { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 3px; background: var(--panel); border-left: 1px solid var(--line); }
+#strip button { writing-mode: vertical-rl; padding: 9px 3px; }
+#panel { width: 250px; flex: none; overflow: auto; border-left: 1px solid var(--line); padding: 6px 10px; }
+#panel[hidden] { display: none; }
+#panel header { display: flex; justify-content: space-between; align-items: center; padding: 0; border: 0; }
+#panel h2 { font-size: 13px; margin: 0; }
+#panel h3 { font-size: 12px; margin: 10px 0 2px; }
+#panel dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+#panel dt { color: var(--dim); }
+#panel dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+#panel p { color: var(--dim); }
+/* Not room for both: an open panel takes the figures' place. */
+@media (max-width: 1200px) { #top:has(#panel:not([hidden])) #figures { display: none; } }
+@media (max-width: 760px) {
+  /* Under the chart, where they're found without scrolling past the figures. */
+  #panel { order: 1; }
+  #figures { order: 2; }
+  #strip { flex-direction: row; border-left: 0; }
+  #strip button { writing-mode: horizontal-tb; padding: 3px 9px; }
+  #panel { width: auto; border-left: 0; }
+  #top:has(#panel:not([hidden])) #figures { display: block; }
+}

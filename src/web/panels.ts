@@ -1,0 +1,59 @@
+// The panels that open at the side of the screen, one at a time, from the strip at its edge.
+// A new panel is one entry in the list given to makePanels.
+import type { History } from "../shared/types.ts";
+import { el } from "./format.ts";
+
+/** What a panel is told about: the stock on the chart, and its prices once they're here. */
+export interface Stock {
+  symbol: string;
+  history: History | null;
+  /** Why there are no prices, when there will be none. */
+  error?: string;
+}
+
+export interface Panel {
+  id: string;
+  title: string;
+  /** Fills `root`, which is empty. Called when the panel opens and when the stock changes. */
+  render(root: HTMLElement, stock: Stock): void;
+}
+
+export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]) {
+  let stock: Stock = { symbol: "", history: null };
+  let open = panels.find((p) => p.id === localStorage.getItem("panel"));
+
+  function draw() {
+    for (const button of strip.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.panel === open?.id));
+    }
+    box.hidden = !open;
+    box.replaceChildren();
+    if (!open) return;
+    const head = el("header");
+    const close = el("button", "×", { "aria-label": `Close ${open.title}`, title: "Close" });
+    close.onclick = () => choose(undefined);
+    head.append(el("h2", `${open.title} · ${stock.symbol}`), close);
+    const body = el("div");
+    box.append(head, body);
+    open.render(body, stock);
+  }
+
+  function choose(panel: Panel | undefined) {
+    open = panel;
+    localStorage.setItem("panel", panel?.id ?? "");
+    draw();
+  }
+
+  for (const panel of panels) {
+    const button = el("button", panel.title, { "data-panel": panel.id });
+    button.onclick = () => choose(open === panel ? undefined : panel);
+    strip.append(button);
+  }
+
+  return {
+    show(next: Stock) {
+      stock = next;
+      draw();
+    },
+  };
+}

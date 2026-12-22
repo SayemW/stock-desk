@@ -4,7 +4,9 @@ import type { BulkStatus } from "../server/bulk.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
+import { basesPanel } from "./bases-panel.ts";
 import { makeChart } from "./chart.ts";
+import { makePanels } from "./panels.ts";
 import { makeReports } from "./reports.ts";
 import { showFigures } from "./figures.ts";
 import { el } from "./format.ts";
@@ -12,6 +14,7 @@ import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const chart = makeChart($("#chart"), $("#legend"));
+const panels = makePanels($("#strip"), $("#panel"), [basesPanel]);
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), select);
 const status = $("#status");
 const enc = encodeURIComponent;
@@ -53,10 +56,12 @@ async function select(next: string) {
   status.textContent = "";
   $("#title").textContent = `${next} …`;
   showFigures($("#financials"), "Getting the company's figures…");
+  panels.show({ symbol, history: null });
   try {
     const history = await get<History>(`history/${enc(next)}`);
     if (symbol !== next) return;
     current = { history, figures: null };
+    panels.show({ symbol, history });
     const found = await get<SymbolInfo[]>(`search?q=${enc(next)}`);
     if (symbol !== next) return;
     const info = found.find((s) => s.symbol === next);
@@ -75,6 +80,8 @@ async function select(next: string) {
   } catch (error) {
     if (symbol !== next) return;
     status.textContent = (error as Error).message;
+    // Prices that did arrive stay in the panel.
+    if (current?.history.symbol !== next) panels.show({ symbol, history: null, error: (error as Error).message });
     showFigures($("#financials"), "");
   }
 }
