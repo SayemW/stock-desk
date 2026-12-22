@@ -22,38 +22,57 @@ interface Group { rank: number; name: string; stocks: number; strongest: string 
 
 /** Left open while going from group to group, though the panel is drawn again for each stock. */
 let listing = false;
+/** The last answer, shown at once while a new one is on its way. */
+let groups: Group[] = [];
+/** How far down the panel was when a group in the list was chosen. */
+let place = 0;
 
-/** The table of all groups, fetched when first opened. */
+function groupTable(pick: (symbol: string) => void) {
+  const table = el("table");
+  const head = table.createTHead().insertRow();
+  head.append(el("th", "#"), el("th", "Group", { class: "text" }), el("th", "Stocks"));
+  const body = table.createTBody();
+  for (const group of groups) {
+    const row = body.insertRow();
+    const button = el("button", group.name, { title: `Show ${group.strongest}, its strongest` });
+    button.onclick = () => {
+      place = table.closest("#panel")?.scrollTop ?? 0;
+      pick(group.strongest);
+    };
+    const name = el("td", "", { class: "text" });
+    name.append(button);
+    row.append(el("td", String(group.rank)), name, el("td", String(group.stocks)));
+  }
+  return table;
+}
+
+/** The table of all groups, fetched when opened. */
 function allGroups(pick: (symbol: string) => void) {
   const details = el("details");
-  details.append(el("summary", "All groups, ranked"));
-  const fill = async () => {
+  const summary = el("summary", "All groups, ranked");
+  const show = () => {
+    const panel = details.closest("#panel");
+    const at = panel?.scrollTop || place;
+    details.replaceChildren(summary, groups.length ? groupTable(pick) : el("p", "No groups ranked yet."));
+    if (panel) panel.scrollTop = at;
+    place = 0;
+  };
+  const load = async () => {
+    if (groups.length) show();
     try {
-      const groups = await api<Group[]>("groups");
-      if (!groups.length) return details.append(el("p", "No groups ranked yet."));
-      const table = el("table");
-      const head = table.createTHead().insertRow();
-      head.append(el("th", "#"), el("th", "Group", { class: "text" }), el("th", "Stocks"));
-      const body = table.createTBody();
-      for (const group of groups) {
-        const row = body.insertRow();
-        const button = el("button", group.name, { title: `Show ${group.strongest}, its strongest` });
-        button.onclick = () => pick(group.strongest);
-        const name = el("td", "", { class: "text" });
-        name.append(button);
-        row.append(el("td", String(group.rank)), name, el("td", String(group.stocks)));
-      }
-      details.append(table);
+      groups = await api<Group[]>("groups");
+      show();
     } catch (error) {
-      details.append(el("p", (error as Error).message));
+      details.replaceChildren(summary, el("p", (error as Error).message));
     }
   };
-  let filled = false;
+  let asked = false;
+  details.append(summary);
   details.ontoggle = () => {
     listing = details.open;
-    if (!details.open || filled) return;
-    filled = true;
-    void fill();
+    if (!details.open || asked) return;
+    asked = true;
+    void load();
   };
   details.open = listing;
   return details;

@@ -28,9 +28,6 @@
     "complexity": {
       "count": 1
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
@@ -54,21 +51,10 @@
   "src/shared/company-numbers.ts": {
     "complexity": {
       "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
     }
   },
   "src/shared/drawings.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/shared/earnings-rating.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
@@ -91,11 +77,6 @@
       "count": 1
     }
   },
-  "src/shared/ratings.ts": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/shared/series.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
@@ -109,34 +90,7 @@
       "count": 1
     }
   },
-  "src/web/checklist.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "src/web/columns.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/web/compare.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/web/criterion.ts": {
-    "@typescript-eslint/max-params": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -156,35 +110,6 @@
   },
   "src/web/price-marks.ts": {
     "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "src/web/reports.ts": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "src/web/screens.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/web/table.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "src/web/tree.ts": {
-    "@typescript-eslint/no-unused-expressions": {
       "count": 1
     }
   },

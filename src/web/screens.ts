@@ -41,129 +41,196 @@ export function openScreen(id = "") {
 }
 
 export function setupScreens(picker: HTMLSelectElement) {
-  const dialog = document.querySelector<HTMLDialogElement>("#editor")!;
-  const saved = dialog.querySelector<HTMLSelectElement>("#saved-screen")!;
-  const folder = dialog.querySelector<HTMLInputElement>("#folder")!;
-  const name = dialog.querySelector<HTMLInputElement>("#screen-name")!;
-  const rows = dialog.querySelector<HTMLElement>("#rules")!;
-  const groups = dialog.querySelector<HTMLElement>("#measure-groups")!;
-  const catalog = dialog.querySelector<HTMLElement>("#measures")!;
-  const search = dialog.querySelector<HTMLInputElement>("#measure-search")!;
-  const form = dialog.querySelector<HTMLFormElement>("#criterion")!;
-  const count = dialog.querySelector<HTMLElement>("#screen-count")!;
-  const save = dialog.querySelector<HTMLButtonElement>("#save-screen")!;
-  const remove = dialog.querySelector<HTMLButtonElement>("#remove-screen")!;
-  const stars = key + ":stars";
-  let screens: SavedScreen[] = [];
-  let measures: Measure[] = [];
-  let rules: Rule[] = [];
-  let favorites = new Set<string>();
-  let group = "ratings";
-  let revision = 0;
+  const editor = new ScreenEditor(picker);
+  return (id: string) => editor.screens.find(s => s.id === id);
+}
 
-  function ruleEditor(m: Measure, index = -1) {
-    save.disabled = true;
-    editCriterion(form, m, rules[index], rules.length, rule => {
-      if (index < 0) rules.push(rule);
-      else rules[index] = rule;
-      reset();
-      render();
-    }, reset);
-    form.scrollIntoView({ block: "nearest" });
+class ScreenEditor {
+  private picker: HTMLSelectElement;
+  dialog = document.querySelector<HTMLDialogElement>("#editor")!;
+  saved = this.dialog.querySelector<HTMLSelectElement>("#saved-screen")!;
+  folder = this.dialog.querySelector<HTMLInputElement>("#folder")!;
+  name = this.dialog.querySelector<HTMLInputElement>("#screen-name")!;
+  rows = this.dialog.querySelector<HTMLElement>("#rules")!;
+  groups = this.dialog.querySelector<HTMLElement>("#measure-groups")!;
+  catalog = this.dialog.querySelector<HTMLElement>("#measures")!;
+  search = this.dialog.querySelector<HTMLInputElement>("#measure-search")!;
+  form = this.dialog.querySelector<HTMLFormElement>("#criterion")!;
+  count = this.dialog.querySelector<HTMLElement>("#screen-count")!;
+  save = this.dialog.querySelector<HTMLButtonElement>("#save-screen")!;
+  remove = this.dialog.querySelector<HTMLButtonElement>("#remove-screen")!;
+  stars = key + ":stars";
+  screens: SavedScreen[] = [];
+  measures: Measure[] = [];
+  rules: Rule[] = [];
+  favorites = new Set<string>();
+  group = "ratings";
+  revision = 0;
+  editing = "";
+  original = "";
+  snapshot = () => JSON.stringify([this.name.value, this.folder.value, this.rules]);
+  discard = () => (this.snapshot() === this.original && !this.form.childElementCount) || confirm("Discard unsaved screen changes?");
+
+  constructor(picker: HTMLSelectElement) {
+    this.picker = picker;
+    this.refresh();
+    this.dialog.onclose = () => { this.revision++; };
+    this.search.oninput = () => this.browse();
+    document.querySelector<HTMLButtonElement>("#screens")!.onclick = () => openScreen(this.picker.value);
+    document.addEventListener("edit-screen", event => { void this.open((event as CustomEvent).detail); });
+    this.saved.onchange = () => {
+      if (this.discard()) this.edit();
+      else this.saved.value = this.editing;
+    };
+    this.dialog.querySelector<HTMLButtonElement>("#cancel-screen")!.onclick = () => this.dialog.close();
+    this.dialog.onkeydown = e => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (e.target === this.search && this.search.value) {
+          this.search.value = "";
+          this.browse();
+        } else if (this.form.childElementCount) this.reset();
+        else if (this.discard()) this.dialog.close();
+      }
+    };
+    this.remove.onclick = () => {
+      if (confirm("Delete the selected saved screen?")) this.commit();
+    };
+    this.save.onclick = () => {
+      if (!this.name.value.trim() || !this.folder.value.trim()) return alert("Enter a folder and screen name.");
+      if (!this.rules.length) return alert("Add at least one rule.");
+      this.commit({ id: this.saved.value || "screen-" + Date.now(), folder: this.folder.value.trim(), name: this.name.value.trim(), rules: this.rules });
+    };
   }
 
-  function reset() {
-    form.replaceChildren();
-    save.disabled = false;
+  async open(id: string) {
+    if (this.dialog.open || !this.refresh()) return;
+    try {
+      this.measures = (await api<Measure[]>("measures")).filter(m => m.kind !== "text");
+      this.favorites = new Set(JSON.parse(localStorage.getItem(this.stars) ?? "[]"));
+    } catch {
+      return alert("Could not load measures or favourites.");
+    }
+    this.saved.value = this.screens.find(s => s.id === id)?.id ?? "";
+    this.edit();
+    this.dialog.show();
+    this.name.focus();
   }
 
-  function browse() {
-    groups.replaceChildren();
-    const query = search.value.trim().toLowerCase();
-    const starred = (m: Measure) => favorites.has(m.id);
+  ruleEditor(m: Measure, index = -1) {
+    this.save.disabled = true;
+    this.save.textContent = "Finish rule first";
+    editCriterion(this.form, m, this.rules[index], { count: this.rules.length, cancel: () => this.reset(), apply: rule => {
+      if (index < 0) this.rules.push(rule);
+      else this.rules[index] = rule;
+      this.reset();
+      this.render();
+    }});
+    this.form.scrollIntoView({ block: "nearest" });
+  }
+
+  reset() {
+    this.form.replaceChildren();
+    this.save.disabled = false;
+    this.save.textContent = "Save and run";
+  }
+
+  browse() {
+    this.groups.replaceChildren();
+    const query = this.search.value.trim().toLowerCase();
+    const starred = (m: Measure) => this.favorites.has(m.id);
     const belongs = (m: Measure, id: string) => id === "stars" ? starred(m) : m.group === id;
     for (const [id, label] of Object.entries({ stars: "★ Favourites", ...GROUPS })) {
-      const used = rules.filter(r => measures.some(m => m.id === r.measure && belongs(m, id))).length;
-      const button = el("button", label, { "aria-pressed": String(!query && group === id) });
+      const used = this.rules.filter(r => this.measures.some(m => m.id === r.measure && belongs(m, id))).length;
+      const button = el("button", label, { "aria-pressed": String(!query && this.group === id) });
       button.append(el("span", String(used)));
-      button.onclick = () => { group = id; search.value = ""; browse(); };
-      groups.append(button);
+      button.onclick = () => { this.group = id; this.search.value = ""; this.browse(); };
+      this.groups.append(button);
     }
-    catalog.replaceChildren();
-    for (const m of measures) {
-      if (query ? ![m.name, m.short, GROUPS[m.group]].join(" ").toLowerCase().includes(query) : !belongs(m, group)) continue;
+    this.catalog.replaceChildren();
+    for (const m of this.measures) {
+      if (query ? ![m.name, m.short, GROUPS[m.group]].join(" ").toLowerCase().includes(query) : !belongs(m, this.group)) continue;
       const row = el("div");
       const star = el("button", starred(m) ? "★" : "☆", {
         "aria-label": "Favourite " + m.name, "aria-pressed": String(starred(m)),
       });
       star.onclick = () => {
-        if (starred(m)) favorites.delete(m.id);
-        else favorites.add(m.id);
-        browse();
+        const next = new Set(this.favorites);
+        if (starred(m)) next.delete(m.id);
+        else next.add(m.id);
+        try {
+          localStorage.setItem(this.stars, JSON.stringify([...next]));
+          this.favorites = next;
+        } catch {
+          return alert("Could not save favourites.");
+        }
+        this.browse();
       };
       const choose = el("button", m.name);
-      choose.onclick = () => ruleEditor(m);
+      choose.onclick = () => this.ruleEditor(m);
       row.append(star, choose);
-      catalog.append(row);
+      this.catalog.append(row);
     }
-    if (!catalog.childElementCount) catalog.append(el("p", query ? "No matching measures." : "Star a measure to keep it here."));
+    if (!this.catalog.childElementCount) this.catalog.append(el("p", query ? "No matching measures." : "Star a measure to keep it here."));
   }
 
-  async function preview() {
-    const id = ++revision;
-    count.textContent = "Counting…";
+  async preview() {
+    const id = ++this.revision;
+    this.count.textContent = "Counting…";
     try {
-      const result = await evaluateScreen(rules, [], () => revision === id && dialog.open);
-      if (revision !== id) return;
-      count.textContent = result.asOf ? `${result.rows.length.toLocaleString()} of ${result.total.toLocaleString()} · ${result.asOf}` : "Waiting for prices";
-      rows.querySelectorAll("output").forEach((out, i) => out.textContent = result.after[i].toLocaleString());
+      const result = await evaluateScreen(this.rules, [], () => this.revision === id && this.dialog.open);
+      if (this.revision !== id) return;
+      this.count.textContent = result.asOf ? `${result.rows.length.toLocaleString()} of ${result.total.toLocaleString()} · ${result.asOf}` : "Waiting for prices";
+      this.rows.querySelectorAll("output").forEach((out, i) => out.textContent = result.after[i].toLocaleString());
     } catch (error) {
-      if (revision === id) count.textContent = (error as Error).message;
+      if (this.revision === id) this.count.textContent = (error as Error).message;
     }
   }
 
-  function render() {
-    browse();
-    rows.replaceChildren();
-    rules.forEach((rule, i) => {
+  render() {
+    this.browse();
+    this.rows.replaceChildren();
+    this.rules.forEach((rule, i) => {
       const line = el("li");
       const edit = el("button", describe(rule));
       edit.onclick = () => {
-        const m = measures.find(m => m.id === rule.measure)!;
-        group = m.group;
-        search.value = "";
-        browse();
-        ruleEditor(m, i);
+        const m = this.measures.find(m => m.id === rule.measure)!;
+        this.group = m.group;
+        this.search.value = "";
+        this.browse();
+        this.ruleEditor(m, i);
       };
       const drop = el("button", "×", { "aria-label": "Remove " + describe(rule) });
-      drop.onclick = () => { rules.splice(i, 1); reset(); render(); };
+      drop.onclick = () => { this.rules.splice(i, 1); this.reset(); this.render(); };
       line.append(edit, el("output", "…", { title: "Stocks left" }), drop);
-      rows.append(line);
+      this.rows.append(line);
     });
-    if (!rules.length) rows.append(el("li", "Choose a measure to add a rule."));
-    void preview();
+    if (!this.rules.length) this.rows.append(el("li", "Choose a measure to add a rule."));
+    void this.preview();
   }
 
-  function edit() {
-    const item = screens.find(s => s.id === saved.value);
-    name.value = item?.name ?? "";
-    folder.value = item?.folder ?? "My screens";
-    remove.hidden = !item;
-    rules = structuredClone(item?.rules ?? []);
-    search.value = "";
-    group = measures.find(m => m.id === rules[0]?.measure)?.group ?? "ratings";
-    reset();
-    render();
+  edit() {
+    const item = this.screens.find(s => s.id === this.saved.value);
+    this.name.value = item?.name ?? "";
+    this.folder.value = item?.folder ?? "My screens";
+    this.remove.hidden = !item;
+    this.rules = structuredClone(item?.rules ?? []);
+    this.editing = this.saved.value;
+    this.original = this.snapshot();
+    this.search.value = "";
+    this.group = this.measures.find(m => m.id === this.rules[0]?.measure)?.group ?? "ratings";
+    this.reset();
+    this.render();
   }
 
-  function refresh() {
+  refresh() {
     try {
-      screens = readScreens();
-      const current = picker.value;
-      groupScreens(picker, screens);
-      picker.value = current;
-      groupScreens(saved, screens);
-      dialog.querySelector("#folders")!.replaceChildren(...[...new Set(screens.map(s => s.folder))].map(f => new Option(f, f)));
+      this.screens = readScreens();
+      const current = this.picker.value;
+      groupScreens(this.picker, this.screens);
+      this.picker.value = current;
+      groupScreens(this.saved, this.screens);
+      this.dialog.querySelector("#folders")!.replaceChildren(...[...new Set(this.screens.map(s => s.folder))].map(f => new Option(f, f)));
       return true;
     } catch {
       alert("Cannot read saved screens in this browser.");
@@ -171,61 +238,25 @@ export function setupScreens(picker: HTMLSelectElement) {
     }
   }
 
-  function commit(item?: SavedScreen) {
+  commit(item?: SavedScreen) {
     try {
-      const next = readScreens().filter(s => s.id !== saved.value);
+      const next = readScreens().filter(s => s.id !== this.saved.value);
       if (item) {
         if (next.some(s => s.folder === item.folder && s.name === item.name)) return alert("Name already used in this folder.");
         next.push(item);
       }
-      if (item) localStorage.setItem(stars, JSON.stringify([...favorites]));
       localStorage.setItem(key, JSON.stringify(next));
     } catch {
       return alert("Could not save screens. Check browser storage.");
     }
-    const deleted = saved.value;
-    const active = picker.value;
-    refresh();
-    dialog.close();
+    const deleted = this.saved.value;
+    const active = this.picker.value;
+    this.refresh();
+    this.dialog.close();
     if (item) lastScreenDates.delete(item.id);
     document.dispatchEvent(new Event("screens-changed"));
-    if (!item && active !== deleted && active === picker.value) return;
-    picker.value = item?.id ?? "";
-    picker.dispatchEvent(new Event("change"));
+    if (!item && active !== deleted && active === this.picker.value) return;
+    this.picker.value = item?.id ?? "";
+    this.picker.dispatchEvent(new Event("change"));
   }
-
-  refresh();
-  dialog.onclose = () => { revision++; };
-  search.oninput = browse;
-  document.querySelector<HTMLButtonElement>("#screens")!.onclick = () => openScreen(picker.value);
-  document.addEventListener("edit-screen", async event => {
-    if (dialog.open || !refresh()) return;
-    try {
-      measures = (await api<Measure[]>("measures")).filter(m => m.kind !== "text");
-      favorites = new Set(JSON.parse(localStorage.getItem(stars) ?? "[]"));
-    } catch {
-      return alert("Could not load measures or favourites.");
-    }
-    saved.value = screens.find(s => s.id === (event as CustomEvent).detail)?.id ?? "";
-    edit();
-    dialog.show();
-    name.focus();
-  });
-  saved.onchange = edit;
-  dialog.querySelector<HTMLButtonElement>("#cancel-screen")!.onclick = () => dialog.close();
-  dialog.onkeydown = e => {
-    if (e.key === "Escape") {
-      if (form.childElementCount) reset();
-      else dialog.close();
-    }
-  };
-  remove.onclick = () => {
-    if (confirm("Delete the selected saved screen?")) commit();
-  };
-  save.onclick = () => {
-    if (!name.value.trim() || !folder.value.trim()) return alert("Enter a folder and screen name.");
-    if (!rules.length) return alert("Add at least one rule.");
-    commit({ id: saved.value || "screen-" + Date.now(), folder: folder.value.trim(), name: name.value.trim(), rules });
-  };
-  return (id: string) => screens.find(s => s.id === id);
 }
