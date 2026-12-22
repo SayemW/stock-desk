@@ -65,10 +65,16 @@ function valuesOf(cells: readonly Cell[]): { cell: Cell; value: number }[] {
   });
 }
 
+/** "Three Months Ended September 30, 2026" in the corner, over columns that say which part of the company each is. */
+function isPeriod(text: string): boolean {
+  const heading = text.length <= TITLE ? readHeading(text) : null;
+  return heading !== null && heading.length !== null && heading.day !== null && heading.year !== null;
+}
+
 /** Whether a row without figures is one of headings over the columns. */
 function isHeading(row: readonly Cell[]): boolean {
   const over = row.filter((c) => c !== row[0] || c.from > 0 || c.to - c.from > 3);
-  return over.some((c) => HEADS.test(c.text)) && !row.some((c) => /^\(?\d{1,3}(,\d{3})+\)?$/.test(c.text));
+  return (over.some((c) => HEADS.test(c.text)) || (row.length > 1 && isPeriod(row[0]!.text))) && !row.some((c) => /^\(?\d{1,3}(,\d{3})+\)?$/.test(c.text));
 }
 
 /** Between headings, a row of single words over the columns, like "Per" over "Share", is one too. */
@@ -82,16 +88,43 @@ function isLineAbove(row: readonly Cell[]): boolean {
   return heading !== null && heading.length === null && heading.year === null && heading.day === null;
 }
 
+/** A line among the figures that says what the next ones are about, but no period: the headings over the columns still hold. */
+function isLineBetween(row: readonly Cell[]): boolean {
+  const heading = row.length === 1 && row[0]!.from === 0 ? readHeading(row[0]!.text) : null;
+  return heading !== null && Object.values(heading).every((part) => part === null);
+}
+
+/** "($ thousands, except per share data)" alone in a row. */
+const isUnits = (row: readonly Cell[]) => row.length === 1 && /^\W*(?:(?:dollars|amounts) )?(?:in )?(?:thousands|millions)\b/i.test(row[0]!.text);
+
+/** What a row without figures is, below headings only or, `reading`, below figures too. */
+function meaningOf(row: readonly Cell[], reading: boolean): "line" | "units" | "heading" | "more" | "label" {
+  if (isLineAbove(row) || (reading && isLineBetween(row))) return "line";
+  if (reading && isUnits(row)) return "units";
+  if (isHeading(row)) return "heading";
+  if (!reading && isMoreHeading(row)) return "more";
+  return row.length === 1 ? "line" : "label";
+}
+
+/** Where a company gives the same for each of its parts, and the last column is what they come to, only that one counts. */
+function withoutParts(figures: Figure[]): Figure[] {
+  const last = figures.at(-1), parts = figures.slice(0, -1);
+  if (!last || parts.length < 2) return figures;
+  const alike = parts.every((f) => f.basis === last.basis && JSON.stringify(f.heading) === JSON.stringify(last.heading));
+  const sum = parts.reduce((total, f) => total + f.value, 0);
+  return alike && Math.abs(sum - last.value) < 0.006 * figures.length ? [last] : figures;
+}
+
 /** Walks down one table, keeping the headings that hold for the rows below them. */
 function figuresOf(table: Table, rowsBefore: number): Figure[] {
   let heads: Cell[][] = [], above = "", reading = false, section: Section = null;
   const read = (values: ReturnType<typeof valuesOf>, own: string, row: number) => {
     const label = labelOf(own, above, values.every((v) => /\.\d\d(?!\d)/.test(v.cell.text)));
     if (own.endsWith(":")) above = own;
-    return values.flatMap(({ cell, value }) => {
+    return withoutParts(values.flatMap(({ cell, value }) => {
       const figure = figureAt(cell, label, { heads, before: table.before, section });
       return figure ? [{ ...figure, row, value: value * figure.unit }] : [];
-    });
+    }));
   };
   return table.rows.flatMap((cells, index) => {
     const row = filled(cells), values = valuesOf(cells), first = row[0];
@@ -100,15 +133,15 @@ function figuresOf(table: Table, rowsBefore: number): Figure[] {
       reading = true;
       return read(values, first.from < values[0]!.cell.from ? first.text : "", rowsBefore + index);
     }
-    if (isLineAbove(row)) section = sectionBasis(above = first.text);
-    else if (isHeading(row)) {
+    const is = meaningOf(row, reading);
+    if (is === "heading") {
       // A new set of headings begins after the figures under the last.
       heads = reading ? [row] : [...heads, row];
       reading = false;
-      if (first.from === 0) section = sectionBasis(first.text);
-    } else if (!reading && isMoreHeading(row)) heads.push(row);
-    else if (row.length === 1) section = sectionBasis(above = first.text);
-    else reading = true;
+    } else if (is === "more") heads.push(row);
+    else if (is === "label") reading = true;
+    if (is === "line") section = sectionBasis(above = first.text);
+    else if (is === "heading" && first.from === 0) section = sectionBasis(first.text);
     return [];
   });
 }
@@ -122,7 +155,9 @@ const WHOLE = /^net (?:income|earnings|loss|\(loss\))/i;
 function labelOf(own: string, above: string, cents: boolean): string {
   const whole = rowKind(own);
   if (whole && (whole.diluted !== null || !/dilut/i.test(above))) return own;
-  const joined = `${above.replace(/:$/, "")} ${own}`.trim();
+  // "As reported" under "Adjusted earnings per share" is the figure that the adjusting begins with.
+  const line = /^(?:as )?(?:reported|gaap)\b/i.test(own) ? above.replace(/\b(?:adjusted|non-?gaap)\b/gi, "") : above;
+  const joined = `${line.replace(/:$/, "")} ${own}`.trim();
   if (TABLE_TITLE.test(above)) return own;
   if (cents && WHOLE.test(own) && /\bper\b[^.;]*\bshare/i.test(above) && rowKind(above)) return joined;
   return SHORT.test(own) && above.length < 160 && rowKind(joined) ? joined : own;

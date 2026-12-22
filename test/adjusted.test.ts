@@ -1,0 +1,123 @@
+// What is kept of each company's releases, with made-up filings in place of SEC's.
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+import type { Period, Split } from "../src/shared/types.ts";
+
+const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows, READER } = await import("../src/server/adjusted.ts");
+const { db } = await import("../src/server/db.ts");
+beforeEach(() => { db.exec("DELETE FROM adjusted; DELETE FROM prices"); });
+
+const DAY = 86_400_000, dayBefore = (day: string, n: number) => new Date(Date.parse(day) - n * DAY).toISOString().slice(0, 10);
+/** The ends of the last quarters, oldest first; the last is the newest fiscal year's. */
+const now = new Date(), newest = new Date(Date.UTC(now.getUTCFullYear(), Math.floor((now.getUTCMonth() - 1) / 3) * 3, 0));
+const ends = Array.from({ length: 18 }, (_, i) => new Date(Date.UTC(newest.getUTCFullYear(), newest.getUTCMonth() + 1 - 3 * (17 - i), 0)).toISOString().slice(0, 10));
+const long = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
+
+const official = (i: number) => 1 + i / 10, period = (i: number, eps: number | null = official(i)): Period => ({ start: dayBefore(ends[i]!, 90), end: ends[i]!, eps, sales: 1, epsChange: null, salesChange: null, margin: null, epsDerived: false, salesDerived: false, announced: null });
+const sum = (i: number, f: (i: number) => number) => [0, 1, 2, 3].reduce((all, back) => all + f(i - back), 0);
+const adjusted = (i: number) => official(i) + 0.5, two = (x: number) => x.toFixed(2);
+
+/** A release of quarter `i` with the quarter's figures, and the year's. */
+const release = (i: number) => `<table><tr><td></td><td colspan="2">Three Months Ended</td><td colspan="2">Year Ended</td></tr>
+  <tr><td></td>${[i, i - 4, i, i - 4].map((q) => `<td>${ends[q] ? long(ends[q]) : "January 1, 1999"}</td>`).join("")}</tr>
+  <tr><td>Diluted earnings per share</td>${[official(i), official(i - 4), sum(i, official), sum(i - 4, official)].map((x) => `<td>${two(x)}</td>`).join("")}</tr>
+  <tr><td>Adjusted diluted earnings per share</td>${[adjusted(i), adjusted(i - 4), sum(i, adjusted), sum(i - 4, adjusted)].map((x) => `<td>${two(x)}</td>`).join("")}</tr></table>`;
+const INDEX = `<table><tr><td>2</td><td><a href="/x">release.htm</a></td><td>EX-99.1</td></tr></table>`;
+
+/** A company whose newest release is of quarter `last`, which SEC has the figures of only if `known`. */
+function company(last: number, known = true) {
+  const asked: string[] = [], splits: Split[] = [];
+  const filings = Array.from({ length: last - 3 }, (_, i) => ({ accn: `0000000001-00-${String(last - i).padStart(6, "0")}`, filed: dayBefore(ends[last - i]!, -20) }));
+  return {
+    asked, splits,
+    source: {
+      state: async () => ({ cik: 1, latest: `${last} ${known}` }), splits: async () => splits,
+      filings: async () => { asked.push("filings"); return filings; },
+      figures: async () => ({ quarters: ends.slice(0, last + 1).map((_, i) => period(i, i === last && !known ? null : official(i))), years: ends.flatMap((_, i) => (i % 4 === 1 && i <= last ? [period(i)] : [])) }),
+      text: async (url: string) => { if (!url.endsWith("index.htm")) asked.push(url.split("/").at(-2)!.slice(-2)); return url.endsWith("index.htm") ? INDEX : release(Number(url.split("/").at(-2)!.slice(-6))); },
+    },
+  };
+}
+
+test("the newest quarters and the growth over three years are kept, and nothing is asked without a new filing", async () => {
+  const one = company(17);
+  assert.equal(await bringUpToDate("ONE", one.source), "read");
+  const { quarters, growth } = adjustedOf("ONE")!;
+  assert.deepEqual(quarters.map(({ end, now, before }) => [end, now, before]), [17, 16, 15, 14].map((i) => [ends[i], Number(two(adjusted(i))), Number(two(adjusted(i - 4)))]));
+  assert.equal(quarters[0]!.how, "Adjusted diluted earnings per share");
+  assert.deepEqual([growth!.now, growth!.then], [Number(two(sum(17, adjusted))), Number(two(sum(5, adjusted)))]);
+
+  one.asked.length = 0;
+  assert.equal(await bringUpToDate("ONE", one.source), "read");
+  assert.deepEqual(one.asked, []);
+  assert.deepEqual([...allAdjusted().keys()], ["ONE"]);
+});
+
+test("a new release is read by itself, and the others aren't again", async () => {
+  await bringUpToDate("ONE", company(16).source);
+  const next = company(17);
+  await bringUpToDate("ONE", next.source);
+  // The new one, and the one three years before it, for the year that has now ended.
+  assert.deepEqual(next.asked, ["filings", "17", "05"]);
+  assert.equal(adjustedOf("ONE")!.quarters.length, 4);
+});
+
+test("read before SEC had the official figure, a release is checked once it has it", async () => {
+  await bringUpToDate("ONE", company(17, false).source);
+  assert.match(adjustedOf("ONE")!.quarters[0]!.how, /^Unchecked: /);
+  const later = company(17);
+  await bringUpToDate("ONE", later.source);
+  assert.deepEqual(later.asked, ["filings", "17"]);
+  assert.doesNotMatch(adjustedOf("ONE")!.quarters[0]!.how, /Unchecked/);
+});
+
+test("a split puts what is kept on today's shares, once", async () => {
+  const one = company(17), today = new Date().toISOString().slice(0, 10);
+  await bringUpToDate("ONE", one.source);
+  const before = adjustedOf("ONE")!, split = [{ date: today, ratio: 2 }];
+  db.prepare("INSERT INTO prices (symbol, outcome, splits, fetched_at) VALUES ('ONE', 'ok', ?, 0)").run(JSON.stringify(split));
+  const after = adjustedOf("ONE")!;
+  assert.deepEqual([after.quarters[0]!.now, after.growth!.now], [before.quarters[0]!.now / 2, before.growth!.now / 2]);
+
+  // The next update keeps them so, and knows of the split from then on.
+  one.splits.push(...split);
+  const next = { ...one.source, state: async () => ({ cik: 1, latest: "another" }) };
+  await bringUpToDate("ONE", next);
+  assert.equal(adjustedOf("ONE")!.quarters[0]!.now, after.quarters[0]!.now);
+});
+
+test("a better reader reads everything again; until then a company counts as not read", async () => {
+  await bringUpToDate("ONE", company(17).source);
+  assert.deepEqual([...outcomes()], [["ONE", "read"]]);
+  db.prepare("UPDATE adjusted SET reader = ?").run(READER - 1);
+  assert.equal(outcomes().size, 0);
+  const again = company(17);
+  await bringUpToDate("ONE", again.source);
+  assert.ok(again.asked.length > 5);
+});
+
+test("a company without releases is remembered with the reason, and a failure leaves what was there", async () => {
+  const none = company(17), failing = { ...none.source, state: async () => ({ cik: 1, latest: "newer" }), text: async () => { throw new Error("no answer"); } };
+  assert.equal(await bringUpToDate("TWO", { ...none.source, filings: async () => [] }), "no release");
+  assert.equal(await bringUpToDate("THREE", { ...none.source, state: async () => null }), "no release");
+  assert.deepEqual([adjustedOf("TWO"), adjustedOf("THREE"), adjustedOf("FOUR")], [null, null, null]);
+  assert.deepEqual(quarterRows().map(({ symbol, quarter, how }) => [symbol, quarter, how]), [["THREE", null, "not found at SEC"], ["TWO", null, "no results release in its filings"]]);
+
+  await assert.rejects(bringUpToDate("FOUR", failing));
+  assert.equal(outcomes().has("FOUR"), false);
+  await bringUpToDate("ONE", company(16).source);
+  const before = adjustedOf("ONE");
+  await assert.rejects(bringUpToDate("ONE", { ...company(17).source, text: failing.text }));
+  assert.deepEqual(adjustedOf("ONE"), before);
+});
+
+test("the rows fit the tables that are checked before they're public", async () => {
+  const { csvLine } = await import("../scripts/releases-trial.ts"), { growthLine } = await import("../scripts/releases-growth.ts");
+  const { COLUMNS, faults, GROWTH_COLUMNS } = await import("../scripts/releases-check.ts");
+  await bringUpToDate("ONE", company(17).source);
+  await bringUpToDate("TWO", { ...company(17).source, filings: async () => [] });
+  const head = (columns: typeof COLUMNS) => columns.map(([name]) => name).join(",");
+  assert.deepEqual(faults([head(COLUMNS), ...quarterRows().map(csvLine)].join("\n")), []);
+  assert.deepEqual(faults([head(GROWTH_COLUMNS), ...growthRows().map((r) => growthLine(r.symbol, r.growth))].join("\n")), []);
+  assert.deepEqual([quarterRows().length, growthRows().length], [5, 2]);
+});
