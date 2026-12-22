@@ -28,7 +28,8 @@ export function makeEarningsMarks(chart: IChartApi, series: ISeriesApi<"Bar">, c
           let free = Infinity;
           for (let i = marks.length - 1; i >= 0; i--) {
             const x = chart.timeScale().timeToCoordinate(marks[i]!.time as Time);
-            if (x === null) continue;
+            // Dates panned out of view still get a coordinate; they mustn't take room from visible ones.
+            if (x === null || x < 0 || x >= mediaSize.width) continue;
             const width = context.measureText(marks[i]!.text).width;
             // At the right edge the label goes before its dot instead of after it.
             const at = x + 6 + width > mediaSize.width ? x - 6 - width : x + 6;
