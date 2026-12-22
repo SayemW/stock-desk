@@ -22,6 +22,7 @@ await build({
   logLevel: "warning",
 });
 cpSync("dist", join(out, "dist"), { recursive: true });
+cpSync("deploy", join(out, "deploy"), { recursive: true });
 cpSync("LICENSE", join(out, "LICENSE"));
 const { name, version, type, license, engines } = JSON.parse(readFileSync("package.json", "utf8"));
 writeFileSync(join(out, "package.json"), `${JSON.stringify({ name, version, type, license, engines }, null, 2)}\n`);

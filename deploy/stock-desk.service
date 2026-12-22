@@ -1,0 +1,29 @@
+[Unit]
+Description=Stock desk
+After=network-online.target
+Wants=network-online.target
+# It starts again however often it fails.
+StartLimitIntervalSec=0
+
+[Service]
+User=stock-desk
+# Without this file it doesn't start at all, rather than without signing in.
+EnvironmentFile=/etc/stock-desk.env
+Environment=NODE_ENV=production PORT=4600 DATA_DIR=/var/lib/stock-desk
+# Never HOST: only the proxy on this machine may reach it.
+UnsetEnvironment=HOST
+StateDirectory=stock-desk
+StateDirectoryMode=0700
+ExecStart=/opt/node/bin/node --disable-warning=ExperimentalWarning /opt/stock-desk/current/src/server/main.js
+Restart=always
+RestartSec=10
+MemoryAccounting=yes
+CPUAccounting=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

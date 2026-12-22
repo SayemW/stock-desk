@@ -3,7 +3,7 @@ on:
   # Publishes. A pull request that touches this only builds and tries it.
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/package.yml, scripts/package.ts, scripts/build.ts]
+    paths: [.github/workflows/package.yml, scripts/package.ts, scripts/build.ts, scripts/server-trial.sh, deploy/**]
 permissions:
   contents: read
 concurrency:
@@ -37,8 +37,20 @@ jobs:
           path: stock-desk.tar.gz*
           if-no-files-found: error
           retention-days: 7
-  publish:
+  trial:
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: package
+      # Long enough to see the download of prices carry on after a restart, not to finish it.
+      - run: cd package && ../scripts/server-trial.sh 240
+  publish:
+    needs: [build, trial]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
