@@ -10,7 +10,7 @@ import type { Value } from "../shared/measure-types.ts";
 import { MEASURES, ruleKey } from "../shared/measures.ts";
 import { TREND_REPORTS } from "../shared/trend-reports.ts";
 import { BEFORE, type Stocks } from "../shared/stocks.ts";
-import type { ListedReports, PastFile } from "../shared/ready-past.ts";
+import type { ListedReports, PastFile, SplitsFile } from "../shared/ready-past.ts";
 import type { Bar, History, Market, Split, SymbolInfo } from "../shared/types.ts";
 
 /** The file of each of the stocks that has prices, one at a time. */
@@ -21,7 +21,7 @@ export function* stockFiles(stocks: readonly SymbolInfo[], { prices }: Ranks): G
     if (!bars.length) continue;
     const own = extras.get(symbol);
     yield stockFile({
-      ...infos.get(symbol)!, bars, splits: bulkSplits(symbol), dividends: own?.dividends ?? [], firstTrade: own?.firstTradeDate ?? null,
+      ...infos.get(symbol)!, bars, splits: bulkSplits(symbol), dividends: own?.dividends ?? null, firstTrade: own?.firstTradeDate ?? null,
       company: storedCompany(symbol) ?? null, announced: announced.get(symbol) ?? null,
       strengthBefore: (prices?.prior ?? []).flatMap(({ date, ranks }) => (date ? [{ date, rank: ranks[symbol] ?? null }] : [])),
     });
@@ -66,10 +66,10 @@ export const restTable = (stocks: Stocks): ShortTable =>
 const PAST_LENGTHS = ["changeOver:1:m", "changeOver:3:m", "changeOver:6:m", "vsAverage:10:d", "vsAverage:21:d", "vsAverage:200:d"];
 
 /** All that is known of a past day, in one: whoever looks at one asks for this alone. */
-export function pastFile(stocks: Stocks, reports: ListedReports, splitsTo: string): PastFile {
+export function pastFile(stocks: Stocks, reports: ListedReports, splits: SplitsFile): PastFile {
   const table = columnsOf(stocks, [...new Set([...FIRST, ...EVERY, ...PAST_LENGTHS])], true);
   const columns = Object.entries(table.columns).filter(([, column]) => !Array.isArray(column) || column.some((value) => value !== null));
-  return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splitsTo };
+  return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splits };
 }
 
 /** One measure over one length, for each of `LENGTH_FILES`. */

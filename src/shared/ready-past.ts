@@ -12,11 +12,11 @@ export interface PastFile {
   /** Names its own stocks: they aren't the ones of today. */
   table: ShortTable;
   reports: ListedReports;
-  /** The latest day whose splits are in its prices already. */
-  splitsTo: string;
+  /** The splits after its day that were known when it was made: its prices have them already. */
+  splits: SplitsFile;
 }
 
-/** Every split since the first past day, by symbol. */
+/** Every split after some day, by symbol. */
 export type SplitsFile = Record<string, [date: string, ratio: number][]>;
 
 export const splitsFile = (stocks: Iterable<{ symbol: string; splits: readonly Split[] }>, from: string): SplitsFile =>
@@ -28,9 +28,14 @@ export const splitsFile = (stocks: Iterable<{ symbol: string; splits: readonly S
 /** What is counted in shares grows with a split, and the price falls. All else stays. */
 const POWER = new Map<string, 1 | -1>([["price", -1], ...MEASURES.filter((m) => m.unit === "shares").map((m) => [m.id, 1] as const)]);
 
-export function readPast({ table, splitsTo }: PastFile, splits: SplitsFile): Table {
-  const read = readTable(table);
-  const ratios = read.symbols.map((symbol) => (Object.hasOwn(splits, symbol) ? splits[symbol]! : []).reduce((product, [date, ratio]) => (date > splitsTo ? product * ratio : product), 1));
+/** What one share of a day has become by the splits after it. */
+const sharesSince = (splits: SplitsFile, symbol: string, day: string) =>
+  (Object.hasOwn(splits, symbol) ? splits[symbol]! : []).reduce((product, [date, ratio]) => (date > day ? product * ratio : product), 1);
+
+/** `splits` is the current night's list. By what was known then and is known now, one that was learned of late or put right counts too. */
+export function readPast({ table, splits: then }: PastFile, splits: SplitsFile): Table {
+  const read = readTable(table), day = read.asOf;
+  const ratios = read.symbols.map((symbol) => sharesSince(splits, symbol, day) / sharesSince(then, symbol, day));
   if (ratios.every((ratio) => ratio === 1)) return read;
   const columns = Object.entries(read.columns).map(([key, values]) => {
     const power = POWER.get(key);
