@@ -1,7 +1,7 @@
 // Writes the night's set of ready-made files from what DATA_DIR holds, for the host to give out:
 //   DATA_DIR=... node scripts/ready.ts OUT_DIR
 // The files hold prices: they go to the host and nowhere else. Ends with an error unless the set is whole.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { faults, type ReadyFile } from "./goals.ts";
 import { priceStatus, rank, ranks } from "../src/server/refresh.ts";
@@ -13,9 +13,10 @@ import { INDEXES } from "../src/shared/market.ts";
 
 const out = process.argv[2];
 if (!out) throw new Error("Say where to write the files");
+// Never emptied here: by mistake it may be a folder of something else.
+if (existsSync(out) && readdirSync(out).length) throw new Error("That folder isn't empty. Name a new one");
 await rank();
 const indexes = await Promise.all(INDEXES.map((i) => history(i.symbol)));
-rmSync(out, { recursive: true, force: true });
 const files: ReadyFile[] = [];
 for (const { path, bytes, body } of readyFiles({ symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), indexes })) {
   const at = join(out, path);
