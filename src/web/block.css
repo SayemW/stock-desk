@@ -1,14 +1,18 @@
-/* Years and ratings, over the chart's top left corner. */
-#figures { width: 232px; overflow: auto; padding: 4px 8px; max-height: 45vh; background: var(--bg); border: 1px solid var(--line); border-radius: 4px 0 0 4px; }
-#figures h2 { font-size: 12px; margin: 0 0 2px; }
-#figures h2 small { font-weight: 400; color: var(--dim); }
-#figures p { color: var(--dim); margin: 4px 0; }
-#ratings { margin-top: 10px; }
-#ratings dl { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin: 0; }
+/* Years and ratings, over the chart's top left corner: a line each, never more than the block has room for. */
+#figures { display: flex; gap: 18px; padding: 4px 10px; background: var(--bg); border: 1px solid var(--line); border-right: 0; border-radius: 4px 0 0 4px; }
+#fold { border-radius: 0 4px 4px 0; }
+.block-away #fold { border-radius: 4px; padding-block: 6px; }
+#years, #ratings { font-size: 11.5px; line-height: 16px; font-variant-numeric: tabular-nums; }
+#years table { width: auto; }
+#years :is(th, td) { padding: 0 0 0 9px; border: 0; font-weight: 400; }
+#years :is(th, td):first-child { padding-left: 0; text-align: left; color: var(--dim); }
+#ratings dl { display: grid; grid-template-columns: auto auto; gap: 0 10px; margin: 0; }
 #ratings dt { color: var(--dim); white-space: nowrap; }
-#ratings dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-#ratings .main { align-self: baseline; }
-#ratings dd.main { font-size: 26px; line-height: 1.1; }
-#ratings dt.under { padding-left: 10px; }
-#years th, #years td { padding: 1px 0 1px 4px; font-size: 11.5px; }
-#years :is(th, td):first-child { padding-left: 0; text-align: left; }
+#ratings dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
+/* One line whatever it says; the pointer brings up the rest. */
+:is(#years, #ratings) p { margin: 0; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The edge stays where it is from one stock to the next. */
+#years { min-width: 195px; }
+#years p { width: 195px; }
+#ratings { min-width: 155px; }
+#ratings p { width: 155px; }
