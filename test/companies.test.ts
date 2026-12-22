@@ -135,3 +135,18 @@ test("a share count from years ago gives way to the one in the latest earnings p
   assert.equal(sharesOutstanding(data, today), 876);
   assert.equal(sharesOutstanding({ facts: { dei: data.facts.dei } }, today), null);
 });
+
+test("figures read the old way are fetched again without waiting a day", async () => {
+  const { db } = await import("../src/server/db.ts");
+  let fetched = 0;
+  const source = {
+    state: async () => ({ cik: 1, sic: "1", industry: "", latest: "x" }),
+    record: async () => (fetched++, { quarters: [], years: [], annual: {} as never, shares: 1, trailing: { eps: null, sales: null } }),
+  };
+  await downloadCompanies(["OLD"], { source, each: 0 });
+  await downloadCompanies(["OLD"], { source, each: 0 });
+  assert.equal(fetched, 1);
+  db.prepare("UPDATE companies SET filed = 'x []' WHERE symbol = 'OLD'").run();
+  await downloadCompanies(["OLD"], { source, each: 0 });
+  assert.equal(fetched, 2);
+});
