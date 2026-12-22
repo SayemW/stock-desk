@@ -4,33 +4,19 @@ import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import { kindOf } from "./own-items.ts";
+import { ENDED, goSignIn } from "./place.ts";
 import { endSession, makeSync, serverFor } from "./sync.ts";
 
 interface Me { signIn: boolean; id: number | null; name: string | null }
 
 /** Also on coming back to the page. Each time is one of the calls that a day has for everybody. */
 const EVERY = 5 * 60_000;
-/** The stock and day on the page, for coming back to it: Google's way back has no room for them. */
-const PLACE = "own-place";
-const ENDED = "own-ended";
-
-function signIn() {
-  sessionStorage.setItem(PLACE, location.hash);
-  location.assign("/auth/start?to=/");
-}
-
-/** To be called before the page reads its address. */
-export function backToPlace() {
-  const place = sessionStorage.getItem(PLACE);
-  sessionStorage.removeItem(PLACE);
-  if (place && !location.hash) history.replaceState(null, "", place);
-}
 
 /** One line in the corner. `offer` adds the button for signing in. */
 function notice(text: string, offer: boolean) {
   const box = $("#notice"), away = el("button", "×", { "aria-label": "Close", title: "Close" }), go = el("button", "Sign in", { class: "go" });
   away.onclick = () => { box.hidden = true; };
-  go.onclick = signIn;
+  go.onclick = goSignIn;
   box.replaceChildren(el("span", text), ...(offer ? [go] : []), away);
   box.hidden = false;
 }
@@ -73,15 +59,15 @@ function showMenu({ id, name }: Me, sync: ReturnType<typeof makeSync>) {
     one.onclick = act;
     return one;
   };
-  if (id === null) return box.replaceChildren(button("Sign in", signIn));
+  if (id === null) return box.replaceChildren(button("Sign in", goSignIn));
   const person = String(id);
   box.replaceChildren(
     el("span", name ?? ""),
     button("Sign out", () => void (async () => {
       const here = own.person === person;
       if (here) await sync.now();
-      const left = here ? own.unsent().length : 0;
-      if (left && !confirm(`${left === 1 ? "One change hasn't" : `${left} changes haven't`} reached the server and would be lost. Sign out all the same?`)) return;
+      const only = here ? own.onlyHere().length : 0;
+      if (only && !confirm(`${only === 1 ? "One thing is" : `${only} things are`} only in this browser and would be lost. Sign out all the same?`)) return;
       await leave("/auth/out", person);
     })()),
     button("Delete account…", () => {
@@ -90,12 +76,24 @@ function showMenu({ id, name }: Me, sync: ReturnType<typeof makeSync>) {
   );
 }
 
+const KINDS: Record<string, string> = { screen: "screens", star: "favourites", alert: "alerts", note: "notes", lines: "drawings", flag: "flags", layout: "layouts", setting: "settings" };
+
+/** What the account had no room for is said once in each tab, and again when it's another number. */
+function sayLeft() {
+  const left = own.left(), said = "own-left-said";
+  if (!left.length || sessionStorage.getItem(said) === String(left.length)) return;
+  sessionStorage.setItem(said, String(left.length));
+  const kinds = Map.groupBy(left, (id) => KINDS[id.slice(0, id.indexOf("/"))] ?? "others");
+  const what = [...kinds].map(([kind, ids]) => `${ids.length} of your ${kind}`).join(", ");
+  notice(`No room in your account for ${what}: kept in this browser only. Delete some to make room.`, false);
+}
+
 function keepInStep(sync: ReturnType<typeof makeSync>) {
   own.onChange = sync.soon;
   document.addEventListener("visibilitychange", () => void sync.now());
   window.addEventListener("online", () => void sync.now());
   setInterval(() => { if (!document.hidden) void sync.now(); }, EVERY);
-  void sync.now();
+  void sync.now().then(sayLeft);
 }
 
 export async function startAccount() {
@@ -105,7 +103,9 @@ export async function startAccount() {
     if (own.person === null) notice("Please sign in for that.", true);
     else ended();
   });
-  const sync = makeSync(own, () => serverFor(own.person!), { ended, problem: (why) => notice(`Not kept on the server: ${why}`, false) });
+  const usedUp = (why: string) => notice(`${why} Notes, drawings and settings changed until then stay in this browser and are sent later.`, false);
+  document.addEventListener("used-up", (event) => usedUp((event as CustomEvent<string>).detail));
+  const sync = makeSync(own, () => serverFor(own.person!), { ended, usedUp, problem: (why) => notice(`Not kept on the server: ${why}`, false) });
   const me = await fetch("/auth/me").then((answer) => answer.json() as Promise<Me>).catch(() => null);
   if (!me) {
     // No connection just now. A copy that is here goes on being kept in step.

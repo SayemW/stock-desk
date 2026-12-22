@@ -1,13 +1,9 @@
 // The part of signing in that talks with Google: OpenID Connect with a code, by openid-client.
 import * as openid from "openid-client";
 import type { Online } from "./online.ts";
+import type { Message } from "../shared/sign-in-messages.ts";
 
-export const MESSAGES = {
-  cancelled: "Signing in was cancelled.",
-  notInvited: "This account isn't invited.",
-  failed: "Signing in didn't work. Please try again.",
-};
-export type Message = keyof typeof MESSAGES;
+export { MESSAGES, type Message } from "../shared/sign-in-messages.ts";
 
 /** What a sign-in under way has to match when it comes back. */
 export interface UnderWay {
