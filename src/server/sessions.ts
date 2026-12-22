@@ -2,7 +2,7 @@
 // never the e-mail address; of a session only the hash of what the browser holds.
 import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { deleteItems, together } from "./own.ts";
+import { deleteItems, together, wiping } from "./own.ts";
 import { deleteLists, startLists } from "./watchlists.ts";
 
 export interface Person {
@@ -67,7 +67,7 @@ export function endSession(db: DatabaseSync, token: string) {
 
 /** Removes a person with all they kept, and signs them out everywhere. */
 export function forget(db: DatabaseSync, id: number) {
-  together(db, () => {
+  wiping(db, () => {
     deleteLists(db, id);
     deleteItems(db, id);
     db.prepare("DELETE FROM sessions WHERE person = ?").run(id);
