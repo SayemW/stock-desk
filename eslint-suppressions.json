@@ -4,19 +4,28 @@
       "count": 1
     }
   },
+<<<<<<< HEAD
   "src/server/companies.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
+=======
+  "src/server/main.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+>>>>>>> origin/main
     },
     "complexity": {
       "count": 1
     },
+<<<<<<< HEAD
     "max-depth": {
       "count": 1
     },
     "max-lines-per-function": {
       "count": 1
     },
+=======
+>>>>>>> origin/main
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
@@ -55,14 +64,6 @@
   },
   "src/shared/series.ts": {
     "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
-  "src/web/chart.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
