@@ -8,6 +8,7 @@ import { REPORTS as TITLES } from "../shared/reports.ts";
 import { search } from "../shared/search.ts";
 import { fromTable, justReported, readAsked, readScreen, resultsExpected, rowOf, screen, topRated, trendReport, values, type Stocks } from "../shared/stocks.ts";
 import { isTrend, TREND_REPORTS } from "../shared/trend-reports.ts";
+import type { SymbolInfo } from "../shared/types.ts";
 import { makeAbout } from "./desk-stock.ts";
 import { byNight, type GetFile, type Night } from "./night.ts";
 import { Refused } from "./own.ts";
@@ -84,6 +85,17 @@ async function reportOf(stocks: (wanted: Wanted) => Promise<Stocks>, name: strin
   return { ...whole(of(await stocks({ keys: [...PICKED, ...keys] }))), ...(column && { column }), title: TITLES[name as keyof typeof REPORTS] };
 }
 
+/** All that can be found by its name, made once for each night. */
+const listed = new WeakMap<readonly string[], SymbolInfo[]>();
+function listOf({ symbols, names, value }: Stocks): SymbolInfo[] {
+  const list = listed.get(symbols) ?? [
+    ...INDEXES.map(({ symbol, name }) => ({ symbol, name, exchange: "index" })),
+    ...symbols.map((symbol, i) => ({ symbol, name: names[i]!, exchange: String(value(i, "exchange") ?? "") })),
+  ];
+  listed.set(symbols, list);
+  return list;
+}
+
 export function makeDesk(get: GetFile) {
   const ask = byNight(get), stocks = (wanted: Wanted) => ask((night) => stocksOf(night, wanted)), about = makeAbout(ask);
 
@@ -109,12 +121,6 @@ export function makeDesk(get: GetFile) {
     return { asOf: row.priceDay, updated: found.updated, symbol, name: row.name, values: { ...blank, ...row.values } };
   }
 
-  async function find(text: string) {
-    const { symbols, names, value } = await stocks({ keys: [] });
-    const indexes = INDEXES.map(({ symbol, name }) => ({ symbol, name, exchange: "index" }));
-    return search([...indexes, ...symbols.map((symbol, i) => ({ symbol, name: names[i]!, exchange: String(value(i, "exchange") ?? "") }))], text);
-  }
-
   /** A row of a list, for a stock that isn't among those a screen or a report gave. */
   async function row(symbol: string) {
     const index = INDEXES.find((one) => one.symbol === symbol);
@@ -131,7 +137,7 @@ export function makeDesk(get: GetFile) {
     reports: (name) => (Object.hasOwn(REPORTS, name) || isTrend(name) ? reportOf(stocks, name) : null),
     values: (symbol, payload) => (symbol ? one(symbol) : some(payload)),
     screen: (_, payload) => runScreen(payload),
-    search: (_, _payload, query) => find(query.get("q") ?? ""),
+    search: (_, _payload, query) => stocks({ keys: [] }).then((found) => search(listOf(found), query.get("q") ?? "")),
     measures: () => Promise.resolve(MEASURES),
     status: () => stocks({ keys: [] }).then(whole),
     scores: () => stocks({ keys: ["combined", "strength12", "earnings", "industryRating"] }).then(scoresIn),
