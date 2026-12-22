@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { isCompanyShare } from "../src/shared/company-shares.ts";
+import { placeSums, ratingReport, strengthRatings } from "../src/shared/strength.ts";
+
+const calendar = Array.from({ length: 505 }, (_, i) => new Date(Date.UTC(2025, 0, i + 1)).toISOString().slice(0, 10));
+const benchmark = calendar.map((time) => ({ time }));
+const last = calendar.length - 1;
+/** Bars on every day from `from` on. */
+const stock = (close: (i: number) => number, from = 0, volume = 1e6) =>
+  calendar.slice(from).map((time, i) => ({ time, close: close(i + from), volume }));
+/** A hundred stocks, each a little stronger than the one before. */
+const field = Array.from({ length: 100 }, (_, n) => [`S${n}`, stock((i) => 100 * (1 + n / 1e5) ** i)] as const);
+const names = new Set([...field.map(([symbol]) => symbol), "X"]);
+const rate = (...more: [string, ReturnType<typeof stock>][]) => ratingReport([...field, ...more], benchmark, names)!;
+
+test("each period's change becomes a place first, and the weighted places are added up", () => {
+  const rows = [[1, 9], [2, 5], [3, 1]].map((changes, i) => ({ key: "ABC"[i]!, changes, ranked: true }));
+  assert.deepEqual([...placeSums(rows, [[1, 2], [5, 1]]).values()], [0 * 2 + 2, 1 * 2 + 1, 2 * 2 + 0]);
+  // How much larger a change is doesn't matter, only how many are smaller.
+  const huge = rows.with(2, { key: "C", changes: [3e9, 1], ranked: true });
+  assert.deepEqual(placeSums(huge, [[1, 2], [5, 1]]), placeSums(rows, [[1, 2], [5, 1]]));
+});
+
+test("the rating is the share of ranked ones below, from 1 to 99, and ties share the lower one", () => {
+  const rows = Array.from({ length: 200 }, (_, i) => ({ key: String(i), changes: [i], ranked: true }));
+  const ratings = strengthRatings(rows, [[1, 1]]);
+  assert.deepEqual([0, 2, 3, 100, 199].map((i) => ratings.get(String(i))), [1, 1, 2, 50, 99]);
+  assert.deepEqual([...strengthRatings([1, 1, 2].map((x, i) => ({ key: String(i), changes: [x], ranked: true })), [[1, 1]]).values()], [1, 1, 67]);
+  assert.equal(strengthRatings(rows.slice(0, 1), [[1, 1]]).size, 0);
+});
+
+test("one that isn't ranked against gets a rating and moves no other's", () => {
+  const without = rate();
+  for (const odd of [stock((i) => 0.5 + i / 1e6), stock((i) => 50 + i, last - 251), stock((i) => 50 + i, 0, 1)]) {
+    const report = rate(["X", odd]);
+    assert.equal(report.ranked, 100);
+    assert.ok(report.ratings.X!.months12! >= 1);
+    assert.deepEqual(report.ratings.S50, without.ratings.S50);
+  }
+  const fund = ratingReport([...field, ["FUND", stock((i) => 50 + i)]], benchmark, names)!;
+  assert.deepEqual([fund.ranked, fund.ratings.FUND!.months12], [100, 99]);
+  assert.equal(rate(["X", stock((i) => 50 + i, last - 252)]).ranked, 101);
+});
+
+test("a young stock is measured from its first day where a period goes back further", () => {
+  // Doubled on its second day and flat since: only the periods reaching its first day see that.
+  const report = rate(["X", stock((i) => (i === last - 100 ? 10 : 20), last - 100)]);
+  assert.equal(report.ratings.X!.months3, 1);
+  // 130, 195 and 252 days count 3 of 5; on 65 days it is the weakest.
+  assert.equal(report.ratings.X!.months12, 60);
+});
+
+test("a missed day carries the last close, and later or worthless prices are ignored", () => {
+  const whole = stock((i) => 100 + i);
+  const gap = whole.filter((_, i) => i !== last - 65 && i !== last);
+  const carried = stock((i) => 100 + (i === last - 65 || i === last ? i - 1 : i));
+  assert.deepEqual(rate(["X", gap]).ratings.X, rate(["X", carried]).ratings.X);
+  const odd = [...whole, { time: "2030-01-01", close: 1, volume: 1e6 }];
+  assert.deepEqual(rate(["X", odd]).ratings.X, rate(["X", whole]).ratings.X);
+  assert.equal(rate(["X", whole.map((b) => ({ ...b, close: 0 }))]).ratings.X, undefined);
+});
+
+test("earlier ratings are what the same steps gave on that day", () => {
+  const turning = stock((i) => (i < 400 ? 100 + i : 900 - i));
+  const report = rate(["X", turning]);
+  report.prior.forEach(({ date, ranks }, i) => {
+    const back = [5, 21, 126, 252][i]!;
+    assert.equal(date, calendar[last - back]);
+    const then = ratingReport([...field, ["X", turning] as const].map(([s, bars]) => [s, bars.slice(0, -back)] as const), benchmark.slice(0, -back), names)!;
+    for (const [symbol, rating] of Object.entries(then.ratings)) assert.equal(ranks[symbol], rating.months12);
+  });
+  assert.equal(ratingReport(field, [], names), null);
+});
+
+test("companies' shares are told from funds, notes and blank-check companies", () => {
+  const is = (name: string, sic?: string, symbol = "X") => isCompanyShare({ symbol, name }, sic);
+  assert.ok(is("Apple Inc.", "3571"));
+  assert.ok(is("Northern Trust Corporation", "6022"));
+  for (const foreign of ["ASML Holding N.V.", "Toyota Motor Corporation", "Sabine Royalty Trust", "Preferred Bank"]) assert.ok(is(foreign), foreign);
+  for (const [name, sic] of [["Ares Capital Corporation", ""], ["Gores Holdings X, Inc.", "6770"], ["Eureka Acquisition Corp", "4400"]]) assert.ok(!is(name!, sic), name);
+  for (const other of ["Mexico Fund, Inc. (The)", "Nuveen Core Equity Alpha", "iPath Select MLP ETN", "Entergy New Orleans, LLC First Mortgage Bonds"]) assert.ok(!is(other), other);
+  assert.ok(!is("Tri Continental Corporation", undefined, "TY"));
+});
