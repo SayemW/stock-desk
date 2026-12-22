@@ -33,10 +33,16 @@ export interface Env {
 /** What each part that keeps something of a person does when an account is made, or deleted. */
 const PARTS: Parts = { starting: [(db, person) => startOwn(db, person, [starterList])], forgetting: [forgetDays, forgetOwn, forgetPush] };
 
-/** Throws where the settings are missing or don't add up: then nothing is answered at all. */
-export function makeApp({ DB, LIMITER, ...settings }: Env) {
-  const online = readOnline(settings);
+/** The settings alone, without what the host has bound. Throws where they are missing or don't add up. */
+export function onlineOf({ GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ADDRESS, WHO, INVITED, GOOGLE_STAND_IN }: Env) {
+  const online = readOnline({ GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ADDRESS, WHO, INVITED, GOOGLE_STAND_IN });
   if (!online) throw new Error("The settings for signing in are missing.");
+  return online;
+}
+
+/** Without the right settings it throws, and nothing is answered at all. */
+export function makeApp(env: Env) {
+  const { DB, LIMITER } = env, online = onlineOf(env);
   const sessions = sessionsIn(DB, ruleOf(online), PARTS), limits = makeLimits(DB, LIMITER);
   const checks = whoAsks(sessions, makeTickets(online.secret), limits);
 

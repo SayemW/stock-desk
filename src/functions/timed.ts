@@ -1,0 +1,111 @@
+// What the host starts by the clock: the check of everybody's alerts each minute, and once a day the
+// clearing away of what has ended.
+import { alertChecks, markMet, saveChecked, waitingAlerts, type Waiting } from "./alert-store.ts";
+import { onlineOf, type Env } from "./app.ts";
+import { pastDays } from "./limits.ts";
+import { days, minutes } from "./prices.ts";
+import { ruleOf } from "../server/online.ts";
+import { MOST_SENT, pastPush, putInLine, sendOldest, type Message, type Sent } from "./push.ts";
+import { checkAlerts, MOST_LOOKS, turn, type Met, type Source } from "../shared/alert-check.ts";
+import { newYork } from "../shared/calendar.ts";
+import { readKnown, type KnownFile } from "../shared/known.ts";
+import { phaseAt, settledAt } from "../shared/live.ts";
+import { SPARK_MOST } from "../shared/spark.ts";
+
+/** Requests to other servers that the host allows in one call, and those left for files. */
+const REQUESTS = 50, FILES = 4;
+/** Stocks looked at in one minute; with more, they take turns. */
+export const MOST_WATCHED = (REQUESTS - FILES - MOST_LOOKS - MOST_SENT) * SPARK_MOST;
+/** Alerts marked as met in one minute, as the host allows 50 statements a call. The others are found again in the next. */
+export const MOST_MET = 7;
+
+/** Kept from one minute to the next, as long as this copy of the function lives. */
+interface Memory { alerts?: { version: number; all: Waiting[] }; known?: { night: string; file: KnownFile } }
+
+/** A file as it lies at the host: zipped the night before. */
+async function readFile<T>({ ASSETS, ADDRESS }: Env, path: string): Promise<T> {
+  const file = await ASSETS.fetch(new URL(`${path}.gz`, ADDRESS).href);
+  if (!file.ok || !file.body) throw new Error(`No ${path.split("/").at(-1)}: ${file.status}`);
+  return new Response(file.body.pipeThrough(new DecompressionStream("gzip"))).json() as Promise<T>;
+}
+
+const AVERAGES = { sma50: "50-day average", sma200: "200-day average" };
+/** Says little: which stock, which level and when. */
+export function messageOf({ symbol, kind, above }: Waiting, { at, level }: Pick<Met<unknown>, "at" | "level">): Message {
+  const way = above ? "above" : "below", price = level.toFixed(2);
+  const { minutes: past } = newYork(at), clock = `${Math.floor(past / 60)}:${String(past % 60).padStart(2, "0")}`;
+  return { symbol, title: `${symbol} ${way} ${kind === "price" ? price : `its ${AVERAGES[kind]}, ${price}`}`, body: `At ${clock}, New York time` };
+}
+
+/** Marks those met and puts their messages in line. One that fails stops no other, and is found again. */
+async function tell(env: Env, met: readonly Met<Waiting>[], now: number): Promise<number> {
+  let failed = 0;
+  for (const { alert, ...found } of met) {
+    try {
+      if (await markMet(env.DB, alert, found, now)) await putInLine(env.DB, alert.person, messageOf(alert, found), found.at, now);
+    } catch (error) {
+      failed++;
+      console.error("An alert:", (error as Error).name);
+    }
+  }
+  return failed;
+}
+
+/** What a minute did, for the log: numbers only, never who or what. */
+export interface Minute extends Sent { stocks: number; met: number; later: number; failed: number }
+
+export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, minutes }) {
+  const memory: Memory = {};
+
+  async function alertsOf(env: Env, version: number): Promise<Waiting[]> {
+    if (memory.alerts?.version !== version) memory.alerts = { version, all: await waitingAlerts(env.DB) };
+    return memory.alerts.all;
+  }
+
+  /** Without the file only the averages can't be checked. */
+  async function knownOf(env: Env): Promise<KnownFile | null> {
+    try {
+      const { night } = await readFile<{ night: string }>(env, "/n/current");
+      if (memory.known?.night !== night) memory.known = { night, file: await readFile<KnownFile>(env, `/n/${night}/known`) };
+    } catch (error) {
+      console.error("The check of the alerts:", (error as Error).message);
+    }
+    return memory.known?.file ?? null;
+  }
+
+  async function check(env: Env, now: number): Promise<Omit<Minute, keyof Sent>> {
+    const nothing = { stocks: 0, met: 0, later: 0, failed: 0 }, { version, checked } = await alertChecks(env.DB);
+    // In the evening once is enough, after the closing prices are there.
+    if (phaseAt(now) === "after" && checked >= settledAt(now)) return nothing;
+    const all = await alertsOf(env, version), stocks = turn([...new Set(all.map((a) => a.symbol))].sort(), MOST_WATCHED, now);
+    if (!stocks.length) {
+      await saveChecked(env.DB, now);
+      return nothing;
+    }
+    const looked = new Set(stocks), alerts = all.filter((a) => looked.has(a.symbol)), file = await knownOf(env);
+    const found = await checkAlerts(alerts, { ...source, known: (symbol) => file && readKnown(file, symbol) }, now);
+    const met = found.met.toSorted((a, b) => a.at - b.at), first = met.slice(0, MOST_MET), failed = await tell(env, first, now);
+    // Without any prices nothing was compared. In the evening it goes on until all that was met is told.
+    const isDone = phaseAt(now) === "open" || (first.length === met.length && !failed);
+    if (found.failed.length < alerts.length && isDone) await saveChecked(env.DB, now);
+    return { stocks: stocks.length, met: first.length - failed, later: met.length - first.length, failed: found.failed.length + failed };
+  }
+
+  return {
+    /** Null while there is no trading, and the evening's last look is over. */
+    async minute(env: Env, now = Date.now()): Promise<Minute | null> {
+      if (phaseAt(now) === "closed") return null;
+      // What is in line goes out also if the check fails.
+      const checked = await check(env, now).catch((error: unknown) => {
+        console.error("The check of the alerts:", (error as Error).name);
+        return { stocks: 0, met: 0, later: 0, failed: 1 };
+      });
+      return { ...checked, ...await sendOldest(env.DB, onlineOf(env).address, now) };
+    },
+    /** Once a day: ended sessions, the limits of the days before, and what is left of devices. */
+    async daily(env: Env, now = Date.now()): Promise<void> {
+      const { DB } = env;
+      await DB.batch([DB.prepare("DELETE FROM sessions WHERE ends <= ? OR rule <> ?").bind(now, ruleOf(onlineOf(env))), pastDays(DB, now), ...pastPush(DB, now)]);
+    },
+  };
+}
