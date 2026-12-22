@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HttpError } from "../src/server/fetch.ts";
 import { makeLive, parseSpark, readRequest } from "../src/server/live.ts";
+import { patient } from "../src/server/patient.ts";
 import { phaseAt, pricesAsOf, settledAt, splitSince, withPrice, withToday } from "../src/shared/live.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
@@ -23,7 +24,7 @@ const closes = (h: History | null) => h?.bars.map((b) => b.close);
 /** A stand-in for Yahoo, with a clock that the test moves. */
 function fake(start = TRADING) {
   const state = { now: start, urls: [] as string[], fail: null as Error | null, traded: null as number | null };
-  const live = makeLive(async (url) => {
+  const client = patient(async (url) => {
     state.urls.push(url);
     if (state.fail) throw state.fail;
     const when = state.traded ?? state.now;
@@ -31,6 +32,7 @@ function fake(start = TRADING) {
     const names = new URL(url).searchParams.get("symbols")!.split(",");
     return Response.json(Object.fromEntries(names.map((n) => [n, spark(105, when)])));
   }, () => state.now);
+  const live = makeLive(client, () => state.now);
   return { state, live };
 }
 

@@ -1,17 +1,13 @@
 // Prices as they move: a few Yahoo requests a minute for the stocks on the screen, shared by every tab.
 import { newYork } from "../shared/calendar.ts";
-import { MOST_LIVE, phaseAt, settledAt, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
+import { MOST_LIVE, phaseAt, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import { percentChange } from "../shared/series.ts";
-import { HttpError, politeClient } from "./fetch.ts";
+import { HttpError } from "./fetch.ts";
+import { HOST, stale, yahooNow, type Patient } from "./patient.ts";
 import { parseChart, yahooName } from "./yahoo.ts";
 
-const HOST = "https://query1.finance.yahoo.com/v8/finance";
 /** Yahoo refuses more than this in one request. */
 const BATCH = 20;
-/** Just under the page's minute, so that its next request gets new prices. */
-const FRESH = 55_000;
-const PAUSE = 5 * 60_000;
-const LONGEST_PAUSE = 60 * 60_000;
 
 type SparkAnswer = Record<string, { timestamp?: number[]; close?: (number | null)[]; chartPreviousClose?: number | null } | undefined>;
 
@@ -42,54 +38,11 @@ export function readRequest(body: unknown): { symbols: string[]; open: string | 
   return { symbols: wanted, open: open ?? null };
 }
 
-type Get = (url: string) => Promise<Response>;
-
-/** Shares a request already on its way, and stops asking for a while when one is refused. */
-function patient(get: Get, clock: () => number) {
-  const asked = new Map<string, Promise<void>>();
-  let resume = 0;
-  let pause = PAUSE;
-
-  function failed(error: Error) {
-    console.error("Live prices:", error.message);
-    // A stock Yahoo doesn't know says nothing about the others.
-    if (error instanceof HttpError && [400, 404].includes(error.status)) return;
-    // Requests refused together count as one refusal.
-    if (clock() < resume) return;
-    resume = clock() + pause;
-    pause = Math.min(pause * 2, LONGEST_PAUSE);
-  }
-
-  return {
-    ready: () => clock() >= resume,
-    ask(url: string, take: (answer: unknown) => void): Promise<void> {
-      let job = asked.get(url);
-      if (!job) {
-        job = get(url)
-          .then(async (response) => {
-            take(await response.json());
-            pause = PAUSE;
-          })
-          .catch(failed)
-          .finally(() => asked.delete(url));
-        asked.set(url, job);
-      }
-      return job;
-    },
-  };
-}
-
 /** Keeps the latest answers, and asks Yahoo only for what has gone stale. */
-export function makeLive(get: Get, clock = Date.now) {
+export function makeLive(client: Patient, clock = Date.now) {
   const quotes = new Map<string, { quote: LiveQuote | null; fetched: number }>();
   const bars = new Map<string, { today: Today | null; fetched: number }>();
-  const { ready, ask } = patient(get, clock);
-
-  function stale(kept: { fetched: number } | undefined, now: number): boolean {
-    if (!kept) return true;
-    // Once closing prices are final, one more look at each stock is enough.
-    return phaseAt(now) === "after" ? kept.fetched < settledAt(now) : now - kept.fetched >= FRESH;
-  }
+  const { ready, ask } = client;
 
   function askQuotes(symbols: string[]) {
     const url = `${HOST}/spark?symbols=${symbols.map((s) => encodeURIComponent(yahooName(s))).join(",")}&range=1d&interval=1d`;
@@ -131,5 +84,4 @@ export function makeLive(get: Get, clock = Date.now) {
   };
 }
 
-// Its own pace, so that it never waits behind a bulk download.
-export const live = makeLive(politeClient(200));
+export const live = makeLive(yahooNow);
