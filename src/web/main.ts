@@ -1,3 +1,5 @@
+import { showRatings } from "./ratings.ts";
+import type { RatingReport } from "../shared/ratings.ts";
 import type { BulkStatus } from "../server/bulk.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
@@ -13,6 +15,7 @@ const table = makeTable($<HTMLTableElement>("#tablewrap table"), select);
 const status = $("#status");
 const enc = encodeURIComponent;
 
+let ratings: RatingReport = null;
 let symbol = "";
 let timeframe: Timeframe = "D";
 let watched: string[] = [];
@@ -41,12 +44,13 @@ function showKeep() {
 
 async function select(next: string) {
   symbol = next;
+  showRatings($("#ratings"), symbol, ratings);
   location.hash = next;
   table.select(next);
   showKeep();
   status.textContent = "";
   $("#title").textContent = `${next} …`;
-  showFigures($("#figures"), "Getting the company's figures…");
+  showFigures($("#financials"), "Getting the company's figures…");
   try {
     const history = await get<History>(`history/${enc(next)}`);
     if (symbol !== next) return;
@@ -61,15 +65,15 @@ async function select(next: string) {
       const figures = await get<Financials>(`financials/${enc(next)}`);
       if (symbol !== next) return;
       current = { history, figures };
-      showFigures($("#figures"), figures);
+      showFigures($("#financials"), figures);
       await draw();
     } catch (error) {
-      if (symbol === next) showFigures($("#figures"), (error as Error).message);
+      if (symbol === next) showFigures($("#financials"), (error as Error).message);
     }
   } catch (error) {
     if (symbol !== next) return;
     status.textContent = (error as Error).message;
-    showFigures($("#figures"), "");
+    showFigures($("#financials"), "");
   }
 }
 
@@ -223,6 +227,8 @@ document.addEventListener("keydown", (e) => {
 async function showDownload() {
   const s = await api<BulkStatus>("status").catch(() => null);
   if (s) {
+    ratings = s.complete ? await api<RatingReport>("ratings").catch(() => null) : null;
+      showRatings($("#ratings"), symbol, ratings);
     const done = s.loaded + s.noData;
     $("#download").textContent = s.complete || !s.running ? "" : `Downloading all stocks: ${done} of ${s.expected}`;
   }

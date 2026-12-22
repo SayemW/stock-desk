@@ -63,7 +63,7 @@ function closeOn(bars: readonly PriceBar[], date?: string): number | null {
 // Approximate trading months by 21 sessions. Match exact dates to avoid
 // comparing stale quotes or shifting lookbacks when a stock missed sessions.
 export function relativeStrengthRatings(
-  histories: ReadonlyMap<string, readonly PriceBar[]>,
+  histories: Iterable<readonly [string, readonly PriceBar[]]>,
   benchmark: readonly PriceBar[],
 ): Map<string, Rating> {
   return rankSnapshots(
@@ -76,3 +76,15 @@ export function relativeStrengthRatings(
     })),
   );
 }
+
+export function ratingReport(histories: Iterable<[string, PriceBar[]]>, benchmark: PriceBar[]) {
+  const date = benchmark.at(-1)?.time;
+  if (!date) return null;
+  const ratings = relativeStrengthRatings(histories, benchmark);
+  const counts = { months3: 0, months6: 0, months12: 0 };
+  for (const rating of ratings.values()) {
+    for (const key of periods) if (rating[key] !== null) counts[key]++;
+  }
+  return { date, counts, ratings: Object.fromEntries(ratings) };
+}
+export type RatingReport = ReturnType<typeof ratingReport>;

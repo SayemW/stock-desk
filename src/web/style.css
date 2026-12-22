@@ -53,3 +53,5 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
   #figures { width: auto; border-left: 0; }
   body[data-size] #bottom { height: 360px; flex: none; }
 }
+#ratings :is(th, td):first-child { text-align: left; }
+#ratings summary { color: var(--dim); cursor: pointer; margin: 4px 0 10px; }
