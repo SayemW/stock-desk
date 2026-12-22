@@ -2,8 +2,12 @@ import type { Bar } from "./types.ts";
 
 /** About 13 weeks. */
 export const SESSIONS = 65;
-/** A day's volume counts up to this many times the average, so that one day can't decide the grade. */
-const MOST = 3;
+/**
+ * A day's volume counts up to this many times the median day's, so that one day can't decide the
+ * grade: with 65 sessions no day can be more than 2 in 34 of the weight. The median, because a huge
+ * day would raise an average and so its own limit.
+ */
+const MOST = 2;
 
 const clamp = (x: number) => Math.max(-1, Math.min(1, x));
 
@@ -20,7 +24,7 @@ export function volumePressure(bars: readonly Pick<Bar, "high" | "low" | "close"
   if (!valid) return null;
   const moves = days.slice(1).map((b, i) => b.close / days[i]!.close - 1);
   const typical = moves.reduce((sum, m) => sum + Math.abs(m), 0) / SESSIONS;
-  const most = MOST * days.slice(1).reduce((sum, b) => sum + b.volume, 0) / SESSIONS;
+  const most = MOST * days.slice(1).map((b) => b.volume).sort((a, b) => a - b)[SESSIONS >> 1]!;
   let total = 0, balance = 0;
   days.slice(1).forEach(({ high, low, close, volume }, i) => {
     const place = high > low ? clamp((2 * close - high - low) / (high - low)) : 0;

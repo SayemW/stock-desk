@@ -12,12 +12,10 @@ test("closes at the top of rising days are buying, at the bottom of falling days
   assert.deepEqual(volumePressure(flat()), { grade: "C", percent: 0 });
 });
 
-test("one huge day counts as three average days at most", () => {
+test("one huge day can't decide the grade, however huge", () => {
+  // The last day scores 1 and the other 64 score 0, so the score is its share of the weight.
   const huge = (volume: number) => volumePressure(flat().with(-1, { high: 20, low: 10, close: 20, volume }))!.percent;
-  // The last day scores 1 and the rest 0, so the score is its share of the weight.
-  assert.ok(huge(1e9) < 100);
-  assert.ok(huge(1000) <= 100 * 3 * (7400 / SESSIONS) / (6400 + 3 * (7400 / SESSIONS)) + 1e-9);
-  assert.ok(huge(1000) < 6);
+  for (const volume of [1000, 1e4, 1e9]) assert.ok(Math.abs(huge(volume) - 100 * 2 / 66) < 1e-9);
 });
 
 test("needs enough valid bars and some volume", () => {
