@@ -108,8 +108,13 @@ export function parseKey(key: string): { measure: Measure; n: number; unit: Peri
     ? { measure, n: +n, unit: unit as PeriodUnit } : null;
 }
 
+/** What a rule goes by that asks whether a stock is in a list, a report or another screen. It's no measure, so no column has it. */
+export const IN = "in";
+const isSource = (of: unknown) => typeof of === "string" && /^(list|flags|report|screen):.{1,100}$/.test(of);
+
 /** The string a rule's value goes under. */
-export function ruleKey({ measure, n, unit }: Rule): string {
+export function ruleKey({ measure, n, unit, of }: Rule): string {
+  if (measure === IN) return `${IN}:${of}`;
   return n === undefined && unit === undefined ? measure : `${measure}:${n}:${unit}`;
 }
 
@@ -130,6 +135,7 @@ const LIMITS: Record<Measure["kind"], (rule: Rule, measure: Measure) => boolean>
 export function validRule(input: unknown): input is Rule {
   if (!input || typeof input !== "object") return false;
   const rule = input as Rule;
+  if (rule.measure === IN) return isSource(rule.of) && typeof rule.is === "boolean";
   const found = typeof rule.measure === "string" && !rule.measure.includes(":") ? parseKey(ruleKey(rule)) : null;
   return found !== null && LIMITS[found.measure.kind](rule, found.measure);
 }

@@ -8,6 +8,7 @@ import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay, readPrices } from "./pass.ts";
+import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { downloadShareCounts } from "./share-counts.ts";
@@ -138,6 +139,11 @@ async function refreshCompanies() {
   }
 }
 
+function sayUnfilled(error: unknown): number {
+  console.error("Couldn't fill in the first trading days:", (error as Error).message);
+  return 0;
+}
+
 let refreshing = false;
 
 /** Brings all data up to date. Our own downloads are only for what the published data lacks, or has too old. */
@@ -146,6 +152,7 @@ export async function refresh() {
   refreshing = true;
   try {
     const changed = await updatePublished();
+    if (await fillFirstTrades().catch(sayUnfilled)) await rank();
     // Prices first: their splits are needed for the earnings.
     if (!covered("prices")) await refreshAll();
     else if (changed) await rank();
