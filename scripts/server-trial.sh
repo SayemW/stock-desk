@@ -80,8 +80,11 @@ for path in watch status ratings symbols reports/new-highs; do expect 401 "https
 [ "$(sign_in ben)" = 403 ] && echo "ok ben isn't invited" || fail "ben came in"
 [ "$(sign_in ann)" = 303 ] && echo "ok ann is in" || fail "ann didn't come in"
 expect 200 -b /root/ann.jar "https://$NAME/api/watch"
-in_box sh -c 'cat < /dev/null > /dev/tcp/$(hostname -i)/4600' 2>/dev/null && fail "the app can be reached past the proxy"
-echo "ok only the proxy reaches it"
+address=$(in_box hostname -i | awk '{print $1}')
+expect 401 http://127.0.0.1:4600/
+expect 000 "http://$address:4600/"
+echo "ok only this machine reaches the app itself"
+in_box curl -skI "https://$NAME/" | grep -qi '^strict-transport-security' || fail "no Strict-Transport-Security"
 
 say "A new version, one that doesn't start, and back"
 rm -rf versions && mkdir -p versions && tar -xzf stock-desk.tar.gz -C versions
