@@ -30,12 +30,11 @@ export const ownersPanel: Panel = {
           body.insertRow().append(el("td", day, { class: "text" }),
             el("td", funds?.toLocaleString() ?? "—"), el("td", coverage.toLocaleString()));
         }
-        root.append(table, el("p", "Held counts funds reporting long positions in this stock. All funds includes every identified fund reporting for that date."));
-        if (counts.some(c => c.funds === null)) root.append(el("p", "— means no reliable match. The number of owners is unknown."));
+        root.append(table, el("p", "All funds: every fund that reported for that date."));
+        if (counts.some(c => c.funds === null)) root.append(el("p", "— means the number isn't known."));
       } else {
         root.append(el("p", "No quarters imported yet."));
       }
-      root.append(el("p", "Partial coverage. Other reporting dates, late filings, missing fund IDs and unclear ticker matches are excluded."));
       const help = el("details");
       help.open = !counts.length;
       const instructions = el("p");

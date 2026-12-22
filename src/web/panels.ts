@@ -19,7 +19,7 @@ export interface Panel {
   /** Not about the stock on the chart: not named after it, nor redrawn when it changes. */
   general?: boolean;
   /** Fills `root`, which is empty. Called when the panel opens and when the stock changes. */
-  render(root: HTMLElement, stock: Stock): void;
+  render(root: HTMLElement, stock: Stock): void | Promise<void>;
   /** Called when the panel is closed or another takes its place. */
   closed?(): void;
 }
@@ -41,7 +41,7 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
     head.append(el("h2", open.general ? open.title : `${open.title} · ${stock.symbol}`), close);
     const body = el("div");
     box.append(head, body);
-    open.render(body, stock);
+    void open.render(body, stock);
   }
 
   function choose(panel: Panel | undefined) {
