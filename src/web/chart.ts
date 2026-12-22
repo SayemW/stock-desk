@@ -47,7 +47,7 @@ function makeOverlays(chart: IChartApi, { bars, relative, index }: ReturnType<ty
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
   const earnings = makeEarningsMarks(chart, bars, colors.text, colors.background);
-  const strength = makeEndLabel(chart, relative, "600 20px system-ui, sans-serif", () => ({ color: colors.strength, background: colors.background }));
+  const strength = makeEndLabel(chart, relative, "600 20px system-ui, sans-serif", () => ({ color: colors.strength, background: colors.background }), bars);
   // The line's own colour is too faint to read.
   const name = makeEndLabel(chart, index, "11px system-ui, sans-serif", () => ({ color: colors.text, background: colors.background }));
   const prices = makePriceMarks(chart, bars, colors.text);
@@ -146,7 +146,7 @@ class StockChart {
       if (this.#within) return this.#intraday?.setIndicators(this.#chosen());
       if (this.#now) this.#redraw(this.#now);
     });
-    makeColourPicker(indicators, this.#colors, () => this.#recolour());
+    makeColourPicker(indicators, this.#colors, () => (this.#within ? "" : this.#now?.timeframe ?? "D"), () => this.#recolour());
     this.#chart.subscribeCrosshairMove((move) => this.#describe(this.#places.get(move.time as string)));
     this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
   }

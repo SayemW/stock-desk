@@ -1,4 +1,5 @@
 // Browser saves made before the measures workspace. Keep the old field names for migration.
+import { NAMES } from "./names.ts";
 import type { Row } from "./types.ts";
 
 export const fields = {
@@ -8,8 +9,8 @@ export const fields = {
   change: "Daily change (%)",
   volume: "Full-day volume (shares)",
   volumeVsAverage: "Full-day volume vs 50-day (%)",
-  offHigh: "Off 52-week high (%, ≤ 0)",
-  range: "Average daily range, 21 days (% of price)",
+  offHigh: `${NAMES.offHigh.name} (%, ≤ 0)`,
+  range: `${NAMES.range.name} (% of price)`,
   yearChange: "1 year (%)",
 };
 

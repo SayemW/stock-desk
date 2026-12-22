@@ -8,7 +8,7 @@ import { opensUnder } from "./menu.ts";
 /** Those least like the chart's own lines first. An indicator keeps its colour while it's there. */
 export const COLORS = ["#662200", "#8800cc", "#4da6ff", "#001166", "#d6408f", "#a07800"];
 /** What the chart can also write or draw, each off until it's switched on. */
-export const EXTRAS = { splits: "Splits and the first trading day", selling: "Heavy selling, on an index", volume: "Average volume" };
+export const EXTRAS = { splits: "Splits and the first trading day", selling: "Heavy selling, on an index", volume: "Average volume, 50 bars" };
 type Extra = keyof typeof EXTRAS;
 const KEPT_EXTRAS = "chart-extras";
 const EXTRA_NAMES = Object.keys(EXTRAS) as Extra[];

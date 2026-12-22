@@ -1,3 +1,4 @@
+import { NAMES } from "../shared/names.ts";
 import { priorSessions, type RatingReport } from "../shared/strength.ts";
 import { dailyRange, percentChange } from "../shared/series.ts";
 import type { History } from "../shared/types.ts";
@@ -22,12 +23,12 @@ export function technicalPanel(getRatings: () => RatingReport, index: () => Prom
       }
       root.append(el("h3", "Price change · " + last.time), changes);
       const range = dailyRange(bars);
-      root.append(el("h3", "Daily range"), el("p", range === null ? "—" : `${range.toFixed(1)}% of the price`));
+      root.append(el("h3", NAMES.range.name), el("p", range === null ? "—" : `${range.toFixed(1)}% of the price`));
       const report = getRatings();
       const benchmark = (await index())?.bars ?? [];
       if (!root.isConnected) return;
       const table = el("table");
-      table.createTHead().insertRow().append(el("th", "As of", { class: "text" }), el("th", "RS line"), el("th", "12M rank"));
+      table.createTHead().insertRow().append(el("th", "As of", { class: "text" }), el("th", "RS line"), el("th", NAMES.strength12.name));
       const body = table.createTBody();
       const prices = new Map(bars.map(b => [b.time, b.close]));
       const closes = new Map(benchmark.map(b => [b.time, b.close]));
@@ -41,7 +42,7 @@ export function technicalPanel(getRatings: () => RatingReport, index: () => Prom
         label.append(el("br"), el("small", date ?? "—"));
         body.insertRow().append(label, el("td", close && base ? (close / base).toPrecision(4) : "—"), el("td", String(rank ?? "—")));
       });
-      root.append(el("h3", "Relative strength"), table);
+      root.append(el("h3", "RS line and RS Rating"), table);
     },
   };
 }
