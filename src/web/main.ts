@@ -1,5 +1,5 @@
 import type { Timeframe } from "../shared/series.ts";
-import type { Financials, History, Row, SymbolInfo } from "../shared/types.ts";
+import type { Financials, History, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { makeChart } from "./chart.ts";
 import { showFigures } from "./figures.ts";
@@ -35,7 +35,7 @@ async function draw() {
 }
 
 function showKeep() {
-  $("#keep").textContent = watched.includes(symbol) ? "Remove from my list" : "Add to my list";
+  $("#keep").textContent = watched.includes(symbol) ? "Remove from list" : "Add to list";
 }
 
 async function select(next: string) {
@@ -87,15 +87,51 @@ async function loadRows(symbols: string[]) {
   );
 }
 
-async function setWatched(method: string, target: string) {
-  watched = await api<string[]>(`watch/${enc(target)}`, method);
+const picker = $<HTMLSelectElement>("#lists");
+let lists: Watchlist[] = [];
+
+function openList(id: number) {
+  const list = lists.find(l => l.id === id) ?? lists[0];
+  picker.replaceChildren(...lists.map(l => new Option(l.name, String(l.id))));
+  picker.value = String(list.id);
+  localStorage.setItem("watchlist", picker.value);
+  watched = list.symbols;
   table.setSymbols(watched);
   table.select(symbol);
   showKeep();
-  if (method === "PUT") await loadRows([target]);
+  void loadRows(watched);
+  $<HTMLButtonElement>("#delete-list").disabled = lists.length === 1;
 }
 
-$("#keep").onclick = () => setWatched(watched.includes(symbol) ? "DELETE" : "PUT", symbol);
+async function changeList(path: string, method: string, creating = false) {
+  const controls = document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("#lists, [data-list], #keep");
+  controls.forEach(c => c.disabled = true);
+  try {
+    lists = await api<Watchlist[]>(path, method);
+    openList(creating ? lists.at(-1)!.id : Number(picker.value));
+  } catch (error) {
+    alert((error as Error).message);
+  } finally {
+    controls.forEach(c => c.disabled = false);
+    $<HTMLButtonElement>("#delete-list").disabled = lists.length === 1;
+  }
+}
+
+picker.onchange = () => openList(Number(picker.value));
+$("#keep").onclick = () => changeList(`watch/${picker.value}?symbol=${enc(symbol)}`, watched.includes(symbol) ? "DELETE" : "PUT");
+$("#new-list").onclick = () => {
+  const name = prompt("New watchlist name");
+  if (name !== null) void changeList(`watch?name=${enc(name)}`, "PUT", true);
+};
+$("#rename-list").onclick = () => {
+  const name = prompt("Rename watchlist", picker.selectedOptions[0].text);
+  if (name !== null) void changeList(`watch/${picker.value}?name=${enc(name)}`, "PUT");
+};
+$("#delete-list").onclick = () => {
+  if (confirm(`Delete “${picker.selectedOptions[0].text}” and its ${watched.length} entries?`)) {
+    void changeList(`watch/${picker.value}`, "DELETE");
+  }
+};
 
 function press(group: string, attribute: string, value: string) {
   for (const b of document.querySelectorAll<HTMLButtonElement>(`${group} button`)) {
@@ -175,7 +211,7 @@ input.onkeydown = (e) => {
 };
 
 document.addEventListener("keydown", (e) => {
-  if (e.target === input || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target === input || e.target === picker || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") input.focus();
   else if (e.key === "ArrowDown") step(1);
   else if (e.key === "ArrowUp") step(-1);
@@ -185,7 +221,6 @@ document.addEventListener("keydown", (e) => {
 
 press("#timeframes", "t", timeframe);
 setSize(localStorage.getItem("size") ?? "small");
-watched = await api<string[]>("watch");
-table.setSymbols(watched);
+lists = await api<Watchlist[]>("watch");
+openList(Number(localStorage.getItem("watchlist")));
 void select(decodeURIComponent(location.hash.slice(1)) || watched[0] || "AAPL");
-void loadRows(watched);

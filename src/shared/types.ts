@@ -62,3 +62,9 @@ export interface Row {
   epsChange: number | null;
   salesChange: number | null;
 }
+
+export interface Watchlist {
+  id: number;
+  name: string;
+  symbols: string[];
+}
