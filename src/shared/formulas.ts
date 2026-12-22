@@ -110,25 +110,16 @@ export function businessScore(ratings: readonly (number | null)[]): number | nul
 
 // ---- Industry groups ----
 
-/** How many sessions a stock's return for its group goes back: 6 months. */
+/** How many sessions the return of a group, and of a stock beside its group, goes back: 6 months. */
 export const GROUP_SESSIONS = 126;
-/** No stock is more than this much of its group's score, so that one company isn't the group. */
-const MOST_OF_GROUP = 0.25;
+/** A group's letter, by the part of all groups that rank no lower than it. */
+const GROUP_LETTERS: [upTo: number, letter: string][] = [
+  [0.07, "A+"], [0.21, "A"], [0.28, "A-"], [0.34, "B+"], [0.48, "B"], [0.55, "B-"],
+  [0.61, "C+"], [0.68, "C"], [0.71, "C-"], [0.74, "D+"], [0.81, "D"], [0.85, "D-"],
+];
 
-/** The members' returns weighted by size, the largest cut down to `MOST_OF_GROUP` where there are enough others. */
-export function groupScore(members: readonly { score: number; size?: number | null }[]): number {
-  const known = members.flatMap((m) => m.size ?? []).sort((a, b) => a - b);
-  // A company of unknown size counts as a middling one of its group.
-  let weights = members.map((m) => m.size ?? known[known.length >> 1] ?? 1);
-  // With fewer than four, a quarter each can't add up to the whole.
-  const most = Math.max(MOST_OF_GROUP, 1 / members.length);
-  for (;;) {
-    const total = weights.reduce((sum, w) => sum + w, 0);
-    if (weights.every((w) => w <= most * total * 1.000001)) {
-      return members.reduce((sum, m, i) => sum + m.score * weights[i]!, 0) / total;
-    }
-    weights = weights.map((w) => Math.min(w, most * total));
-  }
+export function groupLetter(rank: number, of: number): string {
+  return GROUP_LETTERS.find(([upTo]) => rank / of <= upTo)?.[1] ?? "E";
 }
 
 /** Groups are ranked strongest first, whereas a higher rating is stronger. */

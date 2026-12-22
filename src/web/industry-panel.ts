@@ -7,7 +7,7 @@ import type { Panel } from "./panels.ts";
 function facts(view: IndustryView): [string, string, string?][] {
   const rank = (r: number | null) => (r === null ? "—" : String(r));
   return [
-    ["Rank now", view.rank === null ? "Not ranked" : `${view.rank} of ${view.of}`],
+    ["Rank now", view.rank === null ? "Not ranked" : `${view.rank} of ${view.of} (${view.letter})`],
     ["A week ago", rank(view.weekAgo)],
     ["3 months ago", rank(view.quarterAgo)],
     ["Change today", signed(view.change), direction(view.change)],
