@@ -23,8 +23,8 @@ export function showNumbers(container: HTMLElement, numbers: CompanyNumbers | nu
     ["Beta", fixed(numbers.beta, 2)],
   ]);
   list("Growth over 3 years", [
-    ["EPS, a year", signed(numbers.epsGrowth)],
-    ["Sales, a year", signed(numbers.salesGrowth)],
+    ["EPS, a year", signed(numbers.epsGrowth) + (numbers.byYear.eps && numbers.epsGrowth !== null ? " †" : "")],
+    ["Sales, a year", signed(numbers.salesGrowth) + (numbers.byYear.sales && numbers.salesGrowth !== null ? " †" : "")],
     ["Years EPS rose", up ? `${up.up} of ${up.of}` : "—"],
   ]);
   list("Last fiscal year", [
@@ -36,5 +36,5 @@ export function showNumbers(container: HTMLElement, numbers: CompanyNumbers | nu
     ["Long-term debt", money(numbers.longTermDebt)],
     ["Debt / equity", fixed(numbers.debtToEquity, 2)],
   ]);
-  container.append(el("p", "Price / earnings and price / sales use the last four quarters (GAAP). Beta compares daily changes with the S&P 500 over two years. A dash means the figures aren't there; receipts for foreign shares have no market value here, as one isn't one share."));
+  container.append(el("p", "Price / earnings and price / sales use the last four quarters (GAAP). Three-year growth compares those with the same four quarters three years before; † marks fiscal years, used where quarters are missing. Beta compares daily changes with the S&P 500 over two years. A dash means the figures aren't there; receipts for foreign shares have no market value here, as one isn't one share."));
 }

@@ -15,7 +15,10 @@ export interface Growth {
   /** Change from a year before as a share of its size, so that it is defined after a loss too. */
   latest: number | null;
   before: number | null;
-  /** Yearly rate over three years, or two where that's all there is. */
+  /**
+   * Yearly rate over three years, or two where that's all there is: the latest four quarters against
+   * the same four then, or fiscal years where the quarters don't allow it.
+   */
   years: number | null;
   losing: boolean;
 }
@@ -31,7 +34,7 @@ function change(now: Period, then: Period | undefined): number | null {
 }
 
 /** A company's growth figures, or why it can't be rated. */
-export function earningsGrowth({ quarters, years }: Pick<Company, "quarters" | "years">, asOf: string): Growth | string {
+export function earningsGrowth({ quarters, years, trailing }: Pick<Company, "quarters" | "years" | "trailing">, asOf: string): Growth | string {
   const recent = (p: Period | undefined, limit: number) => p && days(p.end, asOf) >= 0 && days(p.end, asOf) <= limit;
   const reported = quarters.filter((p) => p.eps !== null);
   const last = reported.at(-1);
@@ -43,9 +46,12 @@ export function earningsGrowth({ quarters, years }: Pick<Company, "quarters" | "
   const previous = earlier(reported, last.end, 91, 25);
   const base = year && (earlier(annual, year.end, 1096, 40) ?? earlier(annual, year.end, 731, 30));
   let rate: number | null = null;
-  if (year && base && base.eps! > 0) {
-    const span = Math.round(days(base.end, year.end) / 365);
-    rate = year.eps! > 0 ? (year.eps! / base.eps!) ** (1 / span) - 1 : -1;
+  const yearly = (then: number, now: number, span: number) => (now > 0 ? (now / then) ** (1 / span) - 1 : -1);
+  const four = trailing?.eps;
+  if (four && days(four.end, asOf) >= 0 && days(four.end, asOf) <= 200) {
+    if (four.then > 0) rate = yearly(four.then, four.now, four.years);
+  } else if (year && base && base.eps! > 0) {
+    rate = yearly(base.eps!, year.eps!, Math.round(days(base.end, year.end) / 365));
   }
   const latest = change(last, earlier(reported, last.end, 365, 20));
   const before = previous ? change(previous, earlier(reported, previous.end, 365, 20)) : null;

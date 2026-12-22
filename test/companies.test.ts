@@ -21,7 +21,7 @@ test("figures are fetched again only after a new filing, and a failure keeps the
     record: async () => {
       if (broken) throw new Error("offline");
       records++;
-      return { quarters: [], years: [], annual, shares: records };
+      return { quarters: [], years: [], annual, shares: records, trailing: { eps: null, sales: null } };
     },
   };
   const run = async () => {

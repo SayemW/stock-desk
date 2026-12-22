@@ -52,3 +52,15 @@ test("a missing year isn't bridged, and a dividend still to come isn't counted",
   const n = companyNumbers(gap, paid, [], false, today);
   assert.deepEqual([n.yearsUp, n.dividendYield], [null, 0]);
 });
+
+test("three-year growth takes the last four quarters against the same four then", async () => {
+  const { trailing } = await import("../src/server/financials.ts");
+  const ends = ["03-31", "06-30", "09-30", "12-31"];
+  const quarters = [2022, 2023, 2024, 2025].flatMap((y, i) => ends.map((d) => period(`${y}-${d}`, i + 1, 100 * 2 ** i)));
+  assert.deepEqual(trailing(quarters, "eps"), { end: "2025-12-31", now: 16, then: 4, years: 3 });
+  assert.deepEqual(trailing(quarters.slice(4), "sales"), { end: "2025-12-31", now: 3200, then: 800, years: 2 });
+  assert.equal(trailing(quarters.toSpliced(14, 1), "eps"), null);
+  const n = companyNumbers({ ...company, trailing: { eps: null, sales: { end: "2026-09-30", now: 800, then: 100, years: 3 } } }, history, [], false, today);
+  assert.ok(Math.abs(n.salesGrowth! - 100) < 1e-9);
+  assert.deepEqual(n.byYear, { eps: true, sales: false });
+});

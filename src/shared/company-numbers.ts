@@ -8,9 +8,11 @@ export interface CompanyNumbers {
   priceEarnings: number | null;
   /** The market value over the last four quarters' sales. */
   priceSales: number | null;
-  /** Percent a year over the last three fiscal years. */
+  /** Percent a year over three years: the latest four quarters against the same four then. */
   epsGrowth: number | null;
   salesGrowth: number | null;
+  /** Which of those two had to be worked out from fiscal years instead. */
+  byYear: { eps: boolean; sales: boolean };
   /** Of the fiscal years that can be compared, how many had higher EPS than the one before. */
   yearsUp: { up: number; of: number } | null;
   /** The last fiscal year's, as percents of sales. */
@@ -63,8 +65,13 @@ export function companyNumbers(company: Company, history: History, index: readon
   const last = years.at(-1);
   const year = last && recent(last.end, 550) ? last : null;
   const then = year && years.find((y) => Math.abs((Date.parse(year.end) - Date.parse(y.end)) / DAY - 3 * 365) < 45);
+  const quarterly = (key: "eps" | "sales") => {
+    const found = company.trailing?.[key];
+    return found && found.years === 3 && recent(found.end, 200) ? found : null;
+  };
   const growth = (key: "eps" | "sales") => {
-    const now = year?.[key], before = then?.[key];
+    const found = quarterly(key);
+    const now = found ? found.now : year?.[key], before = found ? found.then : then?.[key];
     return now != null && before != null && now > 0 && before > 0 ? 100 * ((now / before) ** (1 / 3) - 1) : null;
   };
   // Only years next to each other: a missing one isn't bridged.
@@ -87,6 +94,7 @@ export function companyNumbers(company: Company, history: History, index: readon
     priceSales: marketValue !== null && sales !== null && sales > 0 ? marketValue / sales : null,
     epsGrowth: growth("eps"),
     salesGrowth: growth("sales"),
+    byYear: { eps: !quarterly("eps"), sales: !quarterly("sales") },
     yearsUp: compared.length ? { up: compared.filter(Boolean).length, of: compared.length } : null,
     grossMargin: percent(annual?.grossProfit, year?.sales),
     operatingMargin: percent(annual?.operatingIncome, year?.sales),

@@ -132,7 +132,7 @@ async function numbers(symbol: string) {
   if (!company) {
     const state = await filingState(symbol);
     if (!state) return null;
-    const record = await cached(`record:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
+    const record = await cached(`record:3:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
     company = { symbol, sic: state.sic, industry: state.industry, ...record };
   }
   const receipt = (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ?? false;

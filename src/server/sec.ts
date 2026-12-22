@@ -2,7 +2,7 @@
 import { SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient } from "./fetch.ts";
-import { annualFigures, financials, joinFacts, sharesOutstanding, type CompanyFacts, type Report } from "./financials.ts";
+import { annualFigures, financials, joinFacts, sharesOutstanding, trailing, type CompanyFacts, type Report } from "./financials.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
 
@@ -192,6 +192,7 @@ export async function companyRecord(symbol: string, cik: number, splits: Split[]
   const { quarters, years } = financials(facts, splits, announcements, reports);
   return {
     quarters: quarters.slice(-9),
+    trailing: { eps: trailing(quarters, "eps"), sales: trailing(quarters, "sales") },
     years: years.slice(-4),
     annual: annualFigures(facts, years.findLast((y) => y.eps !== null || y.sales !== null)?.end),
     shares: sharesOutstanding(facts),
