@@ -36,6 +36,10 @@ Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`).
 Earnings per share are GAAP diluted EPS as filed with SEC, not adjusted ("non-GAAP") EPS: SEC's data
 doesn't carry adjusted figures, and we haven't found a free source for them that needs no key.
 
+Reports (above the table) look through every stock's prices: those forming a base within 5% under
+its buy point, and those that broke out in the latest session. Stocks under $10 or trading fewer than
+100,000 shares a day are left out. They are worked out as the download goes, from two years of prices.
+
 ## Working on it
 
 `npm test`, `npm run typecheck`. `src/server` gets and serves the data, `src/web` is the screen, and

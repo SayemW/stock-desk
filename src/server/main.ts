@@ -28,16 +28,19 @@ async function refreshAll() {
   downloading = true;
   ratings = null;
   try {
-    const symbols = await stockSymbols();
+    const stocks = await allSymbols();
+    const symbols = stocks.map((s) => s.symbol);
     await download(symbols, recentHistory, {
       progress: (done, total) => {
         if (done % 500 === 0 || done === total) console.log(`Prices: ${done} of ${total} stocks.`);
+        // A first download is long: let the reports fill as it goes.
+        if (done % 500 === 0 && done < total) void buildReports(stocks);
       },
     });
     const { loaded, noData, failed, complete } = bulkStatus(symbols, false);
     ratings = complete ? ratingReport(allBars(symbols), (await history(INDEX)).bars) : null;
     console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
-    await buildReports(await allSymbols());
+    await buildReports(stocks);
   } catch (error) {
     console.error("Couldn't download prices:", (error as Error).message);
   } finally {
