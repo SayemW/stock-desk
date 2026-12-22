@@ -1,7 +1,7 @@
 import { parseAmount, shortAmount } from "../src/web/screen-amount.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeRule, describe } from "../src/web/screen-rules.ts";
+import { checklistValue, decodeRule, describe } from "../src/web/screen-rules.ts";
 import { fields } from "../src/shared/screens.ts";
 import { meets, ruleKey, validRule } from "../src/shared/measures.ts";
 
@@ -37,4 +37,14 @@ test("large screening amounts keep exact inclusive thresholds", () => {
   for (const input of ["1Mfoo", "2 K K", "B", "10.2.5k"]) assert.ok(Number.isNaN(parseAmount(input)));
   for (const value of [10_000, 123_456_789, 1e12]) assert.equal(parseAmount(shortAmount(value)), value);
   assert.equal(describe({ measure: "marketValue", min: 1e10 }), "Market value · ≥ $10B");
+});
+
+test("Checklist marks rounded amounts while preserving exact screen limits", () => {
+  const rule = { measure: "marketValue", min: 10e9 };
+  assert.equal(checklistValue(rule, 765912545780.745), "≈ $765.91B");
+  assert.equal(checklistValue(rule, 9999999999), "≈ $10B");
+  assert.equal(meets(rule, 9999999999), false);
+  assert.equal(checklistValue({ measure: "shares" }, 500e6), "500M shares");
+  assert.equal(checklistValue({ measure: "avgVolume" }, 91234.56), "≈ 91.235K shares");
+  assert.equal(checklistValue({ measure: "dollarVolume" }, 482913.2371428), "≈ $482.91K");
 });

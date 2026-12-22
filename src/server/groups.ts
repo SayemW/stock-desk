@@ -54,14 +54,15 @@ function standing(bars: readonly Bar[], shares: number | null) {
   return { marketValue: shares && last ? shares * last.close : null, traded, counts: !!last && last.close >= PRICE && traded >= TRADED };
 }
 
-/** The groups, from the bars of every stock; `finish` puts them in place of the last ones. */
+/** Collects the groups one stock at a time; `finish` puts the new ranking in place of the old. */
 export function groupsBuilder(companies: ReadonlyMap<string, Company>, index: readonly Bar[]) {
   const spans = BACK.map((back) => span(index, back));
   const today = index.at(-1)?.time;
   const scored: (ReturnType<typeof standing> & { symbol: string; sic: string; scores: (number | null)[] })[] = [];
   const nextDays = new Map<string, Day>();
   return {
-    add(symbol: string, bars: Bar[]) {
+    /** Stocks without a company are in no group. */
+    add(symbol: string, bars: readonly Bar[]) {
       const company = companies.get(symbol);
       if (!company) return;
       scored.push({ symbol, sic: company.sic, ...standing(bars, company.shares), scores: spans.map((days) => returned(bars, days)) });
@@ -86,8 +87,9 @@ export function groupsBuilder(companies: ReadonlyMap<string, Company>, index: re
 }
 
 export async function buildGroups(symbols: string[], index: Bar[]): Promise<void> {
-  const builder = groupsBuilder(new Map([...allCompanies(symbols)].map((c) => [c.symbol, c])), index);
-  await readPrices(symbols, [builder]);
+  const companies = new Map([...allCompanies(symbols)].map((c) => [c.symbol, c]));
+  const builder = groupsBuilder(companies, index);
+  await readPrices(companies.keys(), [builder]);
   builder.finish();
 }
 

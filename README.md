@@ -1,5 +1,7 @@
 # Stock desk
 
+[![Daily data](https://github.com/SayemW/stock-desk/actions/workflows/daily.yml/badge.svg)](https://github.com/SayemW/stock-desk/actions/workflows/daily.yml)
+
 A web app for people who pick US growth stocks: one screen with a chart, the company's earnings and
 sales beside it, our own ratings, and screens and lists to flip through quickly. It runs on your own
 computer with one command, for your own use, and needs no account or key.
@@ -41,6 +43,11 @@ if some are missing, start with your own address, which is sent to SEC and nowhe
 SEC_CONTACT=you@example.com ./start
 ```
 
+While the market is open, the open stock and the table rows in view follow the price about once a
+minute, from a few Yahoo requests that all tabs share; the top bar says when the newest price is
+from. Nothing is asked for while the page is hidden or the market is closed. Ratings stay as of the
+last download's close.
+
 Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISHED` (this project's releases).
 
 Earnings per share are GAAP diluted EPS as filed with SEC, not adjusted ("non-GAAP") EPS: SEC's data
@@ -60,6 +67,10 @@ to 400 lines and each function to 60 lines, complexity 15, 5 arguments and nesti
 any warning. `eslint-suppressions.json` lists what is still to be brought within the limits: fix an
 entry, run `npx eslint . --prune-suppressions`, and never add one. `src/server` gets and serves the data, `src/web` is the screen, and
 `src/shared` is what both use: the types and the arithmetic on price bars.
+
+Every rating's formula is in `src/shared/formulas.ts`. To see what a change there does to all stocks,
+run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
+it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 
 ## What it does
 
@@ -162,7 +173,10 @@ These answered without a key on 22 December 2026:
 | Company figures from filings | `https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json` |
 | Every US stock and fund, with its exchange | `https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt` |
 
-The prices are for personal use, so downloaded data stays out of this repository. Tests use small
+The prices are for personal use, so downloaded data stays out of this repository. After each
+close the [daily build](.github/workflows/daily.yml) works out the company figures and ratings for all
+stocks and publishes them as a release. Yahoo's prices aren't part of it unless the repository's owner
+sets the variable `PUBLISH_PRICES` to `yes`, nor are they kept between runs; a secret `SEC_CONTACT` is sent to SEC as described above. Tests use small
 made-up data or a few recorded answers. Analysts' estimates aren't in any of these; where a number
 can't be had, the app says so instead of showing a made-up one.
 
