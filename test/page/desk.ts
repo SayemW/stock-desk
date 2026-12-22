@@ -10,7 +10,7 @@ const { downloadCompanies } = await import("../../src/server/companies.ts");
 const { rank } = await import("../../src/server/refresh.ts");
 const { companyRecord, filingState } = await import("../../src/server/sec.ts");
 const { makeServer } = await import("../../src/server/server.ts");
-const { STARTER } = await import("../../src/server/watchlists.ts");
+const { STARTER, readLists, setMember } = await import("../../src/server/watchlists.ts");
 
 const DAY = 86_400_000;
 const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
@@ -67,10 +67,13 @@ globalThis.fetch = async (input, init) => {
 };
 
 /** Fills the data folder, works out all ratings and starts the server. `asked` are the addresses outside it wanted. */
-export async function openDesk(): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
+export async function openDesk(extra: SymbolInfo[] = []): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
   execFileSync(process.execPath, ["scripts/build.ts"], { stdio: ["ignore", "ignore", "inherit"] });
-  const symbols = STOCKS.map((s) => s.symbol), histories = new Map(symbols.map((s, i) => [s, historyOf(s, i)]));
-  keep("symbols:3", STOCKS);
+  const stocks = [...STOCKS, ...extra];
+  const symbols = stocks.map((s) => s.symbol), histories = new Map(symbols.map((s, i) => [s, historyOf(s, i)]));
+  keep("symbols:3", stocks);
+  const list = readLists(db, 0)[0]!;
+  for (const { symbol } of extra) setMember(db, 0, list.id, symbol, true);
   keep("history:2:^GSPC", historyOf("^GSPC", 5));
   for (const [i, symbol] of symbols.entries()) {
     const { facts, announcements } = factsOf(i), cik = i + 1;

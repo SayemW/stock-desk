@@ -19,7 +19,6 @@ import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { makeMenu } from "./menu.ts";
-import { notesPanel } from "./notes-panel.ts";
 import { later, makePanels } from "./panels.ts";
 import { partsNow, setPart, setupParts } from "./parts.ts";
 import { offerPatternReports, patternPanels } from "./patterns.ts";
@@ -29,6 +28,7 @@ import { makePlayer } from "./player.ts";
 import { setupPrinting } from "./print.ts";
 import { followRankings, NONE, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
+import { makeRowActions } from "./row-actions.ts";
 import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
 import { StockView } from "./stock-view.ts";
@@ -71,7 +71,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   later({ id: "owners", title: "Owners", symbolOnly: true }, (all) => all.ownersPanel),
   later({ id: "technical", title: "Technical" }, (all) => all.technicalPanel()),
   later({ id: "news", title: "News", symbolOnly: true }, (all) => all.newsPanel((symbol, days) => chart.setNews(symbol, days))),
-  notesPanel(player.stop),
+  later({ id: "notes", title: "Notes", symbolOnly: true }, (all) => all.notesPanel(player.stop)),
   later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open })),
 ]);
 const flags = makeFlags();
@@ -95,10 +95,10 @@ const stock = new StockView({
 });
 const lists = makeLists({
   symbol: () => stock.symbol,
-  opened(symbols) {
+  opened(symbols, same) {
     // Adding to a list from a report leaves the report in the table.
     if (reports.showing()) return;
-    table.setSymbols(symbols);
+    table.setSymbols(symbols, same);
     table.select(stock.symbol);
     void rows.load(symbols);
   },
@@ -132,6 +132,13 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
   },
 });
 
+const rowActions = makeRowActions($("#tablewrap"), {
+  flags, lists, picked: table.picks.now, clear: table.picks.clear,
+  showing: () => (reports.showing("flagged") ? "flagged" : reports.showing() ? "other" : "list"),
+  again: () => void reports.run(),
+});
+table.picks.changed = rowActions.show;
+
 function setRankings(next: Rankings, progress: string) {
   rankings = next;
   $("#download").textContent = progress;
@@ -149,19 +156,32 @@ function showLive(answer: LiveAnswer) {
 }
 
 const typing = (target: EventTarget | null) =>
-  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+  target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== "checkbox");
+
+/** Opens the search, where the next letter takes the place of what was left there. */
+function openSearch() {
+  const input = $<HTMLInputElement>("#search input");
+  input.focus();
+  input.select();
+}
 
 const KEYS: Record<string, () => void> = {
-  "/": () => $("#search input").focus(),
+  "/": openSearch,
   ArrowDown: () => void step(1),
   ArrowUp: () => void step(-1),
-  Escape: () => { if (pastDay()) void past.go(null); },
-  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => flags.put(stock.symbol, flag)])),
+  Escape: () => {
+    if (table.picks.size) table.picks.clear();
+    else if (pastDay()) void past.go(null);
+  },
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => { if (!rowActions.flagPicked(flag) && !isGroup(stock.symbol)) flags.put(stock.symbol, flag); }])),
 };
 
 function onKey(event: KeyboardEvent) {
+  if (event.defaultPrevented || document.querySelector("dialog[open], :popover-open") || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+  // Not held back: the browser types the letter where the cursor now is.
+  if (/^\p{L}$/u.test(event.key)) return openSearch();
   const act = KEYS[event.key];
-  if (!act || event.defaultPrevented || document.querySelector("dialog[open], :popover-open") || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!act) return;
   act();
   event.preventDefault();
 }

@@ -63,3 +63,13 @@ test("lists, news and live prices are the server's in any case", async () => {
   const { files } = host("one");
   for (const path of ["watch", "live", "news/AAA", "own", "whole/AAA"]) assert.equal(await files(path), null);
 });
+
+test("where the files are gone, the server is asked again, by the same question", async () => {
+  const { files, asked, state, combined } = host("one");
+  await combined();
+  state.night = null;
+  state.time = 31 * MINUTE;
+  assert.equal(await files("status"), null);
+  assert.equal(await files("values/AAA"), null);
+  assert.deepEqual(asked, ["/n/current", "/n/one/first", "/n/current"]);
+});
