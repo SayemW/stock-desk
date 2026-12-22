@@ -4,6 +4,7 @@ import { cached } from "./db.ts";
 import { HttpError, politeClient } from "./fetch.ts";
 import { shareCounts, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
+import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
 
@@ -138,12 +139,13 @@ async function findCik(symbol: string): Promise<number | null> {
   const ticker = symbol.replace(".", "-");
   const listed = SEC_CONTACT ? await tickerList() : null;
   if (listed?.[ticker]) return listed[ticker];
+  // The list and a name only suggest a company; its filings record must have the ticker too.
+  const isIt = async (cik: number) => (await submissions(cik)).tickers.includes(ticker);
+  const known = KNOWN_NUMBERS.get(symbol);
+  if (known && (await isIt(known))) return known;
   const name = (await allSymbols()).find((s) => s.symbol === symbol)?.name;
   if (!name) return null;
-  // A name only suggests a company; its filings record must list the ticker too.
-  for (const cik of namedLike(name, await filersByName())) {
-    if ((await submissions(cik)).tickers.includes(ticker)) return cik;
-  }
+  for (const cik of namedLike(name, await filersByName())) if (await isIt(cik)) return cik;
   return null;
 }
 
