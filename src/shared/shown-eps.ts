@@ -1,0 +1,88 @@
+// Which earnings per share are shown: a company's adjusted ones where it gives them for a period and for
+// the same one a year before, and otherwise the official ones for both. This is the only place that decides
+// it. The ratings have their own rule, and start from the official figures.
+import { daysBetween } from "./periods.ts";
+import { percentChange } from "./series.ts";
+import type { AdjustedEps, AdjustedQuarter, Company, Period, Trailing } from "./types.ts";
+
+/** A release may give a period's last day as the end of its month. */
+const NEAR = 11;
+
+type Figures = Pick<Company, "quarters" | "years"> & Pick<Partial<Company>, "trailing">;
+type Pair = Pick<NonNullable<Period["adjusted"]>, "before"> & { now: number };
+
+/**
+ * A period's figure and the one a year before, both from its own release. They aren't put together from two:
+ * AT&T's for 2024 are without DirecTV in the releases of 2025, and beside those of 2023 they give a fall that wasn't.
+ */
+function pairFor(rows: readonly AdjustedQuarter[], end: string): Pair | null {
+  const [own] = rows.filter((r) => Math.abs(daysBetween(r.end, end)) <= NEAR)
+    .sort((x, y) => Math.abs(daysBetween(x.end, end)) - Math.abs(daysBetween(y.end, end)));
+  return own && own.before !== null ? { now: own.now, before: own.before } : null;
+}
+
+function shownPeriod(period: Period, rows: readonly AdjustedQuarter[]): Period {
+  const pair = pairFor(rows, period.end);
+  if (!pair) return period;
+  const { epsEstimated, ...rest } = period;
+  return {
+    ...rest, eps: pair.now,
+    // As with the official ones: from a loss or from nothing a percentage says nothing true.
+    epsChange: pair.before > 0 ? percentChange(pair.now, pair.before) : null,
+    adjusted: { before: pair.before, eps: period.eps, epsChange: period.epsChange, ...(epsEstimated && { epsEstimated }) },
+  };
+}
+
+/** The growth over three years, where the releases have it for the same four quarters. */
+function shownTrailing(eps: Trailing | null, last: string | undefined, growth: AdjustedEps["growth"]): Trailing | null {
+  if (!growth || !last || Math.abs(daysBetween(growth.end, last)) > NEAR) return eps;
+  return { end: last, now: growth.now, then: growth.then, years: 3, official: eps };
+}
+
+/** The figures as they are shown. With a past `day`, only releases that were out by then count. */
+export function withAdjusted<T extends Figures>(figures: T, adjusted: AdjustedEps | null | undefined, day?: string): T {
+  if (!adjusted) return figures;
+  const out = (rows: readonly AdjustedQuarter[]) => (day ? rows.filter((r) => r.filed <= day) : rows);
+  const quarterly = out([...adjusted.quarters, ...adjusted.older]), yearly = out(adjusted.years);
+  const { quarters, trailing } = figures, last = quarters.findLast((q) => q.eps !== null)?.end;
+  const isKnown = quarterly.some((r) => adjusted.growth && Math.abs(daysBetween(r.end, adjusted.growth.end)) <= NEAR);
+  return {
+    ...figures,
+    quarters: quarters.map((q) => shownPeriod(q, quarterly)),
+    years: figures.years.map((y) => shownPeriod(y, yearly)),
+    ...(trailing && { trailing: { ...trailing, eps: shownTrailing(trailing.eps, last, isKnown ? adjusted.growth : null) } }),
+  };
+}
+
+/** A period by its official earnings. */
+export function officialPeriod({ adjusted, ...period }: Period): Period {
+  return adjusted ? { ...period, eps: adjusted.eps, epsChange: adjusted.epsChange, ...(adjusted.epsEstimated && { epsEstimated: true }) } : period;
+}
+
+/** The same figures with the official earnings per share only: `withAdjusted` undone. */
+export function officialOnly<T extends Figures>(figures: T): T {
+  const { trailing } = figures, eps = trailing?.eps;
+  return {
+    ...figures, quarters: figures.quarters.map(officialPeriod), years: figures.years.map(officialPeriod),
+    ...(trailing && { trailing: { ...trailing, eps: eps?.official === undefined ? eps ?? null : eps.official } }),
+  };
+}
+
+export const hasAdjusted = ({ quarters, years, trailing }: Figures) =>
+  quarters.some((q) => q.adjusted) || years.some((y) => y.adjusted) || trailing?.eps?.official !== undefined;
+
+/** Periods whose earnings are added up or compared: all adjusted, or else all official. */
+export const alike = (periods: readonly Period[]): readonly Period[] =>
+  (periods.every((p) => p.adjusted) ? periods : periods.map(officialPeriod));
+
+/** What a period's earnings are compared with: the year before's of the same kind; null where there is none. */
+export function yearBeforeEps(period: Period, before: Period | undefined): number | null {
+  if (period.adjusted) return period.adjusted.before;
+  const official = before && officialPeriod(before);
+  // A filed figure and an estimate aren't for comparing.
+  return official && official.epsEstimated === period.epsEstimated ? official.eps : null;
+}
+
+/** Whether a period's earnings are marked as adjusted. Where the company adjusts nothing, both are the same. */
+export const isMarked = ({ eps, epsChange, adjusted }: Period) =>
+  adjusted !== undefined && (eps !== adjusted.eps || (epsChange !== null && adjusted.epsChange !== null && Math.abs(epsChange - adjusted.epsChange) > 0.05));

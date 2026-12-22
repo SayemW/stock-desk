@@ -1,7 +1,7 @@
 // Prices while the market trades: what the server answers, and how they join the daily bars.
 import { closesAt, isSession, newYork, sessionBefore } from "./calendar.ts";
 import { fullDayValues, type Before, type WholeDay } from "./full-day.ts";
-import type { Value } from "./measure-types.ts";
+import { officialKey, type Value } from "./measure-types.ts";
 import type { Bar, History } from "./types.ts";
 
 export interface LiveQuote {
@@ -97,7 +97,8 @@ export function withPrice(history: History, { price, at }: LiveQuote): History |
 }
 
 /** What rises with the price by as much, and what falls with it. */
-const WITH_PRICE = ["marketValue", "priceEarnings", "peVsMarket", "priceSales"], AGAINST_PRICE = ["dividendYield"];
+const ON_EARNINGS = ["priceEarnings", "peVsMarket"];
+const WITH_PRICE = ["marketValue", "priceSales", ...ON_EARNINGS, ...ON_EARNINGS.map(officialKey)], AGAINST_PRICE = ["dividendYield"];
 
 /** A stock's values as the server has them, and the days they come from. */
 export interface Stored { values: Readonly<Record<string, Value>>; priceDay: string; before?: Before | null }

@@ -1,8 +1,9 @@
 // What the table's cells say: which value a column shows, how it is written, sorted and exported.
 import { GRADES } from "../shared/measures.ts";
-import type { Value } from "../shared/measure-types.ts";
+import { officialKey, type Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { choices, layout } from "./columns.ts";
+import { ADJ, officially } from "./eps-mark.ts";
 import { amount, direction, price, signed } from "./format.ts";
 
 /** A stock's ratings from 1 to 99; null where there is none. */
@@ -69,11 +70,26 @@ function format(c: Column, value: Value | undefined) {
 /** What rests on earnings per share, and so on an estimate where a company files none. */
 const ON_EPS = /^(epsChange\d|epsGrowth|priceEarnings|peVsMarket)$/;
 
-export function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined, estimated = false) {
+/** What a row says of the earnings under a column. */
+export interface Earned {
+  estimated?: boolean;
+  /** The value by the official figures; only there where the one shown is by adjusted ones. */
+  official?: Value;
+}
+
+export function earnedOf({ values, epsEstimated, epsOfficial }: Rated, key: Key): Earned {
+  const stored = values?.[officialKey(key)], official = stored === undefined && key === "epsChange0" ? epsOfficial : stored;
+  return { estimated: !!(values?.epsEstimated ?? epsEstimated), ...(official !== undefined && { official }) };
+}
+
+export function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined, { estimated = false, official }: Earned = {}) {
   const text = format(c, value);
   const guess = c.key === "expected", mark = value != null && (guess || (estimated && ON_EPS.test(c.key)));
   cell.textContent = mark ? `~${text}` : text;
-  cell.title = mark ? `${text}, estimated from ${guess ? "the day of last year's results" : "profit and share count"}` : text;
+  if (official !== undefined) {
+    cell.textContent = ADJ + text;
+    cell.title = officially(format(c, official));
+  } else cell.title = mark ? `${text}, estimated from ${guess ? "the day of last year's results" : "profit and share count"}` : text;
   if (c.text) cell.classList.add("text");
   if (c.percent && !LEVELS.has(c.key)) {
     cell.classList.remove("up", "down");
