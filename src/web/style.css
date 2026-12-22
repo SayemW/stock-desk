@@ -256,3 +256,11 @@ body.help dd { margin: 0; }
 .flags { position: fixed; margin: 0; padding: 4px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
 .flags button { display: flex; gap: 6px; align-items: center; width: 100%; padding: 3px 8px; font-size: 12px; text-align: left; border: 0; background: none; }
 .flags button:hover, .flags button[aria-pressed=true] { background: var(--pick); color: var(--ink); }
+
+#layouts details > div { display: flex; }
+#layouts details > div button:last-child { flex: none; width: auto; padding: 1px 6px; color: var(--dim); opacity: 0; }
+#layouts details > div:hover button:last-child, #layouts details > div button:focus-visible { opacity: 1; }
+@media (hover: none) { #layouts details > div button:last-child { opacity: 1; } }
+#layouts details > button { color: var(--accent); }
+/* A layout was found. */
+#tree:has(#layouts details) > :not(#layouts) > small { display: none; }

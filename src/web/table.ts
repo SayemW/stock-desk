@@ -3,6 +3,7 @@ import { choices, editColumns, layout, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { post } from "./api.ts";
+import { rearranged } from "./arrangement.ts";
 import type { Flags } from "./flags.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
@@ -81,9 +82,10 @@ class StockTable {
   configure(next: Layout) {
     this.view = next;
     this.fields = columns(next.visible);
-    if (this.sort && !next.visible.includes(this.sort.key)) this.sort = null;
+    if (this.sort && this.sort.key !== "flag" && !next.visible.includes(this.sort.key)) this.sort = null;
     this.header();
     this.reload();
+    rearranged();
   }
 
   header() {
