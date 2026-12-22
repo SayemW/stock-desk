@@ -119,9 +119,8 @@ export function makeFlags() {
     ]);
   }
 
-  own.watch((key, value) => {
-    if (key !== KEPT && key !== null) return;
-    store.replace(key === null ? null : value);
+  own.on(KEPT, (value) => {
+    store.replace(value);
     hooks.redraw();
   });
 

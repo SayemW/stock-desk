@@ -38,7 +38,7 @@ export function strengthRatings(rows: readonly Changes[], rule: Weighted): Map<s
 }
 
 /** How far back the earlier ratings of the side panel are, in trading days. */
-export const priorSessions = [5, 21, 126, 252] as const;
+export const priorSessions = [5, 20, 126, 252] as const;
 /** All the days that any of the ratings looks at. */
 const REACH = priorSessions.at(-1)! + RANKED.sessions + 1;
 

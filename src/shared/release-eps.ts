@@ -56,7 +56,7 @@ function amount(cell: Cell, next: Cell | undefined): number | null {
 const covers = (over: Cell, under: Cell) => over.from < under.to && over.to > under.from;
 const filled = (row: readonly Cell[]) => row.filter((c) => c.text && !/^[$€£)%\s]+$/.test(c.text));
 /** Words that only headings over columns have. */
-const HEADS = /(?:\b|fy)20[1-4]\d\b|\bfy ?['’]?\d\d\b|\bmonths?\b|\bweeks?\b|\bquarter|\bq[1-4]\b|\b[1-4]q|\bgaap\b|\badjust|\breported\b|\byears?\b|\bchange\b|\bper\b.*\bshare\b|\beps\b|\bcurrency[- ]neutral\b|\bconstant[- ]currenc|^(?:low|high)\b|\d\/\d+\/\d|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d/i;
+const HEADS = /(?:\b|fy)20[1-4]\d\b|\bfy ?['’]?\d\d\b|\bmonths?\b|\bweeks?\b|\bquarter|\bqtr|\bq[1-4]\b|\b[1-4]q|\bgaap\b|\badjust|\breported\b|\byears?\b|\bchange\b|\bper\b.*\bshare\b|\beps\b|\bcurrency[- ]neutral\b|\bconstant[- ]currenc|^(?:low|high)\b|\d\/\d+\/\d|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d/i;
 
 /** The figures of a row, by the cell each is in. */
 function valuesOf(cells: readonly Cell[]): { cell: Cell; value: number }[] {
@@ -183,6 +183,14 @@ const tooShort = (heads: readonly Cell[][], cell: Cell) =>
 /** "FY26" or "Fiscal 2026" alone over a column. */
 const FISCAL_YEAR = /^(?:fy|fiscal(?: year)?) ?['’]?(?:20)?\d\d$/i;
 
+/** `whole` is what is known of a column whose own `heading` names a fiscal year. */
+function ofFiscalYear(whole: Heading, heading: Heading) {
+  // A day named beside the table is of the calendar: the "November 30" of fiscal 2026 was in 2025.
+  whole.day = heading.day;
+  // Nothing around it says that it's only a part of the year.
+  if (whole.length === null) Object.assign(whole, { length: "other", months: 12 });
+}
+
 /** Beside columns such as "4Q22" and "3Q22" a bare "2022" is the whole year. */
 function isWholeYear(heads: readonly Cell[][], cell: Cell): boolean {
   return heads.some((row) => row.some((c) => c.from > 0 && covers(c, cell) && /^20\d\d$/.test(c.text)) && row.some((c) => {
@@ -213,8 +221,7 @@ function figureAt(cell: Cell, label: string, { heads, before, section }: Place):
   const named = columnBasis(over.filter((t) => t.length <= TITLE && !/reconcil/i.test(t)).join(" "));
   if (named === "neither" || (named === "official" && kind.basis === "adjusted")) return null;
   const whole = completed(heading, ...titles, corner, ...tooShort(heads, cell), closest(before.slice(-250)), before.slice(-250));
-  // Nothing around it says that it's only a part of the year.
-  if (whole.length === null && over.some((t) => FISCAL_YEAR.test(t))) Object.assign(whole, { length: "other", months: 12 });
+  if (over.some((t) => FISCAL_YEAR.test(t))) ofFiscalYear(whole, heading);
   return { ...asAdjusted(kind, label, named, section ?? sectionBasis(titles.join(" "))), heading: whole, unit: [label, ...over].some(inCents) ? 0.01 : 1 };
 }
 
@@ -297,6 +304,12 @@ function matches(figures: readonly Placed[], known: number | null): boolean | nu
   return now.some((f) => near(f.value, known));
 }
 
+/** The column taken for the newest has the official figure known of the year before. */
+function isYearOff(figures: readonly Placed[], { now, before }: Pair): boolean {
+  const newest = figures.filter((f) => f.side === "now" && f.diluted !== false);
+  return now !== null && before !== null && !near(now, before) && newest.some((f) => near(f.value, before)) && !newest.some((f) => near(f.value, now));
+}
+
 /** The official pair. Of several, as with and without a sold business, the one with the figure that's `known` is meant. */
 function meant(official: readonly Placed[], known: number | null): Pair {
   const others = new Set(official.filter((f) => known !== null && f.side === "now" && !near(f.value, known)).map((f) => f.row));
@@ -335,7 +348,7 @@ export function releaseEps(html: string, expected: Expected): ReleaseEps {
     return fromText(text, found, expected.official) ?? { ...found, how: speaksOfDistributable(text) ? `${none} (distributable earnings only)` : none };
   }
   const undated = match === null && !adjusted.some((f) => isDated(f.heading, expected));
-  const answer = answerOf(theirs, match === false && !expected.derived, undated);
+  const answer = answerOf(theirs, match === false && (!expected.derived || isYearOff(official, expected.official)), undated);
   return typeof answer === "string" ? { ...found, how: answer } : { ...found, adjusted: answer.pair, how: labelled(answer, !match || expected.official.now === null) };
 }
 

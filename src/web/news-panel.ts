@@ -33,7 +33,7 @@ export function newsPanel(mark: (symbol: string, days: string[]) => void): Panel
           list.replaceChildren(
             ...found.map((h) => {
               const item = el("li");
-              item.append(el("a", h.title, { href: h.link, target: "_blank", rel: "noopener noreferrer" }), el("small", `${h.day} · ${h.publisher}`));
+              item.append(el("a", h.title, { href: h.link, target: "_blank", rel: "noopener noreferrer" }), el("small", `${h.publisher} · ${h.day}`));
               return item;
             }),
           );
