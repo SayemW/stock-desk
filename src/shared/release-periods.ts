@@ -76,7 +76,8 @@ export function completed(heading: Heading, ...others: string[]): Heading {
 }
 
 export type Basis = "adjusted" | "official" | "neither";
-const ADJUSTED = /\bnon[- ]?gaap\b|\badjusted\b|\bcore\b|\bnormali[sz]ed\b|\bas adjusted\b|\bcash eps\b/i;
+/** "Core" alone can be a company's name. */
+const ADJUSTED = /\bnon[- ]?gaap\b|\badjusted\b|\bcore (?:\w+ ){0,3}(?:earnings|eps|income|loss|profit|results)\b|\bnormali[sz]ed\b|\bas adjusted\b|\bcash eps\b/i;
 
 /** The basis a column's heading names; null if it names none. */
 export function columnBasis(text: string): Basis | null {
@@ -124,7 +125,11 @@ export function rowKind(label: string): RowKind | null {
  */
 export function kindByColumn(label: string, over: readonly string[]): RowKind | null {
   const column = over.map(rowKind).find((k) => k !== null);
-  if (!column || ITEM.test(label) || OTHER.test(label) || label.length > 80) return null;
+  if (!column || ITEM.test(label) || label.length > 80) return null;
   if (/^(?:as )?(?:adjusted|non-?gaap)\b/i.test(label)) return { ...column, basis: "adjusted" };
   return /^(?:as )?(?:reported|gaap)\b/i.test(label) ? { ...column, basis: "official" } : null;
 }
+
+/** Whether the text of a release speaks of adjusted earnings per share, in a table or not. */
+export const speaksOfAdjusted = (text: string) =>
+  /\b(?:adjusted|non-?\s?gaap|core|normali[sz]ed)\b(?:(?!ebitda|cash flow|funds from|book value|\bffo\b)[^.;:]){0,70}(?:\beps\b|\b(?:earnings|income|loss|profit)\b[^.;:]{0,60}\bper\b[^.;:]{0,25}\bshare)/i.test(text);
