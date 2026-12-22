@@ -1,80 +1,103 @@
-// The company header: a few facts about the stock on the chart, in one line under its name.
+// The band over the chart: the company and its industry group, a few figures, and the price.
 import { pack, priceValues } from "../shared/measures.ts";
 import type { Value } from "../shared/measure-types.ts";
 import type { History } from "../shared/types.ts";
 import { amount, direction, el, price, signed } from "./format.ts";
 
-export interface Fact { label: string; text: string; tone?: string; hint?: string }
+export interface Fact { label: string; text: string; hint: string }
+export interface Named { name?: string; exchange?: string; firstTrade: string | null }
 
-/** What follows from the bars on the chart, so that the header never lags behind it. */
-export function barValues(history: History): Record<string, Value> {
-  return history.bars.length ? priceValues(pack(history.bars), new Map()) : {};
+type Values = Record<string, Value>;
+
+const number = (values: Values, id: string) => (typeof values[id] === "number" ? (values[id] as number) : null);
+
+/** What follows from the bars on the chart, so that the band never lags behind it. */
+export const barValues = ({ bars }: History): Values => (bars.length ? priceValues(pack(bars), new Map()) : {});
+
+/** The figures between name and price: three of the company and its price, then three of its volume. One that isn't known, or not yet, keeps its place with a dash. */
+export function facts(values: Values, { index = false, partial = false } = {}): Fact[][] {
+  const fact = (id: string, label: string, hint: string, write: (x: number) => string): Fact => {
+    const x = number(values, id);
+    return { label, hint, text: x === null ? "—" : write(x) };
+  };
+  const offHigh = fact("offHigh", "Off high", "From the 52-week high", signed);
+  const range = fact("range", "Daily range", "Average over 21 days", (x) => `${x.toFixed(1)}%`);
+  // While a day is trading, its volume isn't a whole day's, so the one before is compared.
+  const volume = fact("volumeVsAverage", partial ? "Prior volume vs average" : "Volume vs average", "Against the average of 50 days", signed);
+  if (index) return [[offHigh, range], [volume]];
+  return [
+    [fact("marketValue", "Market value", "Price times shares outstanding", (x) => `$${amount(x)}`), offHigh, range],
+    [
+      volume,
+      fact("avgVolume", "Average volume", "Shares a day over 50 days", amount),
+      fact("dollarVolume", "In dollars", "Average a day over 50 days", (x) => `$${amount(x)}`),
+    ],
+  ];
 }
 
-/** The header's facts in order; one whose value is unknown is left out. */
-export function facts(values: Record<string, Value>, { index = false, partial = false } = {}): Fact[] {
-  const list: Fact[] = [];
-  const number = (id: string) => (typeof values[id] === "number" ? (values[id] as number) : null);
-  const add = (id: string, label: string, write: (x: number) => Omit<Fact, "label">) => {
-    const x = number(id);
-    if (x !== null) list.push({ label, ...write(x) });
-  };
-  add("price", "", (x) => ({ text: price(x), tone: "last" }));
-  add("change", "", (x) => ({ text: signed(x), tone: direction(x) }));
-  // While a day is trading, its volume isn't a whole day's, so the one before is compared.
-  add("volumeVsAverage", partial ? "Prior vol" : "Vol", (x) => ({ text: signed(x), hint: "Volume against its 50-day average" }));
-  if (!index) {
-    add("avgVolume", "Avg vol", (x) => {
-      const dollars = number("dollarVolume");
-      return { text: `${amount(x)}${dollars === null ? "" : ` · $${amount(dollars)}`}`, hint: "Average a day over 50 days, in shares and dollars" };
-    });
+/** The industry group and its rank among all of them. */
+export function groupText(values: Values): string {
+  if (typeof values.groupName !== "string") return "";
+  const rank = number(values, "groupRank"), of = number(values, "groupCount");
+  return rank === null || of === null ? values.groupName : `${values.groupName} · ${rank} of ${of}`;
+}
+
+/** What only someone who asks for it sees: it shows while the pointer rests on the name. */
+export const aboutText = ({ exchange, firstTrade }: Named) =>
+  [exchange, firstTrade && `first traded ${firstTrade}`].filter(Boolean).join(" · ");
+
+function column(list: Fact[]) {
+  const made = el("dl");
+  for (const { label, hint, text } of list) {
+    const row = el("div", "", { title: hint });
+    row.append(el("dt", label), el("dd", text));
+    made.append(row);
   }
-  add("offHigh", "Off high", (x) => ({ text: signed(x), hint: "From the 52-week high" }));
-  add("range", "Range", (x) => ({ text: `${x.toFixed(1)}%`, hint: "Average daily range, 21 days" }));
-  add("marketValue", "Mkt value", (x) => ({ text: `$${amount(x)}` }));
-  add("strength12", "RS", (x) => ({ text: String(x), hint: "Relative strength over 12 months, 1 to 99" }));
-  if (typeof values.groupName === "string") {
-    const rank = number("groupRank"), of = number("groupCount");
-    list.push({
-      label: "Group",
-      text: `${values.groupName}${rank === null || of === null ? "" : ` · ${rank} of ${of}`}`,
-      hint: "Industry group and its rank among all groups (1 is strongest)",
-    });
-  }
-  return list;
+  return made;
 }
 
 export function makeHeader(box: HTMLElement) {
+  const company = el("div", "", { id: "company" }), title = el("div", "", { id: "title" });
+  const group = el("div", "", { id: "group", title: "Industry group, and its rank among all groups (1 is strongest)" });
+  const figures = el("div", "", { id: "facts" }), last = el("div", "", { id: "last" });
+  company.append(title, group);
+  box.replaceChildren(company, figures, last);
   let wanted = "";
   let history: History | null = null;
-  let stored: Record<string, Value> = {};
-  let own: Record<string, Value> = {};
+  let stored: Values = {}, own: Values = {};
 
   function draw() {
-    const index = wanted.startsWith("^");
-    box.replaceChildren(...facts({ ...stored, ...own }, { index, partial: history?.bars.at(-1)?.partial }).map((f) => {
-      const item = el("span", "", f.hint ? { title: f.hint } : {});
-      if (f.label) item.append(el("small", f.label), " ");
-      item.append(el("b", f.text, f.tone ? { class: f.tone } : {}));
-      return item;
-    }));
+    // Without bars there is nothing to say about the price, stored or not.
+    const values = history ? { ...stored, ...own } : {};
+    group.textContent = groupText(stored);
+    figures.replaceChildren(...facts(values, { index: wanted.startsWith("^"), partial: history?.bars.at(-1)?.partial }).map(column));
+    const now = number(values, "price"), change = number(values, "change");
+    last.replaceChildren();
+    if (now !== null) last.append(el("b", price(now)));
+    if (change !== null) last.append(el("span", signed(change), { class: direction(change) }));
   }
 
   return {
     /** The stock on the chart and its prices, or null while they're on the way. */
     show(symbol: string, next: History | null) {
       if (symbol !== wanted) stored = {};
+      if (!next) {
+        title.replaceChildren(el("b", symbol), " …");
+        title.title = "";
+      }
       wanted = symbol;
       history = next;
       own = next ? barValues(next) : {};
-      if (next) draw();
-      else box.replaceChildren();
+      draw();
     },
-    /** What the server measured, for the facts that bars alone don't give. */
-    measured(values: Record<string, Value>) {
+    named(info: Named) {
+      title.replaceChildren(el("b", wanted), ` ${info.name ?? ""}`);
+      title.title = aboutText(info);
+    },
+    /** What the server measured, for what bars alone don't give. */
+    measured(values: Values) {
       stored = values;
-      // Without bars there is nothing to say about the price, stored or not.
-      if (history) draw();
+      draw();
     },
   };
 }
