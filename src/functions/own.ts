@@ -83,13 +83,24 @@ async function reason(db: Database, person: string, { kind, item }: Kept, seen: 
   return new Refused(413, full ? `No more than ${most(kind)} of a kind can be kept. Delete some first.` : "There is no more room. Delete something first.");
 }
 
-/** Keeps one item, in place of what it was. With `seen`, only if it was last changed then (0: if it's new). `anyway`: also if it's too long. */
-export async function keep(db: Database, person: string, given: Given, { now = Date.now(), seen = null as number | null, anyway = false } = {}): Promise<{ changed: number }> {
+interface How {
+  now?: number;
+  /** Only if it was last changed then; 0 for one that's new. */
+  seen?: number | null;
+  /** Also if it's too long. */
+  anyway?: boolean;
+  /** What else goes into the same batch. It has to look for `stamp` in `own_people`, which is there only if the change was let in. */
+  also?: (stamp: string) => Statement[];
+}
+
+/** Keeps one item, in place of what it was. */
+export async function keep(db: Database, person: string, given: Given, { now = Date.now(), seen = null, anyway = false, also = () => [] }: How = {}): Promise<{ changed: number }> {
   const kept = checked(given, anyway), { kind, item, text } = kept, stamp = crypto.randomUUID();
   const [sums] = await db.batch<Row>([
     db.prepare(LET_IN).bind(person, kind, item, now, stamp, text.length, anyway ? Number.MAX_SAFE_INTEGER : LIMITS.all, most(kind), seen),
     db.prepare(WRITE).bind(person, stamp, kind, item, text.length, text),
     ...(kind === "alert" ? [db.prepare(ALERTS_CHANGED).bind(person, stamp)] : []),
+    ...also(stamp),
   ]);
   const done = sums!.results[0];
   if (!done) throw await reason(db, person, kept, seen);

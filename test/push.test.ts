@@ -6,13 +6,13 @@ import { beforeEach, test } from "node:test";
 import { gzipSync } from "node:zlib";
 import * as ece from "http_ece";
 import { importJWK, jwtVerify } from "jose";
-import { alertChecks } from "../src/functions/alert-store.ts";
+import { alertChecks, markMet, waitingAlerts, type Waiting } from "../src/functions/alert-store.ts";
 import { makeApp, onlineOf, type Env } from "../src/functions/app.ts";
 import { keep } from "../src/functions/own.ts";
-import { isPushService, MOST_SENT } from "../src/functions/push.ts";
+import { inLine, isPushService, MOST_SENT } from "../src/functions/push.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { ruleOf } from "../src/server/online.ts";
-import { makeTimed, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
+import { makeTimed, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
 import type { KnownFile } from "../src/shared/ready.ts";
 import type { SparkDay } from "../src/shared/spark.ts";
 import { testD1 } from "./d1.ts";
@@ -163,11 +163,11 @@ test("with more met than fit, the oldest go first and the others follow", async 
   }
   asked.length = 0;
   const first = await timed.minute(env, NOW);
-  assert.deepEqual([first!.met, first!.later, first!.sent], [MOST_MET, 9 - MOST_MET, MOST_SENT]);
+  assert.deepEqual([first!.met, first!.later, first!.sent], [MOST_MET, 9 - MOST_MET, MOST_MET]);
   assert.ok(asked.length <= 50, String(asked.length));
   const second = await timed.minute(env, NOW + MINUTE);
-  assert.deepEqual([second!.met, second!.sent], [2, 4]);
-  assert.deepEqual(pushed.slice(0, 5).map((p) => ann.read(p.body).symbol).sort(), ["S4", "S5", "S6", "S7", "S8"]);
+  assert.deepEqual([second!.met, second!.later, second!.sent], [4, 1, 4]);
+  assert.deepEqual(pushed.slice(0, 4).map((p) => ann.read(p.body).symbol).sort(), ["S5", "S6", "S7", "S8"]);
 });
 
 test("with more stocks than one minute has room for, all get their turn", async () => {
@@ -178,6 +178,20 @@ test("with more stocks than one minute has room for, all get their turn", async 
   assert.ok(requests.length + 10 + MOST_SENT + 2 <= 50 && requests.every((r) => r.length <= 20));
   await timed.minute(env, NOW + MINUTE);
   assert.equal(new Set(requests.flat()).size, n);
+});
+
+test("an alert changed in the meantime tells nobody", async () => {
+  const { person, d1, count } = open(), ann = await person("ann"), found = { at: NOW, price: 101, level: 100 };
+  await ann.allow();
+  await ann.watch("NVDA", 100);
+  const mark = async (waiting: Waiting) => markMet(d1, waiting, found, NOW, inLine(d1, ann.id, messageOf(waiting, found), NOW, NOW));
+  const [before] = await waitingAlerts(d1);
+  await ann.watch("NVDA", 150);
+  assert.equal(await mark(before!), false);
+  assert.equal(count("push_waiting"), 0);
+  // Two runs at once mark it and tell it once.
+  const [now] = await waitingAlerts(d1), both = await Promise.all([mark(now!), mark(now!)]);
+  assert.deepEqual([both.sort(), count("push_waiting")], [[false, true], 1]);
 });
 
 test("nothing is asked while there is no trading, and once in the evening is enough", async () => {

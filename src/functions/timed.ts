@@ -5,19 +5,19 @@ import { onlineOf, type Env } from "./app.ts";
 import { pastDays } from "./limits.ts";
 import { days, minutes } from "./prices.ts";
 import { ruleOf } from "../server/online.ts";
-import { MOST_SENT, pastPush, putInLine, sendOldest, type Message, type Sent } from "./push.ts";
-import { checkAlerts, MOST_LOOKS, turn, type Known, type Met, type Source } from "../shared/alert-check.ts";
+import { pastPush, inLine, sendOldest, type Message, type Sent } from "./push.ts";
+import { checkAlerts, turn, type Known, type Met, type Source } from "../shared/alert-check.ts";
 import { newYork } from "../shared/calendar.ts";
 import { phaseAt, settledAt } from "../shared/live.ts";
 import type { KnownFile } from "../shared/ready.ts";
-import { SPARK_MOST } from "../shared/spark.ts";
 
-/** Requests to other servers that the host allows in one call, and those left for files. */
-const REQUESTS = 50, FILES = 4;
-/** Stocks looked at in one minute; with more, they take turns. */
-export const MOST_WATCHED = (REQUESTS - FILES - MOST_LOOKS - MOST_SENT) * SPARK_MOST;
-/** Alerts marked as met in one minute, as the host allows 50 statements a call. The others are found again in the next. */
-export const MOST_MET = 7;
+/**
+ * Stocks looked at in one minute; with more, they take turns. The host allows 50 requests a call, but
+ * its 10 ms of processor time are the narrower limit.
+ */
+export const MOST_WATCHED = 300;
+/** Alerts marked as met in one minute, which takes four of the 50 statements each. The others are found again in the next. */
+export const MOST_MET = 4;
 
 /** Kept from one minute to the next, as long as this copy of the function lives. */
 interface Memory { alerts?: { version: number; all: Waiting[] }; known?: { night: string; file: KnownFile } }
@@ -52,7 +52,7 @@ async function tell(env: Env, met: readonly Met<Waiting>[], now: number): Promis
   let failed = 0;
   for (const { alert, ...found } of met) {
     try {
-      if (await markMet(env.DB, alert, found, now)) await putInLine(env.DB, alert.person, messageOf(alert, found), found.at, now);
+      await markMet(env.DB, alert, found, now, inLine(env.DB, alert.person, messageOf(alert, found), found.at, now));
     } catch (error) {
       failed++;
       console.error("An alert:", (error as Error).name);

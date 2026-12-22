@@ -98,10 +98,13 @@ export const pastPush = (db: Database, now: number): Statement[] => [
 
 // ---- Sending ----
 
-/** Puts a message in line for each device on which the person is signed in. */
-export const putInLine = (db: Database, person: string, message: Message, met: number, now: number) => rows(db, `INSERT INTO push_waiting (session, person, text, met)
-  SELECT d.session, d.person, ?, ? FROM push_devices d JOIN sessions s ON s.hash = d.session WHERE d.person = ? AND s.ends > ? ORDER BY s.ends DESC LIMIT ?`,
-  JSON.stringify(message), met, person, now, MOST_DEVICES);
+/** Puts a message in line for each device on which the person is signed in, if the change with this `stamp` was let in. */
+export const inLine = (db: Database, person: string, message: Message, met: number, now: number) => (stamp: string): Statement[] => [
+  db.prepare(`INSERT INTO push_waiting (session, person, text, met)
+    SELECT d.session, d.person, ?, ? FROM push_devices d JOIN sessions s ON s.hash = d.session
+    WHERE d.person = ? AND s.ends > ? AND EXISTS (SELECT 1 FROM own_people WHERE person = ? AND stamp = ?) ORDER BY s.ends DESC LIMIT ?`)
+    .bind(JSON.stringify(message), met, person, now, person, stamp, MOST_DEVICES),
+];
 
 interface Waiting extends Record<keyof Device, string> { session: string; person: string; text: string; met: number; tries: number }
 
