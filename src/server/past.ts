@@ -70,11 +70,8 @@ async function workOut(day: string) {
     giveUpUnlessWanted(day);
     await pause();
   }
-  // Too small a company has no strength rating, by its shares of then.
-  const receipts = new Set(stocks.filter((s) => s.receipt).map((s) => s.symbol));
-  const outstanding = new Map([...companies].flatMap(([symbol, { shares }]) => (shares && !receipts.has(symbol) ? [[symbol, shares] as const] : [])));
   const names = new Map(stocks.map((s) => [s.symbol, s.name]));
-  const strength = strengthBuilder(index, { ...(await listed()), outstanding });
+  const strength = strengthBuilder(index, await listed(companies.values(), day));
   const measures = measuresBuilder(stocks, companies, index, day), reports = reportBuilder();
   await readPrices(symbols, [upTo(day, [strength, measures, { add: (symbol, bars) => reports.add(symbol, names.get(symbol)!, bars) }])]);
   // The ratings of companies and groups are only stored as of now.

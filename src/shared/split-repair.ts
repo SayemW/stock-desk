@@ -50,7 +50,7 @@ function seams(bars: readonly Bar[], { date }: Split): number[] {
   return [...new Set([...about, year])].filter((i) => i > 0 && i < bars.length);
 }
 
-const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1] ?? 0;
+export const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1] ?? 0;
 const traded = (bars: readonly Bar[]) => median(bars.map((b) => b.volume).filter((v) => v > 0));
 
 /** The logarithm of the change in volume from the week before day `i` to the week from it on. */

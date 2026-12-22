@@ -7,6 +7,7 @@ import { companyRecord, filingState } from "./sec.ts";
 import { companyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
 import { hasFigures, isRecent } from "../shared/periods.ts";
+import { inSingleShares } from "../shared/share-units.ts";
 import type { Growth } from "../shared/screens.ts";
 import type { Company } from "../shared/types.ts";
 
@@ -56,7 +57,7 @@ export function companyStatus(symbols: string[], running: boolean): CompanyStatu
 /** SEC's share count comes before Yahoo's, and earnings per share are estimated where none are filed. */
 function fromStored(symbol: string, data: string, day: string | undefined): Company {
   const stored = JSON.parse(data) as Company;
-  const company = day ? companyOn(stored, day) : stored;
+  const company = inSingleShares(day ? companyOn(stored, day) : stored);
   const counted = { ...company, shares: company.shares ?? yahooShares(symbol, day) };
   return estimated(counted, counted);
 }
