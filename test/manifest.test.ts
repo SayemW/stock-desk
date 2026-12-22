@@ -11,7 +11,7 @@ const manifest: Manifest = {
 test("only a whole manifest of this format is taken", () => {
   assert.deepEqual(readManifest(JSON.parse(JSON.stringify(manifest))), manifest);
   const wrong: unknown[] = [
-    null, "x", { ...manifest, format: 2 }, { ...manifest, day: "today" }, { ...manifest, built: undefined }, { ...manifest, files: [] },
+    null, "x", { ...manifest, format: 2 }, { ...manifest, day: "today" }, { ...manifest, built: undefined }, { ...manifest, files: [] }, { ...manifest, counts: {} },
     { ...manifest, files: [null] }, { ...manifest, files: [file, file] },
     ...["../x.gz", "a/b", ""].map((name) => ({ ...manifest, files: [{ ...file, name }] })),
     { ...manifest, files: [{ ...file, sha256: "abc" }] }, { ...manifest, files: [{ ...file, size: 0 }] }, { ...manifest, files: [{ ...file, kind: "lists" }] },
