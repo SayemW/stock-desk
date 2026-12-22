@@ -89,8 +89,7 @@ function save(symbol: string, drawings: Drawing[]): boolean {
 }
 
 export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolbar: HTMLElement) {
-  let symbol = "";
-  let times: string[] = [];
+  let symbol = "", times: string[] = [];
   let state: State = { drawings: [], tool: null, start: null, pointer: null };
   const buttons = makeButtons(toolbar);
 
@@ -108,8 +107,8 @@ export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolba
     showState(buttons, state);
     redraw();
   }
-  // Nothing to undo until a stock is shown.
   showState(buttons, state);
+  const inHand = () => state.tool !== null;
   const choose = (tool: State["tool"]) => set({ tool, start: null, pointer: null });
   function change(drawings: Drawing[], tool: State["tool"] = null) {
     set({ drawings, tool, start: null, pointer: null });
@@ -122,7 +121,7 @@ export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolba
     clear: () => {
       if (confirm(`Remove all drawings on ${symbol}?`)) change([]);
     },
-    inHand: () => state.tool !== null,
+    inHand,
     cancel: () => choose(null),
     click({ time, price: value }) {
       const { tool, start, drawings } = state;
@@ -138,8 +137,7 @@ export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolba
   });
 
   return {
-    /** Whether a click draws. */
-    inHand: () => state.tool !== null,
+    inHand,
     heard(changed: string | null) { if (symbol && (changed === key(symbol) || changed === null)) set({ drawings: kept(symbol) }); },
     /** Shows the drawings of the stock now on the chart, over its bars. */
     show(next: string, barTimes: string[]) {

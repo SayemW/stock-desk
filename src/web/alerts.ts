@@ -111,16 +111,20 @@ function listed(store: AlertStore, select: (symbol: string) => void, redraw: () 
 const alone = (work: () => Promise<void>) =>
   navigator.locks ? navigator.locks.request("alert-check", { ifAvailable: true }, (lock) => (lock ? work() : undefined)) : work();
 
+/** On the panel's button: how many have been met. */
+function showCount(count: number) {
+  const button = document.querySelector<HTMLElement>('[data-panel="alerts"]');
+  if (!button) return;
+  if (count) button.setAttribute("data-count", String(count));
+  else button.removeAttribute("data-count");
+  button.title = count ? `Alerts: ${count} met` : "";
+}
+
 export function makeAlerts(select: (symbol: string) => void) {
   let setBars: (symbol: string, bars: Bar[]) => void = () => {};
-  let redraw = () => {};
-  let changed = () => {};
+  let redraw = () => {}, changed = () => {};
   const store = makeAlertStore(() => {
-    const count = store.all().filter((a) => a.met).length;
-    const button = document.querySelector<HTMLElement>('[data-panel="alerts"]');
-    if (count) button?.setAttribute("data-count", String(count));
-    else button?.removeAttribute("data-count");
-    if (button) button.title = count ? `Alerts: ${count} met` : "";
+    showCount(store.all().filter((a) => a.met).length);
     redraw();
     changed();
   });

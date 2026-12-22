@@ -72,10 +72,74 @@ interface Around {
   busy?: () => boolean;
 }
 
+/** Turns a place in the window into one on the prices, and its height into a price. */
+function placesOf(chart: IChartApi, series: ISeriesApi<"Bar">) {
+  const root = chart.chartElement();
+  return {
+    /** From the chart's corner; null for a place beside the prices or under them. */
+    within({ x, y }: Spot): Spot | null {
+      const box = root.getBoundingClientRect(), at = { x: x - box.left, y: y - box.top };
+      return at.y >= 0 && at.y <= chart.panes()[0]!.getHeight() && at.x >= 0 && at.x <= box.width ? at : null;
+    },
+    priceAt(y: number): number | null {
+      const value = series.coordinateToPrice(y);
+      return value !== null && value > 0 ? toCent(value) : null;
+    },
+  };
+}
+type Places = ReturnType<typeof placesOf>;
+
+interface Hands {
+  /** The line to take hold of here, or null. */
+  take(at: Spot, touch: boolean): AlertLine | null;
+  /** The line as it is now under the pointer. */
+  moved(from: AlertLine, to: AlertLine): void;
+  dropped(line: AlertLine, at: Spot): void;
+  /** Called at the end, moved or not. */
+  done(): void;
+}
+
+/** Dragging a line up and down. Gives whether one is held, and lets it go. */
+function draggable(root: HTMLElement, { within, priceAt }: Places, { take, moved, dropped, done }: Hands) {
+  let drag: { line: AlertLine; from: number; moved: boolean } | null = null;
+  const spot = (event: PointerEvent) => ({ x: event.clientX, y: event.clientY });
+  const end = () => { drag = null; done(); };
+  root.addEventListener("pointerdown", (event) => {
+    const at = event.button === 0 ? within(spot(event)) : null, line = at && take(at, event.pointerType === "touch");
+    if (!line) return;
+    drag = { line, from: at.y, moved: false };
+    root.setPointerCapture(event.pointerId);
+  }, true);
+  root.addEventListener("pointermove", (event) => {
+    const at = drag && within(spot(event)), level = at && priceAt(at.y);
+    if (!drag || !at || level === null) return;
+    drag.moved ||= Math.abs(at.y - drag.from) > DRAGGED;
+    if (!drag.moved) return;
+    const next = { ...drag.line, level };
+    moved(drag.line, next);
+    drag.line = next;
+  }, true);
+  root.addEventListener("pointerup", (event) => {
+    if (!drag) return;
+    const { line, moved: far } = drag;
+    drag = null;
+    if (far) dropped(line, spot(event));
+    done();
+  }, true);
+  root.addEventListener("pointercancel", () => { if (drag) end(); }, true);
+  // While a line is dragged, the chart under it stays. The library listens to these on elements within.
+  const keep = (event: Event) => {
+    if (!drag) return;
+    event.stopPropagation();
+    if (event.cancelable) event.preventDefault();
+  };
+  for (const type of ["mousedown", "touchstart", "touchmove"]) root.addEventListener(type, keep, { capture: true, passive: false });
+  return { held: () => drag !== null, release: () => { drag = null; } };
+}
+
 export function makeAlertLines(chart: IChartApi, series: ISeriesApi<"Bar">, { colors, alerts, averageAt = () => null, busy = () => false }: Around) {
   let symbol = "", lines: AlertLine[] = [];
-  let drag: { line: AlertLine; from: number; moved: boolean } | null = null;
-  const root = chart.chartElement();
+  const root = chart.chartElement(), places = placesOf(chart, series);
   const heightOf = ({ level }: AlertLine) => series.priceToCoordinate(level);
   const under = (y: number) => lines[nearest(lines.map(heightOf), y)] ?? null;
 
@@ -89,68 +153,36 @@ export function makeAlertLines(chart: IChartApi, series: ISeriesApi<"Bar">, { co
     return line ? { cursorStyle: line.alert.kind === "price" ? "ns-resize" : "default", externalId: "alert", zOrder: "top" } : null;
   });
 
-  /** A place on the prices, from the chart's corner; null for one beside or under them. */
-  const within = ({ x, y }: Spot): Spot | null => {
-    const box = root.getBoundingClientRect(), at = { x: x - box.left, y: y - box.top };
-    return at.y >= 0 && at.y <= chart.panes()[0]!.getHeight() && at.x >= 0 && at.x <= box.width ? at : null;
-  };
-  const priceAt = (y: number) => {
-    const value = series.coordinateToPrice(y);
-    return value !== null && value > 0 ? toCent(value) : null;
-  };
-
-  onMenu(root, (spot) => {
-    const at = within(spot), value = at && priceAt(at.y);
-    if (!at || value === null || !symbol) return false;
-    // A finger that rested on a line isn't going to move it.
-    drag = null;
-    alerts.offer(spot, { symbol, price: value, average: averageAt(at), line: under(at.y) });
-    return true;
-  });
-
-  function begin(event: PointerEvent) {
-    const at = event.button === 0 && !busy() ? within({ x: event.clientX, y: event.clientY }) : null, line = at && under(at.y);
-    if (!at || line?.alert.kind !== "price") return;
-    const width = chart.timeScale().width();
-    if (at.x > width || (event.pointerType === "touch" && at.x < width - BELL)) return;
-    drag = { line, from: at.y, moved: false };
-    root.setPointerCapture(event.pointerId);
-  }
-  function go(event: PointerEvent) {
-    const at = drag && within({ x: event.clientX, y: event.clientY }), value = at && priceAt(at.y);
-    if (!drag || !at || value === null) return;
-    drag.moved ||= Math.abs(at.y - drag.from) > DRAGGED;
-    if (!drag.moved) return;
-    lines = lines.map((line) => (line === drag!.line ? (drag!.line = { ...line, level: value }) : line));
-    redraw();
-  }
-  function drop(event: PointerEvent) {
-    const done = drag;
-    drag = null;
-    if (done?.moved) alerts.move(done.line.alert, done.line.level, { x: event.clientX, y: event.clientY });
-    // Also where it couldn't go there: then it's back at its old place.
-    refresh();
-  }
-  /** While a line is dragged, the chart under it stays. The library listens to these on elements within. */
-  const keep = (event: Event) => {
-    if (!drag) return;
-    event.stopPropagation();
-    if (event.cancelable) event.preventDefault();
-  };
-  root.addEventListener("pointerdown", begin, true);
-  root.addEventListener("pointermove", go, true);
-  root.addEventListener("pointerup", drop, true);
-  root.addEventListener("pointercancel", () => { drag = null; refresh(); }, true);
-  for (const type of ["mousedown", "touchstart", "touchmove"]) root.addEventListener(type, keep, { capture: true, passive: false });
-
   function refresh() {
-    // One being dragged stays under the pointer; it's drawn anew when it's let go.
-    if (drag) return;
+    // One being dragged stays under the pointer; all are drawn anew when it's let go.
+    if (hold.held()) return;
     lines = symbol ? alerts.of(symbol) : [];
     redraw();
   }
+  const hold = draggable(root, places, {
+    take({ x, y }, touch) {
+      const line = busy() ? null : under(y), width = chart.timeScale().width();
+      return line?.alert.kind === "price" && x <= width && (!touch || x >= width - BELL) ? line : null;
+    },
+    moved(from, to) {
+      lines = lines.map((line) => (line === from ? to : line));
+      redraw();
+    },
+    dropped: ({ alert, level }, at) => alerts.move(alert, level, at),
+    // Also where it couldn't go there: then it's back at its old place.
+    done: refresh,
+  });
+
+  onMenu(root, (spot) => {
+    const at = places.within(spot), value = at && places.priceAt(at.y);
+    if (!at || value === null || !symbol) return false;
+    // A finger that rested on a line isn't going to move it.
+    hold.release();
+    alerts.offer(spot, { symbol, price: value, average: averageAt(at), line: under(at.y) });
+    return true;
+  });
   return {
-    show(next: string) { symbol = next; drag = null; refresh(); },
+    show(next: string) { symbol = next; hold.release(); refresh(); },
     refresh,
   };
 }

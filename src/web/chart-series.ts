@@ -74,6 +74,16 @@ function makeRoom(chart: IChartApi, bars: ISeriesApi<"Bar">, prices: number) {
   chart.priceScale("spx").applyOptions({ scaleMargins: { top: top.index, bottom: Math.min(0.7, 0.8 - top.index) } });
 }
 
+/** Which of the two averages runs through a place on the chart. */
+function averageAt(chart: IChartApi, averages: readonly ISeriesApi<"Line">[], { x, y }: { x: number; y: number }) {
+  const at = chart.timeScale().coordinateToLogical(x);
+  const heights = at === null ? [] : averages.map((series) => {
+    const value = (series.dataByIndex(at, MismatchDirection.NearestLeft) as LineData | null)?.value;
+    return value === undefined ? null : series.priceToCoordinate(value);
+  });
+  return (["sma50", "sma200"] as const)[nearest(heights, y)] ?? null;
+}
+
 export function makeSeries(chart: IChartApi, colors: ChartColors) {
   const { bars, typed, index, relative, volume, volumeAverage, averages } = addSeries(chart, colors);
   let average = false;
@@ -96,15 +106,7 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
     },
     /** The averages' values at a bar, counted from the first one drawn. */
     averagesAt: (place: number) => averages.map((series) => (series.dataByIndex(place) as LineData | null)?.value ?? null),
-    /** Which of the two averages runs through a place on the chart. */
-    averageAt({ x, y }: { x: number; y: number }) {
-      const at = chart.timeScale().coordinateToLogical(x);
-      const heights = at === null ? [] : averages.map((series) => {
-        const value = (series.dataByIndex(at, MismatchDirection.NearestLeft) as LineData | null)?.value;
-        return value === undefined ? null : series.priceToCoordinate(value);
-      });
-      return (["sma50", "sma200"] as const)[nearest(heights, y)] ?? null;
-    },
+    averageAt: (at: { x: number; y: number }) => averageAt(chart, averages, at),
     /** The chart has another height. */
     fitted(now: Fitted) {
       room = now;

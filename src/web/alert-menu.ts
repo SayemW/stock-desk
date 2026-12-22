@@ -1,5 +1,6 @@
 // What a right-click on the chart, or on rows of the table, offers about alerts.
 import { evaluate, levels, type StockAlert } from "../shared/alerts.ts";
+import { isGroup } from "../shared/industry.ts";
 import type { AlertStore } from "./alert-store.ts";
 import type { ChartAlerts, Clicked } from "./alert-lines.ts";
 import { hearing, put, type Average } from "./alert-set.ts";
@@ -30,6 +31,8 @@ export function makeAlertMenu(store: AlertStore) {
   function set(at: Spot, wanted: Pick<StockAlert, "symbol" | "kind" | "target">, old?: StockAlert) {
     const why = put(store, wanted, old);
     if (why) return say(at, why);
+    // One moved has been heard of before.
+    if (old) return;
     void hearing().then((silent) => { if (silent) say(at, `Alert set for ${wanted.symbol}.`, silent); });
   }
 
@@ -51,6 +54,7 @@ export function makeAlertMenu(store: AlertStore) {
     },
     offer(at, { symbol, price: value, average, line }) {
       if (pastDay()) return say(at, "Alerts wait for today's prices. Go back to today to set one.");
+      if (isGroup(symbol)) return say(at, "Alerts are for stocks and indexes. A group's line is worked out once a day.");
       if (line) return onLine(at, line);
       const latest = store.latest(symbol), mean = average && latest?.[average];
       openMenu(at, `Alerts for ${symbol}`, [
