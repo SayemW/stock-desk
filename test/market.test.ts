@@ -50,3 +50,12 @@ test("a young stock isn't counted for what it's too young for, nor a day few sto
   two.add(bars(Array.from({ length: 61 }, () => [10, 1])));
   assert.equal(two.finish().at(-1)!.date, day(59));
 });
+
+test("new listings are among the stocks counted, though they have no average yet", () => {
+  const builder = breadthBuilder();
+  const old = bars(Array.from({ length: 50 }, (_, i) => [100 + i, 10]));
+  builder.add(old);
+  builder.add(old.slice(-2));
+  const last = builder.finish().at(-1)!;
+  assert.deepEqual([last.stocks, last.up, last.above50], [2, 2, 100]);
+});
