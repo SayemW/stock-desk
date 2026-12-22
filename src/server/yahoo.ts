@@ -1,4 +1,5 @@
 // Daily prices, volume and splits.
+import { corrected } from "./corrections.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient } from "./fetch.ts";
 import { repairSplits } from "../shared/split-repair.ts";
@@ -86,7 +87,9 @@ async function fetchChart(client: typeof get, symbol: string, range: string): Pr
 }
 
 /** With old prices on today's share count where Yahoo's own aren't. */
-function repaired(all: History): History {
+function repaired(raw: History): History {
+  // What is known goes first: the repair leaves out days whose jump it can't explain.
+  const all = corrected(raw);
   const { bars, splits } = repairSplits(all.bars, all.splits);
   return { ...all, bars, splits };
 }
