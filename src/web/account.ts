@@ -4,13 +4,14 @@ import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import { kindOf } from "./own-items.ts";
-import { makeSync, server } from "./sync.ts";
+import { makeSync, serverFor } from "./sync.ts";
 
 interface Me { signIn: boolean; id: number | null; name: string | null }
 
 const EVERY = 60_000;
 /** The stock and day on the page, for coming back to it: Google's way back has no room for them. */
 const PLACE = "own-place";
+const ENDED = "own-ended";
 
 function signIn() {
   sessionStorage.setItem(PLACE, location.hash);
@@ -33,7 +34,12 @@ function notice(text: string, offer: boolean) {
   box.hidden = false;
 }
 
-const ended = () => notice("You're no longer signed in. What you change stays here until you sign in again.", true);
+/** The page starts afresh without the person's things, which come back when they sign in again. */
+function ended() {
+  own.ended();
+  sessionStorage.setItem(ENDED, "yes");
+  location.reload();
+}
 
 /** A visitor may look at all there is; what they make is kept in the browser until they sign in. */
 function visiting() {
@@ -91,8 +97,11 @@ function keepInStep(sync: ReturnType<typeof makeSync>) {
 export async function startAccount() {
   // Signed in or out in another tab, or as someone else: this one shows the same.
   window.addEventListener("storage", ({ key, newValue }) => { if (key === "own-person" && newValue !== own.person) location.reload(); });
-  document.addEventListener("sign-in-needed", () => { if (own.person === null) notice("Please sign in for that.", true); else ended(); });
-  const sync = makeSync(own, server, { ended, problem: (why) => notice(`Not kept on the server: ${why}`, false) });
+  document.addEventListener("sign-in-needed", () => {
+    if (own.person === null) notice("Please sign in for that.", true);
+    else ended();
+  });
+  const sync = makeSync(own, () => serverFor(own.person!), { ended, problem: (why) => notice(`Not kept on the server: ${why}`, false) });
   const me = await fetch("/auth/me").then((answer) => answer.json() as Promise<Me>).catch(() => null);
   if (!me) {
     // No connection just now. A copy that is here goes on being kept in step.
@@ -102,13 +111,15 @@ export async function startAccount() {
   if (!me.signIn) return;
   showMenu(me.id === null ? null : me.name ?? "", sync);
   if (me.id === null) {
-    if (own.person === null) visiting();
-    else ended();
+    if (own.person !== null) return ended();
+    visiting();
+    if (sessionStorage.getItem(ENDED)) notice("You're no longer signed in. Your things are back when you sign in again.", true);
+    sessionStorage.removeItem(ENDED);
     return;
   }
   if (String(me.id) === own.person) return keepInStep(sync);
   try {
-    await own.signedIn(String(me.id), server);
+    await own.signedIn(String(me.id), serverFor(String(me.id)));
     location.reload();
   } catch {
     notice("Your things couldn't be fetched. Reload the page to try again; nothing is lost.", false);

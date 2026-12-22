@@ -221,8 +221,7 @@ export class Own {
     const before = new Map(read.map((key) => [key, this.#store.getItem(key)]));
     for (const part of inParts([...here].map(([id, value]) => itemOf(id, value)))) await server.along(part);
     const answer = await server.since(null);
-    // Another person's copy is still there if they never signed out.
-    if (this.#person !== null && this.#person !== person && !this.unsent().length) this.#clear();
+    this.#clearOthers(person);
     this.#person = person;
     const theirs: Items = new Map(answer.items.map(({ kind, item, value }) => [`${kind}/${item}` as ItemId, value]));
     this.#takeAlong(here, theirs, answer);
@@ -254,6 +253,22 @@ export class Own {
   #clear() {
     const start = this.#start();
     for (const place of keysOf(this.#store)) if (place.startsWith(start)) this.#store.removeItem(place);
+  }
+
+  /** Copies of people whose sessions ended here, unless something in them still has to be sent. */
+  #clearOthers(person: string) {
+    const others = new Set(keysOf(this.#store).flatMap((place) => /^own:([^:]+):/.exec(place)?.[1] ?? []));
+    others.delete(person);
+    for (const other of others) {
+      this.#person = other;
+      if (!this.unsent().length) this.#clear();
+    }
+  }
+
+  /** The session has ended. The copy stays for when the same person signs in again, but isn't shown any more. */
+  ended() {
+    this.#store.removeItem(PERSON);
+    this.#person = null;
   }
 
   /** Signed out, or the account is deleted: the person's copy leaves this browser. */

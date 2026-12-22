@@ -137,10 +137,8 @@ export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolba
     },
   });
 
-  // Drawn in another tab or on another device.
-  own.watch((changed) => { if (symbol && (changed === key(symbol) || changed === null)) set({ drawings: kept(symbol) }); });
-
   return {
+    heard(changed: string | null) { if (symbol && (changed === key(symbol) || changed === null)) set({ drawings: kept(symbol) }); },
     /** Shows the drawings of the stock now on the chart, over its bars. */
     show(next: string, barTimes: string[]) {
       times = barTimes;

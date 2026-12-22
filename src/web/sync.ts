@@ -7,11 +7,12 @@ const QUIET = 1000;
 /** The browser lets a request outlive the page only up to 64 KB for all of them. */
 const OUTLIVES = 30_000;
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(person: string, method: string, path: string, body?: unknown): Promise<T> {
   const text = body === undefined ? undefined : JSON.stringify(body);
   const response = await fetch(`/api/own${path}`, {
     method, body: text, keepalive: method !== "GET" && (text?.length ?? 0) < OUTLIVES,
-    ...(text !== undefined && { headers: { "Content-Type": "application/json" } }),
+    // Another tab may have signed in as someone else since: the server compares.
+    headers: { "X-Person": person, ...(text !== undefined && { "Content-Type": "application/json" }) },
   });
   const answer = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) throw new Refused(response.status, answer.error ?? `The server answered ${response.status}`);
@@ -20,32 +21,33 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 const pathOf = (id: ItemId) => `/${id.slice(0, id.indexOf("/"))}/${encodeURIComponent(id.slice(id.indexOf("/") + 1))}`;
 
-export const server: Server = {
-  since: (time) => call<Answer>("GET", time === null ? "" : `?since=${time}`),
-  put: (id, value) => call("PUT", pathOf(id), value),
-  remove: (id) => call("DELETE", pathOf(id)),
-  along: (items) => call("POST", "", { items }),
-};
+export const serverFor = (person: string): Server => ({
+  since: (time) => call<Answer>(person, "GET", time === null ? "" : `?since=${time}`),
+  put: (id, value) => call(person, "PUT", pathOf(id), value),
+  remove: (id) => call(person, "DELETE", pathOf(id)),
+  along: (items) => call(person, "POST", "", { items }),
+});
 
 interface Says {
-  /** The session has ended; what isn't sent waits. */
+  /** The session has ended, or is someone else's now; what isn't sent waits. */
   ended(): void;
   /** Something can't be kept on the server, and why. */
   problem(why: string): void;
 }
 
-export function makeSync(own: Pick<Own, "send" | "fetch">, to: Server, says: Says) {
+export function makeSync(own: Pick<Own, "send" | "fetch">, to: () => Server, says: Says) {
   let running: Promise<void> | null = null, again = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   async function round() {
+    const server = to();
     try {
-      const problem = await own.send(to);
+      const problem = await own.send(server);
       if (problem) says.problem(problem);
-      await own.fetch(to);
+      await own.fetch(server);
     } catch (error) {
       // Anything else may pass: what isn't sent goes with the next round.
-      if (error instanceof Refused && error.status === 401) says.ended();
+      if (error instanceof Refused && [401, 409].includes(error.status)) says.ended();
     }
   }
 

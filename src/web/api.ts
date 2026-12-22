@@ -1,3 +1,4 @@
+import { own } from "./keep.ts";
 import { Refused } from "./own.ts";
 import { dated, isDated, pastDay, untilMoved } from "./past.ts";
 
@@ -27,13 +28,16 @@ async function ask<T>(path: string, init: RequestInit): Promise<T> {
 
 async function answered<T>(response: Response): Promise<T> {
   const body = await response.json();
-  if (response.status === 401) document.dispatchEvent(new Event("sign-in-needed"));
+  // 409 is for lists when the session is someone else's by now; for past days `ask` has dealt with it.
+  if (response.status === 401 || (response.status === 409 && !pastDay())) document.dispatchEvent(new Event("sign-in-needed"));
   if (!response.ok) throw new Refused(response.status, body.error ?? `The server answered ${response.status}`);
   return body as T;
 }
 
 /** Asks about the day the page shows. */
-export const api = <T>(path: string, method = "GET") => ask<T>(path, { method });
+export const api = <T>(path: string, method = "GET") =>
+  // A change is meant for the lists of the person on this page: the server compares.
+  ask<T>(path, { method, ...(method !== "GET" && own.person !== null && { headers: { "X-Person": own.person } }) });
 
 export const post = <T>(path: string, payload: unknown) =>
   ask<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
