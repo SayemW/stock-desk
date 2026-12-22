@@ -15,10 +15,12 @@ test("the band has at most six figures, in two columns", () => {
   ]);
 });
 
-test("a figure that isn't known is left out, and so is an empty column", () => {
-  assert.deepEqual(words(facts({ offHigh: -3, marketValue: null })), [["Off high -3.0%"]]);
-  assert.deepEqual(words(facts({ volumeVsAverage: 5, avgVolume: 9 }, { partial: true, index: true })), [["Volume, day before +5.0%"]]);
-  assert.deepEqual(facts({}), []);
+test("a figure that isn't known keeps its place, so that nothing moves when it comes", () => {
+  assert.deepEqual(words(facts({ offHigh: -3, marketValue: null })), [["Market value —", "Off high -3.0%", "Daily range —"], ["Volume —", "Average volume —", "In dollars —"]]);
+});
+
+test("an index has neither a market value nor shares that trade", () => {
+  assert.deepEqual(words(facts({ volumeVsAverage: 5, avgVolume: 9, offHigh: -1, range: 2 }, { partial: true, index: true })), [["Off high -1.0%", "Daily range 2.0%"], ["Volume, day before +5.0%"]]);
 });
 
 test("the group has its rank where that is known", () => {

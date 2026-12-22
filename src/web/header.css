@@ -35,12 +35,13 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 #title { font-size: 20px; line-height: 26px; }
 #group { height: 17px; font-size: 12px; line-height: 17px; color: var(--dim); }
 #facts { flex: none; display: flex; gap: 24px; font-size: 12px; line-height: 16px; }
-#facts dl { margin: 0; min-width: 138px; }
+#facts dl { margin: 0; width: 146px; }
+#facts dl:last-child { width: 170px; }
 #facts dl > div { display: flex; justify-content: space-between; gap: 12px; }
 #facts dt { color: var(--dim); }
 #facts dd { margin: 0; font-weight: 600; }
 /* As wide as most prices need, so that the figures beside it stay where they are. */
-#last { flex: none; min-width: 178px; display: flex; gap: 10px; align-items: baseline; justify-content: flex-end; }
+#last { flex: none; min-width: 200px; display: flex; gap: 10px; align-items: baseline; justify-content: flex-end; }
 #last b { font-size: 26px; line-height: 30px; }
 #last span { font-size: 15px; font-weight: 600; }
 

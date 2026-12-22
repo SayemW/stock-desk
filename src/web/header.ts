@@ -14,25 +14,25 @@ const number = (values: Values, id: string) => (typeof values[id] === "number" ?
 /** What follows from the bars on the chart, so that the band never lags behind it. */
 export const barValues = ({ bars }: History): Values => (bars.length ? priceValues(pack(bars), new Map()) : {});
 
-/** The figures between name and price: three of the company and its price, then three of its volume. What isn't known is left out. */
+/** The figures between name and price: three of the company and its price, then three of its volume. One that isn't known, or not yet, keeps its place with a dash. */
 export function facts(values: Values, { index = false, partial = false } = {}): Fact[][] {
-  const fact = (id: string, label: string, hint: string, write: (x: number) => string): Fact[] => {
+  const fact = (id: string, label: string, hint: string, write: (x: number) => string): Fact => {
     const x = number(values, id);
-    return x === null ? [] : [{ label, hint, text: write(x) }];
+    return { label, hint, text: x === null ? "—" : write(x) };
   };
+  const offHigh = fact("offHigh", "Off high", "From the 52-week high", signed);
+  const range = fact("range", "Daily range", "Average over 21 days", (x) => `${x.toFixed(1)}%`);
+  // While a day is trading, its volume isn't a whole day's, so the one before is compared.
+  const volume = fact("volumeVsAverage", partial ? "Volume, day before" : "Volume", "Against its 50-day average", signed);
+  if (index) return [[offHigh, range], [volume]];
   return [
+    [fact("marketValue", "Market value", "Price times shares outstanding", (x) => `$${amount(x)}`), offHigh, range],
     [
-      ...fact("marketValue", "Market value", "Price times shares outstanding", (x) => `$${amount(x)}`),
-      ...fact("offHigh", "Off high", "From the 52-week high", signed),
-      ...fact("range", "Daily range", "Average over 21 days", (x) => `${x.toFixed(1)}%`),
+      volume,
+      fact("avgVolume", "Average volume", "Shares a day over 50 days", amount),
+      fact("dollarVolume", "In dollars", "Average a day over 50 days", (x) => `$${amount(x)}`),
     ],
-    [
-      // While a day is trading, its volume isn't a whole day's, so the one before is compared.
-      ...fact("volumeVsAverage", partial ? "Volume, day before" : "Volume", "Against its 50-day average", signed),
-      ...(index ? [] : fact("avgVolume", "Average volume", "Shares a day over 50 days", amount)),
-      ...(index ? [] : fact("dollarVolume", "In dollars", "Average a day over 50 days", (x) => `$${amount(x)}`)),
-    ],
-  ].filter((column) => column.length);
+  ];
 }
 
 /** The industry group and its rank among all of them. */
