@@ -106,11 +106,11 @@ function makeFolders() {
 }
 
 function rowOf({ option, picker, tab }: Entry, open: boolean, content: HTMLElement, actions: Places["actions"]) {
-  const button = el("button", option.text, { title: option.text });
+  const button = el("button", option.text, { title: option.text, "data-entry": option.value });
   if (open) button.setAttribute("aria-current", "true");
   button.disabled = picker.disabled;
   button.onclick = e => {
-    if (e.detail > 1) { button.dispatchEvent(new Event("dblclick")); return; }
+    if (e.detail > 1) return;
     picker.value = option.value;
     picker.dispatchEvent(new Event("change"));
     // Drawing again replaced the button that was pressed.
@@ -154,23 +154,7 @@ export function makeTree({ root, name, lists, reports, actions, summary }: Place
 
   const isOpen = ({ option, picker }: Entry) => option.selected && (picker === reports || !reports.value);
 
-  function fill(under: readonly Entry[]) {
-    search.hidden = tab === "Reports" && under.length < MANY;
-    add.hidden = tab === "Reports";
-    add.title = tab === "Screens" ? "New screen" : "New list";
-    search.setAttribute("aria-label", `Find in ${tab.toLowerCase()}`);
-    const query = search.hidden ? "" : search.value.trim().toLowerCase();
-    const found = under.filter((e) => `${e.folder} ${e.option.text}`.toLowerCase().includes(query));
-    const rows = [...Map.groupBy(found, (e) => e.folder)].flatMap(([title, entries]): HTMLElement[] => {
-      const inside = entries.map((e) => rowOf(e, isOpen(e), content, actions));
-      return title ? [folder(title, inside, !!query)] : inside;
-    });
-    content.setAttribute("aria-label", tab);
-    content.replaceChildren(...rows);
-    if (!under.length) content.append(el("small", "None yet"));
-    else if (!found.length) content.append(el("small", "No matches"));
-  }
-
+  const fill = makeFill({ content, search, add, actions, folder });
   function draw() {
     const all = entriesOf(lists, reports), open = all.find(isOpen);
     const now = open ? { key: `${open.picker.id} ${open.option.value}`, tab: open.tab } : null;
@@ -179,7 +163,7 @@ export function makeTree({ root, name, lists, reports, actions, summary }: Place
     name.title = name.textContent = open?.option.text ?? "";
     showRules(summary, open);
     tabs.show(tab);
-    fill(all.filter((e) => e.tab === tab));
+    fill(tab, all.filter((e) => e.tab === tab), isOpen);
   }
 
   followPickers([lists, reports], draw);
@@ -193,4 +177,42 @@ function followPickers(pickers: HTMLSelectElement[], draw: () => void) {
     observer.observe(picker, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
     picker.addEventListener("change", draw);
   }
+}
+
+interface Fill {
+  content: HTMLElement;
+  search: HTMLInputElement;
+  add: HTMLButtonElement;
+  actions: Places["actions"];
+  folder: ReturnType<typeof makeFolders>;
+}
+
+function makeFill({ content, search, add, actions, folder }: Fill) {
+  let rendered = "";
+  return (tab: Tab, under: readonly Entry[], isOpen: (e: Entry) => boolean) => {
+    search.hidden = tab === "Reports" && under.length < MANY;
+    add.hidden = tab === "Reports";
+    add.title = tab === "Screens" ? "New screen" : "New list";
+    search.setAttribute("aria-label", `Find in ${tab.toLowerCase()}`);
+    const query = search.hidden ? "" : search.value.trim().toLowerCase();
+    const found = under.filter((e) => `${e.folder} ${e.option.text}`.toLowerCase().includes(query));
+    // Keep the button under the pointer through a first click so dblclick and focus survive.
+    const shape = JSON.stringify([tab, query, found.map(e => [e.folder, e.option.value, e.option.text, e.picker.disabled])]);
+    if (shape === rendered) {
+      content.querySelectorAll<HTMLElement>("[data-entry]").forEach(b => {
+        if (found.some(e => isOpen(e) && e.option.value === b.dataset.entry)) b.setAttribute("aria-current", "true");
+        else b.removeAttribute("aria-current");
+      });
+      return;
+    }
+    rendered = shape;
+    const rows = [...Map.groupBy(found, (e) => e.folder)].flatMap(([title, entries]): HTMLElement[] => {
+      const inside = entries.map((e) => rowOf(e, isOpen(e), content, actions));
+      return title ? [folder(title, inside, !!query)] : inside;
+    });
+    content.setAttribute("aria-label", tab);
+    content.replaceChildren(...rows);
+    if (!under.length) content.append(el("small", "None yet"));
+    else if (!found.length) content.append(el("small", "No matches"));
+  };
 }
