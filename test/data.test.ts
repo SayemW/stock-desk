@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { companyKey, namedLike } from "../src/server/sec.ts";
+import { KNOWN_NUMBERS } from "../src/server/sec-numbers.ts";
 import { parseChart } from "../src/server/yahoo.ts";
 import { parseSymbols, search } from "../src/server/symbols.ts";
 import { aggregate, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
@@ -139,4 +140,11 @@ test("a listed name finds the company also with wording about the share, or wher
 test("a start that many names share says nothing", () => {
   const names = Object.fromEntries(["American Tower", "American Water", "American Express", "American Eagle", "American Homes", "American Assets"].map((n, i) => [companyKey(n), [i]]));
   assert.deepEqual(namedLike("American Corp", names), []);
+});
+
+test("the list of SEC's numbers is read whole", () => {
+  assert.equal(KNOWN_NUMBERS.get("GE"), 40545);
+  assert.equal(KNOWN_NUMBERS.get("PBR.A"), KNOWN_NUMBERS.get("PBR"));
+  assert.ok(KNOWN_NUMBERS.size > 240);
+  for (const [symbol, number] of KNOWN_NUMBERS) assert.ok(/^[A-Z.]+$/.test(symbol) && Number.isInteger(number) && number > 0, symbol);
 });
