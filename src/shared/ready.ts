@@ -2,6 +2,7 @@
 // asks a server for about a stock is read out of its file. See docs/ready-made.md.
 import { readBars, shortBars, type ShortBars } from "./files.ts";
 import { parseKey } from "./measures.ts";
+import type { TableValues } from "./measure-types.ts";
 import type { OwnersShown } from "./owners.ts";
 import type { Company, Financials, History, Market, SymbolInfo } from "./types.ts";
 
@@ -15,6 +16,8 @@ export interface StockFile extends SymbolInfo {
   company: Company | null;
   /** The day of the latest results, which may be out before their figures are. */
   announced: string | null;
+  /** Every measure of the stock, ratings included, as the table has them. */
+  measured: TableValues["rows"][number];
   /** As the Owners panel shows them. */
   owners: OwnersShown;
   /** The RS Rating on some earlier days, the latest first. */

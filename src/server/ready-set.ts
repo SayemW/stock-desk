@@ -56,19 +56,19 @@ export function makersOf({ ranks, market, reports, indexes }: Omit<Night, "symbo
     made.set(`weeks/${symbol}`, () => shortBars(aggregate(bars, "W")));
   }
   for (const { name, key } of LENGTH_FILES) made.set(`period/${name}`, () => lengthTable(stocks, key));
-  return { day, updated: stocks.updated, symbols: stocks.symbols, made };
+  return { day, updated: stocks.updated, stocks, made };
 }
 
 /** One file at a time, as all of them together are large. It throws where the night isn't whole. */
 export function* readyFiles(night: Night): Generator<MadeFile> {
-  const { day, symbols, made } = makersOf(night);
+  const { day, stocks, made } = makersOf(night);
   for (const [path, make] of made) yield zip(path, make());
   const known: { symbol: string; bars: Bar[]; splits: Split[] }[] = [];
-  for (const file of stockFiles(night.symbols, night.ranks)) {
+  for (const file of stockFiles(night.symbols, stocks, night.ranks)) {
     known.push({ symbol: file.symbol, bars: readBars(file.bars).slice(-199), splits: file.splits });
     yield zip(`stock/${file.symbol}`, file);
   }
-  if (known.length !== symbols.length) throw new Error(`${known.length} stocks have a file, and ${symbols.length} are in the table`);
+  if (known.length !== stocks.symbols.length) throw new Error(`${known.length} stocks have a file, and ${stocks.symbols.length} are in the table`);
   yield zip("splits", splitsFile(known, night.firstDay));
   yield zip("known", knownFile(day, known));
 }

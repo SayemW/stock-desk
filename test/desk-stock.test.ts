@@ -19,7 +19,8 @@ const company: Company = {
   annual: { netIncome: null, grossProfit: null, operatingIncome: null, equity: null, operatingCashFlow: null, longTermDebt: null },
 };
 const stock = (symbol: string, days: number, firstTrade: string | null, more: { company?: Company; receipt?: boolean } = {}) =>
-  stockFile({ symbol, name: symbol, exchange: "NYSE", bars: bars(days), splits: [], dividends: [], firstTrade, company: null, announced: null, strengthBefore: [], ...more });
+  stockFile({ symbol, name: symbol, exchange: "NYSE", bars: bars(days), splits: [], dividends: [], firstTrade, company: null, announced: null, strengthBefore: [], ...more,
+    owners: { quarters: [], largest: [] }, measured: { symbol, name: symbol, values: {}, priceDay: END, partial: false, before: null } });
 
 const symbols = ["OLD", "NEW", "ABR", "HALF"], blank = symbols.map(() => null);
 const market: Market = { days: [], expected: 4, complete: true };

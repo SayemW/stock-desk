@@ -100,7 +100,7 @@ function packing(req: IncomingMessage, body: Buffer) {
 /** Sends what a route of /api gave. Whoever may not have it has to be turned away before: a 304 is an answer too. */
 export async function sendJson(req: IncomingMessage, res: ServerResponse, value: unknown, { path, status = 200, headers = {} }: Answer) {
   const body = Buffer.from(JSON.stringify(value) ?? "null"), tag = mayKeep(req, path, status) ? tagOf(body) : null;
-  const all = { ...headers, vary: "accept-encoding", ...(tag ? { "cache-control": KEEP, etag: tag } : { "cache-control": KEEP_NOT }) };
+  const all = { ...headers, vary: "accept-encoding", ...(tag ? { "cache-control": KEEP, etag: tag } : { "cache-control": headers["cache-control"] ?? KEEP_NOT }) };
   if (tag && has(req, tag)) return void res.writeHead(304, all).end();
   const { encoding, says } = packing(req, body), sent = encoding ? await compressed(body, encoding, 4) : body;
   res.writeHead(status, { ...all, ...says, "content-type": "application/json", "content-length": sent.length }).end(sent);

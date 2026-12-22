@@ -22,32 +22,37 @@ const keep = db.prepare("INSERT INTO cache (key, value, fetched_at) VALUES (?, ?
 keep.run("symbols:3", JSON.stringify(symbols), Date.now());
 for (const symbol of [...INDEXES.map((i) => i.symbol), "AAA", "BRK.B"]) keep.run(`history:2:${symbol}`, JSON.stringify(history(symbol)), Date.now());
 
-const server = makeServer(null, "localhost");
-await new Promise<void>((resolve) => { server.listen(0, "localhost", resolve); });
+const server = makeServer(null, "127.0.0.1");
+await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
 after(() => server.close());
-const get = (path: string) => fetch(`http://localhost:${(server.address() as AddressInfo).port}/n/${path}`);
+const get = (path: string) => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/n/${path}`);
 const read = async <T>(path: string) => await (await get(path)).json() as T;
+const nameNow = async () => (await get("current")).text();
 
 test("there is no set before there are prices, and then one whose files are made when asked for", async () => {
   assert.equal((await get("current")).status, 404);
   await download(["AAA", "BRK.B"], async (symbol) => history(symbol));
   assert.equal(bulkStatus(["AAA", "BRK.B"], false).complete, true);
   await buildMeasures(symbols, history("^GSPC").bars);
-  const night = await read<string>("current");
+  const night = await nameNow();
   assert.match(night, new RegExp(`^${LAST}-`));
-  assert.equal(await read<string>("current"), night);
+  assert.equal(await nameNow(), night);
   assert.deepEqual((await read<{ symbols: string[] }>(`${night}/first`)).symbols, ["AAA", "BRK.B"]);
   assert.equal((await read<MarketFile>(`${night}/market`)).day, LAST);
+  const { measured } = await read<StockFile>(`${night}/stock/AAA`);
+  assert.deepEqual([measured.values.price, measured.priceDay], [history("").bars.at(-1)!.close, LAST]);
+  assert.match((await get(`${night}/stock/AAA`)).headers.get("cache-control")!, /immutable/);
+  assert.equal((await get("current")).headers.get("cache-control"), "no-store");
   assert.deepEqual(historyOf(await read<StockFile>(`${night}/stock/BRK.B`), "").bars, history("BRK.B").bars);
   for (const path of ["table", "reports", "splits", "period/changeOver-3m", "weeks/%5EGSPC", "index/%5EIXIC"]) assert.equal((await get(`${night}/${path}`)).status, 200, path);
   for (const path of ["stock/NOPE", "period/changeOver-37d", "toString", "stock/", "known"]) assert.equal((await get(`${night}/${path}`)).status, 404, path);
 });
 
 test("another pass over the stocks makes another set, and the one before it is gone", async () => {
-  const before = await read<string>("current");
+  const before = await nameNow();
   await new Promise((resolve) => { setTimeout(resolve, 5); });
   await buildMeasures(symbols, history("^GSPC").bars);
-  const now = await read<string>("current");
+  const now = await nameNow();
   assert.notEqual(now, before);
   assert.deepEqual([(await get(`${before}/first`)).status, (await get(`${now}/first`)).status], [404, 200]);
 });

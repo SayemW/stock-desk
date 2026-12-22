@@ -16,17 +16,18 @@ const INFOS = ["AAA", "GONE"].map((symbol) => ({ symbol, name: `${symbol} Inc.`,
 test("a stock's history comes back from its file as it was stored, and a stock without prices has no file", async () => {
   await download(["AAA"], async () => stored);
   const prior = [{ date: "2026-12-14", ranks: { AAA: 88 } }, { date: null, ranks: {} }, { date: "2026-11-20", ranks: {} }];
-  const files = [...stockFiles(INFOS, { grades: null, prices: { prior } as never })];
+  const files = [...stockFiles(INFOS, stocks, { grades: null, prices: { prior } as never })];
   assert.deepEqual(files.map((f) => f.symbol), ["AAA"]);
   const file = JSON.parse(JSON.stringify(files[0])) as (typeof files)[0];
   assert.deepEqual(historyOf(file, "now"), stored);
   assert.deepEqual([file.name, file.strengthBefore], ["AAA Inc.", [{ date: "2026-12-14", rank: 88 }, { date: "2026-11-20", rank: null }]]);
+  assert.deepEqual([file.measured.values.price, file.measured.priceDay], [5, "2026-12-21"]);
   assert.match(financialsOf(file).note!, /no figures/);
 });
 
 test("dividends that weren't fetched aren't none", async () => {
   await download(["AAA"], async () => ({ ...stored, dividends: undefined }), { since: Date.now() + 1000 });
-  const [file] = stockFiles(INFOS, { grades: null, prices: null });
+  const [file] = stockFiles(INFOS, stocks, { grades: null, prices: null });
   assert.equal("dividends" in historyOf(file!, "now"), false);
 });
 
@@ -66,7 +67,7 @@ test("a length's table has that alone, and stocks without the day of their price
 test("a stock's file has its owners as the panel shows them", async () => {
   await download(["AAA"], async () => stored);
   storeOwners({ quarters: [{ day: "2026-09-30", funds: 9000 }], stocks: { AAA: { funds: [12], shares: [[0, 500, 0]], largest: [["A Fund", 0, [500], 1.5]] } } }, "a");
-  const [file] = stockFiles(INFOS, { grades: null, prices: null });
+  const [file] = stockFiles(INFOS, stocks, { grades: null, prices: null });
   assert.deepEqual(file!.owners, ownersOf("AAA", ["AAA"]));
   assert.deepEqual([file!.owners.quarters[0]!.funds, file!.owners.largest[0]!.name], [12, "A Fund"]);
 });

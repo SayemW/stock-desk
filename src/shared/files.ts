@@ -90,6 +90,9 @@ function rounding(key: string): (value: number) => number {
   return clear(measure.unit ? SHOWN[measure.unit] : decimals(3));
 }
 
+/** One measure's value as a file has it. */
+export const written = (key: string, value: Value): Value => (typeof value === "number" ? rounding(key)(value) : value);
+
 function shortColumn(key: string, values: readonly Value[]): ShortColumn {
   const kind = typeof values.find((v) => v !== null);
   if (kind === "boolean") return { flags: values.map((v) => (v === null ? null : v ? 1 : 0)) };
