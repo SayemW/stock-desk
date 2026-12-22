@@ -13,18 +13,20 @@ type PriceBar = Pick<Bar, "time" | "close" | "volume">;
 export interface Changes {
   key: string;
   changes: readonly number[];
-  /** False for one that gets a rating, but that others aren't placed against. */
+  /** False for one that gets a rating, but isn't among those that are ranked. */
   ranked: boolean;
+  /** False for one that others' changes aren't placed against, as it's too young. */
+  placed: boolean;
 }
 
 /**
- * Each one's place on every period's change, weighted and added up. Places are how many of the ranked
- * ones changed less, so the sums are whole numbers and equal ones are really equal.
+ * Each one's place on every period's change, weighted and added up. Places are how many of those
+ * placed against changed less, so the sums are whole numbers and equal ones are really equal.
  */
 export function placeSums(rows: readonly Changes[], rule: Weighted): Map<string, number> {
   const sums = new Map(rows.map((row) => [row.key, 0]));
   rule.forEach(([, weight], i) => {
-    const sorted = Float64Array.from(rows.filter((row) => row.ranked), (row) => row.changes[i]!).sort();
+    const sorted = Float64Array.from(rows.filter((row) => row.placed), (row) => row.changes[i]!).sort();
     for (const row of rows) sums.set(row.key, sums.get(row.key)! + weight * countBelow(sorted, row.changes[i]!));
   });
   return sums;
@@ -38,7 +40,7 @@ export function strengthRatings(rows: readonly Changes[], rule: Weighted): Map<s
 }
 
 /** How far back the earlier ratings of the side panel are, in trading days. */
-export const priorSessions = [5, 21, 126, 252] as const;
+export const priorSessions = [5, 20, 126, 252] as const;
 /** All the days that any of the ratings looks at. */
 const REACH = priorSessions.at(-1)! + RANKED.sessions + 1;
 
@@ -59,18 +61,26 @@ export function onDays(bars: readonly PriceBar[], days: ReadonlyMap<string, numb
 }
 type Days = NonNullable<ReturnType<typeof onDays>>;
 
-/** The close over the close of each period before; for a stock younger than that, over its first. */
+/**
+ * The close over the close of each period before, the shortest period first. For a stock younger than
+ * that, the first such period goes back to its first close, and in every longer one it hasn't changed.
+ */
 export function changesOver({ close, first }: Pick<Days, "close" | "first">, last: number, rule: Weighted): number[] {
-  return rule.map(([sessions]) => close[last]! / close[Math.max(first, last - sessions)]!);
+  const whole = rule.filter(([sessions]) => sessions <= last - first).length;
+  return rule.map(([sessions], i) => (i > whole ? 1 : close[last]! / close[Math.max(first, last - sessions)]!));
 }
 
-/** Whether others are placed against it on a day: old enough, not nearly worthless and really traded. */
-export function ranksOn({ close, volume, first }: Days, last: number): boolean {
-  if (close[last]! < RANKED.price || last - first < RANKED.sessions) return false;
+/** Whether a company is among those ranked on a day; `shares` is its share count, where there is one. */
+export function ranksOn({ close, volume, first }: Days, last: number, shares: number | undefined): boolean {
+  if (shares) return shares * close[Math.max(first, last - RANKED.before)]! >= RANKED.marketValue;
+  const from = Math.max(first, last - 49);
   let dollars = 0;
-  for (let i = last - 49; i <= last; i++) dollars += close[i]! * volume[i]!;
-  return dollars / 50 >= RANKED.dollarsADay;
+  for (let i = from; i <= last; i++) dollars += close[i]! * volume[i]!;
+  return dollars / (last - from + 1) >= RANKED.dollarsADay;
 }
+
+/** Whether it has traded for long enough on a day for others to be placed against it. */
+export const isGrown = ({ first }: Pick<Days, "first">, last: number) => last - first >= RANKED.sessions;
 
 /** Whether its rating would mislead: a halted stock's is about an old price. Others are still placed against it. */
 function isUnshown(symbol: string, { close, volume }: Days, { blankChecks, outstanding }: Listed): boolean {
@@ -90,8 +100,11 @@ export function strengthBuilder(benchmark: readonly { time: string }[], listed: 
     const own = onDays(bars, days);
     if (!own) return;
     if (isUnshown(symbol, own, listed)) unshown.add(symbol);
-    const row = (last: number, rule: Weighted): Changes =>
-      ({ key: symbol, changes: changesOver(own, last, rule), ranked: listed.companies.has(symbol) && ranksOn(own, last) });
+    const company = listed.companies.has(symbol) && !listed.blankChecks.has(symbol);
+    const row = (last: number, rule: Weighted): Changes => {
+      const ranked = company && last >= own.first && ranksOn(own, last, listed.outstanding.get(symbol));
+      return { key: symbol, changes: changesOver(own, last, rule), ranked, placed: ranked && isGrown(own, last) };
+    };
     const today = calendar.length - 1;
     PERIODS.forEach((period, i) => now[i]!.push(row(today, STRENGTH[period])));
     priorSessions.forEach((back, i) => {

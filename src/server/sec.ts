@@ -1,7 +1,7 @@
 // Company figures from SEC filings.
 import { SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
-import { HttpError, politeClient } from "./fetch.ts";
+import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { shareCounts, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
@@ -11,7 +11,7 @@ import type { Financials, Split } from "../shared/types.ts";
 // SEC allows ten requests a second.
 const polite = politeClient(150, SEC_CONTACT ? `${USER_AGENT} ${SEC_CONTACT}` : USER_AGENT);
 /** Everything asked of SEC goes through here. Node's own errors can hold the contact address, so they stay here. */
-export const askSec = (url: string) => polite(url).catch((error) => {
+export const askSec = (url: string, timeout?: number) => polite(url, timeout).catch((error) => {
   throw error instanceof HttpError ? error : new Error(`${new URL(url).host} couldn't be reached`);
 });
 const HOUR = 3_600_000;
@@ -125,17 +125,10 @@ const filersByName = () =>
   });
 
 /** SEC's own ticker list, or null where it can't be had: it wants a contact address, and the other ways do without it. */
-const tickerList = () =>
-  cached("sec:tickers", 24 * HOUR, async () => {
-    try {
-      const all = await json<Record<string, { cik_str: number; ticker: string }>>(
-        "https://www.sec.gov/files/company_tickers.json",
-      );
-      return Object.fromEntries(Object.values(all).map((c) => [c.ticker, c.cik_str]));
-    } catch {
-      return null;
-    }
-  });
+export const tickerList = () =>
+  cached("sec:tickers", 24 * HOUR, () =>
+    json<Record<string, { cik_str: number; ticker: string }>>("https://www.sec.gov/files/company_tickers.json")
+      .then((all) => Object.fromEntries(Object.values(all).map((c) => [c.ticker, c.cik_str])), unlessLimited(() => null)));
 
 /** The company's SEC number, or null if it can't be told for certain. */
 async function findCik(symbol: string): Promise<number | null> {
@@ -156,7 +149,7 @@ const NOT_FOUND: Financials = {
   note: "Couldn't match this stock to a company at SEC. Starting with SEC_CONTACT set to your email address may help (see the README). Companies that report in other currencies aren't handled yet.",
 };
 
-async function fetchFacts(cik: number): Promise<CompanyFacts> {
+export async function fetchFacts(cik: number): Promise<CompanyFacts> {
   try {
     return await json<CompanyFacts>(`https://data.sec.gov/api/xbrl/companyfacts/CIK${pad(cik)}.json`);
   } catch (error) {
@@ -241,12 +234,13 @@ async function cikOf(symbol: string): Promise<number | null> {
   return cik ?? cached(`cik:2:${symbol}`, HOUR, () => findCik(symbol));
 }
 
-export async function companyFinancials(symbol: string, splits: Split[]): Promise<Financials> {
+/** `factsOf` is `fetchFacts` where many companies are read and their facts aren't to be kept. */
+export async function companyFinancials(symbol: string, splits: Split[], factsOf = companyFacts): Promise<Financials> {
   const cik = await cikOf(symbol);
   if (cik === null) return NOT_FOUND;
-  const { facts, announcements, reports } = await withPredecessor(cik, symbol, await companyFacts(cik));
+  const { facts, announcements, reports } = await withPredecessor(cik, symbol, await factsOf(cik));
   // The company's own figures still show if the other lists can't be had.
-  const all = await withJointReports(facts, reports, companyFacts).catch(() => facts);
+  const all = await withJointReports(facts, reports, factsOf).catch(() => facts);
   return financials(all, splits, announcements, reports);
 }
 

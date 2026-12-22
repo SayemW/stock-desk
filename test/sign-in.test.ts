@@ -13,7 +13,7 @@ import { fakeGoogle, listen } from "./google.ts";
 
 // The page is there without a build.
 mkdirSync("dist", { recursive: true });
-if (!existsSync("dist/sign-in.html")) writeFileSync("dist/sign-in.html", readFileSync("src/web/sign-in.html"));
+for (const page of ["sign-in.html", "privacy.html"]) if (!existsSync(`dist/${page}`)) writeFileSync(`dist/${page}`, readFileSync(`src/web/${page}`));
 
 const servers: Server[] = [];
 after(() => servers.forEach((s) => { s.closeAllConnections(); s.close(); }));
@@ -77,20 +77,23 @@ test("one signs in, is known, and is unknown again after signing out", async () 
 test("under \"invited\" nothing but the sign-in page answers without a session", async () => {
   const desk = await open();
   assert.ok(NAMES.length > 15);
-  for (const name of NAMES) for (const path of [name, `${name}/AAPL`, `${name}/1?day=2026-03-13`]) {
+  // Each name as another visitor, as one may not ask that much.
+  for (const [i, name] of NAMES.entries()) for (const path of [name, `${name}/AAPL`, `${name}/1?day=2026-03-13`]) {
     for (const method of ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"]) {
-      const res = await fetch(`${desk}/api/${path}`, { method, headers: { origin: desk } });
+      const res = await fetch(`${desk}/api/${path}`, { method, headers: { origin: desk, "x-forwarded-for": `192.0.2.${i}` } });
       assert.equal(res.status, 401, `${method} ${path}`);
       await res.arrayBuffer();
     }
   }
-  for (const path of ["/", "/main.js", "/index.html", "/style.css", "/main.js.map", "/%61pi/ratings", "//api/ratings", "/x\"><script>"]) {
+  for (const path of ["/", "/main.js", "/index.html", "/help.html", "/main.js.map", "/%61pi/ratings", "//api/ratings", "/x\"><script>"]) {
     const res = await fetch(desk + path), text = await res.text();
     assert.equal(res.status, 401, path);
     assert.match(text, /Sign in with Google/);
-    assert.doesNotMatch(text, /<script/);
+    assert.equal(text.split("<script").length, 2, "only the page's own");
     assert.equal(res.headers.get("cache-control"), "no-store");
   }
+  assert.match(await (await fetch(`${desk}/ratings?day=2026-03-13`)).text(), /href="\/auth\/start\?to=%2Fratings%3Fday%3D2026-03-13"/);
+  assert.match(await (await fetch(`${desk}/privacy.html`)).text(), /What is kept of you/);
 });
 
 test("who isn't invited, or whose address Google hasn't checked, stays out and isn't kept", async () => {
@@ -136,7 +139,10 @@ test("signing in leads nowhere outside, whatever it's asked", async () => {
 test("under \"anyone\" a visitor looks but has nothing of their own", async () => {
   const desk = await open({ WHO: "anyone", INVITED: "" });
   assert.equal((await fetch(`${desk}/api/measures`)).status, 200);
-  assert.equal((await fetch(`${desk}/api/watch`)).status, 401);
+  const [list, ...others] = await (await fetch(`${desk}/api/watch`)).json() as { name: string; symbols: string[] }[];
+  assert.deepEqual([list!.name, list!.symbols.length, others.length], ["Watchlist", 12, 0]);
+  assert.equal((await fetch(`${desk}/api/own`)).status, 401);
+  assert.equal((await fetch(`${desk}/auth/forget`, { method: "POST", headers: { origin: desk } })).status, 401);
   assert.deepEqual(await (await fetch(`${desk}/auth/me`)).json(), { signIn: true, id: null, name: null });
   assert.equal((await browser().signIn(desk, "ben")).status, 303);
 });

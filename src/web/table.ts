@@ -1,17 +1,21 @@
 import { newYork } from "../shared/calendar.ts";
-import { choices, editColumns, layout, withColumn, type Layout } from "./columns.ts";
+import { atPrice, type LiveQuote, type Stored as StoredValues } from "../shared/live.ts";
+import { choices, editColumns, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
+import type { StockRow } from "../shared/industry.ts";
 import type { Row } from "../shared/types.ts";
 import { post } from "./api.ts";
+import { own } from "./keep.ts";
 import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
-import { columns, compare, fill, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
+import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
 
-type Quote = { price: number; change: number | null };
+type Quote = Omit<LiveQuote, "at">;
 type TimedQuote = Quote & { at: number; day: string };
-type Stored = Pick<TableValues["rows"][number], "priceDay" | "partial">;
+type Measured = TableValues["rows"][number];
+type Stored = Pick<Measured, "priceDay" | "partial">;
 
 export function superseded(day: string, stored?: Stored) {
   if (!stored) return false;
@@ -34,8 +38,10 @@ function spacer(body: HTMLTableSectionElement, count: number) {
   tr.style.height = count * HEIGHT + "px";
 }
 
-function withQuote(row: Rated, quote?: Quote): Rated {
-  return quote ? { ...row, values: { ...row.values, price: quote.price, change: quote.change } } : row;
+/** Always worked out from what is stored, so that putting in a second quote starts afresh. */
+export function withQuote(row: Rated, stored?: StoredValues, quote?: Quote & { day: string }): Rated {
+  if (!quote) return row;
+  return { ...row, values: { ...row.values, ...(stored ? atPrice(stored, quote) : { price: quote.price, change: quote.change }) } };
 }
 
 class StockTable {
@@ -45,9 +51,11 @@ class StockTable {
   sort: Sort | null = null;
   scores: (symbol: string) => Partial<Scores> = () => ({});
   /** The columns chosen, and those shown: a report can bring one of its own. */
-  view = layout(localStorage.getItem("stock-columns"));
+  view = layout(own.getItem("stock-columns"));
   shown = this.view;
   own: string | undefined;
+  /** The rows are industry groups, which have columns of their own. */
+  groups = false;
   fields = columns(this.shown.visible);
   extra = new Map<string, TableValues["rows"][number]>();
   quotes = new Map<string, TimedQuote>();
@@ -79,6 +87,7 @@ class StockTable {
       redraw: () => { this.header(); this.draw(); },
       sort: () => this.sortBy({ key: "flag", down: false }),
     });
+    own.on("stock-columns", (value) => this.configure(layout(value)));
     this.header();
   }
 
@@ -92,8 +101,8 @@ class StockTable {
   /** Sets the columns up again, with the report's `own` if it has one. */
   arrange(own?: string) {
     this.own = own;
-    this.shown = withColumn(this.view, own);
-    this.fields = columns(this.shown.visible);
+    this.shown = this.groups ? { visible: [...GROUP_COLUMNS.keys()], locked: ["rank", "group"] } : withColumn(this.view, own);
+    this.fields = this.groups ? groupColumns() : columns(this.shown.visible);
     if (this.sort && this.sort.key !== "flag" && !this.shown.visible.includes(this.sort.key)) this.sort = null;
     this.header();
   }
@@ -104,8 +113,8 @@ class StockTable {
     for (const c of this.fields) {
       const mark = this.sort?.key === c.key ? (this.sort.down ? " ↓" : " ↑") : "";
       const th = el("th", c.title + mark, c.text ? { class: "text" } : {});
-      th.title = choices.get(c.key)?.name ?? c.title;
-      th.style.width = (c.text && c.key !== "symbol" ? 210 : Math.max(82, 32 + c.title.length * 8)) + "px";
+      th.title = (this.groups ? GROUP_COLUMNS : choices).get(c.key)?.name ?? c.title;
+      th.style.width = (c.text && c.key !== "symbol" ? 210 : Math.max(82, 28 + c.title.length * 7)) + "px";
       th.onclick = () => this.sortBy({ key: c.key, down: this.sort?.key === c.key ? !this.sort.down : !c.text });
       if (c.key === "symbol") this.flags.heading(th);
       titles.append(th);
@@ -125,9 +134,10 @@ class StockTable {
     const symbols = this.entries.map(e => e.symbol);
     const ids = this.shown.visible.filter(id => choices.has(id));
     this.count.removeAttribute("title");
-    this.counted = symbols.length + (symbols.length === 1 ? " stock" : " stocks");
+    this.counted = symbols.length + (this.groups ? " group" : " stock") + (symbols.length === 1 ? "" : "s");
     this.showCount();
-    if (!symbols.length) return;
+    // Groups come with all their figures.
+    if (!symbols.length || this.groups) return;
     try {
       const result = await post<TableValues>("values", { symbols, ids });
       if (this.generation !== request) return;
@@ -160,7 +170,7 @@ class StockTable {
     this.ordered = this.entries.filter(e => this.flags.shows(e.symbol)).map(e => {
       const row = this.extra.get(e.symbol);
       const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, loadFailed: false }) };
-      return withQuote(rated, this.quotes.get(e.symbol));
+      return this.priced(rated);
     });
     const sort = this.sort;
     if (sort) this.ordered.sort((a, b) => compare(a, b, sort));
@@ -168,6 +178,8 @@ class StockTable {
     this.table.setAttribute("aria-rowcount", String(this.ordered.length + 1));
     this.paint(true);
   }
+
+  priced = (row: Rated) => withQuote(row, this.extra.get(row.symbol), this.quotes.get(row.symbol));
 
   range() {
     return rowWindow(this.wrap.scrollTop, this.wrap.clientHeight - this.table.tHead!.offsetHeight, this.ordered.length);
@@ -200,7 +212,7 @@ class StockTable {
 
   renderRow(tr: HTMLTableRowElement, index: number) {
     const row = this.ordered[index]!;
-    const entry = withQuote(row, this.quotes.get(row.symbol));
+    const entry = this.priced(row);
     tr.dataset.symbol = entry.symbol;
     tr.style.height = HEIGHT + "px";
     tr.setAttribute("aria-rowindex", String(index + 2));
@@ -210,7 +222,7 @@ class StockTable {
       const cell = tr.insertCell();
       cell.style.overflow = "hidden";
       cell.style.textOverflow = "ellipsis";
-      fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key), !!(entry.values?.epsEstimated ?? entry.epsEstimated));
+      fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key), earnedOf(entry, c.key));
       if (c.key === "symbol") this.flags.mark(cell, entry.symbol);
     }
   }
@@ -236,31 +248,39 @@ class StockTable {
   }
 
   setLive = (quotes: Record<string, Quote & { at: number }>) => {
+    // Newer than the chart's prices, also in the evening, when the last trade is older than they are.
+    const now = Date.now();
     this.overlay(Object.fromEntries(Object.entries(quotes).map(([symbol, quote]) =>
-      [symbol, { ...quote, day: newYork(quote.at).day }])));
+      [symbol, { ...quote, day: newYork(quote.at).day, at: Math.max(now, this.quotes.get(symbol)?.at ?? 0) }])));
   };
 
   overlay(quotes: Record<string, TimedQuote>) {
-    const accepted = new Map<string, TimedQuote>();
+    const accepted = new Set<string>();
     for (const [symbol, quote] of Object.entries(quotes)) {
       const previous = this.quotes.get(symbol);
       if (previous && (quote.day < previous.day || (quote.day === previous.day && quote.at < previous.at))) continue;
       if (superseded(quote.day, this.extra.get(symbol))) continue;
       this.quotes.set(symbol, quote);
-      accepted.set(symbol, quote);
+      accepted.add(symbol);
     }
     for (const row of this.table.tBodies[0]?.rows ?? []) {
-      const quote = accepted.get(row.dataset.symbol ?? "");
-      if (!quote) continue;
-      for (const [i, c] of this.fields.entries()) {
-        if (c.key === "price" || c.key === "change") fill(row.cells[i]!, c, quote[c.key]);
-      }
+      if (accepted.has(row.dataset.symbol ?? "")) this.reprice(row);
+    }
+  }
+
+  /** Writes again what goes with the price. */
+  reprice(row: HTMLTableRowElement) {
+    const shown = this.ordered[Number(row.getAttribute("aria-rowindex")) - 2];
+    if (shown?.symbol !== row.dataset.symbol || !shown) return;
+    const priced = this.priced(shown), { values = {} } = priced;
+    for (const [i, c] of this.fields.entries()) {
+      if (c.key in values) fill(row.cells[i]!, c, values[c.key], earnedOf(priced, c.key));
     }
   }
 
   csv() {
     const flagged = this.ordered.some(row => row.flag);
-    return tableCsv(this.ordered.map(row => withQuote(row, this.quotes.get(row.symbol))), [...this.shown.visible, ...(flagged ? ["flag"] : [])]);
+    return tableCsv(this.ordered.map(this.priced), undefined, [...this.fields, ...(flagged ? columns(["flag"]) : [])]);
   }
 
   /** Every row as it stands, in a plain table for paper. */
@@ -294,6 +314,7 @@ class StockTable {
     this.extra.clear();
     this.flags.settle();
     this.wrap.scrollTop = 0;
+    this.leaveGroups();
     if (this.own) this.arrange();
     this.reload();
   }
@@ -306,8 +327,26 @@ class StockTable {
     this.draw();
   }
 
+  leaveGroups() {
+    if (!this.groups) return;
+    this.groups = false;
+    this.sort = null;
+    this.arrange();
+  }
+
+  /** Industry groups in place of stocks, in the order given. */
+  setGroups(rows: readonly StockRow[]) {
+    this.groups = true;
+    this.fillWith(rows);
+  }
+
   setRows(rows: Row[], own?: string) {
-    this.entries = rows;
+    this.groups = false;
+    this.fillWith(rows, own);
+  }
+
+  fillWith(rows: readonly Entry[], own?: string) {
+    this.entries = [...rows];
     this.extra.clear();
     this.flags.settle();
     this.sort = null;

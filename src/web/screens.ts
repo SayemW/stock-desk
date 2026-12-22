@@ -1,45 +1,23 @@
 import { GROUPS, type Measure, type Rule } from "../shared/measure-types.ts";
-import { PATTERN_MEASURE, PATTERNS } from "../shared/bases.ts";
-import { MAX_RULES } from "../shared/measures.ts";
-import { decodeRule, describe, evaluateScreen } from "./screen-rules.ts";
+import { IN } from "../shared/measures.ts";
+import { own } from "./keep.ts";
+import { evaluateScreen, scarce } from "./run-screen.ts";
+import { describe } from "./screen-rules.ts";
+import { sourcesBut } from "./sources.ts";
+import { key, readScreens, storedScreens, type SavedScreen } from "./stored-screens.ts";
 import { editCriterion } from "./criterion.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
 
-export interface SavedScreen {
-  id: string;
-  folder: string;
-  name: string;
-  rules: Rule[];
-  /** Rules on what is switched off now, to come back with it. A screen with no others isn't shown. */
-  resting?: unknown[];
-}
+export { readScreens, type SavedScreen } from "./stored-screens.ts";
 
-const key = "stock-desk:screens";
+/** What a rule can go by: a measure, or being in a list, which no table column has. */
+export type Choice = Omit<Measure, "group"> & { group: Measure["group"] | "in" };
+const IN_LISTS: Choice = { id: IN, group: "in", name: "In a list, a report or another screen", short: "In", kind: "flag" };
+const GROUPS_HERE = { ...GROUPS, in: "Lists and screens" };
 
 // Remember the actual response date. A later bulk refresh can change the available session.
 export const lastScreenDates = new Map<string, string>();
-
-const rests = (rule: unknown) => !PATTERNS && (rule as Rule | null)?.measure === PATTERN_MEASURE;
-
-/** Every screen in the storage, also one that has only resting rules. */
-export function storedScreens(raw: string | null): SavedScreen[] {
-  const screens = JSON.parse(raw ?? "[]");
-  if (!Array.isArray(screens) || !screens.every(s => s && typeof s.id === "string" &&
-    typeof s.name === "string" && typeof s.folder === "string" && Array.isArray(s.rules) && s.rules.length <= MAX_RULES &&
-    s.rules.length + (s.resting?.length ?? 0) > 0)) {
-    throw new Error("Couldn't read saved screens");
-  }
-  return screens.map(({ resting: before = [], ...s }) => {
-    const all: unknown[] = [...s.rules, ...before], resting = all.filter(rests);
-    return { ...s, rules: all.filter((r) => !rests(r)).slice(0, MAX_RULES).map(decodeRule), ...(resting.length ? { resting } : {}) };
-  });
-}
-
-export function readScreens(): SavedScreen[] {
-  return storedScreens(localStorage.getItem(key)).filter((s) => s.rules.length)
-    .sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
-}
 
 export function groupScreens(picker: HTMLSelectElement, screens: SavedScreen[]) {
   picker.querySelectorAll("optgroup[data-screens]").forEach(group => group.remove());
@@ -75,7 +53,7 @@ class ScreenEditor {
   remove = this.dialog.querySelector<HTMLButtonElement>("#remove-screen")!;
   stars = key + ":stars";
   screens: SavedScreen[] = [];
-  measures: Measure[] = [];
+  measures: Choice[] = [];
   rules: Rule[] = [];
   favorites = new Set<string>();
   group = "ratings";
@@ -88,6 +66,9 @@ class ScreenEditor {
   constructor(picker: HTMLSelectElement) {
     this.picker = picker;
     this.refresh();
+    own.on(key, () => {
+      if (this.refresh()) document.dispatchEvent(new Event("screens-changed"));
+    });
     this.dialog.onclose = () => { this.revision++; };
     this.search.oninput = () => this.browse();
     document.querySelector<HTMLButtonElement>("#screens")!.onclick = () => openScreen(this.picker.value);
@@ -120,8 +101,8 @@ class ScreenEditor {
   async open(id: string) {
     if (this.dialog.open || !this.refresh()) return;
     try {
-      this.measures = (await api<Measure[]>("measures")).filter(m => m.kind !== "text");
-      this.favorites = new Set(JSON.parse(localStorage.getItem(this.stars) ?? "[]"));
+      this.measures = [...(await api<Measure[]>("measures")).filter(m => m.kind !== "text"), IN_LISTS];
+      this.favorites = new Set(JSON.parse(own.getItem(this.stars) ?? "[]"));
     } catch {
       return alert("Could not load measures or favourites.");
     }
@@ -131,10 +112,10 @@ class ScreenEditor {
     this.name.focus();
   }
 
-  ruleEditor(m: Measure, index = -1) {
+  ruleEditor(m: Choice, index = -1) {
     this.save.disabled = true;
     this.save.textContent = "Finish rule first";
-    editCriterion(this.form, m, this.rules[index], { count: this.rules.length, cancel: () => this.reset(), apply: rule => {
+    editCriterion(this.form, m, this.rules[index], { count: this.rules.length, sources: sourcesBut(this.saved.value), cancel: () => this.reset(), apply: rule => {
       if (index < 0) this.rules.push(rule);
       else this.rules[index] = rule;
       this.reset();
@@ -152,9 +133,9 @@ class ScreenEditor {
   browse() {
     this.groups.replaceChildren();
     const query = this.search.value.trim().toLowerCase();
-    const starred = (m: Measure) => this.favorites.has(m.id);
-    const belongs = (m: Measure, id: string) => id === "stars" ? starred(m) : m.group === id;
-    for (const [id, label] of Object.entries({ stars: "★ Favourites", ...GROUPS })) {
+    const starred = (m: Choice) => this.favorites.has(m.id);
+    const belongs = (m: Choice, id: string) => id === "stars" ? starred(m) : m.group === id;
+    for (const [id, label] of Object.entries({ stars: "★ Favourites", ...GROUPS_HERE })) {
       const used = this.rules.filter(r => this.measures.some(m => m.id === r.measure && belongs(m, id))).length;
       const button = el("button", label, { "aria-pressed": String(!query && this.group === id) });
       button.append(el("span", String(used)));
@@ -163,7 +144,7 @@ class ScreenEditor {
     }
     this.catalog.replaceChildren();
     for (const m of this.measures) {
-      if (query ? ![m.name, m.short, GROUPS[m.group]].join(" ").toLowerCase().includes(query) : !belongs(m, this.group)) continue;
+      if (query ? ![m.name, m.short, GROUPS_HERE[m.group]].join(" ").toLowerCase().includes(query) : !belongs(m, this.group)) continue;
       const row = el("div");
       const star = el("button", starred(m) ? "★" : "☆", {
         "aria-label": "Favourite " + m.name, "aria-pressed": String(starred(m)),
@@ -173,7 +154,7 @@ class ScreenEditor {
         if (starred(m)) next.delete(m.id);
         else next.add(m.id);
         try {
-          localStorage.setItem(this.stars, JSON.stringify([...next]));
+          own.setItem(this.stars, JSON.stringify([...next]));
           this.favorites = next;
         } catch {
           return alert("Could not save favourites.");
@@ -192,10 +173,14 @@ class ScreenEditor {
     const id = ++this.revision;
     this.count.textContent = "Counting…";
     try {
-      const result = await evaluateScreen(this.rules, [], () => this.revision === id && this.dialog.open);
+      const result = await evaluateScreen(this.rules, [], () => this.revision === id && this.dialog.open, this.saved.value ? [this.saved.value] : []);
       if (this.revision !== id) return;
       this.count.textContent = result.asOf ? `${result.rows.length.toLocaleString()} of ${result.total.toLocaleString()} · ${result.asOf}` : "Waiting for prices";
-      this.rows.querySelectorAll("output").forEach((out, i) => out.textContent = result.after[i].toLocaleString());
+      const few = scarce(result);
+      this.rows.querySelectorAll("output").forEach((out, i) => {
+        out.textContent = few.has(i) ? "no data" : result.after[i].toLocaleString();
+        out.title = few.has(i) ? `Known for ${result.known[i]} of ${result.total.toLocaleString()} stocks` : "Stocks left";
+      });
     } catch (error) {
       if (this.revision === id) this.count.textContent = (error as Error).message;
     }
@@ -254,14 +239,14 @@ class ScreenEditor {
 
   commit(item?: SavedScreen) {
     try {
-      const all = storedScreens(localStorage.getItem(key)), next = all.filter(s => s.id !== this.saved.value);
+      const all = storedScreens(own.getItem(key)), next = all.filter(s => s.id !== this.saved.value);
       if (item) {
         const resting = all.find(s => s.id === item.id)?.resting;
         if (resting) item.resting = resting;
         if (next.some(s => s.rules.length && s.folder === item.folder && s.name === item.name)) return alert("Name already used in this folder.");
         next.push(item);
       }
-      localStorage.setItem(key, JSON.stringify(next));
+      own.setItem(key, JSON.stringify(next));
     } catch {
       return alert("Could not save screens. Check browser storage.");
     }

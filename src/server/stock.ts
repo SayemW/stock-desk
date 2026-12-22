@@ -4,6 +4,7 @@ import { companyOn, historyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
 import { INDEXES } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
+import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import type { Company, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
 import { storedCompany } from "./companies.ts";
 import { cached } from "./db.ts";
@@ -11,6 +12,7 @@ import { HttpError } from "./fetch.ts";
 import { stockValues } from "./measures.ts";
 import { INDEX, ranks, storedIndex } from "./refresh.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
+import { adjustedShown } from "./shown.ts";
 import { allSymbols } from "./symbols.ts";
 import { history } from "./yahoo.ts";
 
@@ -30,12 +32,12 @@ function figuresOn(found: Financials, stored: Company | undefined, day: string):
   return { ...found, quarters, years, missing: found.missing?.filter((m) => m.filed <= day) };
 }
 
-/** The company's quarters and years, with the same estimates as its stored figures; with a past `day`, as they were known then. */
+/** The company's quarters and years as they are shown, with the same estimates as its stored figures; with a past `day`, as they were known then. */
 export async function figures(symbol: string, prices: History, day?: string): Promise<Financials> {
   const latest = await companyFinancials(symbol, prices.splits);
   const stored = storedCompany(symbol, day);
   const found = day ? figuresOn(latest, stored, day) : latest;
-  return stored ? estimated(found, stored) : found;
+  return withAdjusted(stored ? estimated(found, stored) : found, adjustedShown(symbol), day);
 }
 
 /** What a row says of the company itself. A receipt stands for some number of shares that isn't known. */
@@ -58,6 +60,7 @@ export async function row(symbol: string, day?: string): Promise<Row> {
   return {
     symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null,
     ...(last?.epsEstimated && { epsEstimated: true }),
+    ...(last && isMarked(last) && { epsOfficial: last.adjusted!.epsChange }),
     ...aboutCompany(storedCompany(symbol, day), prices.bars.at(-1)!.close, receipt),
   };
 }
@@ -79,7 +82,7 @@ export async function numbers(symbol: string, day?: string) {
   const receipt = (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ?? false;
   // Only beta needs the S&P 500.
   const index = await history(INDEX).then((h) => h.bars, () => []);
-  return companyNumbers(company, prices, index, receipt, day ? Date.parse(day) : undefined);
+  return companyNumbers(withAdjusted(company, adjustedShown(symbol), day), prices, index, receipt, day ? Date.parse(day) : undefined);
 }
 
 export async function measured(symbol: string) {

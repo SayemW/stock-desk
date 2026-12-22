@@ -48,9 +48,11 @@ jobs:
           # Optional: the address SEC asks for. Sent to SEC only.
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
       # Kept after a failure too: the next run carries on from there.
-      - if: always() && steps.check.outputs.needed == 'true'
+      - id: keep
+        if: always() && steps.check.outputs.needed == 'true'
         run: node --disable-warning=ExperimentalWarning scripts/daily-keep.ts
-      - if: always() && steps.check.outputs.needed == 'true'
+      # Only once the prices are out of it: anyone who can open a pull request could read this.
+      - if: always() && steps.keep.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: data

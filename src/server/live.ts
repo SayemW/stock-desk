@@ -2,29 +2,25 @@
 import { newYork } from "../shared/calendar.ts";
 import { MOST_LIVE, phaseAt, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import { percentChange } from "../shared/series.ts";
+import { readSpark, SPARK_MOST, sparkUrl, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import { HttpError } from "./fetch.ts";
 import { HOST, stale, yahooNow, type Patient } from "./patient.ts";
 import { parseChart, yahooName } from "./yahoo.ts";
 
-/** Yahoo refuses more than this in one request. */
-const BATCH = 20;
-
-type SparkAnswer = Record<string, { timestamp?: number[]; close?: (number | null)[]; chartPreviousClose?: number | null } | undefined>;
-
 export type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: { meta: { chartPreviousClose?: number | null } }[] } };
 
-/** The latest price of each symbol that Yahoo has one for. */
-export function parseSpark(symbols: string[], answer: SparkAnswer): Map<string, LiveQuote> {
-  const quotes = new Map<string, LiveQuote>();
-  for (const symbol of symbols) {
-    const found = answer[yahooName(symbol)];
-    const price = found?.close?.at(-1);
-    const seconds = found?.timestamp?.at(-1);
-    if (price == null || seconds == null) continue;
-    const before = found?.chartPreviousClose;
-    quotes.set(symbol, { price, change: before ? percentChange(price, before) : null, at: seconds * 1000 });
-  }
-  return quotes;
+/** The day from open to close, where Yahoo has all of it. */
+const wholeDay = ({ price: close, high, low, volume }: SparkDay) => (high === null || low === null || volume === null ? undefined : { close, high, low, volume });
+
+/** The latest price of each symbol that Yahoo has one for. `over`: the day is, so its volume is a whole day's. */
+export function parseSpark(symbols: string[], answer: SparkAnswer, over: boolean): Map<string, LiveQuote> {
+  const days = readSpark(answer);
+  return new Map(symbols.flatMap((symbol) => {
+    const day = days.get(yahooName(symbol));
+    if (!day) return [];
+    const { price, previousClose, at } = day, whole = over ? wholeDay(day) : undefined;
+    return [[symbol, { price, change: previousClose ? percentChange(price, previousClose) : null, at, ...(whole && { whole }) }] as const];
+  }));
 }
 
 /** What was asked for, checked: the page sends this, but anything on this computer could. */
@@ -45,9 +41,11 @@ export function makeLive(client: Patient, clock = Date.now) {
   const { ready, ask } = client;
 
   function askQuotes(symbols: string[]) {
-    const url = `${HOST}/spark?symbols=${symbols.map((s) => encodeURIComponent(yahooName(s))).join(",")}&range=1d&interval=1d`;
+    const url = sparkUrl(symbols.map(yahooName));
+    // By when it was asked: an answer on its way at the minute the day ends may still miss some.
+    const over = phaseAt(clock()) === "after";
     return ask(url, (answer) => {
-      const found = parseSpark(symbols, answer as SparkAnswer);
+      const found = parseSpark(symbols, answer as SparkAnswer, over);
       // One Yahoo has no price for is kept as such, or it would be asked for every time.
       for (const s of symbols) quotes.set(s, { quote: found.get(s) ?? null, fetched: clock() });
     });
@@ -69,7 +67,7 @@ export function makeLive(client: Patient, clock = Date.now) {
     if (ready()) {
       const old = symbols.filter((s) => stale(quotes.get(s), now));
       const jobs: Promise<void>[] = [];
-      for (let i = 0; i < old.length; i += BATCH) jobs.push(askQuotes(old.slice(i, i + BATCH)));
+      for (let i = 0; i < old.length; i += SPARK_MOST) jobs.push(askQuotes(old.slice(i, i + SPARK_MOST)));
       if (open && stale(bars.get(open), now)) jobs.push(askBar(open));
       await Promise.all(jobs);
     }

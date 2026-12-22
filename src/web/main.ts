@@ -1,7 +1,10 @@
+import { backToPlace } from "./place.ts";
 import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
+import { isGroup } from "../shared/industry.ts";
 import type { History, Market } from "../shared/types.ts";
+import { startAccount } from "./account.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api, wholeHistory } from "./api.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
@@ -10,9 +13,10 @@ import { makeChart } from "./chart.ts";
 import { checklist } from "./checklist.ts";
 import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
-import { el } from "./format.ts";
-import { industryPanel } from "./industry-panel.ts";
-import { expect, forget, getHistory, getIndex } from "./kept.ts";
+import { dayText, el } from "./format.ts";
+import { getGroups, industryPanel } from "./industry-panel.ts";
+import { hearOtherTabs, own } from "./keep.ts";
+import { expect, forget, getHistory } from "./kept.ts";
 import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
@@ -33,13 +37,16 @@ import { followRankings, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
 import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
-import { dayText, StockView } from "./stock-view.ts";
+import { StockView } from "./stock-view.ts";
 import { makeTable } from "./table.ts";
 import { technicalPanel } from "./technical.ts";
 import { makeTree } from "./tree.ts";
 
 // Before the chart, which is drawn as big as its place is.
 setupParts();
+hearOtherTabs();
+backToPlace();
+void startAccount();
 
 let rankings: Rankings = { prices: null, ratings: null, grades: null };
 
@@ -65,11 +72,11 @@ const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
   ...patternPanels,
-  industryPanel(open),
+  industryPanel({ open, report: (name) => reports.open(name) }),
   checklist,
   numbersPanel,
   ownersPanel,
-  technicalPanel(() => rankings.ratings, getIndex),
+  technicalPanel(() => rankings.ratings),
   newsPanel((symbol, days) => chart.setNews(symbol, days)),
   notesPanel(player.stop),
   marketPanel({ prices: getHistory, market: () => api<Market>("market"), open }),
@@ -90,7 +97,7 @@ const stock = new StockView({
   priced({ symbol, bars, fetchedAt }) {
     if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);
     const last = bars.at(-1), previous = bars.at(-2);
-    if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: previous ? percentChange(last.close, previous.close) : null });
+    if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: previous ? percentChange(last.close, previous.close) : null, whole: last.partial ? undefined : last });
   },
 });
 const lists = makeLists({
@@ -121,6 +128,15 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
     void table.unmeasured().then((missing) => { if (reports.showing("flagged")) void rows.load(missing); });
     return symbols.length ? "All flagged stocks" : "No flags yet: keys 1 to 5 flag the open stock";
   },
+  async "all-groups"() {
+    player.stop();
+    rows.cancel();
+    const { groups, complete } = await getGroups();
+    if (!reports.showing("all-groups")) return "";
+    table.setGroups(groups.map((group) => ({ symbol: group.symbol, name: group.name, values: { ...group, group: group.name } })));
+    table.select(stock.symbol);
+    return complete ? "" : "Partial: the download isn't complete, so ranks may change";
+  },
 });
 
 function setRankings(next: Rankings, progress: string) {
@@ -146,10 +162,17 @@ function showLive(answer: LiveAnswer) {
 }
 
 const typing = (target: EventTarget | null) =>
-  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+  target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== "checkbox");
+
+/** Opens the search, where the next letter takes the place of what was left there. */
+function openSearch() {
+  const input = $<HTMLInputElement>("#search input");
+  input.focus();
+  input.select();
+}
 
 const KEYS: Record<string, () => void> = {
-  "/": () => $("#search input").focus(),
+  "/": openSearch,
   ArrowDown: () => void step(1),
   ArrowUp: () => void step(-1),
   Escape: () => { if (pastDay()) void past.go(null); },
@@ -157,8 +180,11 @@ const KEYS: Record<string, () => void> = {
 };
 
 function onKey(event: KeyboardEvent) {
+  if (event.defaultPrevented || document.querySelector("dialog[open], :popover-open") || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+  // Not held back: the browser types the letter where the cursor now is.
+  if (/^\p{L}$/u.test(event.key)) return openSearch();
   const act = KEYS[event.key];
-  if (!act || event.defaultPrevented || document.querySelector("dialog[open], :popover-open") || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!act) return;
   act();
   event.preventDefault();
 }
@@ -197,7 +223,7 @@ function arrange({ parts, panel, timeframe, type, indicators, columns }: Arrange
   if (JSON.stringify(indicators) !== JSON.stringify(now.indicators)) choices.indicators.choose(indicators);
   if (timeframe !== now.timeframe) frames.choose(timeframe);
   if (JSON.stringify(columns) === JSON.stringify(now.columns)) return;
-  localStorage.setItem("stock-columns", JSON.stringify(columns));
+  own.setItem("stock-columns", JSON.stringify(columns));
   table.configure(columns);
 }
 
@@ -218,7 +244,7 @@ async function onAddress() {
   if (symbol !== stock.symbol) void stock.select(symbol);
 }
 
-const live = startLive({ open: () => stock.symbol, rows: table.visible, show: showLive });
+const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => table.visible().filter((symbol) => !isGroup(symbol)), show: showLive });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
   ofList: [$("#rename-list"), $("#delete-list")], newScreen: () => $("#screens").click(),

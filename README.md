@@ -85,8 +85,9 @@ any warning. There are no exceptions: don't add one. `src/server` gets and serve
 `src/shared` is what both use: the types and the arithmetic on price bars.
 
 Nearly all weights and limits of the ratings are in `src/shared/formulas.ts`. The steps are beside it:
-`strength.ts` (relative strength), `group-index.ts` (industry groups), `earnings-rating.ts` and
-`company-ratings.ts` (earnings and business), `pressure.ts` (buying and selling) and `combined.ts`.
+`strength.ts` (RS Rating), `group-index.ts` (industry groups), `earnings-rating.ts` (EPS Rating),
+`company-ratings.ts` (sales, margins and return on equity), `pressure.ts` (Accumulation/Distribution)
+and `combined.ts` (Composite Rating). What each is called on the page is in `src/shared/names.ts`.
 `company-shares.ts` says which stocks the others are rated against. To see what a change does to all stocks,
 run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
 it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
@@ -103,7 +104,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 ## What it does
 
 ### Finding and flipping through stocks
-- Search by symbol or company name.
+- Search by symbol or company name: just start typing, anywhere on the page.
 - Screens (saved sets of rules, in folders), lists, and reports, each opening as a table.
   Choose Screens… to combine ratings, quarterly growth, industry ranks, market value and other measures.
   Set minimums, maximums, grades, dates or yes/no conditions. Add a period measure again to compare
@@ -112,13 +113,13 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   Dollar and share amounts accept K, M, B and T (for example, 500M or 10B). Checklist uses the selected stock’s chart data and shows when the last screen used another date.
 - The table sorts, lets you choose, save and lock columns, and exports as CSV. Keys 1 to 5 put
   coloured flags on stocks, which it filters and sorts by.
-  Every table shows each stock's Combined, 12-month strength, EPS and industry group ratings
+  Every table shows each stock's Composite, RS, EPS and Group RS Ratings
   once all figures are in.
-  Print beside the table puts all its rows on paper, and Print over the chart puts the chart with the
+  Print table, in the table's menu, puts all its rows on paper, and the printer among the chart's tools puts the chart with the
   stock's header on one page. The browser's own Print takes the table where it fills the window, and
   the chart otherwise.
 - Selecting a row changes the chart. Play steps through the rows by itself.
-- The table can be small, half the window, or the whole window.
+- Drag the line over the table to make it higher or lower, down to its title row.
 
 ### The chart
 - Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
@@ -130,57 +131,60 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
   the view.
 - Price bars, candles or a line of closes, volume, the averages of 50 and 200 days (10 and 40 weeks,
-  10 months, 50 bars within a day), the S&P 500, and a relative strength line: the stock's price
-  divided by the S&P 500, with its 12-month rating at the end.
+  10 months, 50 bars within a day), the S&P 500, and the RS line: the stock's price
+  divided by the S&P 500, with the RS Rating at its end.
+- The line between prices and volume stays where you drag it. On a low chart the quarters' figures go
+  first, then the volume, so that the price bars keep the room.
 - Highs and lows marked with their prices, and earnings dates with the change. Under Indicators you can
   switch on splits, the first trading day, an index's days of heavy selling, and average volume.
 - Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see
   red and green apart, which a test measures.
-- Over the chart, the company at a glance: last price and change, volume against normal, average
-  volume in shares and dollars, distance from the 52-week high, daily range, market value, relative
-  strength, and the industry group with its rank among all groups.
+- Over the chart, the company at a glance: last price and change, volume against its
+  50-day average, average volume in shares and dollars, distance from the 52-week high, average daily
+  range, market value, and the industry group with its rank among all groups.
 - Drawing tools, comparing stocks, a crosshair.
 - Layouts kept under a name, in the table's menu: chart type, indicators, timeframe, columns,
   the open side panel, and what was made smaller or put away.
 - Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD
   and average true range, each with lengths of your choice.
-- Seeing everything as it was on a past day of the last year: prices, strength ratings, tables, screens
+- Seeing everything as it was on a past day of the last year: prices, RS Ratings, tables, screens
   and reports, with only the figures that were out by then.
 
 ### The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
-- Ratings from 1 to 99 against US-listed companies: relative strength (12, 6 and 3 months), earnings,
-  the industry group, and one that combines these (the 12-month strength only) with the letters below and the distance from the
-  52-week high. The earnings rating uses the official figures filed with SEC, one-off items included.
+- Ratings from 1 to 99 against US-listed companies: RS Rating (12 months, and one each for 6 and 3),
+  EPS Rating, Group RS Rating, and the Composite Rating, which combines these (the 12-month RS Rating
+  only) with the letters below and the distance from the 52-week high. The EPS Rating uses the official figures filed with SEC, one-off items included.
   Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
   profit for common shares and share count, and marked ~.
-- Letters: A+ to E for buying and selling over the last 50 sessions, and A to E, a fifth of the
-  companies each, for sales growth, margins and return on equity. The Industry panel has one for the
-  group's rank, A+ to E. The help page says how each rating
-  is worked out.
-- Growth over 3 years and how steady it is, margins, return on equity, cash flow, debt, price to
+- Letters: A+ to E for Accumulation/Distribution over the last 50 sessions, and A to E, a fifth of the
+  companies each, for sales, margins and return on equity. The help page says how each rating is worked out.
+- Growth over 3 years, Earnings Stability, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
-- Its industry group: rank among all groups now, a week and 3 months ago, and its strongest stocks.
+- Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
   hand, and split at $10B of market value where both sides have enough members. Where SEC's data
   has no share count, $200M traded a day counts as large. Each group has a daily index, its stocks'
-  changes weighted by market value, and the groups are ranked by the 6-month strength of those.
+  changes weighted by market value, and the groups are ranked by the 6-month RS Rating of those.
 - News headlines as links, alerts, and notes of your own.
 
 ### Side panels
 - Alerts compare cached daily prices with a price, or a 50- or 200-day average.
   The in-app count refreshes every five minutes while open. Alerts stay in this browser.
 - Owners: how many funds hold the stock by quarter, from filings.
-- Industry: the group's change, rank, size, new highs and lows, and this stock's place in it.
+- Industry: the group's change, rank, value, new highs and lows, this stock's place in it by each
+  rating, and the other groups of its sector. Buttons put the group's index on the chart, and its
+  stocks, the sector's or all groups in the table.
 - News: headlines, a filter, and a switch to mark them on the chart.
 - Checklist: the stock against a chosen screen's rules, each met or not.
-- Technical: the change over a day to a year, and relative strength now, a week, a month, 6 months
+- Technical: the change over a day to a year, and the RS Rating now, a week, a month, 6 months
   and a year ago.
 - Notes save automatically for each symbol in this browser only. Clearing site data removes them.
 
 ### The market
 - Index charts, days of heavy selling, and how much of the market is rising.
-- Industry groups ranked in a table.
+- Industry groups as a report: their rating, changes, value, and rank now, a week and 3 months ago.
+  A click puts a group's index on the chart, a line from its stocks' closes over two years.
 - Reports: new highs, biggest rises in volume, earnings just reported, top ratings, and earnings expected
   within two weeks. No free source gives the days of coming results, so those are estimates from the
   day each company reported a year before.
@@ -191,26 +195,24 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 
 ## Owners
 
-After the first start, run `npm run owners` in the project folder to import four quarters, or
-`npm run owners -- 1` for just the latest available quarter. Use the same `DATA_DIR` as the app.
-Reopen Owners to see the results. Rerun to add newer quarters. The importer skips saved dates,
-downloads about 300 MB per quarter and deletes the temporary files after each quarter.
+The panel shows how many funds hold a stock, how much of the company they have, and the twenty that
+hold most, from [SEC's files of Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets).
+There is nothing to start: a run of its own counts a quarter once SEC has published it, and the app
+takes the result along with the day's data.
 
-The default install includes DuckDB for this import. Its size varies by platform (roughly
-100–190 MB in our tests). For a smaller first install, run `npm install --omit=optional` and
-then `npm start`. You can still view previously imported counts. Run `npm install --include=optional`
-before importing new data or running the full TypeScript check.
+- **Counted** is each fund's latest report within a month of the quarter's end, as funds report by
+  their own fiscal quarters, and of that the shares it owns. Funds are told apart by their series
+  number, and trusts without one, such as SPY, by the company's.
+- **Which stock it is** comes from the CUSIP, and its ticker from the funds: at least two must give
+  it and nine in ten agree.
+- **The part of the company** is all funds' shares, on today's share count, over the number of shares
+  in the company's report filed nearest to the quarter's end; classes that share one count are added
+  up. It's left out where there is no such report, or where it would be over 100%.
+- **Missing** are all who don't file this form: hedge funds, pension funds, insiders, money market funds.
 
-The [public N-PORT mirror](https://huggingface.co/datasets/trader298/sec-nport) supplies tables from
-[SEC Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets).
-For each calendar quarter end, Owners uses reports in the following quarter's filing archive.
-It takes the last filing per identified fund series and counts that fund once for each US common
-stock held long in shares. At least two series must give the same ticker for a CUSIP. Conflicting
-matches are omitted. That mapping also lets us count positions whose ticker is blank.
-
-Coverage is partial. The counts exclude other reporting dates, later amendments outside the archive,
-funds without series IDs and securities without a reliable mapping. Tickers can change or be reused.
-A dash means the count is unknown.
+`node scripts/owners.ts DIR 8` counts the last eight quarters into `DIR`, downloading about 460 MB for
+each, one after the other. It needs `unzip`, and DuckDB, which is an optional dependency for this alone:
+`npm install --omit=optional` leaves out its 100–190 MB, and the app doesn't miss it.
 
 ## Data
 

@@ -1,5 +1,6 @@
 // Flags in five colours that one puts on stocks, kept in the browser. Each has its number too, so nobody has to tell colours apart.
 import { el } from "./format.ts";
+import { own } from "./keep.ts";
 
 export const COLORS = [["red", "#c0392b"], ["orange", "#b45309"], ["green", "#2e7d32"], ["blue", "#1f5fae"], ["purple", "#7b3fa0"]] as const;
 const KEPT = "stock-flags";
@@ -91,13 +92,13 @@ function makeList() {
 
 export function makeFlags() {
   const { open, closing } = makeList();
-  const store = flagStore(localStorage.getItem(KEPT));
+  const store = flagStore(own.getItem(KEPT));
   let hooks: Hooks = { symbols: () => [], redraw() {}, sort() {} };
 
   function put(symbol: string, flag: number) {
     if (!symbol) return;
     store.put(symbol, flag);
-    try { localStorage.setItem(KEPT, store.text()); }
+    try { own.setItem(KEPT, store.text()); }
     catch { alert("Could not save flags in this browser."); }
     hooks.redraw();
   }
@@ -118,9 +119,8 @@ export function makeFlags() {
     ]);
   }
 
-  window.addEventListener("storage", (event) => {
-    if (event.key !== KEPT && event.key !== null) return;
-    store.replace(event.key === null ? null : event.newValue);
+  own.on(KEPT, (value) => {
+    store.replace(value);
     hooks.redraw();
   });
 

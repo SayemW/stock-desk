@@ -18,7 +18,7 @@ header h1 { font-size: 13px; font-weight: 600; margin: 0; color: var(--dim); }
 /* A download is under way, or something else that the menu tells. */
 header:has(#download:not(:empty)) #more-button::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #more { max-width: 280px; }
-#download, #asof { color: var(--dim); font-variant-numeric: tabular-nums; white-space: normal; }
+#download, #asof, #no-advice { color: var(--dim); font-variant-numeric: tabular-nums; white-space: normal; }
 #download:empty, #asof:empty { display: none; }
 
 /* A past day: the date turns yellow, with the way back beside it. */
@@ -35,8 +35,8 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 #title { font-size: 20px; line-height: 26px; }
 #group { height: 17px; font-size: 12px; line-height: 17px; color: var(--dim); }
 #facts { flex: none; display: flex; gap: 24px; font-size: 12px; line-height: 16px; }
-#facts dl { margin: 0; width: 146px; }
-#facts dl:last-child { width: 170px; }
+#facts dl { margin: 0; width: 214px; }
+#facts dl:last-child { width: 278px; }
 #facts dl > div { display: flex; justify-content: space-between; gap: 12px; }
 #facts dt { color: var(--dim); }
 #facts dd { margin: 0; font-weight: 600; }

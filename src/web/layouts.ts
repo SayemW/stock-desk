@@ -2,6 +2,7 @@
 import { readIndicators, type Indicator } from "../shared/indicators.ts";
 import { layout, type Layout as Columns } from "./columns.ts";
 import { el } from "./format.ts";
+import { own } from "./keep.ts";
 import { readParts, type Part } from "./parts.ts";
 
 const KEPT = "stock-layouts";
@@ -69,12 +70,12 @@ interface Page {
 
 /** Returns what to call when something of the arrangement may have changed. */
 export function makeLayouts(menu: HTMLElement, page: Page) {
-  let layouts = readLayouts(localStorage.getItem(KEPT));
+  let layouts = readLayouts(own.getItem(KEPT));
   const box = el("div", "", { id: "layouts", role: "group", "aria-label": "Layouts" });
   menu.append(box);
 
   function keep(next: Layout[]) {
-    try { localStorage.setItem(KEPT, JSON.stringify(next)); }
+    try { own.setItem(KEPT, JSON.stringify(next)); }
     catch { return alert("Could not save the layout in this browser."); }
     layouts = next;
     draw();
@@ -105,9 +106,8 @@ export function makeLayouts(menu: HTMLElement, page: Page) {
     box.replaceChildren(el("small", "Layouts"), ...layouts.map((l) => row(l, now)), add);
   }
 
-  window.addEventListener("storage", ({ key, newValue }) => {
-    if (key !== KEPT && key !== null) return;
-    layouts = readLayouts(newValue);
+  own.on(KEPT, (value) => {
+    layouts = readLayouts(value);
     draw();
   });
   draw();

@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import { gzipSync } from "node:zlib";
 import { openBrowser, type Page } from "./browser.ts";
+import { FIRST_VISIT, TIMES } from "./goals.ts";
 
 const PORT = Number(process.env.PORT ?? 4690);
-const BROWSER = process.env.BROWSER ?? "chromium";
 const SITE = `http://127.0.0.1:${PORT}`;
 const STOCKS = ["AAPL", "MSFT", "CAT", "KO", "JPM", "TSLA"];
 const ALL = { id: "speed-all", folder: "Speed", name: "All", rules: [{ measure: "price", min: 0 }] };
@@ -36,7 +36,7 @@ const HELPERS = `
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
     return performance.now() - from;
   };
-  window.rated = () => /Combined\\s*\\d/.test(text("#ratings"));
+  window.rated = () => /(Combined|Composite)\\s*\\d/.test(text("#ratings"));
   window.years = () => /20\\d\\d/.test(text("#years"));
   window.named = (s) => text("#title").startsWith(s + " ") && !text("#title").includes("…");
 `;
@@ -83,6 +83,24 @@ async function firstPage(page: Page) {
     await page.run(present("#legend") + HELPERS);
     note("First page: prices drawn", await page.run(`return until(() => text("#legend"), 0)`));
     note("First page: name, ratings and years too", await page.run(`return until(() => named("AAPL") && rated() && years(), 0)`), await page.worked());
+  }
+}
+
+/** A home line and a modest laptop. */
+const SLOW = { megabits: 10, delay: 40, processor: 4 };
+let fetched = { requests: 0, bytes: 0 };
+
+/** The first visit ever, with nothing in the browser's cache, over a slow line and with a slow processor. */
+async function slowVisit(page: Page) {
+  await page.slow(SLOW);
+  for (let i = 0; i < 3; i++) {
+    await page.open("about:blank");
+    await page.forget();
+    await page.open(`${SITE}/#AAPL`);
+    await page.run(present("#legend") + HELPERS);
+    note("First visit, slow line and processor: prices drawn", await page.run(`return until(() => text("#legend"), 0)`));
+    note("First visit, slow line and processor: everything", await page.run(`return until(() => named("AAPL") && rated() && years(), 0)`));
+    fetched = page.fetched();
   }
 }
 
@@ -144,13 +162,15 @@ const processInfo = (pid: number, what: "rss" | "cputimes") =>
 function print(memory: number) {
   const script = readFileSync("dist/main.js");
   const kilobytes = (bytes: number) => `${Math.round(bytes / 1024)} KB`;
-  console.log("| | Median | Slowest | Work, median | Times |\n|---|---|---|---|---|");
+  console.log("| | Median | Goal online | Slowest | Work, median | Times |\n|---|---|---|---|---|---|");
   const cell = (list: number[], pick: (list: number[]) => number) => (list.length ? `${Math.round(pick(list))} ms` : "");
   for (const [name, list] of results) {
     const ms = list.map((t) => t.ms), work = list.flatMap((t) => t.work ?? []);
-    console.log(`| ${name} | ${cell(ms, median)} | ${cell(ms, (all) => Math.max(...all))} | ${cell(work, median)} | ${list.length} |`);
+    const goal = TIMES[name];
+    console.log(`| ${name} | ${cell(ms, median)} | ${goal ? `${goal} ms${median(ms) > goal ? ", missed" : ""}` : ""} | ${cell(ms, (all) => Math.max(...all))} | ${cell(work, median)} | ${list.length} |`);
   }
-  console.log(`| Server memory once ready | ${memory} MB | | | |\n| Script | ${kilobytes(script.length)}, ${kilobytes(gzipSync(script).length)} zipped | | | |`);
+  console.log(`| Server memory once ready | ${memory} MB | | | | |\n| Script | ${kilobytes(script.length)}, ${kilobytes(gzipSync(script).length)} zipped | | | | |`);
+  console.log(`| Fetched on the first visit, until everything shows | ${kilobytes(fetched.bytes)} in ${fetched.requests} requests | ${kilobytes(FIRST_VISIT)} | | | |`);
 }
 
 const load = () => `load ${loadavg()[0]!.toFixed(1)} on ${cpus().length} cores`;
@@ -170,10 +190,11 @@ try {
   note("Server ready, with every rating", performance.now() - started, 1000 * processInfo(server.pid!, "cputimes"));
   const memory = Math.round(processInfo(server.pid!, "rss") / 1024);
   await warm();
-  page = await openBrowser(BROWSER, 1440, 900);
+  page = await openBrowser(1440, 900);
   await firstPage(page);
   await switching(page);
   await tables(page);
+  await slowVisit(page);
   print(memory);
   console.log(`After: ${load()}`);
   if (page.errors.length) console.log(`Errors in the page:\n${page.errors.join("\n")}`);

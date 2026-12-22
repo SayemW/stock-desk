@@ -2,11 +2,12 @@
 import type { Headline } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
+import { own } from "./keep.ts";
 import type { Panel } from "./panels.ts";
 
 /** `mark` is told which days of which stock to mark: none when the switch is off. */
 export function newsPanel(mark: (symbol: string, days: string[]) => void): Panel {
-  let marking = localStorage.getItem("news-marks") === "on";
+  let marking = own.getItem("news-marks") === "on";
   let marked = "";
   return {
     id: "news",
@@ -32,7 +33,7 @@ export function newsPanel(mark: (symbol: string, days: string[]) => void): Panel
           list.replaceChildren(
             ...found.map((h) => {
               const item = el("li");
-              item.append(el("a", h.title, { href: h.link, target: "_blank", rel: "noopener noreferrer" }), el("small", `${h.day} · ${h.publisher}`));
+              item.append(el("a", h.title, { href: h.link, target: "_blank", rel: "noopener noreferrer" }), el("small", `${h.publisher} · ${h.day}`));
               return item;
             }),
           );
@@ -43,7 +44,7 @@ export function newsPanel(mark: (symbol: string, days: string[]) => void): Panel
         filter.oninput = show;
         toggle.onchange = () => {
           marking = toggle.checked;
-          localStorage.setItem("news-marks", marking ? "on" : "off");
+          own.setItem("news-marks", marking ? "on" : "off");
           show();
         };
         root.replaceChildren(filter, label, list, el("p", "Only recent headlines, gathered by Yahoo Finance from their publishers."));

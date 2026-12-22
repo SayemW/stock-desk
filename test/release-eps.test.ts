@@ -215,3 +215,119 @@ test("a long title over the table still says which day its columns are of", () =
     "Diluted earnings per share|0.53|0.94||", "Diluted earnings per share, excluding specified items|1.42|1.30||");
   assert.deepEqual(read(html).adjusted, { now: 1.42, before: 1.3 });
 });
+
+test("a line or the units among the figures doesn't end the headings over the columns", () => {
+  const { adjusted, official } = read(table(...QUARTER_AND_YEAR, "Consolidated|4:(Unaudited)", "|4:($ thousands, except per share data)", "Diluted Earnings Per Share",
+    "Amounts on GAAP basis|2.30|1.72|1.64|2.96", "Restructuring charges, after-tax|0.32|(0.26)|3.67|0.36", "Non-GAAP amounts(7)|$ 2.62|$ 1.46|$ 5.31|$ 3.32"));
+  assert.deepEqual([adjusted, official.now], [{ now: 2.62, before: 1.46 }, null]);
+  assert.deepEqual(read(table(...QUARTER_AND_YEAR, "Diluted EPS|3.22|2.69|10.42|8.51", "5:NON-GAAP", "Adjusted earnings per share|3.52|3.03|12.00|10.24")).adjusted, { now: 3.52, before: 3.03 });
+  // One about a forecast does.
+  assert.equal(read(table(...QUARTER_AND_YEAR, "Net income|10|9|30|28", "5:Outlook for the full year 2026", "Adjusted diluted EPS|2.62|1.46|5.31|3.32")).adjusted.now, null);
+});
+
+test("\"as reported\" below a line about adjusted earnings is the official figure", () => {
+  const { adjusted, official } = read(table("|2:Three Months Ended September 30,", "|2026|2025", "Adjusted Diluted Earnings Per Share (EPS)",
+    "As reported (GAAP)|1.39|0.65", "Restructuring|0.16|0.20", "As adjusted (Non-GAAP)|1.55|0.85"));
+  assert.deepEqual([adjusted, official], [{ now: 1.55, before: 0.85 }, { now: 1.39, before: 0.65 }]);
+});
+
+test("of a company's parts and what they come to, only the last counts; the period can stand in the corner", () => {
+  const quarter = (year: number, ...rows: string[]) => table("5:Preliminary", `Three Months Ended September 30, ${year}|Power|Wind|Other|The Company`, "Net income|1,620|1,491|1,664|4,775", ...rows);
+  const now = quarter(2026, "Earnings per share, assuming dilution|0.77|0.71|0.80|2.28", "Adjusted earnings per share|0.77|0.59|(0.12)|1.24");
+  const { adjusted, official } = read(now + quarter(2025, "Earnings per share, assuming dilution|0.71|0.62|(0.15)|1.18", "Adjusted earnings per share|0.71|0.53|(0.11)|1.13"));
+  assert.deepEqual([adjusted, official], [{ now: 1.24, before: 1.13 }, { now: 2.28, before: 1.18 }]);
+  // Columns that don't add up leave it open.
+  assert.equal(read(quarter(2026, "Adjusted earnings per share|0.77|0.59|0.12|1.24")).adjusted.now, null);
+});
+
+const readYear = (html: string, end = "2025-12-31", now: number | null = null) => releaseEps(html, { end, official: { now, before: null }, months: 12, number: 4 }).adjusted;
+
+test("\"FY26\" alone over a column is the whole year, but not where something says it's a part of it", () => {
+  const rows = ["Net income per share, diluted|0.05|0.10|0.19|0.98", "Adjusted diluted earnings per share|0.30|0.36|1.09|1.49"];
+  assert.deepEqual(readYear(table("|Q4 FY26|Q4 FY25|FY26|FY25", "Group|4:(US$ millions, except per share data)", ...rows), "2026-03-31", 0.19), { now: 1.09, before: 1.49 });
+  assert.deepEqual(readYear(table("|Q4 FY26|Q4 FY25|FY26|FY25", ...rows), "2026-03-31", 0.19), { now: 1.09, before: 1.49 });
+  assert.deepEqual(readYear(table("Non-GAAP", "|FY26|FY25|Y/Y", "Diluted earnings per share|$4.77|$2.99|60%") + table("|FY26|FY25", "Diluted EPS|4.90|2.94"), "2026-01-25", 4.9), { now: 4.77, before: 2.99 });
+  assert.equal(readYear(table("Nine months|FY26|FY25", ...rows.map((r) => r.split("|").slice(0, 3).join("|"))), "2026-03-31", 0.05).now, null);
+});
+
+const YEAR_TOO = ["|2:Three Months Ended December 31,|2:Year Ended December 31,", "|2025|2024|2025|2024"];
+
+test("a row of small whole numbers isn't a heading, whatever its label says", () => {
+  assert.deepEqual(readYear(table(...YEAR_TOO.map((row) => `|${row}`), "|Net income|1,235|618|3,058|1,165", "(m)|Tax impact of Non-GAAP adjustments|40|5|(133)|(219)",
+    "|Non-GAAP net income per diluted common share|24.74|15.83|99.83|45.77")), { now: 99.83, before: 45.77 });
+});
+
+test("a table that a page's end cuts in two keeps its headings", () => {
+  const first = table(...YEAR_TOO, "Net income|17,321|50,870|72,552|196,071", "Diluted earnings per share|0.75|2.15|3.12|8.30");
+  const rest = "Adjusted diluted earnings per share|0.97|2.16|3.34|8.33", both = { now: 3.34, before: 8.33 };
+  assert.deepEqual(readYear(`${first}<p>10</p><p>Exhibit 99.1</p>${table(rest)}`), both);
+  // Or it begins again with a row of the one before.
+  assert.deepEqual(readYear(`${first}<p>Adjusted net income and adjusted earnings per share</p>${table("Net income|17,321|50,870|72,552|196,071", rest)}`), both);
+  // Neither of these goes on with it: other words between, other columns, headings of its own.
+  assert.equal(readYear(`${first}<p>Figures of a business since sold</p>${table(rest)}`).now, null);
+  assert.equal(readYear(first + table("Adjusted diluted earnings per share||0.97|2.16|3.34|8.33")).now, null);
+  assert.equal(readYear(first + table("|2023|2022|2021|2020", rest)).now, null);
+});
+
+test("a quarter's number with \"YTD\" is the year up to it", () => {
+  const html = table("|Q3’26|Q2’26|Q3’25|Q3’26 YTD|Q3’25 YTD", "Net income per share, diluted|0.10|0.09|0.08|0.27|0.21", "Adjusted earnings per share, diluted|0.15|0.12|0.11|0.38|0.30");
+  const months = (n: number, now: number) => releaseEps(html, { end: END, official: { now, before: null }, months: n, number: 3 }).adjusted;
+  assert.deepEqual([months(9, 0.27), read(html, { now: 0.1, before: null }).adjusted], [{ now: 0.38, before: 0.3 }, { now: 0.15, before: 0.11 }]);
+});
+
+test("a footnote's number right behind the year is no part of it, and each year may have a table of its own", () => {
+  const year = (heading: string, ...eps: string[]) => table(`|3:Three Months Ended ${heading}`, "Diluted earnings per share:", `Reported EPS|||$${eps[0]}`, `Adjusted EPS|||$${eps[1]}`);
+  const html = year("October 31, 20261", "0.62", "0.65") + year("October 31, 20251", "0.77", "0.62");
+  assert.deepEqual(releaseEps(html, { end: "2026-10-31", official: { now: 0.62, before: 0.77 }, number: 3 }).adjusted, { now: 0.65, before: 0.62 });
+});
+
+test("over columns with only the year, what stands closest before the table says for which months they are", () => {
+  const columns = ["|2:Fiscal 2024|2:Fiscal 2023", "|As Reported (GAAP)|Adjusted (non-GAAP)|As Reported (GAAP)|Adjusted (non-GAAP)"];
+  const html = `<p>Narrows Full-Year Earnings Outlook. Today reported the following results for the third quarter ended February 29 (adjusted for the applicable fiscal year):</p>${table(...columns, "Diluted EPS|$3.51|$3.86|$3.05|$3.41")}
+    <p>Last year's fourth quarter had a gain. For the full fiscal year, it reported the following results:</p>${table(...columns, "Diluted EPS|$17.21|$17.80|$15.48|$14.96")}`;
+  // The year before a leap day has none.
+  assert.deepEqual(releaseEps(html, { end: "2024-02-29", official: { now: 3.51, before: 3.05 }, number: 3 }).adjusted, { now: 3.86, before: 3.41 });
+  assert.deepEqual(releaseEps(html, { end: "2024-05-31", official: { now: 17.21, before: 15.48 }, months: 12, number: 4 }).adjusted, { now: 17.8, before: 14.96 });
+});
+
+test("a day named before the table isn't joined to a fiscal year over the columns", () => {
+  const html = (sentence: string) => `<p>${sentence}</p>${table("|2:Fiscal 2026|2:Fiscal 2025", "|As Reported (GAAP)|Adjusted (non-GAAP)|As Reported (GAAP)|Adjusted (non-GAAP)", "Diluted EPS|$4.04|$4.82|$3.03|$4.05")}`;
+  // The quarter of fiscal 2026 ended in 2025.
+  const expected = { end: "2025-11-30", official: { now: 4.04, before: 3.03 }, number: 2 };
+  for (const derived of [false, true]) for (const sentence of ["Results for the second quarter ended November 30:", "Results for the quarter ended November 30:"]) {
+    assert.deepEqual(releaseEps(html(sentence), { ...expected, derived }).adjusted, { now: 4.82, before: 4.05 });
+  }
+});
+
+test("a reading that is a year off is refused, also where older official figures may have been restated", () => {
+  const html = table("|2:Three Months Ended November 30,", "|2025|2024", "Diluted EPS|3.03|2.10", "Adjusted diluted EPS|4.05|3.20");
+  const read = (now: number) => releaseEps(html, { end: "2025-11-30", official: { now, before: 3.03 }, derived: true, number: 2 }).adjusted.now;
+  assert.deepEqual([read(4.04), read(3.03)], [null, 4.05]);
+});
+
+test("\"1st Qtr.\" over a day is a quarter", () => {
+  const html = table("|1st Qtr.|4th Qtr.|1st Qtr.", "|December 3, 2026|September 3, 2026|November 27, 2025", "GAAP diluted earnings per share|41.19|32.87|4.60", "Non-GAAP diluted earnings per share|39.93|33.34|4.77");
+  assert.deepEqual(releaseEps(html, { end: "2026-12-03", official: { now: 41.19, before: 4.6 }, number: 1 }).adjusted, { now: 39.93, before: 4.77 });
+});
+
+test("a year's fourth quarter named only before the table goes with those that name it over the columns", () => {
+  const both = (year: string, ...figures: string[]) => `<p>Fourth Quarter Fiscal ${year}</p>${table("|Diluted Earnings Per Share", `GAAP measure|${figures[0]}`, `Non-GAAP measure|${figures[1]}`)}`;
+  const html = `<p>Results for the quarter ended May 31:</p>${table("|2:Fiscal 2026|2:Fiscal 2025", "|As Reported (GAAP)|Adjusted (non-GAAP)|As Reported (GAAP)|Adjusted (non-GAAP)", "Diluted EPS|$6.60|$6.31|$6.88|$6.07")}${both("2025", "$6.88", "$6.07")}`;
+  assert.deepEqual(releaseEps(html, { end: "2026-05-31", official: { now: 6.6, before: 6.88 }, number: 4 }).adjusted, { now: 6.31, before: 6.07 });
+});
+
+test("\"First Three Quarters\" is no quarter", () => {
+  const html = table("|2:Third Quarter|2:First Three Quarters", "|2026|2025|2026|2025", "Diluted EPS|1.74|2.59|6.34|8.29", "Adjusted diluted EPS|1.84|2.60|6.50|8.30");
+  const read = (now: number, months?: number) => releaseEps(html, { end: "2026-11-01", official: { now, before: null }, number: 3, months }).adjusted;
+  assert.deepEqual([read(1.74), read(6.34, 9)], [{ now: 1.84, before: 2.6 }, { now: 6.5, before: 8.3 }]);
+});
+
+test("a table of percentage changes holds no earnings per share", () => {
+  const html = table("|2:Three Months Ended September 30,", "|2026|2025", "Adjusted earnings per diluted share|2.43|2.49")
+    + `<p>for the three months ended September 30, 2026</p>${table("4:(SELECTED PERCENTAGE CHANGES, UNAUDITED)", "|Including Currency Changes|Excluding Currency Changes", "Adjusted earnings per diluted share|(2.4)|(1.2)")}`;
+  assert.deepEqual(releaseEps(html, { end: "2026-09-30", official: { now: null, before: null }, number: 3 }).adjusted, { now: 2.43, before: 2.49 });
+  // A heading alone in its row over the last column is only about that one.
+  const column = table("|||Percent Change", "|Three Months Ended September 30, 2026|Three Months Ended September 30, 2025|", "Adjusted diluted EPS|$2.40|$1.80|33%");
+  const read = releaseEps(column, { end: "2026-09-30", official: { now: null, before: null }, number: 3 });
+  assert.deepEqual([read.adjusted, read.how.startsWith("In the text")], [{ now: 2.4, before: 1.8 }, false]);
+});
