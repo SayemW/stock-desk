@@ -87,7 +87,7 @@ its buy point, and those that broke out in the latest session. Stocks under $10 
   depth and breakout day.
 - Technical: the change over a day to a year, and relative strength now, a week, a month, 6 months
   and a year ago.
-- Notes.
+- Notes save automatically for each symbol in this browser only. Clearing site data removes them.
 
 ### The market
 - Index charts, days of heavy selling, and how much of the market is rising.

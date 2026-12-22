@@ -14,6 +14,8 @@ export interface Stock {
 export interface Panel {
   id: string;
   title: string;
+  /** Keep editors mounted when only the price history changes. */
+  symbolOnly?: boolean;
   /** Fills `root`, which is empty. Called when the panel opens and when the stock changes. */
   render(root: HTMLElement, stock: Stock): void;
 }
@@ -52,6 +54,10 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
 
   return {
     show(next: Stock) {
+      if (open?.symbolOnly && stock.symbol === next.symbol) {
+        stock = next;
+        return;
+      }
       stock = next;
       draw();
     },
