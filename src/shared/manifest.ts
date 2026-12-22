@@ -24,6 +24,7 @@ export interface Manifest {
   day: string;
   /** When, as an ISO time. */
   built: string;
+  /** Stocks listed, and how many of them have prices and figures (rows with the outcome "ok"). */
   counts: { symbols: number; prices: number; companies: number };
   /** Stocks whose latest prices or figures couldn't be had: they keep the ones from before. */
   failed: string[];
@@ -43,11 +44,16 @@ function isFile(input: unknown): input is PublishedFile {
     isSize(f.size) && isSize(f.rawSize) && isHash(f.sha256) && isHash(f.rawSha256);
 }
 
+function hasFiles(files: unknown): boolean {
+  if (!Array.isArray(files) || files.length === 0 || !files.every(isFile)) return false;
+  return new Set(files.map((f) => f.kind)).size === files.length;
+}
+
 /** Null for anything but a whole manifest of the format this app knows. */
 export function readManifest(input: unknown): Manifest | null {
   const m = (input ?? {}) as Partial<Manifest>;
-  const dated = typeof m.day === "string" && /^\d{4}-\d\d-\d\d$/.test(m.day) && !Number.isNaN(Date.parse(m.built ?? ""));
-  if (m.format !== MANIFEST_FORMAT || !dated || !m.counts || !Array.isArray(m.failed) || !Array.isArray(m.files)) return null;
-  const kinds = new Set(m.files.map((f) => (f as PublishedFile | null)?.kind));
-  return m.files.length > 0 && m.files.every(isFile) && kinds.size === m.files.length ? (m as Manifest) : null;
+  const dated = /^\d{4}-\d\d-\d\d$/.test(String(m.day)) && !Number.isNaN(Date.parse(String(m.built)));
+  const counted = [m.counts?.symbols, m.counts?.prices, m.counts?.companies].every(isSize);
+  const whole = m.format === MANIFEST_FORMAT && dated && counted && Array.isArray(m.failed) && hasFiles(m.files);
+  return whole ? (m as Manifest) : null;
 }
