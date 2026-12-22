@@ -96,3 +96,34 @@ test("where Yahoo refuses the longest range, two years are asked for, and nothin
   assert.deepEqual(urls, ["730d", "2y"]);
   assert.ok(client.ready());
 });
+
+/** A stock at 0.1 on the 21st and at 3 on the 22nd, where Yahoo gives 3.1 as the close before. */
+function splitClient(previousClose: number | null, now: () => number) {
+  const urls: string[] = [];
+  const minutes = answer([bar("2026-12-21T20:55:00Z", 0.1, 3000), bar("2026-12-22T14:30:00Z", 3)]);
+  const days = answer([bar("2026-12-21T14:30:00Z", 0.103), bar("2026-12-22T14:30:00Z", 3)]);
+  Object.assign(days.chart.result[0]!.meta, { exchangeTimezoneName: "America/New_York", chartPreviousClose: previousClose });
+  const client = patient((url) => {
+    urls.push(new URL(url).search);
+    return Promise.resolve(Response.json(url.includes("interval=1d") ? days : minutes));
+  }, now);
+  return { intraday: makeIntraday(client, now), urls };
+}
+
+test("on a split's first day the older bars go on the new shares, once", async () => {
+  let now = Date.parse("2026-12-22T18:00:10Z");
+  const { intraday, urls } = splitClient(3.09, () => now);
+  const first = await intraday("ZBAO", 5);
+  assert.deepEqual(first.bars.map((b) => [Math.round(b.close * 100) / 100, b.volume]), [[3, 100], [3, 10]]);
+  assert.equal(first.previousClose, 99 * 30);
+  assert.equal(urls.length, 3);
+  now += 60_000;
+  assert.equal((await intraday("ZBAO", 5)).bars.length, 2);
+  assert.equal(urls.length, 4, "only the latest bars are asked for after that");
+});
+
+test("a leap that is no split stays as it is", async () => {
+  const { intraday } = splitClient(0.103, () => Date.parse("2026-12-22T18:00:10Z"));
+  const { bars, previousClose } = await intraday("JAGX", 5);
+  assert.deepEqual([bars[0]!.close, previousClose], [0.1, 99]);
+});

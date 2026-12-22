@@ -3,6 +3,7 @@ import { newYork } from "../shared/calendar.ts";
 import { EVERY, joined, onGrid, type Every, type Intraday, type IntradayBar } from "../shared/intraday.ts";
 import { phaseAt } from "../shared/live.ts";
 import { HttpError } from "./fetch.ts";
+import { dayOf, onLatestShares } from "./first-day.ts";
 import { HOST, stale, yahooNow, type Patient } from "./patient.ts";
 import { yahooName } from "./yahoo.ts";
 
@@ -42,9 +43,15 @@ export function readEvery(text: string | null): Every {
   return every;
 }
 
-interface Kept { answer: Intraday; fetched: number }
+interface Kept {
+  answer: Intraday;
+  fetched: number;
+  /** The latest day whose bars were compared with those before it, for a split. */
+  compared?: string;
+}
 
-export function makeIntraday({ ready, ask }: Patient, clock = Date.now) {
+export function makeIntraday(client: Patient, clock = Date.now) {
+  const { ready, ask } = client;
   const kept = new Map<string, Kept>();
 
   /** What to ask for, each if the one before is refused: nothing, today's bars, or all of them. */
@@ -53,6 +60,16 @@ export function makeIntraday({ ready, ask }: Patient, clock = Date.now) {
     if (!old) return [];
     // On another day the oldest bars have moved on too, and a split may have changed them all.
     return have && newYork(have.fetched).day === newYork(now).day ? ["1d"] : RANGES[every];
+  }
+
+  /** Once a day, as then a split may have come that Yahoo's older bars don't have yet. */
+  async function compare(key: string) {
+    const found = kept.get(key), last = found?.answer.bars.at(-1);
+    if (!found || !last || found.compared === dayOf(last) || !ready()) return;
+    found.compared = dayOf(last);
+    const { symbol, previousClose } = found.answer;
+    const { bars, ratio } = await onLatestShares(client, symbol, found.answer.bars);
+    if (ratio !== 1) found.answer = { ...found.answer, bars, previousClose: previousClose && previousClose * ratio };
   }
 
   return async function intraday(symbol: string, every: Every): Promise<Intraday> {
@@ -67,11 +84,12 @@ export function makeIntraday({ ready, ask }: Patient, clock = Date.now) {
         const previousClose = all ? have.answer.previousClose : (answer as Answer).chart.result?.[0]?.meta.chartPreviousClose ?? null;
         kept.delete(key);
         const fetched = clock(), fetchedAt = new Date(fetched).toISOString();
-        kept.set(key, { answer: { symbol, every, previousClose, bars: all ? joined(have.answer.bars, bars) : bars, fetchedAt }, fetched });
+        kept.set(key, { answer: { symbol, every, previousClose, bars: all ? joined(have.answer.bars, bars) : bars, fetchedAt }, fetched, ...(all && { compared: have.compared }) });
         // The one longest unused by a new answer goes.
         if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
       });
     }
+    await compare(key);
     const found = kept.get(key);
     if (!found) throw new HttpError(502, `No prices within the day for ${symbol} right now`);
     return found.answer;
