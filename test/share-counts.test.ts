@@ -43,7 +43,8 @@ test("what may be a receipt isn't counted", () => {
   assert.equal(unlike(listed("SPOT", "Spotify Technology S.A.", { ordinary: true }), "EUR"), null);
   assert.equal(unlike(listed("TSM", "Taiwan Semiconductor", { receipt: true })), "receipt");
   // Listed as common stock, though each stands for ten, five, four or six shares.
-  for (const [name, currency] of [["Toyota Motor Corporation", "JPY"], ["HSBC Holdings, plc.", "USD"], ["Diageo plc", "USD"], ["BP p.l.c.", "USD"]] as const) {
+  for (const [name, currency] of [["Toyota Motor Corporation", "JPY"], ["HSBC Holdings, plc.", "USD"], ["Diageo plc", "USD"], ["BP p.l.c.", "USD"],
+    ["Prudential Public Limited Company", "USD"]] as const) {
     assert.equal(unlike(listed("X", name), currency), "maybe a receipt", name);
   }
 });
@@ -79,6 +80,16 @@ test("a count from before the latest split isn't used, nor one over 500 days old
   await downloadShareCounts([listed("OLD"), listed("NEW")], { fetch: async () => count(20) });
   assert.deepEqual([yahooShares("OLD"), yahooShares("NEW")], [null, 20]);
   assert.equal(yahooShares("NEW", NOW + 450 * 86_400_000), null);
+});
+
+test("a count smaller than a usual day's volume isn't believed", async () => {
+  for (const [symbol, volume] of [["GROWN", 30], ["FINE", 10]] as const) {
+    company(symbol, null);
+    db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at) VALUES (?, 'ok', ?, 1)")
+      .run(symbol, JSON.stringify([{ time: daysAgo(1), close: 1, volume }]));
+  }
+  await downloadShareCounts([listed("GROWN"), listed("FINE")], { fetch: async () => count(20) });
+  assert.deepEqual([yahooShares("GROWN"), why("GROWN"), yahooShares("FINE")], [null, "more traded in a day", 20]);
 });
 
 test("a failure keeps the count there was, and a refusal ends the asking", async () => {

@@ -16,9 +16,9 @@ function notStock(security: string): boolean {
   return /\bunits?\b/i.test(security) && !/common units|depositary units|limited partner/i.test(security);
 }
 
-/** The exchange writes "American Depositary Shares", but also "Depository", "ADS", "Sponsored ADR" or only what each stands for. */
+/** The exchange writes "American Depositary Shares", but also "Depository", "ADS", "Sponsored ADR", a bank's own "SNATS", or only what each stands for. */
 function isReceipt(security: string): boolean {
-  return /\b(american|global) deposit[ao]ry (shares?|receipts?)|\beach representing/i.test(security) || /\bAD[RS]s?\b(?!-)/.test(security);
+  return /\b(american|global) deposit[ao]ry (shares?|receipts?)|\beach representing/i.test(security) || /\b(AD[RS]s?|SNATS)\b(?!-)/.test(security);
 }
 
 export function parseSymbols(file: string): SymbolInfo[] {

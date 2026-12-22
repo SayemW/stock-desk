@@ -47,7 +47,7 @@ async function fetchCount(symbol: string): Promise<Count | null> {
 }
 
 /** How foreign companies end their names. */
-const FOREIGN = /(^|[\s,])(p\.?l\.?c|s\.?a\.?b?|s\.?p\.?a|a\/s|a\.?g|n\.?v|s\.?e|a\.?s\.?a|a\.?b|oyj)\.?(?=$|[\s,])/i;
+const FOREIGN = /(^|[\s,])(public limited|p\.?l\.?c|s\.?a\.?b?|s\.?p\.?a|a\/s|a\.?g|n\.?v|s\.?e|a\.?s\.?a|a\.?b|oyj)\.?(?=$|[\s,])/i;
 
 /**
  * Why a listing can't be taken as one of the shares counted. The exchange lists some American
@@ -66,6 +66,20 @@ export function unequalClasses(symbols: readonly SymbolInfo[], price: (symbol: s
     const prices = listed.flatMap((s) => price(s.symbol) ?? []);
     return listed.length > 1 && Math.max(...prices) > APART * Math.min(...prices) ? listed.map((s) => s.symbol) : [];
   }));
+}
+
+/** The average volume of the last 50 sessions stored; 0 without any. */
+function usualVolume(symbol: string): number {
+  const row = db.prepare(`SELECT avg(json_extract(value, '$.volume')) AS volume FROM prices, json_each(prices.bars)
+    WHERE symbol = ? AND key >= json_array_length(prices.bars) - 50`).get(symbol);
+  return Number(row?.volume ?? 0);
+}
+
+/** Why a count can't be used, if it can't. */
+function wrong(info: SymbolInfo, count: Count | null): string | null {
+  if (!count) return "no count at Yahoo";
+  // Companies that keep issuing shares, or whose split nobody lists, outgrow their count.
+  return unlike(info, count.currency) ?? (usualVolume(info.symbol) > count.shares ? "more traded in a day" : null);
 }
 
 function lastClose(symbol: string): number | null {
@@ -104,7 +118,7 @@ export async function downloadShareCounts(
     const why = unlike(info) ?? (unequal.has(info.symbol) ? "unequal classes" : null);
     if (why) return save(info.symbol, null, why);
     const count = await fetch(info.symbol);
-    save(info.symbol, count, count ? unlike(info, count.currency) : "no count at Yahoo");
+    save(info.symbol, count, wrong(info, count));
   };
   const queue = due(symbols, since);
   let failures = 0, stored = 0;

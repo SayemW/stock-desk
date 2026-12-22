@@ -44,12 +44,13 @@ test("receipts are told from ordinary shares, however the exchange writes it", (
     ["SAP", "SAP  SE ADS"], ["BTI", "British American Tobacco  Industries, p.l.c. Common Stock ADR"], ["API", "Agora, Inc. - ADS"], ["NBTX", "Nanobiotix S.A. - ADSs"],
     ["IRS", "IRSA Inversiones Y Representaciones S.A. Global Depositary Shares (Each representing ten shares of Common Stock)"],
     ["AMBO", "Ambow Education Holding Ltd. American Depository Shares (each representing twenty (20) Class A Ordinary Shares)"],
+    ["SNN", "Smith & Nephew SNATS, Inc. Common Stock"],
     ["ADSE", "ADS-TEC ENERGY PLC - Ordinary Shares"], ["ASML", "ASML Holding N.V. - New York Registry Shares"],
     ["BP", "BP p.l.c. Common Stock"], ["WBI", "WaterBridge Infrastructure LLC Class A Shares Representing Limited Liability Company Interests"],
   ];
   const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|N|N|N`)].join("\n");
   const list = parseSymbols(file);
-  assert.deepEqual(list.filter((s) => s.receipt).map((s) => s.symbol), ["SAP", "BTI", "API", "NBTX", "IRS", "AMBO"]);
+  assert.deepEqual(list.filter((s) => s.receipt).map((s) => s.symbol), ["SAP", "BTI", "API", "NBTX", "IRS", "AMBO", "SNN"]);
   assert.deepEqual(list.filter((s) => s.ordinary).map((s) => s.symbol), ["ADSE", "ASML"]);
 });
 
