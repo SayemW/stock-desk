@@ -1,8 +1,9 @@
 // Brings all stocks' data up to date, and works out from it what needs every stock.
 import { combine, type Grades } from "../shared/combined.ts";
 import { companyRatings } from "../shared/company-ratings.ts";
-import { ratingReport, type RatingReport } from "../shared/ratings.ts";
+import { ratingReport, type RatingReport } from "../shared/strength.ts";
 import { allBars, bulkStatus, download, storedDay } from "./bulk.ts";
+import { companyShares } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { buildGroups, currentGroups } from "./groups.ts";
 import { buildMeasures, type Ranks } from "./measures.ts";
@@ -50,7 +51,7 @@ async function refreshAll() {
     // Before the ratings: those ask for the S&P 500, and a failure there must not cost the reports.
     await buildReports(stocks);
     const index = await storedIndex();
-    ratings = complete ? ratingReport(allBars(symbols), index) : null;
+    ratings = complete ? ratingReport(allBars(symbols), index, await companyShares()) : null;
     await buildMeasures(stocks, index);
     console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
   } catch (error) {
@@ -76,7 +77,7 @@ export async function rank() {
     const next: Grades | null = companyStatus(symbols, false).complete ? companyRatings(allCompanies(symbols)) : null;
     grades = next;
     const index = await storedIndex();
-    const prices = bulkStatus(symbols, false).complete ? ratingReport(allBars(symbols), index) : null;
+    const prices = bulkStatus(symbols, false).complete ? ratingReport(allBars(symbols), index, await companyShares()) : null;
     ratings = prices;
     await buildGroups(symbols, index);
     if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next);

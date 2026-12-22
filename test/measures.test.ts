@@ -22,6 +22,8 @@ test("each measure has its own id, and periods are read from the key", () => {
 test("a rule needs the limits its measure takes, and a missing value fails it", () => {
   assert.ok(validRule({ measure: "price", min: 10 }));
   assert.ok(validRule({ measure: "pressure", grades: ["A", "B"] }));
+  assert.ok(!validRule({ measure: "pressure", grades: ["F"] }));
+  assert.ok(!validRule({ measure: "business", grades: ["A+"] }));
   assert.ok(validRule({ measure: "longAverages", is: false }));
   assert.ok(validRule({ measure: "firstTrade", from: "2025-01-01" }));
   assert.ok(!validRule({ measure: "price" }));
