@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { financials, joinFacts, type CompanyFacts } from "../src/server/financials.ts";
+import type { CompanyFacts } from "../src/server/facts.ts";
+import { financials, joinFacts } from "../src/server/financials.ts";
 
 const f = (start: string, end: string, val: number, filed: string) => ({ start, end, val, filed });
 const facts = (eps: object[], sales: object[] = []) =>
@@ -111,4 +112,21 @@ test("continuing operations' earnings fill in only where they are the whole comp
   assert.deepEqual(quarters(10, 10), [["2023-03-31", 2, false], ["2025-12-31", 3, true]]);
   // A business was discontinued in 2025: a year with it less nine months without it is no quarter.
   assert.deepEqual(quarters(10, 11), [["2023-03-31", 2, false]]);
+});
+
+test("without earnings per share they are worked out from profit for common shares and the average count", () => {
+  const profit = [f("2025-01-01", "2025-03-31", 300, "2025-05-01"), f("2026-01-01", "2026-03-31", 1000, "2026-05-01")];
+  const common = [f("2026-01-01", "2026-03-31", 900, "2026-05-01")];
+  const shares = [f("2025-01-01", "2025-03-31", 100, "2025-05-01"), f("2026-01-01", "2026-03-31", 200, "2026-05-01")];
+  const data = (eps: object[]) => ({ facts: { "us-gaap": {
+    EarningsPerShareDiluted: { units: { "USD/shares": eps } },
+    NetIncomeLoss: { units: { USD: profit } },
+    NetIncomeLossAvailableToCommonStockholdersDiluted: { units: { USD: common } },
+    WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares } },
+  } } }) as CompanyFacts;
+  const split = [{ date: "2025-09-01", ratio: 2 }];
+  assert.deepEqual(financials(data([]), split).quarters.map((q) => q.eps), [1.5, 4.5]);
+  // Only after the last figure that the company gave itself.
+  assert.deepEqual(financials(data([f("2025-01-01", "2025-03-31", 2.9, "2025-05-01")]), split).quarters.map((q) => q.eps), [1.45, 4.5]);
+  assert.deepEqual(financials(data([f("2026-01-01", "2026-03-31", 4.4, "2026-05-01")]), split).quarters.map((q) => q.eps), [4.4]);
 });

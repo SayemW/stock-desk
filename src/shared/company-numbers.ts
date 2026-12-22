@@ -125,7 +125,8 @@ export function companyNumbers(company: Company, history: History, index: readon
     epsGrowth: eps.rate,
     salesGrowth: sales.rate,
     byYear: { eps: eps.byYear, sales: sales.byYear },
-    yearsUp: yearsUp(company.years),
+    // The last three changes: more years are kept, for growth over five.
+    yearsUp: yearsUp(company.years.slice(-4)),
     ...yearFigures(company, year),
     beta: beta(history.bars, index),
     dividendYield: dividendYield(history.dividends, price, today),
