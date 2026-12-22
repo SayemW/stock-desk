@@ -15,8 +15,11 @@ export const READER = 1;
 
 /** The latest quarters, for the rating. */
 const QUARTERS = 4;
-/** Each release has the quarter a year before too, so those of two years ago close the row: 16 quarters and five years. */
-const YEARS_BACK = [0, 2, 3], YEAR = 365.25;
+/**
+ * The quarters before those, and full years: each beside the year before as its own release has it. A later
+ * one may give last year's figures anew, so pairs aren't put together from two.
+ */
+const OLDER = 8, YEARS_BACK = [0, 1, 2, 3], YEAR = 365.25;
 /** Releases as old as the four quarters three years before need, and the time to report them. */
 const REACH = 1700;
 const NEAR = 11;
@@ -54,7 +57,7 @@ export interface Kept {
   /** Why there are none, where there are none. */
   none: string;
   growth: Growth;
-  /** The quarters of two years before `rows`, and full years, newest first; not there in what was kept before these were read. */
+  /** The quarters before `rows`, and full years, newest first; not there in what was kept before these were read. */
   older?: Row[];
   years?: Row[];
   /** The newest report came without a release: until this day one is looked for without a new filing of results. */
@@ -172,8 +175,8 @@ export async function readAdjusted(symbol: string, cik: number, before: Kept | n
     // The newest with a release: the latest report may have come without one.
     const newest = rows[0]!.quarter!, number = fiscalNumber(newest, years);
     const yearsBefore = (day: string, n: number) => daysAfter(day, -Math.round(n * YEAR));
-    // From each quarter's own day, as a company may have moved its fiscal year.
-    const older = await rowsOf(symbol, ask, rows.map((r) => yearsBefore(r.quarter!, 2)), 3);
+    const before = [...byQuarter.keys()].sort().reverse().filter((end) => daysBetween(end, rows.at(-1)!.quarter!) > NEAR);
+    const older = await rowsOf(symbol, ask, before.slice(0, OLDER), 3);
     const yearEnd = number ? yearsBefore(newest, (number % 4) / 4) : years.at(-1)?.end;
     const full = yearEnd ? await rowsOf(symbol, ask, YEARS_BACK.map((n) => yearsBefore(yearEnd, n)), 12) : [];
     return { growth: await growthOf(newest, number), older, years: full };

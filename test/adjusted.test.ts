@@ -57,21 +57,20 @@ test("a new release is read by itself, and the others aren't again", async () =>
   await bringUpToDate("ONE", company(16).source);
   const next = company(17);
   await bringUpToDate("ONE", next.source);
-  // The new one, and the one two years before it.
-  assert.deepEqual(next.asked, ["filings", "17", "09"]);
+  assert.deepEqual(next.asked, ["filings", "17"]);
   assert.equal(adjustedOf("ONE")!.quarters.length, 4);
 });
 
 const pairs = (rows: readonly { end: string; now: number; before: number | null }[]) => rows.map(({ end, now, before }) => [end, now, before]);
 
-test("with the releases of two years ago there are 16 quarters and five years in a row", async () => {
+test("with the releases of the two years before there are 12 quarters and four years in a row", async () => {
   await bringUpToDate("ONE", company(17).source);
   const { quarters, older, years } = adjustedOf("ONE")!, pair = (i: number) => [ends[i], Number(two(adjusted(i))), Number(two(adjusted(i - 4)))];
-  assert.deepEqual(pairs([...quarters, ...older]), [17, 16, 15, 14, 9, 8, 7, 6].map(pair));
-  assert.deepEqual(pairs(years), [17, 9, 5].map((i) => [ends[i], Number(two(sum(i, adjusted))), Number(two(sum(i - 4, adjusted)))]));
+  assert.deepEqual(pairs([...quarters, ...older]), [17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6].map(pair));
+  assert.deepEqual(pairs(years), [17, 13, 9, 5].map((i) => [ends[i], Number(two(sum(i, adjusted))), Number(two(sum(i - 4, adjusted)))]));
   // In the middle of a fiscal year the years are the full ones before it.
   await bringUpToDate("TWO", company(16).source);
-  assert.deepEqual(adjustedOf("TWO")!.years.map((y) => y.end), [ends[13], ends[5]]);
+  assert.deepEqual(adjustedOf("TWO")!.years.map((y) => y.end), [ends[13], ends[9], ends[5]]);
 });
 
 test("what was kept before the older ones were read gets them once, and the rest isn't read again", async () => {
@@ -164,5 +163,5 @@ test("the rows fit the tables that are checked before they're public", async () 
   const head = (columns: typeof COLUMNS) => columns.map(([name]) => name).join(",");
   assert.deepEqual(faults([head(COLUMNS), ...quarterRows().map(csvLine)].join("\n")), []);
   assert.deepEqual(faults([head(GROWTH_COLUMNS), ...growthRows().map((r) => growthLine(r.symbol, r.growth))].join("\n")), []);
-  assert.deepEqual([quarterRows().length, growthRows().length], [9, 2]);
+  assert.deepEqual([quarterRows().length, growthRows().length], [13, 2]);
 });
