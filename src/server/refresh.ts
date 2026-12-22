@@ -6,7 +6,7 @@ import { bulkStatus, download, storedDay } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
-import { measuresBuilder, type Ranks } from "./measures.ts";
+import { keepMeasures, measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay, readPrices } from "./pass.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
@@ -110,7 +110,7 @@ async function rankStored() {
   ratings = prices;
   groups.finish();
   if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next, others.parts);
-  measures.finish();
+  keepMeasures(measures.finish());
 }
 
 /** Then every company's figures; only new filings are fetched after the first time. */
