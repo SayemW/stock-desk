@@ -76,7 +76,7 @@ export const STALE = "This was changed elsewhere in the meantime";
 
 /** Why a change wasn't let in. Asked afterwards, so in a race it may say another reason than the true one. */
 async function reason(db: Database, person: string, { kind, item }: Kept, seen: number | null): Promise<Refused> {
-  const [sums, there] = await db.batch([db.prepare(SUMS_NOW).bind(person), db.prepare(ITEM_NOW).bind(person, kind, item)]);
+  const [sums, there] = await db.batch<Row>([db.prepare(SUMS_NOW).bind(person), db.prepare(ITEM_NOW).bind(person, kind, item)]);
   if (!sums!.results[0]) return NOBODY();
   if (seen !== null && Number(there!.results[0]?.changed ?? 0) !== seen) return new Refused(409, STALE);
   const full = !there!.results[0]?.live && countOf(sums!.results[0], kind) >= most(kind);
@@ -86,7 +86,7 @@ async function reason(db: Database, person: string, { kind, item }: Kept, seen: 
 /** Keeps one item, in place of what it was. With `seen`, only if it was last changed then (0: if it's new). `anyway`: also if it's too long. */
 export async function keep(db: Database, person: string, given: Given, { now = Date.now(), seen = null as number | null, anyway = false } = {}): Promise<{ changed: number }> {
   const kept = checked(given, anyway), { kind, item, text } = kept, stamp = crypto.randomUUID();
-  const [sums] = await db.batch([
+  const [sums] = await db.batch<Row>([
     db.prepare(LET_IN).bind(person, kind, item, now, stamp, text.length, anyway ? Number.MAX_SAFE_INTEGER : LIMITS.all, most(kind), seen),
     db.prepare(WRITE).bind(person, stamp, kind, item, text.length, text),
     ...(kind === "alert" ? [db.prepare(ALERTS_CHANGED).bind(person, stamp)] : []),
@@ -105,7 +105,7 @@ async function forgetMarks(db: Database, person: string) {
   const [middle] = await rows(db, "SELECT changed FROM own WHERE person = ?1 AND value IS NULL ORDER BY changed DESC LIMIT 1 OFFSET ?2", person, LIMITS.marks / 2);
   if (!middle) return;
   const until = middle.changed!;
-  await db.batch([
+  await db.batch<Row>([
     db.prepare(`UPDATE own_people SET forgotten = max(forgotten, ?2),
       marks = marks - (SELECT count(*) FROM own WHERE person = ?1 AND value IS NULL AND changed <= ?2) WHERE person = ?1`).bind(person, until),
     db.prepare("DELETE FROM own WHERE person = ?1 AND value IS NULL AND changed <= ?2").bind(person, until),
@@ -115,7 +115,7 @@ async function forgetMarks(db: Database, person: string) {
 /** Deletes one item, and leaves a mark, or another browser would bring it back. */
 export async function drop(db: Database, person: string, kind: string, item: string, now = Date.now()): Promise<{ changed: number }> {
   const stamp = crypto.randomUUID();
-  const [sums] = await db.batch([
+  const [sums] = await db.batch<Row>([
     db.prepare(LET_GO).bind(person, kind, item, now, stamp, 0),
     db.prepare(MARK).bind(person, stamp, kind, item),
     ...(kind === "alert" ? [db.prepare(ALERTS_CHANGED).bind(person, stamp)] : []),
@@ -141,7 +141,7 @@ const SINCE = `SELECT o.kind, o.item, o.value, o.changed FROM own_people p JOIN 
 export async function changes(db: Database, person: string, since = 0): Promise<Changes> {
   // Mostly nothing has, and then it's one row read.
   if (since && since === await latest(db, person)) return { now: since, whole: false, items: [] };
-  const [sums, found] = await db.batch([db.prepare(SUMS_NOW).bind(person), db.prepare(SINCE).bind(person, since)]);
+  const [sums, found] = await db.batch<Row>([db.prepare(SUMS_NOW).bind(person), db.prepare(SINCE).bind(person, since)]);
   const state = sums!.results[0];
   if (!state) throw NOBODY();
   const now = Number(state.changed), whole = !since || since > now || since < Number(state.forgotten);
@@ -186,13 +186,13 @@ const row = ({ kind, item, text }: Kept) => [kind, item, text, text.length];
 export async function take(db: Database, person: string, items: readonly Given[], now = Date.now()): Promise<{ left: Left[] }> {
   const all = items.map((i) => checked(i));
   for (let attempt = 0; attempt < 3; attempt++) {
-    const [sums, keys] = await db.batch([db.prepare(SUMS_NOW).bind(person), db.prepare("SELECT kind || '/' || item AS id FROM own WHERE person = ?1").bind(person)]);
+    const [sums, keys] = await db.batch<Row>([db.prepare(SUMS_NOW).bind(person), db.prepare("SELECT kind || '/' || item AS id FROM own WHERE person = ?1").bind(person)]);
     const before = sums!.results[0];
     if (!before) throw NOBODY();
     const { fits, left, counts, size } = fitting(all, new Set(keys!.results.map((r) => String(r.id))), before);
     if (!fits.length) return { left };
     const stamp = crypto.randomUUID();
-    const [done] = await db.batch([
+    const [done] = await db.batch<Row>([
       // Not if another change came between: then what fits is worked out again.
       db.prepare(TAKE_IN).bind(person, now, size, JSON.stringify(counts), stamp, before.changed!),
       db.prepare(WRITE_ALL).bind(person, stamp, JSON.stringify(fits.map(row))),

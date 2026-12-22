@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { madeUp, wholeTables } from "./d1.ts";
+import { testD1, wholeTables } from "./d1.ts";
 import { alertChecks, markMet, saveChecked, waitingAlerts } from "../src/functions/alert-store.ts";
 import type { Database } from "../src/functions/d1.ts";
 import { changeLists, readLists, starterList, STARTER } from "../src/functions/lists.ts";
@@ -9,7 +9,7 @@ import { changes, drop, forgetOwn, keep, LIMITS, startOwn, take } from "../src/f
 
 const asked: string[] = [];
 async function withPeople(...people: string[]) {
-  const db = madeUp((sql) => asked.push(sql));
+  const { d1, sqlite } = testD1({ asked }), db = { ...d1, sqlite };
   for (const person of people) {
     await db.batch(startOwn(db, person, [starterList], 1));
   }
@@ -89,8 +89,8 @@ test("a change that comes between is seen, and what fits worked out again", asyn
   let between = true;
   const racing: Database = {
     prepare: (sql) => db.prepare(sql),
-    async batch(all) {
-      const answer = await db.batch(all);
+    async batch<T>(all: Parameters<Database["batch"]>[0]) {
+      const answer = await db.batch<T>(all);
       if (between) { between = false; await keep(db, "1", note("A", "first")); }
       return answer;
     },
@@ -211,7 +211,7 @@ test("one person's alert can't stop everybody's check, by its length or its dept
 });
 
 test("no statement goes through a whole table", () => {
-  const { sqlite } = madeUp(), statements = new Set(asked);
+  const { sqlite } = testD1(), statements = new Set(asked);
   assert.ok(statements.size > 15);
   for (const sql of statements) {
     assert.deepEqual(wholeTables(sqlite, sql), [], sql);
