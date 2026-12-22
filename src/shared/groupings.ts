@@ -132,10 +132,18 @@ interface Sized {
 /** SEC's data has no share count for some companies with several share classes: trading this much a day counts as large. */
 const LARGE_TRADED = 200e6;
 
-const isLarge = (c: Sized) => (c.marketValue === null ? (c.traded ?? 0) >= LARGE_TRADED : c.marketValue >= LARGE);
+const sizedLarge = (c: Sized) => (c.marketValue === null ? (c.traded ?? 0) >= LARGE_TRADED : c.marketValue >= LARGE);
 
-/** Each company's group: its theme, split into large and smaller where both are well filled. */
+/** The company of a listing, as far as its symbol says: BRK for both BRK.A and BRK.B. */
+const companyOf = (c: Sized) => `${c.sic} ${c.symbol.split(".")[0]}`;
+
+/**
+ * Each company's group: its theme, split into large and smaller where both are well filled. A
+ * company's listings stay together: one that counts as large makes the others large too.
+ */
 export function assignGroups(companies: readonly Sized[]): Map<string, string> {
+  const largeOnes = new Set(companies.filter(sizedLarge).map(companyOf));
+  const isLarge = (c: Sized) => largeOnes.has(companyOf(c));
   const themes = Map.groupBy(companies.filter((c) => theme(c.symbol, c.sic)), (c) => theme(c.symbol, c.sic));
   const result = new Map<string, string>();
   for (const [name, members] of themes) {
