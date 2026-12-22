@@ -30,6 +30,13 @@ test("a row no longer applies once the source has it right, nor to other stocks 
   ]) assert.deepEqual(corrected(raw, [row]), raw);
 });
 
+test("a split whose prices are right already is only listed, once", () => {
+  const raw = history("TST", [bar("2026-03-03", 9), bar("2026-03-04", 9.1)]);
+  const after = corrected(raw, [{ ...row, jump: null }]);
+  assert.deepEqual(after, { ...raw, splits: [{ date: "2026-03-04", ratio: 0.1 }] });
+  assert.deepEqual(corrected(after, [{ ...row, jump: null }]), after);
+});
+
 test("a first day without trades is left out if its price is far from the first trade", () => {
   const start = (price: number, volume: number) => corrected(history("NEW", [bar("2026-06-26", price, volume), bar("2026-06-29", 35)])).bars.length;
   assert.deepEqual([start(110.5, 0), start(35.2, 0), start(110.5, 900)], [1, 2, 2]);
@@ -37,7 +44,7 @@ test("a first day without trades is left out if its price is far from the first 
   assert.equal(corrected(history("^VIX", index)).bars.length, 2);
 });
 
-test("every row has a day, a ratio, a source, and a jump that putting it right changes", () => {
+test("every row has a day, a ratio, and a source", () => {
   for (const c of CORRECTIONS) {
     assert.match(c.date, /^\d{4}-\d\d-\d\d$/);
     assert.match(c.source, /^https:\/\//);
