@@ -15,6 +15,7 @@ import { sessionsIn, type Parts } from "./sessions.ts";
 import { signInRoutes } from "./sign-in.ts";
 import { makeTickets } from "./ticket.ts";
 import { fromOwnPage, whoAsks } from "./who.ts";
+import { yahooRoutes } from "./yahoo.ts";
 
 /** What the host gives the functions: its settings and the database. */
 export interface Env {
@@ -54,6 +55,8 @@ export function makeApp(env: Env) {
   app.use(fromOwnPage(online.address));
   app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online), sessions, checks }));
   app.route("/api/push", pushRoutes(DB, checks.bySession));
+  // Before the person's own things, which are never kept: these are, for some minutes.
+  app.route("/api", yahooRoutes(checks, limits));
   app.route("/api", ownRoutes(DB, checks.bySession, limits));
   app.route("/", fileRoutes(env, checks, limits));
   return { app, limits, ...checks };
