@@ -1,6 +1,6 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
 import { percentChange } from "../shared/series.ts";
-import type { AnnualFigures, Financials, Period, Split, Trailing } from "../shared/types.ts";
+import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
 
 interface Fact {
   start?: string;
@@ -70,13 +70,34 @@ function filed(data: CompanyFacts, tag: string, unit: string): Fact[] {
   return data.facts?.[taxonomy]?.[name]?.units[unit] ?? [];
 }
 
+/** Far more than any correction: thousands or millions written as if they were dollars. */
+const MISSCALED = 500;
+
+/**
+ * What was filed under each of a figure's tags, without what repeats it wrongly: proxy statements,
+ * and amended reports whose pay tables give the profit in thousands, tagged as dollars.
+ */
+function credible(data: CompanyFacts, tags: readonly string[], unit: string): Fact[][] {
+  const lists = tags.map((tag) => filed(data, tag, unit).filter((f) => !isProxy(f)));
+  const amended = (f: Fact) => f.form?.endsWith("/A") ?? false;
+  const period = (f: Fact) => `${f.start} ${f.end}`;
+  if (!lists.some((list) => list.some(amended))) return lists;
+  const largest = new Map<string, number>();
+  for (const f of lists.flat()) if (!amended(f)) largest.set(period(f), Math.max(Math.abs(f.val), largest.get(period(f)) ?? 0));
+  const misscaled = (f: Fact) => amended(f) && f.val !== 0 && (largest.get(period(f)) ?? 0) > MISSCALED * Math.abs(f.val);
+  return lists.map((list) => list.filter((f) => !misscaled(f)));
+}
+
+/** How many of today's shares one share was when something was filed. */
+const sharesSince = (splits: readonly Split[], day: string) => splits.reduce((x, s) => (s.date > day ? x * s.ratio : x), 1);
+
 /** One value per period, the latest filed (so restatements win), on today's share count. */
 function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split[] | null): Value[] {
   const periods = new Map<string, Value>();
-  for (const tag of tags) {
+  for (const facts of credible(data, tags, unit)) {
     const latest = new Map<string, Fact>();
-    for (const f of filed(data, tag, unit)) {
-      if (!f.start || isProxy(f)) continue;
+    for (const f of facts) {
+      if (!f.start) continue;
       const key = `${f.start} ${f.end}`;
       const seen = latest.get(key);
       if (!seen || f.filed >= seen.filed) latest.set(key, f);
@@ -84,7 +105,7 @@ function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split
     for (const [key, f] of latest) {
       if (periods.has(key)) continue;
       // Per-share values filed before a split are on the old share count.
-      const factor = splits?.reduce((x, s) => (s.date > f.filed ? x * s.ratio : x), 1) ?? 1;
+      const factor = sharesSince(splits ?? [], f.filed);
       periods.set(key, { start: f.start!, end: f.end, val: round(f.val / factor), derived: false });
     }
   }
@@ -272,8 +293,11 @@ export function financials(
   };
 }
 
-/** The latest four quarters' total beside that of the same four three years before, or two. */
-export function trailing(quarters: readonly Period[], key: "eps" | "sales"): Trailing | null {
+/**
+ * The latest four quarters' total beside that of the same four some years before: the first of
+ * `spans` for which the quarters go back far enough.
+ */
+export function trailing(quarters: readonly Period[], key: "eps" | "sales", spans: readonly number[] = [3, 2]): Trailing | null {
   const reported = quarters.filter((q) => q[key] !== null);
   const last = reported.at(-1);
   if (!last) return null;
@@ -284,7 +308,7 @@ export function trailing(quarters: readonly Period[], key: "eps" | "sales"): Tra
   };
   const now = total(reported.length - 1);
   if (now === null) return null;
-  for (const years of [3, 2]) {
+  for (const years of spans) {
     const then = total(reported.findIndex((q) => Math.abs(days(q.end, last.end) - years * 365.25) <= 25));
     if (then !== null) return { end: last.end, now, then, years };
   }
@@ -310,9 +334,9 @@ const ANNUAL: Record<keyof AnnualFigures, string[]> = {
 /** The figures of the fiscal year ending on `end`: totals over it, and balances on its last day. */
 export function annualFigures(data: CompanyFacts, end: string | undefined): AnnualFigures {
   const find = (tags: string[]) => {
-    for (const tag of tags) {
-      const facts = filed(data, tag, "USD").filter(
-        (f) => f.end === end && !isProxy(f) && (!f.start || isYear({ start: f.start, end: f.end, val: f.val, derived: false })),
+    for (const list of credible(data, tags, "USD")) {
+      const facts = list.filter(
+        (f) => f.end === end && (!f.start || isYear({ start: f.start, end: f.end, val: f.val, derived: false })),
       );
       if (facts.length) return facts.reduce((a, b) => (b.filed >= a.filed ? b : a)).val;
     }
@@ -321,20 +345,27 @@ export function annualFigures(data: CompanyFacts, end: string | undefined): Annu
   return Object.fromEntries(Object.entries(ANNUAL).map(([key, tags]) => [key, find(tags)])) as unknown as AnnualFigures;
 }
 
+/** Profit and equity of the fiscal years ending on `ends`, for return on equity. */
+export const yearlyReturns = (data: CompanyFacts, ends: readonly string[]): YearlyReturn[] => ends.map((end) => {
+  const { netIncome, equity } = annualFigures(data, end);
+  return { end, netIncome, equity };
+});
+
 /** An older count says nothing about the company now. */
 const SHARES_FOR = 500 * 86_400_000;
 
 /**
  * The count on the latest report's cover. Companies with several share classes often give none
  * there that SEC's data keeps (or only one from years ago), so then it's the average number of
- * shares in the latest earnings per share. Null when neither is recent.
+ * shares in the latest earnings per share. Null when neither is recent. A count filed before a
+ * split is put on today's shares, as prices are.
  */
-export function sharesOutstanding(data: CompanyFacts, today = Date.now()): number | null {
+export function sharesOutstanding(data: CompanyFacts, splits: readonly Split[], today = Date.now()): number | null {
   const latest = (tag: string) => {
     const facts = filed(data, tag, "shares").filter((f) => !isProxy(f) && Date.parse(f.end) <= today && today - Date.parse(f.end) <= SHARES_FOR);
     // Of those ending last, the one filed last: the shortest period where a report gives two.
     const best = facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? "")).at(-1);
-    return best?.val ?? null;
+    return best ? Math.round(best.val * sharesSince(splits, best.filed)) : null;
   };
   return latest("dei:EntityCommonStockSharesOutstanding")
     ?? latest("us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding")

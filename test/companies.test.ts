@@ -7,7 +7,9 @@ import { test } from "node:test";
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
 const { allCompanies, companyStatus, downloadCompanies, quarterlyGrowth } = await import("../src/server/companies.ts");
 const { download } = await import("../src/server/bulk.ts");
-const { annualFigures, sharesOutstanding } = await import("../src/server/financials.ts");
+const { annualFigures, sharesOutstanding, yearlyReturns } = await import("../src/server/financials.ts");
+
+const none = { eps: null, sales: null };
 const { db } = await import("../src/server/db.ts");
 
 const annual = annualFigures({}, undefined);
@@ -21,7 +23,7 @@ test("figures are fetched again only after a new filing, and a failure keeps the
     record: async () => {
       if (broken) throw new Error("offline");
       records++;
-      return { quarters: [], years: [], annual, shares: records, trailing: { eps: null, sales: null } };
+      return { quarters: [], years: [], annual, shares: records, trailing: none, trailing5: none, annuals: [] };
     },
   };
   const run = async () => {
@@ -62,8 +64,8 @@ test("a year's totals and closing balances are read for that year only", () => {
   } };
   const figures = annualFigures(data, "2025-12-31");
   assert.deepEqual([figures.netIncome, figures.equity, figures.grossProfit], [40, 200, null]);
-  assert.equal(sharesOutstanding(data, Date.parse("2026-12-22")), 7);
-  assert.equal(sharesOutstanding(data, Date.parse("2026-01-01")), null); // not yet counted then
+  assert.equal(sharesOutstanding(data, [], Date.parse("2026-12-22")), 7);
+  assert.equal(sharesOutstanding(data, [], Date.parse("2026-01-01")), null); // not yet counted then
 });
 
 test("a refusal is waited out, and a lasting one stops the pass", async () => {
@@ -131,8 +133,36 @@ test("a share count from years ago gives way to the one in the latest earnings p
       { start: "2026-07-01", end: "2026-09-30", val: 876, filed: "2026-10-29" },
     ] } } },
   } };
-  assert.equal(sharesOutstanding(data, today), 876);
-  assert.equal(sharesOutstanding({ facts: { dei: data.facts.dei } }, today), null);
+  assert.equal(sharesOutstanding(data, [], today), 876);
+  assert.equal(sharesOutstanding({ facts: { dei: data.facts.dei } }, [], today), null);
+});
+
+test("a share count filed before a split is put on today's shares, and a later one left as it is", () => {
+  const today = Date.parse("2026-12-22");
+  const counted = (filed: string) => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-11-02", val: 14_191_136, filed }] } } } } });
+  const splits = [{ date: "2024-05-01", ratio: 3 }, { date: "2026-12-08", ratio: 0.125 }];
+  assert.equal(sharesOutstanding(counted("2026-11-04"), splits, today), 1_773_892);
+  assert.equal(sharesOutstanding(counted("2026-12-09"), splits, today), 14_191_136);
+});
+
+test("return on equity's figures are given for each year, null where not filed", () => {
+  const year = (y: number, val: number) => ({ start: `${y}-01-01`, end: `${y}-12-31`, val, filed: `${y + 1}-02-01` });
+  const data = { facts: { "us-gaap": {
+    NetIncomeLoss: { units: { USD: [year(2024, 30), year(2025, 40)] } },
+    StockholdersEquity: { units: { USD: [{ end: "2025-12-31", val: 200, filed: "2026-02-01" }] } },
+  } } };
+  assert.deepEqual(yearlyReturns(data, ["2024-12-31", "2025-12-31"]), [
+    { end: "2024-12-31", netIncome: 30, equity: null }, { end: "2025-12-31", netIncome: 40, equity: 200 },
+  ]);
+});
+
+test("an amended report's thousands tagged as dollars don't replace the figure, and a real correction does", () => {
+  const year = (val: number, filed: string, form: string) => ({ start: "2024-01-01", end: "2024-12-31", val, filed, form });
+  const profit = (...list: ReturnType<typeof year>[]) =>
+    annualFigures({ facts: { "us-gaap": { NetIncomeLoss: { units: { USD: list } } } } }, "2024-12-31").netIncome;
+  const first = year(-38_492_000, "2025-03-31", "10-K");
+  assert.equal(profit(first, year(-39_250, "2025-04-15", "10-K/A")), -38_492_000);
+  assert.equal(profit(first, year(-41_000_000, "2025-04-15", "10-K/A")), -41_000_000);
 });
 
 test("figures read the old way are fetched again without waiting a day", async () => {
@@ -140,7 +170,7 @@ test("figures read the old way are fetched again without waiting a day", async (
   let fetched = 0;
   const source = {
     state: async () => ({ cik: 1, sic: "1", industry: "", latest: "x" }),
-    record: async () => (fetched++, { quarters: [], years: [], annual: {} as never, shares: 1, trailing: { eps: null, sales: null } }),
+    record: async () => (fetched++, { quarters: [], years: [], annual: {} as never, shares: 1, trailing: none, trailing5: none, annuals: [] }),
   };
   await downloadCompanies(["OLD"], { source, each: 0 });
   await downloadCompanies(["OLD"], { source, each: 0 });
