@@ -138,13 +138,15 @@ export async function readAdjusted(symbol: string, cik: number, before: Kept | n
   if (!ends.length) return { kept: empty("no quarters in SEC data to go by", today, splits), read: 0 };
   const byQuarter = new Map([...Map.groupBy(filings, (f) => quarterOf(f.filed, ends))].flatMap(([end, of]) => (end ? [[end, of] as const] : [])));
   const { ask, said, count } = remembering({ known: { symbol, cik, quarters, years, splits, text: source.text }, byQuarter, before: before && onShares(before, splits) });
-  const rows = await latestRows(symbol, ask, byQuarter), newest = [...byQuarter.keys()].sort().at(-1)!;
+  const rows = await latestRows(symbol, ask, byQuarter);
   const kept = empty(rows.length ? "" : "no results release in its filings", today, splits);
   return { kept: { ...kept, said, rows, growth: await growthOf() }, read: count() };
 
   async function growthOf(): Promise<Growth> {
     // Without an adjusted figure in any of them there is nothing to compare with three years before.
     if (!rows.some((r) => r.adjusted.now !== null)) return noGrowth(rows.length ? "no adjusted EPS in its latest quarters" : kept.none);
+    // The newest with a release: the latest report may have come without one.
+    const newest = rows[0]!.quarter!;
     if (daysBetween(newest, today) > LATE) return noGrowth("no results release of late");
     const number = fiscalNumber(newest, years);
     return number ? growthFrom(ask, newest, number) : noGrowth("not sure: which quarter of its fiscal year the newest is");
