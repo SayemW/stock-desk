@@ -37,12 +37,31 @@ export function unheard(allowed: ReturnType<typeof permission> = permission()): 
   return allowed === "default" ? "Notifications aren't allowed yet, so a met alert shows only here." : "";
 }
 
+const UNSAVED = "Could not save alerts in this browser.";
+const unknown = (symbol: string) => `No price of ${symbol} is known yet. Try again in a moment.`;
+
 /** Puts an alert in place, in place of `old` where it's that one moved or set again. What it gives is why it can't; empty if it's there. */
 export function put(store: AlertStore, wanted: Pick<StockAlert, "symbol" | "kind" | "target">, old?: StockAlert, latest = store.latest(wanted.symbol)): string {
-  if (!latest) return `No price of ${wanted.symbol} is known yet. Try again in a moment.`;
+  if (!latest) return unknown(wanted.symbol);
   const next = towards(wanted.symbol, wanted.kind, wanted.target, latest), others = old ? without(store.all(), old) : store.all();
   const why = refusal(others, next, latest);
-  return why || (store.save([...others, next]) ? "" : "Could not save alerts in this browser.");
+  return why || (store.save([...others, next]) ? "" : UNSAVED);
+}
+
+/** The same alert on many stocks, stored in one go. Gives those that were set, and why each of the others wasn't. */
+export function putAll(store: AlertStore, symbols: readonly string[], { kind, target }: Pick<StockAlert, "kind" | "target">, latest: Readonly<Record<string, Quote>>) {
+  const set: StockAlert[] = [], refused: string[] = [];
+  for (const symbol of symbols) {
+    const last = latest[symbol];
+    if (!last) {
+      refused.push(unknown(symbol));
+      continue;
+    }
+    const next = towards(symbol, kind, target, last), why = refusal([...store.all(), ...set], next, last);
+    if (why) refused.push(why);
+    else set.push(next);
+  }
+  return !set.length || store.save([...store.all(), ...set]) ? { set, refused } : { set: [], refused: [UNSAVED] };
 }
 
 /** Each reason once, with for how many it was; five at most, and how many are left. */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Quote, StockAlert } from "../src/shared/alerts.ts";
 import type { AlertStore } from "../src/web/alert-store.ts";
-import { put, reasons, toCent, towards, unheard, without } from "../src/web/alert-set.ts";
+import { put, putAll, reasons, toCent, towards, unheard, without } from "../src/web/alert-set.ts";
 import { nearest } from "../src/web/near.ts";
 
 const latest: NonNullable<Quote> = { fetchedAt: 0, date: "2026-12-22", price: 100, sma50: 90, sma200: 110 };
@@ -58,4 +58,20 @@ test("an alert is found by what it is, as each check brings new copies", () => {
 test("each reason is said once, with for how many", () => {
   assert.deepEqual(reasons(["full", "full", "A is there"]), ["2 not set: full", "A is there"]);
   assert.deepEqual(reasons(["a", "b", "c", "d", "e", "f", "g"]).slice(4), ["e", "And 2 more."]);
+});
+
+test("on many stocks an alert is stored in one go, and what couldn't be set is said", () => {
+  const kept = store([{ symbol: "OLD", kind: "price", above: true, target: 150, since: 1 }]);
+  let saves = 0;
+  const { save } = kept;
+  kept.save = (next) => { saves++; return save(next); };
+  const { set, refused } = putAll(kept, ["A", "B", "YOUNG", "GONE"], { kind: "sma50", target: null }, { A: latest, B: { ...latest, price: 80 }, YOUNG: { ...latest, sma50: null } });
+  assert.deepEqual([set.map((a) => [a.symbol, a.above]), saves], [[["A", false], ["B", true]], 1]);
+  assert.ok(refused.length === 2 && /YOUNG has no 50-day average/.test(refused[0]!) && /No price of GONE/.test(refused[1]!));
+  assert.deepEqual(set.reduce(without, kept.all() as readonly StockAlert[]).map((a) => a.symbol), ["OLD"]);
+  // The room for alerts ends in the middle.
+  const symbols = Array.from({ length: 120 }, (_, i) => `S${i}`), all = putAll(kept, symbols, { kind: "sma50", target: null }, Object.fromEntries(symbols.map((s) => [s, latest])));
+  assert.deepEqual([all.set.length, kept.all().length, reasons(all.refused)], [97, 100, ["23 not set: Remove an alert before adding more than 100."]]);
+  kept.save = () => false;
+  assert.deepEqual(putAll(kept, ["A"], { kind: "sma200", target: null }, { A: latest }).set, []);
 });

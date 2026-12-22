@@ -1,18 +1,18 @@
-// What a right-click on the chart, or on rows of the table, offers about alerts.
+// What a right-click on the chart offers about alerts.
 import { evaluate, levels, type StockAlert } from "../shared/alerts.ts";
 import { isGroup } from "../shared/industry.ts";
 import type { AlertStore } from "./alert-store.ts";
 import type { ChartAlerts, Clicked } from "./alert-lines.ts";
-import { hearing, put, reasons, without, type Average } from "./alert-set.ts";
+import { hearing, put, without, type Average } from "./alert-set.ts";
 import { choice, closeMenu, openMenu, type Spot } from "./context-menu.ts";
 import { el, price } from "./format.ts";
 import { pastDay } from "./past.ts";
 
-const averageText = (kind: Average) => `the ${levels[kind].toLowerCase()}`;
-const say = (at: Spot, ...texts: string[]) => openMenu(at, "Alert", texts.map((text) => el("p", text)));
+export const averageText = (kind: Average) => `the ${levels[kind].toLowerCase()}`;
+export const say = (at: Spot, ...texts: string[]) => openMenu(at, "Alert", texts.map((text) => el("p", text)));
 
 /** "Alert at" and the price, which can be typed over: a click on the words sets it, and so does Enter. */
-function priceLine(value: number | null, set: (value: number) => void) {
+export function priceLine(value: number | null, set: (value: number) => void) {
   const form = el("form", "", { class: "at-price" });
   const field = el("input", "", { type: "text", inputmode: "decimal", "aria-label": "Price ($)", placeholder: "price", ...(value !== null && { value: price(value).replaceAll(",", "") }) });
   form.append(el("button", "Alert at", { type: "submit" }), field);
@@ -64,24 +64,5 @@ export function makeAlertMenu(store: AlertStore) {
     },
     move(alert, target, at) { set(at, { symbol: alert.symbol, kind: "price", target }, alert); },
   };
-
-  /** Sets one kind of alert on many stocks, and says for how many it couldn't be. */
-  async function setAll(at: Spot, symbols: readonly string[], kind: StockAlert["kind"], target: number | null) {
-    // Asked before the prices have come: some browsers want that right after the click.
-    const [latest, silent] = await Promise.all([store.look(symbols).catch(() => null), hearing()]);
-    if (!latest) return say(at, "The prices couldn't be had. Try again in a moment.");
-    const refused = symbols.flatMap((symbol) => put(store, { symbol, kind, target }, undefined, latest[symbol] ?? null) || []);
-    const count = symbols.length - refused.length;
-    if (refused.length || silent) say(at, ...(count && symbols.length > 1 ? [`${count} alerts set.`] : []), ...reasons(refused), ...(count && silent ? [silent] : []));
-  }
-
-  /** The lines about alerts for a menu on rows of the table; `at` is where the menu is. */
-  function lines(at: Spot, symbols: readonly string[]): HTMLElement[] {
-    if (pastDay() || !symbols.length) return [];
-    return [
-      ...(symbols.length === 1 ? [priceLine(null, (target) => void setAll(at, symbols, "price", target))] : []),
-      ...(["sma50", "sma200"] as const).map((kind) => choice(`Alert at ${averageText(kind)}`, () => void setAll(at, symbols, kind, null))),
-    ];
-  }
-  return { chart, lines };
+  return chart;
 }
