@@ -4,9 +4,10 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { faults, type ReadyFile } from "./goals.ts";
+import { pastDays } from "../src/server/past.ts";
 import { priceStatus, rank, ranks } from "../src/server/refresh.ts";
 import { readyFiles } from "../src/server/ready-set.ts";
-import { market } from "../src/server/reports.ts";
+import { listedReports, market } from "../src/server/reports.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
 import { INDEXES } from "../src/shared/market.ts";
@@ -18,7 +19,8 @@ if (existsSync(out) && readdirSync(out).length) throw new Error("That folder isn
 await rank();
 const indexes = await Promise.all(INDEXES.map((i) => history(i.symbol)));
 const files: ReadyFile[] = [];
-for (const { path, bytes, body } of readyFiles({ symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), indexes })) {
+const night = { symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), reports: listedReports(), firstDay: (await pastDays()).first, indexes };
+for (const { path, bytes, body } of readyFiles(night)) {
   const at = join(out, path);
   mkdirSync(dirname(at), { recursive: true });
   writeFileSync(at, body);
