@@ -131,10 +131,10 @@ export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time:
 }
 
 /** Gives the strip the height its rows need, whatever the chart's; the panes above share the rest. */
-function fit(chart: IChartApi) {
-  const panes = chart.panes(), strip = panes[2];
-  if (!strip) return;
-  const above = panes.slice(0, 2);
+function fit(chart: IChartApi, series: ISeriesApi<"Line"> | null) {
+  if (!series) return;
+  const panes = chart.panes(), strip = series.getPane();
+  const above = panes.filter((pane) => pane !== strip);
   const total = panes.reduce((sum, pane) => sum + pane.getHeight(), 0);
   if (!total) return;
   const height = Math.min(HEIGHT, total / 4);
@@ -149,9 +149,12 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
   let redraw = () => {};
   const x = (time: string) => chart.timeScale().timeToCoordinate(time as Time);
   // The chart measures its panes in the frame after its own size changes.
-  new ResizeObserver(() => requestAnimationFrame(() => fit(chart))).observe(chart.chartElement());
+  const fitSoon = () => requestAnimationFrame(() => fit(chart, series));
+  new ResizeObserver(fitSoon).observe(chart.chartElement());
 
   return {
+    /** To be called when other panes have come or gone. */
+    fit: fitSoon,
     /** `periods` oldest first; null takes the strip away, as for an index. */
     show(periods: readonly Period[] | null, times: string[], unit: string) {
       if (!periods) {
@@ -162,10 +165,10 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
       }
       strip = stripOf(periods, times, unit);
       if (!series) {
-        series = chart.addSeries(LineSeries, { priceLineVisible: false, lastValueVisible: false }, 2);
+        series = chart.addSeries(LineSeries, { priceLineVisible: false, lastValueVisible: false }, chart.panes().length);
         held = [];
         redraw = overlay(series, (scope) => drawStrip(scope, strip, x, colors));
-        requestAnimationFrame(() => fit(chart));
+        fitSoon();
       }
       // The figures come after the prices, for the same bars: then only the text is new.
       if (times.length === held.length && times.every((time, i) => time === held[i])) return redraw();

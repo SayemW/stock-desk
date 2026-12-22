@@ -110,7 +110,9 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 - Over the chart, the company at a glance: last price and change, volume against normal, average
   volume in shares and dollars, distance from the 52-week high and to the buy point, daily range,
   market value, relative strength, and the industry group with its rank among all groups.
-- Drawing tools, comparing stocks, a crosshair, a library of indicators, saved layouts.
+- Drawing tools, comparing stocks, a crosshair, saved layouts.
+- Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD
+  and average true range, each with lengths of your choice.
 - Seeing everything as it was on a past day.
 
 ### The company
