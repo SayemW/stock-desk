@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { download } from "../src/server/bulk.ts";
 import { ownersOf, storeOwners } from "../src/server/owners.ts";
-import { firstTable, lengthTables, marketFile, restTable, stockFiles } from "../src/server/ready-files.ts";
+import { firstTable, lengthTable, marketFile, restTable, stockFiles } from "../src/server/ready-files.ts";
 import { readBars, readTable } from "../src/shared/files.ts";
 import { MEASURES, parseKey } from "../src/shared/measures.ts";
 import { financialsOf, historyOf, LENGTH_FILES, lengthName } from "../src/shared/ready.ts";
@@ -22,6 +22,12 @@ test("a stock's history comes back from its file as it was stored, and a stock w
   assert.deepEqual(historyOf(file, "now"), stored);
   assert.deepEqual([file.name, file.strengthBefore], ["AAA Inc.", [{ date: "2026-12-14", rank: 88 }, { date: "2026-11-20", rank: null }]]);
   assert.match(financialsOf(file).note!, /no figures/);
+});
+
+test("dividends that weren't fetched aren't none", async () => {
+  await download(["AAA"], async () => ({ ...stored, dividends: undefined }), { since: Date.now() + 1000 });
+  const [file] = stockFiles(INFOS, { grades: null, prices: null });
+  assert.equal("dividends" in historyOf(file!, "now"), false);
 });
 
 test("the market's file has as many days of the indexes as asked for", () => {
@@ -52,10 +58,8 @@ test("the first table and the rest together have every measure, and only the fir
   assert.deepEqual([both.before(0), both.before(1)], [stocks.before(0), null]);
 });
 
-test("each length has a table of its own, and stocks without the day of their price make none", () => {
-  const made = [...lengthTables(stocks)];
-  assert.deepEqual(made.map(({ name }) => name), LENGTH_FILES.map(({ name }) => name));
-  assert.deepEqual(made[0]!.table.columns, { [LENGTH_FILES[0]!.key]: [LENGTH_FILES[0]!.key.length, LENGTH_FILES[0]!.key.length + 1] });
+test("a length's table has that alone, and stocks without the day of their price make none", () => {
+  assert.deepEqual(lengthTable(stocks, "changeOver:3:m").columns, { "changeOver:3:m": [14, 15] });
   assert.throws(() => firstTable({ ...stocks, value: () => null }), /day of its price/);
 });
 

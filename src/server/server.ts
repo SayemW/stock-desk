@@ -6,6 +6,7 @@ import { HttpError, Limited } from "./fetch.ts";
 import { homeGate, onlineGate } from "./gate.ts";
 import type { Online } from "./online.ts";
 import { hurry, pageFiles, sendJson, visitorLimits, type VisitorLimits } from "./outside.ts";
+import { currentNight, homeFile } from "./ready-home.ts";
 import { api } from "./routes.ts";
 import { initSessions, type Person } from "./sessions.ts";
 
@@ -21,9 +22,14 @@ function unforeseen(error: unknown, isOnline: boolean): { log: unknown; say: str
   return { log: [name, ...stack.split("\n").filter((line) => /^\s+at /.test(line)).slice(0, 5)].join("\n"), say: "Something went wrong. Please try again." };
 }
 
-async function answer(req: IncomingMessage, res: ServerResponse, url: URL, who: { person: Person | null; limits: VisitorLimits | null }) {
+/** /n/current, or a file as in /n/NIGHT/stock/AAPL. */
+function ready(pathname: string): Promise<unknown> {
+  const [, , night = "", ...path] = pathname.split("/").map(decodeURIComponent);
+  return night === "current" && !path.length ? currentNight() : homeFile(night, path.join("/"));
+}
+
+async function answer(req: IncomingMessage, res: ServerResponse, url: URL, who: { person: Person | null; limits: VisitorLimits | null }, job = () => api(req, url, who.person)) {
   try {
-    const job = () => api(req, url, who.person);
     // At home there's nobody to hold back.
     await sendJson(req, res, await (who.limits ? who.limits.run(req, who.person?.id ?? null, job) : job()), { path: url.pathname });
   } catch (error) {
@@ -51,6 +57,8 @@ export function makeServer(online: Online | null, host: string): Server {
     if (person === undefined) return;
     if (url.pathname === "/auth/me") res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ signIn: false, id: null, name: null }));
     else if (url.pathname.startsWith("/api/")) await answer(req, res, url, { person, limits });
+    // Only at home: at a public address nobody but the host gives these out.
+    else if (url.pathname.startsWith("/n/") && !online) await answer(req, res, url, { person, limits }, () => ready(url.pathname));
     else await files(req, res, url.pathname);
   }
 

@@ -5,29 +5,39 @@ import { announcedDays, storedCompany } from "./companies.ts";
 import type { Ranks } from "./measures.ts";
 import { namesakes, ownersOf } from "./owners.ts";
 import { daysAfter } from "../shared/periods.ts";
-import { LENGTH_FILES, stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
+import { stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
+import { KEPT } from "./yahoo.ts";
 import { shortBars, shortTable, type ShortTable } from "../shared/files.ts";
 import type { Value } from "../shared/measure-types.ts";
 import { MEASURES, ruleKey } from "../shared/measures.ts";
 import { TREND_REPORTS } from "../shared/trend-reports.ts";
 import { BEFORE, type Stocks } from "../shared/stocks.ts";
-import type { ListedReports, PastFile } from "../shared/ready-past.ts";
+import type { ListedReports, PastFile, SplitsFile } from "../shared/ready-past.ts";
 import type { Bar, History, Market, Split, SymbolInfo } from "../shared/types.ts";
 
-/** The file of each of the stocks that has prices, one at a time. A company's other classes are looked for among `all`. */
-export function* stockFiles(stocks: readonly SymbolInfo[], { prices }: Ranks, all = stocks): Generator<StockFile> {
-  const infos = new Map(stocks.map((s) => [s.symbol, s])), extras = storedExtras(), alike = namesakes(all);
-  const announced = announcedDays(stocks.length === 1 ? stocks[0]!.symbol : undefined);
+interface About { alike: ReadonlyMap<string, readonly string[]>; announced: ReadonlyMap<string, string>; prices: Ranks["prices"] }
+
+function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate }: Omit<History, "symbol" | "fetchedAt">, { alike, announced, prices }: About): StockFile {
+  const { symbol } = info;
+  return stockFile({
+    ...info, bars, splits, dividends: dividends ?? null, firstTrade: firstTradeDate,
+    company: storedCompany(symbol) ?? null, owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
+    strengthBefore: (prices?.prior ?? []).flatMap(({ date, ranks }) => (date ? [{ date, rank: ranks[symbol] ?? null }] : [])),
+  });
+}
+
+/** The file of each of the stocks that has prices, one at a time. */
+export function* stockFiles(stocks: readonly SymbolInfo[], { prices }: Ranks): Generator<StockFile> {
+  const infos = new Map(stocks.map((s) => [s.symbol, s])), extras = storedExtras();
+  const about = { alike: namesakes(stocks), announced: announcedDays(), prices };
   for (const [symbol, bars] of allBars(infos.keys())) {
-    if (!bars.length) continue;
-    const own = extras.get(symbol);
-    yield stockFile({
-      ...infos.get(symbol)!, bars, splits: bulkSplits(symbol), dividends: own?.dividends ?? [], firstTrade: own?.firstTradeDate ?? null,
-      company: storedCompany(symbol) ?? null, owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
-      strengthBefore: (prices?.prior ?? []).flatMap(({ date, ranks }) => (date ? [{ date, rank: ranks[symbol] ?? null }] : [])),
-    });
+    if (bars.length) yield fileOf(infos.get(symbol)!, { bars, splits: bulkSplits(symbol), dividends: extras.get(symbol)?.dividends, firstTradeDate: extras.get(symbol)?.firstTradeDate ?? null }, about);
   }
 }
+
+/** One stock's, from its prices of this moment, without going through all that is stored. */
+export const stockFileNow = ({ symbol, bars, ...rest }: History, all: readonly SymbolInfo[], { prices }: Ranks): StockFile =>
+  fileOf(all.find((s) => s.symbol === symbol)!, { ...rest, bars: bars.slice(-KEPT) }, { alike: namesakes(all), announced: announcedDays(symbol), prices });
 
 /** `indexes` are whole histories; the file has the days that the stocks' files have. */
 export function marketFile(day: string, market: Market, indexes: readonly History[], days: number): MarketFile {
@@ -67,16 +77,14 @@ export const restTable = (stocks: Stocks): ShortTable =>
 const PAST_LENGTHS = ["changeOver:1:m", "changeOver:3:m", "changeOver:6:m", "vsAverage:10:d", "vsAverage:21:d", "vsAverage:200:d"];
 
 /** All that is known of a past day, in one: whoever looks at one asks for this alone. */
-export function pastFile(stocks: Stocks, reports: ListedReports, splitsTo: string): PastFile {
+export function pastFile(stocks: Stocks, reports: ListedReports, splits: SplitsFile): PastFile {
   const table = columnsOf(stocks, [...new Set([...FIRST, ...EVERY, ...PAST_LENGTHS])], true);
   const columns = Object.entries(table.columns).filter(([, column]) => !Array.isArray(column) || column.some((value) => value !== null));
-  return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splitsTo };
+  return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splits };
 }
 
-/** One measure over one length, for each of `LENGTH_FILES`. */
-export function* lengthTables(stocks: Stocks): Generator<{ name: string; table: ShortTable }> {
-  for (const { name, key } of LENGTH_FILES) yield { name, table: columnsOf(stocks, [key]) };
-}
+/** One measure over one length, by its key. */
+export const lengthTable = (stocks: Stocks, key: string): ShortTable => columnsOf(stocks, [key]);
 
 /** Of every stock that traded on `day`, what the check of the alerts needs of the days before. */
 export function knownFile(day: string, stocks: Iterable<{ symbol: string; bars: readonly Bar[]; splits: readonly Split[] }>): KnownFile {
