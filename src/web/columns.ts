@@ -1,5 +1,7 @@
 import { PATTERN_MEASURE } from "../shared/bases.ts";
+import type { Measure } from "../shared/measure-types.ts";
 import { MEASURES } from "../shared/measures.ts";
+import { NAMES } from "../shared/names.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
 
@@ -12,6 +14,22 @@ export interface Layout {
 const defaults = ["symbol", "name", "combined", "strength12", "earnings", "industryRating", "price", "change", "volumeVsAverage", "marketValue", "description", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0"];
 export const choices = new Map(MEASURES.map(m => [m.period ? m.id + ":" + m.period.n + ":" + m.period.unit : m.id, m]));
 choices.set("changeOver:12:m", { ...choices.get("changeOver:4:w")!, name: "Price change over 12 months", short: "1 year" });
+/** The columns while the table's rows are industry groups. These can't be chosen. */
+export const GROUP_COLUMNS: ReadonlyMap<string, Pick<Measure, "name" | "short" | "kind" | "unit" | "period">> = new Map([
+  ["rank", { name: "Rank by strength over 6 months: 1 is the strongest", short: "Rank", kind: "number" }],
+  ["group", { name: "Industry group", short: "Group", kind: "text" }],
+  ["sector", { name: "Sector", short: "Sector", kind: "text" }],
+  ["rating", { name: NAMES.industryRating.name, short: NAMES.industryRating.short, kind: "number" }],
+  ["change", { name: "Change of the group's index on the day", short: "Change", kind: "number", unit: "%" }],
+  ["yearChange", { name: "Its change since the year began", short: "This year", kind: "number", unit: "%" }],
+  ["halfYearChange", { name: "Its change over 6 months", short: "6 months", kind: "number", unit: "%" }],
+  ["weekAgo", { name: "Rank a week ago", short: "Rank 1 wk ago", kind: "number" }],
+  ["quarterAgo", { name: "Rank 3 months ago", short: "Rank 3 mo ago", kind: "number" }],
+  ["marketValue", { name: "Market value of its stocks together", short: "Mkt value", kind: "number", unit: "$" }],
+  ["stocks", { name: "Stocks in the group", short: "Stocks", kind: "number" }],
+  ["newHighs", { name: "Stocks at a new 52-week high", short: "New highs", kind: "number" }],
+  ["newLows", { name: "Stocks at a new 52-week low", short: "New lows", kind: "number" }],
+]);
 const ids = ["symbol", "name", ...choices.keys()];
 const label = (id: string) => choices.get(id)?.name ?? (id === "symbol" ? "Symbol" : "Company");
 

@@ -34,6 +34,12 @@
 #panel li { margin: 2px 0; }
 #panel details table td { vertical-align: top; }
 #panel details button { text-align: left; border: 0; padding: 0; white-space: normal; }
+/* The sector's groups: names left, ratings right, the one the panel is about in bold. */
+#panel .groups { border-spacing: 0; line-height: 22px; font-variant-numeric: tabular-nums; }
+#panel .groups td { padding: 0; vertical-align: top; }
+#panel .groups button { padding: 0; border: 0; background: none; color: var(--dim); text-align: left; white-space: normal; line-height: inherit; }
+#panel .groups button:hover { color: var(--accent); }
+#panel .groups button[aria-current] { color: var(--ink); font-weight: 600; }
 /* A pair like "2,431 / 2,173" stays on one line; its label wraps instead. */
 #panel dl.figures dd { white-space: nowrap; }
 
