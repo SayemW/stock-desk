@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { Hono } from "hono";
+import { DAY_PAST, makeLimits } from "../src/functions/limits.ts";
 import { pastRoutes } from "../src/functions/past.ts";
 import { daySql, forgetSql } from "../src/server/past-sql.ts";
 import { pastOf } from "../src/shared/ready-past.ts";
@@ -13,8 +14,14 @@ const zipped = gzipSync(JSON.stringify(file));
 
 function host(isIn = true) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked, folder: "migrations-past" });
-  const byTicket = async (c: { json(body: unknown, status: number): Response }, next: () => Promise<void>) => (isIn ? next() : c.json({ error: "Please sign in." }, 401));
-  const app = new Hono().route("/", pastRoutes(d1, { byTicket } as unknown as Parameters<typeof pastRoutes>[1]));
+  const people = testD1();
+  people.sqlite.exec("INSERT INTO people (id, google, name) VALUES ('1', 'g1', 'Ann')");
+  const byTicket = async (c: { json(body: unknown, status: number): Response; set(name: string, value: string): void }, next: () => Promise<void>) => {
+    if (!isIn) return c.json({ error: "Please sign in." }, 401);
+    c.set("person", "1");
+    return next();
+  };
+  const app = new Hono().route("/", pastRoutes(d1, { byTicket } as unknown as Parameters<typeof pastRoutes>[1], makeLimits(people.d1, undefined)));
   return { sqlite, asked, ask: (day: string) => app.request(`https://desk.example/n/past/${day}`) };
 }
 
@@ -38,6 +45,17 @@ test("one that's only there in part, or not at all, isn't given out", async () =
   asked.length = 0;
   assert.equal((await ask("latest")).status, 404);
   assert.deepEqual(asked, []);
+});
+
+test("a person can open 40 different ones a day, each as often as they like", async () => {
+  const { sqlite, ask, asked } = host();
+  for (let i = 0; i < DAY_PAST; i++) await ask(new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+  sqlite.exec(daySql("2026-01-01", zipped) + daySql("2026-12-01", zipped));
+  asked.length = 0;
+  const refused = await ask("2026-12-01");
+  assert.deepEqual([refused.status, refused.headers.has("retry-after"), asked], [429, true, []], "nothing was read");
+  assert.match((await refused.json() as { error: string }).error, /40 different past days/);
+  assert.equal((await ask("2026-01-01")).status, 200);
 });
 
 test("nobody gets one without signing in", async () => {
