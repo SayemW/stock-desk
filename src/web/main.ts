@@ -17,7 +17,7 @@ import { el } from "./format.ts";
 import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-const chart = makeChart($("#chart"), $("#legend"));
+const chart = makeChart($("#chart"), $("#legend"), $("#draw"));
 const panels = makePanels($("#strip"), $("#panel"), [
   basesPanel,
   notesPanel(() => play(false)),

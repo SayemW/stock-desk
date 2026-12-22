@@ -85,3 +85,8 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
 #panel .legend i { display: inline-block; width: 10px; height: 2px; margin-right: 4px; vertical-align: middle; }
 #panel .readout { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
 #pressure summary { font-weight: 600; cursor: pointer; margin: 6px 0; }
+#titlebar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: center; padding-right: 10px; }
+#draw { display: flex; gap: 4px; align-items: center; padding-top: 4px; }
+#draw span { color: var(--dim); margin-right: 4px; }
+#draw button { padding: 1px 8px; font-size: 12px; }
+#draw button:disabled { opacity: 0.45; cursor: default; }
