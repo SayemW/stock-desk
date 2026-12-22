@@ -7,7 +7,14 @@ import { fixed, furthest, GAP_HEAD, gapCells, stepOf, STEPS, table, type Pair } 
 const LETTERS = STEPS.toReversed();
 const middle = (list: number[]) => [...list].sort((a, b) => a - b)[(list.length - 1) >> 1]!;
 
-export interface GroupCheck { name: string; stocks: number; ours: string; theirs: string; steps: number; alike: number; cause: "agrees" | "index" | "members" }
+export interface GroupCheck { name: string; stocks: number; ours: string; theirs: string; steps: number; alike: number; cause: "agrees" | "index" | "members" | "too few" }
+
+/** One or two stocks can't tell whether it's the group or its members. */
+function causeOf(stocks: number, alike: number, steps: number): GroupCheck["cause"] {
+  if (stocks < 3) return "too few";
+  if (alike < 0.7) return "members";
+  return Math.abs(steps) <= 1 ? "agrees" : "index";
+}
 
 /**
  * `groups` are ours with their letter and members, `theirs` the reference's letter by symbol. Where
@@ -26,7 +33,7 @@ export function industryCheck(groups: readonly { name: string; letter: string; m
     // The most our groups could reach: the letter of the group's other members, tried on each one.
     if (steps.length > 1) steps.forEach((i, at) => { tested++; if (Math.abs(i - middle(steps.toSpliced(at, 1))) <= 1) best++; });
     const mid = middle(steps), alike = steps.filter((i) => Math.abs(i - mid) <= 1).length / steps.length;
-    rows.push({ name, stocks: steps.length, ours: letter, theirs: LETTERS[mid]!, steps: mid - own, alike, cause: alike < 0.7 ? "members" : Math.abs(mid - own) <= 1 ? "agrees" : "index" });
+    rows.push({ name, stocks: steps.length, ours: letter, theirs: LETTERS[mid]!, steps: mid - own, alike, cause: causeOf(steps.length, alike, mid - own) });
   }
   return { stocks, withinOne: close / stocks, ceiling: best / tested, rows: rows.sort((a, b) => b.stocks * Math.abs(b.steps) - a.stocks * Math.abs(a.steps)) };
 }
@@ -40,7 +47,7 @@ export function industryReport({ groups }: Ours, theirs: ReadonlyMap<string, str
   return [
     table([["", ...GAP_HEAD], ["steps from letter to letter", ...gapCells(pairs)]]),
     `Within one step: ${fixed(100 * withinOne)}%. The most our groups could reach with a perfect index: ${fixed(100 * ceiling)}%.`,
-    `The letter agrees: ${count("agrees")}. Alike there, but another letter (the index): ${count("index")}. Mixed there (who is in it): ${count("members")}.`,
+    `The letter agrees: ${count("agrees")}. Alike there, but another letter (the index): ${count("index")}. Mixed there (who is in it): ${count("members")}. With under 3 stocks in the file: ${count("too few")}.`,
     "The 25 groups that cost the most. Theirs is the middle letter; alike is the share of its stocks within one step of that:",
     table([["", "stocks", "ours", "theirs", "alike", "cause"], ...rows.filter((r) => r.steps || r.cause !== "agrees").slice(0, 25).map((r) => [r.name, String(r.stocks), r.ours, r.theirs, `${Math.round(100 * r.alike)}%`, r.cause])]),
     furthest(pairs, (step) => STEPS[step]!),

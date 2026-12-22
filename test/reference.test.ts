@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ratingAmong, STRENGTH, type Components } from "../src/shared/formulas.ts";
+import { COMBINED_WEIGHTS, ratingAmong, STRENGTH, type Components } from "../src/shared/formulas.ts";
 import { lettered, likeness, tradingOf, weightsFor } from "../scripts/reference/buying.ts";
 import { industryCheck } from "../scripts/reference/industry.ts";
 import { parseCsv, readReference } from "../scripts/reference/file.ts";
 import { overallOf, strengthUnder } from "../scripts/reference/others.ts";
+import { fitWeights, overallWith } from "../scripts/reference/overall-weights.ts";
 import { furthest, isFitted, pairs, stepOf } from "../scripts/reference/text.ts";
 import { volumePressure } from "../src/shared/pressure.ts";
 
@@ -76,10 +77,22 @@ test("a group whose stocks agree there is off by its index, a mixed one by its m
   const theirs = new Map([["A", "E"], ["B", "E"], ["C", "D-"], ["D", "A+"], ["F", "C"], ["G", "E"]]);
   const { rows } = industryCheck([{ name: "One", letter: "A", members: ["A", "B", "C"] }, { name: "Two", letter: "C", members: ["D", "F", "G"] }], theirs);
   assert.deepEqual(new Map(rows.map((r) => [r.name, r.cause])), new Map([["One", "index"], ["Two", "members"]]));
+  assert.equal(industryCheck([{ name: "One", letter: "A", members: ["A", "B"] }], theirs).rows[0]!.cause, "too few");
 });
 
 test("the furthest are named with both ratings, and those that agree aren't", () => {
   const list = pairs(new Map([["A", 5], ["B", 9], ["C", null]]), new Map([["A", 5], ["B", 2], ["C", 1]]));
   assert.equal(furthest(list), "Furthest off, ours/theirs:\n  B 9/2");
   assert.equal(stepOf("A+") - stepOf("E"), 12);
+});
+
+test("our weights give the app's overall rating, and others are found from the ratings made with them", () => {
+  const letter = (i: number, all: readonly string[]) => all[(i * 7919) % all.length]!;
+  const rows = new Map(symbols.map((symbol, i): [string, Components] => [symbol, {
+    strength: 1 + ((i * 37) % 99), earnings: 1 + ((i * 61) % 99), buying: i % 11 ? letter(i, ["A+", "A", "B-", "C", "D+", "E"]) : null,
+    quality: i % 13 ? letter(i, [..."ABCDE"]) : null, industry: i % 17 ? { rank: 1 + ((i * 53) % 130), of: 130 } : null, offHigh: -((i * 29) % 70) / 100,
+  }]));
+  assert.deepEqual(overallWith(rows, COMBINED_WEIGHTS), overallOf(rows));
+  const fitted = fitWeights(rows, overallWith(rows, { ...COMBINED_WEIGHTS, buying: 0.94 }), isFitted);
+  assert.ok(Math.abs(fitted.buying - 0.94) < 0.1, `${fitted.buying}`);
 });

@@ -54,21 +54,21 @@ export function earningsUnder(rule: Rule, companies: Iterable<Company>, firstDay
   return gradeScores(scores, ratingAmong);
 }
 
-export function earningsReport({ companies, firstDays, day, infos }: Ours, theirs: ReadonlyMap<string, number>): string[] {
-  const names = new Map(infos.map((s) => [s.symbol, s])), stored = [...companies.values()].filter((c) => names.has(c.symbol));
-  const found = Object.entries(EARNINGS_RULES).map(([name, rule]) => [name, earningsUnder(rule, stored, firstDays, day)] as const);
-  const [, now] = found[0]!;
-  const moved = new Set(found.slice(1).flatMap(([, ours]) => [...now].flatMap(([symbol, value]) => (Math.abs((ours.get(symbol) ?? value) - value) > 5 ? [symbol] : []))));
-  // Left out of a rule is no better than wrong, so each is also judged on the stocks that all of them rate.
-  const all = (symbol: string) => found.every(([, ours]) => ours.has(symbol));
+/** Judged apart: a rule that leaves stocks out would take from the others' tables the very ones they are for. */
+const LEFT_OUT = "any change from a loss left out";
+
+export function earningsReport({ companies, firstDays, day }: Ours, theirs: ReadonlyMap<string, number>): string[] {
+  const found = Object.entries(EARNINGS_RULES).map(([name, rule]) => [name, earningsUnder(rule, companies.values(), firstDays, day)] as const);
+  const listing = found.filter(([name]) => name !== LEFT_OUT), [, now] = found[0]!, without = found.filter(([name]) => name === "as now" || name === LEFT_OUT);
+  const moves = (symbol: string) => listing.some(([, ours]) => Math.abs(ours.get(symbol)! - now.get(symbol)!) > 5);
+  const young = (symbol: string) => { const first = firstDays.get(symbol); return first !== undefined && daysBetween(first, day) < 365; };
+  const both = (keep: (symbol: string) => boolean) => table([["", ...GAP_HEAD], ...listing.map(([name, ours]) => [name, ...gapCells(pairs(ours, theirs, keep))])]);
   return [
-    `Rated here: ${found.map(([name, ours]) => `${ours.size} (${name})`).join(", ")}.`,
-    "All stocks that every rule rates:", variants(found, theirs, all),
-    `Only the ${moved.size} that some rule moves by more than 5:`, variants(found, theirs, (symbol) => all(symbol) && moved.has(symbol)),
-    "Listed for under a year of our prices, both halves:",
-    table([["", ...GAP_HEAD], ...found.map(([name, ours]) => [name, ...gapCells(pairs(ours, theirs, (s) => all(s) && isYoung(firstDays.get(s), day)))])]),
+    "Losses from before the listing. Stocks that one of the two rules moves by more than 5:", variants(listing, theirs, moves), "The same, both halves together:", both(moves),
+    "Listed for under a year, both halves:", both(young),
+    `Changes from a loss left out altogether: that rates ${without[1]![1].size} stocks instead of ${now.size}. Those that both rate:`,
+    variants(without, theirs, (symbol) => without.every(([, ours]) => ours.has(symbol))),
     furthest(pairs(now, theirs)),
+    `As now, where a rule about the listing moves it. ${furthest(pairs(now, theirs, moves))}`,
   ];
 }
-
-const isYoung = (first: string | undefined, day: string) => first !== undefined && daysBetween(first, day) < 365;

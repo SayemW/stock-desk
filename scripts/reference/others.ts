@@ -6,7 +6,8 @@ import { gradeScores } from "../../src/shared/ratings.ts";
 import type { Company, SymbolInfo } from "../../src/shared/types.ts";
 import type { Reference } from "./file.ts";
 import { PERIODS, type Ours, type Period, type Young } from "./ours.ts";
-import { furthest, GAP_HEAD, gapCells, pairs, table, variants } from "./text.ts";
+import { fitWeights, overallWith } from "./overall-weights.ts";
+import { furthest, GAP_HEAD, gapCells, isFitted, pairs, table, variants } from "./text.ts";
 
 // ---- Overall ----
 
@@ -44,13 +45,24 @@ function theirParts(theirs: Reference): Record<string, (symbol: string) => Parti
   return Object.fromEntries(Object.entries(every).filter(([, [map]]) => map.size).map(([name, [, part]]) => [name, part]));
 }
 
+/** Whether other weights would come closer, on the reference's own parts so that no error of ours is fitted. */
+function weightsReport(rows: Rows, theirs: ReadonlyMap<string, number>): string[] {
+  const fitted = fitWeights(rows, theirs, isFitted), names = Object.keys(fitted) as (keyof typeof fitted)[];
+  return [
+    "Weights that come closest with all their parts, strength staying at 1:",
+    table([["", ...names], ["now", ...names.map((name) => String(COMBINED_WEIGHTS[name]))], ["fitted on half 1", ...names.map((name) => String(fitted[name]))]]),
+    variants([["weights as now", overallOf(rows)], ["weights as fitted", overallWith(rows, fitted)]], theirs),
+  ];
+}
+
 export function overallReport(ours: Ours, theirs: Reference): string[] {
   const rows = ourRows(ours), given = theirParts(theirs), names = Object.keys(given);
   // Only stocks that have every part the file has a column for, so that each line below is about the same ones.
   const complete = new Map([...rows].filter(([symbol]) => theirs.overall.has(symbol) && names.every((name) => given[name]!(symbol))));
   const using = (parts: readonly string[]) => overallOf(new Map([...complete].map(([symbol, own]) => [symbol, Object.assign({}, own, ...parts.map((name) => given[name]!(symbol)))])));
   const line = (name: string, found: ReadonlyMap<string, number>) => [name, ...gapCells(pairs(found, theirs.overall))];
-  const own = using(names), days = new Map(ours.young.map((s) => [s.symbol, s.days]));
+  const withTheirs = new Map([...complete].map(([symbol, parts]) => [symbol, Object.assign({}, parts, ...names.map((name) => given[name]!(symbol))) as Components]));
+  const own = overallOf(withTheirs), days = new Map(ours.young.map((s) => [s.symbol, s.days]));
   const tried = [0.5, 0.25, 0].map((missing) => [`missing at ${missing}${missing === 0.5 ? " (now)" : ""}`, overallOf(rows, missing)] as const);
   const lacks = (symbol: string) => OPTIONAL.some((part) => rows.get(symbol)?.[part] === null);
   const ages: [string, (d: number) => boolean][] = [["under 65 days", (d) => d < 65], ["65 to 251 days", (d) => d >= 65 && d < 252], ["252 days or more", (d) => d >= 252]];
@@ -60,6 +72,7 @@ export function overallReport(ours: Ours, theirs: Reference): string[] {
     complete.size < 2 ? "Too few stocks." : table([["", ...GAP_HEAD], line("all their parts", own), line("all our parts", using([])),
       ...names.map((name) => line(`ours, but their ${name}`, using([name]))), ...names.map((name) => line(`theirs, but our ${name}`, using(names.filter((n) => n !== name))))]),
     `With all their parts. ${furthest(pairs(own, theirs.overall))}`,
+    ...(complete.size < 200 ? [] : weightsReport(withTheirs, theirs.overall)),
     "Where a stock without a letter or a group stands. All rated stocks:", variants(tried, theirs.overall),
     "Only the stocks that lack one:", variants(tried, theirs.overall, lacks),
     ...ages.flatMap(([name, test]) => [`Traded for ${name}, both halves:`, table([["", ...GAP_HEAD], ...tried.map(([rule, found]) => [rule, ...gapCells(pairs(found, theirs.overall, aged(test)))])])]),
