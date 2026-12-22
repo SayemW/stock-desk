@@ -62,7 +62,8 @@ test("a year's totals and closing balances are read for that year only", () => {
   } };
   const figures = annualFigures(data, "2025-12-31");
   assert.deepEqual([figures.netIncome, figures.equity, figures.grossProfit], [40, 200, null]);
-  assert.equal(sharesOutstanding(data), 7);
+  assert.equal(sharesOutstanding(data, Date.parse("2026-12-22")), 7);
+  assert.equal(sharesOutstanding(data, Date.parse("2026-01-01")), null); // not yet counted then
 });
 
 test("a refusal is waited out, and a lasting one stops the pass", async () => {
@@ -120,4 +121,17 @@ test("screen growth uses the newest quarter up to 200 days old and skips failed 
   assert.deepEqual([...quarterlyGrowth().keys()], ["CURRENT"]);
   assert.deepEqual(quarterlyGrowth("CURRENT").get("CURRENT"), { end: date(200), epsChange: null, salesChange: 0 });
   assert.equal(quarterlyGrowth("OLD").size, 0);
+});
+
+test("a share count from years ago gives way to the one in the latest earnings per share", () => {
+  const today = Date.parse("2026-12-22");
+  const data = { facts: {
+    dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2010-10-27", val: 122, filed: "2010-11-02" }] } } },
+    "us-gaap": { WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: [
+      { start: "2026-01-01", end: "2026-09-30", val: 884, filed: "2026-10-29" },
+      { start: "2026-07-01", end: "2026-09-30", val: 876, filed: "2026-10-29" },
+    ] } } },
+  } };
+  assert.equal(sharesOutstanding(data, today), 876);
+  assert.equal(sharesOutstanding({ facts: { dei: data.facts.dei } }, today), null);
 });

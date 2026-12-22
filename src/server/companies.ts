@@ -17,6 +17,9 @@ const PAUSE = 10 * 60_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Raised when the figures are read differently, so that stored ones are fetched again. */
+const READING = 2;
+
 /** How often to look for a new filing. */
 const FRESH = 24 * 3_600_000;
 
@@ -101,7 +104,7 @@ export async function downloadCompanies(
           const old = before.get(symbol);
           // Earnings depend on the splits known, as well as on what was filed.
           const splits = bulkSplits(symbol);
-          const basis = state && `${state.latest} ${JSON.stringify(splits)}`;
+          const basis = state && `${READING} ${state.latest} ${JSON.stringify(splits)}`;
           if (!state) save(symbol, "none", null, null);
           else if (old?.outcome === "ok" && old.filed === basis) {
             db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);

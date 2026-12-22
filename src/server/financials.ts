@@ -258,7 +258,23 @@ export function annualFigures(data: CompanyFacts, end: string | undefined): Annu
   return Object.fromEntries(Object.entries(ANNUAL).map(([key, tags]) => [key, find(tags)])) as unknown as AnnualFigures;
 }
 
-export function sharesOutstanding(data: CompanyFacts): number | null {
-  const facts = data.facts?.dei?.EntityCommonStockSharesOutstanding?.units.shares ?? [];
-  return facts.length ? facts.reduce((a, b) => (b.end >= a.end ? b : a)).val : null;
+/** An older count says nothing about the company now. */
+const SHARES_FOR = 500 * 86_400_000;
+
+/**
+ * The count on the latest report's cover. Companies with several share classes often give none
+ * there that SEC's data keeps (or only one from years ago), so then it's the average number of
+ * shares in the latest earnings per share. Null when neither is recent.
+ */
+export function sharesOutstanding(data: CompanyFacts, today = Date.now()): number | null {
+  const latest = (tag: string) => {
+    const [space, name] = tag.split(":") as [string, string];
+    const facts = (data.facts?.[space]?.[name]?.units.shares ?? []).filter((f) => !isProxy(f) && Date.parse(f.end) <= today && today - Date.parse(f.end) <= SHARES_FOR);
+    // Of those ending last, the one filed last: the shortest period where a report gives two.
+    const best = facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? "")).at(-1);
+    return best?.val ?? null;
+  };
+  return latest("dei:EntityCommonStockSharesOutstanding")
+    ?? latest("us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding")
+    ?? latest("us-gaap:WeightedAverageNumberOfSharesOutstandingBasic");
 }
