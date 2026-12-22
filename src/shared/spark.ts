@@ -3,6 +3,9 @@ export const SPARK = "https://query1.finance.yahoo.com/v7/finance/spark";
 /** Yahoo refuses more than this in one request. */
 export const SPARK_MOST = 20;
 
+/** Yahoo writes BRK.B as BRK-B. */
+export const yahooName = (symbol: string) => symbol.replace(".", "-");
+
 interface Entry {
   meta: { chartPreviousClose?: number | null; regularMarketVolume?: number | null; regularMarketDayHigh?: number | null; regularMarketDayLow?: number | null };
   timestamp?: number[];

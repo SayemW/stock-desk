@@ -2,6 +2,7 @@
 import { closesAt, isSession, newYork, sessionBefore } from "./calendar.ts";
 import { fullDayValues, type Before, type WholeDay } from "./full-day.ts";
 import { officialKey, type Value } from "./measure-types.ts";
+import type { Outside } from "./outside-hours.ts";
 import type { Bar, History } from "./types.ts";
 
 export interface LiveQuote {
@@ -23,6 +24,8 @@ export interface LiveAnswer {
   quotes: Record<string, LiveQuote>;
   /** Today's bar so far for the stock on the chart. */
   today: Today | null;
+  /** Its price after the close or before the open, where there is one. */
+  outside?: Outside;
 }
 
 /** The most symbols in one request, the stock on the chart included. */
@@ -72,13 +75,15 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
 
 /**
  * The history with today's bar put in, or as it was if the bar is older than what's there. Null when
- * days between are missing or unfinished, or when it was fetched before today, and so may miss them.
+ * days between are missing or unfinished, or when a split since it was fetched couldn't be told.
  * A page left open overnight has all of these: load the history again.
  */
 export function withToday(history: History, { bar, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
   const last = history.bars.at(-1);
   if (last && bar.time < last.time) return history;
-  if (newYork(Date.parse(history.fetchedAt)).day < bar.time) return null;
+  // Prices of the evening before may be of other shares: a split since shows only by the close before that Yahoo gives.
+  const mayHaveSplit = previousClose === null && !history.symbol.startsWith("^");
+  if (mayHaveSplit && newYork(Date.parse(history.fetchedAt)).day < bar.time) return null;
   const before = last?.time === bar.time ? history.bars.slice(0, -1) : history.bars;
   const latest = before.at(-1);
   // Only the close of the session before can be compared with the one Yahoo gives today.

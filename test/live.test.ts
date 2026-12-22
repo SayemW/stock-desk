@@ -88,7 +88,7 @@ test("two tabs asking at once share the requests", async () => {
 
 test("asks nothing while the market is closed, and once after the close", async () => {
   const { state, live } = fake(at("2026-12-22T13:00:00Z"));
-  assert.deepEqual(await live({ symbols: ["AAPL"], open: "AAPL" }), { phase: "closed", quotes: {}, today: null });
+  assert.deepEqual(await live({ symbols: ["AAPL"], open: null }), { phase: "closed", quotes: {}, today: null });
   assert.equal(state.urls.length, 0);
   state.now = at("2026-12-22T21:09:50Z");
   state.traded = at("2026-12-22T21:00:00Z");
@@ -166,6 +166,13 @@ test("a history from before today may miss today's split, so it isn't joined", (
   const history = { ...prices(["2026-12-21", 1000]), fetchedAt: "2026-12-22T04:59:00Z" }; // 23:59 the day before in New York
   assert.equal(withToday(history, { bar: bar("2026-12-22", 100), previousClose: null }), null, "a 10:1 split would read as -90%");
   assert.deepEqual(closes(withToday({ ...history, fetchedAt: "2026-12-22T05:01:00Z" }, { bar: bar("2026-12-22", 990), previousClose: null })), [1000, 990]);
+});
+
+test("prices of the evening before take today's bar where the close before it tells of a split, and an index always", () => {
+  const history = { ...prices(["2026-12-21", 1000]), fetchedAt: "2026-12-21T22:30:00Z" };
+  assert.deepEqual(closes(withToday(history, { bar: bar("2026-12-22", 990), previousClose: 1000 })), [1000, 990]);
+  assert.deepEqual(closes(withToday(history, { bar: bar("2026-12-22", 101), previousClose: 100 })), [100, 101], "a 10:1 split overnight");
+  assert.deepEqual(closes(withPrice({ ...history, symbol: "^GSPC" }, { price: 1010, change: null, at: TRADING })), [1000, 1010]);
 });
 
 test("tells a split from any other difference between two closes", () => {

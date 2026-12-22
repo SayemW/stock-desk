@@ -1,4 +1,4 @@
-// What is written at the end of a line, in its own colour: the RS Rating, and the S&P 500's name.
+// What is written at the end of a line, in its own colour: the RS Rating, or a stock's name where some are compared.
 import type { IChartApi, ISeriesApi, Time } from "lightweight-charts";
 import { NAMES } from "../shared/names.ts";
 import { underTools } from "./chart-heights.ts";

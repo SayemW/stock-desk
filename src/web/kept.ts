@@ -1,7 +1,7 @@
 // Recent answers are kept, so that going back and forth between stocks is immediate.
 import type { Groups } from "../shared/industry.ts";
 import type { History } from "../shared/types.ts";
-import { api } from "./api.ts";
+import { api, wholeHistory } from "./api.ts";
 
 const FRESH = 5 * 60_000;
 /** About fifteen stocks' worth: a long history alone takes megabytes. */
@@ -10,7 +10,12 @@ const kept = new Map<string, { at: number; answer: Promise<unknown> }>();
 
 export const enc = encodeURIComponent;
 
-export function get<T>(path: string): Promise<T> {
+export const get = <T>(path: string): Promise<T> => remember(path, () => api<T>(path));
+
+/** All of a stock's prices whatever day the page shows. */
+export const getWhole = (symbol: string) => remember(`whole ${symbol}`, () => wholeHistory<History>(symbol));
+
+function remember<T>(path: string, ask: () => Promise<T>): Promise<T> {
   const hit = kept.get(path);
   // Put back at the end, so that the one unused for longest is first.
   kept.delete(path);
@@ -18,7 +23,7 @@ export function get<T>(path: string): Promise<T> {
     kept.set(path, hit);
     return hit.answer as Promise<T>;
   }
-  const answer = api<T>(path);
+  const answer = ask();
   const entry = { at: Date.now(), answer };
   kept.set(path, entry);
   if (kept.size > MOST) kept.delete(kept.keys().next().value!);

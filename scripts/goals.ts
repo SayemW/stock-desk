@@ -23,7 +23,7 @@ export const PARTS = {
   /** All stocks with their names, ratings and usual columns. */
   first: 260 * KB,
   /** One stock's prices and its company figures. */
-  stock: 12 * KB,
+  stock: 15 * KB,
   /** Breadth, groups and the S&P 500. */
   market: 25 * KB,
 } as const;

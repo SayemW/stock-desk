@@ -1,6 +1,8 @@
 // What the page asks about one stock or an index, read out of its ready-made file.
 import { readBars, type ShortBars } from "../shared/files.ts";
 import { INDEXES } from "../shared/market.ts";
+import type { StockValues, Value } from "../shared/measure-types.ts";
+import { MEASURES } from "../shared/measures.ts";
 import { daysBetween } from "../shared/periods.ts";
 import { financialsOf, historyOf, type MarketFile } from "../shared/ready.ts";
 import { priceFigures } from "../shared/series.ts";
@@ -9,6 +11,7 @@ import type { Bar, History, Row } from "../shared/types.ts";
 import type { byNight, Night } from "./night.ts";
 
 const INDEX = "^GSPC";
+const BLANK: Record<string, Value> = Object.fromEntries(MEASURES.map(({ id }) => [id, null]));
 const isIndex = (symbol: string) => INDEXES.some((index) => index.symbol === symbol);
 
 /** Some listings aren't traded in their first days, and then nothing is missing. */
@@ -30,10 +33,17 @@ async function indexBars(night: Night, symbol: string): Promise<Bar[]> {
 const ofIndex = (symbol: string, bars: Bar[], fetchedAt: string): History => ({ symbol, bars, splits: [], firstTradeDate: null, fetchedAt });
 
 async function history(night: Night, symbol: string): Promise<History> {
-  const { updated } = await night.table(), at = updated ?? "";
-  if (isIndex(symbol)) return { ...ofIndex(symbol, await indexBars(night, symbol), at), older: true };
-  const found = historyOf(await night.stock(symbol), at);
+  // Most charts have the S&P 500's line, so it doesn't wait for the table either.
+  if (symbol === INDEX) return { ...ofIndex(symbol, await indexBars(night, symbol), (await night.file<MarketFile>("market")).updated ?? ""), older: true };
+  if (isIndex(symbol)) return { ...ofIndex(symbol, await indexBars(night, symbol), (await night.table()).updated ?? ""), older: true };
+  const file = await night.stock(symbol), found = historyOf(file, file.updated ?? "");
   return hasOlder(found) ? { ...found, older: true } : found;
+}
+
+/** Every measure of one stock, null where it has none. */
+async function measures(night: Night, symbol: string): Promise<StockValues> {
+  const { measured, updated } = await night.stock(symbol);
+  return { asOf: measured.priceDay, updated, symbol, name: measured.name, values: { ...BLANK, ...measured.values } };
 }
 
 async function numbers(night: Night, symbol: string) {
@@ -47,10 +57,12 @@ async function numbers(night: Night, symbol: string) {
 export function makeAbout(ask: ReturnType<typeof byNight>) {
   const of = <T>(question: (night: Night, symbol: string) => Promise<T>) => (symbol: string) => ask((night) => question(night, symbol));
   return {
+    measures: of(measures),
     /** By the first part of the address. */
     answers: {
       history: of(history),
-      financials: of(async (night, symbol) => financialsOf(await night.stock(symbol))),
+      /** Undefined where the file lacks the older ones. */
+      financials: of(async (night, symbol) => financialsOf(await night.stock(symbol)) ?? undefined),
       company: of(numbers),
       rated: of(async (night, symbol): Promise<Rated> => {
         const { strengthBefore, unrated } = await night.stock(symbol);

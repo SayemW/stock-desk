@@ -76,20 +76,18 @@ interface Marked {
   firstDay: string;
   markers: SeriesMarker<Time>[];
   levels: Level[];
-  /** The ends of the two lines. */
+  /** The end of the strength line. */
   strengthEnd: End | undefined;
-  indexEnd: End | undefined;
 }
 
 interface Writers {
   markers: ISeriesMarkersPluginApi<Time>;
   strength: ReturnType<typeof makeEndLabel>;
-  index: ReturnType<typeof makeEndLabel>;
   prices: ReturnType<typeof makePriceMarks>;
 }
 
 export function makeMarks(write: Writers, colors: ChartColors) {
-  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], strengthEnd: undefined, indexEnd: undefined };
+  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], strengthEnd: undefined };
   let news = { symbol: "", days: [] as string[] };
   let strength = { symbol: "", rating: null as number | null };
 
@@ -118,7 +116,6 @@ export function makeMarks(write: Writers, colors: ChartColors) {
       on = next;
       mark();
       rate();
-      write.index.show("S&P 500", on.indexEnd);
     },
   };
 }

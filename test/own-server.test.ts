@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import { adoptLists, restoreOwn, saveOwn } from "../src/server/own-copy.ts";
-import { changes, drop, initOwn, keep, LIMITS, take } from "../src/server/own.ts";
+import { change, changes, drop, initOwn, keep, LIMITS, take } from "../src/server/own.ts";
 import { beginSession, forget, initSessions, personOf } from "../src/server/sessions.ts";
 import { createList, initLists, readLists, setMember } from "../src/server/watchlists.ts";
 
@@ -81,6 +81,17 @@ test("taking along keeps what is there, and doesn't bring back what was deleted"
   assert.deepEqual(changes(db, 1).items.map((i) => i.value).sort(), ["NVDA", "newer"]);
   assert.throws(() => take(db, 1, [note("LLY"), note("")], 3000), { status: 400 });
   assert.deepEqual(names(changes(db, 1)).sort(), ["AAPL", "NVDA"]);
+});
+
+test("many changes at once: those there's room for are kept, after what is deleted has made some; a mistake changes nothing", (t) => {
+  const db = open(t);
+  take(db, 1, Array.from({ length: LIMITS.items }, (_, i) => note(`N${i}`, 1)), 1000);
+  const { left } = change(db, 1, [note("A"), note("B"), { ...note("N0"), value: null }, note("N1", 2)], 2000);
+  assert.deepEqual(left.map((l) => l.item), ["B"]);
+  assert.match(left[0]!.error, /No more than/);
+  assert.deepEqual(names(changes(db, 1, 1000)).sort(), ["A", "N0", "N1"]);
+  assert.throws(() => change(db, 1, [note("N2", 5), note("")], 3000), { status: 400 });
+  assert.deepEqual(names(changes(db, 1, 2002)), []);
 });
 
 test("marks go after a year or beyond their number, and a browser from before then is told everything", (t) => {

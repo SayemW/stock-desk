@@ -26,7 +26,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-const READING = 6;
+const READING = 7;
 
 /** How often to look for a new filing. */
 const FRESH = 24 * 3_600_000;
@@ -229,9 +229,9 @@ export function quarterlyGrowth(adjusted?: ReadonlyMap<string, AdjustedEps>): Ma
   for (const row of query.iterate()) {
     if (!row.quarter) continue;
     const symbol = String(row.symbol), quarters = [JSON.parse(String(row.quarter)) as Period];
-    const [quarter] = withAdjusted({ quarters, years: [] }, adjusted?.get(symbol)).quarters, { end, epsChange, salesChange } = quarter!;
+    const [quarter] = withAdjusted({ quarters, years: [] }, adjusted?.get(symbol)).quarters, { end, epsChange, epsFromLoss, salesChange } = quarter!;
     if (!isRecent(end, today, 200)) continue;
-    result.set(symbol, { end, epsChange, salesChange, ...(isMarked(quarter!) && { epsOfficial: quarter!.adjusted!.epsChange }) });
+    result.set(symbol, { end, epsChange, salesChange, ...(epsFromLoss && { epsFromLoss }), ...(isMarked(quarter!) && { epsOfficial: quarter!.adjusted!.epsChange }) });
   }
   return result;
 }
