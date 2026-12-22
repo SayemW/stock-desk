@@ -114,8 +114,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - Highs and lows marked with their prices, earnings dates with the change, splits, the first
   trading day.
 - Bases found and drawn (cup with handle, double bottom, flat base and others) with the buy point,
-  the depth and length, and the zones for buying, taking a profit and cutting a loss.
-- Earnings and sales by quarter lined up with the chart.
+  the depth and length, and the zones for buying (up to 5% over the buy point) and, after the breakout,
+  for taking a profit (from 20% over it) and cutting a loss (8% under it).
 - Over the chart, the company at a glance: last price and change, volume against normal, average
   volume in shares and dollars, distance from the 52-week high and to the buy point, daily range,
   market value, relative strength, and the industry group with its rank among all groups.

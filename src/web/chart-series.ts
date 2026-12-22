@@ -4,6 +4,7 @@ import { relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { makeTypeSeries } from "./chart-type.ts";
 import { align } from "./compare.ts";
+import { axisFormat } from "./format.ts";
 
 /** The colours the chart takes from the page, and those of its own lines. */
 export function chartColors() {
@@ -90,6 +91,7 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
       const shown = all.slice(hidden);
       const line = (values: (number | null)[]) => values.flatMap((value, i) => (value === null || i < hidden ? [] : [{ time: all[i]!.time, value }]));
       const closes = all.map((b) => b.close);
+      bars.applyOptions({ priceFormat: axisFormat(closes.at(-1) ?? 1) });
       bars.setData(shown);
       averages.forEach((series, i) => {
         const average = AVERAGES[timeframe][i];

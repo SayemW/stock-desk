@@ -112,7 +112,7 @@ export class StockView {
     $("#status").textContent = typeof found === "string" ? found : "";
     asked.within = typeof found === "string" ? none : found;
     $("#chartside").classList.remove("waiting");
-    this.#parts.chart.showIntraday(asked.within);
+    this.#parts.chart.showIntraday(asked.within, asked.history.bars);
   }
 
   /** The bars since the last one held, which was still trading. On another day all of them, as a split may have come. */
@@ -125,8 +125,8 @@ export class StockView {
     if (whole) newer = await api<Intraday>(path).catch(() => null);
     if (!newer?.bars.length || asked !== this.#current || asked.within !== held || held.every !== this.#parts.timeframe()) return;
     asked.within = whole ? newer : { ...held, bars: joined(held.bars, newer.bars) };
-    if (whole) this.#parts.chart.showIntraday(asked.within);
-    else this.#parts.chart.updateIntraday(asked.within);
+    if (whole) this.#parts.chart.showIntraday(asked.within, asked.history.bars);
+    else this.#parts.chart.updateIntraday(asked.within, asked.history.bars);
   }
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
