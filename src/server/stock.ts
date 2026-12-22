@@ -60,6 +60,7 @@ export async function row(symbol: string, day?: string): Promise<Row> {
   const last = found?.quarters.at(-1);
   return {
     symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null,
+    ...(last?.epsFromLoss && { epsFromLoss: true }),
     ...(last?.epsEstimated && { epsEstimated: true }),
     ...(last && isMarked(last) && { epsOfficial: last.adjusted!.epsChange }),
     ...aboutCompany(storedCompany(symbol, day), prices.bars.at(-1)!.close, receipt),
