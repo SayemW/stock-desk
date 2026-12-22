@@ -1,6 +1,7 @@
 // How the chart's height is shared out: the prices keep the room. Where it gets low, the quarters'
 // figures go first, then the volume. The line between prices and volume stays where it was dragged.
 import type { IChartApi, IPaneApi, Time } from "lightweight-charts";
+import { own } from "./keep.ts";
 
 /** Three rows of figures. */
 export const STRIP = 56;
@@ -77,7 +78,7 @@ export function keepHeights(chart: IChartApi, fitted: (now: Fitted) => void, str
     if (panes.length < 2 || !high) return;
     const middle = between(panes);
     others = middle.map((_, i) => others[i] ?? USUAL);
-    const wanted = heights(high, { strip: strip() !== null, share: shareOf(localStorage.getItem(KEPT)), others });
+    const wanted = heights(high, { strip: strip() !== null, share: shareOf(own.getItem(KEPT)), others });
     set = panes.map((pane, i) => (i === 0 ? wanted.prices : i === 1 ? wanted.volume : pane === strip() ? wanted.strip : wanted.others[middle.indexOf(pane)]!));
     panes.forEach((pane, i) => { if (Math.abs(pane.getStretchFactor() - set[i]!) > 0.001) pane.setStretchFactor(set[i]!); });
     const now = { prices: Math.round(wanted.prices), volume: wanted.volume > GONE };
@@ -95,7 +96,7 @@ export function keepHeights(chart: IChartApi, fitted: (now: Fitted) => void, str
     if (now.every((height, i) => Math.abs(height - set[i]!) <= 3)) return;
     const both = now[0]! + now[1]!;
     // Of a volume that has gone there's nothing to keep.
-    if (set[1]! > 1) localStorage.setItem(KEPT, String(now[1]! / both));
+    if (set[1]! > 1) own.setItem(KEPT, String(now[1]! / both));
     others = between(panes).map((pane) => pane.getHeight() / both);
     fit();
   }

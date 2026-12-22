@@ -249,3 +249,37 @@ test("lines drawn in both places are all kept, and of settings the account's", (
   assert.equal(joined("setting/chart-type", "bars", "candles"), "bars");
   assert.equal(joined("note/A", "one and two", "two"), "one and two");
 });
+
+test("when a session has ended the copy isn't shown, and comes back with its person", async () => {
+  const { server, value } = account();
+  const { store, own } = await signedIn(server);
+  own.setItem(NOTE + "AAPL", "not sent");
+  own.ended();
+  assert.equal(own.getItem(NOTE + "AAPL"), null);
+  own.setItem(NOTE + "KO", "as a visitor");
+  // Someone else signs in here meanwhile: they get the visitor's note, and Ann's stays hers.
+  const ben = account();
+  await own.signedIn("8", ben.server);
+  assert.equal(own.getItem(NOTE + "AAPL"), null);
+  assert.equal(ben.value("note/AAPL"), undefined);
+  own.signedOut();
+  await own.signedIn("7", server);
+  assert.equal(own.getItem(NOTE + "AAPL"), "not sent");
+  assert.equal(own.getItem(NOTE + "KO"), null);
+  await own.send(server);
+  assert.equal(value("note/AAPL"), "not sent");
+  // With nothing left to send, the next person to sign in clears it away.
+  own.ended();
+  await own.signedIn("8", ben.server);
+  assert.deepEqual([...store.kept.keys()].filter((key) => key.startsWith("own:7:")), []);
+});
+
+test("a visitor who keeps something is offered to sign in, and nobody else", async () => {
+  const store = storage(), own = new Own(store), asked: string[] = [];
+  own.onHere = (key) => asked.push(key);
+  own.setItem("stock-flags", '{"AAPL":1}');
+  own.setItem("timeframe", "W");
+  await own.signedIn("7", account().server);
+  own.setItem("stock-flags", '{"AAPL":2}');
+  assert.deepEqual(asked, ["stock-flags"]);
+});
