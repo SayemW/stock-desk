@@ -15,13 +15,21 @@ interface Correction extends Split {
 export const CORRECTIONS: readonly Correction[] = [
   // It was Rallybio, and also paid out $13.90 a share that day, which stays in the prices as a drop.
   { symbol: "AVZO", date: "2026-11-23", ratio: 1 / 2, jump: 0.3135, source: "https://www.sec.gov/Archives/edgar/data/0001739410/000119312526478423/d128039d8k.htm" },
+  { symbol: "CCG", date: "2026-07-20", ratio: 1 / 35, jump: 33, source: "https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-508" },
+  { symbol: "COOT", date: "2026-12-18", ratio: 1 / 80, jump: 38.3, source: "https://www.sec.gov/Archives/edgar/data/1959994/000121390026130009/ea0315223-6k_australian.htm" },
+  { symbol: "DKI", date: "2026-05-11", ratio: 1 / 16, jump: 15.54, source: "https://www.manilatimes.net/2026/05/07/tmt-newswire/globenewswire/darkiris-inc-announces-16-for-1-share-consolidation/2338369" },
+  { symbol: "DUKR", date: "2026-03-06", ratio: 1 / 25, jump: 25.53, source: "https://www.sec.gov/Archives/edgar/data/1638911/000121390026024093/ea0279505-8k_duke.htm" },
   { symbol: "GNS", date: "2026-11-20", ratio: 1 / 10, jump: 8, source: "https://www.investing.com/news/company-news/genius-group-executes-1for10-reverse-stock-split-93CH-5041893" },
+  { symbol: "MI", date: "2026-05-18", ratio: 1 / 80, jump: 75.26, source: "https://www.sec.gov/Archives/edgar/data/1958713/000121390026105247/ea030024301ex99-1.htm" },
+  { symbol: "MTEK", date: "2026-12-21", ratio: 1 / 15, jump: 12.91, source: "https://stockhouse.com/news/press-releases/2026/12/16/maris-tech-announces-1-for-15-reverse-split-of-ordinary-shares-and-tradable" },
   // It was Jeffs' Brands.
   { symbol: "NEXR", date: "2024-11-20", ratio: 1 / 13, jump: 11.6, source: "https://www.sec.gov/Archives/edgar/data/0001885408/000121390026038003/ea0281989-20f_nexera.htm" },
   // Ten receipts became three.
   { symbol: "POM", date: "2026-10-21", ratio: 3 / 10, jump: 1.4286, source: "https://www.sec.gov/Archives/edgar/data/0001877971/000121390026110501/ea0308609-6k_pomdoctor.htm" },
+  { symbol: "RUBI", date: "2026-12-18", ratio: 1 / 84.9, jump: 67.86, source: "https://www.sec.gov/Archives/edgar/data/0001943421/000117184326008120/exh_991.htm" },
   // A stock dividend of 8%.
   { symbol: "VABK", date: "2026-11-20", ratio: 1.08, jump: 0.9161, source: "https://www.sec.gov/Archives/edgar/data/0001572334/000119312526454539/vabk-ex99_1.htm" },
+  { symbol: "ZYN", date: "2026-12-18", ratio: 1 / 12, jump: 12.41, source: "https://www.sec.gov/Archives/edgar/data/2016337/000121390026129929/ea0315703-6k_ptlltd.htm" },
 ];
 
 /** How far the jump may be from the one in the table: Yahoo rounds low prices. */
