@@ -34,6 +34,7 @@ import { makePlayer } from "./player.ts";
 import { setupPrinting } from "./print.ts";
 import { followRankings, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
+import { makeRowActions } from "./row-actions.ts";
 import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
 import { StockView } from "./stock-view.ts";
@@ -101,10 +102,10 @@ const stock = new StockView({
 });
 const lists = makeLists({
   symbol: () => stock.symbol,
-  opened(symbols) {
+  opened(symbols, same) {
     // Adding to a list from a report leaves the report in the table.
     if (reports.showing()) return;
-    table.setSymbols(symbols);
+    table.setSymbols(symbols, same);
     table.select(stock.symbol);
     void rows.load(symbols);
   },
@@ -129,6 +130,14 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
   },
 });
 
+const rowActions = makeRowActions({
+  flags, lists, picked: table.picked,
+  clear: () => table.change(table.picking.clear),
+  showing: () => (reports.showing("flagged") ? "flagged" : reports.showing() ? "other" : "list"),
+  again: () => void reports.run(),
+});
+table.onShown = rowActions.show;
+
 function setRankings(next: Rankings, progress: string) {
   rankings = next;
   const { ratings, grades } = next;
@@ -152,14 +161,17 @@ function showLive(answer: LiveAnswer) {
 }
 
 const typing = (target: EventTarget | null) =>
-  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+  (target instanceof HTMLInputElement && target.type !== "checkbox") || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 
 const KEYS: Record<string, () => void> = {
   "/": () => $("#search input").focus(),
   ArrowDown: () => void step(1),
   ArrowUp: () => void step(-1),
-  Escape: () => { if (pastDay()) void past.go(null); },
-  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => flags.put(stock.symbol, flag)])),
+  Escape: () => {
+    if (table.picking.size) table.change(table.picking.clear);
+    else if (pastDay()) void past.go(null);
+  },
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => { if (!rowActions.flagPicked(flag)) flags.put(stock.symbol, flag); }])),
 };
 
 function onKey(event: KeyboardEvent) {

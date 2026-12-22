@@ -132,6 +132,14 @@ body.help dd { margin: 0; }
 #tablewrap th .flagging { color: var(--dim); }
 #tablewrap th .flagging[aria-pressed=true] { color: var(--bg); background: var(--accent); border-radius: 3px; padding: 0 3px; }
 #tablewrap .flagging:focus-visible { outline: 2px solid var(--accent); }
+/* Rows selected, beside the one whose chart is open. */
+.pick { width: 12px; height: 12px; margin: 0 5px 0 0; vertical-align: middle; accent-color: var(--accent); cursor: pointer; }
+#tablewrap tbody tr.picked, #tablewrap tr.picked .locked { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
+#tablewrap tr.picked[aria-selected=true], #tablewrap tr.picked[aria-selected=true] .locked { background: color-mix(in srgb, var(--accent) 16%, var(--pick)); }
+#selection { white-space: nowrap; }
+#said { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+#said span { overflow: hidden; text-overflow: ellipsis; }
+#said:empty { display: none; }
 .flag { display: inline-block; vertical-align: top; box-sizing: border-box; width: 14px; height: 14px; border-radius: 3px; color: #fff; font: 700 10px/14px system-ui, sans-serif; text-align: center; }
 .flag:empty { border: 1px solid var(--line); }
 #tablewrap tr:hover .flag:empty { border-color: var(--dim); }
