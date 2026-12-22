@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --omit=dev --omit=optional --ignore-scripts
+      - run: npm ci --omit=dev --ignore-scripts
       - run: npm run build
       - run: node scripts/package.ts stock-desk
       - run: tar --sort=name --owner=0 --group=0 --numeric-owner -czf stock-desk.tar.gz stock-desk && sha256sum stock-desk.tar.gz > stock-desk.tar.gz.sha256
