@@ -4,7 +4,7 @@ import sonarjs from "eslint-plugin-sonarjs";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/", "data/", "node_modules/"] },
+  { ignores: ["host/", "dist/", "data/", "node_modules/"] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

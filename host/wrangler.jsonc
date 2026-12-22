@@ -1,0 +1,32 @@
+// The settings of the online version at the host (Cloudflare Workers, free plan). See docs/ready-made.md.
+// Nothing here is secret: what is, GOOGLE_CLIENT_SECRET, the host keeps itself.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stock-desk",
+  "main": "../src/functions/main.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  // Otherwise each version would have an address of its own that stays open.
+  "preview_urls": false,
+  "assets": {
+    "directory": "files",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    // Everything goes through the functions but what is named here, so a new file is closed until somebody opens it.
+    // A test holds this list against what the page is made of.
+    "run_worker_first": [
+      "/*", "!/main.js", "!/part-*.js", "!/page.css", "!/style.css", "!/sign-in.js", "!/push.js",
+      "!/sign-in.html", "!/privacy.html", "!/help.html",
+      "!/logo.svg", "!/favicon.svg", "!/icon-180.png", "!/icon-512.png", "!/app.webmanifest"
+    ]
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "stock-desk", "database_id": "set-when-there-is-an-account", "migrations_dir": "../migrations" }],
+  // Calls a minute, by person and by address.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1", "simple": { "limit": 120, "period": 60 } }],
+  // As in src/functions/timed.ts.
+  "triggers": { "crons": ["* 13-22 * * MON-FRI", "7 0 * * *"] },
+  // The log is only for the person whose account it is; requests aren't kept in it.
+  "observability": { "enabled": false }
+}
