@@ -1,5 +1,6 @@
 // What can be done with many rows of the table at once: flag them, put them into a list, copy them.
 // Nothing asks first; what was done is said over the table, with Undo for a while.
+import { isGroup } from "../shared/industry.ts";
 import { choice, onMenu, openMenu, type Spot } from "./context-menu.ts";
 import { $ } from "./dom.ts";
 import { chip, COLORS, nameOf, type Flags } from "./flags.ts";
@@ -118,7 +119,7 @@ export function makeRowActions(table: HTMLElement, page: Page) {
   unflag.onclick = () => openMenu(under(unflag), "Remove flags", flags.removing());
   onMenu(table, (at, on) => {
     const symbol = on.closest("tr")?.dataset.symbol, picked = page.picked();
-    if (!symbol) return false;
+    if (!symbol || isGroup(symbol)) return false;
     // A row beside the selection is meant by itself.
     menu(at, picked.includes(symbol) ? picked : [symbol]);
     return true;

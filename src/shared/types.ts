@@ -50,6 +50,8 @@ export interface History {
   fetchedAt: string;
   /** Cash paid per share, on today's shares, by the day it went ex-dividend. Oldest first. */
   dividends?: { date: string; amount: number }[];
+  /** There are bars from before the first one here, to be asked for by themselves. */
+  older?: true;
 }
 
 export interface SymbolInfo {
@@ -226,27 +228,6 @@ export interface AnnualFigures {
 
 /** A fiscal year's profit and closing equity in US dollars, each null where not filed. */
 export type YearlyReturn = { end: string } & Pick<AnnualFigures, "netIncome" | "equity">;
-
-/** A stock's industry group, for the side panel. */
-export interface IndustryView {
-  name: string;
-  /** Null where the group has too few stocks to rank. */
-  rank: number | null;
-  /** The rank as a letter, A+ to E. */
-  letter: string | null;
-  weekAgo: number | null;
-  quarterAgo: number | null;
-  of: number;
-  size: number;
-  /** The median change of its stocks on the latest day, in percent. */
-  change: number | null;
-  newHighs: number;
-  newLows: number;
-  /** This stock's place by strength among the group's `rated` stocks. */
-  place: number | null;
-  rated: number;
-  strongest: string[];
-}
 
 export interface Headline {
   title: string;
