@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import { after, test } from "node:test";
+import { bulkStatus, download } from "../src/server/bulk.ts";
+import { db } from "../src/server/db.ts";
+import { buildMeasures } from "../src/server/measures.ts";
+import { makeServer } from "../src/server/server.ts";
+import { lastClosedSession } from "../src/shared/calendar.ts";
+import { INDEXES } from "../src/shared/market.ts";
+import type { PastFile } from "../src/shared/ready-past.ts";
+import { historyOf, type MarketFile, type StockFile } from "../src/shared/ready.ts";
+import type { Bar, History } from "../src/shared/types.ts";
+
+const LAST = lastClosedSession(Date.now(), 0);
+/** 450 weekdays up to the latest session. */
+const DAYS = Array.from({ length: 640 }, (_, i) => new Date(Date.parse(LAST) - (639 - i) * 86_400_000)).filter((d) => d.getUTCDay() % 6).map((d) => d.toISOString().slice(0, 10)).slice(-450);
+const history = (symbol: string): History => ({ symbol, splits: [], dividends: [], firstTradeDate: DAYS[0]!, fetchedAt: "",
+  bars: DAYS.map((time, i): Bar => ({ time, open: 50 + i, high: 52 + i, low: 49 + i, close: 51 + i, volume: 1e6 + i })) });
+const symbols = ["AAA", "BRK.B"].map((symbol) => ({ symbol, name: symbol, exchange: "NYSE" }));
+
+const keep = db.prepare("INSERT INTO cache (key, value, fetched_at) VALUES (?, ?, ?)");
+keep.run("symbols:3", JSON.stringify(symbols), Date.now());
+for (const symbol of [...INDEXES.map((i) => i.symbol), "AAA", "BRK.B"]) keep.run(`history:2:${symbol}`, JSON.stringify(history(symbol)), Date.now());
+
+const server = makeServer(null, "localhost");
+await new Promise<void>((resolve) => { server.listen(0, "localhost", resolve); });
+after(() => server.close());
+const get = (path: string) => fetch(`http://localhost:${(server.address() as AddressInfo).port}/n/${path}`);
+const read = async <T>(path: string) => await (await get(path)).json() as T;
+
+test("there is no set before there are prices, and then one whose files are made when asked for", async () => {
+  assert.equal((await get("current")).status, 404);
+  await download(["AAA", "BRK.B"], async (symbol) => history(symbol));
+  assert.equal(bulkStatus(["AAA", "BRK.B"], false).complete, true);
+  await buildMeasures(symbols, history("^GSPC").bars);
+  const night = await read<string>("current");
+  assert.match(night, new RegExp(`^${LAST}-`));
+  assert.equal(await read<string>("current"), night);
+  assert.deepEqual((await read<{ symbols: string[] }>(`${night}/first`)).symbols, ["AAA", "BRK.B"]);
+  assert.equal((await read<MarketFile>(`${night}/market`)).day, LAST);
+  assert.deepEqual(historyOf(await read<StockFile>(`${night}/stock/BRK.B`), "").bars, history("BRK.B").bars);
+  for (const path of ["table", "reports", "splits", "period/changeOver-3m", "weeks/%5EGSPC", "index/%5EIXIC"]) assert.equal((await get(`${night}/${path}`)).status, 200, path);
+  for (const path of ["stock/NOPE", "period/changeOver-37d", "toString", "stock/", "known"]) assert.equal((await get(`${night}/${path}`)).status, 404, path);
+});
+
+test("another pass over the stocks makes another set, and the one before it is gone", async () => {
+  const before = await read<string>("current");
+  await new Promise((resolve) => { setTimeout(resolve, 5); });
+  await buildMeasures(symbols, history("^GSPC").bars);
+  const now = await read<string>("current");
+  assert.notEqual(now, before);
+  assert.deepEqual([(await get(`${before}/first`)).status, (await get(`${now}/first`)).status], [404, 200]);
+});
+
+test("a past day has a file of its own, and a day without trading has none", async () => {
+  const day = DAYS[300]!, file = await read<PastFile>(`past/${day}`);
+  assert.deepEqual([file.table.asOf, file.table.symbols], [day, ["AAA", "BRK.B"]]);
+  const weekend = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(day) + i * 86_400_000).toISOString().slice(0, 10)).find((d) => !DAYS.includes(d))!;
+  assert.equal((await get(`past/${weekend}`)).status, 404);
+});
