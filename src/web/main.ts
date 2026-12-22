@@ -29,6 +29,7 @@ import { makePlayer } from "./player.ts";
 import { setupPrinting } from "./print.ts";
 import { followRankings, NONE, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
+import { makeRowActions } from "./row-actions.ts";
 import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
 import { StockView } from "./stock-view.ts";
@@ -95,10 +96,10 @@ const stock = new StockView({
 });
 const lists = makeLists({
   symbol: () => stock.symbol,
-  opened(symbols) {
+  opened(symbols, same) {
     // Adding to a list from a report leaves the report in the table.
     if (reports.showing()) return;
-    table.setSymbols(symbols);
+    table.setSymbols(symbols, same);
     table.select(stock.symbol);
     void rows.load(symbols);
   },
@@ -132,6 +133,13 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
   },
 });
 
+const rowActions = makeRowActions($("#tablewrap"), {
+  flags, lists, picked: table.picks.now, clear: table.picks.clear,
+  showing: () => (reports.showing("flagged") ? "flagged" : reports.showing() ? "other" : "list"),
+  again: () => void reports.run(),
+});
+table.picks.changed = rowActions.show;
+
 function setRankings(next: Rankings, progress: string) {
   rankings = next;
   $("#download").textContent = progress;
@@ -162,8 +170,11 @@ const KEYS: Record<string, () => void> = {
   "/": openSearch,
   ArrowDown: () => void step(1),
   ArrowUp: () => void step(-1),
-  Escape: () => { if (pastDay()) void past.go(null); },
-  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => flags.put(stock.symbol, flag)])),
+  Escape: () => {
+    if (table.picks.size) table.picks.clear();
+    else if (pastDay()) void past.go(null);
+  },
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => { if (!rowActions.flagPicked(flag) && !isGroup(stock.symbol)) flags.put(stock.symbol, flag); }])),
 };
 
 function onKey(event: KeyboardEvent) {

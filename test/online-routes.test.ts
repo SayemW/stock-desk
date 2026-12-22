@@ -51,6 +51,11 @@ test("lists as the page asks for them", async () => {
   await ben("GET", "/watch");
   assert.equal((await ben("PUT", `${at}?symbol=AAPL`)).status, 404);
   assert.deepEqual((await ann("DELETE", `${at}?symbol=BRK.B`)).body[1]!.symbols, []);
+  assert.deepEqual((await ann("PUT", `${at}?symbol=A,B,b,C`)).body[1]!.symbols, ["A", "B", "C"]);
+  assert.deepEqual((await ann("DELETE", `${at}?symbol=A,C`)).body[1]!.symbols, ["B"]);
+  assert.deepEqual((await ann("PUT", `${at}?symbol=C,A&first`)).body[1]!.symbols, ["C", "A", "B"]);
+  assert.equal((await ann("PUT", `${at}?symbol=D,%3Cb%3E`)).status, 400);
+  assert.deepEqual((await ann("DELETE", `${at}?symbol=A,B,C`)).body[1]!.symbols, []);
   assert.equal((await ann("DELETE", at)).body.length, 1);
   assert.equal((await ann("DELETE", "/watch/1")).status, 409);
 });

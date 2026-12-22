@@ -129,3 +129,28 @@ export function setMember(db: DatabaseSync, owner: number, id: number, symbol: s
   return db.prepare(`INSERT INTO watchlist_members(list_id, symbol) SELECT id, ? FROM watchlists WHERE id = ? AND owner = ?
     ON CONFLICT(list_id, symbol) DO NOTHING`).run(symbol, id, owner).changes;
 }
+
+/** All of it or, where something can't be done, nothing. */
+function together(db: DatabaseSync, act: () => void) {
+  db.exec("SAVEPOINT members");
+  try {
+    act();
+    db.exec("RELEASE members");
+  } catch (error) {
+    db.exec("ROLLBACK TO members; RELEASE members");
+    throw error;
+  }
+}
+
+export function setMembers(db: DatabaseSync, owner: number, id: number, symbols: readonly string[], included: boolean) {
+  together(db, () => { for (const symbol of symbols) setMember(db, owner, id, symbol, included); });
+}
+
+/** Puts these at the beginning of the list, in this order; what else it has stays behind them. */
+export function putFirst(db: DatabaseSync, owner: number, id: number, symbols: readonly string[]) {
+  const others = readLists(db, owner).find((l) => l.id === id)?.symbols ?? [];
+  together(db, () => {
+    for (const symbol of others) setMember(db, owner, id, symbol, false);
+    for (const symbol of new Set([...symbols, ...others])) setMember(db, owner, id, symbol, true);
+  });
+}
