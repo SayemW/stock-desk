@@ -131,7 +131,7 @@ export class StockView {
     const { prices, ratings, grades } = this.#rankings;
     const values = this.#values;
     const measured = typeof values === "object" ? values?.values : undefined;
-    this.#parts.chart.setStrength(this.symbol, ratings?.ratings[this.symbol]?.months12 ?? null);
+    this.#parts.chart.setStrength(this.symbol, ratings?.ratings[this.symbol] ?? null);
     const waiting = prices && !prices.complete && typeof values !== "string" && measured?.strength12 == null;
     showRatings($("#ratings"), values, waiting ? ratingsMessage(prices) : "", grades?.unrated?.[this.symbol]);
     this.#header.measured(measured ?? {});

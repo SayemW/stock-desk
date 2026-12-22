@@ -91,7 +91,7 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
       relative.setData(strength);
       const against = line(align(all, market));
       index.setData(against);
-      return { lastStrength: strength.at(-1)?.time, hasIndex: against.length > 0 };
+      return { strengthEnd: strength.at(-1), hasIndex: against.length > 0 };
     },
   };
 }
