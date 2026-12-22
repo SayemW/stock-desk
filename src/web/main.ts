@@ -141,9 +141,13 @@ const rowActions = makeRowActions($("#tablewrap"), {
 table.picks.changed = rowActions.show;
 
 function setRankings(next: Rankings, progress: string) {
+  const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
   $("#download").textContent = progress;
   panels.refresh("technical");
+  // The groups are worked out along with the ratings: just after the start there are none yet.
+  if (newer) panels.refresh("industry");
+  if (newer && reports.showing("all-groups")) void reports.run();
   stock.setRankings(next);
   table.setScores(next.scores);
 }
@@ -188,6 +192,17 @@ function onKey(event: KeyboardEvent) {
 }
 
 const lookUpRankings = followRankings(setRankings);
+
+document.addEventListener("new-night", () => {
+  // A past day stays as it is.
+  if (pastDay()) return;
+  forget();
+  lookUpRankings(true);
+  void table.refresh();
+  // The live price goes on top of the new prices.
+  void stock.renew().then(live.refresh);
+  panels.refresh(panels.opened());
+});
 
 /** The page now shows another day, so all that depends on it is asked for again. */
 function onAnotherDay(stepped: boolean) {

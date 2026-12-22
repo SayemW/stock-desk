@@ -60,6 +60,9 @@ function column(list: Fact[]) {
   return made;
 }
 
+/** What the browser's tab says: first what one looks at, so that several can be told apart. */
+export const tabTitle = (name: string, now: number | null) => [[name, now === null ? "" : price(now)].filter(Boolean).join(" "), "Stock Desk"].filter(Boolean).join(" · ");
+
 export function makeHeader(box: HTMLElement) {
   const company = el("div", "", { id: "company" }), title = el("div", "", { id: "title" });
   const group = el("div", "", { id: "group", title: "Industry group, and its rank among all groups (1 is strongest)" });
@@ -68,7 +71,7 @@ export function makeHeader(box: HTMLElement) {
   box.replaceChildren(company, figures, last);
   let wanted = "";
   let history: History | null = null;
-  let stored: Values = {}, own: Values = {};
+  let stored: Values = {}, own: Values = {}, called = "";
 
   function draw() {
     // Without bars there is nothing to say about the price, stored or not.
@@ -79,6 +82,7 @@ export function makeHeader(box: HTMLElement) {
     last.replaceChildren();
     if (now !== null) last.append(el("b", price(now)));
     if (change !== null) last.append(el("span", signed(change), { class: direction(change) }));
+    document.title = tabTitle(isGroup(wanted) ? called : wanted, now);
   }
 
   return {
@@ -95,6 +99,7 @@ export function makeHeader(box: HTMLElement) {
       draw();
     },
     named(info: Named) {
+      called = info.name ?? "";
       title.replaceChildren(...(isGroup(wanted) ? [el("b", info.name ?? "")] : [el("b", wanted), ` ${info.name ?? ""}`]));
       title.title = aboutText(info);
     },

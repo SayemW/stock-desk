@@ -27,7 +27,7 @@ export const SESSION_DAYS = 60;
 const DAY = 86_400_000;
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-const hashOf = async (token: string) => base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))));
+export const hashOf = async (token: string) => base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))));
 
 /** `rule` stands for who may come in: sessions that began under another one don't count. */
 export function sessionsIn(db: Database, rule: string, { starting = [], forgetting = [] }: Parts = {}, now = Date.now): Sessions {

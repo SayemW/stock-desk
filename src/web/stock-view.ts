@@ -35,7 +35,7 @@ const isIndex = (symbol: string) => symbol.startsWith("^");
 
 
 const infoOf = async (symbol: string) => {
-  if (isGroup(symbol)) return { name: (await getGroups()).groups.find((g) => g.symbol === symbol)?.name ?? "", exchange: "industry group" };
+  if (isGroup(symbol)) return { name: (await getGroups().catch(() => null))?.groups.find((g) => g.symbol === symbol)?.name ?? "", exchange: "industry group" };
   const index = INDEXES.find((i) => i.symbol === symbol);
   if (index) return { name: index.name, exchange: "index" };
   const found = await get<SymbolInfo[]>(`search?q=${enc(symbol)}`).catch(() => []);
@@ -75,6 +75,15 @@ export class StockView {
     this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
     this.#parts.chart.setNews(this.symbol, []);
     await this.#open(this.symbol);
+  }
+
+  /** A new night's figures are there: they take the place of the others without anything going blank. */
+  async renew() {
+    const current = this.#current, history = await getHistory(this.symbol).catch(() => null);
+    if (!history || !current || current !== this.#current) return;
+    current.history = history;
+    this.#showPrices(history);
+    await Promise.all([this.redraw(), this.#loadFigures(history)]);
   }
 
   async select(next: string) {
