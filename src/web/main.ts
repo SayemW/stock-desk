@@ -12,6 +12,7 @@ import { api } from "./api.ts";
 import { makeAlerts } from "./alerts.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
+import { industryPanel } from "./industry-panel.ts";
 import { makeChart } from "./chart.ts";
 import { marketPanel } from "./market-panel.ts";
 import { INDEXES } from "../shared/market.ts";
@@ -22,11 +23,15 @@ import { el } from "./format.ts";
 import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-const chart = makeChart($("#chart"), $("#legend"));
+const chart = makeChart($("#chart"), $("#legend"), $("#draw"));
 const alerts = makeAlerts(select);
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
   basesPanel,
+  industryPanel((s) => {
+    play(false);
+    void select(s);
+  }),
   checklist,
   notesPanel(() => play(false)),
   marketPanel({

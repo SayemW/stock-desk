@@ -1,5 +1,6 @@
+import { quarterlyGrowth } from "./companies.ts";
+import { needsGrowth, screenBuilder, validRules } from "../shared/screens.ts";
 // Works the reports, screens and market breadth out once after each download and keeps them.
-import { screenBuilder, validRules } from "../shared/screens.ts";
 import { allBars, type BulkStatus } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
 import { breadthBuilder } from "../shared/market.ts";
@@ -40,7 +41,7 @@ export function report(name: string, status: BulkStatus): Report {
   return { ...results(name as ReportName), expected: status.expected, complete: status.complete };
 }
 
-export function screen(raw: string | null, status: BulkStatus): Report {
+export function screen(raw: string | null, status: BulkStatus, figuresComplete: () => boolean): Report {
   let rules: unknown;
   try {
     rules = JSON.parse(raw ?? "null");
@@ -48,10 +49,11 @@ export function screen(raw: string | null, status: BulkStatus): Report {
     throw new HttpError(400, "Invalid screen rules");
   }
   if (!validRules(rules)) throw new HttpError(400, "Invalid screen rules");
-  const result = screens.run(rules);
+  const growth = needsGrowth(rules);
+  const result = screens.run(rules, growth ? quarterlyGrowth() : undefined);
   return {
     ...result, title: "Screen", expected: status.expected,
-    complete: status.complete && result.asOf !== null,
+    complete: status.complete && result.asOf !== null && (!growth || figuresComplete()),
   };
 }
 

@@ -5,11 +5,12 @@ import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, resolve } from "node:path";
 import { allBars, bulkStatus, download } from "./bulk.ts";
-import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
+import { allCompanies, companyStatus, downloadCompanies, quarterlyGrowth } from "./companies.ts";
 import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
+import { buildGroups, industryOf } from "./groups.ts";
 import { buildReports, market, report, screen } from "./reports.ts";
 import { companyFinancials } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
@@ -68,6 +69,7 @@ async function refreshCompanies() {
         if (done % 500 === 0 || done === total) console.log(`Company figures: ${done} of ${total} stocks.`);
       },
     });
+    await buildGroups(symbols, (await history(INDEX)).bars);
     const { loaded, noData, failed, complete } = companyStatus(symbols, false);
     if (complete) grades = companyRatings(allCompanies(symbols));
     console.log(`Figures for ${loaded} companies; none for ${noData}; ${failed} failed.`);
@@ -102,7 +104,12 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     const symbols = await stockSymbols();
     return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies) };
   }
-  if (what === "screen") return screen(url.searchParams.get("rules"), bulkStatus(await stockSymbols(), downloading));
+  if (what === "growth" && arg) return quarterlyGrowth(arg).get(arg) ?? null;
+  if (what === "screen") {
+    const symbols = await stockSymbols();
+    return screen(url.searchParams.get("rules"), bulkStatus(symbols, downloading),
+      () => companyStatus(symbols, fetchingCompanies).complete);
+  }
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
   if (what === "market") return market(bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {
@@ -132,6 +139,9 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     return readLists(db);
   }
   const symbol = await known(arg ?? "");
+  if (what === "industry") {
+    return { view: industryOf(symbol), complete: bulkStatus(await stockSymbols(), downloading).complete && companyStatus(await stockSymbols(), fetchingCompanies).complete };
+  }
   if (what === "history") return history(symbol);
   if (what === "row") return row(symbol);
   if (what === "financials" && !symbol.startsWith("^")) return companyFinancials(symbol, (await history(symbol)).splits);
@@ -171,6 +181,9 @@ createServer(handle).listen(PORT, HOST, () => {
   if (!SEC_CONTACT) console.log("Tip: set SEC_CONTACT to your email address if company figures are missing (see the README).");
   // From the prices kept from last time, so the reports don't wait for the download.
   void allSymbols().then(buildReports, () => {});
+  void Promise.all([stockSymbols(), history(INDEX)])
+    .then(([symbols, index]) => buildGroups(symbols, index.bars))
+    .catch((error) => console.error("Couldn't rank the industry groups:", error.message));
   if (process.env.BULK !== "0") {
     // Prices first: their splits are needed for the earnings.
     const refresh = () => refreshAll().then(refreshCompanies);
