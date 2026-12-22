@@ -2,7 +2,7 @@
 import type { IncomingMessage } from "node:http";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
-import { signInFirst } from "./own-routes.ts";
+import { checkMeant, signInFirst } from "./meant-for.ts";
 import type { Person } from "./sessions.ts";
 import { known } from "./stock.ts";
 import { createList, deleteList, readLists, renameList, setMember, STARTER } from "./watchlists.ts";
@@ -41,6 +41,7 @@ const FOR_VISITORS = [{ id: 0, name: "Watchlist", symbols: STARTER }];
 
 /** GET reads; PUT adds a stock with `symbol`, or makes or renames a list with `name`; DELETE removes either. */
 export async function lists(req: IncomingMessage, person: Person | null, arg: string | undefined, query: URLSearchParams) {
+  checkMeant(req, person);
   if (req.method === "GET") return person ? readLists(db, person.id) : FOR_VISITORS;
   if (req.method !== "PUT" && req.method !== "DELETE") throw new HttpError(405, "Not allowed");
   if (!person) throw signInFirst();
