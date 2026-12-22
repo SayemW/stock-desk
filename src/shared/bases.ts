@@ -107,6 +107,7 @@ function advanced(bars: Bar[], start: number): boolean {
 }
 
 const cents = (x: number) => Math.round(x * 100) / 100;
+const buyPoint = (s: Shape) => cents(s.over + 0.1);
 
 /** All bases broken out of, oldest first, then the one forming now if there is one. */
 export function findBases(bars: Bar[]): Base[] {
@@ -125,7 +126,7 @@ export function findBases(bars: Bar[]): Base[] {
       high,
       low: bars[low]!.low,
       lowDay: bars[low]!.time,
-      pivot: cents(s.over + 0.1),
+      pivot: buyPoint(s),
       depth: ((high - bars[low]!.low) / high) * 100,
       weeks: Math.round((end - start) / WEEK),
       stage: stage + 1,
@@ -147,12 +148,13 @@ export function findBases(bars: Bar[]): Base[] {
     if (i === 0) continue;
 
     const s = shape(bars, start, i - 1);
-    if (s && bar.close > s.over + 0.1 && advanced(bars, start)) {
+    if (s && bar.close > buyPoint(s) && advanced(bars, start)) {
       found.push({ ...describe(s, i, true), volumeRatio: average ? bar.volume / average : null });
       stage++;
       start = i;
-    } else if (bar.high > bars[start]!.high && (i - start < 5 * WEEK || bar.close > bars[start]!.high)) {
-      // A new high before there is a base, or a close over one that made none.
+    } else if (bar.high > bars[start]!.high && (i - start < 5 * WEEK || bar.close > (s ? cents(bars[start]!.high + 0.1) : bars[start]!.high))) {
+      // A new high before there is a base, or a close over one that made none. A base stands until
+      // its buy point is cleared, not just its high.
       start = i;
     } else if (i - start > LONGEST || bar.low < bars[start]!.high * (1 - DEEPEST)) {
       start = highest(bars, Math.max(start + 1, i - 5 * WEEK), i);

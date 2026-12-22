@@ -78,3 +78,11 @@ test("later days never change an earlier breakout", () => {
     assert.deepEqual(facts(bars.slice(0, n)), all.filter((b) => b.end <= day));
   }
 });
+
+test("a close over the old high but not over the buy point leaves the base standing", () => {
+  // The high is 100.2 and the buy point 100.3.
+  for (const close of [100.25, 100.3]) {
+    const bars = path(60, up, [10, 92], [20, 99], [1, close], [1, 102]);
+    assert.deepEqual(findBases(bars).map((b) => [b.type, b.status, b.end]), [["flat base", "broken out", bars.at(-1)!.time]]);
+  }
+});
