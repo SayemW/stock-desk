@@ -19,6 +19,9 @@ export interface StockAlert {
   met?: { at: number; price: number; level: number };
 }
 
+/** The same for the page's own notification and the message from the server, so that an alert shows once on a device. */
+export const tagOf = ({ symbol, kind, above }: Pick<StockAlert, "symbol" | "kind" | "above">, level: number) => `${symbol} ${kind} ${above ? "above" : "below"} ${level.toFixed(2)}`;
+
 /** POST /api/alert-check {alerts}: which are met, which couldn't be checked, and which wait for an average the stock doesn't have yet, by their place in the list. */
 export interface CheckAnswer {
   met: { alert: number; at: number; price: number; level: number }[];
