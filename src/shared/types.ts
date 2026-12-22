@@ -79,6 +79,9 @@ export interface Row {
   awaiting?: boolean;
   /** `epsChange` is of estimates, not of filed figures. */
   epsEstimated?: true;
+  /** Shown until the measures of all stocks have them; missing while the company isn't stored. */
+  marketValue?: number | null;
+  description?: string | null;
 }
 
 export interface Watchlist {

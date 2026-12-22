@@ -14,28 +14,38 @@ the company's figures beside it, the table of stocks below, and panels that open
 
 ## Run it
 
-Needs Node 22.18 or newer.
+You need git and [Node](https://nodejs.org) 22.18 or newer (`node --version` says which you have).
 
 ```sh
 git clone https://github.com/SayemW/stock-desk.git && cd stock-desk
 ./start
 ```
 
-Then open http://localhost:4600. The first run installs the packages; each stock is downloaded the
-first time you look at it and kept in `data/`. In the background it also downloads two years of
-prices for every stock, saying how far it is, and carries on where it stopped if you close it
-(`BULK=0` turns this off; reports and rankings then come from what is already stored, as of its
-latest day). The first download takes about an hour (slow on purpose: Yahoo refuses fast callers)
-and a few hundred MB of disk. After the prices it gets every company's figures from SEC, which the
-first time takes about an hour or two more (slow on purpose, as SEC refuses fast callers) and a few
-GB of download, little of it kept; later only new filings are fetched.
+Then open http://localhost:4600. The first start installs the packages (about 270 MB) and builds the
+page, which took a few seconds in our test. `Ctrl+C` in the terminal stops the app, `./start` starts it
+again, and `git pull` before that gets the newest version. Without a Unix shell, as on Windows, use
+`npm install` and then `npm start`; we haven't tried it there.
 
-Once a day's data is published in this project's releases, the app takes it from there instead:
-every company's figures and the ratings in one small download, checked against its checksums and put in
-place all at once. It looks every hour. Those ratings show, with their day, until the app has worked out
-its own from the prices it downloads. If that fails the data already here stays in use, and the app does its
-own download only when the published data is missing or more than two sessions late. Your lists are
-never touched. `PUBLISHED=0` turns this off.
+**What you see, and when:**
+
+- **Within seconds:** the chart, earnings, sales and ratings of any stock you open. The ratings are the
+  ones this project publishes once a day, and the top bar says of which day.
+- **After about 40 minutes:** reports, screens, the table's other columns and past days, for all stocks.
+  They need two years of prices for each stock, which the app downloads from Yahoo in the background
+  (slow on purpose: Yahoo refuses fast callers). The top bar says how far it is. Until it's done,
+  reports are marked "Partial". You can close the app; it carries on where it stopped.
+- **From then on:** the app works out its own ratings from those prices. While it runs, it looks every
+  hour for new prices and published data.
+
+Everything is kept in `data/`, a few hundred MB. Your lists are there too, and no download touches them.
+
+The published data holds every company's figures and the ratings, about 3 MB, checked against its
+checksums and put in place all at once. If that fails, the data already here stays in use. Only when it's
+missing or more than two sessions late does the app get the figures from SEC itself. The first time that
+takes an hour or two and a few GB of download, little of it kept; later only new filings are fetched.
+
+Two settings turn downloads off: `PUBLISHED=0` the published data, and `BULK=0` everything for all stocks.
+With `BULK=0` reports and rankings come from what is already stored, as of its latest day.
 
 SEC asks automated clients to say who to contact. Most company figures come through without it, but
 if some are missing, start with your own address, which is sent to SEC and nowhere else:
@@ -50,6 +60,8 @@ from. Nothing is asked for while the page is hidden or the market is closed. Rat
 last download's close.
 
 Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISHED` (this project's releases).
+
+## About the figures
 
 Earnings per share are GAAP diluted EPS as filed with SEC, not adjusted ("non-GAAP") EPS: SEC's data
 doesn't carry adjusted figures, and we haven't found a free source for them that needs no key.
@@ -95,7 +107,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   different windows. The count beside each rule shows how many stocks still match. Missing values fail
   that rule. Select a rule to edit it. Save and run stores screens in this browser. Stars save immediately.
   Dollar and share amounts accept K, M, B and T (for example, 500M or 10B). Checklist uses the selected stock’s chart data and shows when the last screen used another date.
-- The table sorts, lets you choose, save and lock columns, flags stocks, prints and exports.
+- The table sorts, lets you choose, save and lock columns, and exports as CSV. Keys 1 to 5 put
+  coloured flags on stocks, which it filters and sorts by. Not there yet: printing.
   Every table shows each stock's Combined, 12-month strength, EPS and industry group ratings
   once all figures are in.
   Print beside the table puts all its rows on paper, and Print over the chart puts the chart with the
@@ -164,8 +177,9 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 ### The market
 - Index charts, days of heavy selling, and how much of the market is rising.
 - Industry groups ranked in a table.
-- Reports: new highs, stocks near a buy point, breaking out today, top ratings, earnings just
-  reported and coming up, biggest rises in volume.
+- Reports: new highs, stocks near a buy point, breaking out today, earnings just reported, biggest
+  rises in volume. Not there yet: top ratings (until then, a screen with a minimum rating finds them),
+  and earnings coming up.
 
 ## Owners
 

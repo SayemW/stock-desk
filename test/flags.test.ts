@@ -39,6 +39,10 @@ test("a filter lets its flags through, and a stock flagged anew stays until anot
   assert.equal(shown(), "ABC");
 });
 
+test("all flagged stocks come by flag, then by symbol", () => {
+  assert.deepEqual(flagStore('{"C":2,"B":1,"A":2}').all(), ["B", "A", "C"]);
+});
+
 test("flags sort by their number with unflagged stocks last, and export under a heading", () => {
   const rows = [{ symbol: "A", flag: null }, { symbol: "B", flag: 3 }, { symbol: "C", flag: 1 }];
   assert.deepEqual(rows.toSorted((a, b) => compare(a, b, { key: "flag", down: false })).map((r) => r.symbol), ["C", "B", "A"]);

@@ -23,6 +23,8 @@ export function flagStore(raw: string | null) {
   const fits = (flag: number | undefined) => filter === null || (filter === "any" ? !!flag : filter === "none" ? !flag : flag === filter);
   return {
     of: (symbol: string) => flags.get(symbol) ?? null,
+    /** Every flagged stock: by flag, then by symbol. */
+    all: () => [...flags].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([symbol]) => symbol),
     get filter() { return filter; },
     text: () => JSON.stringify(Object.fromEntries(flags)),
     shows: (symbol: string) => fits(flags.get(symbol)) || staying.has(symbol),
@@ -123,10 +125,7 @@ export function makeFlags() {
   });
 
   return {
-    of: store.of,
-    shows: store.shows,
-    settle: store.settle,
-    put,
+    of: store.of, all: store.all, shows: store.shows, settle: store.settle, put,
     attach: (table: Hooks) => void (hooks = table),
     /** What the table is cut down to, for the line that counts its rows. */
     about: () => (store.filter === null ? "" : store.filter === "any" ? "any flag" : store.filter === "none" ? "no flag" : `flag ${nameOf(store.filter)}`),

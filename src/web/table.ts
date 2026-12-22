@@ -48,6 +48,7 @@ class StockTable {
   extra = new Map<string, TableValues["rows"][number]>();
   quotes = new Map<string, TimedQuote>();
   generation = 0;
+  measuring: Promise<void> = Promise.resolve();
   count = document.querySelector<HTMLElement>("#row-count")!;
   /** How many stocks the list has and of when, apart from the flags' filter. */
   counted = "";
@@ -260,8 +261,14 @@ class StockTable {
   }
 
   reload() {
-    void this.refresh();
+    this.measuring = this.refresh();
     this.draw();
+  }
+
+  /** The stocks that have no measures yet, once the latest question about them is answered. */
+  async unmeasured() {
+    for (let asked; asked !== this.measuring; ) await (asked = this.measuring);
+    return this.entries.map(e => e.symbol).filter(symbol => !this.extra.has(symbol));
   }
 
   setScores(next: (symbol: string) => Partial<Scores>) {
