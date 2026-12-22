@@ -16,6 +16,16 @@ interface ChartAnswer {
   };
 }
 
+/**
+ * Yahoo also lists spin-offs as splits, as ratios like 1253:1000, though the share count stays.
+ * Real splits reduce to small numbers: 4:1, 3:2, 21:20, 1:8.
+ */
+function isShareSplit(numerator: number, denominator: number): boolean {
+  let a = numerator, b = denominator;
+  while (b > 1e-6) [a, b] = [b, a % b];
+  return Math.min(numerator, denominator) / a <= 20 + 1e-6;
+}
+
 export function parseChart(symbol: string, answer: ChartAnswer): History {
   const result = answer.chart.result?.[0];
   if (!result?.timestamp) throw new Error(`No prices for ${symbol}`);
@@ -33,6 +43,7 @@ export function parseChart(symbol: string, answer: ChartAnswer): History {
     });
   });
   const splits: Split[] = Object.values(result.events?.splits ?? {})
+    .filter((s) => isShareSplit(s.numerator, s.denominator))
     .map((s) => ({ date: day(s.date), ratio: s.numerator / s.denominator }))
     .sort((a, b) => a.date.localeCompare(b.date));
   return {

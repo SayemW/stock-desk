@@ -66,7 +66,12 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
-  const url = new URL(req.url ?? "/", "http://localhost");
+  // Joined rather than resolved, so that a path like "//" stays a path.
+  const url = URL.parse(`http://localhost${req.url}`);
+  if (!url) {
+    res.writeHead(400).end("Bad request");
+    return;
+  }
   if (url.pathname.startsWith("/api/")) {
     try {
       const body = JSON.stringify(await api(req, url));

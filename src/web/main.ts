@@ -53,7 +53,7 @@ async function select(next: string) {
     const found = await get<SymbolInfo[]>(`search?q=${enc(next)}`);
     if (symbol !== next) return;
     const info = found.find((s) => s.symbol === next);
-    $("#title").replaceChildren(el("b", next), ` ${info?.name ?? ""} · ${info?.exchange ?? ""} · first traded ${history.firstTradeDate ?? "?"}`);
+    $("#title").replaceChildren(el("b", next), ` ${[info?.name, info?.exchange, `first traded ${history.firstTradeDate ?? "?"}`].filter(Boolean).join(" · ")}`);
     await draw();
     // Prices show at once; the figures follow.
     try {
