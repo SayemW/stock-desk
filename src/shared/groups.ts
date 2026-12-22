@@ -24,6 +24,11 @@ export interface Group {
 /** Fewer scored stocks than this say too little about an industry. */
 const FEWEST = 3;
 
+/** Its members that can speak for it, strongest first. */
+export function leaders(group: Group): Member[] {
+  return group.members.filter((m) => m.score !== null && m.counts !== false);
+}
+
 function median(sorted: number[]): number {
   const middle = sorted.length >> 1;
   return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
@@ -33,7 +38,7 @@ export function rankGroups(members: readonly Member[]): Group[] {
   const groups = Map.groupBy(members.filter((m) => m.industry), (m) => m.industry);
   const scored = [...groups].flatMap(([name, list]) => {
     const sorted = [...list].sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity) || a.symbol.localeCompare(b.symbol));
-    const scores = sorted.flatMap((m) => (m.score === null || m.counts === false ? [] : [m.score]));
+    const scores = leaders({ members: sorted } as Group).map((m) => m.score!);
     return scores.length < FEWEST ? [] : [{ name, score: median(scores), members: sorted }];
   });
   scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));

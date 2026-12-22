@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assignGroups, theme } from "../src/shared/groupings.ts";
-import { rankGroups } from "../src/shared/groups.ts";
+import { leaders, rankGroups } from "../src/shared/groups.ts";
 
 test("codes go to our themes, the narrower range first", () => {
   assert.deepEqual(
@@ -34,4 +34,10 @@ test("with no share count, heavy trading counts as large", () => {
   }));
   companies.push({ symbol: "DUAL", sic: "7372", marketValue: null as never, traded: 5e9 });
   assert.equal(assignGroups(companies).get("DUAL"), "Software and internet: large");
+});
+
+test("stocks too small to count don't lead their group, and royalty codes have a theme", () => {
+  const members = ["TINY", "AAA", "BBB", "CCC"].map((symbol, i) => ({ symbol, industry: "X", score: 10 - i, counts: symbol !== "TINY" }));
+  assert.deepEqual(leaders(rankGroups(members)[0]!).map((m) => m.symbol), ["AAA", "BBB", "CCC"]);
+  for (const code of ["6792", "6794", "6795", "6799"]) assert.notEqual(theme("Z", code), "");
 });

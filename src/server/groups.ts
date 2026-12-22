@@ -2,7 +2,7 @@
 import { allBars } from "./bulk.ts";
 import { allCompanies } from "./companies.ts";
 import { assignGroups } from "../shared/groupings.ts";
-import { rankGroups, type Group } from "../shared/groups.ts";
+import { leaders, rankGroups, type Group } from "../shared/groups.ts";
 import { strengthScores } from "../shared/ratings.ts";
 import { percentChange } from "../shared/series.ts";
 import type { Bar, IndustryView } from "../shared/types.ts";
@@ -77,7 +77,7 @@ export function industryOf(symbol: string): IndustryView | null {
   const all = [...industries].filter(([, industry]) => industry === name).map(([s]) => s);
   const today = all.flatMap((s) => days.get(s) ?? []);
   const changes = today.flatMap((d) => (d.change === null ? [] : [d.change])).sort((a, b) => a - b);
-  const rated = now?.members.filter((m) => m.score !== null).map((m) => m.symbol) ?? [];
+  const rated = now ? leaders(now).map((m) => m.symbol) : [];
   const place = rated.indexOf(symbol);
   return {
     name,
@@ -97,5 +97,5 @@ export function industryOf(symbol: string): IndustryView | null {
 
 /** Every ranked group, strongest first. */
 export function groupTable() {
-  return currentGroups().map((g) => ({ rank: g.rank, name: g.name, stocks: g.members.length, strongest: g.members[0]!.symbol }));
+  return currentGroups().map((g) => ({ rank: g.rank, name: g.name, stocks: g.members.length, strongest: leaders(g)[0]!.symbol }));
 }
