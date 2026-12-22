@@ -13,7 +13,8 @@ import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { groupRating } from "../shared/formulas.ts";
-import { growthValues, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
+import { daysBefore } from "../shared/full-day.ts";
+import { fullDay, growthValues, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
@@ -260,7 +261,7 @@ export function stocksOf(ranks: Ranks, { stocks, snapshot } = latest): Stocks {
     // Of a company not read yet, null would say that it has none.
     return found ?? (COMPANY_ONLY.has(id) && !(id in stock.values) ? undefined : null);
   }
-  return { ...snapshot, symbols: all.map((s) => s.symbol), names: all.map((s) => s.name), value };
+  return { ...snapshot, symbols: all.map((s) => s.symbol), names: all.map((s) => s.name), value, before: (i) => daysBefore(all[i]!.series, fullDay(all[i]!.series)) };
 }
 
 function valid<T>(read: T | string): T {

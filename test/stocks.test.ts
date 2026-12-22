@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readTable, shortTable, type Table } from "../src/shared/files.ts";
-import { fromTable, justReported, readAsked, readScreen, resultsExpected, screen, topRated, values } from "../src/shared/stocks.ts";
+import { BEFORE, fromTable, justReported, readAsked, readScreen, resultsExpected, screen, topRated, values } from "../src/shared/stocks.ts";
 
 const TODAY = "2026-12-21";
 /** Four stocks: one that hasn't traded today, and one whose company hasn't been read. */
@@ -28,9 +28,16 @@ test("a screen looks at the stocks that traded on the latest day, and a stock wi
 test("the table's values come in the order asked for, with each stock's own day", () => {
   const { rows } = values(stocks, { symbols: ["OLD", "NOWHERE", "B"], ids: ["price", "changeOver:12:m"] });
   assert.deepEqual(rows, [
-    { symbol: "OLD", name: "Oo", values: { price: 90, "changeOver:12:m": 5 }, priceDay: "2026-12-18", partial: false },
-    { symbol: "B", name: "Bb", values: { price: 20, "changeOver:12:m": 10, epsEstimated: true }, priceDay: TODAY, partial: true },
+    { symbol: "OLD", name: "Oo", values: { price: 90, "changeOver:12:m": 5 }, priceDay: "2026-12-18", partial: false, before: null },
+    { symbol: "B", name: "Bb", values: { price: 20, "changeOver:12:m": 10, epsEstimated: true }, priceDay: TODAY, partial: true, before: null },
   ]);
+});
+
+test("what today's whole-day figures need comes back from the table's columns", () => {
+  const before = [{ day: "2026-12-18", close: 9.5, fifty: { average: 1000, dollars: 5e6, up: 700, down: 0 }, ranges: 41.25 }, { day: "2026-12-18", close: 3, fifty: null, ranges: null }];
+  const columns = Object.fromEntries(Object.entries(BEFORE).map(([key, of]) => [key, [...before.map(of), null, null]]));
+  const { rows } = values(fromTable(readTable(shortTable({ ...table, columns: { ...table.columns, ...columns } }))), { symbols: ["A", "B", "OLD"], ids: [] });
+  assert.deepEqual(rows.map((r) => r.before), [...before, null]);
 });
 
 test("a period without a column is worked out from the closes, and is left out where there are none", () => {
