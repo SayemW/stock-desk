@@ -27,21 +27,21 @@ export function makeGoogle(online: Online): Google {
   // From the settings, never from what a request calls this server.
   const back = `${online.address}/auth/back`;
   const options = online.issuer.startsWith("http:") ? { execute: [openid.allowInsecureRequests] } : undefined;
-  let asked: Promise<openid.Configuration> | undefined;
-  /** Google's addresses and keys, asked for once; after a failure, again the next time. */
-  const google = () => (asked ??= openid
-    .discovery(new URL(online.issuer), online.id, undefined, openid.ClientSecretPost(online.secret), options)
-    .catch((error: unknown) => {
-      asked = undefined;
-      throw error;
-    }));
+  let kept: openid.Configuration | undefined;
+  /**
+   * Google's addresses and keys, asked for once; after a failure, again the next time. Kept once they're
+   * there and not while they're asked for: at the host no call can wait for another one's answer.
+   */
+  const google = async () => (kept ??= await openid
+    .discovery(new URL(online.issuer), online.id, undefined, openid.ClientSecretPost(online.secret), options));
 
   return {
     async begin() {
       const way = { state: openid.randomState(), nonce: openid.randomNonce(), verifier: openid.randomPKCECodeVerifier() };
       const at = openid.buildAuthorizationUrl(await google(), {
         redirect_uri: back,
-        scope: "openid email profile",
+        // The address is asked for only where it's compared with a list.
+        scope: online.who === "invited" ? "openid email profile" : "openid profile",
         state: way.state,
         nonce: way.nonce,
         code_challenge: await openid.calculatePKCECodeChallenge(way.verifier),
