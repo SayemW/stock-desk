@@ -57,8 +57,11 @@ the latest session. All four reports require a close of at least $10 and an aver
 ### Finding and flipping through stocks
 - Search by symbol or company name.
 - Screens (saved sets of rules, in folders), lists, and reports, each opening as a table.
-  Choose Screens… to save price, volume and quarterly growth rules in this browser. All rules must match on the latest
-  available trading day. Growth uses the latest cached quarter (up to 200 days old). Pick saved screens by folder in the report menu.
+  Choose Screens… to combine ratings, quarterly growth, industry ranks, market value and other measures.
+  Set minimums, maximums, grades, dates or yes/no conditions. Add a period measure again to compare
+  different windows. The count beside each rule shows how many stocks still match. Missing values fail
+  that rule. Select a rule to edit it. Save and run keeps your screens and starred measures in this
+  browser. Checklist checks the same rules against stored prices, which can differ from the live chart.
 - The table sorts, lets you choose, save and lock columns, flags stocks, prints and exports.
   Every table shows each stock's Combined, 12-month strength, EPS and industry group ratings
   once all figures are in.
