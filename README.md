@@ -105,7 +105,11 @@ After the first start, run `npm run owners` in the project folder to import four
 `npm run owners -- 1` for just the latest available quarter. Use the same `DATA_DIR` as the app.
 Reopen Owners to see the results. Rerun to add newer quarters. The importer skips saved dates,
 downloads about 300 MB per quarter and deletes the temporary files after each quarter.
-It needs the optional DuckDB package. The rest of the app runs without it.
+
+The default install includes DuckDB for this import. Its size varies by platform (roughly
+100–190 MB in our tests). For a smaller first install, run `npm install --omit=optional` and
+then `npm start`. You can still view previously imported counts. Run `npm install --include=optional`
+before importing new data or running the full TypeScript check.
 
 The [public N-PORT mirror](https://huggingface.co/datasets/trader298/sec-nport) supplies tables from
 [SEC Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets).
