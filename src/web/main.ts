@@ -1,4 +1,5 @@
 import { checklist } from "./checklist.ts";
+import { showPressure } from "./pressure.ts";
 import { showRatings } from "./ratings.ts";
 import type { RatingReport } from "../shared/ratings.ts";
 import type { BulkStatus } from "../server/bulk.ts";
@@ -51,6 +52,7 @@ function showKeep() {
 
 async function select(next: string) {
   symbol = next;
+  $("#pressure").replaceChildren();
   showRatings($("#ratings"), symbol, ratings, priceStatus);
   location.hash = next;
   table.select(next);
@@ -63,6 +65,7 @@ async function select(next: string) {
     const history = await get<History>(`history/${enc(next)}`);
     if (symbol !== next) return;
     current = { history, figures: null };
+    showPressure($("#pressure"), history.bars);
     panels.show({ symbol, history });
     const found = await get<SymbolInfo[]>(`search?q=${enc(next)}`);
     if (symbol !== next) return;
@@ -247,6 +250,7 @@ input.onkeydown = (e) => {
 };
 
 document.addEventListener("keydown", (e) => {
+  if ($<HTMLDialogElement>("#editor").open) return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") input.focus();
   else if (e.key === "ArrowDown") step(1);
