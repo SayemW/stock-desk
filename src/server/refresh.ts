@@ -1,5 +1,5 @@
 // Brings all stocks' data up to date, and works out from it what needs every stock.
-import { combine, type Grades } from "../shared/combined.ts";
+import { combine, priceParts, type Grades } from "../shared/combined.ts";
 import { companyRatings } from "../shared/company-ratings.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import { bulkStatus, download, storedDay } from "./bulk.ts";
@@ -98,14 +98,14 @@ async function rankStored() {
     await buildReports(stocks);
     throw error;
   });
-  const reports = reportsBuilder(stocks), strength = strengthBuilder(index, await listed());
+  const reports = reportsBuilder(stocks), strength = strengthBuilder(index, await listed()), others = priceParts();
   const groups = groupsBuilder(companies, index), measures = measuresBuilder(stocks, companies, index);
-  await readPrices(symbols, [reports, strength, groups, measures]);
+  await readPrices(symbols, [reports, strength, others, groups, measures]);
   reports.finish();
   const prices = bulkStatus(symbols, false).complete ? strength.finish() : null;
   ratings = prices;
   groups.finish();
-  if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next);
+  if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next, others.parts);
   measures.finish();
 }
 

@@ -64,9 +64,11 @@ test("pressure letters start where the reference's do", () => {
   assert.deepEqual(starts.map((x) => f.pressureLetter(x - 0.001)), letters.slice(1));
 });
 
-test("the combined score needs its first three parts, and stands low without the last", () => {
-  const all = { strength: 90, earnings: 80, industry: 70, business: 60 };
-  assert.equal(f.combinedScore(all), 2 * 90 + 2 * 80 + 70 + 60);
-  assert.equal(f.combinedScore({ ...all, business: null }), 2 * 90 + 2 * 80 + 70 + 33);
-  for (const part of ["strength", "earnings", "industry"]) assert.equal(f.combinedScore({ ...all, [part]: null }), null);
+test("the combined score adds up its parts, each from 0 to 1", () => {
+  const best = { strength: 99, earnings: 99, buying: "A+", quality: "A", industry: { rank: 1, of: 40 }, offHigh: 0 };
+  near(f.combinedScore(best), 0.99 * 1.84 + 0.34 + 0.275 + 0.4);
+  near(f.combinedScore({ strength: 50, earnings: 20, buying: "D-", quality: "D", industry: { rank: 40, of: 40 }, offHigh: -0.1 }),
+    0.5 + 0.84 * 0.2 + 0.34 / 12 + 0.275 / 4 + 0.4 / 40 - 0.0145);
+  near(f.combinedScore({ strength: 0, earnings: 0, buying: "E", quality: "E", industry: null, offHigh: 0 }), 0.2);
+  near(f.combinedScore({ strength: 0, earnings: 0, buying: null, quality: null, industry: null, offHigh: 0 }), (0.34 + 0.275 + 0.4) / 2);
 });

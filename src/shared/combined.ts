@@ -1,35 +1,43 @@
 // The combined rating, from the ratings worked out before it.
-import { combinedScore, groupRating, type Components } from "./formulas.ts";
-import { rankMetrics } from "./ratings.ts";
+import { combinedScore, groupRating, ratingAmong, type Components } from "./formulas.ts";
+import { volumePressure } from "./pressure.ts";
+import { gradeScores } from "./ratings.ts";
 import type { RatingReport } from "./strength.ts";
 import type { CompanyRatings } from "./company-ratings.ts";
 import type { Group } from "./groups.ts";
+import type { Bar } from "./types.ts";
 
-/** Ranks the scores as they are: rounding them first would make ties. */
-export function combinedRatings(rows: Iterable<Components & { symbol: string }>) {
-  return rankMetrics(Array.from(rows, (row) => ({ symbol: row.symbol, combined: combinedScore(row) })), ["combined"]);
+type FromPrices = Pick<Components, "buying" | "offHigh">;
+
+/** Takes one stock's bars at a time, for what the combined rating needs of them besides the strength. */
+export function priceParts() {
+  const parts = new Map<string, FromPrices>();
+  return {
+    parts,
+    add(symbol: string, bars: readonly Bar[]) {
+      const last = bars.at(-1);
+      if (!last) return;
+      const high = bars.slice(-252).reduce((most, b) => Math.max(most, b.high), 0);
+      parts.set(symbol, { buying: volumePressure(bars.filter((b) => !b.partial))?.grade ?? null, offHigh: last.close / high - 1 });
+    },
+  };
 }
 
-export function combine(groups: readonly Group[], prices: NonNullable<RatingReport>, companies: Pick<CompanyRatings, "ranks" | "counts">) {
-  const industry = new Map<string, number | null>();
-  for (const group of groups) {
-    const rating = groupRating(group.rank, group.of);
-    for (const member of group.members) industry.set(member.symbol, rating);
+/** Rates the stocks that have both a strength and an earnings rating. */
+export function combine(groups: readonly Group[], prices: NonNullable<RatingReport>, companies: Pick<CompanyRatings, "ranks">, parts: ReadonlyMap<string, FromPrices>) {
+  const groupOf = new Map(groups.flatMap((group) => group.members.map((member) => [member.symbol, group] as const)));
+  const scores = new Map<string, number>();
+  for (const [symbol, { earnings, business }] of Object.entries(companies.ranks)) {
+    const strength = prices.ratings[symbol]?.months12 ?? null, part = parts.get(symbol);
+    if (strength === null || earnings === null || !part) continue;
+    scores.set(symbol, combinedScore({ strength, earnings, quality: business, industry: groupOf.get(symbol) ?? null, ...part }));
   }
-  const scores = combinedRatings(Object.entries(companies.ranks).map(([symbol, row]) => ({
-    symbol,
-    earnings: row.earnings,
-    strength: prices.ratings[symbol]?.months12 ?? prices.hidden?.[symbol] ?? null,
-    industry: industry.get(symbol) ?? null,
-    // The middle of the letter's fifth, on the scale of the others.
-    business: row.business === null ? null : 10 + 20 * "EDCBA".indexOf(row.business),
-  })));
-  const combined = Object.fromEntries(Array.from(scores, ([symbol, row]) => [symbol, row.combined]));
+  const rated = gradeScores(scores, ratingAmong);
   return {
     date: prices.date,
-    industry: Object.fromEntries(industry),
-    combined,
-    count: Object.values(combined).filter((rank) => rank !== null).length,
+    industry: Object.fromEntries(Array.from(groupOf, ([symbol, group]) => [symbol, groupRating(group.rank, group.of)])),
+    combined: Object.fromEntries(Object.keys(companies.ranks).map((symbol) => [symbol, rated.get(symbol) ?? null])),
+    count: rated.size,
   };
 }
 
