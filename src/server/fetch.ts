@@ -20,3 +20,17 @@ export function politeClient(gap: number, userAgent = USER_AGENT) {
     return res;
   };
 }
+
+/** Lets every worker hold off together after one is told to slow down. */
+export function holdOff() {
+  let until = 0;
+  return {
+    // Another worker may lengthen the wait while this one sleeps.
+    async wait() {
+      while (Date.now() < until) await new Promise((r) => setTimeout(r, until - Date.now()));
+    },
+    hold(ms: number) {
+      until = Math.max(until, Date.now() + ms);
+    },
+  };
+}
