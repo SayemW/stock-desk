@@ -60,6 +60,8 @@ export function priceMarks(bars: readonly Bar[], timeframe: Timeframe, firstDay:
 interface Marked {
   symbol: string;
   bars: Bar[];
+  /** How many of the first bars aren't drawn, nor anything written on them. */
+  hidden: number;
   timeframe: Timeframe;
   /** The first bar's day, where it's the stock's first day of trading. */
   firstDay: string;
@@ -76,15 +78,16 @@ interface Writers {
 }
 
 export function makeMarks(write: Writers, colors: ChartColors) {
-  let on: Marked = { symbol: "", bars: [], timeframe: "D", firstDay: "", markers: [], levels: [], lastStrength: undefined };
+  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], lastStrength: undefined };
   let news = { symbol: "", days: [] as string[] };
   let strength = { symbol: "", value: null as number | null };
 
   function mark() {
     const headlines = newsMarkers(news.symbol === on.symbol ? news.days : [], on.bars, colors.news);
-    const all = [...on.markers, ...headlines].sort((a, b) => String(a.time).localeCompare(String(b.time)));
+    const first = on.bars[on.hidden]?.time ?? "";
+    const all = [...on.markers, ...headlines].filter((m) => String(m.time) >= first).sort((a, b) => String(a.time).localeCompare(String(b.time)));
     write.markers.setMarkers(all);
-    write.prices.show(on.bars.length ? priceMarks(on.bars, on.timeframe, on.firstDay, all) : [], on.levels);
+    write.prices.show(on.bars.length ? priceMarks(on.bars, on.timeframe, on.firstDay, all).filter((m) => m.time >= first) : [], on.levels);
   }
 
   /** The 12-month strength rating, at the end of its line. */

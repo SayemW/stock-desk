@@ -61,6 +61,19 @@ export function lastFullDay(daily: Bar[]): Bar {
   return daily.findLast((b) => !b.partial) ?? daily.at(-1)!;
 }
 
+/** Sessions a new high or low is measured against. */
+const YEAR = 252;
+
+/**
+ * Whether the latest day went over every high, or under every low, of the 252 sessions before it,
+ * even if the close came back. Neither for a stock without that many.
+ */
+export function yearExtremes(daily: readonly Bar[]): { high: boolean; low: boolean } {
+  const last = daily.at(-1), before = daily.slice(-YEAR - 1, -1);
+  if (!last || before.length < YEAR) return { high: false, low: false };
+  return { high: before.every((b) => b.high < last.high), low: before.every((b) => b.low > last.low) };
+}
+
 /** Sessions in the average daily range. */
 export const RANGE_DAYS = 21;
 

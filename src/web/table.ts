@@ -30,6 +30,8 @@ function columns(ids: string[]) {
 }
 type Rated = Entry & { values?: Record<string, Value> };
 function read(row: Rated, key: string) {
+  // The stored growth is from before the results this row is listed for.
+  if (row.awaiting && (key === "epsChange0" || key === "salesChange0")) return null;
   if (row.values && key in row.values) return row.values[key];
   return row[fallback[key] ?? key as keyof Entry];
 }

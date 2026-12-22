@@ -3,7 +3,6 @@ import type { IncomingMessage } from "node:http";
 import { INDEXES } from "../shared/market.ts";
 import { MEASURES } from "../shared/measures.ts";
 import { alertQuotes } from "./alerts.ts";
-import { quarterlyGrowth } from "./companies.ts";
 import { HttpError } from "./fetch.ts";
 import { groupTable, industryOf } from "./groups.ts";
 import { lists } from "./list-routes.ts";
@@ -50,7 +49,7 @@ interface Request { req: IncomingMessage; query: URLSearchParams }
 /** Addresses by themselves: /api/NAME. */
 const GENERAL: Record<string, (request: Request) => unknown> = {
   search: ({ query }) => find(query.get("q") ?? ""),
-  ratings: async () => ((await priceStatus()).complete ? ranks().prices : null),
+  ratings: () => ranks().prices,
   "alert-quotes": ({ query }) => alertQuotes(query.getAll("symbol")),
   "company-ratings": () => ranks().grades,
   status,
@@ -65,8 +64,7 @@ const GENERAL: Record<string, (request: Request) => unknown> = {
 
 /** Addresses about something: /api/NAME/ARG. */
 const ABOUT: Record<string, (arg: string, request: Request) => unknown> = {
-  growth: (symbol) => quarterlyGrowth(symbol).get(symbol) ?? null,
-  reports: async (name) => report(name, await priceStatus()),
+  reports: async (name) => report(name, await priceStatus(), (await figureStatus()).complete),
   watch: (id, { req, query }) => lists(req, id, query),
   owners,
 };

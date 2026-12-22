@@ -19,8 +19,8 @@
     <button id="keep"></button>
     <span id="status" role="status"></span>
     <span id="download"></span>
-    <span id="asof" title="When the newest price on the screen traded, and the close the ratings were worked out from"></span>
     <time id="today" title="Latest day of prices for this stock"></time>
+    <span id="asof" title="When the newest price on the screen traded, and the close the ratings were worked out from"></span>
     <a id="help" href="/help.html" target="_blank">Help</a>
   </header>
   <main>
@@ -53,7 +53,7 @@
         <aside id="figures"><section id="years"></section><section id="ratings"></section></aside>
         <button id="fold" aria-controls="figures"></button>
         <div id="chartside">
-          <div id="titlebar"><div id="compare" role="group" aria-label="Compare"></div><div id="draw" role="group" aria-label="Drawing tools"></div></div>
+          <div id="titlebar"><div id="type" role="group" aria-label="Chart type"></div><div id="compare" role="group" aria-label="Compare"></div><div id="draw" role="group" aria-label="Drawing tools"></div></div>
           <div id="legend"></div>
           <div id="chart"></div>
         </div>
@@ -73,6 +73,7 @@
           <option value="breaking-out">Breaking out today</option>
           <option value="new-highs">New 52-week highs</option>
           <option value="volume-leaders">Biggest volume rises</option>
+          <option value="just-reported">Just reported earnings</option>
         </select>
         <button id="screens">Screens…</button>
         <button id="play">▶ Play</button>

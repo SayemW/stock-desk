@@ -14,8 +14,14 @@ const folder = mkdtempSync(join(tmpdir(), "stock-desk-"));
 /** What the pretended GitHub answers, by path. */
 const site = new Map<string, Buffer>();
 const asked: string[] = [];
+/** How many of the next requests it fails. */
+let failing = 0;
 const server = createServer((req, res) => {
   asked.push(req.url!);
+  if (failing > 0) {
+    failing--;
+    return void res.writeHead(503).end();
+  }
   const found = site.get(req.url!);
   res.writeHead(found ? 200 : 404).end(found);
 });
@@ -24,7 +30,7 @@ after(() => { server.close(); server.closeAllConnections(); });
 
 process.env.DATA_DIR = folder;
 process.env.PUBLISHED = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-const { covered, lateSince, publishedRatings, publishedState, updatePublished } = await import("../src/server/published.ts");
+const { covered, lateSince, publishedRanks, publishedState, updatePublished } = await import("../src/server/published.ts");
 const { allCompanies } = await import("../src/server/companies.ts");
 const { allBars } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
@@ -49,7 +55,13 @@ const company = (symbol: string, industry: string) => [symbol, "ok", "3 x", JSON
 const companies = (industry: string, symbols = ["AAA", "BBB"]) => sqlite("companies", COMPANIES, symbols.map((s) => company(s, industry)));
 const bars = (close: number) => JSON.stringify([{ time: "2026-12-21", open: 1, high: 1, low: 1, close, volume: 1 }]);
 const prices = (close: number) => sqlite("prices", PRICES, [["AAA", "ok", bars(close), 1, "[]", null, null]]);
-const ratings = (n: number) => Buffer.from(JSON.stringify({ n }));
+const ratings = (combined: number, date = "2026-12-21") => Buffer.from(JSON.stringify({
+  day: date,
+  prices: { date, counts: {}, prior: [], ratings: { AAA: { months3: 1, months6: 1, months12: 1 } } },
+  grades: { ranks: {}, counts: {}, unrated: {}, strength: { date, industry: {}, combined: { AAA: combined }, count: 1 } },
+}));
+/** As of an afternoon on which all builds here are recent. */
+const combined = () => publishedRanks(Date.parse("2026-12-23T18:00:00Z"))?.grades?.strength?.combined.AAA;
 
 function publish(day: string, contents: Partial<Record<FileKind, Buffer>>, change: (m: Manifest) => void = () => {}) {
   const manifest: Manifest = {
@@ -84,7 +96,7 @@ function tidy() {
 function unchanged() {
   assert.deepEqual(industries(), ["AAA old", "BBB old"]);
   assert.equal([...allBars(["AAA"])][0]![1][0]!.close, 10);
-  assert.deepEqual([publishedState()!.day, publishedRatings()], ["2026-12-21", { n: 1 }]);
+  assert.deepEqual([publishedState()!.day, combined()], ["2026-12-21", 1]);
   tidy();
 }
 
@@ -94,8 +106,8 @@ test("a newer day replaces everything at once, and lists stay", async () => {
   assert.equal(await updatePublished(), true);
   assert.deepEqual(industries(), ["BBB new", "CCC new"]);
   assert.equal([...allBars(["AAA"])][0]![1][0]!.close, 20);
-  assert.deepEqual([publishedState(), publishedRatings()],
-    [{ day: "2026-12-22", built: "2026-12-22T22:00:00Z", kinds: ["companies", "prices", "ratings"] }, { n: 2 }]);
+  assert.deepEqual([publishedState(), combined()],
+    [{ day: "2026-12-22", built: "2026-12-22T22:00:00Z", kinds: ["companies", "prices", "ratings"] }, 2]);
   assert.deepEqual(readLists(db), lists);
   tidy();
   // The keys came along: storing a company again must replace it.
@@ -105,6 +117,16 @@ test("a newer day replaces everything at once, and lists stay", async () => {
 test("the same build again costs one small request", async () => {
   assert.equal(await updatePublished(), false);
   assert.deepEqual(asked, ["/latest/download/manifest.json"]);
+});
+
+test("a moment of trouble is waited out, a longer one changes nothing", async () => {
+  publish("2026-12-22", next());
+  failing = 3;
+  assert.equal(await updatePublished([1, 1]), false);
+  unchanged();
+  failing = 2;
+  assert.equal(await updatePublished([1, 1]), true);
+  assert.equal(publishedState()!.day, "2026-12-22");
 });
 
 test("without published prices, our own stay", async () => {
@@ -126,6 +148,7 @@ const broken: Record<string, () => void> = {
   "far fewer companies than here": () => publish("2026-12-22", { ...next(), companies: companies("new", ["AAA"]) }, (m) => { m.counts.companies = 1; }),
   "a table without a column we need": () => publish("2026-12-22", { ...next(), prices: sqlite("prices", "symbol TEXT, outcome TEXT", [["AAA", "ok"]]) }),
   "ratings that aren't JSON": () => publish("2026-12-22", { ...next(), ratings: Buffer.from("{") }),
+  "ratings without a combined one": () => publish("2026-12-22", { ...next(), ratings: Buffer.from('{"prices":{"ratings":{},"prior":[]},"grades":{"ranks":{}}}') }),
   "a format from the future": () => publish("2026-12-22", next(), (m) => { (m as { format: number }).format = 2; }),
   "no manifest": () => { site.clear(); },
 };
@@ -159,4 +182,9 @@ test("a missed build or two don't start our own download", () => {
   assert.deepEqual(["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-28"].map((d) => lateSince(at(d))), [null, null, "2026-12-21", null]);
   db.exec(`UPDATE published SET kinds = '["ratings"]'`);
   assert.equal(covered("companies", at("2026-12-22")), false);
+});
+
+test("published ratings that are too old aren't used", () => {
+  assert.equal(combined(), 1);
+  assert.equal(publishedRanks(Date.parse("2026-12-29T18:00:00Z")), null);
 });
