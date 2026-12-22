@@ -152,3 +152,12 @@ export interface IndustryView {
   rated: number;
   strongest: string[];
 }
+
+export interface Headline {
+  title: string;
+  publisher: string;
+  link: string;
+  /** Seconds since 1970, and the day in New York. */
+  time: number;
+  day: string;
+}

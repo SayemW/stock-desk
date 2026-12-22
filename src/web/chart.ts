@@ -44,6 +44,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
   const drawings = makeDrawings(chart, bars, toolbar);
   let shown: Bar[] = [];
   let baseText = "";
+  let news = { symbol: "", days: [] as string[] };
 
   function describe(bar: Bar | undefined, lengths: [number, string][]) {
     if (!bar) return legend.replaceChildren();
@@ -65,6 +66,10 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
   });
 
   return {
+    /** Days to mark with "N" from the next drawing on. */
+    setNews(symbol: string, days: string[]) {
+      news = { symbol, days };
+    },
     show(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
       shown = aggregate(history.bars, timeframe);
       lengths = AVERAGES[timeframe];
@@ -87,8 +92,15 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
       const selling = market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
       baseText = found.text;
       // Each announcement goes on the first bar on or after its day.
+      // One mark for each bar that has headlines.
+      const newsBars = new Set(
+        (news.symbol === history.symbol ? news.days : []).map((day) => (shown.find((b) => b.time >= day) ?? shown.at(-1))?.time),
+      );
       markers.setMarkers([
         ...found.markers,
+        ...[...newsBars].flatMap((time) =>
+          time ? [{ time: time as Time, position: "aboveBar" as const, shape: "circle" as const, color: "#8a5cc2", size: 0.6, text: "N" }] : [],
+        ),
         ...selling.map((day) => ({ time: day as Time, position: "aboveBar" as const, shape: "arrowDown" as const, color: down, size: 0.8 })),
         ...(figures?.quarters ?? []).flatMap((q) => {
           const bar = q.announced ? shown.find((b) => b.time >= q.announced!) : undefined;
