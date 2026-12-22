@@ -53,6 +53,9 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
   }
 
   return {
+    refresh(id: string) {
+      if (open?.id === id) draw();
+    },
     show(next: Stock) {
       if (open?.symbolOnly && stock.symbol === next.symbol) {
         stock = next;

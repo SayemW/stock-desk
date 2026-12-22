@@ -1,5 +1,6 @@
 import { showGrades } from "./grades.ts";
 import type { CompanyRatings } from "../shared/company-ratings.ts";
+import { checklist } from "./checklist.ts";
 import { showPressure } from "./pressure.ts";
 import { showRatings } from "./ratings.ts";
 import type { RatingReport } from "../shared/ratings.ts";
@@ -19,7 +20,7 @@ import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const chart = makeChart($("#chart"), $("#legend"));
-const panels = makePanels($("#strip"), $("#panel"), [basesPanel, notesPanel(() => play(false))]);
+const panels = makePanels($("#strip"), $("#panel"), [basesPanel, checklist, notesPanel(() => play(false))]);
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), select);
 const status = $("#status");
 const enc = encodeURIComponent;
@@ -145,6 +146,7 @@ async function changeList(path: string, method: string, creating = false) {
   }
 }
 
+document.addEventListener("screens-changed", () => panels.refresh("checklist"));
 const reports = makeReports(
   $<HTMLSelectElement>("#reports"),
   $("#report-title"),
