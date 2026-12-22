@@ -14,6 +14,7 @@ import { owners } from "./owners.ts";
 import { onPastDay } from "./past-routes.ts";
 import { figureStatus, priceStatus, ranks, status } from "./refresh.ts";
 import { market, report } from "./reports.ts";
+import type { Person } from "./sessions.ts";
 import { figures, known, measured, numbers, row } from "./stock.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history } from "./yahoo.ts";
@@ -87,8 +88,15 @@ const OF_STOCK: Record<string, (symbol: string) => unknown> = {
 
 const from = <T>(routes: Record<string, T>, name: string) => (Object.hasOwn(routes, name) ? routes[name] : undefined);
 
-export async function api(req: IncomingMessage, url: URL): Promise<unknown> {
+/** What belongs to a person: a visitor who hasn't signed in gets none of it. */
+const PERSONAL = new Set(["watch"]);
+/** Every first part of an address under /api. */
+export const NAMES = [GENERAL, ABOUT, OF_SYMBOL, OF_STOCK].flatMap(Object.keys);
+
+/** `person` is null for a visitor who hasn't signed in, never for the app on one's own computer. */
+export async function api(req: IncomingMessage, url: URL, person: Person | null): Promise<unknown> {
   const [, , name = "", arg] = url.pathname.split("/").map(decodeURIComponent);
+  if (!person && PERSONAL.has(name)) throw new HttpError(401, "Please sign in.");
   const request = { req, query: url.searchParams };
   const day = url.searchParams.get("day");
   // Never today's answer instead: a past day's page must not mix the two.
