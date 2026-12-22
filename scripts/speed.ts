@@ -18,6 +18,12 @@ const SEVEN = {
   ],
 };
 
+/** In the page: waits for an element, for 20 seconds at most. */
+const present = (selector: string) => `
+  for (const end = performance.now() + 20000; !document.querySelector("${selector}"); await new Promise((r) => setTimeout(r, 5))) {
+    if (performance.now() > end) throw new Error("Waited 20 s for ${selector}");
+  }`;
+
 /** In the page: waits for something to be true and then painted, and says how long since `from`. */
 const HELPERS = `
   window.text = (q) => document.querySelector(q)?.textContent ?? "";
@@ -73,7 +79,7 @@ async function firstPage(page: Page) {
   for (let i = 0; i < 3; i++) {
     await page.open("about:blank");
     await page.open(`${SITE}/#AAPL`);
-    await page.run(`while (!document.querySelector("#legend")) await new Promise((r) => setTimeout(r, 5)); ${HELPERS}`);
+    await page.run(present("#legend") + HELPERS);
     note("First page: prices drawn", await page.run(`return until(() => text("#legend"), 0)`));
     note("First page: name, ratings and years too", await page.run(`return until(() => named("AAPL") && rated() && years(), 0)`), await page.worked());
   }
@@ -100,7 +106,7 @@ async function tables(page: Page) {
   await page.run(`localStorage.setItem("stock-desk:screens", ${JSON.stringify(JSON.stringify([ALL, SEVEN]))})`);
   await page.open("about:blank");
   await page.open(`${SITE}/#AAPL`);
-  await page.run(`while (!document.querySelector("#reports option[value=speed-all]")) await new Promise((r) => setTimeout(r, 5)); ${HELPERS}
+  await page.run(`${present("#reports option[value=speed-all]")} ${HELPERS}
     window.show = async (id) => {
       const from = performance.now(), picker = document.querySelector("#reports");
       picker.value = id;
@@ -153,6 +159,8 @@ console.log(`Before: ${load()}`);
 const started = performance.now();
 const server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "src/server/main.ts"],
   { env: { ...process.env, PORT: String(PORT), HOST: "127.0.0.1", BULK: "0" }, stdio: ["ignore", "ignore", "inherit"] });
+// Stopped from outside, it mustn't leave its server running.
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => { server.kill(); process.exit(1); });
 let page: Page | undefined;
 try {
   await ready();

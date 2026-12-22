@@ -18,6 +18,8 @@ switches between, before anything is timed.
 - **Work**: processor time used by the page's main thread (for the server's start, by the whole server).
   Other programs disturb it less, though a very busy computer still raises it. When comparing two
   versions, run them in turn, at least twice each, and trust a difference only if both columns show it.
+- A median of an even number of times is the upper of the middle two: the fourth of six.
+- The work of a switch takes in the 300 ms after it, for whatever the page still does then.
 - "Not seen yet" is a stock's first showing since the page was opened; the server has its data already.
   "Everything" is prices, name, ratings and fiscal years.
 
