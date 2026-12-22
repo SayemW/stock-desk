@@ -40,7 +40,7 @@ const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 let files = 0;
 
 const COMPANIES = "symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL";
-const PRICES = "symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, bars TEXT, fetched_at INTEGER NOT NULL, splits TEXT, first_trade TEXT, dividends TEXT";
+const PRICES = "symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, bars TEXT, fetched_at INTEGER NOT NULL, splits TEXT, first_trade TEXT, dividends TEXT, reading TEXT";
 
 function sqlite(table: string, columns: string, rows: (string | number | null)[][]): Buffer {
   const path = join(folder, `made-${files++}.sqlite`);
@@ -54,7 +54,7 @@ function sqlite(table: string, columns: string, rows: (string | number | null)[]
 const company = (symbol: string, industry: string) => [symbol, "ok", "3 x", JSON.stringify({ symbol, industry }), 1];
 const companies = (industry: string, symbols = ["AAA", "BBB"]) => sqlite("companies", COMPANIES, symbols.map((s) => company(s, industry)));
 const bars = (close: number) => JSON.stringify([{ time: "2026-12-21", open: 1, high: 1, low: 1, close, volume: 1 }]);
-const prices = (close: number) => sqlite("prices", PRICES, [["AAA", "ok", bars(close), 1, "[]", null, null]]);
+const prices = (close: number) => sqlite("prices", PRICES, [["AAA", "ok", bars(close), 1, "[]", null, null, null]]);
 const ratings = (combined: number, date = "2026-12-21") => Buffer.from(JSON.stringify({
   day: date,
   prices: { date, counts: {}, prior: [], ratings: { AAA: { months3: 1, months6: 1, months12: 1 } } },
