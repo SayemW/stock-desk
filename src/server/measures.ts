@@ -63,7 +63,7 @@ const LARGEST = 500;
 
 function fundCounts() {
   const result = new Map<string, { funds: number; change: number | null }>();
-  // Owners are imported by hand, and may not have been.
+  // None before the published counts have come.
   const days = db.prepare("SELECT day FROM owner_quarters ORDER BY day DESC LIMIT 2").all().map((r) => String(r.day));
   if (!days[0]) return result;
   const query = db.prepare("SELECT symbol, funds FROM owner_counts WHERE day = ?");
