@@ -148,7 +148,8 @@ export async function download(
   { workers = 1, pause = 60_000, since = Date.now() - FRESH, progress }: Options = {},
 ): Promise<void> {
   const fresh = new Set(
-    db.prepare("SELECT symbol FROM prices WHERE outcome != 'failed' AND fetched_at > ?").all(since).map((r) => String(r.symbol)),
+    // Prices without dividends were stored by an older version, which didn't keep all that is needed now.
+    db.prepare("SELECT symbol FROM prices WHERE fetched_at > ? AND (outcome = 'none' OR (outcome = 'ok' AND dividends IS NOT NULL))").all(since).map((r) => String(r.symbol)),
   );
   const queue = symbols.filter((s) => !fresh.has(s));
   const total = queue.length;

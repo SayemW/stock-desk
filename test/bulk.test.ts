@@ -11,7 +11,7 @@ const { db } = await import("../src/server/db.ts");
 const { HttpError } = await import("../src/server/fetch.ts");
 
 const bar = { time: "2026-01-02", open: 1, high: 1, low: 1, close: 1, volume: 1 };
-const history = (symbol: string): History => ({ symbol, bars: [bar], splits: [], firstTradeDate: null, fetchedAt: "" });
+const history = (symbol: string): History => ({ symbol, bars: [bar], splits: [], dividends: [], firstTradeDate: null, fetchedAt: "" });
 
 test("a failure leaves the set incomplete, and only it is tried again", async () => {
   const symbols = ["AAA", "BBB", "CCC", "DDD"];
