@@ -1,4 +1,5 @@
 // The chart of prices within the day. It is one of its own, as its bars go by the minute, not the day.
+import { makeAlertLines, type ChartAlerts } from "./alert-lines.ts";
 import { BarSeries, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi, type ISeriesApi, type LineData, type UTCTimestamp } from "lightweight-charts";
 import { newYork } from "../shared/calendar.ts";
 import type { Indicator } from "../shared/indicators.ts";
@@ -81,13 +82,14 @@ export class IntradayChart {
   #volume: ISeriesApi<"Histogram">;
   #average: ISeriesApi<"Line">;
   #indicators: ReturnType<typeof makeIndicators>;
+  #alerts: ReturnType<typeof makeAlertLines>;
   #within: Within | null = null;
   #shown: Intraday | null = null;
   #times: UTCTimestamp[] = [];
   #before: (number | null)[] = [];
 
   /** Takes the place of `beside` when it's shown. */
-  constructor(beside: HTMLElement, legend: HTMLElement, colors: ChartColors) {
+  constructor(beside: HTMLElement, legend: HTMLElement, colors: ChartColors, alerts: ChartAlerts) {
     this.#colors = colors;
     this.#legend = legend;
     beside.after(this.#box);
@@ -97,6 +99,7 @@ export class IntradayChart {
     this.#chart.applyOptions({ rightPriceScale: { mode: PriceScaleMode.Normal, scaleMargins: { top: 0.08, bottom: 0.08 } }, timeScale: { timeVisible: true, secondsVisible: false } });
     this.#bars = this.#chart.addSeries(BarSeries, { upColor: colors.up, downColor: colors.down, thinBars: false, priceLineVisible: false });
     this.#typed = makeTypeSeries(this.#chart, this.#bars, colors);
+    this.#alerts = makeAlertLines(this.#chart, this.#bars, { colors, alerts });
     this.#average = this.#chart.addSeries(LineSeries, { ...QUIET, color: colors.short, crosshairMarkerVisible: false });
     this.#volume = this.#chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
     this.#volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
@@ -121,6 +124,7 @@ export class IntradayChart {
     this.#draw(within, type, chosen);
   }
 
+  refreshAlerts = () => this.#alerts.refresh();
   hold = (on: boolean) => holdSize(this.#chart, on);
   picture = () => this.#view.aside(() => pictureOf(this.#chart, this.#colors, this.#heights.now));
 
@@ -158,6 +162,7 @@ export class IntradayChart {
     this.#volume.setData(bars.map((b, i) => ({ time: this.#times[i]!, value: b.volume, color: rose(b.close, bars[i - 1]?.close, b.open) ? paler(up) : paler(down) })));
     this.#average.setData(sma(bars.map((b) => b.close), AVERAGE).flatMap((value, i) => (value === null ? [] : [{ time: this.#times[i]!, value }])));
     this.setIndicators(chosen);
+    this.#alerts.show(prices.symbol);
     this.#view.look(bars.length);
   }
 

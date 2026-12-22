@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluate, quote, type StockAlert } from "../src/shared/alerts.ts";
-import { refusal } from "../src/web/alerts.ts";
+import { refusal } from "../src/web/alert-set.ts";
 
 const alert: StockAlert = { symbol: "ABC", kind: "price", target: 10, above: true };
 const bar = { time: "2026-01-02", open: 10, high: 10, low: 10, close: 10, volume: 100 };

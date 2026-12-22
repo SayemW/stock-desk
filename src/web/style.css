@@ -38,6 +38,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .menu :is(button, a) { border: 0; border-radius: 3px; background: none; color: inherit; text-decoration: none; }
 .menu :is(button, a):is(:hover, :focus-visible), .menu [aria-pressed="true"] { background: var(--pick); color: var(--ink); outline: none; }
 .menu [hidden] { display: none; }
+.menu p { max-width: 260px; margin: 0; color: var(--dim); }
+.menu .at-price { display: flex; gap: 6px; align-items: center; padding: 0 6px 0 0; }
+.menu .at-price button { padding: 4px 0 4px 10px; font-size: inherit; white-space: nowrap; }
+.menu .at-price input { width: 74px; padding: 2px 5px; font-variant-numeric: tabular-nums; }
+.menu .at-price:hover { background: var(--pick); }
 /* What the screening workspace opens over. */
 /* Screening occupies the chart area, with the results under it even where the table was put away. */
 body:has(#editor[open]) #bottom { height: min(220px, 28vh); }
