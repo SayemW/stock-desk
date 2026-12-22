@@ -135,7 +135,7 @@ const KEYS: Record<string, () => void> = {
 
 function onKey(event: KeyboardEvent) {
   const act = KEYS[event.key];
-  if (!act || document.querySelector("dialog[open]") || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!act || event.defaultPrevented || document.querySelector("dialog[open], :popover-open") || typing(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
   act();
   event.preventDefault();
 }

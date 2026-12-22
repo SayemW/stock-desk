@@ -32,6 +32,19 @@ test("an answer about a day the page no longer shows reaches nobody", async () =
   assert.equal(reached, false);
 });
 
+test("a past day the server gave up on is asked for again, unless the page has moved on", async () => {
+  let asked = 0;
+  globalThis.fetch = (async () => new Response("{}", { status: ++asked === 1 ? 409 : 200 })) as typeof fetch;
+  setPastDay("2026-03-13");
+  assert.deepEqual(await api("ratings"), {});
+  assert.equal(asked, 2);
+  const signals: AbortSignal[] = [];
+  globalThis.fetch = (async (_: string, init: RequestInit) => { signals.push(init.signal!); return new Promise(() => {}); }) as typeof fetch;
+  void api("ratings");
+  setPastDay("2026-03-12");
+  assert.equal(signals[0]!.aborted, true);
+});
+
 test("the address holds the stock and the day", () => {
   assert.deepEqual(readAddress("#nvda@2026-03-13"), { symbol: "NVDA", day: "2026-03-13" });
   assert.deepEqual(readAddress("#%5EGSPC"), { symbol: "^GSPC", day: null });

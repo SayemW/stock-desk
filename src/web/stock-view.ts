@@ -55,6 +55,8 @@ export class StockView {
   #header = makeHeader($("#company"));
   #current: Current | null = null;
   #values: StockValues | string | null = null;
+  /** The chart shows this stock by the day or longer, so its view can be kept. */
+  #drawn = false;
   #rankings: Rankings = { prices: null, ratings: null, grades: null };
 
   constructor(parts: Parts) {
@@ -63,15 +65,16 @@ export class StockView {
 
   /** The same stock, for when the page shows another day. The chart keeps its view. */
   async again() {
-    const wasDaily = !!this.#current && !this.#current.within;
+    $("#chartside").classList.add("waiting");
     // The figures of the other day go first, as they'd stay until this day's are here.
     this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
     this.#parts.chart.setNews(this.symbol, []);
-    await this.#open(this.symbol, wasDaily);
+    await this.#open(this.symbol, this.#drawn);
   }
 
   async select(next: string) {
     location.hash = addressOf(next);
+    this.#drawn = false;
     await this.#open(next, false);
   }
 
@@ -97,6 +100,8 @@ export class StockView {
     const timeframe = this.#parts.timeframe();
     // Another stock or timeframe may have come meanwhile, and draws itself.
     if (!asked || asked !== this.#current || typeof timeframe === "number") return;
+    this.#drawn = true;
+    $("#chartside").classList.remove("waiting");
     // Without the S&P 500 an update would keep the other day's.
     if (!keepView || !index) return this.#parts.chart.show(asked.history, index, asked.figures, timeframe);
     this.#parts.chart.update(asked.history, index);
@@ -110,6 +115,8 @@ export class StockView {
     const none = { symbol, every, previousClose: null, bars: [], fetchedAt: "" };
     $("#status").textContent = typeof found === "string" ? found : "";
     asked.within = typeof found === "string" ? none : found;
+    this.#drawn = false;
+    $("#chartside").classList.remove("waiting");
     this.#parts.chart.showIntraday(asked.within);
   }
 

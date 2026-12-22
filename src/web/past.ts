@@ -2,10 +2,18 @@
 // that no part of the page can show today's figures beside another day's.
 
 let shown: string | null = null;
+let leaving = new AbortController();
 
 /** YYYY-MM-DD while the page shows a past day, null while it shows the latest. */
 export const pastDay = () => shown;
-export const setPastDay = (day: string | null) => void (shown = day);
+export function setPastDay(day: string | null) {
+  if (day === shown) return;
+  shown = day;
+  leaving.abort();
+  leaving = new AbortController();
+}
+/** Aborted once the page shows another day. */
+export const untilMoved = () => leaving.signal;
 
 /** Not about any day, or about today whatever the page shows: alerts keep watching today's prices. */
 const UNDATED = new Set(["watch", "search", "measures", "status", "alert-quotes", "past"]);
