@@ -85,6 +85,7 @@ test("a list answers its owner only; for others it isn't there", async () => {
   const [ann, ben, nobody] = [as("ann"), as("ben"), as(null)];
   const mine = ((await ann("PUT", "watch?name=Focus")).body as List[]).find((l) => l.name === "Focus")!;
   const before = (await ben("GET", "watch")).body;
+  assert.equal((await ben("PUT", `watch?name=Copy&copy=${mine.id}`)).status, 404);
   for (const [method, path] of [["PUT", `watch/${mine.id}?name=Taken`], ["DELETE", `watch/${mine.id}`], ["DELETE", `watch/${mine.id}?symbol=AAPL`]] as const) {
     const [others, missing] = [await ben(method, path), await ben(method, path.replace(String(mine.id), "999999"))];
     assert.deepEqual([others.status, others.body], [404, missing.body], path);

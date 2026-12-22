@@ -15,42 +15,28 @@ interface Hooks {
 }
 
 const picker = $<HTMLSelectElement>("#lists");
-const openName = () => picker.selectedOptions[0]!.text;
-
-/** What the buttons ask the server for; null when the question was cancelled. */
-const REQUESTS = {
-  create() {
-    const name = prompt("New watchlist name");
-    return name === null ? null : `watch?name=${enc(name)}`;
-  },
-  rename() {
-    const name = prompt("Rename watchlist", openName());
-    return name === null ? null : `watch/${picker.value}?name=${enc(name)}`;
-  },
-  remove: (entries: number) => (confirm(`Delete “${openName()}” and its ${entries} entries?`) ? `watch/${picker.value}` : null),
-};
-
 export function makeLists({ symbol, opened, chosen }: Hooks) {
   let lists: Watchlist[] = [];
   let watched: string[] = [];
 
-  function showKeep() {
-    $("#keep").textContent = watched.includes(symbol()) ? "Remove from list" : "Add to list";
-  }
+  const showKeep = () => { $("#keep").textContent = watched.includes(symbol()) ? "Remove from list" : "Add to list"; };
+
+  const pending = new Set<number>();
 
   function open(id = Number(picker.value)) {
-    const list = lists.find((l) => l.id === id) ?? lists[0]!;
-    picker.replaceChildren(...lists.map((l) => new Option(l.name, String(l.id))));
+    const visible = lists.filter(l => !pending.has(l.id));
+    const list = visible.find(l => l.id === id) ?? visible[0];
+    if (!list) return;
+    picker.replaceChildren(...visible.map((l) => new Option(l.name, String(l.id))));
     picker.value = String(list.id);
     localStorage.setItem("watchlist", picker.value);
     watched = list.symbols;
     showKeep();
     opened(watched);
-    $<HTMLButtonElement>("#delete-list").disabled = lists.length === 1;
   }
 
-  async function change(path: string | null, method: "PUT" | "DELETE", creating = false) {
-    if (path === null) return;
+  async function change(path: string, method: "PUT" | "DELETE", creating = false) {
+
     const controls = document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("#lists, [data-list], #keep");
     controls.forEach((c) => (c.disabled = true));
     try {
@@ -58,25 +44,27 @@ export function makeLists({ symbol, opened, chosen }: Hooks) {
       if (creating) chosen();
       open(creating ? lists.at(-1)!.id : undefined);
     } catch (error) {
+      open();
       // Signing in is offered then.
       if (!(error instanceof Refused && [401, 412].includes(error.status))) alert((error as Error).message);
     } finally {
       controls.forEach((c) => (c.disabled = false));
-      $<HTMLButtonElement>("#delete-list").disabled = lists.length === 1;
     }
   }
 
-  picker.onchange = () => {
-    chosen();
-    open();
-  };
+  picker.onchange = () => { chosen(); open(); };
   $("#keep").onclick = () => void change(`watch/${picker.value}?symbol=${enc(symbol())}`, watched.includes(symbol()) ? "DELETE" : "PUT");
-  $("#new-list").onclick = () => void change(REQUESTS.create(), "PUT", true);
-  $("#rename-list").onclick = () => void change(REQUESTS.rename(), "PUT");
-  $("#delete-list").onclick = () => void change(REQUESTS.remove(watched.length), "DELETE");
 
   return {
     picker,
+    change,
+    create: (name: string, source = "") => change(`watch?name=${enc(name)}${source ? "&copy=" + source : ""}`, "PUT", true),
+    rename: (id: string, name: string) => change(`watch/${id}?name=${enc(name)}`, "PUT"),
+    hide(id: string, hidden: boolean) {
+      if (hidden) pending.add(Number(id));
+      else pending.delete(Number(id));
+      open();
+    },
     showKeep,
     /** Once they're loaded, which opens one too. */
     open: () => { if (lists.length) open(); },

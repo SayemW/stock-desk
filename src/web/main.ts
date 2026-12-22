@@ -227,7 +227,7 @@ async function onAddress() {
 const live = startLive({ open: () => stock.symbol, rows: table.visible, show: showLive });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
-  ofList: [$("#rename-list"), $("#delete-list")], newScreen: () => $("#screens").click(),
+  actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
 });
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
 makeMenu("#more-button", "#more");

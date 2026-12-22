@@ -17,7 +17,7 @@ export async function readLists(db: Database, person: string): Promise<Kept[]> {
 }
 
 export type Change =
-  | { make: string }
+  | { make: string; copy?: number }
   | { id: number; rename: string }
   | { id: number; remove: true }
   | { id: number; symbol: string; included: boolean };
@@ -42,8 +42,10 @@ async function once(db: Database, person: string, change: Change, now: number): 
   if ("make" in change) {
     const name = named(change.make, lists);
     if (lists.length >= most("list")) throw new Refused(413, `No more than ${most("list")} lists can be kept`);
+    const source = lists.find(l => l.id === change.copy);
+    if (change.copy !== undefined && !source) throw new Refused(404, "List no longer exists. Reload to refresh.");
     // A number that no list had before, also none that was deleted: the time is past all of them.
-    await put(Math.max(now, (lists.at(-1)?.id ?? 0) + 1), { name, symbols: [] }, 0);
+    await put(Math.max(now, (lists.at(-1)?.id ?? 0) + 1), { name, symbols: source?.symbols ?? [] }, 0);
     return;
   }
   const list = lists.find((l) => l.id === change.id);

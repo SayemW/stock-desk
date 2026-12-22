@@ -23,12 +23,25 @@ async function setStock(owner: number, id: number, symbol: string, adding: boole
 }
 
 /** Renames list `id`, or makes a new one without it. */
-function nameList(owner: number, id: number, given: string | null) {
+function nameList(owner: number, id: number, given: string | null, copy: string | null) {
   const name = given?.trim();
   if (!name || name.length > 60) throw new HttpError(400, "Enter a name of 1–60 characters");
   if (readLists(db, owner).some((l) => l.id !== id && l.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, "Name already in use");
   if (id) renameList(db, owner, id, name);
-  else createList(db, owner, name);
+  else if (copy === null) createList(db, owner, name);
+  else {
+    const source = Number(copy);
+    has(owner, source);
+    db.exec("SAVEPOINT duplicate_list");
+    try {
+      const target = createList(db, owner, name);
+      db.prepare("INSERT INTO watchlist_members(list_id, symbol) SELECT ?, symbol FROM watchlist_members WHERE list_id = ? ORDER BY id").run(target, source);
+      db.exec("RELEASE duplicate_list");
+    } catch (error) {
+      db.exec("ROLLBACK TO duplicate_list; RELEASE duplicate_list");
+      throw error;
+    }
+  }
 }
 
 function removeList(owner: number, id: number) {
@@ -49,7 +62,7 @@ export async function lists(req: IncomingMessage, person: Person | null, arg: st
   if (arg) has(owner, id);
   const symbol = query.get("symbol");
   if (symbol !== null) await setStock(owner, id, symbol, req.method === "PUT");
-  else if (req.method === "PUT") nameList(owner, id, query.get("name"));
+  else if (req.method === "PUT") nameList(owner, id, query.get("name"), query.get("copy"));
   else removeList(owner, id);
   return readLists(db, owner);
 }
