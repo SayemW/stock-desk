@@ -65,7 +65,8 @@ test("a past day has a file of its own, and a day without trading has none", asy
   assert.equal((await get(`past/${weekend}`)).status, 404);
 });
 
-test("a set is given out as long as the live price's day is the next one", () => {
+test("a set is given out as long as no day is missing after it but the one that the live price brings", () => {
   // 18 December 2026 is a Friday.
-  assert.deepEqual(["2026-12-21T15:00Z", "2026-12-21T23:00Z", "2026-12-22T14:00Z", "2026-12-22T15:00Z", "2026-12-23T15:00Z"].map((now) => reaches("2026-12-18", Date.parse(now))), [true, true, true, false, false]);
+  const at = { sunday: "2026-12-20T15:00Z", "before the open": "2026-12-21T13:00Z", open: "2026-12-21T15:00Z", evening: "2026-12-21T23:00Z", night: "2026-12-22T06:00Z", "next day": "2026-12-22T15:00Z" };
+  assert.deepEqual(Object.entries(at).filter(([, now]) => reaches("2026-12-18", Date.parse(now))).map(([when]) => when), ["sunday", "before the open", "open", "evening"]);
 });

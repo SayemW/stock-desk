@@ -10,7 +10,8 @@ import { priceStatus, ranks } from "./refresh.ts";
 import { listedReports, market } from "./reports.ts";
 import { allSymbols } from "./symbols.ts";
 import { history } from "./yahoo.ts";
-import { isOpen, lastClosedSession, newYork, sessionBefore } from "../shared/calendar.ts";
+import { lastClosedSession, newYork, sessionBefore } from "../shared/calendar.ts";
+import { phaseAt } from "../shared/live.ts";
 import { INDEXES } from "../shared/market.ts";
 import { splitsFile, type SplitsFile } from "../shared/ready-past.ts";
 import { HOME } from "../shared/ready.ts";
@@ -56,10 +57,9 @@ async function pastOf(asked: string) {
   return pastFile(stocksOf(then, measured), listedReports(reports), await splitsAfter(day));
 }
 
-/** Whether no session is missing between a set of `day` and the live price, which brings one day alone. */
+/** Whether no session is missing after a set of `day`: during a trading day and its evening, the live price brings that day alone. */
 export function reaches(day: string, now: number): boolean {
-  const today = newYork(now).day, live = isOpen(now) ? today : lastClosedSession(now);
-  return day >= sessionBefore(live);
+  return day >= (phaseAt(now) === "closed" ? lastClosedSession(now) : sessionBefore(newYork(now).day));
 }
 
 /** The name of the set there is; null until there is a whole one that's new enough, and the page asks the server for each answer then. */

@@ -168,6 +168,13 @@ test("a history from before today may miss today's split, so it isn't joined", (
   assert.deepEqual(closes(withToday({ ...history, fetchedAt: "2026-12-22T05:01:00Z" }, { bar: bar("2026-12-22", 990), previousClose: null })), [1000, 990]);
 });
 
+test("prices of the evening before take today's bar where the close before it tells of a split, and an index always", () => {
+  const history = { ...prices(["2026-12-21", 1000]), fetchedAt: "2026-12-21T22:30:00Z" };
+  assert.deepEqual(closes(withToday(history, { bar: bar("2026-12-22", 990), previousClose: 1000 })), [1000, 990]);
+  assert.deepEqual(closes(withToday(history, { bar: bar("2026-12-22", 101), previousClose: 100 })), [100, 101], "a 10:1 split overnight");
+  assert.deepEqual(closes(withPrice({ ...history, symbol: "^GSPC" }, { price: 1010, change: null, at: TRADING })), [1000, 1010]);
+});
+
 test("tells a split from any other difference between two closes", () => {
   assert.equal(splitSince(0.106, 3.18), 30);
   assert.equal(splitSince(1000, 100.02), 1 / 10);
