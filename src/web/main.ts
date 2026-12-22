@@ -11,7 +11,7 @@ import { checklist } from "./checklist.ts";
 import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { industryPanel } from "./industry-panel.ts";
-import { getHistory, getIndex } from "./kept.ts";
+import { expect, getHistory, getIndex } from "./kept.ts";
 import { startLive } from "./live.ts";
 import { makeLists } from "./lists.ts";
 import { marketPanel } from "./market-panel.ts";
@@ -38,12 +38,16 @@ function open(symbol: string) {
   void stock.select(symbol);
 }
 
-function step(by: number) {
+async function step(by: number) {
   const next = table.neighbour(by);
-  if (next) void stock.select(next);
+  if (!next) return;
+  await stock.select(next);
+  // Someone going through a list will want the one after, unless they've moved on already.
+  const after = stock.symbol === next && table.neighbour(by);
+  if (after) expect(after);
 }
 
-const player = makePlayer($("#play"), () => step(1));
+const player = makePlayer($("#play"), () => void step(1));
 const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") }, { box: $("#compare"), load: getHistory, search: findSymbols });
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
@@ -120,8 +124,8 @@ const typing = (target: EventTarget | null) =>
 
 const KEYS: Record<string, () => void> = {
   "/": () => $("#search input").focus(),
-  ArrowDown: () => step(1),
-  ArrowUp: () => step(-1),
+  ArrowDown: () => void step(1),
+  ArrowUp: () => void step(-1),
 };
 
 function onKey(event: KeyboardEvent) {
