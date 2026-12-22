@@ -2,7 +2,7 @@
 // run on the server from its memory, and in the browser from a ready-made table.
 import type { Table } from "./files.ts";
 import type { Rule, ScreenResult, Snapshot, TableValues, Value } from "./measure-types.ts";
-import { MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
+import { IN, MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
 import { MIN_PRICE, MIN_VOLUME, TOP } from "./reports.ts";
 import { isComing, justOut } from "./results.ts";
 import type { Report, Row } from "./types.ts";
@@ -52,24 +52,46 @@ function pick(stocks: Stocks, i: number, keys: readonly string[]): Record<string
 /** The places of the stocks that traded on the latest day. Only those can be compared. */
 const current = (stocks: Stocks) => stocks.symbols.flatMap((_, i) => (stocks.asOf !== null && stocks.value(i, "priceDay") === stocks.asOf ? [i] : []));
 
-/** What a screen asks for, or in words what is wrong with it. */
-export function readScreen(input: unknown): { rules: Rule[]; columns: string[] } | string {
-  const { rules, columns = [] } = (input ?? {}) as { rules?: unknown; columns?: unknown };
-  if (!Array.isArray(rules) || rules.length > MAX_RULES || !rules.every(validRule)) return "Invalid screen rules";
-  return areKeys(columns) ? { rules, columns } : "Unknown measure";
+export interface Asked {
+  rules: readonly Rule[];
+  columns: readonly string[];
+  /** The symbols in each list, report or screen that a rule names. */
+  sets?: Readonly<Record<string, readonly string[]>>;
 }
 
-export function screen(stocks: Stocks, { rules, columns }: { rules: readonly Rule[]; columns: readonly string[] }): ScreenResult {
-  const keys = [...new Set([...columns, ...rules.map(ruleKey)])];
-  let left = current(stocks);
-  const total = left.length;
+const isSet = (set: unknown): set is string[] => Array.isArray(set) && set.length <= 10_000 && set.every((s) => typeof s === "string");
+
+/** What a screen asks for, or in words what is wrong with it. */
+export function readScreen(input: unknown): Asked | string {
+  const { rules, columns = [], sets = {} } = (input ?? {}) as { rules?: unknown; columns?: unknown; sets?: unknown };
+  if (!Array.isArray(rules) || rules.length > MAX_RULES || !rules.every(validRule)) return "Invalid screen rules";
+  const given = (rule: Rule) => rule.measure !== IN || (Object.hasOwn(sets as object, rule.of!) && isSet((sets as Record<string, unknown>)[rule.of!]));
+  if (!sets || typeof sets !== "object" || !rules.every(given)) return "A rule names stocks that weren't sent along";
+  return areKeys(columns) ? { rules, columns, sets: sets as Record<string, string[]> } : "Unknown measure";
+}
+
+/** What a rule compares, for each stock. */
+function valueOf(stocks: Stocks, rule: Rule, sets: NonNullable<Asked["sets"]>): (i: number) => Value {
+  if (rule.measure === IN) {
+    const set = new Set(sets[rule.of!]);
+    return (i) => set.has(stocks.symbols[i]!);
+  }
+  const key = ruleKey(rule);
+  return (i) => stocks.value(i, key) ?? null;
+}
+
+export function screen(stocks: Stocks, { rules, columns, sets = {} }: Asked): ScreenResult {
+  const keys = [...new Set([...columns, ...rules.filter((rule) => rule.measure !== IN).map(ruleKey)])];
+  const all = current(stocks), known: number[] = [];
+  let left = all;
   const after = rules.map((rule) => {
-    const key = ruleKey(rule);
-    left = left.filter((i) => meets(rule, stocks.value(i, key) ?? null));
+    const value = valueOf(stocks, rule, sets);
+    known.push(all.filter((i) => value(i) !== null).length);
+    left = left.filter((i) => meets(rule, value(i)));
     return left.length;
   });
   const rows = left.map((i) => ({ symbol: stocks.symbols[i]!, name: stocks.names[i]!, values: pick(stocks, i, keys) }));
-  return { asOf: stocks.asOf, updated: stocks.updated, total, after, rows };
+  return { asOf: stocks.asOf, updated: stocks.updated, total: all.length, after, known, rows };
 }
 
 /** Which values of which stocks are asked for, or in words what is wrong with that. */
