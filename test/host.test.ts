@@ -55,7 +55,7 @@ test("someone signed in gets the page and the night's files, zipped as they lie 
 
 test("the last closes of all stocks, and whatever isn't named, are given to nobody", async () => {
   const { ask, opened } = open(true);
-  for (const path of ["known", "%6bnown", "stock/..%2fknown", "stock%2f..%2fknown", "stock/a/b", "", "%zz", "current", "_headers"]) {
+  for (const path of ["known", "%6bnown", "stock/..%2fknown", "stock%2f..%2fknown", "stock/a/b", "period/..%5cknown", "period/%252e%252e", "index/..", "", "%zz", "current", "_headers"]) {
     assert.equal((await ask(`/n/${NIGHT}/${path}`)).status, 404, path);
   }
   for (const path of ["/n/first/known", "/n/x/first", "/n/2026-12-22/first"]) assert.equal((await ask(path)).status, 404, path);
