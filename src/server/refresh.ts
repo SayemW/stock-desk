@@ -105,7 +105,7 @@ async function rankStored() {
     await buildReports(stocks);
     throw error;
   });
-  const reports = reportsBuilder(stocks), strength = strengthBuilder(index, await listed()), others = priceParts();
+  const reports = reportsBuilder(stocks), strength = strengthBuilder(index, await listed(companies.values())), others = priceParts();
   const groups = groupsBuilder(companies, index, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index);
   await readPrices(symbols, [reports, strength, others, groups, measures]);
   reports.finish();

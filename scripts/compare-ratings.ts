@@ -30,7 +30,7 @@ async function allRatings(): Promise<{ day: string; ratings: Saved }> {
     return { symbol, steadiness: strays === null ? null : -strays };
   }), ["steadiness"]);
   const pressure = new Map<string, number | null>();
-  const strength = strengthBuilder(index, await listed()), others = priceParts();
+  const strength = strengthBuilder(index, await listed(stored)), others = priceParts();
   for (const [symbol, bars] of allBars(symbols)) {
     pressure.set(symbol, volumePressure(bars)?.score ?? null);
     strength.add(symbol, bars);
