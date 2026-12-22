@@ -18,14 +18,14 @@ const KB = 1024;
 /** The first visit up to all ratings, zipped, and how it's divided. What's left is for lists and the day of the set. */
 export const FIRST_VISIT = 600 * KB;
 export const PARTS = {
-  /** Script, styles and the page itself. */
-  page: 130 * KB,
+  /** Script, styles and the page itself, half of it the chart library. What a click opens belongs in `later.ts`. */
+  page: 150 * KB,
   /** All stocks with their names, ratings and usual columns. */
   first: 260 * KB,
   /** One stock's prices and its company figures. */
-  stock: 15 * KB,
+  stock: 12 * KB,
   /** Breadth, groups and the S&P 500. */
-  market: 40 * KB,
+  market: 25 * KB,
 } as const;
 /** Fetched right after the first visit, so it has a goal but no part in it: every other measure of all stocks. */
 export const REST = { table: 640 * KB } as const;

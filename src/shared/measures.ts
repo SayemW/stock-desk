@@ -2,8 +2,8 @@
 import { PATTERN_MEASURE, PATTERNS } from "./bases.ts";
 import { unsteadinessOf } from "./formulas.ts";
 import { NAMES } from "./names.ts";
-import { type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
-import { percentChange, sma } from "./series.ts";
+import { lossKey, type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
+import { monthsBefore, percentChange, sma } from "./series.ts";
 import { daysBefore, fullDayValues } from "./full-day.ts";
 import type { Bar, Period } from "./types.ts";
 
@@ -193,15 +193,6 @@ const mean = (list: ArrayLike<number>, from: number, to: number) => {
   return sum / (to - from);
 };
 
-function monthsBefore(day: string, months: number): string {
-  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
-  const at = new Date(Date.UTC(y, m - 1 - months, 1));
-  // The end of a shorter month stands for a day it doesn't have.
-  const last = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 0)).getUTCDate();
-  at.setUTCDate(Math.min(d, last));
-  return at.toISOString().slice(0, 10);
-}
-
 /** The measures that take a period. A week is five sessions. */
 export function overPeriod(s: Dated, id: string, n: number, unit: PeriodUnit): number | null {
   const count = s.close.length, price = s.close[count - 1];
@@ -250,7 +241,9 @@ function lineOffHigh(s: Series, year: number, index: ReadonlyMap<string, number>
 
 /** The measures that need only the bars, and the index's close by day for the strength line. */
 export function priceValues(s: Series, index: ReadonlyMap<string, number>): Record<string, Value> {
-  const last = s.close.length - 1, year = Math.max(0, last - 251);
+  const last = s.close.length - 1, yearAgo = monthsBefore(s.time[last]!, 12);
+  let year = last;
+  while (year > 0 && s.time[year - 1]! >= yearAgo) year--;
   const price = s.close[last]!;
   const closes = Array.from(s.close.subarray(Math.max(0, last - 199)));
   const line = lineOffHigh(s, year, index);
@@ -270,6 +263,12 @@ export function priceValues(s: Series, index: ReadonlyMap<string, number>): Reco
 
 const DAY = 86_400_000;
 
+/** Which of the changes in earnings are from a loss. */
+function lossesIn(quarters: readonly Period[], year: Period | undefined): Record<string, Value> {
+  const changes = { yearEpsChange: year, epsChange0: quarters.at(-1), epsChange1: quarters.at(-2), epsChange2: quarters.at(-3), epsChange3: quarters.at(-4) };
+  return Object.fromEntries(Object.entries(changes).flatMap(([key, period]) => (period?.epsFromLoss ? [[lossKey(key), true]] : [])));
+}
+
 /** Quarterly and yearly changes; nothing once the latest quarter is over 200 days old. */
 export function growthValues(quarters: readonly Period[], years: readonly Period[], today: number): Record<string, Value> {
   const age = (p: Period | undefined) => (p ? (today - Date.parse(p.end)) / DAY : NaN);
@@ -285,7 +284,7 @@ export function growthValues(quarters: readonly Period[], years: readonly Period
     const [now, before] = [values[`${key}Change0`], values[`${key}Change1`]];
     values[`${key}Speeding`] = typeof now === "number" && typeof before === "number" ? now > before : null;
   }
-  return values;
+  return { ...values, ...lossesIn(quarters.filter(() => current), yearly) };
 }
 
 /** How unsteady a company's four-quarter EPS has been, over as many quarters in a row as there are. */

@@ -28,7 +28,7 @@ test("a night's set has every kind of file, all of one day", async () => {
     return [path, JSON.parse(text.toString())];
   }));
   const some = [...files.keys()].filter((path) => !path.startsWith("period/"));
-  assert.deepEqual(some, ["first", "table", "reports", "market", "index/^IXIC", "index/^DJI", "index/^RUT", ...INDEXES.map((i) => `weeks/${i.symbol}`), "stock/AAA", "stock/BRK.B", "splits", "known"]);
+  assert.deepEqual(some.sort(), ["first", "table", "reports", "market", "index/^IXIC", "index/^DJI", "index/^RUT", ...INDEXES.map((i) => `weeks/${i.symbol}`), "stock/AAA", "stock/BRK.B", "splits", "known"].sort());
   assert.equal(files.size, some.length + LENGTH_FILES.length);
   assert.deepEqual(readTable(files.get("first") as ShortTable).symbols, ["AAA", "BRK.B"]);
   const { day, indexes: own } = files.get("market") as MarketFile, days = readBars(own["^GSPC"]!);

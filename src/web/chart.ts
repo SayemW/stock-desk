@@ -16,7 +16,7 @@ import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEndLabel } from "./end-label.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
-import { markOf } from "./eps-mark.ts";
+import { changeText, markOf } from "./eps-mark.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
 import { own } from "./keep.ts";
@@ -72,7 +72,7 @@ function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLEl
 function earningsMarks(figures: Financials | null, bars: readonly Bar[]): EarningsMark[] {
   return (figures?.quarters ?? []).flatMap((q) => {
     const bar = q.announced ? barFrom(bars, q.announced) : undefined;
-    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${markOf(q)}${signed(q.epsChange)}` }] : [];
+    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${markOf(q)}${changeText(q)}` }] : [];
   });
 }
 
@@ -122,6 +122,8 @@ class StockChart {
   #places = new Map<string, number>();
   #drawing = false;
   #view: ChartView;
+  /** Asks for the bars from before those there are. */
+  #askOlder: () => void = () => {};
 
   /** The chart within the day, made when it's first asked for, and whether it's the one on the screen. */
   #intraday: IntradayChart | null = null;
@@ -164,6 +166,11 @@ class StockChart {
     this.#series.recolour();
     this.#intraday?.recolour(this.#type(), this.#chosen());
     if (this.#now) this.#redraw(this.#now);
+  }
+
+  /** `ask` is called when the view comes near the first of all bars, and there are older ones. */
+  whenAtStart(ask: () => void) {
+    this.#askOlder = ask;
   }
 
   setStrength(symbol: string, rating: number | null) {
@@ -236,10 +243,11 @@ class StockChart {
     this.#redraw(this.#now);
   }
 
-  /** Draws the bars left out so far, once the view comes near them. */
+  /** Draws the bars left out so far, once the view comes near them, and then asks for those from before. */
   #reachBack() {
     const from = this.#chart.timeScale().getVisibleLogicalRange()?.from;
-    if (!this.#now || from === undefined || !this.#hidden || this.#drawing || this.#view.coming || from >= NEAR) return;
+    if (!this.#now || from === undefined || this.#drawing || this.#view.coming || from >= NEAR) return;
+    if (!this.#hidden) return this.#now.history.older && this.#askOlder();
     this.#hidden = 0;
     this.#redraw(this.#now);
   }
@@ -271,7 +279,7 @@ class StockChart {
   /** The strip under the chart, and the announcements. */
   #drawFigures({ history, figures, timeframe }: Request) {
     const { periods, unit } = stripFigures(figures, timeframe);
-    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit);
+    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, figures?.currency);
     this.#over.earnings.show(earningsMarks(figures, this.#shown));
   }
 

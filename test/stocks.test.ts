@@ -34,7 +34,7 @@ test("the table's values come in the order asked for, with each stock's own day"
 });
 
 test("what today's whole-day figures need comes back from the table's columns", () => {
-  const before = [{ day: "2026-12-18", close: 9.5, fifty: { average: 1000, dollars: 5e6, up: 700, down: 0 }, ranges: 41.25 }, { day: "2026-12-18", close: 3, fifty: null, ranges: null }];
+  const before = [{ day: "2026-12-18", close: 9.5, fifty: { average: 1000, volume: 48000, dollars: 5e6, up: 700, down: 0 }, ranges: 41.25 }, { day: "2026-12-18", close: 3, fifty: null, ranges: null }];
   const columns = Object.fromEntries(Object.entries(BEFORE).map(([key, of]) => [key, [...before.map(of), null, null]]));
   const { rows } = values(fromTable(readTable(shortTable({ ...table, columns: { ...table.columns, ...columns } }))), { symbols: ["A", "B", "OLD"], ids: [] });
   assert.deepEqual(rows.map((r) => r.before), [...before, null]);

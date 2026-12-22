@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { companyNumbers } from "../src/shared/company-numbers.ts";
-import { alike, isMarked, officialOnly, withAdjusted, yearBeforeEps } from "../src/shared/shown-eps.ts";
+import { alike, isMarked, officialOnly, officialPeriod, withAdjusted, yearBeforeEps } from "../src/shared/shown-eps.ts";
 import type { AdjustedEps, AdjustedQuarter, Company, History, Period } from "../src/shared/types.ts";
 import { stripOf } from "../src/web/figures-strip.ts";
 import { readTable, shortTable } from "../src/shared/files.ts";
@@ -46,9 +46,13 @@ test("without a figure for the year before, both are official, and two releases 
   assert.equal(yearBeforeEps(shown[1]!, shown[0]), 0.43);
 });
 
-test("from a loss there is no percentage, as with official figures", () => {
+test("from a loss an adjusted change is marked as an official one is, each by its own year before", () => {
   const [q] = withAdjusted({ quarters: [period("2026-06-27", -2.16, null)], years: [] }, adjusted([said("2026-06-27", 0.42, -0.1)])).quarters;
-  assert.deepEqual([q!.eps, q!.epsChange], [0.42, null]);
+  assert.deepEqual([q!.eps, rounded(q!.epsChange), q!.epsFromLoss, officialPeriod(q!).epsFromLoss], [0.42, 520, true, undefined]);
+  const official = period("2026-06-27", 0.3, 160, { epsFromLoss: true });
+  const [other] = withAdjusted({ quarters: [official], years: [] }, adjusted([said("2026-06-27", 0.42, 0.4)])).quarters;
+  assert.equal(other!.epsFromLoss, undefined);
+  assert.deepEqual(officialPeriod(other!), official);
 });
 
 test("on a past day only the releases of then count", () => {

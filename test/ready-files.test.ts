@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { download } from "../src/server/bulk.ts";
-import { firstTable, lengthTables, marketFile, restTable, stockFiles } from "../src/server/ready-files.ts";
+import { ownersOf, storeOwners } from "../src/server/owners.ts";
+import { firstTable, lengthTable, marketFile, restTable, stockFiles } from "../src/server/ready-files.ts";
 import { readBars, readTable } from "../src/shared/files.ts";
 import { MEASURES, parseKey } from "../src/shared/measures.ts";
 import { financialsOf, historyOf, LENGTH_FILES, lengthName } from "../src/shared/ready.ts";
@@ -15,17 +16,18 @@ const INFOS = ["AAA", "GONE"].map((symbol) => ({ symbol, name: `${symbol} Inc.`,
 test("a stock's history comes back from its file as it was stored, and a stock without prices has no file", async () => {
   await download(["AAA"], async () => stored);
   const prior = [{ date: "2026-12-14", ranks: { AAA: 88 } }, { date: null, ranks: {} }, { date: "2026-11-20", ranks: {} }];
-  const files = [...stockFiles(INFOS, { grades: null, prices: { prior } as never })];
+  const files = [...stockFiles(INFOS, stocks, { grades: null, prices: { prior } as never })];
   assert.deepEqual(files.map((f) => f.symbol), ["AAA"]);
   const file = JSON.parse(JSON.stringify(files[0])) as (typeof files)[0];
   assert.deepEqual(historyOf(file, "now"), stored);
   assert.deepEqual([file.name, file.strengthBefore], ["AAA Inc.", [{ date: "2026-12-14", rank: 88 }, { date: "2026-11-20", rank: null }]]);
-  assert.match(financialsOf(file).note!, /no figures/);
+  assert.deepEqual([file.measured.values.price, file.measured.priceDay], [5, "2026-12-21"]);
+  assert.match(financialsOf(file)!.note!, /no figures/);
 });
 
 test("dividends that weren't fetched aren't none", async () => {
   await download(["AAA"], async () => ({ ...stored, dividends: undefined }), { since: Date.now() + 1000 });
-  const [file] = stockFiles(INFOS, { grades: null, prices: null });
+  const [file] = stockFiles(INFOS, stocks, { grades: null, prices: null });
   assert.equal("dividends" in historyOf(file!, "now"), false);
 });
 
@@ -57,9 +59,24 @@ test("the first table and the rest together have every measure, and only the fir
   assert.deepEqual([both.before(0), both.before(1)], [stocks.before(0), null]);
 });
 
-test("each length has a table of its own, and stocks without the day of their price make none", () => {
-  const made = [...lengthTables(stocks)];
-  assert.deepEqual(made.map(({ name }) => name), LENGTH_FILES.map(({ name }) => name));
-  assert.deepEqual(made[0]!.table.columns, { [LENGTH_FILES[0]!.key]: [LENGTH_FILES[0]!.key.length, LENGTH_FILES[0]!.key.length + 1] });
+test("official values come back for the stocks that have some, also where there is none by official earnings", () => {
+  const official: Record<string, (number | null)[]> = { "official:epsChange0": [12.5, 0], "official:priceEarnings": [0, null] };
+  const some: Stocks = { ...stocks, value: (i, key) => (key.startsWith("official:") ? (official[key]?.[i] === 0 ? undefined : official[key]?.[i]) : stocks.value(i, key)) };
+  const first = firstTable(some), rest = restTable(some);
+  assert.deepEqual(Object.keys({ ...first.columns, ...rest.columns }).filter((key) => key.startsWith("official:")), Object.keys(official));
+  const both = fromTable({ ...readTable(first), columns: { ...readTable(first).columns, ...readTable(rest).columns } });
+  for (const key of Object.keys(official)) assert.deepEqual([both.value(0, key), both.value(1, key)], [some.value(0, key), some.value(1, key)], key);
+});
+
+test("a length's table has that alone, and stocks without the day of their price make none", () => {
+  assert.deepEqual(lengthTable(stocks, "changeOver:3:m").columns, { "changeOver:3:m": [14, 15] });
   assert.throws(() => firstTable({ ...stocks, value: () => null }), /day of its price/);
+});
+
+test("a stock's file has its owners as the panel shows them", async () => {
+  await download(["AAA"], async () => stored);
+  storeOwners({ quarters: [{ day: "2026-09-30", funds: 9000 }], stocks: { AAA: { funds: [12], shares: [[0, 500, 0]], largest: [["A Fund", 0, [500], 1.5]] } } }, "a");
+  const [file] = stockFiles(INFOS, stocks, { grades: null, prices: null });
+  assert.deepEqual(file!.owners, ownersOf("AAA", ["AAA"]));
+  assert.deepEqual([file!.owners.quarters[0]!.funds, file!.owners.largest[0]!.name], [12, "A Fund"]);
 });
