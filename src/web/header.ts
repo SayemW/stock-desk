@@ -1,6 +1,7 @@
 // The band over the chart: the company and its industry group, a few figures, and the price.
 import { pack, priceValues } from "../shared/measures.ts";
 import type { Value } from "../shared/measure-types.ts";
+import { isGroup } from "../shared/industry.ts";
 import { NAMES } from "../shared/names.ts";
 import type { History } from "../shared/types.ts";
 import { amount, direction, el, price, signed } from "./format.ts";
@@ -16,7 +17,7 @@ const number = (values: Values, id: string) => (typeof values[id] === "number" ?
 export const barValues = ({ bars }: History): Values => (bars.length ? priceValues(pack(bars), new Map()) : {});
 
 /** The figures between name and price: three of the company and its price, then three of its volume. One that isn't known, or not yet, keeps its place with a dash. */
-export function facts(values: Values, { index = false, partial = false } = {}): Fact[][] {
+export function facts(values: Values, { index = false, group = false, partial = false } = {}): Fact[][] {
   const fact = (id: string, label: string, hint: string, write: (x: number) => string): Fact => {
     const x = number(values, id);
     return { label, hint, text: x === null ? "—" : write(x) };
@@ -25,6 +26,8 @@ export function facts(values: Values, { index = false, partial = false } = {}): 
   const range = fact("range", NAMES.range.name, "The high less the low, in percent of the price", (x) => `${x.toFixed(1)}%`);
   // While a day is trading, its volume isn't a whole day's, so the one before is compared.
   const volume = fact("volumeVsAverage", partial ? "Prior volume against its 50-day average" : NAMES.volumeVsAverage.name, partial ? "Of the last full day, as today still trades" : "Of the day", signed);
+  // The mean of many stocks moves less than any of them, and their volumes are of different days.
+  if (group) return [[offHigh]];
   if (index) return [[offHigh, range], [volume]];
   return [
     [fact("marketValue", "Market value", "Price times shares outstanding", (x) => `$${amount(x)}`), offHigh, range],
@@ -71,7 +74,7 @@ export function makeHeader(box: HTMLElement) {
     // Without bars there is nothing to say about the price, stored or not.
     const values = history ? { ...stored, ...own } : {};
     group.textContent = groupText(stored);
-    figures.replaceChildren(...facts(values, { index: wanted.startsWith("^"), partial: history?.bars.at(-1)?.partial }).map(column));
+    figures.replaceChildren(...facts(values, { index: wanted.startsWith("^"), group: isGroup(wanted), partial: history?.bars.at(-1)?.partial }).map(column));
     const now = number(values, "price"), change = number(values, "change");
     last.replaceChildren();
     if (now !== null) last.append(el("b", price(now)));
@@ -83,7 +86,7 @@ export function makeHeader(box: HTMLElement) {
     show(symbol: string, next: History | null) {
       if (symbol !== wanted) stored = {};
       if (!next) {
-        title.replaceChildren(el("b", symbol), " …");
+        title.replaceChildren(isGroup(symbol) ? "…" : el("b", symbol), " …");
         title.title = "";
       }
       wanted = symbol;
@@ -92,7 +95,7 @@ export function makeHeader(box: HTMLElement) {
       draw();
     },
     named(info: Named) {
-      title.replaceChildren(el("b", wanted), ` ${info.name ?? ""}`);
+      title.replaceChildren(...(isGroup(wanted) ? [el("b", info.name ?? "")] : [el("b", wanted), ` ${info.name ?? ""}`]));
       title.title = aboutText(info);
     },
     /** What the server measured, for what bars alone don't give. */

@@ -2,6 +2,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
+import type { Limits } from "./limits.ts";
 import { SESSION_DAYS, type Person, type Sessions } from "./sessions.ts";
 import { TICKET_SECONDS, type Tickets } from "./ticket.ts";
 
@@ -51,28 +52,58 @@ export function fromOwnPage(address: string): MiddlewareHandler {
   };
 }
 
-export function whoAsks(sessions: Sessions, tickets: Tickets) {
-  /** For a person's own things: always asks the database, so signing out counts at once. */
-  const bySession: MiddlewareHandler<Asking> = async (c, next) => {
+/** Set by the host itself; `X-Forwarded-For` can be written by anybody. */
+const addressOf = (c: Context) => c.req.header("cf-connecting-ip");
+
+export function whoAsks(sessions: Sessions, tickets: Tickets, limits: Limits) {
+  /** Before what asks the database for whoever comes: at most so much from one address. */
+  const byAddress: MiddlewareHandler = async (c, next) => {
+    await limits.address(addressOf(c));
+    await next();
+  };
+
+  /** Always asks the database, so signing out counts at once. */
+  const session = (isLeaving: boolean): MiddlewareHandler<Asking> => async (c, next) => {
+    await limits.address(addressOf(c));
     const person = await sessions.find(sessionToken(c));
     if (!person) refuse(401, "Please sign in.");
     checkMeant(c, person);
+    if (!isLeaving) await limits.day(person.id);
+    await limits.person(person.id);
     c.set("person", person.id);
     await next();
   };
 
-  /** For files: the database is asked only when the ticket has run out, and there's a new one then. */
+  /** By the ticket, or else by the session. */
+  async function known(c: Context): Promise<{ id: string; by: "ticket" | "session" } | null> {
+    const id = await tickets.read(getCookie(c, TICKET, "host") ?? "");
+    if (id !== null) return { id, by: "ticket" };
+    await limits.address(addressOf(c));
+    const person = await sessions.find(sessionToken(c));
+    return person && { id: person.id, by: "session" };
+  }
+
+  /** For files: the database is asked only when the ticket has run out. There's a new one then, unless the day is used up. */
   const byTicket: MiddlewareHandler<Asking> = async (c, next) => {
-    let id = await tickets.read(getCookie(c, TICKET, "host") ?? ""), renewed = "";
-    if (id === null) {
-      id = (await sessions.find(sessionToken(c)))?.id ?? null;
-      if (id === null) refuse(401, "Please sign in.");
-      renewed = await tickets.make(id);
-    }
-    c.set("person", id);
+    const found = await known(c);
+    if (!found) refuse(401, "Please sign in.");
+    if (found.by === "session") await limits.day(found.id);
+    await limits.person(found.id);
+    c.set("person", found.id);
     await next();
     keepPrivate(c);
-    if (renewed) keepTicket(c, renewed);
+    if (found.by === "session") keepTicket(c, await tickets.make(found.id));
   };
-  return { bySession, byTicket };
+
+  /** Whether someone is signed in, for the first page: a visitor gets another one. Also with the day used up, as one can still sign out there. */
+  const isIn = async (c: Context): Promise<boolean> => (await known(c)) !== null;
+  return {
+    byAddress,
+    byTicket,
+    isIn,
+    /** For a person's own things. */
+    bySession: session(false),
+    /** For signing out and deleting the account, which one can do however much of the day is used up. */
+    byLeaving: session(true),
+  };
 }
