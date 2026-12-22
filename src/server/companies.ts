@@ -168,8 +168,8 @@ export async function downloadCompanies(
       if (failed && inARow === 1) console.error(`Figures for ${symbol}:`, outcome.message);
       // Offline or shut out: stop asking, and carry on another time.
       if (pass.shutOut || inARow >= 25) queue.length = 0;
-      // Only the companies that needed a download are paced; an unchanged one costs one request.
-      if (outcome === true) await sleep(each - (Date.now() - started));
+      // An unchanged company costs one request. A download is paced, and so is a failure: SEC may be struggling.
+      if (outcome !== false) await sleep(each - (Date.now() - started));
       progress?.(++done, total);
     }
   };
