@@ -157,6 +157,14 @@ test("share counts are kept for each report, newest last", () => {
     [{ from: "2026-05-01", shares: 10 }, { from: "2026-08-01", shares: 30 }, { from: "2026-11-01", shares: 90 }]);
 });
 
+test("a foreign company's yearly count isn't used: the listing may be a receipt for several shares", () => {
+  const counted = (form: string) => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-03-31", val: 13e9, filed: "2026-06-20", form }] } } } } });
+  const today = Date.parse("2026-12-22");
+  assert.equal(sharesOutstanding(counted("20-F"), [], today), null);
+  assert.equal(sharesOutstanding(counted("40-F/A"), [], today), null);
+  assert.equal(sharesOutstanding(counted("10-K"), [], today), 13e9);
+});
+
 test("return on equity's figures are given for each year, null where not filed", () => {
   const year = (y: number, val: number) => ({ start: `${y}-01-01`, end: `${y}-12-31`, val, filed: `${y + 1}-02-01` });
   const data = { facts: { "us-gaap": {

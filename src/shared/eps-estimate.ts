@@ -2,22 +2,36 @@
 // several share classes: a quarter's profit over the number of shares there were.
 import { daysBetween } from "./periods.ts";
 import { percentChange } from "./series.ts";
-import type { Company, Period, ShareCount } from "./types.ts";
+import type { Company, Period, ShareCount, YearlyReturn } from "./types.ts";
 
 /** How far back the estimates go, in days: nine quarters, as many as are stored. */
 const REACH = 780;
 /** Covers the latest quarter and the one before it. */
 const TWO_QUARTERS = 100;
 
+/** A smaller count is a slip, or from before a company was split off: 0 and 1 are filed too. */
+const FEWEST_SHARES = 10_000;
+
 /** The company's share counts; the latest for all days where only that is stored. */
 export const countsOf = ({ counts, shares }: Pick<Company, "counts" | "shares">): readonly ShareCount[] =>
-  (counts?.length ? counts : shares ? [{ from: "", shares }] : []);
+  (counts?.length ? counts : shares ? [{ from: "", shares }] : []).filter((c) => c.shares >= FEWEST_SHARES);
 
-/** The quarter's profit over the count in its own report, which is filed after it ends, or the latest one. */
-function estimate({ sales, margin, end }: Period, counts: readonly ShareCount[]): number | null {
-  if (sales === null || margin == null) return null;
+/** A profit over the share count in its period's own report, which is filed after the period ends, or the latest one. */
+function perShare(profit: number, end: string, counts: readonly ShareCount[]): number {
   const { shares } = counts.find((c) => c.from > end) ?? counts.at(-1)!;
-  return Math.round((sales * margin * 100) / shares) / 10_000;
+  return Math.round((profit * 10_000) / shares) / 10_000;
+}
+
+const estimate = ({ sales, margin, end }: Period, counts: readonly ShareCount[]) =>
+  (sales === null || margin == null ? null : perShare((sales * margin) / 100, end, counts));
+
+/** Estimates with the change of each from the one a year before; nothing from a loss. */
+function asEstimates(periods: readonly Period[], epsOf: (p: Period) => number | null): Period[] {
+  const list = periods.map((p) => ({ ...p, eps: epsOf(p), epsDerived: false, epsEstimated: true as const }));
+  return list.map((p) => {
+    const before = list.find((b) => Math.abs(daysBetween(b.end, p.end) - 365) <= 20)?.eps;
+    return { ...p, epsChange: p.eps !== null && before != null && before > 0 ? percentChange(p.eps, before) : null };
+  });
 }
 
 /**
@@ -31,13 +45,25 @@ export function withEstimates(quarters: Period[], counts: readonly ShareCount[])
   const latest = quarters.findLast((q) => estimate(q, counts) !== null);
   if (!latest || quarters.some((q) => q.eps !== null && daysBetween(q.end, latest.end) <= TWO_QUARTERS)) return quarters;
   const isOld = (q: Period) => daysBetween(q.end, latest.end) > REACH;
-  const recent = quarters.filter((q) => !isOld(q)).map((q) => ({ ...q, eps: estimate(q, counts), epsDerived: false, epsEstimated: true as const }));
-  const changed = recent.map((q) => {
-    const before = recent.find((p) => Math.abs(daysBetween(p.end, q.end) - 365) <= 20)?.eps;
-    return { ...q, epsChange: q.eps !== null && before != null && before > 0 ? percentChange(q.eps, before) : null };
-  });
-  return [...quarters.filter(isOld), ...changed];
+  return [...quarters.filter(isOld), ...asEstimates(quarters.filter((q) => !isOld(q)), (q) => estimate(q, counts))];
 }
 
-/** The company with its share counts put to that use. */
-export const estimated = (company: Company): Company => ({ ...company, quarters: withEstimates(company.quarters, countsOf(company)) });
+/**
+ * The fiscal years of such a company likewise, from the profits in `annuals`, where the latest one has no filed
+ * earnings per share. The counts go back over two years; the profits before that go by the first one.
+ */
+export function withYearEstimates(years: Period[], counts: readonly ShareCount[], annuals: readonly YearlyReturn[] = []): Period[] {
+  const profits = new Map(annuals.flatMap((a) => (a.netIncome === null ? [] : [[a.end, a.netIncome] as const])));
+  const latest = years.at(-1);
+  if (!counts.length || !latest || latest.eps !== null || !profits.has(latest.end)) return years;
+  const first = years.findIndex((y) => profits.has(y.end));
+  return [...years.slice(0, first), ...asEstimates(years.slice(first), (y) => (profits.has(y.end) ? perShare(profits.get(y.end)!, y.end, counts) : null))];
+}
+
+/** What a company files, with estimates by its share counts for the earnings per share that are missing. */
+export function estimated<T extends Pick<Company, "quarters" | "years">>(figures: T, { counts, shares, annuals }: Pick<Company, "counts" | "shares" | "annuals">): T {
+  const known = countsOf({ counts, shares });
+  const quarters = withEstimates(figures.quarters, known);
+  if (quarters === figures.quarters) return figures;
+  return { ...figures, quarters, years: withYearEstimates(figures.years, known, annuals) };
+}

@@ -13,6 +13,9 @@ export interface Fact {
 // Proxy statements repeat some figures, at times rounded to millions and tagged as dollars.
 const isProxy = (f: Fact) => /14[AC]/.test(f.form ?? "");
 
+// Foreign companies' yearly reports, and what they file in between.
+const isForeign = (f: Fact) => /^(20-F|40-F|6-K)/.test(f.form ?? "");
+
 export interface CompanyFacts {
   facts?: Record<string, Record<string, { units: Record<string, Fact[]> }>>;
 }
@@ -61,11 +64,13 @@ const SHARES_TAGS = [
  * several share classes often give none there that SEC's data keeps (or only one from years ago), so
  * then they are the average numbers of shares in earnings per share. Empty when neither is recent.
  * A count filed before a split is put on today's shares, as prices are.
+ * Foreign companies' counts are left out: they can be a year old, and nothing tells whether what is
+ * listed here is one of those shares or a receipt for several. Yahoo's stand in where they fit.
  */
 export function shareCounts(data: CompanyFacts, splits: readonly Split[], today = Date.now()): ShareCount[] {
   for (const tag of SHARES_TAGS) {
     const age = (f: Fact) => today - Date.parse(f.end);
-    const facts = filed(data, tag, "shares").filter((f) => !isProxy(f) && age(f) >= 0 && age(f) <= COUNTS_FOR);
+    const facts = filed(data, tag, "shares").filter((f) => !isProxy(f) && !isForeign(f) && age(f) >= 0 && age(f) <= COUNTS_FOR);
     if (!facts.some((f) => age(f) <= SHARES_FOR)) continue;
     // Of those ending last, the one filed last: the shortest period where a report gives two.
     facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? ""));

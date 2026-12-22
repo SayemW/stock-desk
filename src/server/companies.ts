@@ -6,7 +6,7 @@ import { yahooShares } from "./share-counts.ts";
 import { companyRecord, filingState } from "./sec.ts";
 import { companyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
-import { isRecent } from "../shared/periods.ts";
+import { hasFigures, isRecent } from "../shared/periods.ts";
 import { inSingleShares } from "../shared/share-units.ts";
 import type { Growth } from "../shared/screens.ts";
 import type { Company } from "../shared/types.ts";
@@ -58,7 +58,8 @@ export function companyStatus(symbols: string[], running: boolean): CompanyStatu
 function fromStored(symbol: string, data: string, day: string | undefined): Company {
   const stored = JSON.parse(data) as Company;
   const company = inSingleShares(day ? companyOn(stored, day) : stored);
-  return estimated({ ...company, shares: company.shares ?? yahooShares(symbol, day) });
+  const counted = { ...company, shares: company.shares ?? yahooShares(symbol, day) };
+  return estimated(counted, counted);
 }
 
 /** Each of `symbols` whose figures are here, one at a time; with a past `day`, as they were known then. */
@@ -123,7 +124,10 @@ interface Pass {
 
 type Stored = Record<string, unknown> | undefined;
 
-/** Fetches a company's figures if something was filed or split since. Whether it did; null once shut out. */
+/** A recent report was missing from SEC's data. It can turn up later, without a new filing to tell. */
+const hasGap = (symbol: string) => storedCompany(symbol)?.quarters.slice(-4).some((q) => !hasFigures(q)) ?? false;
+
+/** Fetches a company's figures if something was filed or split since, or some were missing. Whether it did; null once shut out. */
 async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean | null> {
   await pass.gate.wait();
   if (pass.shutOut) return null;
@@ -135,7 +139,7 @@ async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean 
   // Earnings depend on the splits known, as well as on what was filed.
   const splits = bulkSplits(symbol);
   const basis = `${READING} ${state.latest} ${JSON.stringify(splits)}`;
-  if (old?.outcome === "ok" && old.filed === basis) {
+  if (old?.outcome === "ok" && old.filed === basis && !hasGap(symbol)) {
     db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
     return false;
   }

@@ -189,6 +189,11 @@ function merged(older: CompanyFacts, newer: CompanyFacts): CompanyFacts {
   return { facts };
 }
 
+/** `data` with what `other` holds from the reports with these numbers. */
+export function withReports(data: CompanyFacts, other: CompanyFacts, accns: ReadonlySet<string>): CompanyFacts {
+  return merged(data, only(other, (f) => accns.has(f.accn ?? "")));
+}
+
 /** Whether the two report the same figures for the same periods, as one company under two numbers does. */
 function agree(older: CompanyFacts, newer: CompanyFacts): boolean {
   const same = new Set<string>();
@@ -220,17 +225,16 @@ function agree(older: CompanyFacts, newer: CompanyFacts): boolean {
  * reports for periods up to `succeeded` is taken: it may go on reporting on its own.
  */
 export function joinFacts(former: CompanyFacts, newer: CompanyFacts, succeeded: string): CompanyFacts | null {
-  const older = upTo(former, succeeded);
+  const older = only(former, (f) => f.end <= succeeded);
   return agree(older, newer) ? merged(older, newer) : null;
 }
 
-/** The facts about periods ending no later than `day`. */
-function upTo(data: CompanyFacts, day: string): CompanyFacts {
+function only(data: CompanyFacts, wanted: (f: Fact) => boolean): CompanyFacts {
   const facts: NonNullable<CompanyFacts["facts"]> = {};
   for (const [taxonomy, tags] of Object.entries(data.facts ?? {})) {
     for (const [tag, { units }] of Object.entries(tags)) {
       (facts[taxonomy] ??= {})[tag] = {
-        units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, list.filter((f) => f.end <= day)])),
+        units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, list.filter(wanted)])),
       };
     }
   }
@@ -238,7 +242,7 @@ function upTo(data: CompanyFacts, day: string): CompanyFacts {
 }
 
 /** Reports in the index from which the facts hold nothing at all. */
-function missingReports(data: CompanyFacts, reports: Report[]): Report[] {
+export function missingReports(data: CompanyFacts, reports: Report[]): Report[] {
   const held = new Set<string>();
   for (const tags of Object.values(data.facts ?? {})) {
     for (const { units } of Object.values(tags)) for (const list of Object.values(units)) for (const f of list) held.add(f.accn ?? "");
