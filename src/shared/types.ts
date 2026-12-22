@@ -139,6 +139,14 @@ export interface Company {
   annual: AnnualFigures;
   /** The latest count of shares outstanding, on today's shares after a split. */
   shares: number | null;
+  /** The counts in the last two years' reports, newest last; missing in figures stored before this was kept. */
+  counts?: ShareCount[];
+}
+
+/** A company's shares outstanding, on today's shares, and the day the report that says so was filed. */
+export interface ShareCount {
+  from: string;
+  shares: number;
 }
 
 /** Four quarters' total, and the total of the same four `years` before. */

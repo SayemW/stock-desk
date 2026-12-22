@@ -7,9 +7,11 @@ import { test } from "node:test";
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
 const { allCompanies, companyStatus, downloadCompanies, quarterlyGrowth } = await import("../src/server/companies.ts");
 const { download } = await import("../src/server/bulk.ts");
-const { annualFigures, sharesOutstanding, yearlyReturns } = await import("../src/server/financials.ts");
+const { annualFigures, yearlyReturns } = await import("../src/server/financials.ts");
+const { shareCounts } = await import("../src/server/facts.ts");
 
 const none = { eps: null, sales: null };
+const sharesOutstanding = (...args: Parameters<typeof shareCounts>) => shareCounts(...args).at(-1)?.shares ?? null;
 const { db } = await import("../src/server/db.ts");
 
 const annual = annualFigures({}, undefined);
@@ -23,7 +25,7 @@ test("figures are fetched again only after a new filing, and a failure keeps the
     record: async () => {
       if (broken) throw new Error("offline");
       records++;
-      return { quarters: [], years: [], annual, shares: records, trailing: none, trailing5: none, annuals: [] };
+      return { quarters: [], years: [], annual, shares: records, trailing: none, trailing5: none, annuals: [], counts: [] };
     },
   };
   const run = async () => {
@@ -145,6 +147,16 @@ test("a share count filed before a split is put on today's shares, and a later o
   assert.equal(sharesOutstanding(counted("2026-12-09"), splits, today), 14_191_136);
 });
 
+test("share counts are kept for each report, newest last", () => {
+  const count = (end: string, filed: string, val: number) => ({ end, filed, val });
+  const data = { facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [
+    count("2024-01-31", "2024-02-02", 5), count("2026-04-28", "2026-05-01", 100), count("2026-07-29", "2026-08-01", 300), count("2026-10-28", "2026-11-01", 90),
+    count("2026-04-28", "2026-08-20", 101), count("2026-01-30", "2026-08-25", 80),
+  ] } } } } };
+  assert.deepEqual(shareCounts(data, [{ date: "2026-09-01", ratio: 0.1 }], Date.parse("2026-12-22")),
+    [{ from: "2026-05-01", shares: 10 }, { from: "2026-08-01", shares: 30 }, { from: "2026-11-01", shares: 90 }]);
+});
+
 test("return on equity's figures are given for each year, null where not filed", () => {
   const year = (y: number, val: number) => ({ start: `${y}-01-01`, end: `${y}-12-31`, val, filed: `${y + 1}-02-01` });
   const data = { facts: { "us-gaap": {
@@ -170,7 +182,7 @@ test("figures read the old way are fetched again without waiting a day", async (
   let fetched = 0;
   const source = {
     state: async () => ({ cik: 1, sic: "1", industry: "", latest: "x" }),
-    record: async () => (fetched++, { quarters: [], years: [], annual: {} as never, shares: 1, trailing: none, trailing5: none, annuals: [] }),
+    record: async () => (fetched++, { quarters: [], years: [], annual: {} as never, shares: 1, trailing: none, trailing5: none, annuals: [], counts: [] }),
   };
   await downloadCompanies(["OLD"], { source, each: 0 });
   await downloadCompanies(["OLD"], { source, each: 0 });
