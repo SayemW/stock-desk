@@ -34,6 +34,11 @@ function account() {
     since: async (time) => answer(time),
     put,
     remove: async (id) => { calls.push(`remove ${id}`); items.set(id, { value: null, changed: ++clock }); },
+    many: async (parts) => {
+      calls.push(`many ${parts.map(({ kind, item }) => `${kind}/${item}`).join(" ")}`);
+      for (const { kind, item, value } of parts) items.set(`${kind}/${item}`, { value, changed: ++clock });
+      return { left: [] };
+    },
     along: async (parts: ServerItem[]) => {
       for (const { kind, item, value } of parts) if (!items.has(`${kind}/${item}`)) items.set(`${kind}/${item}`, { value, changed: ++clock });
       return {};
@@ -147,7 +152,7 @@ test("one refused for good is told of once and doesn't hold up the rest; an ende
   const { own } = await signedIn(server);
   own.setItem(NOTE + "AAPL", "long");
   own.setItem(NOTE + "MSFT", "short");
-  const strict = (status: number): Server => ({ ...server, put: (id, v) => (id === "note/AAPL" ? Promise.reject(new Refused(status, "no")) : server.put(id, v)) });
+  const strict = (status: number): Server => ({ ...server, many: () => Promise.reject(new Refused(status, "no")), put: (id, v) => (id === "note/AAPL" ? Promise.reject(new Refused(status, "no")) : server.put(id, v)) });
   await assert.rejects(own.send(strict(401)));
   assert.equal(own.unsent().length, 2);
   assert.equal(await own.send(strict(413)), "no");
@@ -311,4 +316,36 @@ test("what the account has no room for stays in this browser, and goes there onc
   await own.send(server);
   await own.send(server);
   assert.deepEqual([own.onlyHere(), value("flag/MSFT"), value("flag/AAPL")], [[], 3, null]);
+});
+
+test("many changes are one request, but for alerts; what there's no room for stays here and is told of", async () => {
+  const { server, calls, value } = account();
+  const { own } = await signedIn(server);
+  own.setItem("stock-flags", '{"A":1,"B":2,"C":3}');
+  await own.send(server);
+  assert.deepEqual(calls.splice(0), ["many flag/A flag/B flag/C"]);
+  own.setItem("stock-flags", '{"C":3,"D":4,"E":5}');
+  own.setItem("stock-desk:alerts", '[{"symbol":"A","kind":"sma50","above":true,"target":null}]');
+  const full: Server = { ...server, many: async (items) => {
+    await server.many(items.filter((i) => i.item !== "E"));
+    return { left: [{ kind: "flag", item: "E", error: "full" }] };
+  }, put: (id, v) => (id === "flag/E" ? Promise.reject(new Refused(413, "full")) : server.put(id, v)) };
+  assert.equal(await own.send(full), "full");
+  assert.deepEqual([value("flag/A"), value("flag/D"), value("flag/E"), calls.includes("put alert/A sma50 above")], [null, 4, undefined, true]);
+  assert.deepEqual([own.unsent(), own.left(), flags(own)], [[], ["flag/E"], { C: 3, D: 4, E: 5 }]);
+});
+
+test("many that can't be sent wait, and one changed meanwhile goes again", async () => {
+  const { server, value } = account();
+  const { own } = await signedIn(server);
+  own.setItem("stock-flags", '{"A":1,"B":2}');
+  await assert.rejects(own.send({ ...server, many: () => Promise.reject(new TypeError("no connection")) }));
+  assert.equal(own.unsent().length, 2);
+  let once = true;
+  await own.send({ ...server, many: async (items) => {
+    if (once) own.setItem("stock-flags", '{"A":5,"B":2}');
+    once = false;
+    return server.many(items);
+  } });
+  assert.deepEqual([value("flag/A"), value("flag/B"), own.unsent()], [5, 2, []]);
 });

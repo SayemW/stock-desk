@@ -6,6 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import type { Database } from "./d1.ts";
 import { changeLists, readLists, STARTER, type Change } from "./lists.ts";
 import { changes, drop, keep, LIMITS, take, type Given } from "./own.ts";
+import { change } from "./own-many.ts";
 import { Refused } from "./refused.ts";
 import { sessionToken, type Asking, type whoAsks } from "./who.ts";
 
@@ -13,6 +14,12 @@ import { sessionToken, type Asking, type whoAsks } from "./who.ts";
 const most = (characters: number) => bodyLimit({ maxSize: 4 * characters, onError: () => { throw new Refused(413, "Too much at once"); } });
 
 const readBody = (c: Context) => c.req.json<unknown>().catch(() => { throw new Refused(400, "Not JSON"); });
+
+async function readItems(c: Context): Promise<Given[]> {
+  const items = (await readBody(c) as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items) || items.some((i) => typeof i !== "object" || i === null)) throw new Refused(400, "Send the items");
+  return items as Given[];
+}
 
 function readSince(text = "0"): number {
   const since = Number(text);
@@ -51,11 +58,10 @@ export function ownRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["b
     return c.json(await changes(db, person, since));
   });
   app.post("/own", bySession, most(LIMITS.all), async (c) => {
-    const person = c.get("person"), items = (await readBody(c) as { items?: unknown } | null)?.items;
-    if (!Array.isArray(items) || items.some((i) => typeof i !== "object" || i === null)) throw new Refused(400, "Send the items");
-    const { left } = await take(db, person, items as Given[]);
+    const person = c.get("person"), { left } = await take(db, person, await readItems(c));
     return c.json({ ...(await changes(db, person)), left });
   });
+  app.put("/own", bySession, most(LIMITS.all), async (c) => c.json(await change(db, c.get("person"), await readItems(c))));
   app.put("/own/:kind/:item", bySession, most(LIMITS.value), async (c) => {
     const person = c.get("person"), given = { ...c.req.param(), value: await readBody(c) };
     return c.json(await keep(db, person, given));
