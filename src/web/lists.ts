@@ -76,7 +76,8 @@ export function makeLists({ symbol, opened, chosen }: Hooks) {
   return {
     picker,
     showKeep,
-    open: () => open(),
+    /** Once they're loaded, which opens one too. */
+    open: () => { if (lists.length) open(); },
     async load() {
       lists = await api<Watchlist[]>("watch");
       open(Number(localStorage.getItem("watchlist")));

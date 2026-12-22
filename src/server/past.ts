@@ -1,6 +1,6 @@
 // All stocks as they were on a past day, worked out from what's stored when someone asks for that day.
 import { reportBuilder } from "../shared/reports.ts";
-import { strengthBuilder } from "../shared/strength.ts";
+import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import type { Company } from "../shared/types.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies } from "./companies.ts";
@@ -47,9 +47,14 @@ const upTo = (day: string, collectors: readonly Collector[]): Collector => ({
   },
 });
 
+/** The ratings of before that day, without those that would need older prices than are stored. */
+function withEnoughBefore(report: RatingReport, first: string): RatingReport {
+  return report && { ...report, prior: report.prior.map((p) => (p.date && p.date >= first ? p : { date: p.date, ranks: {} })) };
+}
+
 async function workOut(day: string) {
   const stocks = await allSymbols(), symbols = stocks.map((s) => s.symbol);
-  const index = (await storedIndex(false)).filter((b) => b.time <= day);
+  const sessions = await storedIndex(false), index = sessions.filter((b) => b.time <= day);
   const companies = new Map<string, Company>(), pause = giveWay();
   for (const company of allCompanies(symbols, day)) {
     companies.set(company.symbol, company);
@@ -63,7 +68,7 @@ async function workOut(day: string) {
   const measures = measuresBuilder(stocks, companies, index, day), reports = reportBuilder();
   await readPrices(symbols, [upTo(day, [strength, measures, { add: (symbol, bars) => reports.add(symbol, names.get(symbol)!, bars) }])]);
   // The ratings of companies and groups are only stored as of now.
-  const ranks: Ranks = { grades: null, prices: strength.finish(), groups: new Map() };
+  const ranks: Ranks = { grades: null, prices: withEnoughBefore(strength.finish(), sessionBy(day, sessions.map((b) => b.time)).first), groups: new Map() };
   return { ranks, measured: measures.result(), reports: reports.finish() };
 }
 

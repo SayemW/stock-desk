@@ -1,9 +1,9 @@
 import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
-import type { Market } from "../shared/types.ts";
+import type { History, Market } from "../shared/types.ts";
 import { makeAlerts } from "./alerts.ts";
-import { api } from "./api.ts";
+import { api, wholeHistory } from "./api.ts";
 import { makeTimeframes, setupArrangement } from "./arrangement.ts";
 import { basesPanel } from "./bases-panel.ts";
 import { makeChart } from "./chart.ts";
@@ -11,7 +11,7 @@ import { checklist } from "./checklist.ts";
 import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { industryPanel } from "./industry-panel.ts";
-import { expect, getHistory, getIndex } from "./kept.ts";
+import { expect, forget, getHistory, getIndex } from "./kept.ts";
 import { startLive } from "./live.ts";
 import { makeLists } from "./lists.ts";
 import { marketPanel } from "./market-panel.ts";
@@ -20,6 +20,8 @@ import { notesPanel } from "./notes-panel.ts";
 import { numbersPanel } from "./numbers.ts";
 import { ownersPanel } from "./owners.ts";
 import { makePanels } from "./panels.ts";
+import { makePastBar } from "./past-bar.ts";
+import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
 import { followRankings, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
@@ -31,6 +33,7 @@ import { technicalPanel } from "./technical.ts";
 import { makeTree } from "./tree.ts";
 
 let rankings: Rankings = { prices: null, ratings: null, grades: null };
+let following: ReturnType<typeof followRankings> | undefined;
 
 /** Chosen by hand, which stops the player. */
 function open(symbol: string) {
@@ -48,7 +51,7 @@ async function step(by: number) {
 }
 
 const player = makePlayer($("#play"), () => void step(1));
-const chart = makeChart($("#chart"), $("#legend"), $("#draw"), $("#type"), { box: $("#compare"), load: getHistory, search: findSymbols });
+const chart = makeChart($("#chart"), $("#legend"), $("#draw"), $("#type"), { box: $("#compare"), load: (symbol) => wholeHistory<History>(symbol), search: findSymbols });
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
@@ -64,17 +67,18 @@ const panels = makePanels($("#strip"), $("#panel"), [
 ]);
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), (symbol) => void stock.select(symbol));
 const rows = makeRowLoader(table.update);
+const frames = makeTimeframes(() => void stock.redraw());
 const stock = new StockView({
   chart,
   panels,
-  timeframe: makeTimeframes(() => void stock.redraw()),
+  timeframe: frames.inUse,
   chosen(symbol) {
     table.select(symbol);
     lists.showKeep();
     live.refresh();
   },
   priced({ symbol, bars, fetchedAt }) {
-    alerts.observe(symbol, bars, fetchedAt);
+    if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);
     const last = bars.at(-1), previous = bars.at(-2);
     if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: previous ? percentChange(last.close, previous.close) : null });
   },
@@ -126,6 +130,7 @@ const KEYS: Record<string, () => void> = {
   "/": () => $("#search input").focus(),
   ArrowDown: () => void step(1),
   ArrowUp: () => void step(-1),
+  Escape: () => { if (pastDay()) void past.go(null); },
 };
 
 function onKey(event: KeyboardEvent) {
@@ -135,22 +140,41 @@ function onKey(event: KeyboardEvent) {
   event.preventDefault();
 }
 
+/** The page now shows another day, so all that depends on it is asked for again. */
+function onAnotherDay(stepped: boolean) {
+  frames.show();
+  // The page was opened on this day, and nothing has been asked for yet.
+  if (!following) return;
+  player.stop();
+  forget();
+  rows.cancel();
+  table.clear();
+  $("#asof").textContent = "";
+  // Going from day to day is one step for the browser's Back button.
+  const written = readAddress(location.hash).day === pastDay();
+  if (stock.symbol && !written) history[stepped && pastDay() ? "replaceState" : "pushState"](null, "", "#" + addressOf(stock.symbol));
+  following.again();
+  if (stock.symbol) void stock.again();
+  panels.redraw();
+  if (reports.showing()) void reports.run();
+  else lists.open();
+}
+
 function exportCsv() {
   const file = new Blob(["\uFEFF", table.csv()], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(file);
-  el("a", "", { href: url, download: "stock-desk.csv" }).click();
+  el("a", "", { href: url, download: `stock-desk${pastDay() ? `-${pastDay()}` : ""}.csv` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-const inAddress = () => decodeURIComponent(location.hash.slice(1)).toUpperCase();
-
 // Choosing a stock writes the address too, so only one typed or followed there is new.
-function onAddress() {
-  const symbol = inAddress();
-  if (!symbol || symbol === stock.symbol) return;
-  // In capitals before it's chosen, or choosing it would add a second step to go Back through.
-  history.replaceState(null, "", "#" + symbol);
-  void stock.select(symbol);
+async function onAddress() {
+  const { symbol, day } = readAddress(location.hash);
+  if (!symbol) return;
+  if (day !== pastDay()) await past.go(day);
+  // In capitals and with the day really shown before it's chosen, or choosing it would add a second step to go Back through.
+  history.replaceState(null, "", "#" + addressOf(symbol));
+  if (symbol !== stock.symbol) void stock.select(symbol);
 }
 
 const live = startLive({ open: () => stock.symbol, rows: table.visible, show: showLive });
@@ -161,10 +185,12 @@ $("#export-csv").onclick = exportCsv;
 document.addEventListener("keydown", onKey);
 document.addEventListener("visible-rows-changed", live.refresh);
 document.addEventListener("screens-changed", () => panels.refresh("checklist"));
-window.addEventListener("hashchange", onAddress);
-followRankings(setRankings);
-
-const asked = inAddress();
-if (asked) void stock.select(asked);
+const asked = readAddress(location.hash);
+// Before anything is asked for: a page opened on a past day never shows today's in between.
+const past = makePastBar($("#past"), $("#today"), onAnotherDay);
+if (asked.day) await past.go(asked.day);
+following = followRankings(setRankings);
+window.addEventListener("hashchange", () => void onAddress());
+if (asked.symbol) void stock.select(asked.symbol);
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");

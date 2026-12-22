@@ -4,6 +4,7 @@ import type { CompanyStatus } from "../server/companies.ts";
 import type { Grades } from "../shared/combined.ts";
 import type { RatingReport } from "../shared/strength.ts";
 import { api } from "./api.ts";
+import { pastDay } from "./past.ts";
 
 type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; lateSince: string | null; ratingsFrom: string | null };
 
@@ -50,16 +51,38 @@ async function fetchOwn(status: Status) {
   return { ratings, grades };
 }
 
-/** Calls `changed` with each new set, more often while they're being worked out. */
+const NONE: Rankings = { prices: null, ratings: null, grades: null };
+
+/** Calls `changed` with each new set, more often while they're being worked out. `again` is for when the page shows another day. */
 export function followRankings(changed: (rankings: Rankings, progress: string) => void) {
+  let timer: number | undefined;
+
+  /** A past day's ratings don't change, so they're asked for once. */
+  async function lookBack() {
+    changed(NONE, "Working out that day's ratings…");
+    const ratings = await askRatings();
+    changed({ ...NONE, ratings }, ratings ? "" : "That day's ratings couldn't be worked out");
+  }
+
   async function look() {
+    if (pastDay()) return lookBack();
     const status = await api<Status>("status").catch(() => null);
+    // The page has gone to a past day meanwhile, which was looked up then.
+    if (pastDay()) return;
     if (status) {
       const found = await (status.ratingsFrom ? fetchPublished(status.ratingsFrom) : fetchOwn(status));
       changed({ prices: status, ...found }, progress(status));
     }
     const settled = status && !status.running && !status.companies.running && !status.ranking;
-    setTimeout(() => void look(), settled ? SETTLED : WORKING);
+    clearTimeout(timer);
+    timer = window.setTimeout(() => void look(), settled ? SETTLED : WORKING);
   }
   void look();
+  return {
+    again() {
+      clearTimeout(timer);
+      if (!pastDay()) changed(NONE, "");
+      void look();
+    },
+  };
 }

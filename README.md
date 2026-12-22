@@ -110,7 +110,8 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
   volume in shares and dollars, distance from the 52-week high and to the buy point, daily range,
   market value, relative strength, and the industry group with its rank among all groups.
 - Drawing tools, comparing stocks, a crosshair, a library of indicators, saved layouts.
-- Seeing everything as it was on a past day.
+- Seeing everything as it was on a past day of the last year: prices, strength ratings, tables, screens
+  and reports, with only the figures that were out by then.
 
 ### The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
