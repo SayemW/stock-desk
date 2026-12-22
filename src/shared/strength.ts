@@ -43,7 +43,7 @@ export const priorSessions = [5, 21, 126, 252] as const;
 const REACH = priorSessions.at(-1)! + RANKED.sessions + 1;
 
 /** A stock's closes and volumes on the benchmark's days: a day it missed has the last close and no volume. */
-function onDays(bars: readonly PriceBar[], days: ReadonlyMap<string, number>) {
+export function onDays(bars: readonly PriceBar[], days: ReadonlyMap<string, number>) {
   const close = new Float64Array(days.size), volume = new Float64Array(days.size);
   let first = -1;
   for (const bar of bars) {
@@ -60,7 +60,7 @@ function onDays(bars: readonly PriceBar[], days: ReadonlyMap<string, number>) {
 type Days = NonNullable<ReturnType<typeof onDays>>;
 
 /** The close over the close of each period before; for a stock younger than that, over its first. */
-function changesOver({ close, first }: Days, last: number, rule: Weighted): number[] {
+export function changesOver({ close, first }: Pick<Days, "close" | "first">, last: number, rule: Weighted): number[] {
   return rule.map(([sessions]) => close[last]! / close[Math.max(first, last - sessions)]!);
 }
 

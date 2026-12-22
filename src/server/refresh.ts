@@ -5,7 +5,7 @@ import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import { bulkStatus, download, storedDay } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
-import { currentGroups, groupsBuilder } from "./groups.ts";
+import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay, readPrices } from "./pass.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
@@ -99,7 +99,7 @@ async function rankStored() {
     throw error;
   });
   const reports = reportsBuilder(stocks), strength = strengthBuilder(index, await listed()), others = priceParts();
-  const groups = groupsBuilder(companies, index), measures = measuresBuilder(stocks, companies, index);
+  const groups = groupsBuilder(companies, index, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index);
   await readPrices(symbols, [reports, strength, others, groups, measures]);
   reports.finish();
   const prices = bulkStatus(symbols, false).complete ? strength.finish() : null;

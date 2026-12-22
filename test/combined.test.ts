@@ -11,7 +11,8 @@ test("strongest industry gets 99 and singleton or invalid groups have no rating"
   assert.equal(groupRating(4, 3), null);
 });
 
-const groups = rankGroups([..."ABCDEFG"].map((symbol, i) => ({ symbol, industry: i < 4 ? "Tools" : "Food", score: i === 3 ? null : i })));
+const groups = rankGroups([..."ABCDEFG"].map((symbol, i) => ({ symbol, industry: i < 4 ? "Tools" : "Food", score: i === 3 ? null : i })),
+  [{ name: "Food", score: 0.2 }, { name: "Tools", score: 0.1 }]);
 const company = (earnings: number | null = 50, business: string | null = "C") => ({ earnings, business });
 const part = { buying: "C", offHigh: -0.1 };
 /** Combines stocks by symbol, all with the same parts from their prices. */

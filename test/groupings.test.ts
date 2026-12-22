@@ -22,12 +22,6 @@ test("large companies are kept apart only where both sides are well filled", () 
   assert.equal(groups.get("5411-0"), "Grocers");
 });
 
-test("stocks that don't count stay in their group without moving its score", () => {
-  const m = (symbol: string, score: number, counts?: boolean) => ({ symbol, industry: "G", score, counts });
-  const [group] = rankGroups([m("A", 1), m("B", 2), m("C", 3), m("D", -9, false), m("E", -9, false)]);
-  assert.deepEqual([group!.score, group!.members.length], [2, 5]);
-});
-
 test("with no share count, heavy trading counts as large", () => {
   const companies = Array.from({ length: 12 }, (_, i) => ({
     symbol: `S${i}`, sic: "7372", marketValue: i < 5 ? 20e9 : 1e9, traded: 1e6,
@@ -38,15 +32,8 @@ test("with no share count, heavy trading counts as large", () => {
 
 test("stocks too small to count don't lead their group, and royalty codes have a theme", () => {
   const members = ["TINY", "AAA", "BBB", "CCC"].map((symbol, i) => ({ symbol, industry: "X", score: 10 - i, counts: symbol !== "TINY" }));
-  assert.deepEqual(leaders(rankGroups(members)[0]!).map((m) => m.symbol), ["AAA", "BBB", "CCC"]);
+  assert.deepEqual(leaders(rankGroups(members, [{ name: "X", score: 0 }])[0]!).map((m) => m.symbol), ["AAA", "BBB", "CCC"]);
   for (const code of ["6792", "6794", "6795", "6799"]) assert.notEqual(theme("Z", code), "");
-});
-
-test("a group's score is weighted by size, with no company more than a quarter of it", () => {
-  const members = [["BIG", 1, 1000], ["A", 0, 1], ["B", 0, 1], ["C", 0, 1]].map(([symbol, score, size]) => ({
-    symbol: String(symbol), industry: "X", score: Number(score), size: Number(size),
-  }));
-  assert.ok(Math.abs(rankGroups(members)[0]!.score - 0.25) < 1e-4);
 });
 
 test("two listings of one company share its weight", () => {
