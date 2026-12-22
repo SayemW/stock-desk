@@ -134,7 +134,6 @@ export function makeAlerts(select: (symbol: string) => void) {
     changed();
   });
   const { chart, lines } = makeAlertMenu(store);
-
   const panel: Panel = {
     id: "alerts",
     title: "Alerts",
