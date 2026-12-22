@@ -54,21 +54,9 @@ interface Places {
   newScreen(): void;
 }
 
-export function makeTree({ root, name, lists, reports, ofList, newScreen }: Places) {
-  let tab = kept(TAB, (value) => TABS.find((t) => t === value), "Lists");
-  let shown: Shown | null = null;
-  const folded = new Set(kept(FOLDED, (value) => (Array.isArray(value) ? value.map(String) : undefined), []));
+/** The three tabs; the arrow keys go from one to the next. */
+function makeTabs(choose: (tab: Tab) => void) {
   const bar = el("div", "", { role: "tablist", "aria-label": "What fills the table" });
-  const search = el("input", "", { type: "search", placeholder: "Find…" });
-  const content = el("div", "", { role: "tabpanel" });
-  root.append(bar, search, content);
-
-  const choose = (next: Tab) => {
-    if (next !== tab) search.value = "";
-    tab = next;
-    localStorage.setItem(TAB, JSON.stringify(tab));
-    draw();
-  };
   const tabs = TABS.map((title) => {
     const button = el("button", title, { role: "tab" });
     button.onclick = () => choose(title);
@@ -79,26 +67,21 @@ export function makeTree({ root, name, lists, reports, ofList, newScreen }: Plac
     const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (!by) return;
     event.preventDefault();
-    choose(TABS.at((TABS.indexOf(tab) + by) % TABS.length)!);
-    tabs[TABS.indexOf(tab)]!.focus();
+    const at = tabs.findIndex((button) => button.tabIndex === 0), next = (at + by + TABS.length) % TABS.length;
+    choose(TABS[next]!);
+    tabs[next]!.focus();
   };
+  const show = (tab: Tab) => tabs.forEach((button, i) => {
+    button.setAttribute("aria-selected", String(TABS[i] === tab));
+    button.tabIndex = TABS[i] === tab ? 0 : -1;
+  });
+  return { bar, show };
+}
 
-  const isOpen = ({ option, picker }: Entry) => option.selected && (picker === reports || !reports.value);
-
-  function row(entry: Entry) {
-    const { option, picker } = entry, button = el("button", option.text, { title: option.text });
-    if (isOpen(entry)) button.setAttribute("aria-current", "true");
-    button.disabled = picker.disabled;
-    button.onclick = () => {
-      picker.value = option.value;
-      picker.dispatchEvent(new Event("change"));
-      // Drawing again replaced the button that was pressed.
-      content.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
-    };
-    return button;
-  }
-
-  function folder(title: string, entries: readonly Entry[], searching: boolean) {
+/** Folders of screens; which are folded is kept. */
+function makeFolders() {
+  const folded = new Set(kept(FOLDED, (value) => (Array.isArray(value) ? value.map(String) : undefined), []));
+  return (title: string, inside: readonly HTMLElement[], searching: boolean) => {
     const group = el("details"), summary = el("summary", title);
     group.open = searching || !folded.has(title);
     summary.onclick = () => {
@@ -107,15 +90,60 @@ export function makeTree({ root, name, lists, reports, ofList, newScreen }: Plac
       else folded.delete(title);
       localStorage.setItem(FOLDED, JSON.stringify([...folded]));
     };
-    group.append(summary, ...entries.map(row));
+    group.append(summary, ...inside);
     return group;
-  }
+  };
+}
+
+function rowOf({ option, picker }: Entry, open: boolean, content: HTMLElement) {
+  const button = el("button", option.text, { title: option.text });
+  if (open) button.setAttribute("aria-current", "true");
+  button.disabled = picker.disabled;
+  button.onclick = () => {
+    picker.value = option.value;
+    picker.dispatchEvent(new Event("change"));
+    // Drawing again replaced the button that was pressed.
+    content.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
+  };
+  return button;
+}
+
+export function makeTree({ root, name, lists, reports, ofList, newScreen }: Places) {
+  let tab = kept(TAB, (value) => TABS.find((t) => t === value), "Lists");
+  let shown: Shown | null = null;
+  const folder = makeFolders();
+  const search = el("input", "", { type: "search", placeholder: "Find…" });
+  const content = el("div", "", { role: "tabpanel" });
+  const tabs = makeTabs((next) => {
+    if (next !== tab) search.value = "";
+    tab = next;
+    localStorage.setItem(TAB, JSON.stringify(tab));
+    draw();
+  });
+  root.append(tabs.bar, search, content);
+
+  const isOpen = ({ option, picker }: Entry) => option.selected && (picker === reports || !reports.value);
 
   function nothing() {
-    if (tab !== "Screens") return [el("small", "None yet")];
+    if (tab !== "Screens") return el("small", "None yet");
     const add = el("button", "New screen…");
     add.onclick = newScreen;
-    return [add];
+    return add;
+  }
+
+  function fill(under: readonly Entry[]) {
+    search.hidden = under.length < MANY;
+    search.setAttribute("aria-label", `Find in ${tab.toLowerCase()}`);
+    const query = search.hidden ? "" : search.value.trim().toLowerCase();
+    const found = under.filter((e) => `${e.folder} ${e.option.text}`.toLowerCase().includes(query));
+    const rows = [...Map.groupBy(found, (e) => e.folder)].flatMap(([title, entries]): HTMLElement[] => {
+      const inside = entries.map((e) => rowOf(e, isOpen(e), content));
+      return title ? [folder(title, inside, !!query)] : inside;
+    });
+    content.setAttribute("aria-label", tab);
+    content.replaceChildren(...rows);
+    if (!under.length) content.append(nothing());
+    else if (!found.length) content.append(el("small", "No matches"));
   }
 
   function draw() {
@@ -125,20 +153,8 @@ export function makeTree({ root, name, lists, reports, ofList, newScreen }: Plac
     shown = now ?? shown;
     name.title = name.textContent = open?.option.text ?? "";
     for (const item of ofList) item.hidden = open?.picker !== lists;
-    tabs.forEach((button, i) => {
-      button.setAttribute("aria-selected", String(TABS[i] === tab));
-      button.tabIndex = TABS[i] === tab ? 0 : -1;
-    });
-    const under = all.filter((e) => e.tab === tab);
-    search.hidden = under.length < MANY;
-    search.setAttribute("aria-label", `Find in ${tab.toLowerCase()}`);
-    const query = search.hidden ? "" : search.value.trim().toLowerCase();
-    const found = under.filter((e) => `${e.folder} ${e.option.text}`.toLowerCase().includes(query));
-    content.setAttribute("aria-label", tab);
-    content.replaceChildren(...[...Map.groupBy(found, (e) => e.folder)].flatMap(([title, entries]): HTMLElement[] =>
-      (title ? [folder(title, entries, !!query)] : entries.map(row))));
-    if (!under.length) content.append(...nothing());
-    else if (!found.length) content.append(el("small", "No matches"));
+    tabs.show(tab);
+    fill(all.filter((e) => e.tab === tab));
   }
 
   const observer = new MutationObserver(draw);
