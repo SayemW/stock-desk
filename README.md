@@ -102,7 +102,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 ## What it does
 
 ### Finding and flipping through stocks
-- Search by symbol or company name.
+- Search by symbol or company name: just start typing, anywhere on the page.
 - Screens (saved sets of rules, in folders), lists, and reports, each opening as a table.
   Choose Screens… to combine ratings, quarterly growth, industry ranks, market value and other measures.
   Set minimums, maximums, grades, dates or yes/no conditions. Add a period measure again to compare
