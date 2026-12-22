@@ -45,7 +45,7 @@ const SAFE = {
 };
 
 /** What the page before signing in needs and links to. None of it holds a price or anything of a person's. */
-const OPEN = new Set(["/sign-in.js", "/privacy.html", "/style.css"]);
+const OPEN = new Set(["/sign-in.js", "/privacy.html", "/style.css", "/logo.svg", "/favicon.svg", "/icon-180.png"]);
 
 /** The app at a public address, where people sign in. */
 export function onlineGate(online: Online, db: DatabaseSync, dist: string): Gate {

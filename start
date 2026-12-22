@@ -2,6 +2,6 @@
 # Installs what's needed, builds the page and starts the server.
 set -e
 cd "$(dirname "$0")"
-node -e 'const [a,b]=process.versions.node.split(".").map(Number); if (a<22||(a===22&&b<18)) { console.error("Stock desk needs Node 22.18 or newer; this is "+process.version); process.exit(1) }'
+node -e 'const [a,b]=process.versions.node.split(".").map(Number); if (a<22||(a===22&&b<18)) { console.error("Stock Desk needs Node 22.18 or newer; this is "+process.version); process.exit(1) }'
 if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then npm install --no-audit --no-fund; touch node_modules; fi
 exec npm start --silent

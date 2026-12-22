@@ -55,7 +55,7 @@ jobs:
       - run: |
           tag="app-$(date -u +%Y-%m-%d)-${GITHUB_SHA::7}"
           gh release create "$tag" stock-desk.tar.gz stock-desk.tar.gz.sha256 --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Stock desk for a server, $(date -u +%Y-%m-%d)" --notes "For running the app on a server of your own. Not the daily data."
+            --title "Stock Desk for a server, $(date -u +%Y-%m-%d)" --notes "For running the app on a server of your own. Not the daily data."
           latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
           echo "The latest release is $latest"
           case "$latest" in data-*) ;; *) gh release delete "$tag" --yes --cleanup-tag; exit 1 ;; esac

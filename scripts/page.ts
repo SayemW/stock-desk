@@ -24,4 +24,4 @@ export function atOnce({ outputs }: Metafile): string[] {
 }
 
 /** What isn't made but copied from src/web. */
-export const isCopied = (file: string) => file.endsWith(".html") || file === "style.css";
+export const isCopied = (file: string) => /\.(html|svg|png|webmanifest)$/.test(file) || file === "style.css";

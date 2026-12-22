@@ -159,7 +159,7 @@ export function makeAlerts(select: (symbol: string) => void) {
         form.hidden = !form.hidden;
         if (!form.hidden) form.querySelector<HTMLElement>("select")?.focus();
       });
-      root.append(list, set, form, el("p", "Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York, while Stock desk is open."));
+      root.append(list, set, form, el("p", "Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York, while Stock Desk is open."));
       redraw = () => {
         if (!list.isConnected) return;
         list.replaceChildren(...listed(store, select, () => redraw()));
