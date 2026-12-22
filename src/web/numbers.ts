@@ -1,17 +1,37 @@
 import type { CompanyNumbers } from "../shared/company-numbers.ts";
+import { api } from "./api.ts";
 import { amount, el, signed } from "./format.ts";
+import { INDEXES } from "../shared/market.ts";
+import type { Panel } from "./panels.ts";
 
 const fixed = (x: number | null, digits = 1) => (x === null ? "—" : x.toFixed(digits));
 const percent = (x: number | null) => (x === null ? "—" : `${x.toFixed(1)}%`);
 const money = (x: number | null) => (x === null ? "—" : `$${amount(x)}`);
 
-export function showNumbers(container: HTMLElement, numbers: CompanyNumbers | null) {
-  container.replaceChildren();
-  if (!numbers) return;
+export const numbersPanel: Panel = {
+  id: "numbers",
+  title: "Numbers",
+  symbolOnly: true,
+  async render(root, { symbol }) {
+    if (INDEXES.some((i) => i.symbol === symbol)) return root.append(el("p", "An index has no company figures."));
+    const waiting = el("p", "Getting the company's figures…");
+    root.append(waiting);
+    try {
+      const found = await api<CompanyNumbers | null>(`company/${encodeURIComponent(symbol)}`);
+      waiting.remove();
+      if (found) show(root, found);
+      else root.append(el("p", "SEC has no figures for it."));
+    } catch (error) {
+      waiting.textContent = (error as Error).message;
+    }
+  },
+};
+
+function show(container: HTMLElement, numbers: CompanyNumbers) {
   const list = (title: string, rows: [string, string][]) => {
     const dl = el("dl");
     for (const [label, value] of rows) dl.append(el("dt", label), el("dd", value));
-    container.append(el("h2", title), dl);
+    container.append(el("h3", title), dl);
   };
   const up = numbers.yearsUp;
   list("Value", [
@@ -36,5 +56,5 @@ export function showNumbers(container: HTMLElement, numbers: CompanyNumbers | nu
     ["Long-term debt", money(numbers.longTermDebt)],
     ["Debt / equity", fixed(numbers.debtToEquity, 2)],
   ]);
-  container.append(el("p", "Price / earnings and price / sales use the last four quarters (GAAP). Three-year growth compares those with the same four quarters three years before; † marks fiscal years, used where quarters are missing. Beta compares daily changes with the S&P 500 over two years. A dash means the figures aren't there; receipts for foreign shares have no market value here, as one isn't one share."));
+  if (numbers.byYear.eps || numbers.byYear.sales) container.append(el("p", "† from fiscal years"));
 }

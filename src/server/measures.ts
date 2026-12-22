@@ -231,18 +231,27 @@ export function values(input: unknown, ranks: Ranks): Snapshot & { rows: ScreenR
 }
 
 /**
- * Every measure of one stock. One that the last build lacks, as before the download reaches it, is
- * measured now from `load`; what needs all stocks to compare with is then null.
+ * Every measure of one stock, from the prices its chart shows, so that the two agree. What needs all
+ * stocks to compare with comes from the last build.
  */
 export async function stockValues(symbol: string, ranks: Ranks,
   load: () => Promise<{ info: SymbolInfo; history: History; company: Company | null; index: Bar[] }>): Promise<StockValues> {
-  let stock = stocks.get(symbol);
-  if (!stock) {
-    const { info, history, company, index } = await load();
-    stock = measure(info, history.bars, company ?? undefined, history, index, new Map(index.map((b) => [b.time, b.close])), (d) => d);
+  const built = stocks.get(symbol);
+  const fresh = await load().then(({ info, history, company, index }) => {
+    const stock = measure(info, history.bars, company ?? undefined, history, index, new Map(index.map((b) => [b.time, b.close])), (d) => d);
     const pe = stock.values.priceEarnings;
-    stock.values.peVsMarket = typeof pe === "number" && marketMultiple ? pe / marketMultiple : null;
-  }
+    Object.assign(stock.values, {
+      peVsMarket: typeof pe === "number" && marketMultiple ? pe / marketMultiple : null,
+      steadiness: built?.values.steadiness ?? null,
+      funds: built?.values.funds ?? null,
+      fundsChange: built?.values.fundsChange ?? null,
+    });
+    return stock;
+  }, (error: unknown) => {
+    // Without the source, what was stored will do.
+    if (built) return built;
+    throw error;
+  });
   const all = MEASURES.map((m) => m.id);
-  return { ...snapshot, symbol, name: stock.name, values: pick(reader(ranks)(stock), all) };
+  return { ...snapshot, asOf: fresh.series.time.at(-1) ?? null, symbol, name: fresh.name, values: pick(reader(ranks)(fresh), all) };
 }

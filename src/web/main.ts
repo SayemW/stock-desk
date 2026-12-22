@@ -1,10 +1,8 @@
-import { showGrades } from "./grades.ts";
 import type { Grades } from "../shared/combined.ts";
 import { checklist } from "./checklist.ts";
-import { showPressure } from "./pressure.ts";
-import { showRatings } from "./ratings.ts";
-import { showNumbers } from "./numbers.ts";
-import type { CompanyNumbers } from "../shared/company-numbers.ts";
+import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
+import { numbersPanel } from "./numbers.ts";
+import type { StockValues } from "../shared/measure-types.ts";
 import type { RatingReport } from "../shared/ratings.ts";
 import type { BulkStatus } from "../server/bulk.ts";
 import type { CompanyStatus } from "../server/companies.ts";
@@ -23,7 +21,6 @@ import { marketPanel } from "./market-panel.ts";
 import { INDEXES } from "../shared/market.ts";
 import { makePanels } from "./panels.ts";
 import { makeReports } from "./reports.ts";
-import { showFigures } from "./figures.ts";
 import { el } from "./format.ts";
 import { makeTable } from "./table.ts";
 
@@ -42,6 +39,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
     void select(s);
   }),
   checklist,
+  numbersPanel,
   ownersPanel,
   technicalPanel(() => ratings, () => index()),
   newsPanel((s, days) => chart.setNews(s, days)),
@@ -88,30 +86,44 @@ function showKeep() {
   $("#keep").textContent = watched.includes(symbol) ? "Remove from list" : "Add to list";
 }
 
+// The ratings are ranked on the server; this asks for them again as the rankings fill in.
+let values: StockValues | string | null = null;
+
 function showRanks() {
+  const note = priceStatus && typeof values !== "string" && values?.values.strength12 == null && !priceStatus.complete
+    ? ratingsMessage(priceStatus) : "";
+  showRatings($("#ratings"), values, note, grades?.unrated?.[symbol]);
+}
+
+async function loadRanks() {
+  const asked = symbol;
   // An index isn't ranked among stocks.
-  if (INDEXES.some((i) => i.symbol === symbol)) $("#ratings").replaceChildren();
-  else showRatings($("#ratings"), symbol, ratings, priceStatus);
+  if (INDEXES.some((i) => i.symbol === asked)) values = "An index has no ratings.";
+  else {
+    const found = await api<StockValues>(`values/${enc(asked)}`).catch((error: Error) => error.message);
+    if (symbol !== asked) return;
+    values = found;
+  }
+  showRanks();
 }
 
 async function select(next: string) {
   symbol = next;
-  showGrades($("#grades"), symbol, INDEXES.some(i => i.symbol === symbol) ? null : grades);
-  $("#pressure").replaceChildren();
+  values = null;
   showRanks();
   location.hash = next;
   table.select(next);
   showKeep();
   status.textContent = "";
   $("#title").textContent = `${next} …`;
-  showFigures($("#financials"), "Getting the company's figures…");
-  showNumbers($("#numbers"), null);
+  showYears($("#years"), "Getting the company's figures…");
   panels.show({ symbol, history: null });
   try {
     const history = await get<History>(`history/${enc(next)}`);
     if (symbol !== next) return;
     current = { history, figures: null };
-    if (!INDEXES.some((i) => i.symbol === next)) showPressure($("#pressure"), history.bars);
+    // After the prices, which the server measures from where it hasn't yet.
+    void loadRanks();
     panels.show({ symbol, history });
     alerts.observe(symbol, history.bars, history.fetchedAt);
     const market = INDEXES.find((i) => i.symbol === next);
@@ -120,27 +132,23 @@ async function select(next: string) {
     const info = market ? { name: market.name, exchange: "index" } : found.find((s) => s.symbol === next);
     $("#title").replaceChildren(el("b", next), ` ${[info?.name, info?.exchange, `first traded ${history.firstTradeDate ?? "?"}`].filter(Boolean).join(" · ")}`);
     await draw();
-    if (market) return showFigures($("#financials"), "An index has no company figures.");
-    void get<CompanyNumbers | null>(`company/${enc(next)}`).then(
-      (found) => symbol === next && showNumbers($("#numbers"), found),
-      () => {},
-    );
+    if (market) return showYears($("#years"), "An index has no company figures.");
     // Prices show at once; the figures follow.
     try {
       const figures = await get<Financials>(`financials/${enc(next)}`);
       if (symbol !== next) return;
       current = { history, figures };
-      showFigures($("#financials"), figures);
+      showYears($("#years"), figures);
       await draw();
     } catch (error) {
-      if (symbol === next) showFigures($("#financials"), (error as Error).message);
+      if (symbol === next) showYears($("#years"), (error as Error).message);
     }
   } catch (error) {
     if (symbol !== next) return;
     status.textContent = (error as Error).message;
     // Prices that did arrive stay in the panel.
     if (current?.history.symbol !== next) panels.show({ symbol, history: null, error: (error as Error).message });
-    showFigures($("#financials"), "");
+    showYears($("#years"), "");
   }
 }
 
@@ -319,12 +327,12 @@ async function showDownload() {
     ratings = s.complete ? await api<RatingReport>("ratings").catch(() => null) : null;
     priceStatus = s;
     panels.refresh("technical");
-    showRanks();
+    if (current?.history.symbol === symbol) void loadRanks();
     const done = s.loaded + s.noData;
     const c = s.companies;
     grades = c.complete ? await api<Grades>("company-ratings").catch(() => null) : null;
     if (grades && (!ratings || ratings.date !== grades.strength?.date)) delete grades.strength;
-    showGrades($("#grades"), symbol, INDEXES.some(i => i.symbol === symbol) ? null : grades);
+    showRanks();
     table.setScores((of) => ({
       combined: grades?.strength?.combined[of] ?? null,
       strength: ratings?.ratings[of]?.months12 ?? null,

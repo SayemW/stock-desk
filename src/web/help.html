@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stock desk · Help</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="help">
+<main>
+  <h1>How the numbers are worked out</h1>
+  <p>Ratings run from 1 to 99, or from A (best) to E, against all US stocks with the figures needed. A dash means the figures aren't there.</p>
+
+  <h2>Ratings</h2>
+  <dl>
+    <dt>Combined</dt><dd>12-month strength and the earnings rating count a third each; the industry group and the business (sales, margin and return on equity) a sixth each. The first three are required.</dd>
+    <dt>Earnings</dt><dd>Three growths in earnings per share: the latest quarter on a year before (weight 2), the quarter before that (1), and the yearly rate over three years (2). A company without that yearly rate counts as a third of the way up on it; a loss over the last year halves the score.</dd>
+    <dt>Relative strength</dt><dd>3 and 6 months: the latest close against the average close of 63 and 126 sessions. 12 months: the return over the last 63 sessions counts 40%, and those over 126, 189 and 252 sessions 20% each.</dd>
+    <dt>Industry group</dt><dd>The app's own groups, made from SEC's industry codes with a few stocks placed by hand, and split at $10B of market value where both sides have enough members. Ranked by 6-month return, weighted by company size.</dd>
+    <dt>Buying / selling</dt><dd>The last 65 sessions, each scored half on where the close sat in the day's range and half on how far it moved against the stock's usual move. Days with more volume count for more, up to twice the median day. It is an estimate from daily bars: it can't see who bought or sold, and in our tests it did not predict later returns.</dd>
+    <dt>Sales and profits</dt><dd>Sales growth in the latest quarter, net margin and return on equity, each ranked, then averaged and ranked again.</dd>
+    <dt>Earnings steadiness</dt><dd>How little the four-quarter EPS total strays from a straight line over up to nine quarters. 99 is steadiest. It says nothing about which way the line points.</dd>
+  </dl>
+
+  <h2>Figures</h2>
+  <dl>
+    <dt>Earnings per share</dt><dd>GAAP diluted EPS as filed with SEC, not the adjusted figure companies and analysts often quote. SEC's data doesn't carry adjusted figures, and we know of no free source that needs no key. A figure marked * is a year's total less the earlier quarters.</dd>
+    <dt>Changes</dt><dd>Against the same period a year before. None is shown from a loss.</dd>
+    <dt>3-year growth</dt><dd>A yearly rate: the latest four quarters against the same four three years before, or fiscal years where quarters are missing.</dd>
+    <dt>P/E vs big companies</dt><dd>The stock's price over its last four quarters' EPS, against the same for the 500 largest US companies taken together. It is our own yardstick, not an index's published P/E.</dd>
+    <dt>Volume and range</dt><dd>Average volume is over 50 full sessions. The daily range is the average true range of 21 sessions as a percent of the price.</dd>
+    <dt>Buy point</dt><dd>Ten cents over the high that a base found on the chart has to pass.</dd>
+    <dt>Funds</dt><dd>From SEC's fund filings, only once imported with <code>npm run owners</code>. Coverage is partial.</dd>
+  </dl>
+</main>
+</body>
+</html>

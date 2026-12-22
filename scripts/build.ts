@@ -11,4 +11,4 @@ await build({
   sourcemap: true,
   logLevel: "warning",
 });
-for (const f of ["index.html", "style.css"]) copyFileSync(`src/web/${f}`, `dist/${f}`);
+for (const f of ["index.html", "help.html", "style.css"]) copyFileSync(`src/web/${f}`, `dist/${f}`);
