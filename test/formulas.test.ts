@@ -36,12 +36,9 @@ test("the business score is the mean of the ratings there are", () => {
   assert.equal(f.businessScore([null, null, null]), null);
 });
 
-test("a group's score goes by size, but no member is more than a quarter of it", () => {
-  assert.equal(f.groupScore([{ score: 1, size: 3 }, { score: 0, size: 3 }, { score: 0, size: 3 }, { score: 0, size: 3 }]), 0.25);
-  const giant = [{ score: 1, size: 1e12 }, ...Array.from({ length: 9 }, () => ({ score: 0, size: 1e9 }))];
-  assert.ok(Math.abs(f.groupScore(giant) - 0.25) < 1e-5);
-  // One of unknown size counts as a middling one.
-  assert.equal(f.groupScore([{ score: 1, size: null }, ...[2, 2, 2].map((size) => ({ score: 0, size }))]), 0.25);
+test("a group's letter goes by its rank as a share of all groups", () => {
+  assert.deepEqual([1, 7, 8, 21, 28, 34, 48, 55, 61, 68, 71, 74, 81, 85, 86, 100].map((rank) => f.groupLetter(rank, 100)),
+    ["A+", "A+", "A", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "E", "E"]);
 });
 
 test("pressure weighs each day by its volume and by how new it is", () => {

@@ -28,7 +28,7 @@ test("equal sums share a rank, small differences survive and incomplete rows sta
 test("group membership is independent of individual eligibility for the combined score", () => {
   const groups = rankGroups(["A", "B", "C", "D", "E", "F", "G"].map((symbol, i) => ({
     symbol, industry: i < 4 ? "Tools" : "Food", score: i === 3 ? null : i,
-  })));
+  })), [{ name: "Food", score: 0.2 }, { name: "Tools", score: 0.1 }]);
   const price = { months3: 50, months6: 50, months12: 50 };
   const company = { earnings: 50, sales: 50, margin: 50, roe: 50 };
   const report = combine(groups, {
