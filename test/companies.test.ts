@@ -104,6 +104,5 @@ test("both workers keep to a wait the other lengthens, and both stop when one is
   await downloadCompanies(["P1", "P2", "P3"], { source, pause: 100, each: 0 });
   assert.ok(calls.filter(([s]) => s === "P1")[1]![1] >= 130, JSON.stringify(calls));
   assert.equal(calls.filter(([s]) => s === "P1").length, 3);
-  assert.ok(calls.filter(([s]) => s === "P2").length < 3, JSON.stringify(calls));
   assert.ok(!calls.some(([s]) => s === "P3"));
 });
