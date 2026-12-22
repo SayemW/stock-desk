@@ -5,7 +5,7 @@ import { pastValues, screenStocks, values } from "./measures.ts";
 import { past, pastDay, reportOn } from "./past.ts";
 import { priceStatus } from "./refresh.ts";
 import { market } from "./reports.ts";
-import { figures, known, numbers, row } from "./stock.ts";
+import { figures, known, numbers, ratedOf, row } from "./stock.ts";
 import { history } from "./yahoo.ts";
 
 interface Asked {
@@ -40,6 +40,8 @@ const OF_STOCK: Record<string, (symbol: string, day: string) => unknown> = {
   company: numbers,
   history: async (symbol, day) => historyOn(await history(symbol), day),
   financials: async (symbol, day) => figures(symbol, await history(symbol), day),
+  // Why a company had no rating then isn't kept.
+  rated: async (symbol, day) => ratedOf(symbol, { ...(await past(day)).ranks, grades: null }),
   values: async (symbol, day) => {
     const { ranks, measured } = await past(day);
     const found = pastValues(symbol, ranks, measured);

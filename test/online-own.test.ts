@@ -128,8 +128,10 @@ test("a deleted account leaves nothing, and nothing can be kept for it afterward
 
   assert.notEqual((await alertChecks(db)).version, version);
   const tables = db.sqlite.prepare("SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND c.name = 'person'").all().map((r) => String(r.name));
-  assert.deepEqual(tables.sort(), ["own", "own_people", "sessions"]);
-  for (const table of tables) assert.deepEqual(db.sqlite.prepare(`SELECT DISTINCT person FROM ${table}`).all().map((r) => r.person), table === "sessions" ? [] : ["2"]);
+  // Those of the limits and of the messages have tests of their own.
+  const others = new Set(["days", "push_devices", "push_waiting"]), mine = tables.filter((t) => !others.has(t));
+  assert.deepEqual(mine.sort(), ["own", "own_people", "sessions"]);
+  for (const table of mine) assert.deepEqual(db.sqlite.prepare(`SELECT DISTINCT person FROM ${table}`).all().map((r) => r.person), table === "sessions" ? [] : ["2"]);
   for (const late of [() => keep(db, "1", note("A")), () => drop(db, "1", "note", "A"), () => take(db, "1", [note("A")]), () => changes(db, "1"), () => changeLists(db, "1", { make: "A" })]) {
     await assert.rejects(late, status(401));
   }
@@ -145,10 +147,10 @@ test("lists: made, renamed, filled, and deleted but for the last", async () => {
   await assert.rejects(changeLists(db, "1", { make: "growth" }), status(409));
   await assert.rejects(changeLists(db, "1", { make: " " }), status(400));
   // Two browsers at the same moment: both stocks are there.
-  await Promise.all(["AMD", "NVDA"].map((symbol) => changeLists(db, "1", { id: 50, symbol, included: true })));
+  await Promise.all(["AMD", "NVDA"].map((symbol) => changeLists(db, "1", { id: 50, symbols: [symbol], included: true })));
   const renamed = await changeLists(db, "1", { id: 50, rename: "GROWTH" });
   assert.deepEqual([renamed[1]!.name, renamed[1]!.symbols.sort()], ["GROWTH", ["AMD", "NVDA"]]);
-  assert.deepEqual((await changeLists(db, "1", { id: 50, symbol: "AMD", included: false }))[1]!.symbols, ["NVDA"]);
+  assert.deepEqual((await changeLists(db, "1", { id: 50, symbols: ["AMD"], included: false }))[1]!.symbols, ["NVDA"]);
   await assert.rejects(changeLists(db, "2", { id: 50, remove: true }), status(404));
   assert.equal((await changeLists(db, "1", { id: 50, remove: true })).length, 1);
   assert.equal((await changeLists(db, "1", { make: "Again" }, 50))[1]!.id, 51, "never a number that one had before");

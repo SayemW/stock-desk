@@ -17,7 +17,7 @@ const history = (symbol: string, bars: Bar[]): History => ({ symbol, bars, split
 const symbols = ["AAA", "BRK.B"].map((symbol) => ({ symbol, name: symbol, exchange: "NYSE" }));
 /** The indexes were fetched a day later than the stocks. */
 const indexes = INDEXES.map(({ symbol }, i) => history(symbol, barsOf(1000 * (i + 1), [...DAYS, "2026-12-22"])));
-const night: Night = { symbols, ranks: { grades: null, prices: { ratings: {}, prior: [] } as never }, market: { days: [], expected: 2, complete: true }, indexes };
+const night: Night = { symbols, ranks: { grades: null, prices: { ratings: {}, prior: [] } as never }, market: { days: [], expected: 2, complete: true }, reports: { "new-highs": ["AAA"], "volume-leaders": [] }, firstDay: DAYS[300]!, indexes };
 
 test("a night's set has every kind of file, all of one day", async () => {
   await download(["AAA", "BRK.B"], async (symbol) => history(symbol, barsOf(symbol === "AAA" ? 10 : 400)));
@@ -28,7 +28,7 @@ test("a night's set has every kind of file, all of one day", async () => {
     return [path, JSON.parse(text.toString())];
   }));
   const some = [...files.keys()].filter((path) => !path.startsWith("period/"));
-  assert.deepEqual(some, ["first", "table", "market", "index/^IXIC", "index/^DJI", "index/^RUT", ...INDEXES.map((i) => `weeks/${i.symbol}`), "stock/AAA", "stock/BRK.B", "known"]);
+  assert.deepEqual(some, ["first", "table", "reports", "market", "index/^IXIC", "index/^DJI", "index/^RUT", ...INDEXES.map((i) => `weeks/${i.symbol}`), "stock/AAA", "stock/BRK.B", "splits", "known"]);
   assert.equal(files.size, some.length + LENGTH_FILES.length);
   assert.deepEqual(readTable(files.get("first") as ShortTable).symbols, ["AAA", "BRK.B"]);
   const { day, indexes: own } = files.get("market") as MarketFile, days = readBars(own["^GSPC"]!);

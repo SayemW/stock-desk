@@ -23,6 +23,12 @@ test("a stock's history comes back from its file as it was stored, and a stock w
   assert.match(financialsOf(file).note!, /no figures/);
 });
 
+test("dividends that weren't fetched aren't none", async () => {
+  await download(["AAA"], async () => ({ ...stored, dividends: undefined }), { since: Date.now() + 1000 });
+  const [file] = stockFiles(INFOS, { grades: null, prices: null });
+  assert.equal("dividends" in historyOf(file!, "now"), false);
+});
+
 test("the market's file has as many days of the indexes as asked for", () => {
   const file = marketFile("2026-12-21", { days: [], expected: 1, complete: true }, [{ ...stored, symbol: "^GSPC" }], 2);
   assert.deepEqual(readBars(file.indexes["^GSPC"]!), bars.slice(1));

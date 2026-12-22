@@ -1,44 +1,24 @@
+// The editor for screens. The page fetches it when it is first opened (screen-list.ts).
 import { GROUPS, type Measure, type Rule } from "../shared/measure-types.ts";
 import { IN } from "../shared/measures.ts";
 import { own } from "./keep.ts";
 import { evaluateScreen, scarce } from "./run-screen.ts";
 import { describe } from "./screen-rules.ts";
 import { sourcesBut } from "./sources.ts";
-import { key, readScreens, storedScreens, type SavedScreen } from "./stored-screens.ts";
+import { groupScreens, lastScreenDates } from "./screen-list.ts";
+import { key, storedScreens, type SavedScreen } from "./stored-screens.ts";
 import { editCriterion } from "./criterion.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
-
-export { readScreens, type SavedScreen } from "./stored-screens.ts";
 
 /** What a rule can go by: a measure, or being in a list, which no table column has. */
 export type Choice = Omit<Measure, "group"> & { group: Measure["group"] | "in" };
 const IN_LISTS: Choice = { id: IN, group: "in", name: "In a list, a report or another screen", short: "In", kind: "flag" };
 const GROUPS_HERE = { ...GROUPS, in: "Lists and screens" };
 
-// Remember the actual response date. A later bulk refresh can change the available session.
-export const lastScreenDates = new Map<string, string>();
-
-export function groupScreens(picker: HTMLSelectElement, screens: SavedScreen[]) {
-  picker.querySelectorAll("optgroup[data-screens]").forEach(group => group.remove());
-  for (const [folder, items] of Map.groupBy(screens, s => s.folder)) {
-    const group = el("optgroup", "", { label: folder, "data-screens": "" });
-    for (const item of items) group.append(new Option(item.name, item.id));
-    picker.append(group);
-  }
-}
-
-export function openScreen(id = "") {
-  document.dispatchEvent(new CustomEvent("edit-screen", { detail: id }));
-}
-
-export function setupScreens(picker: HTMLSelectElement) {
-  const editor = new ScreenEditor(picker);
-  return (id: string) => editor.screens.find(s => s.id === id);
-}
-
-class ScreenEditor {
+export class ScreenEditor {
   private picker: HTMLSelectElement;
+  private list: () => SavedScreen[] | null;
   dialog = document.querySelector<HTMLDialogElement>("#editor")!;
   saved = this.dialog.querySelector<HTMLSelectElement>("#saved-screen")!;
   folder = this.dialog.querySelector<HTMLInputElement>("#folder")!;
@@ -63,16 +43,12 @@ class ScreenEditor {
   snapshot = () => JSON.stringify([this.name.value, this.folder.value, this.rules]);
   discard = () => (this.snapshot() === this.original && !this.form.childElementCount) || confirm("Discard unsaved screen changes?");
 
-  constructor(picker: HTMLSelectElement) {
+  /** `list` reads the saved screens anew for the page's picker too; null where they can't be read. */
+  constructor(picker: HTMLSelectElement, list: () => SavedScreen[] | null) {
     this.picker = picker;
-    this.refresh();
-    own.on(key, () => {
-      if (this.refresh()) document.dispatchEvent(new Event("screens-changed"));
-    });
+    this.list = list;
     this.dialog.onclose = () => { this.revision++; };
     this.search.oninput = () => this.browse();
-    document.querySelector<HTMLButtonElement>("#screens")!.onclick = () => openScreen(this.picker.value);
-    document.addEventListener("edit-screen", event => { void this.open((event as CustomEvent).detail); });
     this.saved.onchange = () => {
       if (this.discard()) this.edit();
       else this.saved.value = this.editing;
@@ -223,18 +199,12 @@ class ScreenEditor {
   }
 
   refresh() {
-    try {
-      this.screens = readScreens();
-      const current = this.picker.value;
-      groupScreens(this.picker, this.screens);
-      this.picker.value = current;
-      groupScreens(this.saved, this.screens);
-      this.dialog.querySelector("#folders")!.replaceChildren(...[...new Set(this.screens.map(s => s.folder))].map(f => new Option(f, f)));
-      return true;
-    } catch {
-      alert("Cannot read saved screens in this browser.");
-      return false;
-    }
+    const screens = this.list();
+    if (!screens) return false;
+    this.screens = screens;
+    groupScreens(this.saved, screens);
+    this.dialog.querySelector("#folders")!.replaceChildren(...[...new Set(screens.map(s => s.folder))].map(f => new Option(f, f)));
+    return true;
   }
 
   commit(item?: SavedScreen) {
