@@ -60,6 +60,8 @@ the latest session. All four reports require a close of at least $10 and an aver
   Choose Screens… to save price, volume and quarterly growth rules in this browser. All rules must match on the latest
   available trading day. Growth uses the latest cached quarter (up to 200 days old). Pick saved screens by folder in the report menu.
 - The table sorts, lets you choose, save and lock columns, flags stocks, prints and exports.
+  Every table shows each stock's Combined, 12-month strength, EPS and industry group ratings
+  once all figures are in.
 - Selecting a row changes the chart. Play steps through the rows by itself.
 - The table can be small, half the window, or the whole window.
 

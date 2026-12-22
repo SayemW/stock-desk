@@ -1,11 +1,24 @@
 import type { Row } from "../shared/types.ts";
 import { direction, el, price, signed } from "./format.ts";
 
-type Entry = Partial<Row> & { symbol: string; loadFailed?: boolean };
+/** A stock's ratings from 1 to 99; null where there is none. */
+export interface Scores {
+  combined: number | null;
+  strength: number | null;
+  earnings: number | null;
+  industry: number | null;
+}
 
-const COLUMNS: { key: keyof Row; title: string; text?: boolean; percent?: boolean }[] = [
+type Entry = Partial<Row> & Partial<Scores> & { symbol: string; loadFailed?: boolean };
+type Key = keyof Row | keyof Scores;
+
+const COLUMNS: { key: Key; title: string; text?: boolean; percent?: boolean; score?: boolean }[] = [
   { key: "symbol", title: "Symbol", text: true },
   { key: "name", title: "Company", text: true },
+  { key: "combined", title: "Combined", score: true },
+  { key: "strength", title: "RS 12M", score: true },
+  { key: "earnings", title: "EPS rating", score: true },
+  { key: "industry", title: "Group", score: true },
   { key: "price", title: "Price" },
   { key: "change", title: "Change", percent: true },
   { key: "volumeVsAverage", title: "Volume vs 50-day", percent: true },
@@ -32,13 +45,16 @@ export function tableCsv(rows: Entry[]): string {
 export function makeTable(table: HTMLTableElement, pick: (symbol: string) => void) {
   let entries: Entry[] = [];
   let selected = "";
-  let sort: { key: keyof Row; down: boolean } | null = null;
+  let sort: { key: Key; down: boolean } | null = null;
+  let scores: (symbol: string) => Partial<Scores> = () => ({});
+
+  const rated = (): Entry[] => entries.map((e) => ({ ...e, ...scores(e.symbol) }));
 
   function ordered(): Entry[] {
-    if (!sort) return entries;
+    if (!sort) return rated();
     const { key, down } = sort;
     // Rows without the value go last either way.
-    return [...entries].sort((a, b) => {
+    return rated().sort((a, b) => {
       const x = a[key], y = b[key];
       if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
       const order = typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y);
@@ -65,7 +81,7 @@ export function makeTable(table: HTMLTableElement, pick: (symbol: string) => voi
       tr.onclick = () => pick(entry.symbol);
       for (const c of COLUMNS) {
         const value = entry[c.key];
-        const text = c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : value === undefined ? "…" : value === null ? "—" : c.percent ? signed(value as number) : c.key === "price" ? price(value as number) : String(value);
+        const text = c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : value === undefined ? (c.score ? "—" : "…") : value === null ? "—" : c.percent ? signed(value as number) : c.key === "price" ? price(value as number) : String(value);
         const classes = c.text ? "text" : c.percent ? direction((value as number) ?? null) : "";
         tr.append(el("td", text, classes ? { class: classes } : {}));
       }
@@ -75,6 +91,11 @@ export function makeTable(table: HTMLTableElement, pick: (symbol: string) => voi
 
   return {
     csv: () => tableCsv(ordered()),
+    /** Where to look up each row's ratings; call again when they change. */
+    setScores(next: (symbol: string) => Partial<Scores>) {
+      scores = next;
+      draw();
+    },
     setSymbols(symbols: string[]) {
       entries = symbols.map((symbol) => entries.find((e) => e.symbol === symbol) ?? { symbol });
       draw();

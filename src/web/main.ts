@@ -321,6 +321,12 @@ async function showDownload() {
     grades = c.complete ? await api<Grades>("company-ratings").catch(() => null) : null;
     if (grades && (!ratings || ratings.date !== grades.strength?.date)) delete grades.strength;
     showGrades($("#grades"), symbol, INDEXES.some(i => i.symbol === symbol) ? null : grades);
+    table.setScores((of) => ({
+      combined: grades?.strength?.combined[of] ?? null,
+      strength: ratings?.ratings[of]?.months12 ?? null,
+      earnings: grades?.ranks[of]?.earnings ?? null,
+      industry: grades?.strength?.industry[of] ?? null,
+    }));
     $("#download").textContent = s.running
       ? `Downloading all stocks: ${done} of ${s.expected}`
       : c.running ? `Company figures: ${c.loaded + c.noData} of ${c.expected}` : "";
