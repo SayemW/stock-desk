@@ -61,6 +61,10 @@ any warning. `eslint-suppressions.json` lists what is still to be brought within
 entry, run `npx eslint . --prune-suppressions`, and never add one. `src/server` gets and serves the data, `src/web` is the screen, and
 `src/shared` is what both use: the types and the arithmetic on price bars.
 
+Every rating's formula is in `src/shared/formulas.ts`. To see what a change there does to all stocks,
+run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
+it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
+
 ## What it does
 
 ### Finding and flipping through stocks
