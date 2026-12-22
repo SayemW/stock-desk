@@ -30,8 +30,8 @@ export function showGrades(root: HTMLElement, symbol: string, report: Grades | n
     const combined = strength.combined[symbol] ?? "—";
     root.append(el("div", `Industry ${group} · Combined ${combined}`));
     details.append(
-      el("p", "Industry ranks the median 12M strength score of each SEC industry with at least three scored stocks. We scale industry positions from 1 to 99, strongest at 99."),
-      el("p", `Combined ranks ${strength.count.toLocaleString()} stocks as of ${strength.date}. It gives equal weight to 12M relative strength, the EPS rating and the industry rating. All three are required.`),
+      el("p", "Industry ranks our own groups by the median 12M strength score of their stocks (see the Industry panel). We scale group positions from 1 to 99, strongest at 99."),
+      el("p", `Combined ranks ${strength.count.toLocaleString()} stocks as of ${strength.date}. 12M relative strength counts 40%, the EPS rating 40% and the industry rating 20%. All three are required.`),
     );
   }
   root.append(table);

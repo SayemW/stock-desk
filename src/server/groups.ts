@@ -1,6 +1,7 @@
 // Ranks the industry groups from the stored prices and companies, now and in the past.
 import { allBars } from "./bulk.ts";
 import { allCompanies } from "./companies.ts";
+import { assignGroups } from "../shared/groupings.ts";
 import { rankGroups, type Group } from "../shared/groups.ts";
 import { strengthScores } from "../shared/ratings.ts";
 import { percentChange } from "../shared/series.ts";
@@ -19,18 +20,29 @@ let ranked: Group[][] = BACK.map(() => []);
 let industries = new Map<string, string>();
 let days = new Map<string, Day>();
 
+/** A stock speaks for its group from this price and this much traded a day, in US dollars. */
+const PRICE = 5;
+const TRADED = 2e6;
+
 export async function buildGroups(symbols: string[], index: Bar[]): Promise<void> {
-  const nextIndustries = new Map([...allCompanies(symbols)].map((c) => [c.symbol, c.industry]));
-  const members = BACK.map(() => [] as { symbol: string; industry: string; score: number | null }[]);
+  const companies = new Map([...allCompanies(symbols)].map((c) => [c.symbol, c]));
+  const scored: { symbol: string; sic: string; marketValue: number | null; traded: number; counts: boolean; scores: (number | null)[] }[] = [];
   const nextDays = new Map<string, Day>();
   let done = 0;
-  for (const [symbol, bars] of allBars(nextIndustries.keys())) {
-    const industry = nextIndustries.get(symbol)!;
-    BACK.forEach((back, i) => {
-      members[i]!.push({ symbol, industry, score: strengthScores(bars, index.slice(0, index.length - back)).months12 });
-    });
+  for (const [symbol, bars] of allBars(companies.keys())) {
+    const { sic, shares } = companies.get(symbol)!;
     const last = bars.at(-1);
     const previous = bars.at(-2);
+    const recent = bars.slice(-50);
+    const traded = recent.reduce((sum, b) => sum + b.close * b.volume, 0) / (recent.length || 1);
+    scored.push({
+      symbol,
+      sic,
+      marketValue: shares && last ? shares * last.close : null,
+      traded,
+      counts: !!last && last.close >= PRICE && traded >= TRADED,
+      scores: BACK.map((back) => strengthScores(bars, index.slice(0, index.length - back)).months12),
+    });
     // A stock that hasn't traded on the latest day says nothing about it.
     if (last && last.time === index.at(-1)?.time) {
       const year = bars.slice(-252, -1);
@@ -43,6 +55,10 @@ export async function buildGroups(symbols: string[], index: Bar[]): Promise<void
     // Let requests through between batches.
     if (++done % 50 === 0) await new Promise((r) => setImmediate(r));
   }
+  const nextIndustries = assignGroups(scored);
+  const members = BACK.map((_, i) =>
+    scored.map((c) => ({ symbol: c.symbol, industry: nextIndustries.get(c.symbol) ?? "", score: c.scores[i]!, counts: c.counts })),
+  );
   ranked = members.map(rankGroups);
   industries = nextIndustries;
   days = nextDays;

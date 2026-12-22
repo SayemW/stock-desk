@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { assignGroups, theme } from "../src/shared/groupings.ts";
+import { rankGroups } from "../src/shared/groups.ts";
+
+test("codes go to our themes, the narrower range first", () => {
+  assert.deepEqual(
+    [["A", "3674"], ["B", "3571"], ["C", "1040"], ["D", "6770"], ["E", ""], ["V", "7389"], ["F", "7389"]].map(([s, c]) => theme(s!, c!)),
+    ["Chips and chip equipment", "Computers and hardware", "Gold and silver", "", "", "Payments", "Business services"],
+  );
+});
+
+test("large companies are kept apart only where both sides are well filled", () => {
+  const company = (i: number, sic: string, marketValue: number) => ({ symbol: `${sic}-${i}`, sic, marketValue });
+  const groups = assignGroups([
+    ...Array.from({ length: 5 }, (_, i) => company(i, "2834", 50e9)),
+    ...Array.from({ length: 5 }, (_, i) => company(i + 5, "2834", 1e9)),
+    company(0, "5411", 50e9), company(1, "5411", 1e9),
+  ]);
+  assert.equal(groups.get("2834-0"), "Drugs and biotech: large");
+  assert.equal(groups.get("2834-5"), "Drugs and biotech: smaller");
+  assert.equal(groups.get("5411-0"), "Grocers");
+});
+
+test("stocks that don't count stay in their group without moving its score", () => {
+  const m = (symbol: string, score: number, counts?: boolean) => ({ symbol, industry: "G", score, counts });
+  const [group] = rankGroups([m("A", 1), m("B", 2), m("C", 3), m("D", -9, false), m("E", -9, false)]);
+  assert.deepEqual([group!.score, group!.members.length], [2, 5]);
+});
+
+test("with no share count, heavy trading counts as large", () => {
+  const companies = Array.from({ length: 12 }, (_, i) => ({
+    symbol: `S${i}`, sic: "7372", marketValue: i < 5 ? 20e9 : 1e9, traded: 1e6,
+  }));
+  companies.push({ symbol: "DUAL", sic: "7372", marketValue: null as never, traded: 5e9 });
+  assert.equal(assignGroups(companies).get("DUAL"), "Software and internet: large");
+});
