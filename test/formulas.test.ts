@@ -18,10 +18,15 @@ test("a yearly rate compounds, and nothing left is all of it lost", () => {
   assert.equal(f.yearlyRate(1, -2, 3), -1);
 });
 
-test("the earnings score weighs what there is, puts a missing long record low, and halves for a loss", () => {
-  near(f.earningsScore({ latest: 1, before: 0.5, years: 0 }, false), 2.5 / 5);
-  near(f.earningsScore({ latest: 1, before: null, years: null }, false), (2 + 2 / 3) / 4);
-  near(f.earningsScore({ latest: 1, before: 1, years: 1 }, true), 0.5);
+test("a score is the weighted mean of the places there are", () => {
+  const places = { latest: 1, before: 0.5, earlier: 0, years3: 0.2, years5: 1, steady: 0.5 };
+  near(f.placesScore(places, f.EARNINGS_WEIGHTS), (5 + 2 + 0 + 1 + 1 + 1) / 19);
+  near(f.placesScore({ ...places, years3: null, years5: null }, f.EARNINGS_WEIGHTS), (5 + 2 + 0 + 1) / 13);
+  assert.equal(f.placesScore({ a: null, b: null }, { a: 1, b: 2 }), null);
+});
+
+test("letters are even fifths", () => {
+  assert.deepEqual(Array.from({ length: 10 }, (_, below) => f.fifth(below, 10)).join(""), "EEDDCCBBAA");
 });
 
 test("earnings on a straight line are perfectly steady, and too few or only losses say nothing", () => {
@@ -29,11 +34,6 @@ test("earnings on a straight line are perfectly steady, and too few or only loss
   assert.ok(f.unsteadinessOf([1, 5, 1, 5, 1])! > f.unsteadinessOf([3, 3.1, 3, 3.1, 3])!);
   assert.equal(f.unsteadinessOf([1, 2, 3, 4]), null);
   assert.equal(f.unsteadinessOf([-1, -2, -1, -2, -1]), null);
-});
-
-test("the business score is the mean of the ratings there are", () => {
-  assert.equal(f.businessScore([90, null, 30]), 60);
-  assert.equal(f.businessScore([null, null, null]), null);
 });
 
 test("a group's score goes by size, but no member is more than a quarter of it", () => {

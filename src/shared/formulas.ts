@@ -8,13 +8,6 @@ export function ratingAt(position: number, count: number): number {
   return 1 + Math.round((98 * position) / (count - 1));
 }
 
-const LETTERS: [from: number, letter: string][] = [[81, "A"], [61, "B"], [41, "C"], [21, "D"]];
-
-export function letter(rating: number | null): string {
-  if (rating === null) return "—";
-  return LETTERS.find(([from]) => rating >= from)?.[1] ?? "E";
-}
-
 // ---- Places ----
 
 /** How many of `sorted`, lowest first, are smaller than `value`. */
@@ -31,6 +24,23 @@ export function countBelow(sorted: ArrayLike<number>, value: number): number {
 /** The rating, 1 to 99, of what is above `below` of the `count` ranked ones. */
 export function ratingAmong(below: number, count: number): number {
   return Math.min(99, Math.floor((99 * below) / count) + 1);
+}
+
+/** A for the top fifth of the `count` ranked ones, down to E, for what is above `below` of them. */
+export function fifth(below: number, count: number): string {
+  return "EDCBA"[Math.min(4, Math.floor((5 * below) / count))]!;
+}
+
+/** The places from 0 to 1 that something has, weighted and averaged; null with none. A missing one is left out. */
+export function placesScore<K extends string>(places: Record<K, number | null>, weights: Record<K, number>): number | null {
+  let sum = 0, weight = 0;
+  for (const part of Object.keys(weights) as K[]) {
+    const place = places[part];
+    if (place === null) continue;
+    sum += weights[part] * place;
+    weight += weights[part];
+  }
+  return weight ? sum / weight : null;
 }
 
 // ---- Relative strength ----
@@ -59,30 +69,11 @@ export function yearlyRate(then: number, now: number, span: number): number {
   return now > 0 ? (now / then) ** (1 / span) - 1 : -1;
 }
 
-/** How much each growth counts, among those a company has. */
-export const EARNINGS_WEIGHTS = { latest: 2, before: 1, years: 2 };
-export type EarningsPart = keyof typeof EARNINGS_WEIGHTS;
 /**
- * Where a company stands on the yearly rate when it has none (too short a record, or a loss at the
- * start): in the lower part, since lasting growth hasn't been shown. Leaving the rate out instead
- * let a couple of strong quarters put such a company at the top.
+ * What a company's place on each figure counts: the changes from a year before of the latest three
+ * quarters, the growth a year over three and five years, and how steady its earnings are.
  */
-const NO_YEARS = 1 / 3;
-/** What a loss over the last year leaves of the score. */
-const LOSS = 0.5;
-
-/** `standing` is where each growth stands among all companies', from 0 to 1; null without that growth. */
-export function earningsScore(standing: Record<EarningsPart, number | null>, losing: boolean): number {
-  let sum = 0, weight = 0;
-  for (const part of Object.keys(EARNINGS_WEIGHTS) as EarningsPart[]) {
-    const place = standing[part] ?? (part === "years" ? NO_YEARS : null);
-    if (place === null) continue;
-    sum += EARNINGS_WEIGHTS[part] * place;
-    weight += EARNINGS_WEIGHTS[part];
-  }
-  const mean = sum / weight;
-  return losing ? mean * LOSS : mean;
-}
+export const EARNINGS_WEIGHTS = { latest: 5, before: 4, earlier: 2, years3: 5, years5: 1, steady: 2 };
 
 const average = (list: readonly number[]) => list.reduce((sum, x) => sum + x, 0) / list.length;
 
@@ -100,13 +91,14 @@ export function unsteadinessOf(totals: readonly number[]): number | null {
   return size ? strays / size : null;
 }
 
-// ---- Sales, margin and return on equity ----
+// ---- Business quality ----
 
-/** The mean of the sales, margin and return-on-equity ratings a company has; null with none. */
-export function businessScore(ratings: readonly (number | null)[]): number | null {
-  const have = ratings.filter((rating) => rating !== null);
-  return have.length ? average(have) : null;
-}
+/**
+ * The same for the business: return on equity in the latest year and as a five-year mean, the
+ * after-tax margin and the change in sales as means of the last four quarters, the change in sales
+ * of the latest fiscal year, and the growth of sales a year over three and five years.
+ */
+export const BUSINESS_WEIGHTS = { roe: 3, roe5: 1, margin: 3, salesQuarters: 2, salesYear: 1, sales3: 1, sales5: 1 };
 
 // ---- Industry groups ----
 

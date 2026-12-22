@@ -8,7 +8,7 @@ import { currentBase, findBases } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
-import { businessScore, groupRating, letter } from "../shared/formulas.ts";
+import { groupRating } from "../shared/formulas.ts";
 import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
@@ -149,22 +149,9 @@ export function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promise<void
   return queue;
 }
 
-/** Ranks the mean of each company's sales, margin and return ranks, once for each set of grades. */
-const businessGrades = new WeakMap<Grades, Map<string, string>>();
-function business(grades: Grades) {
-  let found = businessGrades.get(grades);
-  if (!found) {
-    const means = Object.entries(grades.ranks).map(([symbol, r]) => ({ symbol, mean: businessScore([r.sales, r.margin, r.roe]) }));
-    found = new Map([...rankMetrics(means, ["mean"])].flatMap(([s, r]) => (r.mean === null ? [] : [[s, letter(r.mean)] as const])));
-    businessGrades.set(grades, found);
-  }
-  return found;
-}
-
 /** What is ranked against other stocks, and can change between builds. */
 function ranked(ranks: Ranks) {
   const groups = standings();
-  const lower = ranks.grades && business(ranks.grades);
   return (symbol: string): Record<string, Value> => {
     const strength = ranks.prices?.ratings[symbol];
     const standing = groups.get(symbol);
@@ -175,7 +162,7 @@ function ranked(ranks: Ranks) {
       strength12: strength?.months12 ?? null,
       strength6: strength?.months6 ?? null,
       strength3: strength?.months3 ?? null,
-      business: lower?.get(symbol) ?? null,
+      business: ranks.grades?.ranks[symbol]?.business ?? null,
       industryRating: group ? groupRating(group.rank, group.of) : (ranks.grades?.strength?.industry[symbol] ?? null),
       groupName: standing?.name ?? null,
       groupRank: group?.rank ?? null,

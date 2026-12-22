@@ -30,13 +30,13 @@ test("group membership is independent of individual eligibility for the combined
     symbol, industry: i < 4 ? "Tools" : "Food", score: i === 3 ? null : i,
   })));
   const price = { months3: 50, months6: 50, months12: 50 };
-  const company = { earnings: 50, sales: 50, margin: 50, roe: 50 };
+  const company = { earnings: 50, business: "C" };
   const report = combine(groups, {
     ranked: 3, prior: [], hidden: {}, ratings: { A: price, E: price, D: { ...price, months12: null } },
     counts: { months3: 3, months6: 3, months12: 2 }, date: "2026-12-21",
   }, {
     ranks: { A: company, E: company, D: company },
-    counts: { earnings: 3, sales: 3, margin: 3, roe: 3 },
+    counts: { earnings: 3, business: 3 },
   });
   assert.equal(report.industry.D, 1);
   assert.equal(report.industry.E, 99);
@@ -53,8 +53,8 @@ test("a company with no sales or return figures is placed low on them, not left 
 test("a strength rating that isn't shown still counts in the combined one", () => {
   const symbols = ["A", "B", "C"];
   const groups = rankGroups(["A", "B", "C", "D", "E", "F", "G"].map((symbol, i) => ({ symbol, industry: i < 4 ? "Tools" : "Food", score: i })));
-  const company = { earnings: 50, sales: 50, margin: 50, roe: 50 };
-  const companies = { ranks: Object.fromEntries(symbols.map((s) => [s, company])), counts: { earnings: 3, sales: 3, margin: 3, roe: 3 } };
+  const company = { earnings: 50, business: "C" };
+  const companies = { ranks: Object.fromEntries(symbols.map((s) => [s, company])), counts: { earnings: 3, business: 3 } };
   const strength = (hidden: Record<string, number>) => combine(groups, {
     date: "2026-01-01", ranked: 3, counts: { months3: 3, months6: 3, months12: 3 }, prior: [], hidden,
     ratings: Object.fromEntries(symbols.map((s, i) => [s, { months3: 9, months6: 9, months12: s in hidden ? null : 20 + 30 * i }])),

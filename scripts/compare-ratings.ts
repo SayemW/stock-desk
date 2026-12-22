@@ -11,7 +11,6 @@ import { allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
 import { combine } from "../src/shared/combined.ts";
 import { companyRatings } from "../src/shared/company-ratings.ts";
-import { businessScore } from "../src/shared/formulas.ts";
 import { unsteadiness } from "../src/shared/measures.ts";
 import { volumePressure } from "../src/shared/pressure.ts";
 import { rankMetrics } from "../src/shared/ratings.ts";
@@ -26,11 +25,10 @@ async function allRatings(): Promise<{ day: string; ratings: Saved }> {
   // As of the prices' day, so that running it later changes nothing.
   const stored = [...allCompanies(symbols)];
   const companies = companyRatings(stored, day);
-  const others = rankMetrics(stored.map(({ symbol, quarters }) => {
-    const { sales, margin, roe } = companies.ranks[symbol]!;
+  const steady = rankMetrics(stored.map(({ symbol, quarters }) => {
     const strays = unsteadiness(quarters);
-    return { symbol, business: businessScore([sales, margin, roe]), steadiness: strays === null ? null : -strays };
-  }), ["business", "steadiness"]);
+    return { symbol, steadiness: strays === null ? null : -strays };
+  }), ["steadiness"]);
   const pressure = new Map<string, number | null>();
   function* bars() {
     for (const [symbol, list] of allBars(symbols)) {
@@ -44,8 +42,9 @@ async function allRatings(): Promise<{ day: string; ratings: Saved }> {
   const { combined, industry } = combine(currentGroups(), prices, companies);
   const ratings = Object.fromEntries([...pressure].map(([symbol, percent]) => [symbol, {
     combined: combined[symbol] ?? null,
-    ...(companies.ranks[symbol] ?? { earnings: null, sales: null, margin: null, roe: null }),
-    ...(others.get(symbol) ?? { business: null, steadiness: null }),
+    earnings: companies.ranks[symbol]?.earnings ?? null,
+    "business, A is 5": companies.ranks[symbol]?.business ? 1 + "EDCBA".indexOf(companies.ranks[symbol].business) : null,
+    steadiness: steady.get(symbol)?.steadiness ?? null,
     ...(prices.ratings[symbol] ?? { months3: null, months6: null, months12: null }),
     industry: industry[symbol] ?? null,
     "pressure, percent": percent,
