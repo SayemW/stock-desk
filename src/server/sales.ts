@@ -13,13 +13,17 @@ export const SALES_TAGS = [
   "us-gaap:RevenuesNetOfInterestExpense",
   "ifrs-full:Revenue",
 ];
-/** All that some give: utilities, landlords, investment banks, and funds that lend to companies. */
+/** All that some give: utilities, landlords, investment banks, and funds that lend to companies. Others have rent too, on the side. */
 const OWN_LINE_TAGS = [
   "us-gaap:RegulatedOperatingRevenue",
   "us-gaap:OperatingLeaseLeaseIncome",
   "us-gaap:InvestmentBankingRevenue",
   "us-gaap:GrossInvestmentIncomeOperating",
 ];
+/** What the whole company spends, by the lines that tell it. */
+const COST_TAGS = ["CostsAndExpenses", "OperatingExpenses", "NoninterestExpense", "InterestExpense", "InterestExpenseOperating"].map((tag) => `us-gaap:${tag}`);
+/** Costs above this many times a line, over all periods that have both, say that it's only a part of what comes in. */
+const COSTS_AT_MOST = 2;
 
 /** Lines that can be of the whole company or, beside another, of a small part of it. */
 const PARTS = [...SALES_TAGS.slice(0, 3), "us-gaap:OperatingLeaseLeaseIncome"];
@@ -65,14 +69,41 @@ function whole(line: readonly Value[], others: readonly ReadonlyMap<string, Valu
   return since === undefined ? [...line] : line.filter((v) => v.end < since);
 }
 
+/** Whether a line is large enough beside each of the company's costs to be all that it takes in. */
+function coversCosts(line: readonly Value[], costs: readonly (readonly Value[])[]): boolean {
+  return costs.every((cost) => {
+    const other = byPeriod(cost), both = line.filter((v) => other.has(periodOf(v)));
+    const spent = both.reduce((sum, v) => sum + other.get(periodOf(v))!.val, 0);
+    return spent <= COSTS_AT_MOST * both.reduce((sum, v) => sum + v.val, 0);
+  });
+}
+
 const latest = (list: readonly Value[]) => list.reduce((day, v) => (v.end > day ? v.end : day), "");
+
+/**
+ * Lines of the usual names, or where those have ended or never were, the company's own. The two are
+ * never mixed within a year: a fourth quarter worked out from both would be neither.
+ */
+function usualSales(data: CompanyFacts, currency: string, lines: readonly Value[][]): Value[] {
+  const of = (tag: string) => collect(data, [tag], currency, null), costs = COST_TAGS.map(of);
+  const usual = lines.reduce(filledIn, []), own = OWN_LINE_TAGS.map(of).find((line) => latest(line) > latest(usual) && coversCosts(line, costs));
+  if (!own) return usual;
+  const first = own.map((v) => v.start).sort()[0]!;
+  return [...usual.filter((v) => v.end < first), ...own];
+}
+
+/** Whether a line still goes on: it has a period that ended within a year of the last one with a profit or loss. */
+function goesOn(line: readonly Value[], data: CompanyFacts, currency: string): boolean {
+  const profit = latest(collect(data, ["us-gaap:NetIncomeLoss", "us-gaap:ProfitLoss"], currency, null));
+  return Date.parse(profit || "1970-01-01") - Date.parse(latest(line)) < 366 * 86_400_000;
+}
 
 export function salesOf(data: CompanyFacts, currency: string): Value[] {
   const line = (tag: string) => collect(data, [tag], currency, null), parts = new Map(PARTS.map((tag) => [tag, byPeriod(line(tag))]));
   const lines = SALES_TAGS.map((tag) => (parts.has(tag) ? whole(line(tag), [...parts.values()]) : line(tag)));
-  const usual = [...lines, ...OWN_LINE_TAGS.map(line)].reduce(filledIn, []), lender = lenderSales(data, currency);
+  const usual = usualSales(data, currency, lines), lender = lenderSales(data, currency);
   // One that reported this way long ago is judged by what it gives now.
-  if (!lender || latest(lender) < latest(usual)) return usual;
+  if (!lender || latest(lender) < latest(usual) || !goesOn(lender, data, currency)) return usual;
   // Earlier years only from a line that means the same: a jump between two kinds of sales is no growth.
   return lines.filter((list) => isSame(list, lender)).reduce(filledIn, lender);
 }

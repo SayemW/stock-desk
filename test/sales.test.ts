@@ -47,6 +47,23 @@ test("utilities and lending funds have a line of their own", () => {
   assert.deepEqual(sales({ GrossInvestmentIncomeOperating: [4, 5, 6] }), [4, 5, 6]);
 });
 
+test("rent on the side isn't a company's sales, a landlord's is", () => {
+  assert.deepEqual(sales({ OperatingLeaseLeaseIncome: [50, 52, 54], CostsAndExpenses: [1500, 1500, 1500] }), []);
+  assert.deepEqual(sales({ OperatingLeaseLeaseIncome: [26, 26, 26], InterestExpenseOperating: [210, 212, 216] }), []);
+  assert.deepEqual(sales({ OperatingLeaseLeaseIncome: [490, 495, 498], CostsAndExpenses: [380, 390, 1200] }), [490, 495, 498]);
+});
+
+test("a landlord's rent isn't mixed with the total, and goes on where that has ended", () => {
+  assert.deepEqual(sales({ Revenues: [140, null, 160], OperatingLeaseLeaseIncome: [130, 135, 150] }), [140, 160]);
+  assert.deepEqual(sales({ Revenues: [140, 145, null], OperatingLeaseLeaseIncome: [null, 135, 150] }), [140, 135, 150]);
+});
+
+test("a company that no longer reports like a bank isn't read as one", () => {
+  const data = facts({ InterestIncomeExpenseNet: [5, null, null], NoninterestIncome: [1, null, null] });
+  data.facts!["us-gaap"]!.NetIncomeLoss = { units: { USD: [{ start: "2028-01-01", end: "2028-03-31", val: 1, filed: "2028-05-01" }] } } as never;
+  assert.deepEqual(salesOf(data, "USD"), []);
+});
+
 test("a company without any sales has none", () => {
   assert.deepEqual(sales({ NoninterestIncome: [1, 2, 3], ProfitLoss: [1, 2, 3] }), []);
 });
