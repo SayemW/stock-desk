@@ -1,10 +1,13 @@
 // A night's whole set of ready-made files, each zipped as the host hands it on. See docs/ready-made.md.
 import { gzipSync } from "node:zlib";
+import { groupHistory } from "./group-routes.ts";
+import { groupRows, groupsDay } from "./groups.ts";
 import { stocksOf, type Ranks } from "./measures.ts";
 import { firstTable, knownFile, lengthTable, marketFile, restTable, stockFiles } from "./ready-files.ts";
 import { readBars, shortBars } from "../shared/files.ts";
 import { INDEX } from "./refresh.ts";
 import { LENGTH_FILES } from "../shared/ready.ts";
+import type { Groups } from "../shared/industry.ts";
 import { INDEXES } from "../shared/market.ts";
 import { splitsFile, type ListedReports } from "../shared/ready-past.ts";
 import { aggregate } from "../shared/series.ts";
@@ -45,16 +48,20 @@ export function makersOf({ ranks, market, reports, indexes }: Omit<Night, "symbo
   const until = new Map(indexes.map((h) => [h.symbol, { ...h, bars: h.bars.filter((b) => b.time <= day) }]));
   const late = INDEXES.find(({ symbol }) => until.get(symbol)?.bars.at(-1)?.time !== day);
   if (late) throw new Error(`${late.name} has no price of ${day}`);
+  if (groupsDay() !== day) throw new Error(`The industry groups aren't of ${day}`);
+  const groups = groupRows(), index = until.get(INDEX)!;
   const made = new Map<string, () => unknown>([
+    ["groups", (): Groups => ({ groups: [...groups], asOf: day, complete: true })],
     ["first", () => firstTable(stocks)],
     ["table", () => restTable(stocks)],
     ["reports", () => reports],
-    ["market", () => marketFile(day, market, [until.get(INDEX)!], DAYS)],
+    ["market", () => marketFile(day, market, [index], DAYS)],
   ]);
   for (const { symbol, bars } of until.values()) {
     if (symbol !== INDEX) made.set(`index/${symbol}`, () => shortBars(bars.slice(-DAYS)));
     made.set(`weeks/${symbol}`, () => shortBars(aggregate(bars, "W")));
   }
+  for (const { symbol } of groups) made.set(`group/${symbol}`, () => shortBars(groupHistory(symbol, index.bars).bars));
   for (const { name, key } of LENGTH_FILES) made.set(`period/${name}`, () => lengthTable(stocks, key));
   return { day, updated: stocks.updated, stocks, made };
 }
