@@ -9,13 +9,12 @@ import { allCompanies } from "../src/server/companies.ts";
 import { buildGroups, currentGroups } from "../src/server/groups.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
-import { combine } from "../src/shared/combined.ts";
+import { combine, priceParts } from "../src/shared/combined.ts";
 import { companyRatings } from "../src/shared/company-ratings.ts";
-import { businessScore } from "../src/shared/formulas.ts";
 import { unsteadiness } from "../src/shared/measures.ts";
 import { volumePressure } from "../src/shared/pressure.ts";
 import { rankMetrics } from "../src/shared/ratings.ts";
-import { ratingReport } from "../src/shared/strength.ts";
+import { strengthBuilder } from "../src/shared/strength.ts";
 import { ratingChanges, type Saved } from "./rating-changes.ts";
 
 async function allRatings(): Promise<{ day: string; ratings: Saved }> {
@@ -26,26 +25,26 @@ async function allRatings(): Promise<{ day: string; ratings: Saved }> {
   // As of the prices' day, so that running it later changes nothing.
   const stored = [...allCompanies(symbols)];
   const companies = companyRatings(stored, day);
-  const others = rankMetrics(stored.map(({ symbol, quarters }) => {
-    const { sales, margin, roe } = companies.ranks[symbol]!;
+  const steady = rankMetrics(stored.map(({ symbol, quarters }) => {
     const strays = unsteadiness(quarters);
-    return { symbol, business: businessScore([sales, margin, roe]), steadiness: strays === null ? null : -strays };
-  }), ["business", "steadiness"]);
+    return { symbol, steadiness: strays === null ? null : -strays };
+  }), ["steadiness"]);
   const pressure = new Map<string, number | null>();
-  function* bars() {
-    for (const [symbol, list] of allBars(symbols)) {
-      pressure.set(symbol, volumePressure(list)?.score ?? null);
-      yield [symbol, list] as [string, typeof list];
-    }
+  const strength = strengthBuilder(index, await listed()), others = priceParts();
+  for (const [symbol, bars] of allBars(symbols)) {
+    pressure.set(symbol, volumePressure(bars)?.score ?? null);
+    strength.add(symbol, bars);
+    others.add(symbol, bars);
   }
-  const prices = ratingReport(bars(), index, await listed());
+  const prices = strength.finish();
   if (!prices) throw new Error("No S&P 500 prices to compare with.");
   await buildGroups(symbols, index);
-  const { combined, industry } = combine(currentGroups(), prices, companies);
+  const { combined, industry } = combine(currentGroups(), prices, companies, others.parts);
   const ratings = Object.fromEntries([...pressure].map(([symbol, score]) => [symbol, {
     combined: combined[symbol] ?? null,
-    ...(companies.ranks[symbol] ?? { earnings: null, sales: null, margin: null, roe: null }),
-    ...(others.get(symbol) ?? { business: null, steadiness: null }),
+    earnings: companies.ranks[symbol]?.earnings ?? null,
+    "business, A is 5": companies.ranks[symbol]?.business ? 1 + "EDCBA".indexOf(companies.ranks[symbol].business) : null,
+    steadiness: steady.get(symbol)?.steadiness ?? null,
     ...(prices.ratings[symbol] ?? { months3: null, months6: null, months12: null }),
     industry: industry[symbol] ?? null,
     pressure: score,

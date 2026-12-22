@@ -27,6 +27,8 @@ export interface CompanyNumbers {
   debtToEquity: number | null;
   /** How far the stock has moved for each 1% the S&P 500 moved, from daily changes over two years. */
   beta: number | null;
+  /** The P/E rests on estimated earnings per share. */
+  epsEstimated: boolean;
   /** Dividends of the last year as a percent of the price; 0 where none were paid. */
   dividendYield: number | null;
 }
@@ -122,6 +124,7 @@ export function companyNumbers(company: Company, history: History, index: readon
   return {
     marketValue,
     shares,
+    epsEstimated: company.quarters.at(-1)?.epsEstimated ?? false,
     priceEarnings: receipt ? null : over(price || null, total("eps")),
     priceSales: over(marketValue, total("sales")),
     epsGrowth: eps.rate,

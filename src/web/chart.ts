@@ -1,5 +1,6 @@
 import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
+import type { Intraday } from "../shared/intraday.ts";
 import type { Rating } from "../shared/strength.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
@@ -11,6 +12,7 @@ import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
+import { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
 import { makePriceMarks } from "./price-marks.ts";
 import { makeStrengthLabel } from "./strength-label.ts";
@@ -71,7 +73,7 @@ function legendOf(bar: Bar, previous: Bar | undefined, { timeframe, hasIndex, ba
 function earningsMarks(figures: Financials | null, bars: readonly Bar[]): EarningsMark[] {
   return (figures?.quarters ?? []).flatMap((q) => {
     const bar = q.announced ? barFrom(bars, q.announced) : undefined;
-    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${signed(q.epsChange)}` }] : [];
+    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${q.epsEstimated ? "~" : ""}${signed(q.epsChange)}` }] : [];
   });
 }
 
@@ -111,12 +113,24 @@ class StockChart {
   /** The view asked for, until the library has moved there. */
   #coming: Range | null = null;
 
+  /** The chart within the day, made when it's first asked for, and whether it's the one on the screen. */
+  #intraday: IntradayChart | null = null;
+  #within = false;
+  #place: HTMLElement;
+  /** The controls that only go with days. */
+  #daily: HTMLElement[];
+
   constructor(container: HTMLElement, legend: HTMLElement, toolbar: HTMLElement, types: HTMLElement, comparing: CompareSource) {
     this.#legend = legend;
+    this.#place = container;
+    this.#daily = [toolbar, comparing.box];
     this.#chart = openChart(container, this.#colors);
     this.#series = makeSeries(this.#chart, this.#colors);
     this.#over = makeOverlays(this.#chart, this.#series, this.#colors, toolbar);
-    this.#type = makeTypePicker(types, () => this.#series.setType(this.#shown, this.#type()));
+    this.#type = makeTypePicker(types, () => {
+      if (this.#within) this.#intraday?.setType(this.#type());
+      else this.#series.setType(this.#shown, this.#type());
+    });
     this.#compare = makeCompare(this.#chart, comparing, () => this.#describe());
     this.#chart.subscribeCrosshairMove((move) => this.#describe(this.#places.get(move.time as string)));
     this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
@@ -137,7 +151,26 @@ class StockChart {
     this.#drawFigures(this.#now);
   }
 
+  /** Prices within the day, in place of the daily chart until `show` is called. */
+  showIntraday(prices: Intraday) {
+    this.#setWithin(true);
+    this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors);
+    this.#intraday.show(prices, this.#type());
+  }
+
+  /** The same with newer bars: the view stays where it is. */
+  updateIntraday(prices: Intraday) {
+    if (this.#within) this.#intraday?.update(prices, this.#type());
+  }
+
+  #setWithin(within: boolean) {
+    this.#within = within;
+    this.#place.parentElement!.classList.toggle("within", within);
+    for (const control of this.#daily) control.hidden = within;
+  }
+
   show(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
+    this.#setWithin(false);
     this.#now = { history, index, figures, timeframe };
     const bars = aggregate(history.bars, timeframe);
     this.#hidden = leftOut(bars, earliestLine(history.symbol));
@@ -146,7 +179,7 @@ class StockChart {
 
   /** The same stock with newer prices: the view stays where it is. Another stock's are ignored. */
   update(history: History, index: History | null) {
-    if (this.#now?.history.symbol !== history.symbol) return;
+    if (this.#within || this.#now?.history.symbol !== history.symbol) return;
     this.#now.history = history;
     this.#now.index = index ?? this.#now.index;
     this.#redraw(this.#now);
@@ -231,7 +264,7 @@ class StockChart {
   /** Writes the legend for the bar at a place, or the latest. */
   #describe(at = this.#shown.length - 1) {
     // Changing a series moves the crosshair, when the bars and what is compared don't match yet.
-    if (this.#drawing) return;
+    if (this.#drawing || this.#within) return;
     const bar = this.#shown[at];
     this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#about, this.#colors), ...this.#compare.describe()] : []));
   }

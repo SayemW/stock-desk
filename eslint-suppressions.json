@@ -1,9 +1,4 @@
 {
-  "src/server/bulk.ts": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/web/compare.ts": {
     "max-lines-per-function": {
       "count": 1
