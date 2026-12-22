@@ -75,6 +75,13 @@ export function yearlyRate(then: number, now: number, span: number): number {
 }
 
 /**
+ * Whether the earnings rating goes by a company's adjusted earnings where there are some. Off until
+ * they have been read for all companies and the ratings compared: with some only, the others would lose
+ * by it.
+ */
+export const ADJUSTED = false;
+
+/**
  * What a company's place on each figure counts: the changes from a year before of the latest three
  * quarters, the growth a year over three and five years, and how steady its earnings are.
  */

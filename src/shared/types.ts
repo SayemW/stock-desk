@@ -132,6 +132,17 @@ export interface Market {
 }
 
 /** A company's figures, kept for every stock so that they can be ranked and screened. */
+/**
+ * Earnings per share as a company adjusts them itself, without what it calls one-off, from its results
+ * releases. Both sides of each comparison are adjusted; what a release gives for one side only isn't here.
+ */
+export interface AdjustedEarnings {
+  /** Quarters and the same ones a year before. */
+  quarters: { end: string; now: number; before: number }[];
+  /** The latest four quarters up to `end` and the same four three years earlier; null where a release is missing. */
+  growth: { end: string; now: number; then: number } | null;
+}
+
 export interface Company {
   symbol: string;
   /** SEC's industry code and its name; "" if unknown. */
@@ -152,6 +163,8 @@ export interface Company {
   shares: number | null;
   /** The counts in the last two years' reports, newest last; missing in figures stored before this was kept. */
   counts?: ShareCount[];
+  /** Missing until its releases have been read, and where they give no adjusted figures. */
+  adjusted?: AdjustedEarnings;
 }
 
 /** A company's shares outstanding, on today's shares, and the day the report that says so was filed. */
