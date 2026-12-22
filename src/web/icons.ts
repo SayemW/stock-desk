@@ -1,7 +1,7 @@
 // The small icons of the chart's tools and the side panels, drawn on 16 by 16, and the buttons that show them.
 import { el } from "./format.ts";
 
-const DRAWN = {
+export const DRAWN = {
   bars: "M4.5 2.5v10M2 5h2.5M4.5 10.5H7M11.5 3.5v10M9 11h2.5M11.5 6H14",
   candles: "M4.5 1.5v3M4.5 10.5v3M2.5 4.5h4v6h-4zM11.5 3v3M11.5 11v3M9.5 6h4v5h-4z",
   closes: "M1.5 12l4-6 3.5 3.5 5.5-7",

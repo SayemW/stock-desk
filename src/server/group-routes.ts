@@ -16,8 +16,9 @@ const SESSIONS = 504;
 /** What the index stands at on its first day. */
 const START = 100;
 
-/** Where the stock stands in its group; null for one in none. */
+/** Where the stock stands in its group; null for one in none, and an error while there are no groups yet. */
 export function inGroup(symbol: string, ranks: Ranks): InGroup | null {
+  groupRows();
   const group = groupOf(symbol);
   return group === null ? null : { group, places: placesOf(symbol, values({ symbols: stocksIn(group), ids: PLACES }, ranks).rows) };
 }

@@ -107,9 +107,9 @@ function shortColumn(key: string, values: readonly Value[]): ShortColumn {
 export const shortTable = (table: Table): ShortTable =>
   ({ ...table, columns: Object.fromEntries(Object.entries(table.columns).map(([key, values]) => [key, shortColumn(key, values)])) });
 
-/** The official values beside those of `key`, or nothing where no stock has one of its own. */
-export function officialColumn(key: string, values: readonly (Value | undefined)[]): Record<string, ShortColumn> {
-  const but = values.flatMap((v, i): [number, Value][] => (v === undefined ? [] : [[i, written(key, v)]]));
+/** The official values beside those that are `shown` for `key`, or nothing where no stock has one of its own. */
+export function officialColumn(key: string, shown: readonly Value[], official: readonly (Value | undefined)[]): Record<string, ShortColumn> {
+  const but = official.flatMap((v, i): [number, Value][] => (v === undefined || written(key, v) === written(key, shown[i]!) ? [] : [[i, written(key, v)]]));
   return but.length ? { [officialKey(key)]: { like: key, but } } : {};
 }
 

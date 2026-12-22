@@ -80,7 +80,7 @@ function columnsOf(stocks: Stocks, keys: readonly string[], named = false): Shor
   if (!asOf || !updated || symbols.some((_, i) => !stocks.value(i, "priceDay"))) throw new Error("Not every stock has the day of its price");
   const column = (key: string) => symbols.map((_, i) => (BESIDE[key] ? BESIDE[key](stocks, i) : stocks.value(i, key) ?? null));
   const table = shortTable({ asOf, updated, symbols: named ? [...symbols] : [], names: named ? [...names] : [], columns: Object.fromEntries(keys.map((key) => [key, column(key)])) });
-  for (const { id } of MEASURES) if (keys.includes(id)) Object.assign(table.columns, officialColumn(id, symbols.map((_, i) => stocks.value(i, officialKey(id)))));
+  for (const { id } of MEASURES) if (keys.includes(id)) Object.assign(table.columns, officialColumn(id, column(id), symbols.map((_, i) => stocks.value(i, officialKey(id)))));
   return table;
 }
 
@@ -95,7 +95,8 @@ const PAST_LENGTHS = ["changeOver:1:m", "changeOver:3:m", "changeOver:6:m", "vsA
 /** All that is known of a past day, in one: whoever looks at one asks for this alone. */
 export function pastFile(stocks: Stocks, reports: ListedReports, splits: SplitsFile): PastFile {
   const table = columnsOf(stocks, [...new Set([...FIRST, ...EVERY, ...PAST_LENGTHS])], true);
-  const columns = Object.entries(table.columns).filter(([, column]) => !Array.isArray(column) || column.some((value) => value !== null));
+  const { columns: all } = table, needed = new Set(Object.values(all).flatMap((column) => ("like" in column ? [column.like] : [])));
+  const columns = Object.entries(all).filter(([key, column]) => needed.has(key) || !Array.isArray(column) || column.some((value) => value !== null));
   return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splits };
 }
 

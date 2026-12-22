@@ -59,9 +59,10 @@ async function step(by: number) {
 }
 
 const player = makePlayer($("#play"), () => void step(1));
-const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") },
-  { box: $("#compare"), load: getWhole, search: findSymbols });
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
+const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") },
+  { box: $("#compare"), load: getWhole, search: findSymbols }, alerts.chart);
+alerts.watch(() => chart.refreshAlerts());
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
   ...patternPanels,
@@ -140,9 +141,13 @@ const rowActions = makeRowActions($("#tablewrap"), {
 table.picks.changed = rowActions.show;
 
 function setRankings(next: Rankings, progress: string) {
+  const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
   $("#download").textContent = progress;
   panels.refresh("technical");
+  // The groups are worked out along with the ratings: just after the start there are none yet.
+  if (newer) panels.refresh("industry");
+  if (newer && reports.showing("all-groups")) void reports.run();
   stock.setRankings(next);
   table.setScores(next.scores);
 }
