@@ -9,7 +9,12 @@ const SURELY_OUT = 200;
  * A report filed sooner than this after a period's end may be a late or amended one about the period
  * before, so it isn't taken to be out before then. US companies have 40 or 45 days for a quarter.
  */
-const REPORT_TIME = 45;
+export const REPORT_TIME = 45;
+/**
+ * The stored announcement is the first one after a period's end. Sooner than this it is mostly about a
+ * single charge or a first estimate, as ABBV's are, and the results come weeks later.
+ */
+const RESULTS_TIME = 12;
 
 const later = (day: string, days: number) => new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -19,10 +24,12 @@ export function daysOut(periods: readonly Period[], counts: readonly ShareCount[
   let before = "";
   for (const { end, announced } of periods) {
     const surely = later(end, SURELY_OUT), soonest = later(end, REPORT_TIME);
-    // A report that came with an earlier period's figures isn't this one's.
+    // An announcement or a report that came with an earlier period's figures isn't this one's.
+    const results = announced && announced > before && daysBetween(end, announced) >= RESULTS_TIME ? announced : null;
     const report = counts.find(({ from }) => from > end && from > before)?.from;
-    const filed = report === undefined || report > surely ? surely : report < soonest ? soonest : report;
-    before = announced ?? filed;
+    // Really that late, if the counts reach back to before the period's end; else reports in between may be missing.
+    const isKnown = report !== undefined && (report <= surely || counts[0]!.from <= end);
+    before = results ?? (isKnown ? (report < soonest ? soonest : report) : surely);
     result.set(end, before);
   }
   return result;
@@ -42,9 +49,9 @@ const NO_ANNUAL: AnnualFigures = {
 };
 
 /** Growth over some years is only stored up to the latest quarter, so it holds only while that is the same. */
-function growthOn(stored: Company["trailing"], latest: string | undefined): Company["trailing"] {
-  const still = (t: Trailing | null) => (t?.end === latest ? t : null);
-  return stored && { eps: still(stored.eps), sales: still(stored.sales) };
+function growthOn(stored: Company["trailing"], quarters: readonly Period[]): Company["trailing"] {
+  const still = (key: "eps" | "sales"): Trailing | null => (stored?.[key]?.end === quarters.findLast((q) => q[key] !== null)?.end ? stored![key] : null);
+  return stored && { eps: still("eps"), sales: still("sales") };
 }
 
 /**
@@ -60,13 +67,12 @@ export function companyOn(company: Company, day: string): Company {
   const quarters = company.quarters.filter((q) => isOut(quarterDays, q.end));
   const years = company.years.filter((y) => isOut(yearDays, y.end));
   const known = counts.filter((c) => c.from <= day);
-  const latest = quarters.at(-1)?.end;
   return {
     ...company,
     quarters,
     years,
-    trailing: growthOn(company.trailing, latest),
-    trailing5: growthOn(company.trailing5, latest),
+    trailing: growthOn(company.trailing, quarters),
+    trailing5: growthOn(company.trailing5, quarters),
     annuals: annuals?.filter((a) => isOut(yearDays, a.end)),
     // They are of the latest year with figures.
     annual: years.findLast(hasFigures)?.end === company.years.findLast(hasFigures)?.end ? company.annual : NO_ANNUAL,
