@@ -10,7 +10,9 @@
 #ratings dt { color: var(--dim); white-space: nowrap; }
 #ratings dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
 /* One line whatever it says; the pointer brings up the rest. */
-:is(#years, #ratings) p { margin: 0; max-width: 220px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(#years, #ratings) p { margin: 0; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The edge stays where it is from one stock to the next. */
 #years { min-width: 195px; }
+#years p { width: 195px; }
 #ratings { min-width: 155px; }
+#ratings p { width: 155px; }
