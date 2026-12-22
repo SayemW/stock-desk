@@ -75,7 +75,7 @@ export function lacking({ years, missing }: Financials): string {
 
 /** One year's row; `unit` stands before the sales in the title. */
 function yearCells(p: Period, unit: string): HTMLElement[] {
-  const sales = p.sales === null ? {} : { title: `Sales ${unit}${amount(p.sales)}` };
+  const sales: Record<string, string> = p.sales === null ? {} : { title: `Sales ${unit}${amount(p.sales)}` };
   return [
     el("td", month(p.end)),
     el("td", p.eps === null ? "—" : (p.epsEstimated ? "~" : "") + p.eps.toFixed(2)),
