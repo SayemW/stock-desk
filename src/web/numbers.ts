@@ -2,6 +2,7 @@ import type { CompanyNumbers } from "../shared/company-numbers.ts";
 import { api } from "./api.ts";
 import { amount, el, signed } from "./format.ts";
 import { INDEXES } from "../shared/market.ts";
+import type { StockValues } from "../shared/measure-types.ts";
 import type { Panel } from "./panels.ts";
 
 const fixed = (x: number | null, digits = 1) => (x === null ? "—" : x.toFixed(digits));
@@ -17,9 +18,15 @@ export const numbersPanel: Panel = {
     const waiting = el("p", "Getting the company's figures…");
     root.append(waiting);
     try {
-      const found = await api<CompanyNumbers | null>(`company/${encodeURIComponent(symbol)}`);
+      const asked = encodeURIComponent(symbol);
+      const [found, measured] = await Promise.all([
+        api<CompanyNumbers | null>(`company/${asked}`),
+        // Only for the comparison with other companies, so the rest shows without it.
+        api<StockValues>(`values/${asked}`).catch(() => null),
+      ]);
       waiting.remove();
-      if (found) show(root, found);
+      const against = measured?.values.peVsMarket;
+      if (found) show(root, found, typeof against === "number" ? against : null);
       else root.append(el("p", "SEC has no figures for it."));
     } catch (error) {
       waiting.textContent = (error as Error).message;
@@ -27,7 +34,7 @@ export const numbersPanel: Panel = {
   },
 };
 
-function show(container: HTMLElement, numbers: CompanyNumbers) {
+function show(container: HTMLElement, numbers: CompanyNumbers, peVsMarket: number | null) {
   const list = (title: string, rows: [string, string][]) => {
     const dl = el("dl");
     for (const [label, value] of rows) dl.append(el("dt", label), el("dd", value));
@@ -40,6 +47,7 @@ function show(container: HTMLElement, numbers: CompanyNumbers) {
     ["Market value", money(numbers.marketValue)],
     ["Shares", numbers.shares === null ? "—" : amount(numbers.shares)],
     ["Price / earnings", by(numbers.priceEarnings) + fixed(numbers.priceEarnings)],
+    ["P/E vs big companies", peVsMarket === null ? "—" : `${by(peVsMarket)}${fixed(peVsMarket, 2)}×`],
     ["Price / sales", fixed(numbers.priceSales)],
     ["Dividend yield", percent(numbers.dividendYield)],
     ["Beta", fixed(numbers.beta, 2)],
