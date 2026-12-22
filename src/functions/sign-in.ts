@@ -63,7 +63,7 @@ export function signInRoutes({ address, google, sessions, checks: { byAddress, b
     try {
       const came = begun ? await google.whoCame(new URL(c.req.url), begun) : "failed";
       if (!begun || typeof came === "string") return failed(c, typeof came === "string" ? came : "failed");
-      const { token } = await sessions.begin(came, sessionToken(c));
+      const token = await sessions.begin(came, sessionToken(c));
       // A ticket left here may be another person's.
       dropCookies(c);
       keepSession(c, token);

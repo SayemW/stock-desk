@@ -6,7 +6,7 @@ import { makeGoogle } from "../server/google.ts";
 import { readOnline, ruleOf } from "../server/online.ts";
 import type { Database } from "./d1.ts";
 import { forgetDays, makeLimits, type Limiter } from "./limits.ts";
-import { sessionsIn, type Forgetting } from "./sessions.ts";
+import { sessionsIn, type Parts } from "./sessions.ts";
 import { signInRoutes } from "./sign-in.ts";
 import { makeTickets } from "./ticket.ts";
 import { fromOwnPage, whoAsks } from "./who.ts";
@@ -24,14 +24,14 @@ export interface Env {
   GOOGLE_STAND_IN?: string;
 }
 
-/** What removes a person's things: one from each part that keeps some. */
-const FORGETTING: Forgetting[] = [forgetDays];
+/** What each part that keeps something of a person does when an account is made, or deleted. */
+const PARTS: Parts = { starting: [], forgetting: [forgetDays] };
 
 /** Throws where the settings are missing or don't add up: then nothing is answered at all. */
 export function makeApp({ DB, LIMITER, ...settings }: Env) {
   const online = readOnline(settings);
   if (!online) throw new Error("The settings for signing in are missing.");
-  const sessions = sessionsIn(DB, ruleOf(online), FORGETTING), limits = makeLimits(DB, LIMITER);
+  const sessions = sessionsIn(DB, ruleOf(online), PARTS), limits = makeLimits(DB, LIMITER);
   const checks = whoAsks(sessions, makeTickets(online.secret), limits);
 
   const app = new Hono();

@@ -2,7 +2,7 @@
 // together, and nobody is to download the whole price store. A refused call still counts at the host:
 // this keeps out what is too much of one, not a flood.
 import { HTTPException } from "hono/http-exception";
-import type { Database, Statement } from "./d1.ts";
+import { rows, type Database, type Statement } from "./d1.ts";
 
 /** Calls a day. A heavy day, eight hours and a hundred stocks, takes about 770 (scripts/day-cost.ts). */
 export const DAY_CALLS = 2000;
@@ -45,16 +45,16 @@ export function makeLimits(db: Database, limiter: Limiter | undefined, { now = D
     async person(id) {
       await minute(`person ${id}`);
       if (random() * SAMPLE >= 1) return;
-      await db.prepare("INSERT INTO days (day, person, calls) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET calls = calls + excluded.calls").bind(dayOf(now()), id, SAMPLE).run();
+      await rows(db, "INSERT INTO days (day, person, calls) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET calls = calls + excluded.calls", dayOf(now()), id, SAMPLE);
     },
     address: (from) => minute(`address ${from ?? "unknown"}`),
     async day(person) {
-      const used = await db.prepare("SELECT calls FROM days WHERE day = ? AND person = ?").bind(dayOf(now()), person).first<{ calls: number }>();
-      if (used && used.calls >= DAY_CALLS) dayIsOver("You have used up what one person can ask for in a day.");
+      const [used] = await rows(db, "SELECT calls FROM days WHERE day = ? AND person = ?", dayOf(now()), person);
+      if (Number(used?.calls ?? 0) >= DAY_CALLS) dayIsOver("You have used up what one person can ask for in a day.");
     },
     async stock(person, symbol) {
       const day = dayOf(now()), one = ` ${symbol} `;
-      const [, found] = await db.batch<{ open: number }>([
+      const [, found] = await db.batch([
         db.prepare(`INSERT INTO days (day, person, stocks, symbols) VALUES (?, ?, 1, ?)
           ON CONFLICT DO UPDATE SET stocks = stocks + 1, symbols = symbols || substr(excluded.symbols, 2)
           WHERE stocks < ? AND instr(symbols, excluded.symbols) = 0`).bind(day, person, one, DAY_STOCKS),
@@ -69,5 +69,5 @@ export function makeLimits(db: Database, limiter: Limiter | undefined, { now = D
 export const pastDays = (db: Database, now = Date.now()): Statement => db.prepare("DELETE FROM days WHERE day < ?").bind(dayOf(now));
 
 /** For deleting an account: with the days before gone, only today's can be left. */
-export const forgetDays = (db: Database, person: string, now = Date.now()): Statement[] =>
-  [pastDays(db, now), db.prepare("DELETE FROM days WHERE day >= ? AND person = ?").bind(dayOf(now), person)];
+export const forgetDays = (db: Database, person: string): Statement[] =>
+  [pastDays(db), db.prepare("DELETE FROM days WHERE day >= ? AND person = ?").bind(dayOf(Date.now()), person)];

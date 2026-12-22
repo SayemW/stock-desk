@@ -7,7 +7,7 @@ import { makeApp, type Env } from "../src/functions/app.ts";
 import { DAY_CALLS, DAY_STOCKS, makeLimits, pastDays } from "../src/functions/limits.ts";
 import { sessionsIn, SESSION_DAYS } from "../src/functions/sessions.ts";
 import { makeTickets, TICKET_SECONDS } from "../src/functions/ticket.ts";
-import { testD1 } from "./d1.ts";
+import { madeUp } from "./d1.ts";
 import { fakeGoogle, listen } from "./google.ts";
 
 const servers: Server[] = [];
@@ -22,7 +22,7 @@ const OWN = { origin: DESK };
 
 /** The app with a file, `/file`, and something of one's own, `/mine`. */
 function open(settings: Partial<Env> = {}) {
-  const asked: string[] = [], { d1, sqlite } = testD1({ asked });
+  const asked: string[] = [], d1 = madeUp((sql) => asked.push(sql)), { sqlite } = d1;
   const { app, bySession, byTicket } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
   app.on(["GET", "PUT"], "/mine", bySession, (c) => c.text(c.get("person")));
@@ -59,23 +59,25 @@ test("one signs in, is known, and is unknown again after signing out", async () 
   const { browser, sqlite, count } = open(), ann = browser();
   const back = await ann.signIn("ann", "/?symbol=AAPL");
   assert.equal(back.headers.get("location"), "/?symbol=AAPL");
-  assert.deepEqual(await me(ann), { signIn: true, id: "1", name: "Ann" });
-  assert.equal(await (await ann.ask("/mine")).text(), "1");
+  const { id, ...rest } = await me(ann);
+  assert.deepEqual(rest, { signIn: true, name: "Ann" });
+  assert.match(id!, /^[\da-f-]{36}$/);
+  assert.equal(await (await ann.ask("/mine")).text(), id);
 
   const kept = JSON.stringify([sqlite.prepare("SELECT * FROM people").all(), sqlite.prepare("SELECT * FROM sessions").all()]);
   assert.doesNotMatch(kept, /example\.com/i);
   assert.ok(!kept.includes(ann.jar.get("__Host-session")!));
 
   const old = `__Host-session=${ann.jar.get("__Host-session")}`;
-  assert.equal((await change(ann, "/auth/out", "1")).status, 204);
+  assert.equal((await change(ann, "/auth/out", id!)).status, 204);
   assert.deepEqual([ann.jar.size, count()], [0, [1, 0]]);
   assert.equal((await browser().ask("/mine", { headers: { cookie: old } })).status, 401);
 
-  // The same person has the same number again, and one session in each browser.
+  // The same person has the same id again, and one session in each browser.
   await ann.signIn("ann");
   await ann.signIn("ann");
   await browser().signIn("ann");
-  assert.deepEqual([(await me(ann)).id, count()], ["1", [1, 2]]);
+  assert.deepEqual([(await me(ann)).id, count()], [id, [1, 2]]);
 });
 
 test("a ticket opens files without the database, until it runs out", async () => {
@@ -118,16 +120,17 @@ test("a ticket that has ended, was changed, or is from elsewhere is none", async
 test("another tab's person, another site, and nobody's word are refused", async () => {
   const { browser } = open(), ann = browser();
   await ann.signIn("ann");
-  assert.equal((await change(ann, "/mine", "1", "PUT")).status, 200);
+  const id = (await me(ann)).id!;
+  assert.equal((await change(ann, "/mine", id, "PUT")).status, 200);
   assert.equal((await change(ann, "/mine", "2", "PUT")).status, 412);
   assert.equal((await change(ann, "/auth/forget", "2")).status, 412);
   assert.equal((await ann.ask("/mine", { headers: { "x-person": "2" } })).status, 412);
   assert.equal((await ann.ask("/mine", { method: "PUT", headers: OWN })).status, 400);
   const sites: Record<string, string>[] = [{}, { origin: "null" }, { origin: "https://example.com" }, { ...OWN, "sec-fetch-site": "cross-site" }];
   for (const headers of sites) {
-    for (const path of ["/mine", "/auth/out", "/auth/forget"]) assert.equal((await ann.ask(path, { method: "POST", headers: { "x-person": "1", ...headers } })).status, 403);
+    for (const path of ["/mine", "/auth/out", "/auth/forget"]) assert.equal((await ann.ask(path, { method: "POST", headers: { "x-person": id, ...headers } })).status, 403);
   }
-  assert.equal((await me(ann)).id, "1");
+  assert.equal((await me(ann)).id, id);
 });
 
 test("a sign-in counts only in the browser that began it, and once", async () => {
@@ -171,10 +174,10 @@ test("the e-mail address is asked for only to compare it with a list", async () 
 
 test("time and a changed list end a session", async () => {
   const { d1 } = open(), at = Date.parse("2026-12-22"), end = at + SESSION_DAYS * 86_400_000;
-  const { token } = await sessionsIn(d1, "one", [], () => at).begin({ google: "5", name: "Eve" }, "");
-  assert.deepEqual({ ...await sessionsIn(d1, "one", [], () => end - 1).find(token) }, { id: "1", name: "Eve" });
-  assert.equal(await sessionsIn(d1, "one", [], () => end).find(token), null);
-  assert.equal(await sessionsIn(d1, "two", [], () => at).find(token), null);
+  const token = await sessionsIn(d1, "one", {}, () => at).begin({ google: "5", name: "Eve" }, "");
+  assert.equal((await sessionsIn(d1, "one", {}, () => end - 1).find(token))?.name, "Eve");
+  assert.equal(await sessionsIn(d1, "one", {}, () => end).find(token), null);
+  assert.equal(await sessionsIn(d1, "two", {}, () => at).find(token), null);
 });
 
 test("deleting an account takes everything of that person, in all browsers, and nothing of others", async () => {
@@ -182,15 +185,15 @@ test("deleting an account takes everything of that person, in all browsers, and 
   await ann.signIn("ann");
   await phone.signIn("ann");
   await ben.signIn("ben");
-  const other = (await me(ben)).id;
-  assert.equal((await change(ann, "/auth/forget", "1")).status, 204);
+  const [mine, other] = [(await me(ann)).id!, (await me(ben)).id];
+  assert.equal((await change(ann, "/auth/forget", mine)).status, 204);
   assert.deepEqual([ann.jar.size, (await me(phone)).id, (await me(ben)).id, count()], [0, null, other, [1, 1]]);
   await ann.signIn("ann");
   const { id } = await me(ann);
-  assert.ok(Number(id) > Number(other));
+  assert.notEqual(id, mine);
 
   // If one part fails, nothing is gone.
-  await assert.rejects(sessionsIn(d1, "", [(db, person) => [db.prepare("DELETE FROM people WHERE id = ?").bind(person), db.prepare("INSERT INTO people (google) VALUES (1)")]]).forget(id!));
+  await assert.rejects(sessionsIn(d1, "", { forgetting: [(db, person) => [db.prepare("DELETE FROM people WHERE id = ?").bind(person), db.prepare("INSERT INTO people (google) VALUES (1)")]] }).forget(id!));
   assert.equal(sqlite.prepare("SELECT count(*) n FROM people WHERE id = ?").get(id)!.n, 1);
 });
 
@@ -242,7 +245,7 @@ test("a day used up ends files and own things, but not signing out or deleting, 
 });
 
 test("one call in twenty is written down, as twenty", async () => {
-  const { d1, sqlite } = testD1();
+  const d1 = madeUp(), { sqlite } = d1;
   let next = 0;
   const limits = makeLimits(d1, undefined, { random: () => (next++ % 20) / 20 });
   for (let i = 0; i < 100; i++) await limits.person("1");
@@ -250,7 +253,7 @@ test("one call in twenty is written down, as twenty", async () => {
 });
 
 test("a person opens so many different stocks a day, each as often as they like", async () => {
-  const asked: string[] = [], { d1, sqlite } = testD1({ asked }), evening = Date.parse("2026-12-22T23:00:00Z");
+  const d1 = madeUp(), { sqlite } = d1, evening = Date.parse("2026-12-22T23:00:00Z");
   const at = (now: number) => makeLimits(d1, undefined, { now: () => now }), limits = at(evening);
   for (let i = 0; i < DAY_STOCKS; i++) await limits.stock("1", `S${i}`);
   await limits.stock("1", "S7");
@@ -260,8 +263,20 @@ test("a person opens so many different stocks a day, each as often as they like"
   await limits.stock("2", "S");
   assert.equal(sqlite.prepare("SELECT stocks FROM days WHERE person = '1'").get()!.stocks, DAY_STOCKS);
   await at(evening + 3_600_000).stock("1", "S");
-  await pastDays(d1, evening + 3_600_000).run();
+  await d1.batch([pastDays(d1, evening + 3_600_000)]);
   assert.deepEqual(sqlite.prepare("SELECT day, person, symbols FROM days").all().map((r) => ({ ...r })), [{ day: "2026-12-23", person: "1", symbols: " S " }]);
+});
+
+test("two browsers that come first at the same time make one account, with its beginnings", async () => {
+  const d1 = madeUp(), { sqlite } = d1, started: string[] = [];
+  const sessions = sessionsIn(d1, "one", { starting: [(_, person) => { started.push(person); return []; }] });
+  const tokens = await Promise.all([1, 2, 3].map(() => sessions.begin({ google: "5", name: "Eve" }, "")));
+  const ids = await Promise.all(tokens.map(async (t) => (await sessions.find(t))?.id));
+  assert.ok(ids[0] && new Set(ids).size === 1 && started.includes(ids[0]));
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM people").get()!.n, 1);
+  // A failure at the beginnings leaves no account behind.
+  await assert.rejects(sessionsIn(d1, "one", { starting: [(db) => [db.prepare("INSERT INTO people (id) VALUES (1)")]] }).begin({ google: "6", name: "Fay" }, ""));
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM people").get()!.n, 1);
 });
 
 test("every statement goes by an index", async () => {
@@ -270,10 +285,11 @@ test("every statement goes by an index", async () => {
   await limits.stock("1", "A");
   await ann.signIn("ann");
   await ann.ask("/file");
-  await change(ann, "/auth/forget", "1");
+  await change(ann, "/auth/forget", (await me(ann)).id!);
   await ann.signIn("ann");
   await change(ann, "/auth/out", (await me(ann)).id!);
-  assert.ok(new Set(asked).size >= 13);
+  assert.ok(new Set(asked).size >= 14);
+  assert.ok(new Set(asked).size >= 9);
   for (const sql of new Set(asked)) {
     const plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...Array<null>(sql.split("?").length - 1).fill(null)).map((r) => String(r.detail));
     assert.ok(plan.every((line) => !line.startsWith("SCAN")), `${sql}: ${plan.join("; ")}`);
@@ -281,6 +297,6 @@ test("every statement goes by an index", async () => {
 });
 
 test("without the settings nothing is answered", () => {
-  assert.throws(() => makeApp({ DB: testD1().d1 } as never), /missing/);
+  assert.throws(() => makeApp({ DB: madeUp() } as never), /missing/);
   assert.throws(() => open({ ADDRESS: "https://desk.example.com" }), /GOOGLE_STAND_IN/);
 });
