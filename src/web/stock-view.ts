@@ -63,11 +63,10 @@ export class StockView {
 
   /** The same stock, for when the page shows another day. The chart keeps its view. */
   async again() {
-    const wasDaily = !!this.#current && !this.#current.within;
     // The figures of the other day go first, as they'd stay until this day's are here.
     this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
     this.#parts.chart.setNews(this.symbol, []);
-    await this.#open(this.symbol, wasDaily);
+    await this.#open(this.symbol, true);
   }
 
   async select(next: string) {
@@ -97,10 +96,9 @@ export class StockView {
     const timeframe = this.#parts.timeframe();
     // Another stock or timeframe may have come meanwhile, and draws itself.
     if (!asked || asked !== this.#current || typeof timeframe === "number") return;
-    // Without the S&P 500 an update would keep the other day's.
-    if (!keepView || !index) return this.#parts.chart.show(asked.history, index, asked.figures, timeframe);
-    this.#parts.chart.update(asked.history, index);
-    if (asked.figures) this.#parts.chart.setFigures(asked.history.symbol, asked.figures);
+    const { chart } = this.#parts;
+    if (keepView) chart.moveTo(asked.history, index, asked.figures, timeframe);
+    else chart.show(asked.history, index, asked.figures, timeframe);
   }
 
   async #drawIntraday(asked: Current, every: Every) {
