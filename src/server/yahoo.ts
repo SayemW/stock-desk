@@ -5,7 +5,8 @@ import type { Bar, History, Split } from "../shared/types.ts";
 
 const get = politeClient(200);
 // The bulk download has its own pace, so that it never holds up the stock being looked at.
-const getInBulk = politeClient(120);
+// Yahoo refused everything for a while after about 2,000 stocks at eight a second.
+const getInBulk = politeClient(400);
 
 interface ChartAnswer {
   chart: {
