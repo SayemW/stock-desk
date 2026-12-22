@@ -73,11 +73,21 @@ const digits = (n: number) => (value: number) => Number(value.toPrecision(n));
 /** No more of a number than the page can show. */
 const SHOWN = { "%": decimals(2), x: decimals(3), $: digits(5), shares: digits(5) };
 
+/** Whether somebody may well type this as a screen's limit: 1.5, 20 or 125, but not 1.37. */
+const isRound = (value: number) => Number(value.toPrecision(Math.abs(value) < 100 ? 2 : 3)) === value;
+
+/** 19.997 written as 20 would pass "at least 20". Where rounding ends on such a number, as many digits more are kept as tell the two apart. */
+const clear = (round: (value: number) => number) => (value: number) => {
+  let written = round(value);
+  for (let n = 4; written !== value && isRound(written) && n <= 15; n++) written = digits(n)(value);
+  return written;
+};
+
 function rounding(key: string): (value: number) => number {
   const measure = parseKey(shownKey(key))?.measure;
   // A price is what everything about today is worked out from.
   if (!measure || measure.id === "price") return decimals(4);
-  return measure.unit ? SHOWN[measure.unit] : decimals(3);
+  return clear(measure.unit ? SHOWN[measure.unit] : decimals(3));
 }
 
 function shortColumn(key: string, values: readonly Value[]): ShortColumn {

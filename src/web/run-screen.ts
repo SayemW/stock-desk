@@ -66,6 +66,11 @@ export const evaluateScreen = makeRunner({
   ranking: async () => (await api<{ ranking: boolean }>("status")).ranking,
   lists: () => api<Watchlist[]>("watch"),
   flags: () => readFlags(own.getItem("stock-flags")),
-  report: async (name) => (await api<Report>(`reports/${name}`)).rows.map((r) => r.symbol),
+  async report(name) {
+    const { title, rows, complete } = await api<Report>(`reports/${name}`);
+    // "Not in" would let through what is only still missing.
+    if (!complete) throw new Error(`A rule goes by “${title}”, which isn't complete yet. Try again when the download is further on.`);
+    return rows.map((r) => r.symbol);
+  },
   screens: readScreens,
 });
