@@ -2,6 +2,8 @@
 
 Stock desk at an address of its own, where people sign in with Google. What's needed: a small server with Debian or Ubuntu (1 GB of memory is enough), a name that leads to it, and ports 80 and 443 open.
 
+Whether and where it goes online is for the person who owns the server, its address and the Google account to decide: these steps are theirs to take. A published package alone puts nothing online.
+
 ## Set it up
 
 1. **The name.** Let `desk.example.com` (yours, here and below) lead to the server's address.
