@@ -16,6 +16,28 @@ export interface Split {
   ratio: number;
 }
 
+/** A quarter's earnings per share as the company adjusts them, from its results release, on today's shares. */
+export interface AdjustedQuarter {
+  end: string;
+  /** The day the release came out. */
+  filed: string;
+  now: number;
+  /** The same quarter a year before, as the same release has it. */
+  before: number | null;
+  /** The release's address at SEC. */
+  filing: string;
+  /** The row it's from, after what to be careful about, as in "Unchecked: Adjusted EPS". */
+  how: string;
+}
+
+/** What a company calls adjusted. Whatever isn't in here has only its official figure. */
+export interface AdjustedEps {
+  /** Newest first. */
+  quarters: AdjustedQuarter[];
+  /** The last four quarters together, and the same three years before. */
+  growth: { end: string; now: number; then: number; how: string } | null;
+}
+
 export interface History {
   symbol: string;
   bars: Bar[];
