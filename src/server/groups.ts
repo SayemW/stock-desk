@@ -107,3 +107,13 @@ export function industryOf(symbol: string): IndustryView | null {
 export function groupTable() {
   return currentGroups().map((g) => ({ rank: g.rank, name: g.name, stocks: g.members.length, strongest: leaders(g)[0]!.symbol }));
 }
+
+/** Each grouped stock's group, with its rank now and three months ago. */
+export function standings() {
+  const before = new Map(ranked[2]?.map((g) => [g.name, g.rank]));
+  const groups = new Map(ranked[0]!.map((g) => [g.name, g]));
+  return new Map([...industries].map(([symbol, name]) => {
+    const group = groups.get(name);
+    return [symbol, { name, group, rankBefore: before.get(name) ?? null }];
+  }));
+}

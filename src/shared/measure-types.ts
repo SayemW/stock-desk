@@ -1,0 +1,77 @@
+// What a stock can be measured by. The ratings block, the company header, screening and the table's
+// columns all read these, so that a number is worked out in one place and called one thing.
+
+export const GROUPS = {
+  ratings: "Ratings",
+  earnings: "Earnings",
+  sales: "Sales",
+  industry: "Industry",
+  shares: "Shares and funds",
+  price: "Price and volume",
+  margins: "Margins and ratios",
+  general: "General",
+} as const;
+
+export type GroupId = keyof typeof GROUPS;
+export type PeriodUnit = "d" | "w" | "m";
+
+export interface Measure {
+  id: string;
+  group: GroupId;
+  name: string;
+  /** For a column heading or a tight line. */
+  short: string;
+  /** A grade is a letter from A to E; a flag is yes or no; a date is YYYY-MM-DD; text can't be screened on. */
+  kind: "number" | "grade" | "flag" | "date" | "text";
+  unit?: "%" | "$" | "x" | "shares";
+  /** Set where the measure takes a period, and can be in a screen more than once. */
+  period?: { units: PeriodUnit[]; n: number; unit: PeriodUnit };
+}
+
+/** One rule of a screen. Which of the limits apply follows the measure's kind. */
+export interface Rule {
+  measure: string;
+  /** The period, for a measure that takes one. */
+  n?: number;
+  unit?: PeriodUnit;
+  /** Numbers. Either or both, inclusive. */
+  min?: number;
+  max?: number;
+  /** Grades to let through. */
+  grades?: string[];
+  /** Flags. */
+  is?: boolean;
+  /** Dates, inclusive. */
+  from?: string;
+  to?: string;
+}
+
+/** Null where it can't be worked out; a stock without a value fails any rule on it. */
+export type Value = number | string | boolean | null;
+
+export interface Snapshot {
+  /** The latest trading day among the prices. */
+  asOf: string | null;
+  /** When these were last worked out, as an ISO time. */
+  updated: string | null;
+}
+
+/** GET /api/values/SYMBOL, and POST /api/values {symbols, ids} as `rows`. */
+export interface StockValues extends Snapshot {
+  symbol: string;
+  name: string;
+  values: Record<string, Value>;
+}
+
+/**
+ * A column, or an id to ask values for, is a measure's id, or "id:n:unit" for a measure with a
+ * period (as "changeOver:3:w"); values come back under the same string.
+ */
+/** POST /api/screen {rules, columns}. */
+export interface ScreenResult extends Snapshot {
+  /** Stocks looked at. */
+  total: number;
+  /** How many are left after each rule, in the rules' order. */
+  after: number[];
+  rows: { symbol: string; name: string; values: Record<string, Value> }[];
+}
