@@ -146,7 +146,7 @@ interface Place {
 
 function figureAt(cell: Cell, label: string, { heads, before, section }: Place): Omit<Figure, "row" | "value"> | null {
   const texts = (test: (c: Cell) => boolean) => heads.flatMap((row) => row.filter(test).map((c) => c.text));
-  const over = texts((c) => c.from > 0 && covers(c, cell)), corner = texts((c) => c.from === 0 && !covers(c, cell)).join(" ");
+  const over = texts((c) => c.from > 0 && covers(c, cell)), corner = texts((c) => c.from === 0 && (!covers(c, cell) || c.text.length > TITLE)).join(" ");
   // What stands over the whole table is its title.
   const titles = texts((c) => c.from === 0 && covers(c, cell) && c.text.length <= TITLE);
   const kind = rowKind(label) ?? kindByColumn(label, over), heading = readHeading(over.join(" "));

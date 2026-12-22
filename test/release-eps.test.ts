@@ -204,3 +204,9 @@ test("distributable earnings are named, and not taken", () => {
   const html = `<p>Distributable Earnings of $1.2 billion, or $0.34 per share</p>${table("|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|0.40|0.35")}`;
   assert.equal(read(html).how, "no adjusted EPS in its tables (distributable earnings only)");
 });
+
+test("a long title over the table still says which day its columns are of", () => {
+  const html = table("5:The Company and Subsidiaries, Condensed Consolidated Statement of Earnings, Third Quarter Ended September 30, 2026 and 2025", "|2026|2025||",
+    "Diluted earnings per share|0.53|0.94||", "Diluted earnings per share, excluding specified items|1.42|1.30||");
+  assert.deepEqual(read(html).adjusted, { now: 1.42, before: 1.3 });
+});
