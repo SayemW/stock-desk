@@ -104,14 +104,14 @@ export interface Strip {
 }
 
 /** All the strip's text, made once and not at every redraw. */
-export function stripOf(periods: readonly Period[], times: readonly string[], unit: string): Strip {
+export function stripOf(periods: readonly Period[], times: readonly string[], unit: string, currency = ""): Strip {
   return {
     columns: columns(periods, times).map(({ from, to, period }) => {
       const before = yearBefore(periods, period);
       const cellsOf = (p: Period) => ROWS.map((row) => cell(row, p, before));
       return { from, to, cells: cellsOf(period), ...(isMarked(period) && { official: cellsOf(officialPeriod(period)).map((c, i) => (i ? c : { ...c, mark: "official " })) }) };
     }),
-    names: ROWS.map((row) => (row.name === "Margin" ? row.name : `${unit} ${row.name}`)),
+    names: ROWS.map((row) => (row.name === "Margin" ? row.name : [unit, row.name, currency].filter(Boolean).join(" "))),
   };
 }
 
@@ -162,7 +162,7 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: 
     /** The same at once, for a chart that has its new size already. */
     fitNow: heights.now,
     /** `periods` oldest first; null takes the strip away, as for an index. */
-    show(periods: readonly Period[] | null, times: string[], unit: string) {
+    show(periods: readonly Period[] | null, times: string[], unit: string, currency?: string) {
       if (!periods) {
         // The pane goes with its only series.
         if (series) chart.removeSeries(series);
@@ -170,7 +170,7 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: 
         heights.soon();
         return;
       }
-      strip = stripOf(periods, times, unit);
+      strip = stripOf(periods, times, unit, currency);
       if (!series) {
         series = chart.addSeries(LineSeries, { priceLineVisible: false, lastValueVisible: false }, chart.panes().length);
         held = [];

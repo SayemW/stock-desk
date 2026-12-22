@@ -1,6 +1,8 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
 import { epsChangeFrom, percentChange } from "../shared/series.ts";
-import { credible, currencySince, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
+import { commonProfit } from "./common-profit.ts";
+import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
+import { credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
 
 /** A yearly or quarterly report in SEC's filing index. */
@@ -35,41 +37,6 @@ const SALES_TAGS = [
   "ifrs-full:Revenue",
 ];
 
-interface Value {
-  start: string;
-  end: string;
-  val: number;
-  derived: boolean;
-}
-
-const DAY = 86_400_000;
-const round = (x: number) => Math.round(x * 10_000) / 10_000;
-const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY;
-// A quarter is 12 to 16 weeks for companies on 4-4-4 week calendars; a year is 52 or 53 weeks.
-const isQuarter = (v: Value) => days(v.start, v.end) >= 75 && days(v.start, v.end) <= 120;
-const isYear = (v: Value) => days(v.start, v.end) >= 350 && days(v.start, v.end) <= 380;
-
-/** One value per period, the latest filed (so restatements win), on today's share count. */
-function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split[] | null): Value[] {
-  const periods = new Map<string, Value>();
-  for (const facts of credible(data, tags, unit)) {
-    const latest = new Map<string, Fact>();
-    for (const f of facts) {
-      if (!f.start) continue;
-      const key = `${f.start} ${f.end}`;
-      const seen = latest.get(key);
-      if (!seen || f.filed >= seen.filed) latest.set(key, f);
-    }
-    for (const [key, f] of latest) {
-      if (periods.has(key)) continue;
-      // Per-share values filed before a split are on the old share count.
-      const factor = sharesSince(splits ?? [], f.filed);
-      periods.set(key, { start: f.start!, end: f.end, val: round(f.val / factor), derived: false });
-    }
-  }
-  return [...periods.values()];
-}
-
 /** Profit for common shares, and the average number of shares it's spread over. */
 const COMMON_INCOME_TAGS = [
   "us-gaap:NetIncomeLossAvailableToCommonStockholdersDiluted",
@@ -85,20 +52,27 @@ const AVERAGE_SHARES_TAGS = [
   "ifrs-full:WeightedAverageShares",
 ];
 
+/** An average count below this part of the shares outstanding is of one small class alone. */
+const ALL_CLASSES = 0.2;
+
 /**
  * Earnings per share worked out for a company that gives none, or has stopped: for the periods after
  * the last one it gave.
  */
-function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[]): Value[] {
+function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[], currency: string): Value[] {
   const last = given.reduce((day, v) => (v.end > day ? v.end : day), "");
   const later = (v: Value) => v.end > last;
-  const income = collect(data, COMMON_INCOME_TAGS, "USD", null).filter(later);
+  const income = collect(data, COMMON_INCOME_TAGS, currency, null).filter(later);
+  // On today's shares, as the averages are.
+  const counts = filed(data, "dei:EntityCommonStockSharesOutstanding", "shares").map((f) => ({ end: f.end, val: f.val * sharesSince(splits, f.filed) }));
+  /** The shares outstanding nearest to a day: the number can grow many times over in some years. */
+  const outstanding = (day: string) => counts.reduce<(typeof counts)[number] | null>((a, b) => (a && Math.abs(days(a.end, day)) <= Math.abs(days(b.end, day)) ? a : b), null)?.val ?? 0;
   // Dividing by the ratio, as for amounts per share, is the wrong way round for a count.
   const shares = new Map(collect(data, AVERAGE_SHARES_TAGS, "shares", splits.map((s) => ({ ...s, ratio: 1 / s.ratio })))
     .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v.val]));
   return income.flatMap((v) => {
     const count = shares.get(`${v.start} ${v.end}`);
-    return count ? [{ ...v, val: round(v.val / count) }] : [];
+    return count && count > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count) }] : [];
   });
 }
 
@@ -107,33 +81,17 @@ function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[])
  * a period for which the two differ: a business was discontinued then, and a quarter worked out from
  * a total of one kind and a total of the other would be wrong.
  */
-function earnings(data: CompanyFacts, splits: Split[]): Value[] {
-  const usual = collect(data, EPS_TAGS, "USD/shares", splits);
-  const continuing = collect(data, CONTINUING_TAGS, "USD/shares", splits);
+function earnings(data: CompanyFacts, splits: Split[], currency: string): Value[] {
+  const unit = `${currency}/shares`;
+  const usual = collect(data, EPS_TAGS, unit, splits);
+  const continuing = collect(data, CONTINUING_TAGS, unit, splits);
   const key = (v: Value) => `${v.start} ${v.end}`;
-  const total = new Map(collect(data, DILUTED_TAGS, "USD/shares", splits).map((v) => [key(v), v.val]));
+  const total = new Map(collect(data, DILUTED_TAGS, unit, splits).map((v) => [key(v), v.val]));
   const differ = continuing.filter((v) => (total.get(key(v)) ?? v.val) !== v.val);
   const given = new Set(usual.map(key));
   const usable = continuing.filter((v) => !given.has(key(v)) && !differ.some((d) => Math.abs(days(d.end, v.end)) <= 380));
   const reported = [...usual, ...usable];
-  return [...reported, ...workedOut(data, splits, reported)];
-}
-
-/** Adds the quarters that only show as the difference of two running totals from the same start. */
-function withDerivedQuarters(values: Value[]): Value[] {
-  const quarters = new Map(values.filter(isQuarter).map((v) => [v.end, v]));
-  const byStart = Map.groupBy(values, (v) => v.start);
-  for (const totals of byStart.values()) {
-    totals.sort((a, b) => a.end.localeCompare(b.end));
-    for (let i = 1; i < totals.length; i++) {
-      const before = totals[i - 1]!;
-      const after = totals[i]!;
-      const next = new Date(Date.parse(before.end) + DAY).toISOString().slice(0, 10);
-      const quarter = { start: next, end: after.end, val: round(after.val - before.val), derived: true };
-      if (isQuarter(quarter) && !quarters.has(after.end)) quarters.set(after.end, quarter);
-    }
-  }
-  return [...quarters.values()];
+  return [...reported, ...workedOut(data, splits, reported, currency)];
 }
 
 /** The entry ending about a year before `end`. */
@@ -150,7 +108,7 @@ function change(now: number | undefined, before: number | undefined): number | n
 const marginOf = (income: Value | undefined, sales: Value | undefined) =>
   income && sales && sales.val > 0 ? (100 * income.val) / sales.val : null;
 
-function periods(eps: Value[], sales: Value[], income: Value[]): Period[] {
+function periods(eps: Value[], sales: Value[], income: Value[], common: Value[]): Period[] {
   const ends = [...new Set([...eps, ...sales].map((v) => v.end))].sort();
   /** The period's value of one figure, and the one a year before. */
   const figure = (list: Value[], end: string) => {
@@ -160,6 +118,7 @@ function periods(eps: Value[], sales: Value[], income: Value[]): Period[] {
   return ends.map((end) => {
     const e = figure(eps, end);
     const s = figure(sales, end);
+    const profit = income.find((v) => v.end === end), forCommon = common.find((v) => v.end === end);
     return {
       start: (e.found ?? s.found)!.start,
       end,
@@ -167,7 +126,8 @@ function periods(eps: Value[], sales: Value[], income: Value[]): Period[] {
       sales: s.val,
       ...epsChangeFrom(e.val, e.before),
       salesChange: change(s.found?.val, s.before),
-      margin: marginOf(income.find((v) => v.end === end), s.found),
+      margin: marginOf(profit, s.found),
+      ...(forCommon && forCommon.val !== profit?.val && { common: forCommon.val }),
       epsDerived: e.derived,
       salesDerived: s.derived,
       announced: null,
@@ -284,9 +244,6 @@ function resultsDay(end: string, announcements: readonly string[], reports: read
   return after.findLast((a) => (filed ? a <= filed : days(end, a) <= REPORT_DUE)) ?? first;
 }
 
-/** Days after which a year's figures aren't the latest any more, with the time to file the next. */
-const OUT_OF_DATE = 550;
-
 /** `announcements` are the days of results announcements, oldest first. */
 export function financials(
   data: CompanyFacts,
@@ -294,17 +251,13 @@ export function financials(
   announcements: string[] = [],
   reports: Report[] = [],
 ): Financials {
-  const eps = earnings(data, splits);
-  const sales = collect(data, SALES_TAGS, "USD", null);
-  const income = collect(data, ANNUAL.netIncome, "USD", null);
-  const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), withDerivedQuarters(income));
-  const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear));
-  const last = [...quarters, ...years].reduce((day, p) => (p.end > day ? p.end : day), "");
-  // Some gave a few figures in dollars years ago, which would stand here as if they were the latest.
-  const currency = !last || days(last, new Date().toISOString()) > OUT_OF_DATE ? currencySince(data, last) : null;
-  if (currency && currency !== "USD") {
-    return { quarters: [], years: [], note: `This company reports in another currency (${currency}). Only figures in US dollars are shown so far.` };
-  }
+  const currency = currencyOf(data);
+  const eps = earnings(data, splits, currency);
+  const sales = collect(data, SALES_TAGS, currency, null);
+  const income = collect(data, ANNUAL.netIncome, currency, null);
+  const common = commonProfit(data, currency);
+  const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), withDerivedQuarters(income), common.quarters);
+  const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear), common.years);
   const none = quarters.length === 0 && years.length === 0;
   const missing = none ? [] : missingReports(data, reports);
   const annual = (r: Report) => r.form === "10-K";
@@ -314,7 +267,8 @@ export function financials(
     quarters: dated(withGaps(quarters, missing.map((r) => r.end))),
     years: dated(withGaps(years, missing.filter(annual).map((r) => r.end))),
     missing: missing.map((r) => ({ end: r.end, filed: r.filed, form: r.form })),
-    note: none ? "SEC's filings give no US-dollar earnings or sales for this company." : null,
+    note: none ? "SEC's filings give no earnings or sales for this company." : null,
+    ...(currency !== "USD" && { currency }),
   };
 }
 
@@ -341,12 +295,13 @@ export function trailing(quarters: readonly Period[], key: "eps" | "sales", span
 }
 
 const ANNUAL: Record<keyof AnnualFigures, string[]> = {
-  netIncome: ["us-gaap:NetIncomeLoss", "us-gaap:ProfitLoss", "ifrs-full:ProfitLoss"],
+  netIncome: ["us-gaap:NetIncomeLoss", "us-gaap:ProfitLoss", "ifrs-full:ProfitLossAttributableToOwnersOfParent", "ifrs-full:ProfitLoss"],
   grossProfit: ["us-gaap:GrossProfit", "ifrs-full:GrossProfit"],
   operatingIncome: ["us-gaap:OperatingIncomeLoss", "ifrs-full:ProfitLossFromOperatingActivities"],
   equity: [
     "us-gaap:StockholdersEquity",
     "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+    "ifrs-full:EquityAttributableToOwnersOfParent",
     "ifrs-full:Equity",
   ],
   operatingCashFlow: [
@@ -358,8 +313,9 @@ const ANNUAL: Record<keyof AnnualFigures, string[]> = {
 
 /** The figures of the fiscal year ending on `end`: totals over it, and balances on its last day. */
 export function annualFigures(data: CompanyFacts, end: string | undefined): AnnualFigures {
+  const currency = currencyOf(data);
   const find = (tags: string[]) => {
-    for (const list of credible(data, tags, "USD")) {
+    for (const list of credible(data, tags, currency)) {
       const facts = list.filter(
         (f) => f.end === end && (!f.start || isYear({ start: f.start, end: f.end, val: f.val, derived: false })),
       );

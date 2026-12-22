@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CompanyFacts } from "../src/server/facts.ts";
+import type { CompanyFacts, Fact } from "../src/server/facts.ts";
+import type { Split } from "../src/shared/types.ts";
 import { financials, joinFacts } from "../src/server/financials.ts";
 
 const f = (start: string, end: string, val: number, filed: string) => ({ start, end, val, filed });
@@ -70,7 +71,7 @@ test("an announcement within days of the quarter's end isn't the results where a
 });
 
 test("a company with nothing filed says so", () => {
-  assert.match(financials({}, []).note!, /no US-dollar/);
+  assert.match(financials({}, []).note!, /no earnings or sales/);
 });
 
 test("a new holding company's figures join the old company's only if they agree", () => {
@@ -150,17 +151,42 @@ test("without earnings per share they are worked out from profit for common shar
   assert.deepEqual(financials(data([f("2026-01-01", "2026-03-31", 4.4, "2026-05-01")]), split).quarters.map((q) => q.eps), [4.4]);
 });
 
-test("a company that reports in another currency says so, and its old figures in dollars aren't shown", () => {
-  const recent = `${new Date().getUTCFullYear() - 1}-12-31`;
-  const inEuros = (unit: string, ...dollars: object[]) => ({ facts: { "ifrs-full": {
-    Revenue: { units: { USD: dollars } }, Assets: { units: { [unit]: [{ end: recent, val: 5, filed: recent }] } },
-  } } }) as CompanyFacts;
-  const old = f("2017-01-01", "2017-12-31", 28, "2018-02-28");
-  const { years, quarters, note } = financials(inEuros("EUR", old), []);
-  assert.deepEqual([years, quarters], [[], []]);
-  assert.match(note!, /another currency \(EUR\)/);
-  assert.match(financials(inEuros("CAD"), []).note!, /\(CAD\)/);
-  // One that is only late, or gives its recent figures in dollars as well.
-  assert.equal(financials(inEuros("USD", old), []).years.length, 1);
-  assert.equal(financials(inEuros("EUR", f(`${recent.slice(0, 4)}-01-01`, recent, 28, recent)), []).note, null);
+test("a company's figures are read in the currency it reports in", () => {
+  const year = new Date().getUTCFullYear() - 1, whole = (y: number, val: number) => f(`${y}-01-01`, `${y}-12-31`, val, `${y + 1}-02-28`);
+  const reading = (units: Record<string, Fact[]>) => financials({ facts: { "ifrs-full": { Revenue: { units } } } } as CompanyFacts, []);
+  // A few dollars from years ago don't count, nor the latest year's given in dollars as well.
+  const euros = reading({ USD: [whole(2017, 28), whole(year, 33)], EUR: [whole(year - 2, 16), whole(year - 1, 20), whole(year, 30)] });
+  assert.deepEqual([euros.currency, euros.years.map((y) => y.sales), euros.years.at(-1)!.salesChange], ["EUR", [16, 20, 30], 50]);
+  // One that has gone over to dollars, or is only late.
+  assert.equal(reading({ CAD: [whole(year - 3, 20)], USD: [whole(year, 30)] }).currency, undefined);
+  assert.equal(reading({ USD: [whole(2017, 28)] }).years.length, 1);
+});
+
+test("the accounts of a company that was taken over aren't the buyer's", () => {
+  const own = f("2024-01-01", "2024-12-31", 2.5, "2025-02-20"), other = { ...f("2023-10-01", "2024-09-28", 4.38, "2025-04-29"), form: "8-K" };
+  assert.deepEqual(financials(facts([own, other]), []).years.map((y) => y.eps), [2.5]);
+  assert.deepEqual(financials(facts([other]), []).years.map((y) => y.eps), [4.38]);
+});
+
+test("the profit for common shares is kept where it isn't the net income", () => {
+  const quarter = (val: number) => [f("2026-04-01", "2026-06-30", val, "2026-08-01")];
+  const common = (tags: Record<string, number>) => financials({ facts: { "us-gaap": {
+    Revenues: { units: { USD: quarter(1753) } }, ...Object.fromEntries(Object.entries(tags).map(([tag, val]) => [tag, { units: { USD: quarter(val) } }])),
+  } } } as CompanyFacts, []).quarters.at(-1)!.common;
+  assert.equal(common({ NetIncomeLoss: 1172, NetIncomeLossAvailableToCommonStockholdersBasic: 904 }), 904);
+  // Worked out from the parts: the other owners' and the preferred shares'.
+  assert.equal(common({ ProfitLoss: 250, NetIncomeLossAttributableToNoncontrollingInterest: -5, PreferredStockDividendsIncomeStatementImpact: 29 }), 226);
+  assert.equal(common({ NetIncomeLoss: 422 }), undefined);
+});
+
+test("no earnings per share come from the count of one small share class", () => {
+  const year = (val: number) => [f("2025-01-01", "2025-12-31", val, "2026-02-20")];
+  const eps = (shares: number, splits: Split[] = []) => financials({ facts: {
+    "us-gaap": { Revenues: { units: { USD: year(4180) } }, NetIncomeLoss: { units: { USD: year(96) } }, WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: year(shares) } } },
+    dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-02-19", val: 80, filed: "2026-02-20" }, { end: "2031-02-19", val: 900, filed: "2031-02-20" }] } } },
+  } } as CompanyFacts, splits).years.at(-1)!.eps;
+  assert.deepEqual([eps(1.3), eps(64)], [null, 1.5]);
+  // Shares joined or split since the report count alike on both sides.
+  const since = (ratio: number) => [{ date: "2026-03-10", ratio }];
+  assert.deepEqual([eps(64, since(0.1)), eps(1.3, since(10))], [15, null]);
 });
