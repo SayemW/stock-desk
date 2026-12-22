@@ -68,11 +68,14 @@ let fetchingCompanies = false;
 /** How many rankings are being worked out or waiting to be, so that the screen keeps asking for them. */
 let ranking = 0;
 let lastRanking: Promise<void> = Promise.resolve();
+let finished = 0;
+/** Goes up with each ranking: what was worked out from the stored data before may be out of date. */
+export const rankingsDone = () => finished;
 
 /** Works out from what's stored all that needs every stock: ratings, groups, measures and reports. One at a time. */
 export function rank(): Promise<void> {
   ranking++;
-  const mine = lastRanking.then(rankStored).finally(() => { ranking--; });
+  const mine = lastRanking.then(rankStored).finally(() => { ranking--; finished++; });
   // The next one runs whether or not this one could.
   lastRanking = mine.catch(() => {});
   return mine;
