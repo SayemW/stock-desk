@@ -8,6 +8,7 @@ import type { Financials, History, Row, Watchlist, SymbolInfo } from "../shared/
 import { api } from "./api.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
+import { industryPanel } from "./industry-panel.ts";
 import { makeChart } from "./chart.ts";
 import { makePanels } from "./panels.ts";
 import { makeReports } from "./reports.ts";
@@ -17,7 +18,14 @@ import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const chart = makeChart($("#chart"), $("#legend"));
-const panels = makePanels($("#strip"), $("#panel"), [basesPanel, notesPanel(() => play(false))]);
+const panels = makePanels($("#strip"), $("#panel"), [
+  basesPanel,
+  industryPanel((s) => {
+    play(false);
+    void select(s);
+  }),
+  notesPanel(() => play(false)),
+]);
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), select);
 const status = $("#status");
 const enc = encodeURIComponent;

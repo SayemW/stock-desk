@@ -8,6 +8,7 @@ import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
+import { buildGroups, industryOf } from "./groups.ts";
 import { buildReports, report, screen } from "./reports.ts";
 import { companyFinancials } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
@@ -63,6 +64,7 @@ async function refreshCompanies() {
         if (done % 500 === 0 || done === total) console.log(`Company figures: ${done} of ${total} stocks.`);
       },
     });
+    await buildGroups(symbols, (await history(INDEX)).bars);
     const { loaded, noData, failed } = companyStatus(symbols, false);
     console.log(`Figures for ${loaded} companies; none for ${noData}; ${failed} failed.`);
   } catch (error) {
@@ -123,6 +125,9 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     return readLists(db);
   }
   const symbol = await known(arg ?? "");
+  if (what === "industry") {
+    return { view: industryOf(symbol), complete: bulkStatus(await stockSymbols(), downloading).complete && companyStatus(await stockSymbols(), fetchingCompanies).complete };
+  }
   if (what === "history") return history(symbol);
   if (what === "row") return row(symbol);
   if (what === "financials") return companyFinancials(symbol, (await history(symbol)).splits);
@@ -165,6 +170,9 @@ createServer(handle).listen(PORT, HOST, () => {
   if (process.env.BULK !== "0") {
     // Prices first: their splits are needed for the earnings.
     const refresh = () => refreshAll().then(refreshCompanies);
+    void Promise.all([stockSymbols(), history(INDEX)])
+      .then(([symbols, index]) => buildGroups(symbols, index.bars))
+      .catch((error) => console.error("Couldn't rank the industry groups:", error.message));
     void refresh();
     setInterval(refresh, 3_600_000).unref();
   }
