@@ -107,7 +107,7 @@ export function makeAlerts(select: (symbol: string) => void) {
         if (!list.isConnected) return;
         list.replaceChildren(
           ...(store.state() === "failed" ? [el("p", "Refresh failed. Showing previous values.")] : []),
-          ...(store.all().length ? [] : [el("p", "No alerts yet. They're kept in this browser.")]),
+          ...(store.all().length ? [] : [el("p", "No alerts yet.")]),
           ...store.all().flatMap((item) => lines(store, item, select)),
         );
       };
