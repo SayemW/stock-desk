@@ -18,7 +18,7 @@ test("both sides come from the row of the quarter, not from the longer period", 
     "Net income per share - diluted|$ 0.40|$ (0.10)|$ 1.00|$ 0.30", "Amortization of intangibles|0.12|0.11|0.30|0.33",
     "Non-GAAP net income per share - diluted|$ 0.52|$ 0.41|$ 1.55|$ 1.20"));
   assert.deepEqual([end, adjusted, official], [END, { now: 0.52, before: 0.41 }, { now: 0.4, before: -0.1 }]);
-  assert.equal(how, "Non-GAAP net income per share - diluted");
+  assert.equal(how, "Unchecked: Non-GAAP net income per share - diluted");
 });
 
 test("SEC's way of parting the dollar sign and the bracket from the figure is read", () => {
@@ -37,7 +37,7 @@ test("the basis can stand over the columns, and each quarter in a table of its o
   const quarter = (day: string, ...eps: string[]) => table(`|3:Three Months Ended ${day}`, "|GAAP|Adjustments|Non-GAAP", `Diluted earnings per share|${eps.join("|")}`);
   const { adjusted, official, how } = read(quarter("September 30, 2026", "0.40", "0.12", "0.52") + quarter("September 30, 2025", "0.35", "0.06", "0.41"));
   assert.deepEqual([adjusted, official], [{ now: 0.52, before: 0.41 }, { now: 0.4, before: 0.35 }]);
-  assert.match(how, /^Adjusted: /);
+  assert.match(how, /Adjusted: Diluted earnings per share$/);
 });
 
 test("per share can stand over the column, with the basis as the row", () => {
@@ -60,7 +60,7 @@ test("a forecast, a change, a percentage and items between the figures aren't ta
     "Adjusted EBITDA per diluted share|1.10|0.90|", "Adjusted funds from operations per diluted share|1.20|1.00|");
   const { adjusted, official, how } = read(forecast + items);
   assert.deepEqual([adjusted, official], [UNKNOWN, { now: 0.4, before: 0.35 }]);
-  assert.equal(how, "no adjusted EPS in its tables");
+  assert.match(how, /^not sure: it speaks of adjusted EPS/);
 });
 
 test("two different adjusted figures leave it open, but one that names what it leaves out gives way", () => {
@@ -79,4 +79,24 @@ test("cells that cover rows or columns move the others over, and a table in a ce
   assert.deepEqual(inner!.rows[0]!.map((c) => c.text), ["in"]);
   assert.equal(outer!.before.trim(), "Before it");
   assert.deepEqual(outer!.rows.map((r) => r.map((c) => `${c.text}${c.from}-${c.to}`)), [["A0-1", "B1-3"], ["C1-2", "D2-3"], ["E0-1"]]);
+});
+
+test("the basis can stand in the corner of the headings, and one row can name more than EPS", () => {
+  const key = table("GAAP results|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|0.52|0.57", "Adjusted non-GAAP results|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|0.95|0.97");
+  const items = table("|2:Three Months Ended September 30, 2026|2:Three Months Ended September 30, 2025", "($ in millions)|EBITDA|EPS (Diluted)|EBITDA|EPS (Diluted)",
+    "EBITDA and EPS|795|0.52|819|0.57", "Adjusted EBITDA and EPS|883|0.95|909|0.97");
+  for (const html of [key, items]) assert.deepEqual(read(html, { now: 0.52, before: 0.57 }).adjusted, { now: 0.95, before: 0.97 });
+});
+
+test("a row that says itself that it's adjusted goes before one that only stands below such a line", () => {
+  const html = table("Non-GAAP results|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|0.40|0.35", "Non-GAAP diluted EPS|0.52|0.41");
+  assert.deepEqual(read(html, { now: 0.4, before: 0.35 }).adjusted, { now: 0.52, before: 0.41 });
+});
+
+test("what's missing is said: a check, a side, or a row for what the text speaks of", () => {
+  const heads = ["|2:Three Months Ended September 30,", "|2026|2025"];
+  assert.equal(read(table(...heads, "Adjusted diluted EPS|0.52|")).how, "Unchecked: One side only: Adjusted diluted EPS");
+  const official = table(...heads, "Diluted EPS|0.40|0.35");
+  assert.match(read(`<p>Adjusted diluted earnings per share were&nbsp;$0.52.</p>${official}`).how, /^not sure: it speaks of adjusted EPS/);
+  assert.equal(read(`<p>Adjusted EBITDA was $5 million. Earnings per share were $0.40.</p>${official}`).how, "no adjusted EPS in its tables");
 });

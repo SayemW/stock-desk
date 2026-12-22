@@ -2,7 +2,7 @@
 // tables of a results release. In doubt it gives no figure: a wrong pair moves a rating a lot.
 import { readTables, type Cell, type Table } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
-import { columnBasis, completed, kindByColumn, readHeading, rowKind, type Heading, type RowKind } from "./release-periods.ts";
+import { columnBasis, completed, kindByColumn, readHeading, rowKind, speaksOfAdjusted, type Heading, type RowKind } from "./release-periods.ts";
 
 export interface Pair {
   now: number | null;
@@ -28,6 +28,8 @@ interface Figure extends RowKind {
   label: string;
   value: number;
   heading: Heading;
+  /** Only a line above says that it's adjusted, so a row that says so itself goes before it. */
+  implied: boolean;
 }
 
 const AMOUNT = /^[^\d(]{0,4}\(?\s*[^\d(]{0,4}(\d{1,3}(?:,\d{3})*|\d*)\.(\d{1,4})\s*\)?\s*(?:\(\w\)|\*)*$/;
@@ -62,7 +64,7 @@ function isHeading(row: readonly Cell[]): boolean {
 
 /** Walks down one table, keeping the headings that hold for the rows below them. */
 function figuresOf(table: Table, rowsBefore: number): Figure[] {
-  let heads: Cell[][] = [], above = "", reading = false;
+  let heads: Cell[][] = [], above = "", reading = false, section: Section = null;
   return table.rows.flatMap((cells, index) => {
     const row = filled(cells), values = valuesOf(cells), first = row[0];
     if (!first) return [];
@@ -71,7 +73,7 @@ function figuresOf(table: Table, rowsBefore: number): Figure[] {
       const own = first.from < values[0]!.cell.from ? first.text : "", label = labelOf(own, above);
       if (own.endsWith(":")) above = own;
       return values.flatMap(({ cell, value }) => {
-        const figure = figureAt(cell, label, heads, table.before);
+        const figure = figureAt(cell, label, { heads, before: table.before, section });
         return figure ? [{ ...figure, row: rowsBefore + index, value }] : [];
       });
     }
@@ -79,7 +81,8 @@ function figuresOf(table: Table, rowsBefore: number): Figure[] {
       // A new set of headings begins after the figures under the last.
       heads = reading ? [row] : [...heads, row];
       reading = false;
-    } else if (row.length === 1) above = first.text;
+      if (first.from === 0) section = sectionBasis(first.text);
+    } else if (row.length === 1) section = sectionBasis(above = first.text);
     else reading = true;
     return [];
   });
@@ -98,7 +101,20 @@ function labelOf(own: string, above: string): string {
 /** A longer line over the whole table is its title, and says nothing of a single column. */
 const TITLE = 60;
 
-function figureAt(cell: Cell, label: string, heads: readonly Cell[][], before: string): Omit<Figure, "row" | "value"> | null {
+type Section = Exclude<ReturnType<typeof columnBasis>, "neither">;
+/** The basis of the rows below a line like "Adjusted non-GAAP results", which may be the corner of the headings. */
+function sectionBasis(text: string): Section {
+  const basis = text.length <= TITLE && !/reconcil|measures/i.test(text) ? columnBasis(text) : null;
+  return basis === "neither" ? null : basis;
+}
+
+interface Place {
+  heads: readonly Cell[][];
+  before: string;
+  section: Section;
+}
+
+function figureAt(cell: Cell, label: string, { heads, before, section }: Place): Omit<Figure, "row" | "value"> | null {
   const overIt = (c: Cell) => covers(c, cell) && (c.from > 0 || c.text.length <= TITLE);
   const over = heads.flatMap((row) => row.filter(overIt).map((c) => c.text));
   const text = over.join(" "), corner = heads.flatMap((row) => row.filter((c) => c.from === 0 && !overIt(c)).map((c) => c.text)).join(" ");
@@ -106,9 +122,11 @@ function figureAt(cell: Cell, label: string, heads: readonly Cell[][], before: s
   if (!kind) return null;
   const heading = readHeading(text);
   // A title over the whole table often names both bases, and then says nothing of a column.
-  const basis = columnBasis(over.filter((t) => t.length <= TITLE && !/reconcil/i.test(t)).join(" "));
+  const named = columnBasis(over.filter((t) => t.length <= TITLE && !/reconcil/i.test(t)).join(" "));
+  const implied = named === null && section === "adjusted" && kind.basis === "official" && !/\bgaap\b|\breported\b/i.test(label);
+  const basis = implied ? "adjusted" : named;
   if (!heading || basis === "neither" || (basis === "official" && kind.basis === "adjusted")) return null;
-  return { ...kind, label: basis === "adjusted" && kind.basis === "official" ? `Adjusted: ${label}` : label, basis: basis === "adjusted" ? "adjusted" : kind.basis, heading: completed(heading, corner, before.slice(-250)) };
+  return { ...kind, implied, label: basis === "adjusted" && kind.basis === "official" ? `Adjusted: ${label}` : label, basis: basis === "adjusted" ? "adjusted" : kind.basis, heading: completed(heading, corner, before.slice(-250)) };
 }
 
 const YEAR = 364.5, NEAR = 11;
@@ -142,7 +160,7 @@ const prefer = <T>(list: readonly T[], test: (item: T) => boolean) => (list.some
 
 /** The one pair the figures agree on; "several" if they don't. */
 function agreed(all: readonly Placed[]): { pair: Pair; label: string } | "several" | null {
-  let figures = prefer(all.filter((f) => f.diluted !== false), (f) => f.diluted === true);
+  let figures = prefer(prefer(all.filter((f) => f.diluted !== false), (f) => !f.implied), (f) => f.diluted === true);
   figures = prefer(prefer(figures, (f) => !f.narrower), (f) => !f.continuing);
   if (!figures.length) return null;
   const rows = [...Map.groupBy(figures, (f) => f.row).values()].flatMap((row) => {
@@ -167,6 +185,17 @@ function matches(figures: readonly Placed[], known: number | null): boolean | nu
   return now.some((f) => near(f.value, known));
 }
 
+/** Without a figure from SEC, the official one under a date in the release tells which of its undated columns is meant. */
+function datedOfficial(figures: readonly Figure[], end: string): number | null {
+  const found = agreed(figures.flatMap((f): Placed[] => {
+    const side = f.heading.day && f.basis === "official" && sideOf(f.heading, end, 0);
+    return side ? [{ ...f, side }] : [];
+  }));
+  return found && found !== "several" ? found.pair.now : null;
+}
+
+const plainText = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&(?:nbsp|#160|#xa0);/gi, " ").replace(/\s+/g, " ");
+
 /** Reads one release, whose text is `html`. */
 export function releaseEps(html: string, expected: Expected): ReleaseEps {
   let rows = 0;
@@ -175,9 +204,7 @@ export function releaseEps(html: string, expected: Expected): ReleaseEps {
     rows += table.rows.length;
     return found;
   });
-  // Without a figure from SEC, one under a date in the release says which of the undated columns is meant.
-  const dated = agreed(figures.flatMap((f): Placed[] => { const side = f.heading.day && f.basis === "official" && sideOf(f.heading, expected.end, 0); return side ? [{ ...f, side }] : []; }));
-  const known = expected.official.now ?? (dated && dated !== "several" ? dated.pair.now : null);
+  const known = expected.official.now ?? datedOfficial(figures, expected.end);
   const latest = latestOf(figures, known);
   const placed = figures.flatMap((f): Placed[] => { const side = sideOf(f.heading, expected.end, latest); return side ? [{ ...f, side }] : []; });
   const official = placed.filter((f) => f.basis === "official"), adjusted = prefer(placed.filter((f) => f.basis === "adjusted"), (f) => f.heading.day !== null);
@@ -191,9 +218,15 @@ export function releaseEps(html: string, expected: Expected): ReleaseEps {
     end: day ? `${day.year}-${day.day}` : null, adjusted: NONE,
     official: ours && ours !== "several" ? ours.pair : NONE,
   };
+  if (!theirs && figures.every((f) => f.basis === "official") && speaksOfAdjusted(plainText(html))) return { ...found, how: "not sure: it speaks of adjusted EPS but no row was found" };
   const doubt = doubtOf(figures, theirs, match, adjusted.every((f) => f.heading.day === null));
-  return doubt || !theirs || theirs === "several" ? { ...found, how: doubt ?? "no adjusted EPS" } : { ...found, adjusted: theirs.pair, how: theirs.label };
+  if (doubt || !theirs || theirs === "several") return { ...found, how: doubt ?? "no adjusted EPS" };
+  return { ...found, adjusted: theirs.pair, how: labelled(theirs, match === null || expected.official.now === null) };
 }
+
+/** The row's label, after what the figure lacks. */
+const labelled = ({ pair, label }: { pair: Pair; label: string }, unchecked: boolean) =>
+  [unchecked ? "Unchecked" : "", pair.before === null ? "One side only" : "", label].filter(Boolean).join(": ");
 
 function doubtOf(figures: readonly Figure[], theirs: ReturnType<typeof agreed>, match: boolean | null, undated: boolean): string | null {
   if (!theirs) return figures.some((f) => f.basis === "adjusted") ? "not sure: no adjusted EPS under a heading for the quarter" : figures.length ? "no adjusted EPS in its tables" : "no EPS in its tables";
