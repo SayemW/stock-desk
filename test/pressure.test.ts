@@ -1,28 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { volumePressure } from "../src/shared/pressure.ts";
+import { SESSIONS, volumePressure } from "../src/shared/pressure.ts";
 
-function sample(up: number, down: number) {
-  const bars = Array.from({ length: 51 }, () => ({ close: 10, volume: 0 }));
-  bars[1] = { close: 11, volume: up };
-  bars[2].volume = down;
-  bars[50].volume = 100 - up - down;
-  return bars;
-}
+const flat = () => Array.from({ length: SESSIONS + 1 }, () => ({ high: 11, low: 9, close: 10, volume: 100 }));
 
-test("grade boundaries include unchanged volume in the denominator", () => {
-  for (const [percent, grade] of [[20, "A"], [5, "B"], [4, "C"], [0, "C"], [-4, "C"], [-5, "D"], [-20, "E"]] as const) {
-    assert.deepEqual(volumePressure(sample(30 + percent, 30)), { grade, percent });
-  }
+test("closes at the top of rising days are buying, at the bottom of falling days selling", () => {
+  const rising = flat().map((b, i) => ({ ...b, close: 10 * 1.01 ** i, high: 10 * 1.01 ** i, low: 9 * 1.01 ** i }));
+  assert.equal(volumePressure(rising)!.grade, "A");
+  const falling = flat().map((b, i) => ({ ...b, close: 10 * 0.99 ** i, low: 10 * 0.99 ** i, high: 11 * 0.99 ** i }));
+  assert.equal(volumePressure(falling)!.grade, "E");
+  assert.deepEqual(volumePressure(flat()), { grade: "C", percent: 0 });
 });
 
-test("uses only the latest 50 changes and requires valid volume and closes", () => {
-  const bars = sample(50, 30);
-  assert.equal(volumePressure(bars.slice(1)), null);
-  assert.equal(volumePressure([...bars, { close: 10, volume: 0 }])?.grade, "E");
-  assert.equal(volumePressure(bars.map(b => ({ ...b, volume: 0 }))), null);
-  for (const volume of [-1, NaN, Infinity]) {
-    assert.equal(volumePressure(bars.with(-1, { close: 10, volume })), null);
-  }
-  assert.equal(volumePressure(bars.with(0, { close: 0, volume: 0 })), null);
+test("one huge day can't decide the grade, however huge", () => {
+  // The last day scores 1 and the other 64 score 0, so the score is its share of the weight.
+  const huge = (volume: number) => volumePressure(flat().with(-1, { high: 20, low: 10, close: 20, volume }))!.percent;
+  for (const volume of [1000, 1e4, 1e9]) assert.ok(Math.abs(huge(volume) - 100 * 2 / 66) < 1e-9);
+});
+
+test("needs enough valid bars and some volume", () => {
+  assert.equal(volumePressure(flat().slice(1)), null);
+  assert.equal(volumePressure(flat().map((b) => ({ ...b, volume: 0 }))), null);
+  for (const volume of [-1, NaN, Infinity]) assert.equal(volumePressure(flat().with(-1, { high: 11, low: 9, close: 10, volume })), null);
+  assert.equal(volumePressure(flat().with(0, { high: 11, low: 9, close: 0, volume: 1 })), null);
 });
