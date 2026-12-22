@@ -33,7 +33,7 @@ export interface BulkStatus {
   /** Couldn't be downloaded; tried again next time. */
   failed: number;
   running: boolean;
-  /** The download is over and every symbol has recent prices or none to have. Compare nothing until true. */
+  /** The download is over and nearly every symbol has recent prices or none to have. Compare nothing until true. */
   complete: boolean;
 }
 
@@ -57,11 +57,11 @@ export function bulkStatus(symbols: string[], running: boolean): BulkStatus {
 }
 
 /**
- * Whether enough stocks are accounted for to compare them. After a download that's all of them;
- * with BULK=0 a few may have been listed since, which must not take the rankings away.
+ * Whether enough stocks are accounted for to compare them. A few may have failed, or been listed since
+ * the data was built, and those mustn't take the ratings away from all the others.
  */
 export function covers(have: number, wanted: number): boolean {
-  return wanted > 0 && have >= (BULK ? wanted : Math.ceil(wanted * 0.99));
+  return wanted > 0 && have >= Math.ceil(wanted * 0.99);
 }
 
 /** The latest day most of `symbols` with stored prices have them for; null with nothing stored. */

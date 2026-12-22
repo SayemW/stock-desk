@@ -1,7 +1,8 @@
-// EPS and sales in a strip under the chart, each period's figures between the bars it ran from and to.
-import { LineSeries, type IChartApi, type ISeriesApi, type ISeriesPrimitive, type Time } from "lightweight-charts";
+// EPS, sales and margin in a strip under the chart, each period's figures between the bars it ran from and to.
+import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import type { Period } from "../shared/types.ts";
 import { amount, signed } from "./format.ts";
+import { overlay, type Scope } from "./overlay.ts";
 
 export interface Column {
   /** The last bar of the period before, or null for the first. */
@@ -37,66 +38,116 @@ export interface StripColors {
   background: string;
 }
 
+interface Row {
+  name: string;
+  of: (p: Period) => number | null;
+  show: (value: number) => string;
+  change: (p: Period) => number | null;
+}
+
+const ROWS: Row[] = [
+  { name: "EPS", of: (p) => p.eps, show: (v) => v.toFixed(2), change: (p) => p.epsChange },
+  { name: "sales", of: (p) => p.sales, show: amount, change: (p) => p.salesChange },
+  { name: "Margin", of: (p) => p.margin ?? null, show: (v) => `${v.toFixed(1)}%`, change: () => null },
+];
+
+/** What a row says of one period: the figure alone, beside the year before's, and the change. */
+interface Cell {
+  now: string;
+  both: string;
+  percent: string;
+  change: number | null;
+}
+
+function cell(row: Row, period: Period, before: Period | undefined): Cell {
+  const value = row.of(period), then = before ? row.of(before) : null, change = row.change(period);
+  const now = value === null ? "—" : row.show(value);
+  return { now, both: then === null ? now : `${now} vs ${row.show(then)}`, percent: change === null ? "" : signed(change), change };
+}
+
 /** The chart library's logo has the bottom left corner. */
 const LOGO = 48;
+/** What a row needs to be read, and what the strip takes of the chart. */
+const ROW = 14;
+const HEIGHT = 4 * ROW;
 
-export function stripPrimitive(chart: IChartApi, data: () => { columns: Column[]; all: readonly Period[]; unit: string }, colors: StripColors) {
+/** The middle of each row that fits in a strip this high; the last ones go first. */
+export function rowMiddles(height: number): number[] {
+  const count = Math.max(1, Math.min(ROWS.length, Math.floor(height / ROW)));
+  return Array.from({ length: count }, (_, i) => (height * (i + 0.5)) / count);
+}
+
+/** A cell in the middle of its room, with as much as fits: both years and the change, then less. */
+function drawCell(context: CanvasRenderingContext2D, { now, both, percent, change }: Cell, [left, right]: [number, number], y: number, colors: StripColors) {
+  const width = (text: string) => context.measureText(text).width;
+  const choices: [string, string][] = [[both, percent], [now, percent], ["", percent || now]];
+  const chosen = choices.find(([figure, after]) => width(`${figure}  ${after}`.trim()) + 6 <= right - left);
+  if (!chosen) return;
+  const [figure, after] = chosen;
+  const before = figure ? width(after ? `${figure}  ` : figure) : 0;
+  const x = (left + right - before - width(after)) / 2;
+  context.fillStyle = colors.text;
+  context.fillText(figure, x, y);
+  if (change !== null) context.fillStyle = change < 0 ? colors.down : colors.up;
+  context.fillText(after, x + before, y);
+}
+
+export interface Strip {
+  columns: { from: string | null; to: string; cells: Cell[] }[];
+  names: string[];
+}
+
+/** All the strip's text, made once and not at every redraw. */
+export function stripOf(periods: readonly Period[], times: readonly string[], unit: string): Strip {
   return {
-    paneViews: () => [{
-      renderer: () => ({
-        draw: (target) => target.useMediaCoordinateSpace(({ context, mediaSize }) => {
-          const { columns: shown, unit } = data();
-          if (!shown.length) return;
-          context.font = "11px system-ui, sans-serif";
-          context.textBaseline = "middle";
-          const all = data().all;
-          const rows = [
-            { y: mediaSize.height * 0.2, name: `${unit} EPS`, of: (p: Period) => p.eps, show: (v: number) => v.toFixed(2), change: (p: Period) => p.epsChange },
-            { y: mediaSize.height * 0.5, name: `${unit} sales`, of: (p: Period) => p.sales, show: amount, change: (p: Period) => p.salesChange },
-            { y: mediaSize.height * 0.8, name: "Margin", of: (p: Period) => p.margin ?? null, show: (v: number) => `${v.toFixed(1)}%`, change: () => null },
-          ];
-          // The rows' names stay at the left, so the columns keep clear of them.
-          const margin = LOGO + Math.max(...rows.map((r) => context.measureText(r.name).width)) + 8;
-          for (const { from, to, period } of shown) {
-            const end = chart.timeScale().timeToCoordinate(to as Time);
-            const start = from === null ? null : chart.timeScale().timeToCoordinate(from as Time);
-            if (end === null || end < margin) continue;
-            context.fillStyle = colors.line;
-            context.fillRect(Math.round(end), 0, 1, mediaSize.height);
-            const left = Math.max(margin, start ?? margin), right = Math.min(mediaSize.width, end);
-            const before = yearBefore(all, period);
-            for (const row of rows) {
-              const now = row.of(period);
-              const then = before ? row.of(before) : null;
-              const value = now === null ? "—" : row.show(now);
-              const change = row.change(period);
-              const percent = change === null ? "" : signed(change);
-              const against = then === null ? value : `${value} vs ${row.show(then)}`;
-              // As much as there's room for: both years and the change, then less.
-              const fits = (text: string) => context.measureText(text).width + 6 <= right - left;
-              const [first, second] = [[against, percent], [value, percent], ["", percent || value]].find(([x, y]) => fits(`${x}  ${y}`.trim())) ?? ["", ""];
-              const gap = first && second ? context.measureText("  ").width : 0;
-              let x = (left + right - context.measureText(first!).width - gap - context.measureText(second!).width) / 2;
-              context.fillStyle = colors.text;
-              context.fillText(first!, x, row.y);
-              x += context.measureText(first!).width + gap;
-              context.fillStyle = change === null ? colors.text : change < 0 ? colors.down : colors.up;
-              context.fillText(second!, x, row.y);
-            }
-          }
-          context.fillStyle = colors.background;
-          context.fillRect(0, 0, margin - 2, mediaSize.height);
-          context.fillStyle = colors.text;
-          for (const row of rows) context.fillText(row.name, LOGO, row.y);
-        }),
-      }),
-    }],
-  } satisfies ISeriesPrimitive<Time>;
+    columns: columns(periods, times).map(({ from, to, period }) => {
+      const before = yearBefore(periods, period);
+      return { from, to, cells: ROWS.map((row) => cell(row, period, before)) };
+    }),
+    names: ROWS.map((row) => (row.name === "Margin" ? row.name : `${unit} ${row.name}`)),
+  };
+}
+
+export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time: string) => number | null, colors: StripColors) {
+  if (!strip.columns.length) return;
+  context.font = "11px system-ui, sans-serif";
+  context.textBaseline = "middle";
+  const middles = rowMiddles(mediaSize.height);
+  // The rows' names stay at the left, so the columns keep clear of them.
+  const margin = LOGO + Math.max(...strip.names.map((name) => context.measureText(name).width)) + 8;
+  for (const { from, to, cells } of strip.columns) {
+    const end = x(to), start = from === null ? null : x(from);
+    if (end === null || end < margin) continue;
+    if (start !== null && start > mediaSize.width) break;
+    context.fillStyle = colors.line;
+    context.fillRect(Math.round(end), 0, 1, mediaSize.height);
+    const room: [number, number] = [Math.max(margin, start ?? margin), Math.min(mediaSize.width, end)];
+    middles.forEach((y, i) => drawCell(context, cells[i]!, room, y, colors));
+  }
+  context.fillStyle = colors.background;
+  context.fillRect(0, 0, margin - 2, mediaSize.height);
+  context.fillStyle = colors.text;
+  middles.forEach((y, i) => context.fillText(strip.names[i]!, LOGO, y));
+}
+
+/** Gives the strip the height its rows need, whatever the chart's; the panes above share the rest. */
+function fit(chart: IChartApi) {
+  const panes = chart.panes(), strip = panes[2];
+  if (!strip) return;
+  const above = panes.slice(0, 2);
+  const total = panes.reduce((sum, pane) => sum + pane.getHeight(), 0);
+  if (!total) return;
+  const height = Math.min(HEIGHT, total / 4);
+  const factor = (above.reduce((sum, pane) => sum + pane.getStretchFactor(), 0) * height) / (total - height);
+  if (Math.abs(factor - strip.getStretchFactor()) > 0.001) strip.setStretchFactor(factor);
 }
 
 export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
   let series: ISeriesApi<"Line"> | null = null;
-  let current = { columns: [] as Column[], all: [] as readonly Period[], unit: "" };
+  let strip: Strip = { columns: [], names: [] };
+  const x = (time: string) => chart.timeScale().timeToCoordinate(time as Time);
+  // The chart measures its panes in the frame after its own size changes.
+  new ResizeObserver(() => requestAnimationFrame(() => fit(chart))).observe(chart.chartElement());
 
   return {
     /** `periods` oldest first; null takes the strip away, as for an index. */
@@ -107,11 +158,11 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors) {
         series = null;
         return;
       }
-      current = { columns: columns(periods, times), all: periods, unit };
+      strip = stripOf(periods, times, unit);
       if (!series) {
         series = chart.addSeries(LineSeries, { priceLineVisible: false, lastValueVisible: false }, 2);
-        series.attachPrimitive(stripPrimitive(chart, () => current, colors));
-        chart.panes()[2]!.setStretchFactor(0.65);
+        overlay(series, (scope) => drawStrip(scope, strip, x, colors));
+        requestAnimationFrame(() => fit(chart));
       }
       series.setData(times.map((time) => ({ time: time as Time })));
     },
