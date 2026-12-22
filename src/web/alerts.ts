@@ -28,7 +28,9 @@ export function makeAlerts(select: (symbol: string) => void) {
   function latest(symbol: string) {
     const chart = viewed.get(symbol);
     const bulk = quotes[symbol];
-    return chart && (!bulk || chart.date > bulk.date) ? chart : bulk ?? chart ?? null;
+    if (!bulk || !chart) return bulk ?? chart ?? null;
+    if (chart.date !== bulk.date) return chart.date > bulk.date ? chart : bulk;
+    return chart.fetchedAt > bulk.fetchedAt ? chart : bulk;
   }
 
   function update() {
@@ -88,7 +90,7 @@ export function makeAlerts(select: (symbol: string) => void) {
       const direction = el("select", "", { "aria-label": "Alert direction" });
       direction.append(new Option("At or above", "above"), new Option("At or below", "below"));
       const amount = el("input", "", { type: "number", step: "any", min: "0", placeholder: "Price ($)", "aria-label": "Price ($)" });
-      kind.onchange = () => { amount.hidden = kind.value !== "price"; };
+      kind.onchange = () => { amount.disabled = amount.hidden = kind.value !== "price"; };
       const add = el("button", "Add alert", { type: "submit" });
       const form = el("form", "", { id: "alert-form" });
       form.append(direction, kind, amount, add);
@@ -132,9 +134,9 @@ export function makeAlerts(select: (symbol: string) => void) {
   void refresh();
   return {
     panel,
-    observe(symbol: string, bars: Bar[]) {
+    observe(symbol: string, bars: Bar[], fetchedAt: string) {
       updatePivot(symbol, bars);
-      viewed.set(symbol, quote(bars));
+      viewed.set(symbol, quote(bars, Date.parse(fetchedAt) || 0));
       update();
     },
   };

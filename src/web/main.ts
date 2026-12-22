@@ -74,7 +74,7 @@ async function select(next: string) {
     current = { history, figures: null };
     showPressure($("#pressure"), history.bars);
     panels.show({ symbol, history });
-    alerts.observe(symbol, history.bars);
+    alerts.observe(symbol, history.bars, history.fetchedAt);
     const found = await get<SymbolInfo[]>(`search?q=${enc(next)}`);
     if (symbol !== next) return;
     const info = found.find((s) => s.symbol === next);

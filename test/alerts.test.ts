@@ -14,7 +14,7 @@ test("price and saved buy points use inclusive comparisons with missing quotes d
 
 test("moving alerts need the entire trailing window including the current session", () => {
   const bars = [...Array(199).fill(bar), { ...bar, close: 20 }];
-  assert.deepEqual(quote(bars), { date: bar.time, price: 20, sma50: 10.2, sma200: 10.05 });
+  assert.deepEqual(quote(bars), { fetchedAt: 0, date: bar.time, price: 20, sma50: 10.2, sma200: 10.05 });
   const moving: StockAlert = { ...alert, kind: "sma50", target: null };
   assert.equal(evaluate(moving, quote(bars.slice(-49))).met, null);
   assert.equal(evaluate(moving, quote(bars)).met, true);

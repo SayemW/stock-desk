@@ -10,11 +10,11 @@ export interface StockAlert {
   target: number | null;
 }
 
-export function quote(bars: Bar[]) {
+export function quote(bars: Bar[], fetchedAt = 0) {
   const last = bars.at(-1);
   if (!last) return null;
   const mean = (n: number) => bars.length < n ? null : bars.slice(-n).reduce((sum, b) => sum + b.close, 0) / n;
-  return { date: last.time, price: last.close, sma50: mean(50), sma200: mean(200) };
+  return { fetchedAt, date: last.time, price: last.close, sma50: mean(50), sma200: mean(200) };
 }
 
 export type Quote = ReturnType<typeof quote>;
