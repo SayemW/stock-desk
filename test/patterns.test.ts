@@ -87,9 +87,9 @@ test("an alert at a buy point isn't shown, and is still there after saving other
   assert.deepEqual(stored("stock-desk:alerts"), [at("price", 13), at("pivot", 11)]);
 });
 
-test("a rule or column on the letter that isn't shown any more is left out, and the rest works", () => {
-  const price = { measure: "price", min: 10 }, letter = { measure: "pressure", grades: ["A"] };
-  storage({ "stock-desk:screens": [{ id: "1", folder: "", name: "Both", rules: [letter, price] }, { id: "2", folder: "", name: "Only", rules: [letter] }] });
+test("a rule or column on a rating that isn't shown any more is left out, and the rest works", () => {
+  const price = { measure: "price", min: 10 }, letter = { measure: "pressure", grades: ["A"] }, group = { measure: "industryRating", min: 60 };
+  storage({ "stock-desk:screens": [{ id: "1", folder: "", name: "Both", rules: [letter, group, price] }, { id: "2", folder: "", name: "Only", rules: [group] }] });
   assert.deepEqual(readScreens().map((s) => [s.name, s.rules]), [["Both", [price]]]);
-  assert.deepEqual(layout(JSON.stringify({ visible: ["symbol", "pressure", "price"], locked: ["symbol", "pressure"] })), { visible: ["symbol", "price"], locked: ["symbol"] });
+  assert.deepEqual(layout(JSON.stringify({ visible: ["symbol", "pressure", "industryRating", "price"], locked: ["symbol", "industryRating"] })), { visible: ["symbol", "price"], locked: ["symbol"] });
 });
