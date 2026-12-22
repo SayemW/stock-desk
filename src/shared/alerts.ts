@@ -1,4 +1,5 @@
 import { PATTERNS } from "./bases.ts";
+import type { Watched } from "./alert-check.ts";
 import type { Bar } from "./types.ts";
 
 export const levels = { price: "Price", sma50: "50-day average", sma200: "200-day average", pivot: "Buy point" };
@@ -12,7 +13,21 @@ export interface StockAlert {
   above: boolean;
   /** Fixed when created for price and buy point alerts. */
   target: number | null;
+  /** When it was set, in ms: only prices from then on count. Missing in one from before this was kept. */
+  since?: number;
+  /** Set once it's met. It then stays so until it's set again. */
+  met?: { at: number; price: number; level: number };
 }
+
+/** POST /api/alert-check {alerts}: which are met, and which couldn't be checked, by their place in the list. */
+export interface CheckAnswer {
+  met: { alert: number; at: number; price: number; level: number }[];
+  failed: number[];
+}
+
+/** What the check needs of an alert. A buy point is a price once it's set. */
+export const watchedOf = ({ symbol, kind, above, target, since = 0 }: StockAlert): Watched =>
+  ({ symbol, kind: kind === "pivot" ? "price" : kind, above, target, since });
 
 export function quote(bars: Bar[], fetchedAt = 0) {
   const last = bars.at(-1);

@@ -133,6 +133,9 @@ export function atPrice(stored: Stored, { price, change, day, whole }: Omit<Live
 
 const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
 
+/** "12:41", on New York's clock. */
+export const clockTime = (at: number) => clock.format(at);
+
 /** "12:41 in New York", for the newest of the prices; "" if there are none. */
 export function pricesAsOf(answer: LiveAnswer): string {
   const times = Object.values(answer.quotes).map((q) => q.at);

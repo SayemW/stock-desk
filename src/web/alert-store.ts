@@ -1,6 +1,7 @@
 // The alerts kept in this browser, and the latest price known for each of their stocks.
 import { levels, quote, rests, type Quote, type StockAlert } from "../shared/alerts.ts";
 import type { Bar } from "../shared/types.ts";
+import { begun, makeChecker } from "./alert-checker.ts";
 import { api } from "./api.ts";
 import { own } from "./keep.ts";
 
@@ -33,7 +34,7 @@ export type AlertStore = ReturnType<typeof makeAlertStore>;
 export function makeAlertStore(changed: () => void) {
   const first = stored();
   const resting = (first ?? []).filter(rests);
-  let alerts = (first ?? []).filter((a) => !rests(a));
+  let alerts = begun((first ?? []).filter((a) => !rests(a)));
   let quotes: Record<string, Quote> = {};
   let state: "checking" | "ready" | "failed" = "checking";
   let request = 0;
@@ -50,7 +51,18 @@ export function makeAlertStore(changed: () => void) {
     changed();
   }
 
+  function keep(next: StockAlert[]) {
+    own.setItem(KEY, JSON.stringify([...next, ...resting]));
+    alerts = next;
+  }
+
+  const { check, unchecked } = makeChecker({
+    read: () => stored()?.filter((a) => !rests(a)) ?? null, all: () => alerts, hold: (next) => { alerts = next; }, keep, changed,
+  });
+
   return {
+    check,
+    unchecked,
     readable: first !== null,
     all: () => alerts,
     state: () => state,
@@ -59,11 +71,10 @@ export function makeAlertStore(changed: () => void) {
     /** False if the browser wouldn't store them; then nothing has changed. */
     save(next: StockAlert[]): boolean {
       try {
-        own.setItem(KEY, JSON.stringify([...next, ...resting]));
+        keep(next);
       } catch {
         return false;
       }
-      alerts = next;
       state = "checking";
       changed();
       void refresh();
