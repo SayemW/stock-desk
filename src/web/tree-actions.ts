@@ -46,9 +46,18 @@ function removeList(lists: Lists, id: string, name: string) {
   if (lists.picker.options.length <= 1) return alert("Keep at least one list.");
   // Wait for Undo before deleting, so rules referring to this list keep their IDs.
   lists.hide(id, true);
-  say("Deleted " + name, () => lists.hide(id, false), () => {
-    void lists.remove(id);
-  });
+  let waiting = true;
+  const settle = () => {
+    if (waiting) void lists.remove(id);
+    waiting = false;
+    window.removeEventListener("pagehide", settle);
+  };
+  window.addEventListener("pagehide", settle);
+  say("Deleted " + name, () => {
+    if (waiting) lists.hide(id, false);
+    waiting = false;
+    settle();
+  }, settle);
 }
 
 function screenChoices(row: HTMLElement, screen: SavedScreen) {
