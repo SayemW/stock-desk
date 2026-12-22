@@ -5,9 +5,9 @@ import { ratingReport, type RatingReport } from "../shared/ratings.ts";
 import { createReadStream, existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, resolve } from "node:path";
-import { allBars, bulkStatus, download } from "./bulk.ts";
+import { allBars, bulkStatus, download, storedDay } from "./bulk.ts";
 import { allCompanies, companyStatus, downloadCompanies, quarterlyGrowth } from "./companies.ts";
-import { HOST, PORT, SEC_CONTACT } from "./config.ts";
+import { HOST, PORT, SEC_CONTACT, BULK } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
@@ -30,6 +30,13 @@ let ratings: RatingReport = null;
 let downloading = false;
 const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 
+/** The S&P 500 up to the day the stored prices reach: later days would leave every stock without one. */
+async function storedIndex() {
+  const { bars } = await history(INDEX);
+  const day = storedDay(await stockSymbols());
+  return day ? bars.filter((b) => b.time <= day) : bars;
+}
+
 /** Brings every stock's recent prices up to date, saying how far it is. */
 async function refreshAll() {
   if (downloading) return;
@@ -48,7 +55,7 @@ async function refreshAll() {
     const { loaded, noData, failed, complete } = bulkStatus(symbols, false);
     // Before the ratings: those ask for the S&P 500, and a failure there must not cost the reports.
     await buildReports(stocks);
-    ratings = complete ? ratingReport(allBars(symbols), (await history(INDEX)).bars) : null;
+    ratings = complete ? ratingReport(allBars(symbols), await storedIndex()) : null;
     console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
   } catch (error) {
     console.error("Couldn't download prices:", (error as Error).message);
@@ -59,6 +66,27 @@ async function refreshAll() {
 
 let grades: Grades | null = null;
 let fetchingCompanies = false;
+
+/** Set while rankings are being worked out, so that the screen keeps asking for them. */
+let ranking = false;
+
+/** Works out every ranking from what's stored: company ratings, relative strength, industry groups. */
+async function rank() {
+  ranking = true;
+  try {
+    const symbols = await stockSymbols();
+    // The company ratings need no prices, so a missing S&P 500 mustn't cost them.
+    const next: Grades | null = companyStatus(symbols, false).complete ? companyRatings(allCompanies(symbols)) : null;
+    grades = next;
+    const index = await storedIndex();
+    const prices = bulkStatus(symbols, false).complete ? ratingReport(allBars(symbols), index) : null;
+    ratings = prices;
+    await buildGroups(symbols, index);
+    if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next);
+  } finally {
+    ranking = false;
+  }
+}
 
 /** Then every company's figures; only new filings are fetched after the first time. */
 async function refreshCompanies() {
@@ -72,13 +100,8 @@ async function refreshCompanies() {
         if (done % 500 === 0 || done === total) console.log(`Company figures: ${done} of ${total} stocks.`);
       },
     });
-    const { loaded, noData, failed, complete } = companyStatus(symbols, false);
-    if (complete) grades = companyRatings(allCompanies(symbols));
-    const index = (await history(INDEX)).bars;
-    await buildGroups(symbols, index);
-    if (complete && grades && ratings && ratings.date === index.at(-1)?.time && bulkStatus(symbols, downloading).complete) {
-      grades.strength = combine(currentGroups(), ratings, grades);
-    }
+    const { loaded, noData, failed } = companyStatus(symbols, false);
+    await rank();
     console.log(`Figures for ${loaded} companies; none for ${noData}; ${failed} failed.`);
   } catch (error) {
     console.error("Couldn't download company figures:", (error as Error).message);
@@ -109,7 +132,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   if (what === "company-ratings") return grades;
   if (what === "status") {
     const symbols = await stockSymbols();
-    return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies) };
+    return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies), ranking };
   }
   if (what === "growth" && arg) return quarterlyGrowth(arg).get(arg) ?? null;
   if (what === "screen") {
@@ -191,14 +214,9 @@ createServer(handle).listen(PORT, HOST, () => {
   if (!SEC_CONTACT) console.log("Tip: set SEC_CONTACT to your email address if company figures are missing (see the README).");
   // From the prices kept from last time, so the reports don't wait for the download.
   void allSymbols().then(buildReports, () => {});
-  void Promise.all([stockSymbols(), history(INDEX)])
-    .then(([symbols, index]) => buildGroups(symbols, index.bars))
-    .catch((error) => console.error("Couldn't rank the industry groups:", error.message));
-  // And the company ratings from the figures kept, if they're all there.
-  void stockSymbols().then((symbols) => {
-    if (companyStatus(symbols, false).complete) grades = companyRatings(allCompanies(symbols));
-  }, () => {});
-  if (process.env.BULK !== "0") {
+  // And the rankings, the same way.
+  void rank().catch((error) => console.error("Couldn't work out the rankings:", error.message));
+  if (BULK) {
     // Prices first: their splits are needed for the earnings.
     const refresh = () => refreshAll().then(refreshCompanies);
     void refresh();

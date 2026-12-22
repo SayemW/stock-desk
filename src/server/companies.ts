@@ -1,5 +1,5 @@
 // Every company's figures and industry, for ratings, screens and industry groups.
-import { bulkSplits } from "./bulk.ts";
+import { bulkSplits, covers } from "./bulk.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { companyRecord, filingState } from "./sec.ts";
@@ -45,7 +45,7 @@ export function companyStatus(symbols: string[], running: boolean): CompanyStatu
     noData: count.none,
     failed: count.failed,
     running,
-    complete: !running && wanted.size > 0 && count.ok + count.none === wanted.size,
+    complete: !running && covers(count.ok + count.none, wanted.size),
   };
 }
 
