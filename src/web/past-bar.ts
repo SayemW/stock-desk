@@ -1,4 +1,4 @@
-// The bar across the page that says which past day it shows, and the way there and back.
+// Beside the date in the top bar: which past day the page shows, and the way there and back.
 import type { PastDay } from "../server/past.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
@@ -32,22 +32,20 @@ function chooser(session: PastDay | null, go: Go) {
 
 const problemText = (problem: string) => el("span", problem, { class: "problem", role: "alert" });
 
-/** While the page shows the latest: only the question which day to show. */
-const asking = (problem: string, go: Go, cancel: () => void) =>
-  [el("span", "Show everything as it was on"), chooser(null, go), problemText(problem), button("Cancel", "Stay with the latest prices", cancel)];
+/** Which day to show, asked while the page shows the latest or another past day. */
+const asking = (session: PastDay | null, problem: string, go: Go, cancel: () => void) =>
+  [chooser(session, go), button("Cancel", session ? "Stay with this day" : "Stay with the latest prices", cancel), problemText(problem)];
 
-function showing(session: PastDay, problem: string, go: Go) {
-  const { before, after, day } = session;
+function showing({ before, after, day }: PastDay, problem: string, go: Go) {
   const back = button("‹", "A trading day back", () => go(before));
   back.disabled = !before;
   return [
-    el("strong", `Everything as it was on ${longDay(day)}`, { role: "status" }),
+    el("strong", "Past day", { role: "status", title: `Everything as it was on ${longDay(day)}`, "aria-label": `Everything as it was on ${longDay(day)}` }),
     back,
     button("›", after ? "A trading day forward" : "To the latest day", () => go(after)),
-    chooser(session, go),
-    problemText(problem),
-    el("a", "What's left out", { href: "/help.html#past", target: "_blank" }),
     button("Back to today", "Or press Escape", () => go(null)),
+    el("a", "?", { href: "/help.html#past", target: "_blank", title: "What's left out on a past day", "aria-label": "What's left out on a past day" }),
+    problemText(problem),
   ];
 }
 
@@ -55,25 +53,31 @@ function showing(session: PastDay, problem: string, go: Go) {
 export function makePastBar(box: HTMLElement, opener: HTMLElement, changed: (stepped: boolean) => void) {
   let request = 0;
   let session: PastDay | null = null;
+  let choosing = false;
 
   function draw(problem = "") {
     document.body.classList.toggle("past", !!session);
-    box.hidden = false;
-    box.replaceChildren(...(session ? showing(session, problem, go) : asking(problem, go, close)));
-    if (!session) box.querySelector("input")!.focus();
+    box.hidden = !session && !choosing;
+    box.replaceChildren(...(choosing ? asking(session, problem, go, close) : session ? showing(session, problem, go) : []));
+    if (choosing) box.querySelector("input")!.focus();
   }
 
+  function choose() {
+    choosing = true;
+    draw();
+  }
+
+  /** Puts the question away. */
   function close() {
     request++;
-    box.hidden = true;
-    box.replaceChildren();
+    choosing = false;
+    draw();
   }
 
   function toLatest() {
     const stepped = pastDay() !== null;
     session = null;
     setPastDay(null);
-    document.body.classList.remove("past");
     close();
     if (stepped) changed(stepped);
   }
@@ -84,14 +88,26 @@ export function makePastBar(box: HTMLElement, opener: HTMLElement, changed: (ste
     const mine = ++request;
     const found = await api<PastDay>(`past?day=${day}`).catch((error: Error) => error.message);
     if (mine !== request) return;
-    if (typeof found === "string") return draw(found);
+    if (typeof found === "string") {
+      // Asked for through the address, the question opens with the reason in it.
+      choosing ||= !session;
+      return draw(found);
+    }
     const stepped = pastDay() !== null;
     session = found;
+    choosing = false;
     setPastDay(found.day);
     draw();
     changed(stepped);
   }
 
-  opener.onclick = () => (box.hidden || session ? draw() : close());
+  opener.onclick = () => (choosing ? close() : choose());
+  box.onkeydown = (event) => {
+    if (event.key !== "Escape" || !choosing) return;
+    // Only the question goes, not the past day behind it.
+    event.stopPropagation();
+    close();
+    opener.focus();
+  };
   return { go };
 }
