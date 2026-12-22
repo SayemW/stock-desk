@@ -126,7 +126,10 @@ async function row(symbol: string): Promise<Row> {
 
 async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const [, , what, arg] = url.pathname.split("/").map(decodeURIComponent);
-  if (what === "search") return search(await allSymbols(), url.searchParams.get("q") ?? "");
+  if (what === "search") {
+    const indexes = INDEXES.map(({ symbol, name }) => ({ symbol, name, exchange: "index" }));
+    return search([...indexes, ...(await allSymbols())], url.searchParams.get("q") ?? "");
+  }
   if (what === "ratings") return ratings && bulkStatus(await stockSymbols(), downloading).complete ? ratings : null;
   if (what === "alert-quotes") return alertQuotes(url.searchParams.getAll("symbol"));
   if (what === "company-ratings") return grades;
