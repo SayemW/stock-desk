@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import { bulkStatus, download } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { buildMeasures } from "../src/server/measures.ts";
+import { reaches } from "../src/server/ready-home.ts";
 import { makeServer } from "../src/server/server.ts";
 import { lastClosedSession } from "../src/shared/calendar.ts";
 import { INDEXES } from "../src/shared/market.ts";
@@ -62,4 +63,9 @@ test("a past day has a file of its own, and a day without trading has none", asy
   assert.deepEqual([file.table.asOf, file.table.symbols], [day, ["AAA", "BRK.B"]]);
   const weekend = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(day) + i * 86_400_000).toISOString().slice(0, 10)).find((d) => !DAYS.includes(d))!;
   assert.equal((await get(`past/${weekend}`)).status, 404);
+});
+
+test("a set is given out as long as the live price's day is the next one", () => {
+  // 18 December 2026 is a Friday.
+  assert.deepEqual(["2026-12-21T15:00Z", "2026-12-21T23:00Z", "2026-12-22T14:00Z", "2026-12-22T15:00Z", "2026-12-23T15:00Z"].map((now) => reaches("2026-12-18", Date.parse(now))), [true, true, true, false, false]);
 });
