@@ -37,10 +37,12 @@ export function makePriceMarks(chart: IChartApi, series: ISeriesApi<"Bar">, colo
             if (x === null || at === null || x < 0 || x >= mediaSize.width) continue;
             const y = at + (mark.above ? -1 : 1) * (GAP + (mark.clear ? PAST : 0));
             const half = context.measureText(mark.text).width / 2 + 2;
-            const box = { left: x - half, right: x + half, top: y - HEIGHT / 2, bottom: y + HEIGHT / 2 };
+            // A bar near an edge has its label moved inwards, to be read whole.
+            const middle = Math.max(half, Math.min(mediaSize.width - half, x));
+            const box = { left: middle - half, right: middle + half, top: y - HEIGHT / 2, bottom: y + HEIGHT / 2 };
             if (taken.some((t) => box.left < t.right && box.right > t.left && box.top < t.bottom && box.bottom > t.top)) continue;
             taken.push(box);
-            context.fillText(mark.text, x, y);
+            context.fillText(mark.text, middle, y);
           }
           context.textAlign = "start";
         }),
