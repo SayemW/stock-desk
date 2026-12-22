@@ -5,7 +5,16 @@ import type { SymbolInfo } from "../shared/types.ts";
 
 const get = politeClient(1000);
 const EXCHANGES: Record<string, string> = { Q: "Nasdaq", N: "NYSE", A: "NYSE American", P: "NYSE Arca", Z: "Cboe", V: "IEX" };
-const NOT_STOCKS = /\b(warrants?|rights?|units?|preferred|notes? due|debentures?)\b/i;
+/** Whether a listing is something other than a company's (or partnership's) own shares. */
+function notStock(security: string): boolean {
+  // An American depositary share stands for the foreign company's shares, whatever their kind.
+  if (/\bamerican depositary (shares?|receipts?)/i.test(security)) return false;
+  if (/\b(warrants?|rights?|notes|debentures?)\b/i.test(security)) return true;
+  // Not just "preferred": Preferred Bank's common stock is a stock.
+  if (/\bpreferred (stock|shares?|securities|units?|class)\b|\bpreferred\b.*\bfund\b/i.test(security)) return true;
+  // Partnerships' units are their shares; a blank-check company's unit is a bundle.
+  return /\bunits?\b/i.test(security) && !/common units|depositary units|limited partner/i.test(security);
+}
 
 export function parseSymbols(file: string): SymbolInfo[] {
   const [head, ...lines] = file.trim().split(/\r?\n/);
@@ -16,11 +25,10 @@ export function parseSymbols(file: string): SymbolInfo[] {
     const symbol = at(cells, "Symbol");
     const security = at(cells, "Security Name").trim();
     if (at(cells, "Test Issue") !== "N" || at(cells, "ETF") === "Y" || !/^[A-Z]+(\.[A-Z])?$/.test(symbol)) return [];
-    // "American Depositary Shares, each representing ... units" is a stock all the same.
-    if (NOT_STOCKS.test(security) && !/depositary shares?, each representing/i.test(security)) return [];
+    if (notStock(security)) return [];
     const name = security
       .replace(/\s+-\s+.*$/, "")
-      .replace(/\s+(Class [A-Z] )?(Common Stock|Common Shares|Ordinary Shares|American Depositary Shares).*$/i, "")
+      .replace(/\s+(Class [A-Z] )?(Common Stock|Common Shares|Ordinary Shares|American Depositary Shares|Common Units|Depositary Units).*$/i, "")
       .replace(/(Inc\.|Corporation|Company) New$/, "$1");
     return [{ symbol, name, exchange: EXCHANGES[at(cells, "Listing Exchange")] ?? "" }];
   });

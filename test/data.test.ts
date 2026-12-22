@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { companyKey } from "../src/server/sec.ts";
+import { parseChart } from "../src/server/yahoo.ts";
 import { parseSymbols, search } from "../src/server/symbols.ts";
 import { aggregate, priceFigures, sma } from "../src/shared/series.ts";
 
@@ -41,4 +42,28 @@ test("the symbol file gives stocks only, and search ranks the symbol first", () 
 test("company names match however they are punctuated", () => {
   assert.equal(companyKey("ARISTA NETWORKS,INC."), companyKey("Arista Networks, Inc."));
   assert.equal(companyKey("ASML Holding N.V."), "asml");
+});
+
+test("preferred shares and notes are left out, but not Preferred Bank or partnerships", () => {
+  const rows = [
+    ["PFBC", "Preferred Bank - Common Stock"],
+    ["ET", "Energy Transfer LP Common Units"],
+    ["ITUB", "Itau Unibanco American Depositary Shares (Each repstg 500 Preferred shares)"],
+    ["AAAP", "Some Bank - Depositary Shares, each representing a 1/40th interest in a share of Preferred Stock"],
+    ["FFC", "Flaherty & Crumrine Preferred and Income Securities Fund"],
+    ["BLUU", "Blue Water Acquisition Corp. III - Unit."],
+    ["CICB", "CION Investment Corporation 7.50% Notes due 2029"],
+  ];
+  const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|N|N|N`)].join("\n");
+  assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["PFBC", "ET", "ITUB"]);
+});
+
+test("spin-offs that Yahoo lists as splits aren't counted", () => {
+  const ratios = [[4, 1], [3, 2], [21, 20], [1, 8], [1128, 1000], [1196, 1000], [1253, 1000], [1061, 1000]];
+  const splits = Object.fromEntries(ratios.map(([numerator, denominator], i) => [i, { date: 86_400 * (i + 1), numerator: numerator!, denominator: denominator! }]));
+  const history = parseChart("X", { chart: { result: [{
+    meta: { exchangeTimezoneName: "UTC" }, timestamp: [0], events: { splits },
+    indicators: { quote: [{ open: [1], high: [1], low: [1], close: [1], volume: [1] }] },
+  }] } });
+  assert.deepEqual(history.splits.map((s) => s.ratio), [4, 1.5, 1.05, 0.125]);
 });
