@@ -2,7 +2,7 @@
 import { SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient } from "./fetch.ts";
-import { financials, joinFacts, type CompanyFacts, type Report } from "./financials.ts";
+import { annualFigures, financials, joinFacts, sharesOutstanding, type CompanyFacts, type Report } from "./financials.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
 
@@ -21,11 +21,13 @@ interface Filings {
 }
 interface Submissions {
   tickers: string[];
+  sic: string;
+  sicDescription: string;
   filings: { recent: Filings };
 }
 
 const submissions = (cik: number) =>
-  cached(`submissions:2:${cik}`, 6 * HOUR, async () => {
+  cached(`submissions:3:${cik}`, 6 * HOUR, async () => {
     const all = await json<Submissions>(`https://data.sec.gov/submissions/CIK${pad(cik)}.json`);
     const { form, filingDate, reportDate, accessionNumber, items } = all.filings.recent;
     const announcements = form.flatMap((f, i) => (f === "8-K" && items[i]!.includes("2.02") ? [filingDate[i]!] : []));
@@ -38,7 +40,8 @@ const submissions = (cik: number) =>
     );
     // An 8-K12B is how a company announces that it has taken another's place.
     const succeeded = filingDate[form.findIndex((f) => f === "8-K12B" || f === "8-K12G3")] ?? null;
-    return { tickers: all.tickers, announcements: announcements.sort(), reports, succeeded };
+    const { tickers, sic, sicDescription } = all;
+    return { tickers, sic, industry: sicDescription, announcements: announcements.sort(), reports, succeeded };
   });
 
 export function companyKey(name: string): string {
@@ -115,15 +118,17 @@ const NOT_FOUND: Financials = {
   note: "Couldn't match this stock to a company at SEC. Starting with SEC_CONTACT set to your email address may help (see the README). Companies that report in other currencies aren't handled yet.",
 };
 
-const companyFacts = (cik: number) =>
-  cached(`facts:${cik}`, 12 * HOUR, async () => {
-    try {
-      return await json<CompanyFacts>(`https://data.sec.gov/api/xbrl/companyfacts/CIK${pad(cik)}.json`);
-    } catch (error) {
-      if (error instanceof HttpError && error.status === 404) return {};
-      throw error;
-    }
-  });
+async function fetchFacts(cik: number): Promise<CompanyFacts> {
+  try {
+    return await json<CompanyFacts>(`https://data.sec.gov/api/xbrl/companyfacts/CIK${pad(cik)}.json`);
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) return {};
+    throw error;
+  }
+}
+
+/** Kept for the stocks looked at. The pass over all stocks doesn't keep them: they're megabytes each. */
+const companyFacts = (cik: number) => cached(`facts:${cik}`, 12 * HOUR, () => fetchFacts(cik));
 
 /**
  * A new holding company gets a new number and leaves its history under the old one. Finds the old
@@ -160,11 +165,35 @@ async function withPredecessor(cik: number, symbol: string, facts: CompanyFacts)
   };
 }
 
+/** The company's number, remembered for a week; a miss for an hour. */
+async function cikOf(symbol: string): Promise<number | null> {
+  const cik = await cached(`cik:2:${symbol}`, 7 * 24 * HOUR, () => findCik(symbol));
+  return cik ?? cached(`cik:2:${symbol}`, HOUR, () => findCik(symbol));
+}
+
 export async function companyFinancials(symbol: string, splits: Split[]): Promise<Financials> {
-  // The number is remembered for a week; a miss for an hour.
-  let cik = await cached(`cik:2:${symbol}`, 7 * 24 * HOUR, () => findCik(symbol));
-  if (cik === null) cik = await cached(`cik:2:${symbol}`, HOUR, () => findCik(symbol));
+  const cik = await cikOf(symbol);
   if (cik === null) return NOT_FOUND;
   const { facts, announcements, reports } = await withPredecessor(cik, symbol, await companyFacts(cik));
   return financials(facts, splits, announcements, reports);
+}
+
+/** What a company has filed lately; `latest` changes when there's a new report. */
+export async function filingState(symbol: string) {
+  const cik = await cikOf(symbol);
+  if (cik === null) return null;
+  const { sic, industry, reports, announcements } = await submissions(cik);
+  return { cik, sic, industry, latest: `${reports[0]?.accn ?? ""} ${announcements.at(-1) ?? ""}` };
+}
+
+/** Everything kept about a company, worked out the same way as the panel's figures. */
+export async function companyRecord(symbol: string, cik: number, splits: Split[]) {
+  const { facts, announcements, reports } = await withPredecessor(cik, symbol, await fetchFacts(cik));
+  const { quarters, years } = financials(facts, splits, announcements, reports);
+  return {
+    quarters: quarters.slice(-9),
+    years: years.slice(-4),
+    annual: annualFigures(facts, years.findLast((y) => y.eps !== null || y.sales !== null)?.end),
+    shares: sharesOutstanding(facts),
+  };
 }

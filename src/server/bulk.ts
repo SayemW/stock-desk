@@ -1,11 +1,21 @@
 // Two years of daily bars for every stock, for ratings and screens. Resumes where it stopped.
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
-import type { Bar, History } from "../shared/types.ts";
+import type { Bar, History, Split } from "../shared/types.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS prices (
   symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, bars TEXT, fetched_at INTEGER NOT NULL
 )`);
+
+// Added after the first databases were made. Splits put older earnings on today's shares.
+if (!db.prepare("PRAGMA table_info(prices)").all().some((c) => c.name === "splits")) {
+  db.exec("ALTER TABLE prices ADD COLUMN splits TEXT");
+}
+
+export function bulkSplits(symbol: string): Split[] {
+  const row = db.prepare("SELECT splits FROM prices WHERE symbol = ?").get(symbol);
+  return row?.splits ? (JSON.parse(String(row.splits)) as Split[]) : [];
+}
 
 /** Prices this recent aren't fetched again. */
 const FRESH = 12 * 3_600_000;
@@ -55,12 +65,13 @@ export function* allBars(symbols: Iterable<string>): Generator<[string, Bar[]]> 
   }
 }
 
-function save(symbol: string, outcome: "ok" | "none" | "failed", bars: Bar[] | null): void {
+function save(symbol: string, outcome: "ok" | "none" | "failed", history: History | null): void {
   // A failed refresh is recorded as one, and keeps the bars there already.
-  db.prepare(`INSERT INTO prices VALUES (?, ?, ?, ?)
+  db.prepare(`INSERT INTO prices (symbol, outcome, bars, fetched_at, splits) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (symbol) DO UPDATE SET outcome = excluded.outcome, fetched_at = excluded.fetched_at,
-      bars = CASE WHEN excluded.outcome = 'failed' THEN prices.bars ELSE excluded.bars END`)
-    .run(symbol, outcome, bars && JSON.stringify(bars), Date.now());
+      bars = CASE WHEN excluded.outcome = 'failed' THEN prices.bars ELSE excluded.bars END,
+      splits = CASE WHEN excluded.outcome = 'failed' THEN prices.splits ELSE excluded.splits END`)
+    .run(symbol, outcome, history && JSON.stringify(history.bars), Date.now(), history && JSON.stringify(history.splits));
 }
 
 interface Options {
@@ -90,7 +101,7 @@ export async function download(
         for (let attempt = 1; ; attempt++) {
           while (Date.now() < holdUntil) await new Promise((r) => setTimeout(r, holdUntil - Date.now()));
           try {
-            save(symbol, "ok", (await fetchHistory(symbol)).bars);
+            save(symbol, "ok", await fetchHistory(symbol));
             inARow = 0;
           } catch (error) {
             const status = error instanceof HttpError ? error.status : 0;
