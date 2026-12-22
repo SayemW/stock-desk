@@ -2,7 +2,7 @@
 import { allBars } from "./bulk.ts";
 import { allCompanies } from "./companies.ts";
 import { assignGroups } from "../shared/groupings.ts";
-import { leaders, rankGroups, type Group } from "../shared/groups.ts";
+import { leaders, listingShares, rankGroups, type Group } from "../shared/groups.ts";
 import { percentChange } from "../shared/series.ts";
 import type { Bar, IndustryView } from "../shared/types.ts";
 
@@ -62,8 +62,10 @@ export async function buildGroups(symbols: string[], index: Bar[]): Promise<void
     if (++done % 50 === 0) await new Promise((r) => setImmediate(r));
   }
   const nextIndustries = assignGroups(scored);
+  // Only stocks with prices: a listing without any takes nothing from the other.
+  const part = listingShares(scored.map((s) => companies.get(s.symbol)!));
   const members = BACK.map((_, i) =>
-    scored.map((c) => ({ symbol: c.symbol, industry: nextIndustries.get(c.symbol) ?? "", score: c.scores[i]!, size: c.marketValue, counts: c.counts })),
+    scored.map((c) => ({ symbol: c.symbol, industry: nextIndustries.get(c.symbol) ?? "", score: c.scores[i]!, size: c.marketValue === null ? null : c.marketValue * part.get(c.symbol)!, counts: c.counts })),
   );
   ranked = members.map(rankGroups);
   industries = nextIndustries;

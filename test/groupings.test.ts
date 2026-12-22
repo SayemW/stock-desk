@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assignGroups, theme } from "../src/shared/groupings.ts";
-import { leaders, rankGroups } from "../src/shared/groups.ts";
+import { leaders, listingShares, rankGroups } from "../src/shared/groups.ts";
 
 test("codes go to our themes, the narrower range first", () => {
   assert.deepEqual(
@@ -47,4 +47,12 @@ test("a group's score is weighted by size, with no company more than a quarter o
     symbol: String(symbol), industry: "X", score: Number(score), size: Number(size),
   }));
   assert.ok(Math.abs(rankGroups(members)[0]!.score - 0.25) < 1e-4);
+});
+
+test("two listings of one company share its weight", () => {
+  const part = listingShares([
+    { symbol: "GOOG", sic: "7370", shares: 100 }, { symbol: "GOOGL", sic: "7370", shares: 100 },
+    { symbol: "META", sic: "7370", shares: 25 }, { symbol: "BRK.A", sic: "6331", shares: null }, { symbol: "BRK.B", sic: "6331", shares: null },
+  ]);
+  assert.deepEqual([...part.values()], [0.5, 0.5, 1, 1, 1]);
 });

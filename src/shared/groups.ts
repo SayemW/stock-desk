@@ -34,6 +34,16 @@ export function leaders(group: Group): Member[] {
 /** No stock is more than this much of its group's score, so that one company isn't the group. */
 const MOST = 0.25;
 
+/**
+ * Each listing's share of its company: two share classes, which have the same industry and share
+ * count in the filings, must not count the company twice.
+ */
+export function listingShares<T extends { symbol: string; sic: string; shares: number | null }>(companies: readonly T[]): Map<string, number> {
+  const key = (c: T) => (c.shares ? `${c.sic} ${c.shares}` : c.symbol);
+  const listings = Map.groupBy(companies, key);
+  return new Map(companies.map((c) => [c.symbol, 1 / listings.get(key(c))!.length]));
+}
+
 /** The members' scores weighted by size, the largest cut down to `MOST` where there are enough others. */
 function weighted(members: readonly Member[]): number {
   const known = members.flatMap((m) => m.size ?? []).sort((a, b) => a - b);
