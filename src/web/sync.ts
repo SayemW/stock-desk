@@ -47,7 +47,7 @@ export function makeSync(own: Pick<Own, "send" | "fetch">, to: () => Server, say
       await own.fetch(server);
     } catch (error) {
       // Anything else may pass: what isn't sent goes with the next round.
-      if (error instanceof Refused && [401, 409].includes(error.status)) says.ended();
+      if (error instanceof Refused && [401, 412].includes(error.status)) says.ended();
     }
   }
 

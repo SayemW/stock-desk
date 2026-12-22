@@ -59,7 +59,7 @@ export function makeLists({ symbol, opened, chosen }: Hooks) {
       open(creating ? lists.at(-1)!.id : undefined);
     } catch (error) {
       // Signing in is offered then.
-      if (!(error instanceof Refused && error.status === 401)) alert((error as Error).message);
+      if (!(error instanceof Refused && [401, 412].includes(error.status))) alert((error as Error).message);
     } finally {
       controls.forEach((c) => (c.disabled = false));
       $<HTMLButtonElement>("#delete-list").disabled = lists.length === 1;

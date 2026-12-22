@@ -28,8 +28,8 @@ async function ask<T>(path: string, init: RequestInit): Promise<T> {
 
 async function answered<T>(response: Response): Promise<T> {
   const body = await response.json();
-  // 409 is for lists when the session is someone else's by now; for past days `ask` has dealt with it.
-  if (response.status === 401 || (response.status === 409 && !pastDay())) document.dispatchEvent(new Event("sign-in-needed"));
+  // 412: the session is someone else's by now.
+  if (response.status === 401 || response.status === 412) document.dispatchEvent(new Event("sign-in-needed"));
   if (!response.ok) throw new Refused(response.status, body.error ?? `The server answered ${response.status}`);
   return body as T;
 }
