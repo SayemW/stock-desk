@@ -6,6 +6,7 @@
 #paper td { border-bottom: 1px solid #ddd; }
 #paper td.text { max-width: 190px; }
 /* The flags, without what only a click needs. */
+#paper .pick { display: none; }
 #paper .flagging { all: unset; margin-right: 5px; }
 #paper th .flagging { display: none; }
 #paper .flag:empty { visibility: hidden; }

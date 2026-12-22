@@ -10,36 +10,30 @@ import { api } from "./api.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
-import { checklist } from "./checklist.ts";
 import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
 import { dayText, el } from "./format.ts";
-import { getGroups, industryPanel } from "./industry-panel.ts";
 import { hearOtherTabs, own } from "./keep.ts";
-import { expect, forget, getHistory, getWhole } from "./kept.ts";
+import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
 import { startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
-import { marketPanel } from "./market-panel.ts";
 import { makeMenu } from "./menu.ts";
-import { newsPanel } from "./news-panel.ts";
 import { notesPanel } from "./notes-panel.ts";
-import { numbersPanel } from "./numbers.ts";
-import { ownersPanel } from "./owners.ts";
-import { makePanels } from "./panels.ts";
+import { later, makePanels } from "./panels.ts";
 import { partsNow, setPart, setupParts } from "./parts.ts";
 import { offerPatternReports, patternPanels } from "./patterns.ts";
 import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
 import { setupPrinting } from "./print.ts";
-import { followRankings, type Rankings } from "./rankings.ts";
+import { followRankings, NONE, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
+import { makeRowActions } from "./row-actions.ts";
 import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
 import { StockView } from "./stock-view.ts";
 import { makeTable } from "./table.ts";
-import { technicalPanel } from "./technical.ts";
 import { makeTree } from "./tree.ts";
 
 // Before the chart, which is drawn as big as its place is.
@@ -48,7 +42,7 @@ hearOtherTabs();
 backToPlace();
 void startAccount();
 
-let rankings: Rankings = { prices: null, ratings: null, grades: null };
+let rankings = NONE;
 
 /** Chosen by hand, which stops the player. */
 function open(symbol: string) {
@@ -72,14 +66,14 @@ const alerts = makeAlerts((symbol) => void stock.select(symbol));
 const panels = makePanels($("#strip"), $("#panel"), [
   alerts.panel,
   ...patternPanels,
-  industryPanel({ open, report: (name) => reports.open(name) }),
-  checklist,
-  numbersPanel,
-  ownersPanel,
-  technicalPanel(() => rankings.ratings),
-  newsPanel((symbol, days) => chart.setNews(symbol, days)),
+  later({ id: "industry", title: "Industry", symbolOnly: true }, (all) => all.industryPanel({ open, report: (name) => reports.open(name) })),
+  later({ id: "checklist", title: "Checklist" }, (all) => all.checklist),
+  later({ id: "numbers", title: "Numbers", symbolOnly: true }, (all) => all.numbersPanel),
+  later({ id: "owners", title: "Owners", symbolOnly: true }, (all) => all.ownersPanel),
+  later({ id: "technical", title: "Technical" }, (all) => all.technicalPanel()),
+  later({ id: "news", title: "News", symbolOnly: true }, (all) => all.newsPanel((symbol, days) => chart.setNews(symbol, days))),
   notesPanel(player.stop),
-  marketPanel({ prices: getHistory, market: () => api<Market>("market"), open }),
+  later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open })),
 ]);
 const flags = makeFlags();
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), (symbol) => void stock.select(symbol), flags);
@@ -102,10 +96,10 @@ const stock = new StockView({
 });
 const lists = makeLists({
   symbol: () => stock.symbol,
-  opened(symbols) {
+  opened(symbols, same) {
     // Adding to a list from a report leaves the report in the table.
     if (reports.showing()) return;
-    table.setSymbols(symbols);
+    table.setSymbols(symbols, same);
     table.select(stock.symbol);
     void rows.load(symbols);
   },
@@ -139,25 +133,26 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
   },
 });
 
+const rowActions = makeRowActions($("#tablewrap"), {
+  flags, lists, picked: table.picks.now, clear: table.picks.clear,
+  showing: () => (reports.showing("flagged") ? "flagged" : reports.showing() ? "other" : "list"),
+  again: () => void reports.run(),
+});
+table.picks.changed = rowActions.show;
+
 function setRankings(next: Rankings, progress: string) {
   rankings = next;
-  const { ratings, grades } = next;
   $("#download").textContent = progress;
   panels.refresh("technical");
   stock.setRankings(next);
-  table.setScores((symbol) => ({
-    combined: grades?.strength?.combined[symbol] ?? null,
-    strength: ratings?.ratings[symbol]?.months12 ?? null,
-    earnings: grades?.ranks[symbol]?.earnings ?? null,
-    industry: grades?.strength?.industry[symbol] ?? null,
-  }));
+  table.setScores(next.scores);
 }
 
 function showLive(answer: LiveAnswer) {
   stock.update(answer);
   table.setLive(answer.quotes);
   const prices = pricesAsOf(answer);
-  const day = rankings.ratings?.date;
+  const day = rankings.day;
   $("#asof").textContent = prices && `Prices ${prices}${day ? ` · ratings ${dayText(day)}` : ""}`;
 }
 
@@ -175,8 +170,11 @@ const KEYS: Record<string, () => void> = {
   "/": openSearch,
   ArrowDown: () => void step(1),
   ArrowUp: () => void step(-1),
-  Escape: () => { if (pastDay()) void past.go(null); },
-  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => flags.put(stock.symbol, flag)])),
+  Escape: () => {
+    if (table.picks.size) table.picks.clear();
+    else if (pastDay()) void past.go(null);
+  },
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((flag) => [String(flag), () => { if (!rowActions.flagPicked(flag) && !isGroup(stock.symbol)) flags.put(stock.symbol, flag); }])),
 };
 
 function onKey(event: KeyboardEvent) {
