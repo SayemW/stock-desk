@@ -101,23 +101,20 @@ export function priceFigures(daily: Bar[]) {
   };
 }
 
+/** Whether no bar within `span` of bar `i` beats it. Of equal ones the first is the turn. */
+function isTurn(values: readonly number[], i: number, span: number): boolean {
+  const value = values[i]!;
+  for (let j = Math.max(0, i - span); j < i; j++) if (values[j]! >= value) return false;
+  for (let j = Math.min(values.length - 1, i + span); j > i; j--) if (values[j]! > value) return false;
+  return true;
+}
+
 /**
  * The bars where prices turned: the highest high (or lowest low) of the `span` bars either side.
  * The latest bars don't count until half as many have followed, as a turn there isn't one yet.
  */
 export function turns(bars: readonly Bar[], span: number): { highs: number[]; lows: number[] } {
-  const highs: number[] = [];
-  const lows: number[] = [];
-  for (let i = 0; i < bars.length - Math.ceil(span / 2); i++) {
-    let high = true, low = true;
-    for (let j = Math.max(0, i - span); j <= Math.min(bars.length - 1, i + span) && (high || low); j++) {
-      if (j === i) continue;
-      // Of equal prices the first is the turn.
-      if (bars[j]!.high > bars[i]!.high || (j < i && bars[j]!.high === bars[i]!.high)) high = false;
-      if (bars[j]!.low < bars[i]!.low || (j < i && bars[j]!.low === bars[i]!.low)) low = false;
-    }
-    if (high) highs.push(i);
-    if (low) lows.push(i);
-  }
-  return { highs, lows };
+  const settled = [...bars.keys()].slice(0, Math.max(0, bars.length - Math.ceil(span / 2)));
+  const high = bars.map((b) => b.high), low = bars.map((b) => -b.low);
+  return { highs: settled.filter((i) => isTurn(high, i, span)), lows: settled.filter((i) => isTurn(low, i, span)) };
 }

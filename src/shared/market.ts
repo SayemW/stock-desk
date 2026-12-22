@@ -47,47 +47,71 @@ interface Count {
   ofYear: number;
 }
 
+const noStocks = (): Count => ({ stocks: 0, above50: 0, of50: 0, above200: 0, of200: 0, up: 0, down: 0, highs: 0, lows: 0, ofYear: 0 });
+
+/** The mean of the `length` closes up to each bar, asked for one bar after another; null until there are that many. */
+function runningMean(bars: readonly Bar[], length: number) {
+  let sum = 0;
+  return (i: number): number | null => {
+    sum += bars[i]!.close - (i >= length ? bars[i - length]!.close : 0);
+    return i >= length - 1 ? sum / length : null;
+  };
+}
+
+/** The highest of the `length` values before each one, asked for one after another; -Infinity before the first. */
+function highestBefore(values: readonly number[], length: number) {
+  // Places of values that can still be the highest, the highest first, from `first` on.
+  const best = new Int32Array(values.length);
+  let first = 0, end = 0;
+  return (i: number): number => {
+    while (first < end && best[first]! < i - length) first++;
+    const highest = first < end ? values[best[first]!]! : -Infinity;
+    while (end > first && values[best[end - 1]!]! <= values[i]!) end--;
+    best[end++] = i;
+    return highest;
+  };
+}
+
+/** Where a stock stood on a day: its averages, and the high and low of the year before, null where it is too new. */
+interface Standing { of50: number | null; of200: number | null; high: number | null; low: number | null }
+
+/** Adds one stock on the day of bar `i`. */
+function count(day: Count, bars: readonly Bar[], i: number, { of50, of200, high, low }: Standing) {
+  const bar = bars[i]!, before = bars[i - 1] ?? bar;
+  day.stocks++;
+  if (of50 !== null) {
+    day.of50++;
+    if (bar.close > of50) day.above50++;
+  }
+  if (of200 !== null) {
+    day.of200++;
+    if (bar.close > of200) day.above200++;
+  }
+  if (bar.close > before.close) day.up++;
+  if (bar.close < before.close) day.down++;
+  if (high !== null && low !== null) {
+    day.ofYear++;
+    if (bar.high > high) day.highs++;
+    if (bar.low < low) day.lows++;
+  }
+}
+
 /** Counts, for each of the latest sessions, where every stock stood; one stock at a time. */
 export function breadthBuilder() {
   const days = new Map<string, Count>();
   return {
     add(bars: Bar[]) {
-      let sum50 = 0;
-      let sum200 = 0;
-      // Indexes of bars that can still be the highest high or lowest low of a year.
-      const highs: number[] = [];
-      const lows: number[] = [];
+      const mean50 = runningMean(bars, 50), mean200 = runningMean(bars, 200);
+      const highest = highestBefore(bars.map((b) => b.high), YEAR);
+      // The lowest low is the highest of the lows turned upside down.
+      const lowest = highestBefore(bars.map((b) => -b.low), YEAR);
       for (let i = 0; i < bars.length; i++) {
-        const bar = bars[i]!;
-        sum50 += bar.close - (i >= 50 ? bars[i - 50]!.close : 0);
-        sum200 += bar.close - (i >= 200 ? bars[i - 200]!.close : 0);
-        // The year before this bar, not counting it.
-        while (highs.length && highs[0]! < i - YEAR) highs.shift();
-        while (lows.length && lows[0]! < i - YEAR) lows.shift();
-        if (i >= bars.length - YEAR) {
-          let day = days.get(bar.time);
-          if (!day) days.set(bar.time, (day = { stocks: 0, above50: 0, of50: 0, above200: 0, of200: 0, up: 0, down: 0, highs: 0, lows: 0, ofYear: 0 }));
-          day.stocks++;
-          if (i >= 49) {
-            day.of50++;
-            if (bar.close > sum50 / 50) day.above50++;
-          }
-          if (i >= 199) {
-            day.of200++;
-            if (bar.close > sum200 / 200) day.above200++;
-          }
-          if (i > 0 && bar.close > bars[i - 1]!.close) day.up++;
-          if (i > 0 && bar.close < bars[i - 1]!.close) day.down++;
-          if (i >= YEAR) {
-            day.ofYear++;
-            if (bar.high > bars[highs[0]!]!.high) day.highs++;
-            if (bar.low < bars[lows[0]!]!.low) day.lows++;
-          }
-        }
-        while (highs.length && bars[highs.at(-1)!]!.high <= bar.high) highs.pop();
-        while (lows.length && bars[lows.at(-1)!]!.low >= bar.low) lows.pop();
-        highs.push(i);
-        lows.push(i);
+        const of50 = mean50(i), of200 = mean200(i), high = highest(i), low = -lowest(i);
+        if (i < bars.length - YEAR) continue;
+        const { time } = bars[i]!;
+        let day = days.get(time);
+        if (!day) days.set(time, (day = noStocks()));
+        count(day, bars, i, { of50, of200, high: i >= YEAR ? high : null, low: i >= YEAR ? low : null });
       }
     },
     finish(): Breadth[] {
