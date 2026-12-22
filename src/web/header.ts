@@ -64,6 +64,18 @@ export function outsideText({ when, price: now, close, at }: Outside, today: str
   };
 }
 
+/** The last price of regular trading and, under it, the one outside it; that line is there without one, too. */
+function lastPrice(now: number | null, change: number | null, outside: Outside | null): HTMLElement[] {
+  const regular = el("div"), beside = el("div", "", { title: "Outside regular trading, against the last close, in New York's time. Ratings, screens, the chart and alerts stay with regular trading." });
+  if (now !== null) regular.append(el("b", price(now)));
+  if (change !== null) regular.append(el("span", signed(change), { class: direction(change) }));
+  if (now !== null && outside) {
+    const text = outsideText(outside, newYork(Date.now()).day);
+    beside.append(text.when, el("strong", text.price), el("span", text.change, { class: direction(outside.price - outside.close) }));
+  }
+  return [regular, beside];
+}
+
 function column(list: Fact[]) {
   const made = el("dl");
   for (const { label, hint, text } of list) {
@@ -94,14 +106,7 @@ export function makeHeader(box: HTMLElement) {
     group.textContent = groupText(stored);
     figures.replaceChildren(...facts(values, { index: wanted.startsWith("^"), group: isGroup(wanted), partial: history?.bars.at(-1)?.partial }).map(column));
     const now = number(values, "price"), change = number(values, "change");
-    const regular = el("div"), beside = el("div", "", { title: "Outside regular trading, against the last close, in New York's time. Ratings, screens, the chart and alerts stay with regular trading." });
-    if (now !== null) regular.append(el("b", price(now)));
-    if (change !== null) regular.append(el("span", signed(change), { class: direction(change) }));
-    if (now !== null && outside) {
-      const text = outsideText(outside, newYork(Date.now()).day);
-      beside.append(text.when, el("strong", text.price), el("span", text.change, { class: direction(outside.price - outside.close) }));
-    }
-    last.replaceChildren(regular, beside);
+    last.replaceChildren(...lastPrice(now, change, outside));
     document.title = tabTitle(isGroup(wanted) ? called : wanted, now);
   }
 
