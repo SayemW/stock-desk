@@ -52,8 +52,8 @@ its buy point, and those that broke out in the latest session. Stocks under $10 
 ### Finding and flipping through stocks
 - Search by symbol or company name.
 - Screens (saved sets of rules, in folders), lists, and reports, each opening as a table.
-  Choose Screens… to save price and volume rules in this browser. All rules must match on the latest
-  available trading day. Pick saved screens by folder in the report menu.
+  Choose Screens… to save price, volume and quarterly growth rules in this browser. All rules must match on the latest
+  available trading day. Growth uses the latest cached quarter (up to 200 days old). Pick saved screens by folder in the report menu.
 - The table sorts, lets you choose, save and lock columns, flags stocks, prints and exports.
 - Selecting a row changes the chart. Play steps through the rows by itself.
 - The table can be small, half the window, or the whole window.
@@ -81,7 +81,8 @@ its buy point, and those that broke out in the latest session. Stocks under $10 
 - News headlines as links, alerts, and notes of your own.
 
 ### Side panels
-- Alerts: set and manage, for a price, a moving average or a buy point.
+- Alerts compare cached daily prices with a price, a 50- or 200-day average, or a saved buy point.
+  The in-app count refreshes every five minutes while open. Alerts stay in this browser.
 - Owners: how many funds hold the stock by quarter, from filings.
 - Industry: the group's change, rank, size, new highs and lows, and this stock's place in it.
 - News: headlines, a filter, and a switch to mark them on the chart.

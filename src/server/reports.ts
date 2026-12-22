@@ -1,27 +1,33 @@
-// Works the reports out once after each download and keeps them.
-import { screenBuilder, validRules } from "../shared/screens.ts";
+import { quarterlyGrowth } from "./companies.ts";
+import { needsGrowth, screenBuilder, validRules } from "../shared/screens.ts";
+// Works the reports, screens and market breadth out once after each download and keeps them.
 import { allBars, type BulkStatus } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
+import { breadthBuilder } from "../shared/market.ts";
 import { REPORTS, reportBuilder } from "../shared/reports.ts";
-import type { Report, ReportName, SymbolInfo } from "../shared/types.ts";
+import type { Market, Report, ReportName, SymbolInfo } from "../shared/types.ts";
 
 let screens = screenBuilder();
 let results = reportBuilder().finish();
+let breadth = breadthBuilder().finish();
 let queue = Promise.resolve();
 
 async function build(stocks: SymbolInfo[]) {
   const names = new Map(stocks.map((s) => [s.symbol, s.name]));
   const builder = reportBuilder();
+  const counts = breadthBuilder();
   const nextScreens = screenBuilder();
   let done = 0;
   for (const [symbol, bars] of allBars(names.keys())) {
     builder.add(symbol, names.get(symbol)!, bars);
     nextScreens.add(symbol, names.get(symbol)!, bars);
+    counts.add(bars);
     // Let requests through between batches.
     if (++done % 50 === 0) await new Promise((r) => setImmediate(r));
   }
   screens = nextScreens;
   results = builder.finish();
+  breadth = counts.finish();
 }
 
 /** One build at a time; the last one asked for wins. */
@@ -35,7 +41,7 @@ export function report(name: string, status: BulkStatus): Report {
   return { ...results(name as ReportName), expected: status.expected, complete: status.complete };
 }
 
-export function screen(raw: string | null, status: BulkStatus): Report {
+export function screen(raw: string | null, status: BulkStatus, figuresComplete: () => boolean): Report {
   let rules: unknown;
   try {
     rules = JSON.parse(raw ?? "null");
@@ -43,9 +49,14 @@ export function screen(raw: string | null, status: BulkStatus): Report {
     throw new HttpError(400, "Invalid screen rules");
   }
   if (!validRules(rules)) throw new HttpError(400, "Invalid screen rules");
-  const result = screens.run(rules);
+  const growth = needsGrowth(rules);
+  const result = screens.run(rules, growth ? quarterlyGrowth() : undefined);
   return {
     ...result, title: "Screen", expected: status.expected,
-    complete: status.complete && result.asOf !== null,
+    complete: status.complete && result.asOf !== null && (!growth || figuresComplete()),
   };
+}
+
+export function market(status: BulkStatus): Market {
+  return { days: breadth, expected: status.expected, complete: status.complete };
 }
