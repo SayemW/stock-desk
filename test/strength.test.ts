@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isCompanyShare } from "../src/shared/company-shares.ts";
+import { isCompanyShare, isOtherShare, type Listed } from "../src/shared/company-shares.ts";
 import { placeSums, ratingReport, strengthRatings } from "../src/shared/strength.ts";
 
 const calendar = Array.from({ length: 505 }, (_, i) => new Date(Date.UTC(2025, 0, i + 1)).toISOString().slice(0, 10));
@@ -11,7 +11,7 @@ const stock = (close: (i: number) => number, from = 0, volume = 1e6) =>
   calendar.slice(from).map((time, i) => ({ time, close: close(i + from), volume }));
 /** A hundred stocks, each a little stronger than the one before. */
 const field = Array.from({ length: 100 }, (_, n) => [`S${n}`, stock((i) => 100 * (1 + n / 1e5) ** i)] as const);
-const names = new Set([...field.map(([symbol]) => symbol), "X"]);
+const names: Listed = { companies: new Set([...field.map(([symbol]) => symbol), "X"]), blankChecks: new Set(), outstanding: new Map() };
 const rate = (...more: [string, ReturnType<typeof stock>][]) => ratingReport([...field, ...more], benchmark, names)!;
 
 test("each period's change becomes a place first, and the weighted places are added up", () => {
@@ -81,4 +81,33 @@ test("companies' shares are told from funds, notes and blank-check companies", (
   for (const [name, sic] of [["Ares Capital Corporation", ""], ["Gores Holdings X, Inc.", "6770"], ["Eureka Acquisition Corp", "4400"]]) assert.ok(!is(name!, sic), name);
   for (const other of ["Mexico Fund, Inc. (The)", "Nuveen Core Equity Alpha", "iPath Select MLP ETN", "Entergy New Orleans, LLC First Mortgage Bonds"]) assert.ok(!is(other), other);
   assert.ok(!is("Tri Continental Corporation", undefined, "TY"));
+});
+
+test("a warrant or preferred share is told by the letter after its stock's symbol", () => {
+  const listed = new Set(["PSNY", "PSNYW", "WAFD", "WAFDP", "GOOG", "GOOGL", "ABCDW"]);
+  assert.deepEqual([...listed].filter((symbol) => isOtherShare(symbol, listed)), ["PSNYW", "WAFDP"]);
+});
+
+test("blank-check, tiny and halted companies show no rating, and no other rating changes", () => {
+  const half = stock((i) => 100 * 1.0005 ** i);
+  const halted = half.map((b, i) => (i > last - 21 ? { ...b, volume: 0 } : b));
+  const price = half.at(-1)!.close;
+  const none = { months3: null, months6: null, months12: null };
+  const all = rate(["X", half]);
+  assert.ok(all.ratings.X!.months12);
+  const cases: [Listed, typeof half][] = [
+    [{ ...names, blankChecks: new Set(["X"]) }, half],
+    [{ ...names, outstanding: new Map([["X", 15.9e6 / price]]) }, half],
+    [names, halted],
+  ];
+  for (const [listed, bars] of cases) {
+    const report = ratingReport([...field, ["X", bars] as const], benchmark, listed)!;
+    assert.deepEqual(report.ratings, { ...all.ratings, X: none });
+    assert.equal(report.ranked, 101);
+    assert.deepEqual(report.prior.map((p) => p.ranks.X), [undefined, undefined, undefined, undefined]);
+  }
+  assert.deepEqual(ratingReport([...field, ["X", half] as const], benchmark, { ...names, outstanding: new Map([["X", 16.1e6 / price]]) }), all);
+  // One trade in those 21 days is enough.
+  const thin = halted.with(last - 20, { ...halted[last - 20]!, volume: 1 });
+  assert.ok(rate(["X", thin]).ratings.X!.months12);
 });

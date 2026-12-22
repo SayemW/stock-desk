@@ -1,10 +1,19 @@
-// The stocks that all others are rated against, from the symbol list and the stored companies.
+// What the strength ratings need to know of each stock, from the symbol list and the stored companies.
 import { db } from "./db.ts";
 import { allSymbols } from "./symbols.ts";
-import { isCompanyShare } from "../shared/company-shares.ts";
+import { isBlankCheck, isCompanyShare, isOtherShare, type Listed } from "../shared/company-shares.ts";
 
-export async function companyShares(): Promise<Set<string>> {
-  const rows = db.prepare("SELECT symbol, json_extract(data, '$.sic') AS sic FROM companies WHERE data IS NOT NULL").all();
+export async function listed(): Promise<Listed> {
+  const rows = db.prepare("SELECT symbol, json_extract(data, '$.sic') AS sic, json_extract(data, '$.shares') AS shares FROM companies WHERE data IS NOT NULL").all();
   const sics = new Map(rows.map((row) => [String(row.symbol), String(row.sic ?? "")]));
-  return new Set((await allSymbols()).filter((s) => isCompanyShare(s, sics.get(s.symbol))).map((s) => s.symbol));
+  const counts = new Map(rows.map((row) => [String(row.symbol), Number(row.shares ?? 0)]));
+  const stocks = await allSymbols(), symbols = new Set(stocks.map((s) => s.symbol));
+  const those = (test: (s: (typeof stocks)[number], sic: string | undefined) => boolean) =>
+    new Set(stocks.filter((s) => test(s, sics.get(s.symbol))).map((s) => s.symbol));
+  return {
+    companies: those((s, sic) => !isOtherShare(s.symbol, symbols) && isCompanyShare(s, sic)),
+    blankChecks: those((s, sic) => isBlankCheck(s.name, sic)),
+    // A receipt stands for some number of shares that we don't know.
+    outstanding: new Map(stocks.flatMap(({ symbol, receipt }) => (!receipt && counts.get(symbol) ? [[symbol, counts.get(symbol)!] as const] : []))),
+  };
 }
