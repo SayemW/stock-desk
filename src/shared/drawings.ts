@@ -9,7 +9,10 @@ export interface Point {
 export type Drawing = { kind: "line"; from: Point; to: Point } | { kind: "level"; price: number };
 
 const isPrice = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x > 0;
-const isPoint = (p: any): p is Point => typeof p?.time === "string" && /^\d{4}-\d\d-\d\d$/.test(p.time) && isPrice(p.price);
+const isPoint = (x: unknown): x is Point => {
+  const p = x as Partial<Point> | null | undefined;
+  return typeof p?.time === "string" && /^\d{4}-\d\d-\d\d$/.test(p.time) && isPrice(p.price);
+};
 
 /** The drawings in stored text; anything that isn't one is left out. */
 export function parseDrawings(text: string | null): Drawing[] {
@@ -27,7 +30,14 @@ export function parseDrawings(text: string | null): Drawing[] {
  * The bar that holds `day` when bars are dated by their last day, as weeks and months are: the first
  * on or after it. Null when the day is outside them.
  */
-export function barFor(times: string[], day: string): string | null {
+export function barFor(times: readonly string[], day: string): string | null {
   if (!times.length || day < times[0]!) return null;
-  return times.find((t) => t >= day) ?? null;
+  // Asked for each end of each line at every redraw, over decades of days, so by halves.
+  let from = 0, to = times.length;
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if (times[middle]! < day) from = middle + 1;
+    else to = middle;
+  }
+  return times[from] ?? null;
 }

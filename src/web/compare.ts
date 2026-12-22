@@ -5,6 +5,7 @@ import type { Bar, History, SymbolInfo } from "../shared/types.ts";
 import { el, signed } from "./format.ts";
 
 const COLORS = ["#c2185b", "#00838f", "#6d4c41"];
+const LINE = { lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false } as const;
 
 export interface CompareSource {
   box: HTMLElement;
@@ -34,28 +35,75 @@ interface Compared {
   anchor: number | null;
 }
 
+/** The line's points: the other's closes, scaled so that it meets the stock at the anchor. */
+function points(c: Compared, shown: readonly Bar[]) {
+  if (c.anchor === null) return [];
+  const scale = shown[c.anchor]!.close / c.closes[c.anchor]!;
+  return c.closes.flatMap((close, i) => (close === null ? [] : [{ time: shown[i]!.time as Time, value: close * scale }]));
+}
+
+/** Scales the line to meet the stock at the first bar it can from `from` on; false if it stands as it was. */
+function drawFrom(c: Compared, from: number, shown: readonly Bar[], symbol: string): boolean {
+  const at = c.closes.findIndex((close, i) => i >= from && close !== null);
+  const anchor = at < 0 ? null : at;
+  if (anchor === c.anchor) return false;
+  c.anchor = anchor;
+  // The stock itself would only be drawn over itself.
+  c.series.setData(c.history.symbol === symbol ? [] : points(c, shown));
+  return true;
+}
+
+/** How both have moved since they met, for the legend. */
+function moved(c: Compared, shown: readonly Bar[], symbol: string): HTMLElement[] {
+  const last = c.closes.findLastIndex((close) => close !== null);
+  if (c.anchor === null || c.history.symbol === symbol || last < c.anchor) return [];
+  const theirs = percentChange(c.closes[last]!, c.closes[c.anchor]!);
+  const ours = percentChange(shown[last]!.close, shown[c.anchor]!.close);
+  return [el("div", `${c.history.symbol} ${signed(theirs)} · ${symbol} ${signed(ours)} from ${shown[c.anchor]!.time} to ${shown[last]!.time}`, { style: `color:${c.color}` })];
+}
+
+/** The box to choose another stock in, after a place for a button for each one chosen. */
+function makePicker(source: CompareSource, add: (text: string) => Promise<void>) {
+  const asks = "Compare with…";
+  const input = el("input", "", { type: "search", placeholder: asks, "aria-label": "Compare with another stock or index", list: "compare-found" });
+  const found = el("datalist", "", { id: "compare-found" });
+  const chips = el("span");
+  source.box.append(chips, input, found);
+
+  async function suggest() {
+    const text = input.value;
+    input.placeholder = asks;
+    const matches = text.trim() ? await source.search(text).catch(() => []) : [];
+    if (input.value === text) found.replaceChildren(...matches.map((m) => new Option(m.name, m.symbol)));
+  }
+  input.oninput = () => void suggest();
+  input.onchange = () => {
+    const text = input.value.trim();
+    input.value = "";
+    if (text) add(text).catch((error: Error) => (input.placeholder = error.message));
+  };
+
+  return {
+    show(compared: readonly Compared[], remove: (c: Compared) => void) {
+      chips.replaceChildren(...compared.map((c) => {
+        const chip = el("button", `${c.history.symbol} ×`, { type: "button", style: `color:${c.color}`, title: `Stop comparing with ${c.history.symbol}` });
+        chip.onclick = () => remove(c);
+        return chip;
+      }));
+      input.hidden = compared.length >= COLORS.length;
+    },
+  };
+}
+
 export function makeCompare(chart: IChartApi, source: CompareSource, changed: () => void) {
   let compared: Compared[] = [];
   let shown: Bar[] = [];
   let timeframe: Timeframe = "D";
   let symbol = "";
+  const picker = makePicker(source, add);
+  const has = (other: string) => compared.some((c) => c.history.symbol === other);
 
-  const input = el("input", "", { type: "search", placeholder: "Compare with…", "aria-label": "Compare with another stock or index", list: "compare-found" });
-  const found = el("datalist", "", { id: "compare-found" });
-  const chips = el("span");
-  source.box.append(chips, input, found);
-
-  function draw(c: Compared) {
-    const from = Math.max(0, Math.ceil(chart.timeScale().getVisibleLogicalRange()?.from ?? 0));
-    const at = c.closes.findIndex((close, i) => i >= from && close !== null);
-    const anchor = at < 0 ? null : at;
-    if (anchor === c.anchor) return false;
-    c.anchor = anchor;
-    // The stock itself would only be drawn over itself.
-    const scale = anchor === null || c.history.symbol === symbol ? null : shown[anchor]!.close / c.closes[anchor]!;
-    c.series.setData(scale === null ? [] : c.closes.flatMap((close, i) => (close === null ? [] : [{ time: shown[i]!.time as Time, value: close * scale }])));
-    return true;
-  }
+  const draw = (c: Compared) => drawFrom(c, Math.ceil(chart.timeScale().getVisibleLogicalRange()?.from ?? 0), shown, symbol);
 
   function prepare(c: Compared) {
     c.closes = align(shown, aggregate(c.history.bars, timeframe));
@@ -63,46 +111,30 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
     c.series.setData([]);
   }
 
-  function buttons() {
-    chips.replaceChildren(...compared.map((c) => {
-      const chip = el("button", `${c.history.symbol} ×`, { type: "button", style: `color:${c.color}`, title: `Stop comparing with ${c.history.symbol}` });
-      chip.onclick = () => {
-        chart.removeSeries(c.series);
-        compared = compared.filter((other) => other !== c);
-        buttons();
-        changed();
-      };
-      return chip;
-    }));
-    input.hidden = compared.length >= COLORS.length;
+  function remove(c: Compared) {
+    chart.removeSeries(c.series);
+    compared = compared.filter((other) => other !== c);
+    picker.show(compared, remove);
+    changed();
   }
 
   async function add(text: string) {
     const [match] = await source.search(text);
-    if (!match || match.symbol === symbol || compared.some((c) => c.history.symbol === match.symbol)) return;
+    if (!match) throw new Error(`No match for ${text}`);
+    const pointless = () => match.symbol === symbol || has(match.symbol);
+    if (pointless()) return;
     const history = await source.load(match.symbol);
-    // Another may have been added while this one loaded.
-    if (compared.length >= COLORS.length || compared.some((c) => c.history.symbol === match.symbol)) return;
-    const color = COLORS.find((free) => compared.every((c) => c.color !== free))!;
-    const series = chart.addSeries(LineSeries, { color, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-    const next: Compared = { history, series, color, closes: [], anchor: null };
+    // Another may have been added, or this one opened, while it loaded.
+    const color = COLORS.find((free) => compared.every((c) => c.color !== free));
+    if (!color || pointless()) return;
+    const next: Compared = { history, series: chart.addSeries(LineSeries, { ...LINE, color }), color, closes: [], anchor: null };
     compared.push(next);
     prepare(next);
     draw(next);
-    buttons();
+    picker.show(compared, remove);
     changed();
   }
 
-  input.oninput = async () => {
-    const text = input.value;
-    const matches = text.trim() ? await source.search(text).catch(() => []) : [];
-    if (input.value === text) found.replaceChildren(...matches.map((m) => new Option(m.name, m.symbol)));
-  };
-  input.onchange = () => {
-    const text = input.value.trim();
-    input.value = "";
-    if (text) void add(text).catch((error) => (input.placeholder = (error as Error).message));
-  };
   chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
     if (compared.map(draw).includes(true)) changed();
   });
@@ -110,24 +142,18 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
   return {
     /** Takes the lines off before the bars change, so that no days are left over from them. */
     clear() {
-      for (const c of compared) c.series.setData([]);
       shown = [];
-      for (const c of compared) [c.closes, c.anchor] = [[], null];
+      for (const c of compared) {
+        c.series.setData([]);
+        [c.closes, c.anchor] = [[], null];
+      }
     },
     show(next: string, bars: Bar[], by: Timeframe) {
       [symbol, shown, timeframe] = [next, bars, by];
       compared.forEach(prepare);
       compared.forEach(draw);
     },
-    /** A line of the legend for each: how both have moved since they met. */
-    describe(): HTMLElement[] {
-      return compared.flatMap((c) => {
-        const last = c.closes.findLastIndex((close) => close !== null);
-        if (c.anchor === null || c.history.symbol === symbol || last < c.anchor) return [];
-        const theirs = percentChange(c.closes[last]!, c.closes[c.anchor]!);
-        const ours = percentChange(shown[last]!.close, shown[c.anchor]!.close);
-        return [el("div", `${c.history.symbol} ${signed(theirs)} · ${symbol} ${signed(ours)} from ${shown[c.anchor]!.time} to ${shown[last]!.time}`, { style: `color:${c.color}` })];
-      });
-    },
+    /** A line of the legend for each. */
+    describe: (): HTMLElement[] => compared.flatMap((c) => moved(c, shown, symbol)),
   };
 }
