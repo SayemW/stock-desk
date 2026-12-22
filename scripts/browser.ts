@@ -8,7 +8,7 @@ interface Answer {
   id?: number;
   method?: string;
   params?: { exceptionDetails?: { exception?: { description?: string }; text: string } };
-  result?: { result?: { value?: unknown }; exceptionDetails?: { exception?: { description?: string }; text: string } };
+  result?: { metrics?: { name: string; value: number }[]; result?: { value?: unknown }; exceptionDetails?: { exception?: { description?: string }; text: string } };
   error?: { message: string };
 }
 
@@ -16,6 +16,8 @@ export interface Page {
   open(url: string): Promise<void>;
   /** Runs a function's body in the page, which may await, and returns its answer. */
   run<T>(body: string): Promise<T>;
+  /** Milliseconds of processor time the page's main thread has used, which a busy computer barely changes. */
+  worked(): Promise<number>;
   /** Errors nothing in the page caught. */
   errors: string[];
   close(): Promise<void>;
@@ -71,6 +73,7 @@ export async function openBrowser(program: string, width: number, height: number
   const { send, errors } = await connect(await listening(browser));
   await send("Runtime.enable");
   await send("Page.enable");
+  await send("Performance.enable", { timeDomain: "threadTicks" });
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   return {
     errors,
@@ -81,6 +84,10 @@ export async function openBrowser(program: string, width: number, height: number
       const answer = await send("Runtime.evaluate", { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true });
       if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text);
       return answer.result?.value as T;
+    },
+    async worked() {
+      const { metrics } = await send("Performance.getMetrics");
+      return 1000 * (metrics?.find((m) => m.name === "TaskDuration")?.value ?? NaN);
     },
     async close() {
       const gone = new Promise((resolve) => browser.once("exit", resolve));

@@ -1,7 +1,8 @@
 // Two years of daily bars for every stock, for ratings and screens. Resumes where it stopped.
 import { BULK } from "./config.ts";
 import { db } from "./db.ts";
-import { HttpError } from "./fetch.ts";
+import { holdOff, HttpError } from "./fetch.ts";
+import type { Kept } from "./yahoo.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS prices (
@@ -33,7 +34,7 @@ export interface BulkStatus {
   /** Couldn't be downloaded; tried again next time. */
   failed: number;
   running: boolean;
-  /** The download is over and every symbol has recent prices or none to have. Compare nothing until true. */
+  /** The download is over and nearly every symbol has recent prices or none to have. Compare nothing until true. */
   complete: boolean;
 }
 
@@ -57,11 +58,11 @@ export function bulkStatus(symbols: string[], running: boolean): BulkStatus {
 }
 
 /**
- * Whether enough stocks are accounted for to compare them. After a download that's all of them;
- * with BULK=0 a few may have been listed since, which must not take the rankings away.
+ * Whether enough stocks are accounted for to compare them. A few may have failed, or been listed since
+ * the data was built, and those mustn't take the ratings away from all the others.
  */
 export function covers(have: number, wanted: number): boolean {
-  return wanted > 0 && have >= (BULK ? wanted : Math.ceil(wanted * 0.99));
+  return wanted > 0 && have >= Math.ceil(wanted * 0.99);
 }
 
 /** The latest day most of `symbols` with stored prices have them for; null with nothing stored. */
@@ -108,50 +109,69 @@ interface Options {
   workers?: number;
   /** How long every worker holds off after one is told to slow down. */
   pause?: number;
+  /** Prices fetched after this moment aren't fetched again. */
+  since?: number;
   progress?: (done: number, total: number) => void;
+}
+
+type Fetch = (symbol: string) => Promise<History>;
+
+/** Fetches and stores one stock's prices; "refused" once waiting hasn't helped. */
+async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType<typeof holdOff>, pause: number) {
+  for (let attempt = 1; ; attempt++) {
+    await gate.wait();
+    try {
+      save(symbol, "ok", await fetchHistory(symbol));
+      return "ok";
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 0;
+      if (status === 429 && attempt <= 3) {
+        gate.hold(pause * attempt);
+        continue;
+      }
+      const none = status === 404 || (error as Error).message.startsWith("No prices for");
+      save(symbol, none ? "none" : "failed", null);
+      if (none) return "none";
+      return status === 429 ? "refused" : "failed";
+    }
+  }
 }
 
 export async function download(
   symbols: string[],
-  fetchHistory: (symbol: string) => Promise<History>,
-  { workers = 1, pause = 60_000, progress }: Options = {},
+  fetchHistory: Fetch,
+  { workers = 1, pause = 60_000, since = Date.now() - FRESH, progress }: Options = {},
 ): Promise<void> {
   const fresh = new Set(
-    db.prepare("SELECT symbol FROM prices WHERE outcome != 'failed' AND fetched_at > ?").all(Date.now() - FRESH).map((r) => String(r.symbol)),
+    db.prepare("SELECT symbol FROM prices WHERE outcome != 'failed' AND fetched_at > ?").all(since).map((r) => String(r.symbol)),
   );
   const queue = symbols.filter((s) => !fresh.has(s));
   const total = queue.length;
+  const gate = holdOff();
   let done = 0;
   let inARow = 0;
-  let holdUntil = 0;
   await Promise.all(
     Array.from({ length: workers }, async () => {
       for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
-        for (let attempt = 1; ; attempt++) {
-          while (Date.now() < holdUntil) await new Promise((r) => setTimeout(r, holdUntil - Date.now()));
-          try {
-            save(symbol, "ok", await fetchHistory(symbol));
-            inARow = 0;
-          } catch (error) {
-            const status = error instanceof HttpError ? error.status : 0;
-            if (status === 429 && attempt <= 3) {
-              holdUntil = Math.max(holdUntil, Date.now() + pause * attempt);
-              continue;
-            }
-            const none = status === 404 || (error as Error).message.startsWith("No prices for");
-            save(symbol, none ? "none" : "failed", null);
-            inARow = none ? 0 : inARow + 1;
-            // Still refused after waiting: more asking would only keep us shut out.
-            if (status === 429) queue.length = 0;
-            // Offline or shut out: stop asking, and carry on another time.
-            if (inARow >= 25) queue.length = 0;
-          }
-          break;
-        }
+        const outcome = await downloadOne(symbol, fetchHistory, gate, pause);
+        inARow = outcome === "ok" || outcome === "none" ? 0 : inARow + 1;
+        // Offline or shut out: stop asking, and carry on another time.
+        if (outcome === "refused" || inARow >= 25) queue.length = 0;
         progress?.(++done, total);
       }
     }),
   );
+}
+
+/** One stock's stored prices, to add new days to; null without any. */
+export function keptPrices(symbol: string): Kept | null {
+  const row = db.prepare("SELECT bars, splits, dividends FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+  if (!row) return null;
+  return {
+    bars: JSON.parse(String(row.bars)) as Bar[],
+    splits: row.splits ? (JSON.parse(String(row.splits)) as Split[]) : [],
+    dividends: row.dividends ? (JSON.parse(String(row.dividends)) as History["dividends"]) : undefined,
+  };
 }
 
 /** What is kept of each history besides its bars: missing for prices stored before it was. */

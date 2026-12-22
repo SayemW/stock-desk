@@ -1,7 +1,7 @@
 // Every company's figures and industry, for ratings, screens and industry groups.
 import { bulkSplits, covers } from "./bulk.ts";
 import { db } from "./db.ts";
-import { HttpError } from "./fetch.ts";
+import { holdOff, HttpError } from "./fetch.ts";
 import { companyRecord, filingState } from "./sec.ts";
 import type { Growth } from "../shared/screens.ts";
 import type { Company } from "../shared/types.ts";
@@ -18,7 +18,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-const READING = 3;
+const READING = 4;
 
 /** How often to look for a new filing. */
 const FRESH = 24 * 3_600_000;
@@ -71,80 +71,109 @@ export interface Source {
   record: typeof companyRecord;
 }
 
+interface Options {
+  source?: Source;
+  workers?: number;
+  /** At least this long from one company's download to the next. */
+  each?: number;
+  /** How long every worker holds off after SEC refuses one. */
+  pause?: number;
+  /** Companies looked at after this moment aren't looked at again. */
+  since?: number;
+  progress?: (done: number, total: number) => void;
+}
+
+/** What one pass over the companies shares among its workers. */
+interface Pass {
+  source: Source;
+  gate: ReturnType<typeof holdOff>;
+  pause: number;
+  /** SEC still refuses after waiting: more asking would only keep us shut out. */
+  shutOut: boolean;
+}
+
+type Stored = Record<string, unknown> | undefined;
+
+/** Fetches a company's figures if something was filed or split since. Whether it did; null once shut out. */
+async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean | null> {
+  await pass.gate.wait();
+  if (pass.shutOut) return null;
+  const state = await pass.source.state(symbol);
+  if (!state) {
+    save(symbol, "none", null, null);
+    return false;
+  }
+  // Earnings depend on the splits known, as well as on what was filed.
+  const splits = bulkSplits(symbol);
+  const basis = `${READING} ${state.latest} ${JSON.stringify(splits)}`;
+  if (old?.outcome === "ok" && old.filed === basis) {
+    db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
+    return false;
+  }
+  // The look at what was filed may have taken long enough for another to be refused.
+  await pass.gate.wait();
+  if (pass.shutOut) return null;
+  const { cik, sic, industry } = state;
+  const record = await pass.source.record(symbol, cik, splits);
+  save(symbol, "ok", basis, { symbol, sic, industry, ...record });
+  return true;
+}
+
+/** `update`, tried again after a pause when SEC refuses; the error once that's no use. */
+async function persist(symbol: string, old: Stored, pass: Pass): Promise<boolean | null | Error> {
+  for (let attempt = 1; ; attempt++) try {
+    return await update(symbol, old, pass);
+  } catch (error) {
+    // 403 is also how SEC turns away a caller that asks too much.
+    const refused = error instanceof HttpError && (error.status === 429 || error.status === 403);
+    if (refused && attempt <= 2) {
+      pass.gate.hold(pass.pause);
+      continue;
+    }
+    if (refused) pass.shutOut = true;
+    save(symbol, "failed", null, null);
+    return error as Error;
+  }
+}
+
+function due(symbols: string[], before: ReadonlyMap<string, Stored>, since: number): string[] {
+  return symbols.filter((s) => {
+    const row = before.get(s);
+    // Figures read the old way don't wait for tomorrow's look.
+    const old = row?.outcome === "ok" && !String(row.filed).startsWith(`${READING} `);
+    return !row || old || row.outcome === "failed" || Number(row.checked_at) < since;
+  });
+}
+
 /** Brings each company up to date. Figures are fetched again after a new filing or a split. */
 export async function downloadCompanies(
   symbols: string[],
-  { source = { state: filingState, record: companyRecord } as Source, workers = 2, each = EACH, pause = PAUSE, progress = (_done: number, _total: number) => {} } = {},
+  { source = { state: filingState, record: companyRecord }, workers = 2, each = EACH, pause = PAUSE, since = Date.now() - FRESH, progress }: Options = {},
 ): Promise<void> {
   const before = new Map(
     db.prepare("SELECT symbol, outcome, filed, checked_at FROM companies").all().map((r) => [String(r.symbol), r]),
   );
-  const queue = symbols.filter((s) => {
-    const row = before.get(s);
-    // Figures read the old way don't wait for tomorrow's look.
-    const old = row?.outcome === "ok" && !String(row.filed).startsWith(`${READING} `);
-    return !row || old || row.outcome === "failed" || Date.now() - Number(row.checked_at) > FRESH;
-  });
+  const queue = due(symbols, before, since);
   const total = queue.length;
+  const pass: Pass = { source, gate: holdOff(), pause, shutOut: false };
   let done = 0;
   let inARow = 0;
-  let holdUntil = 0;
-  let shutOut = false;
-  // Another worker may lengthen the wait while this one sleeps.
-  const waitOut = async () => {
-    while (Date.now() < holdUntil) await sleep(holdUntil - Date.now());
+  const work = async () => {
+    for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
+      const started = Date.now();
+      const outcome = await persist(symbol, before.get(symbol), pass);
+      if (outcome === null) return;
+      const failed = outcome instanceof Error;
+      inARow = failed ? inARow + 1 : 0;
+      if (failed && inARow === 1) console.error(`Figures for ${symbol}:`, outcome.message);
+      // Offline or shut out: stop asking, and carry on another time.
+      if (pass.shutOut || inARow >= 25) queue.length = 0;
+      // An unchanged company costs one request. A download is paced, and so is a failure: SEC may be struggling.
+      if (outcome !== false) await sleep(each - (Date.now() - started));
+      progress?.(++done, total);
+    }
   };
-  await Promise.all(
-    Array.from({ length: workers }, async () => {
-      for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
-        const started = Date.now();
-        let fetched = false;
-        for (let attempt = 1; ; attempt++) try {
-          await waitOut();
-          if (shutOut) return;
-          const state = await source.state(symbol);
-          const old = before.get(symbol);
-          // Earnings depend on the splits known, as well as on what was filed.
-          const splits = bulkSplits(symbol);
-          const basis = state && `${READING} ${state.latest} ${JSON.stringify(splits)}`;
-          if (!state) save(symbol, "none", null, null);
-          else if (old?.outcome === "ok" && old.filed === basis) {
-            db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
-          } else {
-            // The look at what was filed may have taken long enough for another to be refused.
-            await waitOut();
-            if (shutOut) return;
-            fetched = true;
-            const { cik, sic, industry } = state;
-            const record = await source.record(symbol, cik, splits);
-            save(symbol, "ok", basis, { symbol, sic, industry, ...record });
-          }
-          inARow = 0;
-          break;
-        } catch (error) {
-          // 403 is also how SEC turns away a caller that asks too much.
-          const refused = error instanceof HttpError && (error.status === 429 || error.status === 403);
-          if (refused && attempt <= 2) {
-            holdUntil = Math.max(holdUntil, Date.now() + pause);
-            continue;
-          }
-          // Still refused after waiting: more asking would only keep us shut out.
-          if (refused) {
-            shutOut = true;
-            queue.length = 0;
-          }
-          save(symbol, "failed", null, null);
-          // Offline or shut out: stop asking, and carry on another time.
-          if (++inARow >= 25) queue.length = 0;
-          if (inARow === 1) console.error(`Figures for ${symbol}:`, (error as Error).message);
-          break;
-        }
-        // Only the companies that needed a download are paced; an unchanged one costs one request.
-        if (fetched) await sleep(each - (Date.now() - started));
-        progress(++done, total);
-      }
-    }),
-  );
+  await Promise.all(Array.from({ length: workers }, work));
 }
 
 /** Only successful records, and only the newest quarter, even when that quarter has gaps. */

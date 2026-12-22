@@ -121,6 +121,48 @@ function advanced(bars: Bar[], start: number): boolean {
 const cents = (x: number) => Math.round(x * 100) / 100;
 const buyPoint = (s: Shape) => cents(s.over + 0.1);
 
+/** The base that hangs from the high at `start`; a breakout's own day is not part of it. */
+function describe(bars: Bar[], [start, end]: [number, number], s: Shape, status: "forming" | "broken out", stage: number): Base {
+  const low = bars[lowest(bars, start, status === "forming" ? end : end - 1)]!;
+  const high = bars[start]!.high;
+  return {
+    type: s.type,
+    start: bars[start]!.time,
+    end: bars[end]!.time,
+    high,
+    low: low.low,
+    lowDay: low.time,
+    pivot: buyPoint(s),
+    depth: ((high - low.low) / high) * 100,
+    weeks: Math.round((end - start) / WEEK),
+    stage,
+    status,
+    volumeRatio: null,
+  };
+}
+
+/** Volume only grows through a day: heavy so far is heavy, but light so far says nothing. */
+function breakoutVolume(bar: Bar, average: number | null): number | null {
+  const ratio = average ? bar.volume / average : null;
+  return bar.partial && ratio !== null && isLight(ratio) ? null : ratio;
+}
+
+/** The high to measure from after day `i`, which broke out of nothing; `s` is what the days before it make. */
+function nextStart(bars: Bar[], start: number, i: number, s: Shape | null): number {
+  const bar = bars[i]!, top = bars[start]!.high;
+  // A new high before there is a base, or a close over one that made none. A base stands until
+  // its buy point is cleared, not just its high.
+  if (bar.high > top && (i - start < 5 * WEEK || bar.close > (s ? cents(top + 0.1) : top))) return i;
+  if (i - start > LONGEST || bar.low < top * (1 - DEEPEST)) return highest(bars, Math.max(start + 1, i - 5 * WEEK), i);
+  return start;
+}
+
+/** Fails a breakout that the day closes too far under; true if the day undercuts the base. */
+function test(base: Base, bar: Bar): boolean {
+  if (base.status === "broken out" && bar.close < base.pivot * (1 - STOP)) base.status = "failed";
+  return bar.low < base.low;
+}
+
 /** All bases broken out of, oldest first, then the one forming now if there is one. */
 export function findBases(bars: Bar[]): Base[] {
   const found: Base[] = [];
@@ -128,55 +170,26 @@ export function findBases(bars: Bar[]): Base[] {
   let stage = 0;
   let volume = 0; // of the 50 days before the current one
 
-  const describe = (s: Shape, end: number, breakout: boolean): Base => {
-    const low = lowest(bars, start, breakout ? end - 1 : end);
-    const high = bars[start]!.high;
-    return {
-      type: s.type,
-      start: bars[start]!.time,
-      end: bars[end]!.time,
-      high,
-      low: bars[low]!.low,
-      lowDay: bars[low]!.time,
-      pivot: buyPoint(s),
-      depth: ((high - bars[low]!.low) / high) * 100,
-      weeks: Math.round((end - start) / WEEK),
-      stage: stage + 1,
-      status: breakout ? "broken out" : "forming",
-      volumeRatio: null,
-    };
-  };
-
-  for (let i = 0; i < bars.length; i++) {
-    const bar = bars[i]!;
+  for (const [i, bar] of bars.entries()) {
     const average = i >= 50 ? volume / 50 : null;
-    volume += bar.volume - (i >= 50 ? bars[i - 50]!.volume : 0);
+    volume += bar.volume - (bars[i - 50]?.volume ?? 0);
 
     const last = found.at(-1);
-    if (last) {
-      if (last.status === "broken out" && bar.close < last.pivot * (1 - STOP)) last.status = "failed";
-      if (bar.low < last.low) stage = 0;
-    }
+    if (last && test(last, bar)) stage = 0;
     if (i === 0) continue;
 
     const s = shape(bars, start, i - 1);
     if (s && bar.close > buyPoint(s) && advanced(bars, start)) {
-      const ratio = average ? bar.volume / average : null;
-      // Volume only grows through a day: heavy so far is heavy, but light so far says nothing.
-      found.push({ ...describe(s, i, true), volumeRatio: bar.partial && ratio !== null && isLight(ratio) ? null : ratio });
       stage++;
+      found.push({ ...describe(bars, [start, i], s, "broken out", stage), volumeRatio: breakoutVolume(bar, average) });
       start = i;
-    } else if (bar.high > bars[start]!.high && (i - start < 5 * WEEK || bar.close > (s ? cents(bars[start]!.high + 0.1) : bars[start]!.high))) {
-      // A new high before there is a base, or a close over one that made none. A base stands until
-      // its buy point is cleared, not just its high.
-      start = i;
-    } else if (i - start > LONGEST || bar.low < bars[start]!.high * (1 - DEEPEST)) {
-      start = highest(bars, Math.max(start + 1, i - 5 * WEEK), i);
-    }
+    } else start = nextStart(bars, start, i, s);
   }
 
-  const s = bars.length ? shape(bars, start, bars.length - 1) : null;
-  if (s && advanced(bars, start)) found.push(describe(s, bars.length - 1, false));
+  if (!bars.length) return found;
+  const end = bars.length - 1;
+  const s = shape(bars, start, end);
+  if (s && advanced(bars, start)) found.push(describe(bars, [start, end], s, "forming", stage + 1));
   return found;
 }
 

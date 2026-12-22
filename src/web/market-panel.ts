@@ -83,7 +83,7 @@ function breadth(market: Market): HTMLElement[] {
       ["New year highs / lows", `${count(last.highs)} / ${count(last.lows)}`],
     ]),
     ...trend(market.days),
-    el("p", `${last.date}, ${last.stocks.toLocaleString()} of ${market.expected.toLocaleString()} stocks${market.complete ? "" : " (download not complete)"}. Only stocks listed today are counted, so the past looks a little better than it was.`),
+    el("p", `${last.date}, ${last.stocks.toLocaleString()} of ${market.expected.toLocaleString()} stocks${market.complete ? "" : " (download not complete)"}`),
   ];
 }
 
@@ -118,7 +118,6 @@ export function marketPanel(load: {
           (error) => (detail.textContent = (error as Error).message),
         );
       }
-      root.append(el("p", "Heavy selling: a fall of 0.2% or more on more volume than the day before. It stops counting after 25 sessions or a 5% rise from that close."));
       const rest = el("div", "Counting stocks…");
       root.append(el("h3", "All US stocks"), rest);
       load.market().then(

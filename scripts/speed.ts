@@ -35,8 +35,20 @@ const HELPERS = `
   window.named = (s) => text("#title").startsWith(s + " ") && !text("#title").includes("…");
 `;
 
-const results = new Map<string, number[]>();
-const note = (name: string, ms: number) => void results.set(name, [...(results.get(name) ?? []), ms]);
+interface Time {
+  ms: number;
+  /** Processor time, where it was taken. */
+  work?: number;
+}
+const results = new Map<string, Time[]>();
+const note = (name: string, ms: number, work?: number) => void results.set(name, [...(results.get(name) ?? []), { ms, work }]);
+
+/** Notes how long something in the page took, and the work it was for the page. */
+async function timed(page: Page, name: string, body: string) {
+  const before = await page.worked();
+  const ms = await page.run<number>(body);
+  note(name, ms, (await page.worked()) - before);
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -63,20 +75,22 @@ async function firstPage(page: Page) {
     await page.open(`${SITE}/#AAPL`);
     await page.run(`while (!document.querySelector("#legend")) await new Promise((r) => setTimeout(r, 5)); ${HELPERS}`);
     note("First page: prices drawn", await page.run(`return until(() => text("#legend"), 0)`));
-    note("First page: name, ratings and years too", await page.run(`return until(() => named("AAPL") && rated() && years(), 0)`));
+    note("First page: name, ratings and years too", await page.run(`return until(() => named("AAPL") && rated() && years(), 0)`), await page.worked());
   }
 }
 
 async function switching(page: Page) {
   const go = async (symbol: string, kind: string) => {
+    const before = await page.worked();
     const [drawn, all] = await page.run<[number, number]>(`
       const from = performance.now(), before = text("#legend");
       location.hash = "${symbol}";
       const drawn = await until(() => text("#legend") !== before, from);
       return [drawn, await until(() => named("${symbol}") && rated() && years(), from)];`);
     note(`Switch to a stock ${kind}: prices drawn`, drawn);
-    note(`Switch to a stock ${kind}: everything`, all);
+    // Whatever it still does afterwards counts as work too.
     await sleep(300);
+    note(`Switch to a stock ${kind}: everything`, all, (await page.worked()) - before);
   };
   for (const symbol of STOCKS.slice(1)) await go(symbol, "not seen yet");
   for (const symbol of STOCKS) await go(symbol, "seen before");
@@ -95,14 +109,14 @@ async function tables(page: Page) {
     };
     await until(() => named("AAPL") && rated() && years());`);
   for (let i = 0; i < 3; i++) {
-    note("Run a screen of seven rules", await page.run(`return show("speed-seven")`));
-    note("Open every stock in the table", await page.run(`return show("speed-all")`));
+    await timed(page, "Run a screen of seven rules", `return show("speed-seven")`);
+    await timed(page, "Open every stock in the table", `return show("speed-all")`);
     await page.run(`await until(() => text("#row-count").includes("updated"))`);
-    note("Sort every stock", await page.run(`
+    await timed(page, "Sort every stock", `
       const from = performance.now();
       [...document.querySelectorAll("#tablewrap th")].find((th) => th.textContent.startsWith("Price")).click();
-      return until(() => /[↑↓]/.test(text("#tablewrap thead")), from);`));
-    note("Scroll it by a screenful, slowest of 20", await page.run(`
+      return until(() => /[↑↓]/.test(text("#tablewrap thead")), from);`);
+    await timed(page, "Scroll it by a screenful, slowest of 20 (work: all 20)", `
       const box = document.querySelector("#tablewrap");
       let slowest = 0;
       for (let n = 0; n < 20; n++) {
@@ -110,21 +124,26 @@ async function tables(page: Page) {
         box.scrollTop += box.clientHeight;
         slowest = Math.max(slowest, await until(() => true, from));
       }
-      return slowest;`));
+      return slowest;`);
   }
   const rows = await page.run<string>(`return text("#report-title")`);
   console.log(rows);
 }
 
 const median = (list: number[]) => [...list].sort((a, b) => a - b)[list.length >> 1]!;
-const megabytes = (pid: number) => Math.round(Number(execFileSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" })) / 1024);
+const processInfo = (pid: number, what: "rss" | "cputimes") =>
+  Number(execFileSync("ps", ["-o", `${what}=`, "-p", String(pid)], { encoding: "utf8" }));
 
 function print(memory: number) {
   const script = readFileSync("dist/main.js");
   const kilobytes = (bytes: number) => `${Math.round(bytes / 1024)} KB`;
-  console.log(`| | Median | Slowest | Times |\n|---|---|---|---|`);
-  for (const [name, list] of results) console.log(`| ${name} | ${Math.round(median(list))} ms | ${Math.round(Math.max(...list))} ms | ${list.length} |`);
-  console.log(`| Server memory once ready | ${memory} MB | | |\n| Script | ${kilobytes(script.length)}, ${kilobytes(gzipSync(script).length)} zipped | | |`);
+  console.log("| | Median | Slowest | Work, median | Times |\n|---|---|---|---|---|");
+  const cell = (list: number[], pick: (list: number[]) => number) => (list.length ? `${Math.round(pick(list))} ms` : "");
+  for (const [name, list] of results) {
+    const ms = list.map((t) => t.ms), work = list.flatMap((t) => t.work ?? []);
+    console.log(`| ${name} | ${cell(ms, median)} | ${cell(ms, (all) => Math.max(...all))} | ${cell(work, median)} | ${list.length} |`);
+  }
+  console.log(`| Server memory once ready | ${memory} MB | | | |\n| Script | ${kilobytes(script.length)}, ${kilobytes(gzipSync(script).length)} zipped | | | |`);
 }
 
 const load = () => `load ${loadavg()[0]!.toFixed(1)} on ${cpus().length} cores`;
@@ -137,8 +156,8 @@ const server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning",
 let page: Page | undefined;
 try {
   await ready();
-  note("Server ready, with every rating", performance.now() - started);
-  const memory = megabytes(server.pid!);
+  note("Server ready, with every rating", performance.now() - started, 1000 * processInfo(server.pid!, "cputimes"));
+  const memory = Math.round(processInfo(server.pid!, "rss") / 1024);
   await warm();
   page = await openBrowser(BROWSER, 1440, 900);
   await firstPage(page);

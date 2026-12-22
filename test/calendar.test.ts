@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isHalfDay, isOpen, isSession, lastClosedSession, sessionBefore } from "../src/shared/calendar.ts";
+import { closedAt, isHalfDay, isOpen, isSession, lastClosedSession, sessionBefore } from "../src/shared/calendar.ts";
 
 const weekdaysOff = (year: number) => {
   const off: string[] = [];
@@ -39,4 +39,9 @@ test("the last session that is over", () => {
   assert.equal(lastClosedSession(Date.parse("2026-12-29T02:00:00Z")), "2026-12-28");
   assert.equal(lastClosedSession(Date.parse("2026-12-27T12:00:00Z")), "2026-12-24");
   assert.equal(sessionBefore("2026-01-02"), "2025-12-31");
+});
+
+test("the moment of the close, in winter, in summer and on a half day", () => {
+  const iso = (day: string) => new Date(closedAt(day)).toISOString();
+  assert.deepEqual(["2026-12-22", "2026-07-01", "2026-12-24"].map(iso), ["2026-12-22T21:00:00.000Z", "2026-07-01T20:00:00.000Z", "2026-12-24T18:00:00.000Z"]);
 });
