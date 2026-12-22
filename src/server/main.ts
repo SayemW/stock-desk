@@ -34,7 +34,7 @@ const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 /** The S&P 500 up to the day the stored prices reach: later days would leave every stock without one. */
 async function storedIndex() {
   const { bars } = await history(INDEX);
-  const day = storedDay();
+  const day = storedDay(await stockSymbols());
   return day ? bars.filter((b) => b.time <= day) : bars;
 }
 
@@ -68,16 +68,25 @@ async function refreshAll() {
 let grades: Grades | null = null;
 let fetchingCompanies = false;
 
-/** Works out every ranking from what's stored: relative strength, industry groups, company ratings. */
+/** Set while rankings are being worked out, so that the screen keeps asking for them. */
+let ranking = false;
+
+/** Works out every ranking from what's stored: company ratings, relative strength, industry groups. */
 async function rank() {
-  const symbols = await stockSymbols();
-  const index = await storedIndex();
-  const prices = bulkStatus(symbols, false).complete ? ratingReport(allBars(symbols), index) : null;
-  ratings = prices;
-  await buildGroups(symbols, index);
-  const next: Grades | null = companyStatus(symbols, false).complete ? companyRatings(allCompanies(symbols)) : null;
-  if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next);
-  grades = next;
+  ranking = true;
+  try {
+    const symbols = await stockSymbols();
+    // The company ratings need no prices, so a missing S&P 500 mustn't cost them.
+    const next: Grades | null = companyStatus(symbols, false).complete ? companyRatings(allCompanies(symbols)) : null;
+    grades = next;
+    const index = await storedIndex();
+    const prices = bulkStatus(symbols, false).complete ? ratingReport(allBars(symbols), index) : null;
+    ratings = prices;
+    await buildGroups(symbols, index);
+    if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next);
+  } finally {
+    ranking = false;
+  }
 }
 
 /** Then every company's figures; only new filings are fetched after the first time. */
@@ -138,7 +147,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   if (what === "company-ratings") return grades;
   if (what === "status") {
     const symbols = await stockSymbols();
-    return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies) };
+    return { ...bulkStatus(symbols, downloading), companies: companyStatus(symbols, fetchingCompanies), ranking };
   }
   if (what === "growth" && arg) return quarterlyGrowth(arg).get(arg) ?? null;
   if (what === "screen") {

@@ -307,7 +307,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function showDownload() {
-  const s = await api<BulkStatus & { companies: CompanyStatus }>("status").catch(() => null);
+  const s = await api<BulkStatus & { companies: CompanyStatus; ranking: boolean }>("status").catch(() => null);
   if (s) {
     ratings = s.complete ? await api<RatingReport>("ratings").catch(() => null) : null;
     priceStatus = s;
@@ -321,7 +321,7 @@ async function showDownload() {
       ? `Downloading all stocks: ${done} of ${s.expected}`
       : c.running ? `Company figures: ${c.loaded + c.noData} of ${c.expected}` : "";
   }
-  setTimeout(showDownload, s?.running === false && !s.companies.running ? 300_000 : 5000);
+  setTimeout(showDownload, s?.running === false && !s.companies.running && !s.ranking ? 300_000 : 5000);
 }
 
 void showDownload();
