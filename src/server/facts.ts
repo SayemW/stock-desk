@@ -26,6 +26,18 @@ export function filed(data: CompanyFacts, tag: string, unit: string): Fact[] {
   return data.facts?.[taxonomy]?.[name]?.units[unit] ?? [];
 }
 
+/** The currency most amounts about periods ending after `day` are in, like "EUR"; null without any. */
+export function currencySince(data: CompanyFacts, day: string): string | null {
+  const amounts = new Map<string, number>();
+  for (const { units } of Object.values(data.facts ?? {}).flatMap((tags) => Object.values(tags))) {
+    for (const [unit, list] of Object.entries(units)) {
+      if (/^[A-Z]{3}$/.test(unit)) amounts.set(unit, (amounts.get(unit) ?? 0) + list.filter((f) => f.end > day).length);
+    }
+  }
+  const [most] = [...amounts].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  return most?.[0] ?? null;
+}
+
 /** Far more than any correction: thousands or millions written as if they were dollars. */
 const MISSCALED = 500;
 
