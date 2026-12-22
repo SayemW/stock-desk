@@ -36,7 +36,7 @@ export function openChart(container: HTMLElement, colors: ChartColors): IChartAp
 }
 
 /** A line with no price written at its end. */
-const QUIET = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false } as const;
+export const QUIET = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false } as const;
 
 function addSeries(chart: IChartApi, colors: ChartColors) {
   const { up, down, ink, market, strength } = colors;
