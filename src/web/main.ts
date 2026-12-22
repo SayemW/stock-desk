@@ -1,15 +1,21 @@
+import { showGrades } from "./grades.ts";
+import type { CompanyRatings } from "../shared/company-ratings.ts";
+import { checklist } from "./checklist.ts";
 import { showPressure } from "./pressure.ts";
 import { showRatings } from "./ratings.ts";
 import type { RatingReport } from "../shared/ratings.ts";
 import type { BulkStatus } from "../server/bulk.ts";
 import type { CompanyStatus } from "../server/companies.ts";
 import type { Timeframe } from "../shared/series.ts";
-import type { Financials, History, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
+import type { Financials, History, Market, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
+import { makeAlerts } from "./alerts.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
 import { industryPanel } from "./industry-panel.ts";
 import { makeChart } from "./chart.ts";
+import { marketPanel } from "./market-panel.ts";
+import { INDEXES } from "../shared/market.ts";
 import { makePanels } from "./panels.ts";
 import { makeReports } from "./reports.ts";
 import { showFigures } from "./figures.ts";
@@ -18,13 +24,24 @@ import { makeTable } from "./table.ts";
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const chart = makeChart($("#chart"), $("#legend"));
+const alerts = makeAlerts(select);
 const panels = makePanels($("#strip"), $("#panel"), [
+  alerts.panel,
   basesPanel,
   industryPanel((s) => {
     play(false);
     void select(s);
   }),
+  checklist,
   notesPanel(() => play(false)),
+  marketPanel({
+    prices: (s) => get<History>(`history/${enc(s)}`),
+    market: () => api<Market>("market"),
+    open: (s) => {
+      play(false);
+      void select(s);
+    },
+  }),
 ]);
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), select);
 const status = $("#status");
@@ -32,6 +49,7 @@ const enc = encodeURIComponent;
 
 let priceStatus: BulkStatus | null = null;
 let ratings: RatingReport = null;
+let grades: CompanyRatings | null = null;
 let symbol = "";
 let timeframe: Timeframe = "D";
 let watched: string[] = [];
@@ -58,10 +76,17 @@ function showKeep() {
   $("#keep").textContent = watched.includes(symbol) ? "Remove from list" : "Add to list";
 }
 
+function showRanks() {
+  // An index isn't ranked among stocks.
+  if (INDEXES.some((i) => i.symbol === symbol)) $("#ratings").replaceChildren();
+  else showRatings($("#ratings"), symbol, ratings, priceStatus);
+}
+
 async function select(next: string) {
   symbol = next;
+  showGrades($("#grades"), symbol, grades);
   $("#pressure").replaceChildren();
-  showRatings($("#ratings"), symbol, ratings, priceStatus);
+  showRanks();
   location.hash = next;
   table.select(next);
   showKeep();
@@ -73,13 +98,16 @@ async function select(next: string) {
     const history = await get<History>(`history/${enc(next)}`);
     if (symbol !== next) return;
     current = { history, figures: null };
-    showPressure($("#pressure"), history.bars);
+    if (!INDEXES.some((i) => i.symbol === next)) showPressure($("#pressure"), history.bars);
     panels.show({ symbol, history });
-    const found = await get<SymbolInfo[]>(`search?q=${enc(next)}`);
+    alerts.observe(symbol, history.bars, history.fetchedAt);
+    const market = INDEXES.find((i) => i.symbol === next);
+    const found = market ? [] : await get<SymbolInfo[]>(`search?q=${enc(next)}`);
     if (symbol !== next) return;
-    const info = found.find((s) => s.symbol === next);
+    const info = market ? { name: market.name, exchange: "index" } : found.find((s) => s.symbol === next);
     $("#title").replaceChildren(el("b", next), ` ${[info?.name, info?.exchange, `first traded ${history.firstTradeDate ?? "?"}`].filter(Boolean).join(" · ")}`);
     await draw();
+    if (market) return showFigures($("#financials"), "An index has no company figures.");
     // Prices show at once; the figures follow.
     try {
       const figures = await get<Financials>(`financials/${enc(next)}`);
@@ -149,6 +177,7 @@ async function changeList(path: string, method: string, creating = false) {
   }
 }
 
+document.addEventListener("screens-changed", () => panels.refresh("checklist"));
 const reports = makeReports(
   $<HTMLSelectElement>("#reports"),
   $("#report-title"),
@@ -271,9 +300,11 @@ async function showDownload() {
   if (s) {
     ratings = s.complete ? await api<RatingReport>("ratings").catch(() => null) : null;
     priceStatus = s;
-    showRatings($("#ratings"), symbol, ratings, priceStatus);
+    showRanks();
     const done = s.loaded + s.noData;
     const c = s.companies;
+    grades = c.complete ? await api<CompanyRatings>("company-ratings").catch(() => null) : null;
+    showGrades($("#grades"), symbol, grades);
     $("#download").textContent = s.running
       ? `Downloading all stocks: ${done} of ${s.expected}`
       : c.running ? `Company figures: ${c.loaded + c.noData} of ${c.expected}` : "";
