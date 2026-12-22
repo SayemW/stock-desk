@@ -26,7 +26,7 @@ export function combinedRatings(rows: Iterable<Components>) {
 }
 
 
-export function combine(groups: readonly Group[], prices: NonNullable<RatingReport>, companies: Pick<CompanyRatings, "ranks">) {
+export function combine(groups: readonly Group[], prices: NonNullable<RatingReport>, companies: Pick<CompanyRatings, "ranks" | "counts">) {
   const industry = new Map<string, number | null>();
   for (const group of groups) {
     const rating = groupRating(group.rank, group.of);
