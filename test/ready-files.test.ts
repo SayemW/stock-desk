@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { download } from "../src/server/bulk.ts";
+import { ownersOf, storeOwners } from "../src/server/owners.ts";
 import { firstTable, lengthTables, marketFile, restTable, stockFiles } from "../src/server/ready-files.ts";
 import { readBars, readTable } from "../src/shared/files.ts";
 import { MEASURES, parseKey } from "../src/shared/measures.ts";
@@ -56,4 +57,12 @@ test("each length has a table of its own, and stocks without the day of their pr
   assert.deepEqual(made.map(({ name }) => name), LENGTH_FILES.map(({ name }) => name));
   assert.deepEqual(made[0]!.table.columns, { [LENGTH_FILES[0]!.key]: [LENGTH_FILES[0]!.key.length, LENGTH_FILES[0]!.key.length + 1] });
   assert.throws(() => firstTable({ ...stocks, value: () => null }), /day of its price/);
+});
+
+test("a stock's file has its owners as the panel shows them", async () => {
+  await download(["AAA"], async () => stored);
+  storeOwners({ quarters: [{ day: "2026-09-30", funds: 9000 }], stocks: { AAA: { funds: [12], shares: [[0, 500, 0]], largest: [["A Fund", 0, [500], 1.5]] } } }, "a");
+  const [file] = stockFiles(INFOS, { grades: null, prices: null });
+  assert.deepEqual(file!.owners, ownersOf("AAA", ["AAA"]));
+  assert.deepEqual([file!.owners.quarters[0]!.funds, file!.owners.largest[0]!.name], [12, "A Fund"]);
 });

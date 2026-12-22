@@ -3,6 +3,7 @@ import { allBars, bulkSplits, storedExtras } from "./bulk.ts";
 import { knownFrom } from "./alert-check.ts";
 import { announcedDays, storedCompany } from "./companies.ts";
 import type { Ranks } from "./measures.ts";
+import { namesakes, ownersOf } from "./owners.ts";
 import { daysAfter } from "../shared/periods.ts";
 import { LENGTH_FILES, stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
 import { shortBars, shortTable, type ShortTable } from "../shared/files.ts";
@@ -13,16 +14,16 @@ import { BEFORE, type Stocks } from "../shared/stocks.ts";
 import type { ListedReports, PastFile } from "../shared/ready-past.ts";
 import type { Bar, History, Market, Split, SymbolInfo } from "../shared/types.ts";
 
-/** The file of each of the stocks that has prices, one at a time. */
-export function* stockFiles(stocks: readonly SymbolInfo[], { prices }: Ranks): Generator<StockFile> {
-  const infos = new Map(stocks.map((s) => [s.symbol, s])), extras = storedExtras();
+/** The file of each of the stocks that has prices, one at a time. A company's other classes are looked for among `all`. */
+export function* stockFiles(stocks: readonly SymbolInfo[], { prices }: Ranks, all = stocks): Generator<StockFile> {
+  const infos = new Map(stocks.map((s) => [s.symbol, s])), extras = storedExtras(), alike = namesakes(all);
   const announced = announcedDays(stocks.length === 1 ? stocks[0]!.symbol : undefined);
   for (const [symbol, bars] of allBars(infos.keys())) {
     if (!bars.length) continue;
     const own = extras.get(symbol);
     yield stockFile({
       ...infos.get(symbol)!, bars, splits: bulkSplits(symbol), dividends: own?.dividends ?? [], firstTrade: own?.firstTradeDate ?? null,
-      company: storedCompany(symbol) ?? null, announced: announced.get(symbol) ?? null,
+      company: storedCompany(symbol) ?? null, owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
       strengthBefore: (prices?.prior ?? []).flatMap(({ date, ranks }) => (date ? [{ date, rank: ranks[symbol] ?? null }] : [])),
     });
   }
