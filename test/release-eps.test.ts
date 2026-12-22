@@ -100,3 +100,18 @@ test("what's missing is said: a check, a side, or a row for what the text speaks
   assert.match(read(`<p>Adjusted diluted earnings per share were&nbsp;$0.52.</p>${official}`).how, /^not sure: it speaks of adjusted EPS/);
   assert.equal(read(`<p>Adjusted EBITDA was $5 million. Earnings per share were $0.40.</p>${official}`).how, "no adjusted EPS in its tables");
 });
+
+test("a line above doesn't make official figures adjusted", () => {
+  const heads = ["|2:Three Months Ended September 30,", "|2026|2025"], eps = "Diluted earnings per share|0.40|0.35", official = { now: 0.4, before: 0.35 };
+  const statement = table(...heads, eps);
+  const tables = [
+    table("Core Example, Inc.|2:Three Months Ended September 30,", "|2026|2025", eps), table("3:Core Example, Inc.", ...heads, eps),
+    statement + table(...heads, "Adjusted EBITDA", "Net income|1.50|1.20", eps), statement + table(...heads, "Adjusted results", "Net income|1.50|1.20", "", eps),
+  ];
+  for (const html of tables) {
+    const found = read(html, official);
+    assert.deepEqual([found.adjusted, found.official], [UNKNOWN, official], html);
+  }
+  // Without SEC's figure the name alone still doesn't do it.
+  for (const html of tables.slice(0, 3)) assert.deepEqual(read(html).adjusted, UNKNOWN, html);
+});

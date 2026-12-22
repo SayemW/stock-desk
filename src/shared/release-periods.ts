@@ -76,7 +76,8 @@ export function completed(heading: Heading, ...others: string[]): Heading {
 }
 
 export type Basis = "adjusted" | "official" | "neither";
-const ADJUSTED = /\bnon[- ]?gaap\b|\badjusted\b|\bcore\b|\bnormali[sz]ed\b|\bas adjusted\b|\bcash eps\b/i;
+/** "Core" alone can be a company's name. */
+const ADJUSTED = /\bnon[- ]?gaap\b|\badjusted\b|\bcore (?:\w+ ){0,3}(?:earnings|eps|income|loss|profit|results)\b|\bnormali[sz]ed\b|\bas adjusted\b|\bcash eps\b/i;
 
 /** The basis a column's heading names; null if it names none. */
 export function columnBasis(text: string): Basis | null {

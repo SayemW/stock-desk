@@ -104,7 +104,7 @@ const TITLE = 60;
 type Section = Exclude<ReturnType<typeof columnBasis>, "neither">;
 /** The basis of the rows below a line like "Adjusted non-GAAP results", which may be the corner of the headings. */
 function sectionBasis(text: string): Section {
-  const basis = text.length <= TITLE && !/reconcil|measures/i.test(text) ? columnBasis(text) : null;
+  const basis = text.length <= TITLE && !/reconcil|measures|ebitda|margin|cash flow/i.test(text) ? columnBasis(text) : null;
   return basis === "neither" ? null : basis;
 }
 
@@ -178,6 +178,12 @@ function agreed(all: readonly Placed[]): { pair: Pair; label: string } | "severa
   return { pair: { now: now[0] ?? null, before: before[0] ?? null }, label: figures[0]!.label };
 }
 
+/** Only a line above calls some rows adjusted; one with the official figure that's known is the official one all the same. */
+function asOfficial(figures: Placed[], known: number | null): Placed[] {
+  const same = new Set(figures.flatMap((f) => (f.implied && f.side === "now" && known !== null && near(f.value, known) ? [f.row] : [])));
+  return figures.map((f) => (same.has(f.row) ? { ...f, basis: "official", implied: false } : f));
+}
+
 /** Whether any of the release's official figures is the one known; null if there's nothing to compare. */
 function matches(figures: readonly Placed[], known: number | null): boolean | null {
   const now = figures.filter((f) => f.side === "now" && f.diluted !== false);
@@ -206,7 +212,7 @@ export function releaseEps(html: string, expected: Expected): ReleaseEps {
   });
   const known = expected.official.now ?? datedOfficial(figures, expected.end);
   const latest = latestOf(figures, known);
-  const placed = figures.flatMap((f): Placed[] => { const side = sideOf(f.heading, expected.end, latest); return side ? [{ ...f, side }] : []; });
+  const placed = asOfficial(figures.flatMap((f): Placed[] => { const side = sideOf(f.heading, expected.end, latest); return side ? [{ ...f, side }] : []; }), known);
   const official = placed.filter((f) => f.basis === "official"), adjusted = prefer(placed.filter((f) => f.basis === "adjusted"), (f) => f.heading.day !== null);
   const match = matches(official, known);
   // Of several official figures, as with and without a sold business, SEC's is the one meant.
