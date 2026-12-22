@@ -43,20 +43,28 @@ function newsMarkers(days: readonly string[], bars: readonly Bar[], color: strin
   );
 }
 
-/** The prices at the turns, oldest first, then the first trading day. `markers` are what else is written there. */
-export function priceMarks(bars: readonly Bar[], timeframe: Timeframe, firstDay: string, markers: readonly SeriesMarker<Time>[]): PriceMark[] {
-  // Prices stand clear of whatever the markers write on the same side of a bar.
-  const busy = new Set(markers.map((m) => `${m.position} ${String(m.time)}`));
+/** The prices at the turns, oldest first, then the first trading day. */
+export function priceMarks(bars: readonly Bar[], timeframe: Timeframe, firstDay: string): PriceMark[] {
   const at = (i: number, above: boolean, text?: string): PriceMark => {
     const bar = bars[i]!;
     const value = above ? bar.high : bar.low;
-    return { time: bar.time, price: value, text: text ?? price(value), above, clear: busy.has(`${above ? "aboveBar" : "belowBar"} ${bar.time}`) };
+    return { time: bar.time, price: value, text: text ?? price(value), above };
   };
   const { highs, lows } = turns(bars, TURN[timeframe]);
   const extremes = [...highs.map((i) => at(i, true)), ...lows.map((i) => at(i, false))];
   extremes.sort((a, b) => a.time.localeCompare(b.time));
   // Last, so that it's drawn first and wins over a price it would run into.
   return firstDay ? [...extremes, at(0, false, `first trade ${firstDay}`)] : extremes;
+}
+
+/** Where the markers are written, for the prices to keep off them. */
+function markerPlaces(markers: readonly SeriesMarker<Time>[], bars: readonly Bar[]): PriceMark[] {
+  return markers.flatMap((marker) => {
+    const bar = barFrom(bars, String(marker.time));
+    if (!bar) return [];
+    const above = marker.position === "aboveBar";
+    return [{ time: bar.time, price: above ? bar.high : bar.low, text: marker.text ?? "", above }];
+  });
 }
 
 interface Marked {
@@ -89,7 +97,8 @@ export function makeMarks(write: Writers, colors: ChartColors) {
     const first = on.bars[on.hidden]?.time ?? "";
     const all = [...on.markers, ...headlines].filter((m) => String(m.time) >= first).sort((a, b) => String(a.time).localeCompare(String(b.time)));
     write.markers.setMarkers(all);
-    write.prices.show(on.bars.length ? priceMarks(on.bars, on.timeframe, on.firstDay, all).filter((m) => m.time >= first) : [], on.levels);
+    const prices = on.bars.length ? priceMarks(on.bars, on.timeframe, on.firstDay).filter((m) => m.time >= first) : [];
+    write.prices.show(prices, on.levels, markerPlaces(all, on.bars));
   }
 
   const rate = () => write.strength.show(strength.symbol === on.symbol ? strength.rating : null, on.strengthEnd);
