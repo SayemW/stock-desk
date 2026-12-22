@@ -1,9 +1,11 @@
-// What is written beside the bars: highs and lows, splits, selling days, news days and the strength rating.
+// What is written beside the bars: highs and lows, splits, selling days, news days and the strength ratings.
 import type { ISeriesMarkersPluginApi, SeriesMarker, Time } from "lightweight-charts";
 import { turns, type Timeframe } from "../shared/series.ts";
 import type { Bar, History } from "../shared/types.ts";
+import type { Rating } from "../shared/strength.ts";
 import type { ChartColors } from "./chart-series.ts";
 import { price } from "./format.ts";
+import type { makeStrengthLabel } from "./strength-label.ts";
 import type { Level, makePriceMarks, PriceMark } from "./price-marks.ts";
 
 /** How many bars either side a high or low must beat to have its price written. */
@@ -41,20 +43,28 @@ function newsMarkers(days: readonly string[], bars: readonly Bar[], color: strin
   );
 }
 
-/** The prices at the turns, oldest first, then the first trading day. `markers` are what else is written there. */
-export function priceMarks(bars: readonly Bar[], timeframe: Timeframe, firstDay: string, markers: readonly SeriesMarker<Time>[]): PriceMark[] {
-  // Prices stand clear of whatever the markers write on the same side of a bar.
-  const busy = new Set(markers.map((m) => `${m.position} ${String(m.time)}`));
+/** The prices at the turns, oldest first, then the first trading day. */
+export function priceMarks(bars: readonly Bar[], timeframe: Timeframe, firstDay: string): PriceMark[] {
   const at = (i: number, above: boolean, text?: string): PriceMark => {
     const bar = bars[i]!;
     const value = above ? bar.high : bar.low;
-    return { time: bar.time, price: value, text: text ?? price(value), above, clear: busy.has(`${above ? "aboveBar" : "belowBar"} ${bar.time}`) };
+    return { time: bar.time, price: value, text: text ?? price(value), above };
   };
   const { highs, lows } = turns(bars, TURN[timeframe]);
   const extremes = [...highs.map((i) => at(i, true)), ...lows.map((i) => at(i, false))];
   extremes.sort((a, b) => a.time.localeCompare(b.time));
   // Last, so that it's drawn first and wins over a price it would run into.
   return firstDay ? [...extremes, at(0, false, `first trade ${firstDay}`)] : extremes;
+}
+
+/** Where the markers are written, for the prices to keep off them. */
+function markerPlaces(markers: readonly SeriesMarker<Time>[], bars: readonly Bar[]): PriceMark[] {
+  return markers.flatMap((marker) => {
+    const bar = barFrom(bars, String(marker.time));
+    if (!bar) return [];
+    const above = marker.position === "aboveBar";
+    return [{ time: bar.time, price: above ? bar.high : bar.low, text: marker.text ?? "", above }];
+  });
 }
 
 interface Marked {
@@ -67,40 +77,35 @@ interface Marked {
   firstDay: string;
   markers: SeriesMarker<Time>[];
   levels: Level[];
-  /** The last bar the strength line has. */
-  lastStrength: string | undefined;
+  /** The end of the strength line. */
+  strengthEnd: { time: string; value: number } | undefined;
 }
 
 interface Writers {
   markers: ISeriesMarkersPluginApi<Time>;
-  strength: ISeriesMarkersPluginApi<Time>;
+  strength: ReturnType<typeof makeStrengthLabel>;
   prices: ReturnType<typeof makePriceMarks>;
 }
 
 export function makeMarks(write: Writers, colors: ChartColors) {
-  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], lastStrength: undefined };
+  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], strengthEnd: undefined };
   let news = { symbol: "", days: [] as string[] };
-  let strength = { symbol: "", value: null as number | null };
+  let strength = { symbol: "", rating: null as Rating | null };
 
   function mark() {
     const headlines = newsMarkers(news.symbol === on.symbol ? news.days : [], on.bars, colors.news);
     const first = on.bars[on.hidden]?.time ?? "";
     const all = [...on.markers, ...headlines].filter((m) => String(m.time) >= first).sort((a, b) => String(a.time).localeCompare(String(b.time)));
     write.markers.setMarkers(all);
-    write.prices.show(on.bars.length ? priceMarks(on.bars, on.timeframe, on.firstDay, all).filter((m) => m.time >= first) : [], on.levels);
+    const prices = on.bars.length ? priceMarks(on.bars, on.timeframe, on.firstDay).filter((m) => m.time >= first) : [];
+    write.prices.show(prices, on.levels, markerPlaces(all, on.bars));
   }
 
-  /** The 12-month strength rating, at the end of its line. */
-  function rate() {
-    const value = strength.symbol === on.symbol ? strength.value : null;
-    write.strength.setMarkers(value === null || !on.lastStrength ? [] : [
-      { time: on.lastStrength as Time, position: "aboveBar", shape: "circle", size: 0, color: colors.strength, text: `RS ${value}` },
-    ]);
-  }
+  const rate = () => write.strength.show(strength.symbol === on.symbol ? strength.rating : null, on.strengthEnd);
 
   return {
-    setStrength(symbol: string, value: number | null) {
-      strength = { symbol, value };
+    setStrength(symbol: string, rating: Rating | null) {
+      strength = { symbol, rating };
       rate();
     },
     /** Days to mark with "N". Leaves the chart where it's scrolled to. */

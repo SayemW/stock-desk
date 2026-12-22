@@ -18,7 +18,7 @@ export interface LiveAnswer {
   /** Only stocks that have traded today. */
   quotes: Record<string, LiveQuote>;
   /** Today's bar so far for the stock on the chart. */
-  today: { symbol: string; bar: Bar } | null;
+  today: Today | null;
 }
 
 /** The most symbols in one request, the stock on the chart included. */
@@ -40,18 +40,56 @@ export function settledAt(now: number): number {
   return Math.floor(now / 60_000 - (minutes - closesAt(day) - SETTLE)) * 60_000;
 }
 
+/** Today so far. `previousClose` is on today's share count, also where a split has just taken effect. */
+export interface Today { symbol: string; bar: Bar; previousClose: number | null }
+
+/**
+ * How many old shares make a new one, where the close before that Yahoo gives today is a split away
+ * from the one in the history; 1 where it isn't. Yahoo's older bars can miss a split for its first day.
+ */
+export function splitSince(stored: number, previousClose: number): number {
+  const ratio = previousClose / stored;
+  const size = Math.max(ratio, 1 / ratio);
+  // 5:4, 4:3, 3:2 and 5:2, or a whole number of shares. Anything else is no split, but another price.
+  const whole = [1.25, 4 / 3, 1.5, 2.5, Math.max(2, Math.round(size))].find((n) => Math.abs(size / n - 1) < 0.01);
+  if (!whole) return 1;
+  return ratio > 1 ? whole : 1 / whole;
+}
+
+/** The bars before today on today's share count. */
+function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
+  const last = bars.at(-1);
+  const ratio = last && previousClose ? splitSince(last.close, previousClose) : 1;
+  if (ratio === 1) return bars;
+  return bars.map((b) => ({
+    ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume / ratio,
+  }));
+}
+
 /**
  * The history with today's bar put in, or as it was if the bar is older than what's there. Null when
- * days between are missing or unfinished, or when it was fetched before today, and so doesn't know of
- * a split that took effect since. A page left open overnight has all of these: load the history again.
+ * days between are missing or unfinished, or when it was fetched before today, and so may miss them.
+ * A page left open overnight has all of these: load the history again.
  */
-export function withToday(history: History, bar: Bar): History | null {
+export function withToday(history: History, { bar, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
   const last = history.bars.at(-1);
   if (last && bar.time < last.time) return history;
   if (newYork(Date.parse(history.fetchedAt)).day < bar.time) return null;
-  if (last?.time === bar.time) return { ...history, bars: [...history.bars.slice(0, -1), bar] };
-  if (last && (last.partial || last.time !== sessionBefore(bar.time))) return null;
-  return { ...history, bars: [...history.bars, bar] };
+  const before = last?.time === bar.time ? history.bars.slice(0, -1) : history.bars;
+  const latest = before.at(-1);
+  // Only the close of the session before can be compared with the one Yahoo gives today.
+  const follows = !latest || (!latest.partial && latest.time === sessionBefore(bar.time));
+  if (!follows) return last?.time === bar.time ? { ...history, bars: [...before, bar] } : null;
+  return { ...history, bars: [...onTodaysShares(before, previousClose), bar] };
+}
+
+/** The index with its latest price put in; null where `withToday` is. A quote has no volume or opening price. */
+export function withPrice(history: History, { price, at }: LiveQuote): History | null {
+  const { day: time } = newYork(at);
+  const last = history.bars.at(-1);
+  const so = last?.time === time ? last : { time, open: price, high: price, low: price, volume: 0 };
+  const bar = { ...so, high: Math.max(so.high, price), low: Math.min(so.low, price), close: price, partial: true };
+  return withToday(history, { bar, previousClose: null });
 }
 
 const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });

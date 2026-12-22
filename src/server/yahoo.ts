@@ -1,6 +1,9 @@
 // Daily prices, volume and splits.
+import { createHash } from "node:crypto";
+import { corrected, CORRECTIONS } from "./corrections.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient } from "./fetch.ts";
+import { repairSplits } from "../shared/split-repair.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 
 const get = politeClient(200);
@@ -86,12 +89,26 @@ async function fetchChart(client: typeof get, symbol: string, range: string): Pr
   return parseChart(symbol, (await (await client(url)).json()) as ChartAnswer);
 }
 
+/**
+ * How prices are put right: raise the number when the rules change. A new correction changes it by
+ * itself. Stored prices read another way are put right again (see stored-repair.ts).
+ */
+export const PRICE_READING = `1 ${createHash("sha256").update(JSON.stringify(CORRECTIONS)).digest("hex").slice(0, 8)}`;
+
+/** With old prices on today's share count where Yahoo's own aren't. Doing it again changes nothing. */
+export function repaired(raw: History): History {
+  // What is known goes first: the repair leaves out days whose jump it can't explain.
+  const all = corrected(raw);
+  const { bars, splits } = repairSplits(all.bars, all.splits);
+  return { ...all, bars, splits };
+}
+
 /** Two years of sessions, which is as far back as anything over all stocks looks. */
 const KEPT = 505;
 
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
 export async function recentHistory(symbol: string): Promise<History> {
-  const all = await fetchChart(getInBulk, symbol, "range=5y");
+  const all = repaired(await fetchChart(getInBulk, symbol, "range=5y"));
   return { ...all, bars: all.bars.slice(-KEPT) };
 }
 
@@ -130,10 +147,12 @@ export async function updatedHistory(symbol: string, kept: Kept | null): Promise
     // It hasn't traded for a month, which doesn't mean that it never did.
     return null;
   }) : null;
-  return (month && extendHistory(kept!, month)) ?? recentHistory(symbol);
+  const extended = month && extendHistory(kept!, month);
+  // Also what was stored before prices were put right.
+  return extended ? repaired(extended) : recentHistory(symbol);
 }
 
 export function history(symbol: string): Promise<History> {
   // period1 is before 1970 so that old stocks start at their first trading day.
-  return cached(`history:${symbol}`, 15 * 60_000, () => fetchChart(get, symbol, "period1=-2208988800&period2=9999999999"));
+  return cached(`history:2:${symbol}`, 15 * 60_000, async () => repaired(await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999")));
 }
