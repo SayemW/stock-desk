@@ -8,13 +8,6 @@ export function ratingAt(position: number, count: number): number {
   return 1 + Math.round((98 * position) / (count - 1));
 }
 
-const LETTERS: [from: number, letter: string][] = [[81, "A"], [61, "B"], [41, "C"], [21, "D"]];
-
-export function letter(rating: number | null): string {
-  if (rating === null) return "—";
-  return LETTERS.find(([from]) => rating >= from)?.[1] ?? "E";
-}
-
 // ---- Places ----
 
 /** How many of `sorted`, lowest first, are smaller than `value`. */
@@ -31,6 +24,28 @@ export function countBelow(sorted: ArrayLike<number>, value: number): number {
 /** The rating, 1 to 99, of what is above `below` of the `count` ranked ones. */
 export function ratingAmong(below: number, count: number): number {
   return Math.min(99, Math.floor((99 * below) / count) + 1);
+}
+
+/** A for the top fifth of the `count` ranked ones, down to E, for what is above `below` of them. */
+export function fifth(below: number, count: number): string {
+  return "EDCBA"[Math.min(4, Math.floor((5 * below) / count))]!;
+}
+
+/**
+ * The places from 0 to 1 that something has, weighted and averaged; null with none. A missing one
+ * is left out, or stands where `missing` says.
+ */
+export function placesScore<K extends string>(places: Record<K, number | null>, weights: Record<K, number>, missing: Partial<Record<K, number>> = {}): number | null {
+  const parts = Object.keys(weights) as K[];
+  if (parts.every((part) => places[part] === null)) return null;
+  let sum = 0, weight = 0;
+  for (const part of parts) {
+    const place = places[part] ?? missing[part];
+    if (place === undefined) continue;
+    sum += weights[part] * place;
+    weight += weights[part];
+  }
+  return sum / weight;
 }
 
 // ---- Relative strength ----
@@ -59,30 +74,13 @@ export function yearlyRate(then: number, now: number, span: number): number {
   return now > 0 ? (now / then) ** (1 / span) - 1 : -1;
 }
 
-/** How much each growth counts, among those a company has. */
-export const EARNINGS_WEIGHTS = { latest: 2, before: 1, years: 2 };
-export type EarningsPart = keyof typeof EARNINGS_WEIGHTS;
 /**
- * Where a company stands on the yearly rate when it has none (too short a record, or a loss at the
- * start): in the lower part, since lasting growth hasn't been shown. Leaving the rate out instead
- * let a couple of strong quarters put such a company at the top.
+ * What a company's place on each figure counts: the changes from a year before of the latest three
+ * quarters, the growth a year over three and five years, and how steady its earnings are.
  */
-const NO_YEARS = 1 / 3;
-/** What a loss over the last year leaves of the score. */
-const LOSS = 0.5;
-
-/** `standing` is where each growth stands among all companies', from 0 to 1; null without that growth. */
-export function earningsScore(standing: Record<EarningsPart, number | null>, losing: boolean): number {
-  let sum = 0, weight = 0;
-  for (const part of Object.keys(EARNINGS_WEIGHTS) as EarningsPart[]) {
-    const place = standing[part] ?? (part === "years" ? NO_YEARS : null);
-    if (place === null) continue;
-    sum += EARNINGS_WEIGHTS[part] * place;
-    weight += EARNINGS_WEIGHTS[part];
-  }
-  const mean = sum / weight;
-  return losing ? mean * LOSS : mean;
-}
+export const EARNINGS_WEIGHTS = { latest: 5, before: 4, earlier: 2, years3: 5, years5: 1, steady: 2 };
+/** Where a company without a figure stands on it, from 0 to 1, such as `{ years3: 0.2 }`. Those not named are left out. */
+export const EARNINGS_MISSING: Partial<typeof EARNINGS_WEIGHTS> = {};
 
 const average = (list: readonly number[]) => list.reduce((sum, x) => sum + x, 0) / list.length;
 
@@ -100,13 +98,14 @@ export function unsteadinessOf(totals: readonly number[]): number | null {
   return size ? strays / size : null;
 }
 
-// ---- Sales, margin and return on equity ----
+// ---- Business quality ----
 
-/** The mean of the sales, margin and return-on-equity ratings a company has; null with none. */
-export function businessScore(ratings: readonly (number | null)[]): number | null {
-  const have = ratings.filter((rating) => rating !== null);
-  return have.length ? average(have) : null;
-}
+/**
+ * The same for the business: return on equity in the latest year and as a five-year mean, the
+ * after-tax margin and the change in sales as means of the last four quarters, the change in sales
+ * of the latest fiscal year, and the growth of sales a year over three and five years.
+ */
+export const BUSINESS_WEIGHTS = { roe: 3, roe5: 1, margin: 3, salesQuarters: 2, salesYear: 1, sales3: 1, sales5: 1 };
 
 // ---- Industry groups ----
 
@@ -172,20 +171,34 @@ export function pressureLetter(score: number): string {
 // ---- Combined ----
 
 export interface Components {
-  strength: number | null;
-  earnings: number | null;
-  industry: number | null;
-  business: number | null;
+  /** 1 to 99, over 12 months. */
+  strength: number;
+  /** 1 to 99. */
+  earnings: number;
+  /** A letter from A+ to E; null where the stock has none. */
+  buying: string | null;
+  /** A letter from A to E, or null. */
+  quality: string | null;
+  /** The group's rank, 1 being the strongest of `of`; null for a stock in no ranked group. */
+  industry: { rank: number; of: number } | null;
+  /** How far the price is from its highest in 52 weeks, as a share: -0.1 for 10% below. */
+  offHigh: number;
 }
 
-/** Price strength and earnings count twice what the industry and the rest of the business do. */
-export const COMBINED_WEIGHTS = { strength: 2, earnings: 2, industry: 1, business: 1 };
-/** Where a company with no sales, margin or return figures stands on them. */
-const NO_BUSINESS = 33;
+/** What each one counts, once it is put on a scale from 0 to 1. */
+export const COMBINED_WEIGHTS = { earnings: 0.84, strength: 1, buying: 0.34, quality: 0.275, industry: 0.4, offHigh: 0.145 };
+/** Where a stock without a letter or a group stands: in the middle. */
+const MISSING = 0.5;
 
-/** The weighted sum of a stock's ratings, not rounded; null without one of the first three. */
-export function combinedScore({ strength, earnings, industry, business }: Components): number | null {
-  if (strength === null || earnings === null || industry === null) return null;
-  return COMBINED_WEIGHTS.strength * strength + COMBINED_WEIGHTS.earnings * earnings + COMBINED_WEIGHTS.industry * industry +
-    COMBINED_WEIGHTS.business * (business ?? NO_BUSINESS);
+/** Where a letter is among `letters`, best first: 1 for the best, 0 for the last. */
+const letterScale = (letter: string | null, letters: readonly string[]) =>
+  (letter === null ? MISSING : 1 - letters.indexOf(letter) / (letters.length - 1));
+const BUYING = [...PRESSURE_LETTERS.map(([, letter]) => letter), "E"];
+
+/** The sum that stocks are ranked by for the combined rating. */
+export function combinedScore({ strength, earnings, buying, quality, industry, offHigh }: Components): number {
+  return COMBINED_WEIGHTS.earnings * (earnings / 100) + COMBINED_WEIGHTS.strength * (strength / 100) +
+    COMBINED_WEIGHTS.buying * letterScale(buying, BUYING) + COMBINED_WEIGHTS.quality * letterScale(quality, [..."ABCDE"]) +
+    COMBINED_WEIGHTS.industry * (industry ? (industry.of + 1 - industry.rank) / industry.of : MISSING) +
+    COMBINED_WEIGHTS.offHigh * offHigh;
 }

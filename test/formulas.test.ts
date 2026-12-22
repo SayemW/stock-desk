@@ -18,10 +18,16 @@ test("a yearly rate compounds, and nothing left is all of it lost", () => {
   assert.equal(f.yearlyRate(1, -2, 3), -1);
 });
 
-test("the earnings score weighs what there is, puts a missing long record low, and halves for a loss", () => {
-  near(f.earningsScore({ latest: 1, before: 0.5, years: 0 }, false), 2.5 / 5);
-  near(f.earningsScore({ latest: 1, before: null, years: null }, false), (2 + 2 / 3) / 4);
-  near(f.earningsScore({ latest: 1, before: 1, years: 1 }, true), 0.5);
+test("a score is the weighted mean of the places there are", () => {
+  const places = { latest: 1, before: 0.5, earlier: 0, years3: 0.2, years5: 1, steady: 0.5 };
+  near(f.placesScore(places, f.EARNINGS_WEIGHTS), (5 + 2 + 0 + 1 + 1 + 1) / 19);
+  near(f.placesScore({ ...places, years3: null, years5: null }, f.EARNINGS_WEIGHTS), (5 + 2 + 0 + 1) / 13);
+  near(f.placesScore({ ...places, years3: null, years5: null }, f.EARNINGS_WEIGHTS, { years3: 0.2 }), (5 + 2 + 0 + 1 + 1) / 18);
+  assert.equal(f.placesScore({ a: null, b: null }, { a: 1, b: 2 }, { a: 0.5 }), null);
+});
+
+test("letters are even fifths", () => {
+  assert.deepEqual(Array.from({ length: 10 }, (_, below) => f.fifth(below, 10)).join(""), "EEDDCCBBAA");
 });
 
 test("earnings on a straight line are perfectly steady, and too few or only losses say nothing", () => {
@@ -29,11 +35,6 @@ test("earnings on a straight line are perfectly steady, and too few or only loss
   assert.ok(f.unsteadinessOf([1, 5, 1, 5, 1])! > f.unsteadinessOf([3, 3.1, 3, 3.1, 3])!);
   assert.equal(f.unsteadinessOf([1, 2, 3, 4]), null);
   assert.equal(f.unsteadinessOf([-1, -2, -1, -2, -1]), null);
-});
-
-test("the business score is the mean of the ratings there are", () => {
-  assert.equal(f.businessScore([90, null, 30]), 60);
-  assert.equal(f.businessScore([null, null, null]), null);
 });
 
 test("a group's letter goes by its rank as a share of all groups", () => {
@@ -61,9 +62,11 @@ test("pressure letters start where the reference's do", () => {
   assert.deepEqual(starts.map((x) => f.pressureLetter(x - 0.001)), letters.slice(1));
 });
 
-test("the combined score needs its first three parts, and stands low without the last", () => {
-  const all = { strength: 90, earnings: 80, industry: 70, business: 60 };
-  assert.equal(f.combinedScore(all), 2 * 90 + 2 * 80 + 70 + 60);
-  assert.equal(f.combinedScore({ ...all, business: null }), 2 * 90 + 2 * 80 + 70 + 33);
-  for (const part of ["strength", "earnings", "industry"]) assert.equal(f.combinedScore({ ...all, [part]: null }), null);
+test("the combined score adds up its parts, each from 0 to 1", () => {
+  const best = { strength: 99, earnings: 99, buying: "A+", quality: "A", industry: { rank: 1, of: 40 }, offHigh: 0 };
+  near(f.combinedScore(best), 0.99 * 1.84 + 0.34 + 0.275 + 0.4);
+  near(f.combinedScore({ strength: 50, earnings: 20, buying: "D-", quality: "D", industry: { rank: 40, of: 40 }, offHigh: -0.1 }),
+    0.5 + 0.84 * 0.2 + 0.34 / 12 + 0.275 / 4 + 0.4 / 40 - 0.0145);
+  near(f.combinedScore({ strength: 0, earnings: 0, buying: "E", quality: "E", industry: null, offHigh: 0 }), 0.2);
+  near(f.combinedScore({ strength: 0, earnings: 0, buying: null, quality: null, industry: null, offHigh: 0 }), (0.34 + 0.275 + 0.4) / 2);
 });

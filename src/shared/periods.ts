@@ -1,5 +1,6 @@
 // How old a company's periods are, and which of them hold figures.
-import type { Period } from "./types.ts";
+import { yearlyRate } from "./formulas.ts";
+import type { Company, Period } from "./types.ts";
 
 const DAY = 86_400_000;
 
@@ -13,3 +14,23 @@ export function isRecent(end: string, today: number, days: number): boolean {
 
 /** False for the empty places some filings leave. */
 export const hasFigures = (p: Period) => p.eps !== null || p.sales !== null;
+
+/** The figures a yearly growth is worked out from. */
+export type Grown = Pick<Company, "quarters" | "years" | "trailing" | "trailing5">;
+
+/**
+ * Growth a year over 3 or 5 years, as a share: the latest four quarters against the same four then,
+ * or fiscal years where the quarters don't allow it. For 3 years, 2 will do where that's all there is.
+ * Null from a loss.
+ */
+export function growthOver(company: Grown, key: "eps" | "sales", span: 3 | 5, today: number): number | null {
+  const four = (span === 5 ? company.trailing5 : company.trailing)?.[key];
+  if (four && isRecent(four.end, today, 200)) return four.then > 0 ? yearlyRate(four.then, four.now, four.years) : null;
+  const years = company.years.filter((y) => y[key] !== null), last = years.at(-1);
+  if (!last || !isRecent(last.end, today, 550)) return null;
+  for (const back of span === 5 ? [5] : [3, 2]) {
+    const then = years.find((y) => Math.abs(daysBetween(y.end, last.end) - back * 365.25) <= 40)?.[key];
+    if (then != null) return then > 0 ? yearlyRate(then, last[key]!, back) : null;
+  }
+  return null;
+}

@@ -1,9 +1,4 @@
 {
-  "src/server/bulk.ts": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/shared/company-numbers.ts": {
     "complexity": {
       "count": 1

@@ -29,8 +29,8 @@ function lines(v: StockValues["values"]): [string, string, string?][] {
     ["Earnings steadiness", rank(v.steadiness!)],
     ["EPS growth, 3 years", ...growth(v.epsGrowth!)],
     ["Sales growth, 3 years", ...growth(v.salesGrowth!)],
-    ["P/E", ratio(v.priceEarnings!, 1)],
-    ["P/E vs big companies", typeof v.peVsMarket === "number" ? `${ratio(v.peVsMarket, 2)}×` : "—"],
+    ["P/E", (v.epsEstimated && v.priceEarnings !== null ? "~" : "") + ratio(v.priceEarnings!, 1)],
+    ["P/E vs big companies", typeof v.peVsMarket === "number" ? `${v.epsEstimated ? "~" : ""}${ratio(v.peVsMarket, 2)}×` : "—"],
   ];
 }
 

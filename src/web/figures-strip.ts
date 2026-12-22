@@ -41,12 +41,12 @@ export interface StripColors {
 interface Row {
   name: string;
   of: (p: Period) => number | null;
-  show: (value: number) => string;
+  show: (value: number, period: Period) => string;
   change: (p: Period) => number | null;
 }
 
 const ROWS: Row[] = [
-  { name: "EPS", of: (p) => p.eps, show: (v) => v.toFixed(2), change: (p) => p.epsChange },
+  { name: "EPS", of: (p) => p.eps, show: (v, p) => (p.epsEstimated ? "~" : "") + v.toFixed(2), change: (p) => p.epsChange },
   { name: "sales", of: (p) => p.sales, show: amount, change: (p) => p.salesChange },
   { name: "Margin", of: (p) => p.margin ?? null, show: (v) => `${v.toFixed(1)}%`, change: () => null },
 ];
@@ -60,9 +60,11 @@ interface Cell {
 }
 
 function cell(row: Row, period: Period, before: Period | undefined): Cell {
-  const value = row.of(period), then = before ? row.of(before) : null, change = row.change(period);
-  const now = value === null ? "—" : row.show(value);
-  return { now, both: then === null ? now : `${now} vs ${row.show(then)}`, percent: change === null ? "" : signed(change), change };
+  // A filed figure and an estimate aren't for comparing.
+  const alike = before && (row.name !== "EPS" || before.epsEstimated === period.epsEstimated) ? before : null;
+  const value = row.of(period), then = alike ? row.of(alike) : null, change = row.change(period);
+  const now = value === null ? "—" : row.show(value, period);
+  return { now, both: then === null ? now : `${now} vs ${row.show(then, alike!)}`, percent: change === null ? "" : signed(change), change };
 }
 
 /** The chart library's logo has the bottom left corner. */

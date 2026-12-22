@@ -10,7 +10,7 @@ import { currentBase, findBases } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
-import { businessScore, groupRating, letter } from "../shared/formulas.ts";
+import { groupRating } from "../shared/formulas.ts";
 import { growthValues, meets, MEASURES, MAX_RULES, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule, type Series } from "../shared/measures.ts";
 import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
@@ -71,6 +71,8 @@ function valueWithoutFigures(info: SymbolInfo, company: Company | undefined, pri
   return shares && { shares, marketValue: shares * price };
 }
 
+const estimates = (company: Company | undefined): Record<string, Value> => (company?.quarters.at(-1)?.epsEstimated ? { epsEstimated: true } : {});
+
 /** What every stock is measured with. `intern` keeps one copy of each day's text. */
 interface Common {
   index: readonly Bar[];
@@ -98,6 +100,7 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
     firstTrade: extras.firstTradeDate,
     exchange: info.exchange,
     description: company?.industry || null,
+    ...estimates(company),
     ...resultsValues(latestResults(company?.quarters ?? [], announced), series),
     ...valueWithoutFigures(info, company, price),
   };
@@ -178,18 +181,6 @@ export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promis
   builder.finish();
 }
 
-/** Ranks the mean of each company's sales, margin and return ranks, once for each set of grades. */
-const businessGrades = new WeakMap<Grades, Map<string, string>>();
-function business(grades: Grades) {
-  let found = businessGrades.get(grades);
-  if (!found) {
-    const means = Object.entries(grades.ranks).map(([symbol, r]) => ({ symbol, mean: businessScore([r.sales, r.margin, r.roe]) }));
-    found = new Map([...rankMetrics(means, ["mean"])].flatMap(([s, r]) => (r.mean === null ? [] : [[s, letter(r.mean)] as const])));
-    businessGrades.set(grades, found);
-  }
-  return found;
-}
-
 type Standing = ReturnType<ReturnType<typeof standings>["get"]>;
 
 /** The stock's industry group; `rating` stands in for a group that isn't ranked. */
@@ -219,14 +210,13 @@ function strengthValues(strength: Rating | undefined): Record<string, Value> {
 /** What is ranked against other stocks, and can change between builds. */
 function ranked({ grades, prices }: Ranks) {
   const groups = standings();
-  const lower = grades && business(grades);
   const combined = grades?.strength;
   return (symbol: string): Record<string, Value> => {
     return {
       combined: combined?.combined[symbol] ?? null,
       earnings: grades?.ranks[symbol]?.earnings ?? null,
       ...strengthValues(prices?.ratings[symbol]),
-      business: lower?.get(symbol) ?? null,
+      business: grades?.ranks[symbol]?.business ?? null,
       ...groupValues(groups.get(symbol), combined?.industry[symbol] ?? null),
     };
   };
@@ -252,7 +242,8 @@ function checked(keys: unknown): string[] {
   return keys;
 }
 
-const pick = (value: (key: string) => Value, keys: string[]) => Object.fromEntries(keys.map((k) => [k, value(k)]));
+const pick = ({ values }: Stock, value: (key: string) => Value, keys: string[]): Record<string, Value> =>
+  ({ ...Object.fromEntries(keys.map((k) => [k, value(k)])), ...(values.epsEstimated && { epsEstimated: true }) });
 
 export function screenStocks(input: unknown, ranks: Ranks): ScreenResult {
   const { rules, columns = [] } = (input ?? {}) as { rules?: unknown; columns?: unknown };
@@ -266,7 +257,7 @@ export function screenStocks(input: unknown, ranks: Ranks): ScreenResult {
     left = left.filter(({ value }) => meets(rule, value(ruleKey(rule))));
     return left.length;
   });
-  const rows = left.map(({ stock, value }) => ({ symbol: stock.symbol, name: stock.name, values: pick(value, keys) }));
+  const rows = left.map(({ stock, value }) => ({ symbol: stock.symbol, name: stock.name, values: pick(stock, value, keys) }));
   return { ...snapshot, total, after, rows };
 }
 
@@ -287,7 +278,7 @@ export function justReported(): { asOf: string | null; covered: number; rows: Ro
       volumeVsAverage: number(s, "volumeVsAverage"), offHigh: number(s, "offHigh"), yearChange: overPeriod(s.series, "changeOver", 12, "m"),
       // Until the new figures are in, the stored growth is an older quarter's.
       epsChange: awaiting ? null : number(s, "epsChange0"), salesChange: awaiting ? null : number(s, "salesChange0"),
-      ...(awaiting && { awaiting }),
+      ...(awaiting && { awaiting }), ...(s.values.epsEstimated && { epsEstimated: true }),
     };
   });
   return { asOf, covered: traded.length, rows };
@@ -306,7 +297,7 @@ export function values(input: unknown, ranks: Ranks): TableValues {
     const stock = stocks.get(String(symbol));
     if (!stock) return [];
     const have = keys.filter((k) => !COMPANY_ONLY.has(k) || k in stock.values);
-    return [{ symbol: stock.symbol, name: stock.name, values: pick(read(stock), have),
+    return [{ symbol: stock.symbol, name: stock.name, values: pick(stock, read(stock), have),
       priceDay: stock.series.time.at(-1)!, partial: stock.series.partial }];
   });
   return { ...snapshot, rows };
@@ -336,5 +327,5 @@ export async function stockValues(symbol: string, ranks: Ranks,
     throw error;
   });
   const all = MEASURES.map((m) => m.id);
-  return { ...snapshot, asOf: fresh.series.time.at(-1) ?? null, symbol, name: fresh.name, values: pick(reader(ranks)(fresh), all) };
+  return { ...snapshot, asOf: fresh.series.time.at(-1) ?? null, symbol, name: fresh.name, values: pick(fresh, reader(ranks)(fresh), all) };
 }

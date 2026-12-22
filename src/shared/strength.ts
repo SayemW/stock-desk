@@ -99,12 +99,10 @@ export function strengthBuilder(benchmark: readonly { time: string }[], listed: 
     });
   }
 
-  /** `hidden` has the 12-month ratings that aren't shown: the combined rating still goes by them. */
   function finish() {
     const date = calendar.at(-1);
     if (!date) return null;
     const rated = PERIODS.map((period, i) => strengthRatings(now[i]!, STRENGTH[period]));
-    const hidden: Record<string, number | null> = Object.fromEntries([...unshown].map((symbol) => [symbol, rated[2]!.get(symbol) ?? null]));
     for (const symbol of unshown) for (const found of rated) found.delete(symbol);
     const ratings: Record<string, Rating> = Object.fromEntries(now[0]!.map(({ key }) =>
       [key, { months3: rated[0]!.get(key) ?? null, months6: rated[1]!.get(key) ?? null, months12: rated[2]!.get(key) ?? null }]));
@@ -114,7 +112,7 @@ export function strengthBuilder(benchmark: readonly { time: string }[], listed: 
       return { date: calendar.at(-1 - back) ?? null, ranks };
     });
     const ranked = now[0]!.filter((row) => row.ranked).length;
-    return { date, ranked, counts: countRated(Object.values(ratings), PERIODS), prior, ratings, hidden };
+    return { date, ranked, counts: countRated(Object.values(ratings), PERIODS), prior, ratings };
   }
 
   return { add, finish };
