@@ -142,18 +142,22 @@ async function withPredecessor(cik: number, symbol: string, facts: CompanyFacts)
     await addFilers(then, new Date(current.succeeded!), 1);
     return [...new Set([...((await filersByName())[key] ?? []), ...(then[key] ?? [])])].filter((c) => c !== cik);
   });
-  for (const old of candidates.slice(0, 5)) {
+  const day = current.succeeded;
+  const matches = [];
+  for (const old of candidates) {
     const former = await submissions(old);
     if (former.tickers.length > 0) continue;
-    const joined = joinFacts(await companyFacts(old), facts);
-    if (!joined) continue;
-    return {
-      facts: joined,
-      announcements: [...new Set([...former.announcements, ...current.announcements])].sort(),
-      reports: [...former.reports, ...current.reports],
-    };
+    const joined = joinFacts(await companyFacts(old), facts, day);
+    if (joined) matches.push({ joined, former });
   }
-  return alone;
+  // Two that fit can't be told apart, so neither is taken.
+  const [match] = matches;
+  if (!match || matches.length > 1) return alone;
+  return {
+    facts: match.joined,
+    announcements: [...new Set([...match.former.announcements.filter((a) => a < day), ...current.announcements])].sort(),
+    reports: [...match.former.reports.filter((r) => r.end <= day), ...current.reports],
+  };
 }
 
 export async function companyFinancials(symbol: string, splits: Split[]): Promise<Financials> {

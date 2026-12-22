@@ -56,10 +56,10 @@ test("a company with nothing filed says so", () => {
 test("a new holding company's figures join the old company's only if they agree", () => {
   const older = facts([], year(2025, [10, 11, 12, 13], "2025-08-01"));
   const newer = facts([], [f("2025-07-01", "2025-09-30", 20, "2026-10-30"), ...year(2025, [10, 11, 12, 13], "2026-10-30")]);
-  const joined = joinFacts(older, newer)!;
+  const joined = joinFacts(older, newer, "2026-07-01")!;
   assert.equal(financials(joined, []).quarters.length, 5);
   assert.deepEqual(financials(joined, []).years.map((y) => y.sales), [46]);
-  assert.equal(joinFacts(older, facts([], year(2025, [1, 2, 3, 4], "2026-10-30"))), null);
+  assert.equal(joinFacts(older, facts([], year(2025, [1, 2, 3, 4], "2026-10-30")), "2026-07-01"), null);
 });
 
 test("a report that SEC's data lacks leaves a row that says so, not a silent gap", () => {
@@ -71,4 +71,22 @@ test("a report that SEC's data lacks leaves a row that says so, not a silent gap
   const result = financials(data, [], [], [report("a", "2026-03-31"), report("b", "2026-06-30"), report("c", "2026-09-30")]);
   assert.deepEqual(result.quarters.map((q) => [q.end, q.sales]), [["2026-03-31", 1], ["2026-06-30", null], ["2026-09-30", 2]]);
   assert.deepEqual(result.missing!.map((m) => m.end), ["2026-06-30"]);
+});
+
+test("zeros, or one period under two names, don't show that two companies are one", () => {
+  const q = (y: number, val: number) => f(`${y}-01-01`, `${y}-03-31`, val, `${y}-05-01`);
+  const data = (first: number, shared: number) => ({ facts: { "us-gaap": {
+    EarningsPerShareDiluted: { units: { "USD/shares": [q(first, 9), q(2025, shared)] } },
+    EarningsPerShareBasic: { units: { "USD/shares": [q(2025, shared)] } },
+  } } }) as CompanyFacts;
+  assert.equal(joinFacts(data(2024, 0), data(2026, 0), "2026-07-01"), null);
+  assert.equal(joinFacts(data(2024, 5), data(2026, 5), "2026-07-01"), null);
+});
+
+test("what the old company reports after the change stays its own", () => {
+  const shared = [f("2023-01-01", "2023-03-31", 1, "2023-05-01"), f("2024-01-01", "2024-03-31", 2, "2024-05-01")];
+  const older = facts([], [...shared, f("2026-01-01", "2026-03-31", 777, "2026-05-01")]);
+  const newer = facts([], [...shared, f("2025-01-01", "2025-03-31", 456, "2025-05-01")]);
+  const joined = joinFacts(older, newer, "2025-07-01")!;
+  assert.deepEqual(financials(joined, []).quarters.map((q) => q.sales), [1, 2, 456]);
 });

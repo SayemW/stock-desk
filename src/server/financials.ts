@@ -128,11 +128,14 @@ function periods(eps: Value[], sales: Value[], announcements: string[]): Period[
 
 /**
  * One company's facts under two SEC numbers, as when a new holding company takes over. Null unless
- * the two report the same figures for at least two of the same periods, and seldom different ones:
- * a name alone doesn't make them one company.
+ * the two report the same figures, other than zero, for periods ending on at least two days, and
+ * seldom different ones: a name alone doesn't make them one company. Only what the old company
+ * reports for periods up to `succeeded` is taken: it may go on reporting on its own.
  */
-export function joinFacts(older: CompanyFacts, newer: CompanyFacts): CompanyFacts | null {
-  let same = 0;
+export function joinFacts(former: CompanyFacts, newer: CompanyFacts, succeeded: string): CompanyFacts | null {
+  const older = upTo(former, succeeded);
+  const same = new Set<string>();
+  let equal = 0;
   let different = 0;
   const facts: NonNullable<CompanyFacts["facts"]> = {};
   for (const data of [older, newer]) {
@@ -150,12 +153,28 @@ export function joinFacts(older: CompanyFacts, newer: CompanyFacts): CompanyFact
       for (const f of older.facts?.[taxonomy]?.[name]?.units[unit] ?? []) before.set(`${f.start} ${f.end}`, f.val);
       for (const f of new Map(list.map((f) => [`${f.start} ${f.end}`, f])).values()) {
         const value = before.get(`${f.start} ${f.end}`);
-        if (value === f.val) same++;
-        else if (value !== undefined) different++;
+        if (value === undefined || (value === 0 && f.val === 0)) continue;
+        if (value === f.val) {
+          equal++;
+          same.add(f.end);
+        } else different++;
       }
     }
   }
-  return same >= 2 && different <= same / 4 ? { facts } : null;
+  return same.size >= 2 && different <= equal / 4 ? { facts } : null;
+}
+
+/** The facts about periods ending no later than `day`. */
+function upTo(data: CompanyFacts, day: string): CompanyFacts {
+  const facts: NonNullable<CompanyFacts["facts"]> = {};
+  for (const [taxonomy, tags] of Object.entries(data.facts ?? {})) {
+    for (const [tag, { units }] of Object.entries(tags)) {
+      (facts[taxonomy] ??= {})[tag] = {
+        units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, list.filter((f) => f.end <= day)])),
+      };
+    }
+  }
+  return { facts };
 }
 
 /** Reports in the index from which the facts hold nothing at all. */
