@@ -1,5 +1,6 @@
 // The stock being looked at: its name, chart, header, ratings, fiscal years and side panel.
 import { INDEXES } from "../shared/market.ts";
+import { withToday, type LiveAnswer } from "../shared/live.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, SymbolInfo } from "../shared/types.ts";
@@ -25,7 +26,7 @@ interface Parts {
 
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 
-const dayText = (day: string) =>
+export const dayText = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 const infoOf = async (symbol: string) => {
@@ -68,6 +69,15 @@ export class StockView {
     if (asked && asked === this.#current) this.#parts.chart.show(asked.history, index, asked.figures, this.#parts.timeframe());
   }
 
+  /** Today's bar so far, for the header and the date; the chart keeps its scroll. */
+  update(today: LiveAnswer["today"]) {
+    const current = this.#current;
+    if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;
+    // Changed in place: a drawing still waiting for the S&P 500 then takes the newer prices.
+    current.history = withToday(current.history, today.bar);
+    this.#showLatest(current.history);
+  }
+
   setRankings(next: Rankings) {
     this.#rankings = next;
     this.#showRanks();
@@ -90,10 +100,14 @@ export class StockView {
     this.#parts.panels.show({ symbol: this.symbol, history: null, error: message });
   }
 
-  #showPrices(history: History) {
+  #showLatest(history: History) {
     const latest = history.bars.at(-1)?.time;
     $("#today").textContent = latest ? dayText(latest) : "";
     this.#header.show(history.symbol, history);
+  }
+
+  #showPrices(history: History) {
+    this.#showLatest(history);
     this.#parts.panels.show({ symbol: history.symbol, history });
     this.#parts.priced(history);
   }
@@ -133,7 +147,8 @@ export class StockView {
     if (this.symbol !== symbol) return;
     showYears($("#years"), figures);
     if (typeof figures === "string") return;
-    this.#current = { history, figures };
+    // The history there may have today's newer prices by now.
+    this.#current = { history: this.#current?.history ?? history, figures };
     await this.redraw();
   }
 }
