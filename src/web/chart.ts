@@ -3,6 +3,7 @@ import {
 } from "lightweight-charts";
 import { aggregate, relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History } from "../shared/types.ts";
+import { makeBases } from "./bases.ts";
 import { amount, el, price, signed } from "./format.ts";
 
 const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -37,7 +38,9 @@ export function makeChart(container: HTMLElement, legend: HTMLElement) {
   chart.panes()[1]!.setStretchFactor(1);
   const averages = [0, 1, 2].map(() => chart.addSeries(LineSeries, { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }));
   const markers = createSeriesMarkers(bars);
+  const bases = makeBases(chart, bars, "#7a7f1f");
   let shown: Bar[] = [];
+  let baseText = "";
 
   function describe(bar: Bar | undefined, lengths: [number, string][]) {
     if (!bar) return legend.replaceChildren();
@@ -48,6 +51,7 @@ export function makeChart(container: HTMLElement, legend: HTMLElement) {
       el("span", `${bar.time}  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}  ${signed(change)}  Vol ${amount(bar.volume)}   `),
       ...lengths.map(([length, c]) => el("span", `${length}-bar avg  `, { style: `color:${c}` })),
       el("span", "RS vs S&P 500", { style: "color:#d08a00" }),
+      el("div", baseText, { style: "color:#7a7f1f" }),
     );
   }
 
@@ -72,8 +76,11 @@ export function makeChart(container: HTMLElement, legend: HTMLElement) {
       volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: b.close >= (shown[i - 1]?.close ?? b.open) ? up : down })));
       volumeAverage.setData(line(sma(shown.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
       rs.setData(index ? relativeStrength(shown, aggregate(index.bars, timeframe)) : []);
+      const found = bases.show(history.bars, shown, timeframe);
+      baseText = found.text;
       // Each announcement goes on the first bar on or after its day.
       markers.setMarkers([
+        ...found.markers,
         ...(figures?.quarters ?? []).flatMap((q) => {
           const bar = q.announced ? shown.find((b) => b.time >= q.announced!) : undefined;
           if (!bar) return [];
