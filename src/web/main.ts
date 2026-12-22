@@ -127,6 +127,8 @@ async function select(next: string) {
     const history = await get<History>(`history/${enc(next)}`);
     if (symbol !== next) return;
     current = { history, figures: null };
+    const latest = history.bars.at(-1)?.time;
+    $("#today").textContent = latest ? new Date(`${latest}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "";
     header.show(next, history);
     // After the prices, which the server measures from where it hasn't yet.
     void loadRanks();
@@ -238,6 +240,18 @@ $("#delete-list").onclick = () => {
     void changeList(`watch/${picker.value}`, "DELETE");
   }
 };
+
+// The block beside the chart folds away, and stays as it was left.
+function fold(folded: boolean) {
+  document.body.classList.toggle("folded", folded);
+  localStorage.setItem("folded", folded ? "1" : "");
+  const button = $("#fold");
+  button.textContent = folded ? "›" : "‹";
+  button.title = folded ? "Show ratings and fiscal years" : "Fold ratings and fiscal years away";
+  button.setAttribute("aria-label", button.title);
+  button.setAttribute("aria-expanded", String(!folded));
+}
+$("#fold").onclick = () => fold(!document.body.classList.contains("folded"));
 
 function press(group: string, attribute: string, value: string) {
   for (const b of document.querySelectorAll<HTMLButtonElement>(`${group} button`)) {
@@ -355,6 +369,7 @@ async function showDownload() {
 void showDownload();
 press("#timeframes", "t", timeframe);
 setSize(localStorage.getItem("size") ?? "small");
+fold(localStorage.getItem("folded") === "1");
 lists = await api<Watchlist[]>("watch");
 openList(Number(localStorage.getItem("watchlist")));
 const inAddress = () => decodeURIComponent(location.hash.slice(1)).toUpperCase();
