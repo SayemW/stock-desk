@@ -49,6 +49,8 @@ export interface Period {
   margin?: number | null;
   /** True when worked out as the difference of two reported totals (usually the fourth quarter). */
   epsDerived: boolean;
+  /** Not filed, but worked out from the profit and the share count. */
+  epsEstimated?: true;
   salesDerived: boolean;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;
@@ -75,6 +77,8 @@ export interface Row {
   salesChange: number | null;
   /** New results are out, but their figures aren't in SEC's data yet. */
   awaiting?: boolean;
+  /** `epsChange` is of estimates, not of filed figures. */
+  epsEstimated?: true;
 }
 
 export interface Watchlist {

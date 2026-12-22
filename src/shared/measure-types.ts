@@ -69,7 +69,7 @@ export interface StockValues extends Snapshot {
  * A column, or an id to ask values for, is a measure's id, or "id:n:unit" for a measure with a
  * period (as "changeOver:3:w"); values come back under the same string.
  */
-/** POST /api/screen {rules, columns}. */
+/** POST /api/screen {rules, columns}. Beside the ids asked for, `values` has `epsEstimated` where earnings per share are estimates. */
 export interface ScreenResult extends Snapshot {
   /** Stocks looked at. */
   total: number;
