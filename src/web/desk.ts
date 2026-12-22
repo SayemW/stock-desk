@@ -3,67 +3,112 @@
 import { readTable, type ShortTable, type Table } from "../shared/files.ts";
 import type { Rule, StockValues, Value } from "../shared/measure-types.ts";
 import { IN, MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
+import { lengthName } from "../shared/ready.ts";
 import { REPORTS as TITLES } from "../shared/reports.ts";
 import { search } from "../shared/search.ts";
 import { fromTable, justReported, readAsked, readScreen, resultsExpected, screen, topRated, values, type Stocks } from "../shared/stocks.ts";
 import { Refused } from "./own.ts";
 
-/** Fetches one file of the night's set by its name, and says so with a `Refused` of 404 where there is none. */
+/**
+ * Fetches one file by its name, and says so with a `Refused` of 404 where there is none. "first" is of
+ * the newest night, and every other file of the same night as the "first" fetched last.
+ */
 export type GetFile = (name: string) => Promise<unknown>;
 
-/** "changeOver:37:d" is in the file "period/changeOver-37d". */
-const fileOf = (key: string) => {
-  const { measure, n, unit } = parseKey(key)!;
-  return `period/${measure.id}-${n}${unit}`;
-};
 const UNITS = { d: "days", w: "weeks", m: "months" };
+/** So often a question begins again where the night changes under it. */
+const TRIES = 3;
 
-/** The table of all stocks, read from as many files as a question needs. */
-function makeTable(get: GetFile) {
-  const files = new Map<string, Promise<unknown>>();
+/** The files are of different nights, or those of this night are gone. */
+class Moved extends Error {}
+
+/** What has been read of one night. */
+class Night {
+  #get: GetFile;
+  #files = new Map<string, Promise<ShortTable>>();
+  #first: Promise<Table> | null = null;
+
+  constructor(get: GetFile) {
+    this.#get = get;
+  }
+
   /** Once for each file; one that failed is asked for again the next time. */
-  function file<T>(name: string): Promise<T> {
-    const held = files.get(name);
-    if (held) return held as Promise<T>;
-    const asked = get(name);
-    files.set(name, asked);
-    asked.catch(() => files.delete(name));
-    return asked as Promise<T>;
+  #file(name: string): Promise<ShortTable> {
+    const held = this.#files.get(name);
+    if (held) return held;
+    const asked = this.#get(name) as Promise<ShortTable>;
+    this.#files.set(name, asked);
+    asked.catch(() => this.#files.delete(name));
+    return asked;
   }
 
-  /** What has been read so far, as one table: the first part has the ratings and the usual columns. */
-  let table: Table | null = null;
-  const read = new Set<string>();
-  async function part(name: "first" | "table") {
-    const short = await file<ShortTable>(name);
-    if (read.has(name)) return;
-    read.add(name);
-    const next = readTable(short);
-    table = table ? { ...table, columns: { ...table.columns, ...next.columns } } : next;
+  /** The first part has the stocks, the ratings and the usual columns. The others' columns are added to it. */
+  table(): Promise<Table> {
+    this.#first ??= this.#file("first").then(readTable);
+    this.#first.catch(() => { this.#first = null; });
+    return this.#first;
   }
 
-  async function period(key: string) {
-    const { measure, n, unit } = parseKey(key)!;
-    try {
-      const { columns } = readTable(await file<ShortTable>(fileOf(key)));
-      table!.columns[key] = Object.values(columns)[0]!;
-    } catch (error) {
-      if (error instanceof Refused && error.status === 404) throw new Error(`“${measure.name}” isn't worked out for ${n} ${UNITS[unit]}. Please choose another length.`, { cause: error });
-      throw error;
+  /**
+   * The columns are put together by their place, and one new stock moves all places after it. So a
+   * file of another night would show one stock's figure beside another's name.
+   */
+  async columns(name: string): Promise<Table["columns"]> {
+    const { updated } = await this.table();
+    const short = await this.#file(name).catch((error: unknown) => {
+      throw error instanceof Refused && error.status === 404 ? new Moved() : error;
+    });
+    if (short.updated !== updated) throw new Moved();
+    return readTable(short).columns;
+  }
+}
+
+interface Wanted {
+  /** Left blank where nobody has made them. */
+  keys: readonly string[];
+  /** Without one of these there is no answer: a rule can't be left out. */
+  needed?: readonly string[];
+  /** Whether files of a single length are worth fetching. */
+  lengths?: boolean;
+}
+
+async function stocksOf(night: Night, { keys, needed = [], lengths = true }: Wanted): Promise<Stocks> {
+  const table = await night.table();
+  // The usual length of a period may be named or left out.
+  const missing = (of: readonly string[]) => {
+    const known = fromTable(table);
+    return table.symbols.length ? of.filter((key) => !Object.hasOwn(table.columns, key) && known.value(0, key) === undefined) : [];
+  };
+  const all = [...new Set([...keys, ...needed])];
+  if (missing(all).length) Object.assign(table.columns, await night.columns("table"));
+  if (lengths) {
+    await Promise.all(missing(all).map(async (key) => {
+      const name = lengthName(key);
+      if (name) table.columns[key] = Object.values(await night.columns(`period/${name}`))[0]!;
+    }));
+  }
+  for (const key of missing(needed)) {
+    const asked = parseKey(key);
+    if (asked?.measure.period) throw new Error(`“${asked.measure.name}” isn't worked out for ${asked.n} ${UNITS[asked.unit]}. Please choose another length.`);
+  }
+  return fromTable(table);
+}
+
+/** The stocks of the night that the page has, or of a newer one where that is over. */
+function makeTable(get: GetFile) {
+  let night = new Night(get);
+  return async function stocks(wanted: Wanted): Promise<Stocks> {
+    for (let i = 0; i < TRIES; i++) {
+      const asked = night;
+      try {
+        return await stocksOf(asked, wanted);
+      } catch (error) {
+        if (!(error instanceof Moved)) throw error;
+        // Another question may have begun the new night already.
+        if (night === asked) night = new Night(get);
+      }
     }
-  }
-
-  /** The stocks, once every one of these keys can be answered. Without `lengths`, one that only a file of its own has is left out. */
-  return async function stocks(keys: readonly string[], lengths = true): Promise<Stocks> {
-    await part("first");
-    // The usual length of a period may be named or left out.
-    const missing = () => {
-      const known = fromTable(table!);
-      return table!.symbols.length ? keys.filter((key) => !Object.hasOwn(table!.columns, key) && known.value(0, key) === undefined) : [];
-    };
-    if (missing().length) await part("table");
-    if (lengths) await Promise.all(missing().filter((key) => parseKey(key)?.measure.period).map(period));
-    return fromTable(table!);
+    throw new Error("The figures are just being replaced. Please try again in a moment.");
   };
 }
 
@@ -81,7 +126,7 @@ export function makeDesk(get: GetFile) {
 
   async function report(name: string) {
     const { keys, of, column } = REPORTS[name as keyof typeof REPORTS];
-    const found = of(await stocks([...PICKED, ...keys]));
+    const found = of(await stocks({ keys: [...PICKED, ...keys] }));
     return { ...found, ...(column && { column }), title: TITLES[name as keyof typeof REPORTS], expected: found.covered, complete: true };
   }
 
@@ -89,13 +134,13 @@ export function makeDesk(get: GetFile) {
     const asked = readScreen(payload);
     if (typeof asked === "string") throw new Refused(400, asked);
     const ruled = asked.rules.filter((rule: Rule) => rule.measure !== IN).map(ruleKey);
-    return screen(await stocks([...ROW, ...asked.columns, ...ruled]), asked);
+    return screen(await stocks({ keys: [...ROW, ...asked.columns], needed: ruled }), asked);
   }
 
   async function some(payload: unknown, lengths = true) {
     const asked = readAsked(payload);
     if (typeof asked === "string") throw new Refused(400, asked);
-    return values(await stocks([...ROW, ...asked.ids], lengths), asked);
+    return values(await stocks({ keys: [...ROW, ...asked.ids], lengths }), asked);
   }
 
   /** Every measure of one stock. */
@@ -107,7 +152,7 @@ export function makeDesk(get: GetFile) {
   }
 
   async function find(text: string) {
-    const { symbols, names, value } = await stocks([]);
+    const { symbols, names, value } = await stocks({ keys: [] });
     return search(symbols.map((symbol, i) => ({ symbol, name: names[i]!, exchange: String(value(i, "exchange") ?? "") })), text);
   }
 
