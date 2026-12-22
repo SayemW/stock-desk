@@ -24,6 +24,7 @@ import { INDEXES } from "../shared/market.ts";
 import { makePanels } from "./panels.ts";
 import { makeReports } from "./reports.ts";
 import { showFigures } from "./figures.ts";
+import { makeHeader } from "./header.ts";
 import { el } from "./format.ts";
 import { makeTable } from "./table.ts";
 
@@ -57,6 +58,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
 ]);
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), select);
 const status = $("#status");
+const header = makeHeader($("#company"));
 const enc = encodeURIComponent;
 
 let priceStatus: BulkStatus | null = null;
@@ -103,6 +105,7 @@ async function select(next: string) {
   location.hash = next;
   table.select(next);
   showKeep();
+  header.show(next, null);
   status.textContent = "";
   $("#title").textContent = `${next} …`;
   showFigures($("#financials"), "Getting the company's figures…");
@@ -112,6 +115,7 @@ async function select(next: string) {
     const history = await get<History>(`history/${enc(next)}`);
     if (symbol !== next) return;
     current = { history, figures: null };
+    header.show(next, history);
     if (!INDEXES.some((i) => i.symbol === next)) showPressure($("#pressure"), history.bars);
     panels.show({ symbol, history });
     alerts.observe(symbol, history.bars, history.fetchedAt);
@@ -321,6 +325,7 @@ async function showDownload() {
     priceStatus = s;
     panels.refresh("technical");
     showRanks();
+    header.refresh();
     const done = s.loaded + s.noData;
     const c = s.companies;
     grades = c.complete ? await api<Grades>("company-ratings").catch(() => null) : null;

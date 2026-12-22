@@ -79,6 +79,9 @@ the latest session. All four reports require a close of at least $10 and an aver
 - Bases found and drawn (cup with handle, double bottom, flat base and others) with the buy point,
   the depth and length, and the zones for buying, taking a profit and cutting a loss.
 - Earnings and sales by quarter lined up with the chart.
+- Over the chart, the company at a glance: last price and change, volume against normal, average
+  volume in shares and dollars, distance from the 52-week high and to the buy point, daily range,
+  market value, relative strength, and the industry group with its rank among all groups.
 - Drawing tools, comparing stocks, a crosshair, a library of indicators, saved layouts.
 - Seeing everything as it was on a past day.
 
