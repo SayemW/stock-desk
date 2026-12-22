@@ -87,17 +87,19 @@ function yearsUp(years: readonly Period[]): CompanyNumbers["yearsUp"] {
   return compared.length ? { up: compared.filter(Boolean).length, of: compared.length } : null;
 }
 
+const NO_YEAR = { netIncome: null, grossProfit: null, operatingIncome: null, equity: null, operatingCashFlow: null, longTermDebt: null };
+
 /** What the last fiscal year's figures give; nothing without a recent one. */
 function yearFigures(company: Company, year: Period | null) {
-  const annual = year && company.annual;
+  const annual = year ? company.annual : NO_YEAR, sales = year && year.sales;
   return {
-    grossMargin: percentOf(annual?.grossProfit, year?.sales),
-    operatingMargin: percentOf(annual?.operatingIncome, year?.sales),
-    netMargin: percentOf(annual?.netIncome, year?.sales),
-    returnOnEquity: percentOf(annual?.netIncome, annual?.equity),
-    operatingCashFlow: annual?.operatingCashFlow ?? null,
-    longTermDebt: annual?.longTermDebt ?? null,
-    debtToEquity: over(annual?.longTermDebt ?? null, annual?.equity ?? null),
+    grossMargin: percentOf(annual.grossProfit, sales),
+    operatingMargin: percentOf(annual.operatingIncome, sales),
+    netMargin: percentOf(annual.netIncome, sales),
+    returnOnEquity: percentOf(annual.netIncome, annual.equity),
+    operatingCashFlow: annual.operatingCashFlow,
+    longTermDebt: annual.longTermDebt,
+    debtToEquity: over(annual.longTermDebt, annual.equity),
   };
 }
 
