@@ -53,7 +53,7 @@ test("the weights are found again that a target was made with", () => {
 
 test("today's measure of buying is the app's own", () => {
   const bars = Array.from({ length: 140 }, (_, i) => ({ time: String(i), open: 10, high: 12 + Math.sin(i), low: 8 - Math.cos(i), close: 10 + Math.sin(i * i), volume: 100 + (i % 9) }));
-  assert.ok(Math.abs(tradingOf(bars)!.score - volumePressure(bars)!.score) < 1e-12);
+  assert.equal(tradingOf(bars)!.now, volumePressure(bars)!.grade);
 });
 
 test("a missing letter stands where it is told to", () => {

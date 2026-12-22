@@ -153,34 +153,55 @@ export interface PressureDay {
   before: number;
 }
 
-/** A day's change counts this many times, and up to this much of it either way. */
-const CHANGE = { weight: 5, most: 0.08 };
+/** Lengths of the averages, in days, and what one day may count at most. */
+const PRESSURE = { place: 0.7, days: 42, most: 5, volumeDays: 20, mostVolume: 6, smooth: 2 };
+/** The line is measured against its own last year, without a stock's first days, when its averages have next to nothing in them. */
+const PRESSURE_YEAR = { days: 260, settle: 10 };
+
+/** An exponential average from the first value on, each taken with the weights there are so far. */
+function fade(days: number) {
+  const keep = 1 - 2 / (days + 1);
+  let sum = 0, weights = 0;
+  return (value: number) => {
+    sum = value + keep * sum;
+    weights = 1 + keep * weights;
+    return sum / weights;
+  };
+}
 
 /**
- * Each day scores where it closed between its true low and high, -1 to 1, and how far it moved. The
- * true range takes in the close of the day before. Days count by their volume, and the newest of 50
- * counts 50 times what the oldest does. Oldest first; null without any volume.
+ * Each day's move from the close before, and where in its range it closed, against what is usual for
+ * the stock; more on heavy volume. Smoothed over about two months, the latest is set against the past
+ * year: 0 is the stock's own mean, 1 a standard deviation above. Oldest first, as many days as there
+ * are; null for too few, and where the line never moves.
  */
 export function pressureScore(days: readonly PressureDay[]): number | null {
-  let score = 0, total = 0;
-  days.forEach(({ high, low, close, volume, before }, i) => {
-    const top = Math.max(high, before), bottom = Math.min(low, before);
-    const place = top > bottom ? (2 * close - top - bottom) / (top - bottom) : 0;
-    const change = Math.max(-CHANGE.most, Math.min(CHANGE.most, close / before - 1));
-    score += (i + 1) * volume * (place + CHANGE.weight * change);
-    total += (i + 1) * volume;
+  const usualMove = fade(PRESSURE.days), usualVolume = fade(PRESSURE.volumeDays), slow = fade(PRESSURE.days), smooth = fade(PRESSURE.smooth);
+  const line = days.map(({ high, low, close, volume, before }) => {
+    const move = (close - before + PRESSURE.place * (2 * close - high - low)) / before;
+    const usual = usualMove(Math.abs(move)), traded = usualVolume(volume);
+    const held = usual ? Math.max(-PRESSURE.most, Math.min(PRESSURE.most, move / usual)) : 0;
+    return smooth(slow(held * Math.cbrt(traded ? Math.min(PRESSURE.mostVolume, volume / traded) : 0)));
   });
-  return total ? score / total : null;
+  const year = line.slice(PRESSURE_YEAR.settle).slice(-PRESSURE_YEAR.days);
+  if (!year.length) return null;
+  const mean = year.reduce((sum, x) => sum + x, 0) / year.length;
+  const deviation = Math.sqrt(year.reduce((sum, x) => sum + (x - mean) ** 2, 0) / year.length);
+  return deviation ? (year.at(-1)! - mean) / deviation : null;
 }
 
 /** The score each letter starts at. */
 const PRESSURE_LETTERS: [from: number, letter: string][] = [
-  [0.52, "A+"], [0.32, "A"], [0.27, "A-"], [0.21, "B+"], [0.15, "B"], [0.11, "B-"],
-  [0.09, "C+"], [0.03, "C"], [0, "C-"], [-0.02, "D+"], [-0.09, "D"], [-0.13, "D-"],
+  [1.35, "A+"], [0.9, "A"], [0.75, "A-"], [0.6, "B+"], [0.4, "B"], [0.25, "B-"],
+  [0.15, "C+"], [0, "C"], [-0.1, "C-"], [-0.2, "D+"], [-0.55, "D"], [-0.7, "D-"],
 ];
+/** With no more daily bars than this, a year to compare with isn't there yet, and C is the best. */
+const YOUNG = { bars: 360, best: 0 };
 
-export function pressureLetter(score: number): string {
-  return PRESSURE_LETTERS.find(([from]) => score >= from)?.[1] ?? "E";
+/** `bars`: how many daily bars the stock has. */
+export function pressureLetter(score: number, bars = Infinity): string {
+  const counted = bars > YOUNG.bars ? score : Math.min(YOUNG.best, score);
+  return PRESSURE_LETTERS.find(([from]) => counted >= from)?.[1] ?? "E";
 }
 
 // ---- Combined ----
