@@ -45,6 +45,17 @@ test("first estimates and deliveries, days after a quarter's end, aren't results
   assert.equal(expectedResults(quarters(...YEAR), latest("2027-01-05"), "2027-01-15"), "2027-01-27");
 });
 
+test("a company whose quarters have moved isn't expected on last year's days", () => {
+  const ends = ["2025-08-31", "2025-11-30", "2026-02-28", "2026-05-31", "2026-09-30"], days = ["2025-09-18", "2025-12-18", "2026-03-19", "2026-06-23", "2026-10-28"];
+  const moved = ends.map((end, i) => ({ end, announced: days[i] }) as Period);
+  assert.equal(expectedResults(moved, latest("2026-10-28"), "2026-12-22"), null);
+});
+
+test("a quarter in the list without figures, with only an estimate out, is still to come", () => {
+  const list = [...quarters(...YEAR), { end: "2026-12-31", announced: "2027-01-05" } as Period];
+  assert.equal(expectedResults(list, { day: "2027-01-05", filed: false }, "2027-01-15"), "2027-01-27");
+});
+
 test("two weeks ahead is coming", () => {
   assert.deepEqual(["2026-12-20", "2027-01-05", "2027-01-06"].map((day) => isComing(day, "2026-12-22")), [true, true, false]);
 });
