@@ -7,7 +7,8 @@ import type { Company, Financials, History, Market, SymbolInfo } from "./types.t
 export interface StockFile extends SymbolInfo {
   bars: ShortBars;
   splits: History["splits"];
-  dividends: NonNullable<History["dividends"]>;
+  /** Null where they weren't fetched, which isn't the same as none paid. */
+  dividends: NonNullable<History["dividends"]> | null;
   firstTrade: string | null;
   /** Null for a stock whose company SEC has no figures of. */
   company: Company | null;
@@ -23,7 +24,7 @@ export function stockFile(file: Omit<StockFile, "bars"> & { bars: History["bars"
 }
 
 export const historyOf = ({ symbol, bars, splits, dividends, firstTrade }: StockFile, fetchedAt: string): History =>
-  ({ symbol, bars: readBars(bars), splits, dividends, firstTradeDate: firstTrade, fetchedAt });
+  ({ symbol, bars: readBars(bars), splits, ...(dividends && { dividends }), firstTradeDate: firstTrade, fetchedAt });
 
 /** The stored quarters and years as the panel shows them. */
 export const financialsOf = ({ company }: StockFile): Financials =>
