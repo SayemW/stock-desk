@@ -13,6 +13,7 @@ import { makeAlerts } from "./alerts.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
 import { industryPanel } from "./industry-panel.ts";
+import { newsPanel } from "./news-panel.ts";
 import { makeChart } from "./chart.ts";
 import { marketPanel } from "./market-panel.ts";
 import { INDEXES } from "../shared/market.ts";
@@ -33,6 +34,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
     void select(s);
   }),
   checklist,
+  newsPanel((s, days) => chart.setNews(s, days)),
   notesPanel(() => play(false)),
   marketPanel({
     prices: (s) => get<History>(`history/${enc(s)}`),

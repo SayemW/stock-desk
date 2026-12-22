@@ -78,3 +78,8 @@ export function industryOf(symbol: string): IndustryView | null {
     strongest: rated.slice(0, 8),
   };
 }
+
+/** Every ranked group, strongest first. */
+export function groupTable() {
+  return currentGroups().map((g) => ({ rank: g.rank, name: g.name, stocks: g.members.length, strongest: g.members[0]!.symbol }));
+}
