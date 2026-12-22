@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { earningsGrowth } from "../src/shared/earnings-rating.ts";
+import { adjustedParts, earningsGrowth } from "../src/shared/earnings-rating.ts";
 import type { Company, Period } from "../src/shared/types.ts";
 
 const p = (end: string, eps: number | null) => ({ end, eps, sales: null }) as Period;
@@ -44,4 +44,28 @@ test("a quarter missing leaves the others, and the unrated say why", () => {
   assert.match(String(earningsGrowth(company([], [1]), today)), /only by the year/);
   assert.match(String(earningsGrowth(company([1]), today)), /over 200 days old/);
   assert.match(String(earningsGrowth({ ...company([]), quarters: [p("2026-09-30", 1)] }, today)), /no earlier earnings/);
+});
+
+test("adjusted earnings go before official ones, each where it's there, and only when they're used", () => {
+  const c = { ...company([1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1]), adjusted: {
+    quarters: [{ end: "2026-09-26", now: 3, before: 2 }, { end: "2026-06-30", now: -1, before: -2 }, { end: "2026-03-31", now: 1, before: 0 }],
+    growth: { end: "2026-09-30", now: 8, then: 1 },
+  } };
+  const used = earningsGrowth(c, today, true);
+  assert.ok(typeof used !== "string");
+  // Nothing can be said on a quarter before of zero, so that one stays official.
+  assert.deepEqual([used.latest, used.before, used.earlier, used.years3, used.years5], [0.5, 0.5, 0, 1, 0]);
+  assert.deepEqual(adjustedParts(c, today, true), ["latest", "before", "years3"]);
+  assert.deepEqual(earningsGrowth(c, today, false), earningsGrowth({ ...c, adjusted: undefined }, today, true));
+  assert.deepEqual(adjustedParts(c, today, false), []);
+});
+
+test("an adjusted start of three years ago without a profit gives no rate, and an old one isn't used", () => {
+  const c = company([1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1]);
+  const years3 = (growthFrom: { end: string; now: number; then: number }) => {
+    const found = earningsGrowth({ ...c, adjusted: { quarters: [], growth: growthFrom } }, today, true);
+    return typeof found === "string" ? found : found.years3;
+  };
+  assert.equal(years3({ end: "2026-09-30", now: 1, then: -1 }), null);
+  assert.equal(years3({ end: "2026-03-31", now: 8, then: 1 }), 0);
 });

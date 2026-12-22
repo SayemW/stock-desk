@@ -1,0 +1,53 @@
+name: IPO days
+# By hand only, and never on pull_request: one step is given the address that SEC asks for.
+on:
+  workflow_dispatch:
+    inputs:
+      companies:
+        description: For a trial, only these (symbols with spaces between them); empty for all
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  # The daily build's own: both ask Yahoo and SEC, so one waits for the other.
+  group: daily-data
+  # Several may wait. Otherwise the next to come would cancel the daily build that waits.
+  queue: max
+jobs:
+  find:
+    # Only what has been read and merged gets the address.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No packages are installed: the scripts use Node alone.
+      - name: Ask Yahoo for first trading days
+        run: node --disable-warning=ExperimentalWarning scripts/ipos.ts listed listed.json
+        env:
+          COMPANIES: ${{ inputs.companies }}
+      - name: Look for their prospectuses at SEC
+        shell: bash
+        # The log is public. The script prints counts only; should a line hold an address all the same, it is left out.
+        run: node --disable-warning=ExperimentalWarning scripts/ipos.ts sec listed.json ipos.csv 2>&1 | sed -uE '/@|%40/d'
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+      # Symbols, days and one of a few words, or nothing is handed out. It never prints the line that's wrong.
+      - id: check
+        if: always()
+        run: "test -s ipos.csv && ! grep -qvE '^(symbol,first_trade,ipo,kind|[A-Z.]+,[0-9-]{10},([0-9-]{10})?,(IPO|blank cheque|direct listing|not said|no priced prospectus|not found at SEC))$' ipos.csv"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.check.outcome == 'success'
+        with:
+          name: ipos
+          path: ipos.csv
+          if-no-files-found: error
+          retention-days: 30

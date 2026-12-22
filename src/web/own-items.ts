@@ -38,7 +38,7 @@ const SHELVES: Record<string, Shelf> = {
     together: (items) => JSON.stringify(items.map(([id]) => id)),
   },
   ...each("setting", ["stock-columns", "indicators", "chart-extras", "chart-type", "chart-colours", "checklist", "news-marks"]),
-  ...each("part", ["parts", "bar-width"]),
+  ...each("part", ["parts", "bar-width", "volume-share"]),
 };
 
 /** Kinds with a key for each stock. */
@@ -49,6 +49,9 @@ function shelfOf(key: string): Shelf | null {
   const found = Object.entries(BY_STOCK).find(([, start]) => key.startsWith(start) && key.length > start.length);
   return found ? whole(found[0], key.slice(found[1].length)) : null;
 }
+
+/** What kind of thing is kept under the key; null for what is only this browser's. */
+export const kindOf = (key: string) => shelfOf(key)?.kind ?? null;
 
 /** Whether what's under the key belongs to a person, and not only to this browser. */
 export const isOwn = (key: string) => shelfOf(key) !== null;
