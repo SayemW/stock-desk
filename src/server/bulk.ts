@@ -63,11 +63,18 @@ export function covers(have: number, wanted: number): boolean {
   return wanted > 0 && have >= (BULK ? wanted : Math.ceil(wanted * 0.99));
 }
 
-/** The latest day most stored stocks have prices for; null with nothing stored. */
-export function storedDay(): string | null {
-  const row = db.prepare(`SELECT json_extract(bars, '$[#-1].time') AS day, count(*) AS stocks FROM prices
-    WHERE bars IS NOT NULL GROUP BY day ORDER BY stocks DESC, day DESC LIMIT 1`).get();
-  return row?.day ? String(row.day) : null;
+/** The latest day most of `symbols` with stored prices have them for; null with nothing stored. */
+export function storedDay(symbols: Iterable<string>): string | null {
+  const wanted = new Set(symbols);
+  const stocks = new Map<string, number>();
+  const query = db.prepare(`SELECT symbol, json_extract(bars, '$[#-1].time') AS day FROM prices
+    WHERE outcome = 'ok' AND bars IS NOT NULL`);
+  for (const row of query.iterate()) {
+    const day = String(row.day);
+    if (wanted.has(String(row.symbol))) stocks.set(day, (stocks.get(day) ?? 0) + 1);
+  }
+  const [most] = [...stocks].sort(([a, m], [b, n]) => n - m || b.localeCompare(a));
+  return most?.[0] ?? null;
 }
 
 /**
