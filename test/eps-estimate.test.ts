@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withEstimates } from "../src/shared/eps-estimate.ts";
+import { countsOf, estimated, withEstimates } from "../src/shared/eps-estimate.ts";
 import type { Period } from "../src/shared/types.ts";
 
 const quarter = (end: string, sales: number | null, margin: number | null, eps: number | null = null, epsChange: number | null = null) =>
@@ -36,4 +36,22 @@ test("one quarter without earnings per share doesn't replace the filed ones; two
   assert.equal(withEstimates(list, [{ from: "", shares: 100 }]), list);
   const two = withEstimates([...list, quarter("2026-12-31", 2000, 10)], [{ from: "", shares: 100 }]);
   assert.deepEqual(two.map((q) => q.eps), [1, 1, 2, 2]);
+});
+
+test("fiscal years are estimated from their profits, the oldest by the first count, and only with the quarters", () => {
+  const year = (y: number, eps: number | null = null) => quarter(`${y}-12-31`, 9000, null, eps);
+  const annuals = [2022, 2023, 2024, 2025].map((y, i) => ({ end: `${y}-12-31`, netIncome: 100_000 * (i + 1), equity: null }));
+  const known = { counts: [{ from: "2024-02-20", shares: 100_000 }, { from: "2026-02-20", shares: 50_000 }], shares: 50_000, annuals };
+  const figures = { quarters: [quarter("2025-12-31", 1000, 10)], years: [year(2021, 0.7), year(2022), year(2023), year(2024), year(2025)] };
+  assert.deepEqual(estimated(figures, known).years.map((y) => [y.eps, y.epsChange, y.epsEstimated ?? false]),
+    [[0.7, null, false], [1, null, true], [2, 100, true], [6, 200, true], [8, (8 / 6 - 1) * 100, true]]);
+  const files = { ...figures, quarters: [quarter("2025-12-31", 1000, 10, 1.9)] };
+  assert.equal(estimated(files, known), files);
+  const filed = { ...figures, years: [year(2024, 5), year(2025, 7)] };
+  assert.equal(estimated(filed, known).years, filed.years);
+});
+
+test("counts of next to nothing aren't used", () => {
+  assert.deepEqual(countsOf({ counts: [{ from: "2025-02-20", shares: 1 }, { from: "2026-02-20", shares: 50_000_000 }], shares: 50_000_000 }).map((c) => c.from), ["2026-02-20"]);
+  assert.deepEqual(countsOf({ shares: 0 }), []);
 });

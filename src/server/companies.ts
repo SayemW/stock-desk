@@ -57,7 +57,8 @@ export function companyStatus(symbols: string[], running: boolean): CompanyStatu
 function fromStored(symbol: string, data: string, day: string | undefined): Company {
   const stored = JSON.parse(data) as Company;
   const company = day ? companyOn(stored, day) : stored;
-  return estimated({ ...company, shares: company.shares ?? yahooShares(symbol, day) });
+  const counted = { ...company, shares: company.shares ?? yahooShares(symbol, day) };
+  return estimated(counted, counted);
 }
 
 /** Each of `symbols` whose figures are here, one at a time; with a past `day`, as they were known then. */

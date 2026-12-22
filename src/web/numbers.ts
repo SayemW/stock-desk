@@ -34,16 +34,18 @@ function show(container: HTMLElement, numbers: CompanyNumbers) {
     container.append(el("h3", title), dl);
   };
   const up = numbers.yearsUp;
+  /** A mark on what rests on estimated earnings. */
+  const by = (value: number | null) => (numbers.epsEstimated && value !== null ? "~" : "");
   list("Value", [
     ["Market value", money(numbers.marketValue)],
     ["Shares", numbers.shares === null ? "—" : amount(numbers.shares)],
-    ["Price / earnings", (numbers.epsEstimated && numbers.priceEarnings !== null ? "~" : "") + fixed(numbers.priceEarnings)],
+    ["Price / earnings", by(numbers.priceEarnings) + fixed(numbers.priceEarnings)],
     ["Price / sales", fixed(numbers.priceSales)],
     ["Dividend yield", percent(numbers.dividendYield)],
     ["Beta", fixed(numbers.beta, 2)],
   ]);
   list("Growth over 3 years", [
-    ["EPS, a year", signed(numbers.epsGrowth) + (numbers.byYear.eps && numbers.epsGrowth !== null ? " †" : "")],
+    ["EPS, a year", by(numbers.epsGrowth) + signed(numbers.epsGrowth) + (numbers.byYear.eps && numbers.epsGrowth !== null ? " †" : "")],
     ["Sales, a year", signed(numbers.salesGrowth) + (numbers.byYear.sales && numbers.salesGrowth !== null ? " †" : "")],
     ["Years EPS rose", up ? `${up.up} of ${up.of}` : "—"],
   ]);
@@ -57,5 +59,5 @@ function show(container: HTMLElement, numbers: CompanyNumbers) {
     ["Debt / equity", fixed(numbers.debtToEquity, 2)],
   ]);
   if (numbers.byYear.eps || numbers.byYear.sales) container.append(el("p", "† from fiscal years"));
-  if (numbers.epsEstimated && numbers.priceEarnings !== null) container.append(el("p", "~ from estimated earnings: profit over the share count"));
+  if (by(numbers.priceEarnings) || by(numbers.epsGrowth)) container.append(el("p", "~ from estimated earnings: profit over the share count"));
 }

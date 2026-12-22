@@ -85,7 +85,7 @@ function format(c: Column, value: Value | undefined) {
 }
 
 /** What rests on earnings per share, and so on an estimate where a company files none. */
-const ON_EPS = /^(epsChange\d|priceEarnings|peVsMarket)$/;
+const ON_EPS = /^(epsChange\d|epsGrowth|priceEarnings|peVsMarket)$/;
 
 function fill(cell: HTMLTableCellElement, c: Column, value: Value | undefined, estimated = false) {
   const text = format(c, value);

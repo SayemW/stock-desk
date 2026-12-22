@@ -1,7 +1,7 @@
 // What the page asks about one stock.
 import { companyNumbers } from "../shared/company-numbers.ts";
 import { companyOn, historyOn } from "../shared/as-of.ts";
-import { countsOf, estimated, withEstimates } from "../shared/eps-estimate.ts";
+import { estimated } from "../shared/eps-estimate.ts";
 import { INDEXES } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
 import type { Company, Financials, History, Row } from "../shared/types.ts";
@@ -35,7 +35,7 @@ export async function figures(symbol: string, prices: History, day?: string): Pr
   const latest = await companyFinancials(symbol, prices.splits);
   const stored = storedCompany(symbol, day);
   const found = day ? figuresOn(latest, stored, day) : latest;
-  return stored ? { ...found, quarters: withEstimates(found.quarters, countsOf(stored)) } : found;
+  return stored ? estimated(found, stored) : found;
 }
 
 export async function row(symbol: string, day?: string): Promise<Row> {
@@ -58,7 +58,7 @@ async function companyOf(symbol: string, prices: History): Promise<Company | nul
   const state = await filingState(symbol);
   if (!state) return null;
   const record = await cached(`record:3:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
-  return estimated({ symbol, sic: state.sic, industry: state.industry, ...record });
+  return estimated({ symbol, sic: state.sic, industry: state.industry, ...record }, record);
 }
 
 export async function numbers(symbol: string, day?: string) {
