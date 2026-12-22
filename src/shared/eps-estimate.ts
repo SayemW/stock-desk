@@ -6,6 +6,8 @@ import type { Company, Period, ShareCount } from "./types.ts";
 
 /** How far back the estimates go, in days: nine quarters, as many as are stored. */
 const REACH = 780;
+/** Covers the latest quarter and the one before it. */
+const TWO_QUARTERS = 100;
 
 /** The company's share counts; the latest for all days where only that is stored. */
 export const countsOf = ({ counts, shares }: Pick<Company, "counts" | "shares">): readonly ShareCount[] =>
@@ -19,14 +21,15 @@ function estimate({ sales, margin, end }: Period, counts: readonly ShareCount[])
 }
 
 /**
- * The quarters as they are where the company files earnings per share. Where the latest quarter with
- * a profit has none, all recent ones become estimates, also those that were filed: the two aren't
+ * The quarters as they are where the company files earnings per share: a single quarter without them,
+ * such as a fourth one that can't be worked out from the year, stays blank. Where the latest two with
+ * a profit have none, all recent ones become estimates, also those that were filed: the two aren't
  * close enough to be compared with each other.
  */
 export function withEstimates(quarters: Period[], counts: readonly ShareCount[]): Period[] {
   if (!counts.length) return quarters;
   const latest = quarters.findLast((q) => estimate(q, counts) !== null);
-  if (!latest || quarters.some((q) => q.eps !== null && q.end >= latest.end)) return quarters;
+  if (!latest || quarters.some((q) => q.eps !== null && daysBetween(q.end, latest.end) <= TWO_QUARTERS)) return quarters;
   const isOld = (q: Period) => daysBetween(q.end, latest.end) > REACH;
   const recent = quarters.filter((q) => !isOld(q)).map((q) => ({ ...q, eps: estimate(q, counts), epsDerived: false, epsEstimated: true as const }));
   const changed = recent.map((q) => {

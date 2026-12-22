@@ -30,3 +30,10 @@ test("companies that file earnings per share, or have no count or profit, stay a
   assert.equal(withEstimates(none, []), none);
   assert.equal(withEstimates(noProfit, [{ from: "", shares: 100 }]), noProfit);
 });
+
+test("one quarter without earnings per share doesn't replace the filed ones; two do", () => {
+  const list = [quarter("2026-03-31", 1000, 10, 0.9), quarter("2026-06-30", 1000, 10, 0.9), quarter("2026-09-30", 2000, 10)];
+  assert.equal(withEstimates(list, [{ from: "", shares: 100 }]), list);
+  const two = withEstimates([...list, quarter("2026-12-31", 2000, 10)], [{ from: "", shares: 100 }]);
+  assert.deepEqual(two.map((q) => q.eps), [1, 1, 2, 2]);
+});

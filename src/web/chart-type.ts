@@ -1,6 +1,5 @@
 // How the prices are drawn: bars, candles or a line of closes.
-import { CandlestickSeries, LineSeries, type IChartApi, type ISeriesApi } from "lightweight-charts";
-import type { Bar } from "../shared/types.ts";
+import { CandlestickSeries, LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { el } from "./format.ts";
 
 const TYPES = {
@@ -10,6 +9,9 @@ const TYPES = {
 } as const;
 export type ChartType = keyof typeof TYPES;
 const NAMES = Object.keys(TYPES) as ChartType[];
+
+/** What any of the types is drawn from. */
+interface Candle { time: Time | string; open: number; high: number; low: number; close: number }
 
 /** A type kept from an earlier visit; bars where there's none, or one we don't know. */
 export const chartType = (kept: string | null): ChartType => NAMES.find((name) => name === kept) ?? "bars";
@@ -51,14 +53,14 @@ export function makeTypeSeries(chart: IChartApi, bars: ISeriesApi<"Bar">, { up, 
   }
   return {
     clear,
-    show(shown: Bar[], type: ChartType) {
+    show(shown: readonly Candle[], type: ChartType) {
       clear();
       const own = type === "bars";
       const color = own ? { upColor: up, downColor: down } : { upColor: "transparent", downColor: "transparent" };
       bars.applyOptions({ ...color, lastValueVisible: own, priceLineVisible: own });
       candles.applyOptions({ visible: type === "candles" });
       line.applyOptions({ visible: type === "closes" });
-      if (type === "candles") candles.setData(shown);
+      if (type === "candles") candles.setData([...shown]);
       if (type === "closes") line.setData(shown.map((b) => ({ time: b.time, value: b.close })));
       drawn = type;
     },

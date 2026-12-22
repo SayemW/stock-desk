@@ -4,7 +4,7 @@ import { countsOf, estimated, withEstimates } from "../shared/eps-estimate.ts";
 import { INDEXES } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
 import type { Company, Financials, History, Row } from "../shared/types.ts";
-import { allCompanies } from "./companies.ts";
+import { storedCompany } from "./companies.ts";
 import { cached } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { stockValues } from "./measures.ts";
@@ -21,7 +21,7 @@ export async function known(symbol: string): Promise<string> {
 /** The company's quarters and years, with the same estimates as its stored figures. */
 export async function figures(symbol: string, prices: History): Promise<Financials> {
   const found = await companyFinancials(symbol, prices.splits);
-  const [stored] = allCompanies([symbol]);
+  const stored = storedCompany(symbol);
   return stored ? { ...found, quarters: withEstimates(found.quarters, countsOf(stored)) } : found;
 }
 
@@ -39,7 +39,7 @@ export async function row(symbol: string): Promise<Row> {
 
 /** The stored company, or its figures fetched now if the pass hasn't reached it. Null if SEC has none. */
 async function companyOf(symbol: string, prices: History): Promise<Company | null> {
-  const [stored] = allCompanies([symbol]);
+  const stored = storedCompany(symbol);
   if (stored) return stored;
   const state = await filingState(symbol);
   if (!state) return null;

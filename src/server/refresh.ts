@@ -11,6 +11,7 @@ import { giveWay, readPrices } from "./pass.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { downloadShareCounts } from "./share-counts.ts";
+import { repairStored } from "./stored-repair.ts";
 import { allSymbols } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
 import type { Company } from "../shared/types.ts";
@@ -88,6 +89,8 @@ async function readCompanies(symbols: string[]) {
 }
 
 async function rankStored() {
+  // Prices as they were are better than no ratings; what wasn't put right is tried again next time.
+  await repairStored().catch((error: unknown) => console.error("Couldn't put old prices right:", (error as Error).message));
   const stocks = await allSymbols();
   const symbols = stocks.map((s) => s.symbol);
   const companies = await readCompanies(symbols);
