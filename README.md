@@ -97,7 +97,7 @@ it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
   with the change and the after-tax margin (fiscal years on the monthly chart).
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
   the view.
-- Price bars and other chart types, volume with its average, moving averages, the S&P 500 for
+- Price bars, candles or a line of closes, volume with its average, moving averages, the S&P 500 for
   comparison, and a relative strength line: the stock's price divided by the S&P 500.
 - Highs and lows marked with their prices, earnings dates with the change, splits, the first
   trading day.
