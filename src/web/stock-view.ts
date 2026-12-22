@@ -1,6 +1,6 @@
 // The stock being looked at: its name, chart, header, ratings, fiscal years and side panel.
 import { INDEXES } from "../shared/market.ts";
-import { withToday, type LiveAnswer } from "../shared/live.ts";
+import { withPrice, withToday, type LiveAnswer, type LiveQuote } from "../shared/live.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, History, SymbolInfo } from "../shared/types.ts";
@@ -10,6 +10,7 @@ import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { makeHeader } from "./header.ts";
 import { enc, get, getHistory, getIndex } from "./kept.ts";
+import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
 import type { Rankings } from "./rankings.ts";
 import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
@@ -70,15 +71,22 @@ export class StockView {
   }
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
-  update(today: LiveAnswer["today"]) {
+  update({ today, quotes }: LiveAnswer) {
     const current = this.#current;
     if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;
     const joined = withToday(current.history, today.bar);
     if (!joined) return void this.#reload(today.bar);
     // Changed in place: a drawing still waiting for the S&P 500 then takes the newer prices.
     current.history = joined;
-    this.#parts.chart.update(joined);
     this.#showLatest(joined);
+    void this.#moveChart(quotes[INDEX]);
+  }
+
+  /** The index moves with the stock, or the strength line would end on a price of now over one of before. */
+  async #moveChart(quote: LiveQuote | undefined) {
+    const asked = this.#current;
+    const index = await getIndex();
+    if (asked && asked === this.#current) this.#parts.chart.update(asked.history, index && quote ? withPrice(index, quote) : null);
   }
 
   /** Another day has begun since these prices were loaded, so the days between are fetched and drawn. */
