@@ -20,11 +20,13 @@ git clone https://github.com/SayemW/stock-desk.git && cd stock-desk
 ```
 
 Then open http://localhost:4600. The first run installs the packages; each stock is downloaded the
-first time you look at it and kept in `data/`. In the background it also downloads two years of prices
-for every stock, saying how far it is, and carries on where it stopped if you close it (`BULK=0` turns
-this off). The first download takes about an hour (slow on purpose: Yahoo refuses fast callers) and a few
-hundred MB of disk. After the prices it gets every company's figures from SEC, which the first time takes
-about an hour or two more (slow on purpose, as SEC refuses fast callers) and a few GB of download, little of it kept; later only new filings are fetched.
+first time you look at it and kept in `data/`. In the background it also downloads two years of
+prices for every stock, saying how far it is, and carries on where it stopped if you close it
+(`BULK=0` turns this off; reports and rankings then come from what is already stored, as of its
+latest day). The first download takes about an hour (slow on purpose: Yahoo refuses fast callers)
+and a few hundred MB of disk. After the prices it gets every company's figures from SEC, which the
+first time takes about an hour or two more (slow on purpose, as SEC refuses fast callers) and a few
+GB of download, little of it kept; later only new filings are fetched.
 
 SEC asks automated clients to say who to contact. Most company figures come through without it, but
 if some are missing, start with your own address, which is sent to SEC and nowhere else:
