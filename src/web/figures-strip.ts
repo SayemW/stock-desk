@@ -34,7 +34,7 @@ export interface StripColors {
   text: string;
   up: string;
   down: string;
-  line: string;
+  border: string;
   background: string;
 }
 
@@ -121,7 +121,7 @@ export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time:
     const end = x(to), start = from === null ? null : x(from);
     if (end === null || end < margin) continue;
     if (start !== null && start > mediaSize.width) break;
-    context.fillStyle = colors.line;
+    context.fillStyle = colors.border;
     context.fillRect(Math.round(end), 0, 1, mediaSize.height);
     const room: [number, number] = [Math.max(margin, start ?? margin), Math.min(mediaSize.width, end)];
     middles.forEach((y, i) => drawCell(context, cells[i]!, room, y, colors));

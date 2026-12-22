@@ -1,18 +1,20 @@
 // The chart of prices within the day. It is one of its own, as its bars go by the minute, not the day.
-import { BarSeries, HistogramSeries, LineSeries, LineStyle, PriceScaleMode, type IChartApi, type IPriceLine, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
+import { BarSeries, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import { newYork } from "../shared/calendar.ts";
 import type { Indicator } from "../shared/indicators.ts";
 import type { Intraday, IntradayBar } from "../shared/intraday.ts";
 import { percentChange, sma } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
-import { openChart, QUIET, type ChartColors } from "./chart-series.ts";
+import type { ChartColors } from "./chart-colours.ts";
+import { openChart, paler, QUIET } from "./chart-series.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, type ChartType } from "./chart-type.ts";
 import { amount, axisFormat, el, price, signed } from "./format.ts";
 import { makeIndicators } from "./indicators.ts";
 
-const AVERAGES = [[21, "#8a5cc2"], [50, "#2456a6"]] as const;
+/** One average, of so many bars. */
+const AVERAGE = 50;
 const DAY = 86_400;
 
 /** What the clock in New York shows, as if it were UTC: the library writes times in UTC. */
@@ -75,9 +77,9 @@ export class IntradayChart {
   #bars: ISeriesApi<"Bar">;
   #typed: ReturnType<typeof makeTypeSeries>;
   #volume: ISeriesApi<"Histogram">;
-  #averages: ISeriesApi<"Line">[];
+  #average: ISeriesApi<"Line">;
   #indicators: ReturnType<typeof makeIndicators>;
-  #closeLine: IPriceLine | null = null;
+  #within: Within | null = null;
   #shown: Intraday | null = null;
   #times: UTCTimestamp[] = [];
   #before: (number | null)[] = [];
@@ -91,9 +93,9 @@ export class IntradayChart {
     this.#view = new ChartView(this.#chart, "scrolled-within");
     // Within days, equal steps in price say more than equal percentages.
     this.#chart.applyOptions({ rightPriceScale: { mode: PriceScaleMode.Normal, scaleMargins: { top: 0.08, bottom: 0.08 } }, timeScale: { timeVisible: true, secondsVisible: false } });
-    this.#bars = this.#chart.addSeries(BarSeries, { upColor: colors.up, downColor: colors.down, thinBars: false });
+    this.#bars = this.#chart.addSeries(BarSeries, { upColor: colors.up, downColor: colors.down, thinBars: false, priceLineVisible: false });
     this.#typed = makeTypeSeries(this.#chart, this.#bars, colors);
-    this.#averages = AVERAGES.map(([, color]) => this.#chart.addSeries(LineSeries, { ...QUIET, color, crosshairMarkerVisible: false }));
+    this.#average = this.#chart.addSeries(LineSeries, { ...QUIET, color: colors.short, crosshairMarkerVisible: false });
     this.#volume = this.#chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
     this.#volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
     this.#chart.panes()[0]!.setStretchFactor(5);
@@ -122,6 +124,13 @@ export class IntradayChart {
     this.#typed.show(this.#points(), type);
   }
 
+  /** After another colour was chosen. */
+  recolour(type: ChartType, chosen: readonly Indicator[]) {
+    this.#typed.recolour();
+    this.#average.applyOptions({ color: this.#colors.short });
+    if (this.#within) this.#draw(this.#within, type, chosen);
+  }
+
   setIndicators(chosen: readonly Indicator[]) {
     this.#indicators.show(this.#shown?.bars ?? [], this.#times, 0, chosen);
     this.#describe();
@@ -133,6 +142,7 @@ export class IntradayChart {
     const { prices } = within, { bars } = prices;
     const { up, down } = this.#colors;
     this.#view.leave();
+    this.#within = within;
     this.#shown = prices;
     this.#times = wallClock(bars);
     this.#before = closesBefore(this.#times, within);
@@ -140,22 +150,11 @@ export class IntradayChart {
     this.#indicators.clear();
     this.#bars.applyOptions({ priceFormat: axisFormat(bars.at(-1)?.close ?? 1) });
     this.#bars.setData(this.#points());
-    this.#volume.setData(bars.map((b, i) => ({ time: this.#times[i]!, value: b.volume, color: b.close >= (bars[i - 1]?.close ?? b.open) ? up : down })));
-    const closes = bars.map((b) => b.close);
-    this.#averages.forEach((series, k) => {
-      series.setData(sma(closes, AVERAGES[k]![0]).flatMap((value, i) => (value === null ? [] : [{ time: this.#times[i]!, value }])));
-    });
+    this.#volume.setData(bars.map((b, i) => ({ time: this.#times[i]!, value: b.volume, color: b.close >= (bars[i - 1]?.close ?? b.open) ? paler(up) : paler(down) })));
+    this.#average.setData(sma(bars.map((b) => b.close), AVERAGE).flatMap((value, i) => (value === null ? [] : [{ time: this.#times[i]!, value }])));
     this.setType(type);
-    this.#markClose();
     this.setIndicators(chosen);
     this.#view.look(bars.length);
-  }
-
-  /** A line at the close of the session before the latest. */
-  #markClose() {
-    if (this.#closeLine) this.#bars.removePriceLine(this.#closeLine);
-    const at = this.#before.at(-1);
-    this.#closeLine = at == null ? null : this.#bars.createPriceLine({ price: at, title: "prior close", color: this.#colors.text, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true });
   }
 
   /** The legend for the bar at a place, or the latest. */
@@ -168,7 +167,7 @@ export class IntradayChart {
     const change = before === null ? "" : `  ${signed(percentChange(bar.close, before))} from the close before`;
     this.#legend.replaceChildren(
       el("span", `${when.format(this.#times[at]! * 1000)} in New York  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}${change}  Vol ${amount(bar.volume)}   `),
-      ...AVERAGES.map(([length, color]) => el("span", `${length}-bar avg  `, { style: `color:${color}` })),
+      el("span", `${AVERAGE}-bar avg  `, { style: `color:${this.#colors.short}` }),
       ...this.#indicators.describe(at),
     );
   }
