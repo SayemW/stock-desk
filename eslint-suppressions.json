@@ -23,7 +23,7 @@
   },
   "src/server/main.ts": {
     "@typescript-eslint/no-misused-promises": {
-      "count": 2
+      "count": 1
     },
     "complexity": {
       "count": 1
@@ -69,49 +69,8 @@
       "count": 1
     }
   },
-  "src/web/alerts.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/web/compare.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/web/industry-panel.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "src/web/news-panel.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "src/web/numbers.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "src/web/owners.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "src/web/ratings.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/web/technical.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   }
