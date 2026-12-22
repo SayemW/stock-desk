@@ -62,4 +62,4 @@ const files = makeFiles(async <T>(address: string, as: "text" | "json") => {
   const response = await fetch(address);
   return as === "text" && response.ok ? await response.text() as T : answered<T>(response);
 });
-export const fromFiles = <T>(path: string, payload?: unknown) => files<T>(path, payload, !document.hidden);
+export const fromFiles = <T>(path: string, payload?: unknown) => files<T>(path, payload, path !== "status" || !document.hidden);
