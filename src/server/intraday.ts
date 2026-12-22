@@ -1,9 +1,9 @@
 // Prices within the day, from Yahoo: all it has the first time, and then only today's once a minute.
 import { newYork } from "../shared/calendar.ts";
-import { EVERY, joined, onGrid, parseEntries, type Every, type Intraday, type MinutesAnswer } from "../shared/intraday.ts";
+import { afterSplit, dayOf, EVERY, joined, onGrid, parseEntries, type Every, type Intraday, type MinutesAnswer } from "../shared/intraday.ts";
 import { phaseAt } from "../shared/live.ts";
 import { HttpError } from "./fetch.ts";
-import { afterSplit, dayOf, missedSplit } from "./first-day.ts";
+import { missedSplit } from "./first-day.ts";
 import { HOST, stale, yahooNow, type Patient } from "./patient.ts";
 import { yahooName } from "./yahoo.ts";
 

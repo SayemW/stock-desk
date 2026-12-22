@@ -5,7 +5,7 @@ import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } fro
 import type { Rated } from "../shared/strength.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import { withOlder } from "../shared/older.ts";
-import { joined, type Every, type Intraday } from "../shared/intraday.ts";
+import { joined, onDailyShares, type Every, type Intraday } from "../shared/intraday.ts";
 import type { Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import type { Frame } from "./arrangement.ts";
@@ -147,7 +147,7 @@ export class StockView {
     if (asked !== this.#current || every !== this.#parts.timeframe()) return;
     const none = { symbol, every, previousClose: null, bars: [], fetchedAt: "" };
     $("#status").textContent = typeof found === "string" ? found : "";
-    asked.within = typeof found === "string" ? none : found;
+    asked.within = typeof found === "string" ? none : onDailyShares(found, asked.history.bars);
     $("#chartside").classList.remove("waiting");
     this.#parts.chart.showIntraday(asked.within, asked.history.bars);
   }
@@ -161,7 +161,7 @@ export class StockView {
     const whole = anotherDay(held.bars, newer?.bars ?? []);
     if (whole) newer = await api<Intraday>(path).catch(() => null);
     if (!newer?.bars.length || asked !== this.#current || asked.within !== held || held.every !== this.#parts.timeframe()) return;
-    asked.within = whole ? newer : { ...held, bars: joined(held.bars, newer.bars) };
+    asked.within = onDailyShares(whole ? newer : { ...held, bars: joined(held.bars, newer.bars) }, asked.history.bars);
     if (whole) this.#parts.chart.showIntraday(asked.within, asked.history.bars);
     else this.#parts.chart.updateIntraday(asked.within, asked.history.bars);
   }
