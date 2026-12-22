@@ -1,6 +1,6 @@
 :root {
   --bg: #fbfaf7; --panel: #f2f0ea; --ink: #1d2327; --dim: #6b7278; --line: #dcd8ce;
-  --up: #0f7b6c; --down: #c2452d; --pick: #e3ecf5; --accent: #2456a6;
+  --up: #00705e; --down: #d60007; --pick: #e3ecf5; --accent: #2456a6;
   font: 13px/1.4 system-ui, sans-serif;
 }
 * { box-sizing: border-box; }

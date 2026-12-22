@@ -5,6 +5,8 @@ import { evaluateScreen } from "./screen-rules.ts";
 import type { Rule } from "../shared/measure-types.ts";
 import { api } from "./api.ts";
 
+const KEPT = "report";
+
 async function runScreen(name: string, rules: Rule[], active: () => boolean): Promise<Report> {
   const columns = ["price", "change", "volumeVsAverage", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0"];
   const result = await evaluateScreen(rules, columns, active);
@@ -29,6 +31,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
   const close = () => {
     request++;
     picker.value = "";
+    localStorage.removeItem(KEPT);
     say("");
   };
   const run = async () => {
@@ -37,6 +40,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
       close();
       return leave();
     }
+    localStorage.setItem(KEPT, name);
     const current = ++request;
     if (own[name]) return say(own[name]());
     const screen = findScreen(name);
@@ -59,24 +63,28 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
   picker.onchange = run;
   return {
     close,
+    /** What was in the table when the page was left, if it's still there. */
+    reopen() {
+      picker.value = localStorage.getItem(KEPT) ?? "";
+      if (picker.selectedOptions.length && picker.value) picker.dispatchEvent(new Event("change"));
+      else picker.value = "";
+    },
     /** Any report, or the one named. */
     showing: (name = picker.value) => name !== "" && picker.value === name,
     run,
   };
 }
 
+/** What stands beside the name and the number of stocks: only what is out of the ordinary. The rest shows when pointed at. */
 export function caption(report: Report, screen: boolean): [string, string] {
   if (!report.asOf) return ["No prices yet", `${report.title}: no prices to look at yet. Try again when the download is further on.`];
   const coverage = screen ? `of ${report.covered} with prices` : report.eligible === undefined
         ? `in ${report.covered} of ${report.expected} stocks`
         : `among ${report.eligible} with all required values · ${report.covered} of ${report.expected} with prices`;
   const waiting = report.rows.filter((r) => r.awaiting).length;
-  const without = waiting ? ` · ${waiting} without the new figures yet` : "";
-  const found = `${report.rows.length} found`;
-  const pending = waiting ? ` · ${waiting} pending` : "";
-  const partial = report.complete ? "" : "Partial · ";
+  const without = waiting ? `${waiting} without the new figures yet` : "";
   return [
-    `${partial}${report.title}: ${found}${pending} · ${report.asOf}`,
-    `${report.title}: ${found} ${coverage}${without} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`,
+    [report.complete ? "" : "Partial", without].filter(Boolean).join(" · "),
+    `${report.title}: ${report.rows.length} found ${coverage}${without && ` · ${without}`} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`,
   ];
 }
