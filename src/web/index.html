@@ -19,17 +19,21 @@
     <button id="keep"></button>
     <span id="status" role="status"></span>
     <span id="download"></span>
+    <time id="today" title="Latest day of prices for this stock"></time>
     <a id="help" href="/help.html" target="_blank">Help</a>
   </header>
   <main>
+    <div id="masthead"><div id="title"></div><div id="company"></div></div>
     <section id="top">
-      <div id="chartside">
-        <div id="titlebar"><div id="title"></div><div id="compare" role="group" aria-label="Compare"></div><div id="draw" role="group" aria-label="Drawing tools"></div></div>
-        <div id="company"></div>
-        <div id="legend"></div>
-        <div id="chart"></div>
+      <div id="stage">
+        <aside id="figures"><section id="years"></section><section id="ratings"></section></aside>
+        <button id="fold" aria-controls="figures"></button>
+        <div id="chartside">
+          <div id="titlebar"><div id="compare" role="group" aria-label="Compare"></div><div id="draw" role="group" aria-label="Drawing tools"></div></div>
+          <div id="legend"></div>
+          <div id="chart"></div>
+        </div>
       </div>
-      <aside id="figures"><section id="ratings"></section><section id="years"></section></aside>
       <aside id="panel" hidden></aside>
       <nav id="strip" aria-label="Side panels"></nav>
     </section>
@@ -54,7 +58,7 @@
           <button data-s="small">Small</button><button data-s="half">Half</button><button data-s="full">Full</button>
         </div>
       </div>
-      <div id="tablewrap"><table></table></div>
+      <div id="lower"><nav id="tree" aria-label="Screens, lists and reports"></nav><div id="tablewrap"><table></table></div></div>
     </section>
   </main>
   <dialog id="editor" aria-labelledby="editor-title">
