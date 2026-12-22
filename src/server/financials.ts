@@ -269,7 +269,7 @@ const SHARES_FOR = 500 * 86_400_000;
 export function sharesOutstanding(data: CompanyFacts, today = Date.now()): number | null {
   const latest = (tag: string) => {
     const [space, name] = tag.split(":") as [string, string];
-    const facts = (data.facts?.[space]?.[name]?.units.shares ?? []).filter((f) => !isProxy(f) && today - Date.parse(f.end) <= SHARES_FOR);
+    const facts = (data.facts?.[space]?.[name]?.units.shares ?? []).filter((f) => !isProxy(f) && Date.parse(f.end) <= today && today - Date.parse(f.end) <= SHARES_FOR);
     // Of those ending last, the one filed last: the shortest period where a report gives two.
     const best = facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? "")).at(-1);
     return best?.val ?? null;
