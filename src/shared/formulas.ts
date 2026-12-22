@@ -15,39 +15,40 @@ export function letter(rating: number | null): string {
   return LETTERS.find(([from]) => rating >= from)?.[1] ?? "E";
 }
 
+// ---- Places ----
+
+/** How many of `sorted`, lowest first, are smaller than `value`. */
+export function countBelow(sorted: ArrayLike<number>, value: number): number {
+  let from = 0, to = sorted.length;
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if (sorted[middle]! < value) from = middle + 1;
+    else to = middle;
+  }
+  return from;
+}
+
+/** The rating, 1 to 99, of what is above `below` of the `count` ranked ones. */
+export function ratingAmong(below: number, count: number): number {
+  return Math.min(99, Math.floor((99 * below) / count) + 1);
+}
+
 // ---- Relative strength ----
 
-/** A stock's close so many sessions ago; null without one. */
-export type PriceAt = (sessionsAgo: number) => number | null;
+/** Periods in trading days, and what the place on each one's change counts. */
+export type Weighted = readonly (readonly [sessions: number, weight: number])[];
 
-/** The latest close over the average close of the last `sessions`, today's included. */
-export function againstAverage(at: PriceAt, sessions: number): number | null {
-  const latest = at(0);
-  if (latest === null) return null;
-  let total = 0;
-  for (let i = 0; i < sessions; i++) {
-    const price = at(i);
-    // A gap leaves out only the windows that need that price.
-    if (price === null) return null;
-    total += price;
-  }
-  return latest / (total / sessions);
-}
-
-/** The mean of the changes over 3, 6, 9 and 12 months, the last 3 months counting twice. */
-export function yearStrength(at: PriceAt): number | null {
-  const latest = at(0), p3 = at(63), p6 = at(126), p9 = at(189), p12 = at(252);
-  return latest && p3 && p6 && p9 && p12
-    ? (2 * (latest / p3 - 1) + (latest / p6 - 1) + (latest / p9 - 1) + (latest / p12 - 1)) / 5
-    : null;
-}
-
-/** What each strength rating ranks. */
 export const STRENGTH = {
-  months3: (at: PriceAt) => againstAverage(at, 63),
-  months6: (at: PriceAt) => againstAverage(at, 126),
-  months12: yearStrength,
-};
+  months3: [[1, 1], [2, 1], [3, 1], [5, 1], [8, 2], [13, 3], [21, 5], [34, 6], [55, 8], [65, 12]],
+  months6: [
+    [1, 2], [2, 2], [3, 2], [5, 2], [8, 2], [13, 2], [21, 3], [25, 1], [30, 2], [35, 3],
+    [45, 3], [50, 4], [55, 3], [60, 5], [70, 5], [80, 4], [90, 4], [100, 12], [130, 20],
+  ],
+  months12: [[65, 2], [130, 1], [195, 1], [252, 1]],
+} as const satisfies Record<string, Weighted>;
+
+/** Only stocks at this price or more, and trading for this many days before the latest, are ranked against. */
+export const RANKED = { price: 0.8, sessions: 252, dollarsADay: 5000 };
 
 // ---- Earnings ----
 
