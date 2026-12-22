@@ -8,7 +8,7 @@ import type { Bar } from "../shared/types.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { averageText, openChart, paler, QUIET } from "./chart-series.ts";
-import { keepHeights, topRoom } from "./chart-heights.ts";
+import { keepHeights, topRoom, underTools } from "./chart-heights.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, rose, type ChartType } from "./chart-type.ts";
 import { amount, axisFormat, el, price, signed } from "./format.ts";
@@ -101,7 +101,7 @@ export class IntradayChart {
     this.#volume = this.#chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
     this.#volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
     this.#heights = keepHeights(this.#chart, ({ prices, volume }) => {
-      this.#bars.priceScale().applyOptions({ scaleMargins: { top: topRoom(prices).bars, bottom: 0.08 } });
+      this.#bars.priceScale().applyOptions({ scaleMargins: { top: topRoom(prices, underTools(this.#chart)).bars, bottom: 0.08 } });
       this.#volume.applyOptions({ visible: volume });
     });
     this.#indicators = makeIndicators(this.#chart, colors);

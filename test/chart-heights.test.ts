@@ -37,7 +37,7 @@ test("a kept part of the volume is used, and the usual one where it isn't right"
 
 test("the bars stay clear of the tools over them, however low the chart", () => {
   for (const height of [130, 190, 300, 414, 700]) {
-    assert.ok(topRoom(height).bars * height >= 47.9, String(height));
-    assert.ok(topRoom(height).index * height >= 33.9, String(height));
+    assert.ok(topRoom(height, 32).bars * height >= 45.9, String(height));
+    assert.ok(topRoom(height, 32).index * height >= 31.9, String(height));
   }
 });

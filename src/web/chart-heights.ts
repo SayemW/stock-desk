@@ -38,13 +38,21 @@ export function shareOf(text: string | null): number {
   return share >= 0.05 && share <= 0.8 ? share : USUAL;
 }
 
-/** The tools' row over the prices, and the labels under it, which the bars keep clear of. */
-const TOOLS = 34, LABELS = 14;
+/** A price written over a bar. */
+const LABEL = 14;
+/** The S&P 500's name over the end of its line. */
+const NAME = 20;
 
-/** What the prices, and the S&P 500 above them, leave free at the top: parts of the height. */
-export function topRoom(prices: number) {
+/** How far the row of tools reaches down over the chart, in pixels. */
+export function underTools(chart: IChartApi): number {
+  const row = document.querySelector("#charttools")?.getBoundingClientRect();
+  return row ? Math.max(0, row.bottom - chart.chartElement().getBoundingClientRect().top) : 0;
+}
+
+/** What the prices, and the S&P 500 above them, leave free at the top for the tools: parts of the height. */
+export function topRoom(prices: number, tools: number) {
   const part = (pixels: number, usual: number) => Math.min(0.4, Math.max(usual, pixels / prices));
-  return { bars: part(TOOLS + LABELS, 0.15), index: part(TOOLS, 0.05) };
+  return { bars: part(tools + LABEL, 0.15), index: part(tools + NAME, 0.05) };
 }
 
 /** What became of the prices and the volume. */
@@ -60,7 +68,8 @@ export function keepHeights(chart: IChartApi, fitted: (now: Fitted) => void, str
   let told = "";
   let set: number[] = [];
   let others: number[] = [];
-  const total = (panes: readonly Pane[]) => panes.reduce((sum, pane) => sum + pane.getHeight(), 0);
+  // From the chart's own height: the panes only follow it a frame later or two. Between them are lines of a pixel.
+  const total = (panes: readonly Pane[]) => Math.max(0, chart.chartElement().clientHeight - chart.timeScale().height() - (panes.length - 1));
   const between = (panes: readonly Pane[]) => panes.slice(2).filter((pane) => pane !== strip());
 
   function fit() {
@@ -91,7 +100,6 @@ export function keepHeights(chart: IChartApi, fitted: (now: Fitted) => void, str
     fit();
   }
 
-  // The chart measures its panes in the frame after its own size changes.
   const soon = () => requestAnimationFrame(fit);
   new ResizeObserver(soon).observe(chart.chartElement());
   let pressed = false;

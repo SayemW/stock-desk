@@ -1,6 +1,7 @@
 // What is written at the end of a line, in its own colour: the strength's number, and the S&P 500's name.
 import type { IChartApi, ISeriesApi, Time } from "lightweight-charts";
 import type { Rating } from "../shared/strength.ts";
+import { underTools } from "./chart-heights.ts";
 import { overlay } from "./overlay.ts";
 
 /** From the end of the line up to the text, and from the pane's edges. */
@@ -24,9 +25,12 @@ export function makeEndLabel(chart: IChartApi, line: ISeriesApi<"Line">, font: s
     Object.assign(context, { font, fillStyle: color, strokeStyle: background, lineWidth: 3, lineJoin: "round", textAlign: "left", textBaseline: "alphabetic" });
     const width = context.measureText(text).width;
     const left = Math.min(x - width / 2, mediaSize.width - EDGE - width);
+    const { actualBoundingBoxAscent: high } = context.measureText(text);
+    // Over the line's end, or under it where the row of tools is in the way.
+    const base = y - CLEAR - high < underTools(chart) ? y + CLEAR + high : y - CLEAR;
     // Over whatever lies behind it, with an edge in the page's colour to be read by.
-    context.strokeText(text, left, y - CLEAR);
-    context.fillText(text, left, y - CLEAR);
+    context.strokeText(text, left, base);
+    context.fillText(text, left, base);
   }, "top");
 
   return {

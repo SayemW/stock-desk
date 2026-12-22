@@ -1,8 +1,8 @@
 // The chart's window and its lines: the prices, their averages, the S&P 500, relative strength and volume.
-import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type AutoscaleInfo, type IChartApi, type LineData } from "lightweight-charts";
+import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi, type LineData } from "lightweight-charts";
 import { relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
-import { topRoom, type Fitted } from "./chart-heights.ts";
+import { topRoom, underTools, type Fitted } from "./chart-heights.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { rose, makeTypeSeries, type ChartType } from "./chart-type.ts";
 import { align } from "./compare.ts";
@@ -66,6 +66,13 @@ function addSeries(chart: IChartApi, colors: ChartColors) {
   return { bars, typed, index, relative, volume, volumeAverage, averages };
 }
 
+/** Keeps the bars and the S&P 500 clear of the tools. */
+function makeRoom(chart: IChartApi, bars: ISeriesApi<"Bar">, prices: number) {
+  const top = topRoom(prices, underTools(chart));
+  bars.priceScale().applyOptions({ scaleMargins: { top: top.bars, bottom: 0.14 } });
+  chart.priceScale("spx").applyOptions({ scaleMargins: { top: top.index, bottom: Math.min(0.7, 0.8 - top.index) } });
+}
+
 export function makeSeries(chart: IChartApi, colors: ChartColors) {
   const { bars, typed, index, relative, volume, volumeAverage, averages } = addSeries(chart, colors);
   let average = false;
@@ -91,9 +98,7 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
     /** The chart has another height. */
     fitted(now: Fitted) {
       room = now;
-      const top = topRoom(now.prices);
-      bars.priceScale().applyOptions({ scaleMargins: { top: top.bars, bottom: 0.14 } });
-      chart.priceScale("spx").applyOptions({ scaleMargins: { top: top.index, bottom: Math.min(0.7, 0.8 - top.index) } });
+      makeRoom(chart, bars, now.prices);
       volume.applyOptions({ visible: now.volume });
       volumeAverage.applyOptions({ visible: average && now.volume });
     },
