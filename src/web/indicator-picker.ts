@@ -30,10 +30,10 @@ function inputsOf({ kind, values }: Indicator, set: (place: number, value: numbe
 }
 
 function makeExtras(changed: () => void) {
-  const kept = (own.getItem(KEPT_EXTRAS) ?? "").split(" ");
-  const on = new Set(EXTRA_NAMES.filter((name) => kept.includes(name)));
+  const read = (value: string | null) => EXTRA_NAMES.filter((name) => (value ?? "").split(" ").includes(name));
+  let on = new Set(read(own.getItem(KEPT_EXTRAS)));
   const switches = el("div", "", { class: "extras" });
-  switches.append(...EXTRA_NAMES.map((name) => {
+  const inputs = EXTRA_NAMES.map((name) => {
     const input = el("input", "", { type: "checkbox" });
     input.checked = on.has(name);
     input.onchange = () => {
@@ -42,10 +42,18 @@ function makeExtras(changed: () => void) {
       own.setItem(KEPT_EXTRAS, [...on].join(" "));
       changed();
     };
-    const label = el("label", EXTRAS[name]);
+    return input;
+  });
+  switches.append(...inputs.map((input, i) => {
+    const label = el("label", EXTRAS[EXTRA_NAMES[i]!]);
     label.prepend(input);
     return label;
   }));
+  own.on(KEPT_EXTRAS, (value) => {
+    on = new Set(read(value));
+    inputs.forEach((input, i) => { input.checked = on.has(EXTRA_NAMES[i]!); });
+    changed();
+  });
   return { switches, has: (extra: Extra) => on.has(extra) };
 }
 
@@ -96,6 +104,10 @@ export function makeIndicatorPicker(box: HTMLElement, changed: () => void) {
     }));
   }
   draw();
+  own.on("indicators", (value) => {
+    choose(readIndicators(value));
+    draw();
+  });
   return {
     now: () => chosen,
     has: extras.has,

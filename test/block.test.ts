@@ -19,8 +19,8 @@ test("a rating that isn't there is a dash, and says why where that's known", () 
 });
 
 test("only reports missing within the years shown are named", () => {
-  const years = [2021, 2022, 2023, 2024, 2025, 2026].map((y) => ({ end: `${y}-06-30` }) as Period);
-  const missing = [{ form: "10-K", end: "2021-06-30", filed: "2021-08-20" }, { form: "10-Q", end: "2026-03-31", filed: "2026-05-08" }];
+  const years = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026].map((y) => ({ end: `${y}-06-30` }) as Period);
+  const missing = [{ form: "10-K", end: "2019-06-30", filed: "2019-08-20" }, { form: "10-Q", end: "2026-03-31", filed: "2026-05-08" }];
   const figures: Financials = { quarters: [], years, note: null, missing };
   assert.equal(lacking(figures), "SEC's data lacks the 10-Q for Mar 2026 (filed 2026-05-08).");
   assert.equal(lacking({ ...figures, missing: undefined! }), "");

@@ -31,6 +31,7 @@ export function makeTypePicker(box: HTMLElement, changed: () => void) {
   buttons.forEach((button, i) => { button.onclick = () => choose(NAMES[i]!); });
   box.append(...buttons);
   press();
+  own.on("chart-type", (value) => choose(chartType(value)));
   return { now: () => type, choose };
 }
 
