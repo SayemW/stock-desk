@@ -9,10 +9,11 @@ import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
-import { buildReports, report, screen } from "./reports.ts";
+import { buildReports, market, report, screen } from "./reports.ts";
 import { companyFinancials } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
+import { INDEXES } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
 import type { Row } from "../shared/types.ts";
 
@@ -77,15 +78,15 @@ async function refreshCompanies() {
 }
 
 async function known(symbol: string): Promise<string> {
-  if (symbol === INDEX || (await allSymbols()).some((s) => s.symbol === symbol)) return symbol;
+  if (INDEXES.some((i) => i.symbol === symbol) || (await allSymbols()).some((s) => s.symbol === symbol)) return symbol;
   throw new HttpError(404, `No US stock with the symbol ${symbol}`);
 }
 
 async function row(symbol: string): Promise<Row> {
   const prices = await history(symbol);
-  const name = (await allSymbols()).find((s) => s.symbol === symbol)?.name ?? symbol;
+  const name = INDEXES.find((i) => i.symbol === symbol)?.name ?? (await allSymbols()).find((s) => s.symbol === symbol)?.name ?? symbol;
   // The price columns still show if SEC can't be reached.
-  const figures = await companyFinancials(symbol, prices.splits).catch(() => null);
+  const figures = INDEXES.some((i) => i.symbol === symbol) ? null : await companyFinancials(symbol, prices.splits).catch(() => null);
   const last = figures?.quarters.at(-1);
   return { symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null };
 }
@@ -101,6 +102,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   }
   if (what === "screen") return screen(url.searchParams.get("rules"), bulkStatus(await stockSymbols(), downloading));
   if (what === "reports") return report(arg ?? "", bulkStatus(await stockSymbols(), downloading));
+  if (what === "market") return market(bulkStatus(await stockSymbols(), downloading));
   if (what === "watch") {
     if (req.method === "GET") return readLists(db);
     if (req.method !== "PUT" && req.method !== "DELETE") throw new HttpError(405, "Not allowed");
@@ -130,7 +132,7 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
   const symbol = await known(arg ?? "");
   if (what === "history") return history(symbol);
   if (what === "row") return row(symbol);
-  if (what === "financials") return companyFinancials(symbol, (await history(symbol)).splits);
+  if (what === "financials" && !symbol.startsWith("^")) return companyFinancials(symbol, (await history(symbol)).splits);
   throw new HttpError(404, "Not found");
 }
 
