@@ -71,7 +71,8 @@ function line(store: AlertStore, item: StockAlert, select: (symbol: string) => v
     return made;
   };
   const { target } = evaluate(item, last), about = el("span", levelText(item, met ? met.level : target));
-  if (!met && last && target === null) about.append(el("br"), "Not known yet: the stock hasn't traded for long enough");
+  if (!met && isGroup(item.symbol)) about.append(el("br"), "Not checked: alerts are for stocks and indexes");
+  else if (!met && last && target === null) about.append(el("br"), "Not known yet: the stock hasn't traded for long enough");
   if (met) about.append(el("br"), `${dayText(newYork(met.at).day)}, ${clockTime(met.at)}`);
   const row = el("li", "", last && !met ? { title: `${price(last.price)} on ${last.date}` } : {});
   row.append(
@@ -139,7 +140,7 @@ export function makeAlerts(select: (symbol: string) => void) {
     redraw();
     changed();
   });
-  const { chart, lines } = makeAlertMenu(store);
+  const chart = makeAlertMenu(store);
 
   const panel: Panel = {
     id: "alerts",
@@ -176,8 +177,8 @@ export function makeAlerts(select: (symbol: string) => void) {
     panel,
     /** For the chart. */
     chart,
-    /** The lines about alerts for a menu on rows of the table. */
-    lines,
+    /** For the menu on rows of the table. */
+    store,
     /** `act` is called whenever an alert changes, or a price that one waits for. */
     watch(act: () => void) { changed = act; },
     observe(symbol: string, bars: Bar[], fetchedAt: string) {

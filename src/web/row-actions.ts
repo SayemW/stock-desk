@@ -1,6 +1,7 @@
 // What can be done with many rows of the table at once: the buttons over the table, the right-click and the
 // keys that lead to it. The menus themselves are in row-menu.ts, fetched at the first use.
 import { isGroup } from "../shared/industry.ts";
+import type { AlertStore } from "./alert-store.ts";
 import { onMenu, type Spot } from "./context-menu.ts";
 import { $ } from "./dom.ts";
 import type { Flags } from "./flags.ts";
@@ -10,6 +11,7 @@ import type { makeLists } from "./lists.ts";
 export interface Page {
   flags: Flags;
   lists: ReturnType<typeof makeLists>;
+  alerts: AlertStore;
   /** The rows selected, in the order shown. */
   picked(): string[];
   clear(): void;
@@ -34,7 +36,7 @@ export function makeRowActions(table: HTMLElement, page: Page) {
     catch { return alert("This couldn't be loaded. Please reload the page."); }
     act(made);
   }
-  const many = el("button", "", { type: "button", "aria-haspopup": "menu", title: "Flag them, add them to a list, copy them" });
+  const many = el("button", "", { type: "button", "aria-haspopup": "menu", title: "Flag them, add them to a list, set an alert, copy them" });
   const none = el("button", "×", { type: "button", title: "Select none (Esc)", "aria-label": "Select none" });
   const unflag = el("button", "Remove flags…", { type: "button", "aria-haspopup": "menu" });
   const selection = el("span", "", { id: "selection" });

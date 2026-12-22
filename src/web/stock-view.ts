@@ -73,6 +73,7 @@ export class StockView {
 
   /** The same stock, for when the page shows another day. */
   async again() {
+    this.#header.outside(null);
     // The figures of the other day go first, as they'd stay until this day's are here.
     this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
     this.#parts.chart.setNews(this.symbol, []);
@@ -166,7 +167,8 @@ export class StockView {
   }
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
-  update({ today, quotes }: LiveAnswer) {
+  update({ today, quotes, outside }: LiveAnswer) {
+    this.#header.outside(pastDay() ? null : outside ?? null);
     const current = this.#current;
     this.#today = today ?? this.#today;
     if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;

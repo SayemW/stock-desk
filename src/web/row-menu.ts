@@ -1,5 +1,6 @@
-// The lines of the menus for the table's rows: flag them, put them into a list, copy them. Fetched at the
+// The lines of the menus for the table's rows: flag them, put them into a list, set an alert, copy them. Fetched at the
 // first use, with later.ts. Nothing asks first; what was done is said over the table, with Undo for a while.
+import { alerting } from "./alert-rows.ts";
 import { choice, openMenu, type Spot } from "./context-menu.ts";
 import { chip, COLORS, nameOf } from "./flags.ts";
 import { el } from "./format.ts";
@@ -84,11 +85,11 @@ async function copy(symbols: Symbols) {
 }
 
 export function rowMenu(page: Page) {
-  const { put, lines, removing } = flagging(page), linesOfLists = listing(page);
+  const { put, lines, removing } = flagging(page), linesOfLists = listing(page), linesOfAlerts = alerting(page.alerts, stocks);
   return {
     put,
     open: (at: Spot, symbols: Symbols) => openMenu(at, stocks(symbols), [
-      el("strong", stocks(symbols)), ...lines(symbols), ...linesOfLists(symbols),
+      el("strong", stocks(symbols)), ...lines(symbols), ...linesOfLists(symbols), ...linesOfAlerts(symbols),
       choice(symbols.length === 1 ? "Copy symbol" : "Copy symbols", () => void copy(symbols)),
     ]),
     /** To remove the flags in one colour, or all. */
