@@ -1,5 +1,6 @@
 import { ruleKey, meets, pack, overPeriod } from "../shared/measures.ts";
 import type { StockValues, Rule } from "../shared/measure-types.ts";
+import { own } from "./keep.ts";
 import { describe, checklistValue } from "./screen-rules.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
@@ -46,7 +47,7 @@ export const checklist: Panel = {
     }
     const picker = el("select", "", { "aria-label": "Checklist screen" });
     groupScreens(picker, screens);
-    const preferred = localStorage.getItem("checklist");
+    const preferred = own.getItem("checklist");
     picker.value = screens.find(s => s.id === preferred)?.id ?? screens[0].id;
     picker.style.width = "100%";
     const results = el("div", "", { "aria-live": "polite" });
@@ -54,7 +55,7 @@ export const checklist: Panel = {
     let request = 0;
     const draw = async () => {
       const id = ++request;
-      localStorage.setItem("checklist", picker.value);
+      own.setItem("checklist", picker.value);
       const { rules } = screens.find(s => s.id === picker.value)!;
       results.textContent = "Checking…";
       try {

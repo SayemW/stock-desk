@@ -1,4 +1,5 @@
 import { el } from "./format.ts";
+import { own } from "./keep.ts";
 import type { Panel } from "./panels.ts";
 
 export function notesPanel(pause: () => void): Panel {
@@ -19,7 +20,7 @@ export function notesPanel(pause: () => void): Panel {
       const status = el("p", "Autosaves in this browser only.", { role: "status" });
       root.append(editor, status);
       try {
-        editor.value = drafts.get(symbol) ?? localStorage.getItem(key) ?? "";
+        editor.value = drafts.get(symbol) ?? own.getItem(key) ?? "";
         if (drafts.has(symbol)) status.textContent = warning;
       } catch {
         editor.disabled = true;
@@ -29,8 +30,8 @@ export function notesPanel(pause: () => void): Panel {
       editor.onfocus = pause;
       editor.oninput = () => {
         try {
-          if (editor.value) localStorage.setItem(key, editor.value);
-          else localStorage.removeItem(key);
+          if (editor.value) own.setItem(key, editor.value);
+          else own.removeItem(key);
           drafts.delete(symbol);
           status.textContent = editor.value ? "Saved in this browser only." : "Note cleared.";
         } catch {

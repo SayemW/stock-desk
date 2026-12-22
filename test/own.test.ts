@@ -112,7 +112,7 @@ test("two devices that change different flags both keep theirs", async () => {
 test("of two changes to the same thing the later wins, and watchers hear of it", async () => {
   const { server, value } = account();
   const one = await signedIn(server), two = await signedIn(server);
-  const heard: [string, string | null][] = [];
+  const heard: [string | null, string | null][] = [];
   two.own.watch((key, text) => heard.push([key, text]));
   one.own.setItem(NOTE + "AAPL", "first");
   await one.own.send(server);
@@ -227,14 +227,15 @@ test("sizes come along to a browser that has none, and then stay with each", asy
 
 test("another tab's changes reach this one under the page's own names, and another person's don't", async () => {
   const { own } = await signedIn(account().server);
-  const heard: string[] = [];
+  const heard: (string | null)[] = [];
   own.watch((key) => heard.push(key));
   own.elsewhere("own:7:stock-flags", "{}");
   own.elsewhere("own:8:stock-flags", "{}");
+  own.elsewhere("own:7:unsent", "[]");
   own.elsewhere("stock-flags", "{}");
   own.elsewhere("timeframe", "W");
   own.elsewhere(null, null);
-  assert.deepEqual(heard.filter((key) => !key.startsWith("own:")), ["stock-flags", "timeframe"]);
+  assert.deepEqual(heard, ["stock-flags", "timeframe", null]);
 });
 
 test("what goes along is split into requests that aren't too big", () => {

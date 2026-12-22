@@ -25,7 +25,8 @@ export interface Server {
 }
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
-type Watcher = (key: string, value: string | null) => void;
+/** `key` is null where the browser's storage was cleared. */
+type Watcher = (key: string | null, value: string | null) => void;
 
 const PERSON = "own-person";
 /** As much as goes into one request, with room below the server's 200,000 characters. */
@@ -121,15 +122,15 @@ export class Own {
     this.#watchers.push(watcher);
   }
 
-  #tell = (key: string, value: string | null) => { for (const watcher of this.#watchers) watcher(key, value); };
+  #tell = (key: string | null, value: string | null) => { for (const watcher of this.#watchers) watcher(key, value); };
 
-  /** What the browser says when another tab has written: `place` is null where all was cleared. */
+  /** What the browser says when another tab has written or cleared the storage. */
   elsewhere(place: string | null, value: string | null) {
-    if (place === null) return;
     const start = this.#start();
-    if (this.#person === null) this.#tell(place, value);
-    else if (place.startsWith(start)) this.#tell(place.slice(start.length), value);
-    else if (!isOwn(place)) this.#tell(place, value);
+    if (place === null) return this.#tell(null, null);
+    const mine = this.#person !== null && place.startsWith(start), key = mine ? place.slice(start.length) : place;
+    // Of what belongs to a person, only this one's copy counts, and what is only for this file is nobody's news.
+    if (isOwn(key) ? mine === (this.#person !== null) : !key.startsWith("own") && !mine) this.#tell(key, value);
   }
 
   /** Sends every change that the server doesn't have. Returns why one can't be kept, if so. Throws where it can't be reached. */
