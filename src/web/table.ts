@@ -15,6 +15,20 @@ const COLUMNS: { key: keyof Row; title: string; text?: boolean; percent?: boolea
   { key: "salesChange", title: "Last qtr sales", percent: true },
 ];
 
+// Keep numbers at source precision and label percentages in the header.
+export function tableCsv(rows: Entry[]): string {
+  const header = COLUMNS.map(c => c.title + (c.percent ? " (%)" : "")).join(",");
+  const lines = rows.map(row => COLUMNS.map(c => {
+    const value = row[c.key];
+    if (value == null) return "";
+    if (typeof value === "number") return String(value);
+    // Company names are external text. Keep formula-like strings literal in spreadsheets.
+    const text = /^\s*[=+@-]/.test(value) ? "'" + value : value;
+    return `"${text.replaceAll('"', '""')}"`;
+  }).join(","));
+  return [header, ...lines].join("\r\n") + "\r\n";
+}
+
 export function makeTable(table: HTMLTableElement, pick: (symbol: string) => void) {
   let entries: Entry[] = [];
   let selected = "";
@@ -60,6 +74,7 @@ export function makeTable(table: HTMLTableElement, pick: (symbol: string) => voi
   }
 
   return {
+    csv: () => tableCsv(ordered()),
     setSymbols(symbols: string[]) {
       entries = symbols.map((symbol) => entries.find((e) => e.symbol === symbol) ?? { symbol });
       draw();
