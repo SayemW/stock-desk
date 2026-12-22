@@ -1,6 +1,6 @@
 // Reports over all stocks, from cached daily bars.
 import { findBases } from "./bases.ts";
-import { priceFigures } from "./series.ts";
+import { priceFigures, yearExtremes } from "./series.ts";
 import type { Bar, Report, ReportName, Row } from "./types.ts";
 
 export const REPORTS: Record<ReportName, string> = {
@@ -70,8 +70,7 @@ export function reportBuilder() {
       const volume = row.volumeVsAverage;
       if (volume !== null && volume > 0) hits.push({ report: "volume-leaders", rank: volume, row });
 
-      // Match the market breadth definition, including intraday highs even if the close fell back.
-      if (bars.length > 252 && bars.slice(-253, -1).every(b => b.high < last.high)) {
+      if (yearExtremes(bars).high) {
         hits.push({ report: "new-highs", rank: row.change ?? -Infinity, row });
       }
     },
