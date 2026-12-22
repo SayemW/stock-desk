@@ -17,8 +17,8 @@ interface ShortPeriods {
   epsChange: (number | null)[];
   salesChange: (number | null)[];
   margin: (number | null)[];
-  /** 1 for earnings that were worked out, 2 for sales, 3 for both. */
-  derived: number[];
+  /** What holds, added up: 1 for earnings that were worked out, 2 for such sales, 4 for a change in earnings from a loss. */
+  marks: number[];
 }
 
 export interface ShortFigures {
@@ -39,13 +39,13 @@ const short = (periods: readonly Period[]): ShortPeriods => ({
   epsChange: periods.map((p) => percent(p.epsChange)),
   salesChange: periods.map((p) => percent(p.salesChange)),
   margin: periods.map((p) => percent(p.margin)),
-  derived: periods.map((p) => (p.epsDerived ? 1 : 0) + (p.salesDerived ? 2 : 0)),
+  marks: periods.map((p) => (p.epsDerived ? 1 : 0) + (p.salesDerived ? 2 : 0) + (p.epsFromLoss ? 4 : 0)),
 });
 
 const read = (s: ShortPeriods): Period[] => s.end.map((end, i) => ({
   start: s.days[i] == null ? "" : daysAfter(end, -s.days[i]), end, eps: s.eps[i]!, sales: s.sales[i]!,
-  epsChange: s.epsChange[i]!, salesChange: s.salesChange[i]!, margin: s.margin[i]!,
-  epsDerived: s.derived[i]! % 2 === 1, salesDerived: s.derived[i]! >= 2, announced: s.announced[i] == null ? null : daysAfter(end, s.announced[i]),
+  epsChange: s.epsChange[i]!, ...(s.marks[i]! >= 4 && { epsFromLoss: true as const }), salesChange: s.salesChange[i]!, margin: s.margin[i]!,
+  epsDerived: s.marks[i]! % 2 === 1, salesDerived: s.marks[i]! % 4 >= 2, announced: s.announced[i] == null ? null : daysAfter(end, s.announced[i]),
 }));
 
 export const shortFigures = ({ quarters, years, missing }: OlderFigures): ShortFigures =>

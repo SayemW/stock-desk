@@ -1,7 +1,7 @@
 // The short forms in which bars and tables are kept in files. Zipped, two years of a stock's bars take
 // 4 KB instead of 8. What is read back is what was written, prices to a ten-thousandth of a dollar.
 import { parseKey } from "./measures.ts";
-import { shownKey, type Value } from "./measure-types.ts";
+import { officialKey, shownKey, type Value } from "./measure-types.ts";
 import type { Bar } from "./types.ts";
 
 const DAY = 86_400_000;
@@ -62,8 +62,8 @@ export interface Table {
   columns: Record<string, Value[]>;
 }
 
-/** Texts are listed once, with each stock's place in that list; flags are 1 and 0. */
-type ShortColumn = (number | null)[] | { flags: (0 | 1 | null)[] } | { texts: string[]; at: (number | null)[] };
+/** Texts are listed once, with each stock's place in that list; flags are 1 and 0; and what is mostly like another column of the file has only the places where it isn't. */
+type ShortColumn = (number | null)[] | { like: string; but: [i: number, value: Value][] } | { flags: (0 | 1 | null)[] } | { texts: string[]; at: (number | null)[] };
 export interface ShortTable extends Omit<Table, "columns"> {
   columns: Record<string, ShortColumn>;
 }
@@ -107,11 +107,22 @@ function shortColumn(key: string, values: readonly Value[]): ShortColumn {
 export const shortTable = (table: Table): ShortTable =>
   ({ ...table, columns: Object.fromEntries(Object.entries(table.columns).map(([key, values]) => [key, shortColumn(key, values)])) });
 
-function readColumn(column: ShortColumn): Value[] {
+/** The official values beside those of `key`, or nothing where no stock has one of its own. */
+export function officialColumn(key: string, values: readonly (Value | undefined)[]): Record<string, ShortColumn> {
+  const but = values.flatMap((v, i): [number, Value][] => (v === undefined ? [] : [[i, written(key, v)]]));
+  return but.length ? { [officialKey(key)]: { like: key, but } } : {};
+}
+
+function readColumn(column: ShortColumn, all: ShortTable["columns"]): Value[] {
   if (Array.isArray(column)) return column;
+  if ("like" in column) {
+    const values = [...readColumn(all[column.like]!, all)];
+    for (const [i, value] of column.but) values[i] = value;
+    return values;
+  }
   if ("flags" in column) return column.flags.map((flag) => (flag === null ? null : flag === 1));
   return column.at.map((place) => (place === null ? null : column.texts[place]!));
 }
 
 export const readTable = (short: ShortTable): Table =>
-  ({ ...short, columns: Object.fromEntries(Object.entries(short.columns).map(([key, column]) => [key, readColumn(column)])) });
+  ({ ...short, columns: Object.fromEntries(Object.entries(short.columns).map(([key, column]) => [key, readColumn(column, short.columns)])) });

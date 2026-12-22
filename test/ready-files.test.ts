@@ -59,6 +59,15 @@ test("the first table and the rest together have every measure, and only the fir
   assert.deepEqual([both.before(0), both.before(1)], [stocks.before(0), null]);
 });
 
+test("official values come back for the stocks that have some, also where there is none by official earnings", () => {
+  const official: Record<string, (number | null)[]> = { "official:epsChange0": [12.5, 0], "official:priceEarnings": [0, null] };
+  const some: Stocks = { ...stocks, value: (i, key) => (key.startsWith("official:") ? (official[key]?.[i] === 0 ? undefined : official[key]?.[i]) : stocks.value(i, key)) };
+  const first = firstTable(some), rest = restTable(some);
+  assert.deepEqual(Object.keys({ ...first.columns, ...rest.columns }).filter((key) => key.startsWith("official:")), Object.keys(official));
+  const both = fromTable({ ...readTable(first), columns: { ...readTable(first).columns, ...readTable(rest).columns } });
+  for (const key of Object.keys(official)) assert.deepEqual([both.value(0, key), both.value(1, key)], [some.value(0, key), some.value(1, key)], key);
+});
+
 test("a length's table has that alone, and stocks without the day of their price make none", () => {
   assert.deepEqual(lengthTable(stocks, "changeOver:3:m").columns, { "changeOver:3:m": [14, 15] });
   assert.throws(() => firstTable({ ...stocks, value: () => null }), /day of its price/);

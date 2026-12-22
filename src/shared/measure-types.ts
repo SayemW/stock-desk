@@ -74,6 +74,8 @@ export interface StockValues extends Snapshot {
  */
 /** Where a value rests on a company's adjusted earnings, the one by the official figures stands under this. */
 export const officialKey = (key: string) => `official:${key}`;
+/** True under this where a change is from a loss; not there otherwise. */
+export const lossKey = (key: string) => `loss:${key}`;
 /** The key of the value that is shown, for it or for its official one. */
 export const shownKey = (key: string) => key.replace(/^official:/, "");
 

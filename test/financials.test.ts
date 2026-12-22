@@ -41,9 +41,13 @@ test("a restated figure replaces the first one", () => {
   assert.equal(financials(facts(data), []).quarters[0]!.eps, 1);
 });
 
-test("no percentage is given from a loss", () => {
-  const data = [f("2025-01-01", "2025-03-31", -1, "2025-05-01"), f("2026-01-01", "2026-03-31", 1, "2026-05-01")];
-  assert.equal(financials(facts(data), []).quarters[1]!.epsChange, null);
+test("a change from a loss is in percent of the loss and marked, and from zero there is none", () => {
+  const changeOf = (before: number, now: number) => {
+    const { epsChange, epsFromLoss } = financials(facts([f("2025-01-01", "2025-03-31", before, "2025-05-01"), f("2026-01-01", "2026-03-31", now, "2026-05-01")]), []).quarters[1]!;
+    return [epsChange && Math.round(epsChange * 100) / 100, epsFromLoss ?? false];
+  };
+  assert.deepEqual([changeOf(-0.2, -0.35), changeOf(-0.28, 0.07), changeOf(-1, -0.5)], [[-75, true], [125, true], [50, true]]);
+  assert.deepEqual([changeOf(0.2, -0.1), changeOf(0, 1)], [[-150, false], [null, false]]);
 });
 
 test("announcement days go to the quarter before them", () => {

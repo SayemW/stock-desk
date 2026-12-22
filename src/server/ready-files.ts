@@ -6,8 +6,8 @@ import type { Ranks } from "./measures.ts";
 import { namesakes, ownersOf } from "./owners.ts";
 import { daysAfter } from "../shared/periods.ts";
 import { stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
-import { shortBars, shortTable, written, type ShortTable } from "../shared/files.ts";
-import type { Value } from "../shared/measure-types.ts";
+import { officialColumn, shortBars, shortTable, written, type ShortTable } from "../shared/files.ts";
+import { lossKey, officialKey, type Value } from "../shared/measure-types.ts";
 import { MEASURES, ruleKey } from "../shared/measures.ts";
 import { TREND_REPORTS } from "../shared/trend-reports.ts";
 import { BEFORE, values, type Stocks } from "../shared/stocks.ts";
@@ -59,11 +59,14 @@ export function marketFile(day: string, market: Market, indexes: readonly Histor
 const FIRST = [
   "priceDay", "partial", "epsEstimated", "companyRead", "exchange", "description",
   "combined", "strength12", "earnings", "industryRating", "pressure", "business",
-  "price", "change", "volume", "volumeVsAverage", "avgVolume", "marketValue", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0",
+  "price", "change", "volume", "volumeVsAverage", "avgVolume", "marketValue", "offHigh", "changeOver:12:m", "epsChange0", lossKey("epsChange0"), "salesChange0",
 ];
 
-/** Every measure, and the lengths that reports go by. */
-const EVERY = [...MEASURES.map((m) => m.id), ...new Set(Object.values(TREND_REPORTS).flatMap(({ rules }) => rules.map(ruleKey)))].filter((key, i, all) => all.indexOf(key) === i);
+/** The changes in earnings that can be from a loss. */
+const EPS_CHANGES = ["epsChange1", "epsChange2", "epsChange3", "yearEpsChange"];
+
+/** Every measure, whether a change is from a loss, and the lengths that reports go by. */
+const EVERY = [...new Set([...MEASURES.map((m) => m.id), ...EPS_CHANGES.map(lossKey), ...Object.values(TREND_REPORTS).flatMap(({ rules }) => rules.map(ruleKey))])];
 
 /** What `Stocks.value` doesn't answer, and `fromTable` reads. */
 const BESIDE: Record<string, (stocks: Stocks, i: number) => Value> = {
@@ -76,7 +79,9 @@ function columnsOf(stocks: Stocks, keys: readonly string[], named = false): Shor
   const { asOf, updated, symbols, names } = stocks;
   if (!asOf || !updated || symbols.some((_, i) => !stocks.value(i, "priceDay"))) throw new Error("Not every stock has the day of its price");
   const column = (key: string) => symbols.map((_, i) => (BESIDE[key] ? BESIDE[key](stocks, i) : stocks.value(i, key) ?? null));
-  return shortTable({ asOf, updated, symbols: named ? [...symbols] : [], names: named ? [...names] : [], columns: Object.fromEntries(keys.map((key) => [key, column(key)])) });
+  const table = shortTable({ asOf, updated, symbols: named ? [...symbols] : [], names: named ? [...names] : [], columns: Object.fromEntries(keys.map((key) => [key, column(key)])) });
+  for (const { id } of MEASURES) if (keys.includes(id)) Object.assign(table.columns, officialColumn(id, symbols.map((_, i) => stocks.value(i, officialKey(id)))));
+  return table;
 }
 
 export const firstTable = (stocks: Stocks): ShortTable => columnsOf(stocks, FIRST, true);
