@@ -53,6 +53,7 @@
 #panel :is(.checks, .alerts) b { font-weight: 400; white-space: nowrap; }
 #panel .checks i { width: 12px; font-style: normal; font-weight: 600; text-align: center; }
 #panel .alerts button { padding: 0; border: 0; background: none; color: var(--dim); }
+#panel .alerts button { align-self: start; line-height: 18px; }
 #panel .alerts .name { width: 46px; text-align: left; font-weight: 600; color: var(--ink); }
 
 /* Headlines in the text's colour, with who and when small under each. */
