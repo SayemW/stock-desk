@@ -142,7 +142,7 @@ export function meets(rule: Rule, value: Value): boolean {
   return value >= (rule.from ?? "") && value <= (rule.to ?? "9999");
 }
 
-/** The daily bars a stock is measured from, packed so that every stock's fit in memory. */
+/** The daily bars a stock is measured from, packed so that every stock's fit in memory. Never written to: a past day's may be a view of the latest ones. */
 export interface Series {
   time: string[];
   close: Float64Array;
