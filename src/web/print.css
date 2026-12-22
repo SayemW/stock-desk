@@ -9,6 +9,7 @@
 #paper .flagging { all: unset; margin-right: 5px; }
 #paper th .flagging { display: none; }
 #paper .flag:empty { visibility: hidden; }
+#paper #legend { display: block; position: static; }
 #paper h2 { font-size: 14px; margin: 0; }
 #paper p { margin: 0 0 6px; color: var(--dim); }
 

@@ -1,0 +1,14 @@
+/* Years and ratings, over the chart's top left corner. */
+#figures { width: 232px; overflow: auto; padding: 4px 8px; max-height: 45vh; background: var(--bg); border: 1px solid var(--line); border-radius: 4px 0 0 4px; }
+#figures h2 { font-size: 12px; margin: 0 0 2px; }
+#figures h2 small { font-weight: 400; color: var(--dim); }
+#figures p { color: var(--dim); margin: 4px 0; }
+#ratings { margin-top: 10px; }
+#ratings dl { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin: 0; }
+#ratings dt { color: var(--dim); white-space: nowrap; }
+#ratings dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+#ratings .main { align-self: baseline; }
+#ratings dd.main { font-size: 26px; line-height: 1.1; }
+#ratings dt.under { padding-left: 10px; }
+#years th, #years td { padding: 1px 0 1px 4px; font-size: 11.5px; }
+#years :is(th, td):first-child { padding-left: 0; text-align: left; }

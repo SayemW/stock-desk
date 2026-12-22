@@ -1,0 +1,10 @@
+/* The top bar, and the band with the stock's name and price. */
+#asof { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#today { color: var(--dim); font-variant-numeric: tabular-nums; }
+#today:empty { visibility: hidden; }
+#masthead { display: flex; flex-wrap: wrap; align-items: baseline; padding: 3px 0; border-bottom: 1px solid var(--line); }
+#title { padding: 0 4px 0 10px; font-size: 14px; }
+#company { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 1px 10px 2px; min-height: 19px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#company small { color: var(--dim); font-size: 12px; }
+#company b { font-weight: 600; }
+#company .last { font-size: 14px; }
