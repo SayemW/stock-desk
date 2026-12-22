@@ -35,7 +35,6 @@ export const checklist: Panel = {
       const id = ++request;
       localStorage.setItem("checklist", picker.value);
       if (!bars?.length) return;
-
       const { rules } = screens.find(s => s.id === picker.value)!;
       let growth: Growth | null = null;
       if (needsGrowth(rules)) {
