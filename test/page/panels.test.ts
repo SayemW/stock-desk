@@ -46,3 +46,13 @@ test("every panel has something to say of a stock, an index and a group, and non
   }
   assert.deepEqual(page.errors, []);
 });
+
+test("an alert on a group, from when one could be set, says that it isn't checked", async () => {
+  const alert = { symbol: groupSymbol("Computers and hardware"), kind: "price", above: true, target: 500, since: 1 };
+  await page.tab.evaluate((all) => localStorage.setItem("stock-desk:alerts", all), JSON.stringify([alert, { ...alert, symbol: STOCKS[0]!.symbol, target: 1e6 }]));
+  await page.tab.reload();
+  await page.tab.locator('#strip [data-panel="alerts"]').click();
+  const rows = page.tab.locator("#panel .alerts li");
+  await rows.nth(1).waitFor();
+  assert.deepEqual((await rows.allInnerTexts()).map((text) => /Not checked/.test(text)), [true, false]);
+});

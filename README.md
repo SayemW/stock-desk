@@ -58,8 +58,9 @@ SEC_CONTACT=you@example.com ./start
 
 While the market is open, the open stock and the table rows in view follow the price about once a
 minute, from a few Yahoo requests that all tabs share; the top bar says when the newest price is
-from. Nothing is asked for while the page is hidden or the market is closed. Ratings stay as of the
-last download's close.
+from. After the close and before the open, only the open stock is asked for, for its price outside
+regular trading; once those hours are over, once an hour. Nothing is asked for while the page is
+hidden. Ratings stay as of the last download's close.
 
 Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISHED` (this project's releases).
 
