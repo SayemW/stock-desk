@@ -1,0 +1,8 @@
+{
+  "name": "desk-trial", "main": "worker.js", "compatibility_date": "2026-12-01",
+  "workers_dev": true, "preview_urls": false,
+  "assets": { "directory": "files", "binding": "ASSETS", "html_handling": "none", "not_found_handling": "none",
+    // Closed unless named here.
+    "run_worker_first": ["/*", "!/app/*"] },
+  "vars": { "KEY": "for-the-trial-only" }
+}
