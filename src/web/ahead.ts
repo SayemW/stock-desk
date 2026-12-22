@@ -1,4 +1,5 @@
 // Fetching stocks before they're opened: those next to the open one, and what the pointer rests on.
+import { MOST_AT_ONCE } from "../shared/several.ts";
 
 /** How many in the direction one moves, and how many behind. A list no longer than `whole` is fetched to the end. */
 export interface Reach { ahead: number; behind: number; whole: number }
@@ -13,12 +14,10 @@ export function likely(order: readonly string[], open: string, by: number, { ahe
   return [...new Set(all)].filter((symbol) => symbol !== open);
 }
 
-/** The most stocks in one request. */
-export const MANY = 25;
 /** While this many of the likeliest are there, nothing is asked for: else each step would be a request for one more. */
 const ENOUGH = 10;
 
-/** `load` fetches some stocks at once, no more than `MANY`. */
+/** `load` fetches some stocks at once, no more than `MOST_AT_ONCE`. */
 export function makeAhead(load: (symbols: readonly string[]) => Promise<unknown>, atOnce = 2) {
   const asked = new Set<string>();
   let waiting: string[] = [], running = 0;
@@ -36,7 +35,7 @@ export function makeAhead(load: (symbols: readonly string[]) => Promise<unknown>
     });
   }
   function next() {
-    while (running < atOnce && waiting.length) fetchThese(waiting.splice(0, MANY));
+    while (running < atOnce && waiting.length) fetchThese(waiting.splice(0, MOST_AT_ONCE));
   }
 
   return {
@@ -47,7 +46,7 @@ export function makeAhead(load: (symbols: readonly string[]) => Promise<unknown>
     },
     /** These now, whatever else is on its way. */
     now(symbols: readonly string[]) {
-      const missing = symbols.filter((symbol) => !asked.has(symbol)).slice(0, MANY);
+      const missing = symbols.filter((symbol) => !asked.has(symbol)).slice(0, MOST_AT_ONCE);
       waiting = waiting.filter((other) => !missing.includes(other));
       if (missing.length) fetchThese(missing);
     },
