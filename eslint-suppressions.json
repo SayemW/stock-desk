@@ -23,7 +23,7 @@
   },
   "src/server/main.ts": {
     "@typescript-eslint/no-misused-promises": {
-      "count": 2
+      "count": 1
     },
     "complexity": {
       "count": 1

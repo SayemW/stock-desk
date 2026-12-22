@@ -125,6 +125,27 @@ async function refreshCompanies() {
   }
 }
 
+let refreshing = false;
+
+/** Brings all data up to date. Our own downloads are only for what the published data lacks, or has too old. */
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const changed = await updatePublished();
+    const ownPrices = !covered("prices");
+    // Prices first: their splits are needed for the earnings.
+    if (ownPrices) await refreshAll();
+    else if (changed) await buildReports(await allSymbols());
+    if (!covered("companies")) await refreshCompanies();
+    else if (changed || ownPrices) await rank();
+  } catch (error) {
+    console.error("Couldn't bring the data up to date:", (error as Error).message);
+  } finally {
+    refreshing = false;
+  }
+}
+
 async function known(symbol: string): Promise<string> {
   if (INDEXES.some((i) => i.symbol === symbol) || (await allSymbols()).some((s) => s.symbol === symbol)) return symbol;
   throw new HttpError(404, `No US stock with the symbol ${symbol}`);
@@ -290,19 +311,8 @@ createServer(handle).listen(PORT, HOST, () => {
   // And the rankings, the same way.
   void rank().catch((error) => console.error("Couldn't work out the rankings:", error.message));
   if (BULK) {
-    const refresh = async () => {
-      // Our own downloads are only for what the published data doesn't have, or has too old.
-      let changed = await updatePublished();
-      // Prices first: their splits are needed for the earnings.
-      if (!covered("prices")) {
-        await refreshAll();
-        changed = true;
-      }
-      if (!covered("companies")) await refreshCompanies();
-      else if (changed) await rank().catch((error) => console.error("Couldn't work out the rankings:", error.message));
-    };
     void refresh();
-    setInterval(refresh, 3_600_000).unref();
+    setInterval(() => void refresh(), 3_600_000).unref();
   }
   allSymbols().then(
     (s) => console.log(`${s.length} US stocks to search.`),

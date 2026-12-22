@@ -29,8 +29,8 @@ first time takes about an hour or two more (slow on purpose, as SEC refuses fast
 GB of download, little of it kept; later only new filings are fetched.
 
 Once a day's data is published in this project's releases, the app takes it from there instead:
-every company's figures, and the ratings, in one small download, checked against its checksums and put in place all
-at once. It looks every hour. If that fails the data already here stays in use, and the app does its
+every company's figures in one small download, checked against its checksums and put in place all at
+once. It looks every hour. If that fails the data already here stays in use, and the app does its
 own download only when the published data is missing or more than two sessions late. Your lists are
 never touched. `PUBLISHED=0` turns this off.
 
