@@ -33,6 +33,9 @@ function historyOf(symbol: string, i: number): History {
   return { symbol, bars, splits: [], dividends: [], firstTradeDate: "2001-02-05", fetchedAt: new Date().toISOString() };
 }
 
+/** Its earnings came out of a loss, so that changes from one are on the page. */
+export const FROM_LOSS = STOCKS[3]!.symbol;
+
 /** Four years of quarters, reported 30 days after each ends. */
 function factsOf(i: number) {
   const ends = Array.from({ length: 48 }, (_, back) => new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - back, 0)))
@@ -40,13 +43,13 @@ function factsOf(i: number) {
   const fact = (end: Date, months: number, val: number) => ({
     start: iso(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1 - months, 1)), end: iso(end.getTime()), val, filed: iso(end.getTime() + 30 * DAY), accn: `${i}-${iso(end.getTime())}`, form: "10-Q",
   });
-  const of = (at: number) => {
-    const quarters = ends.map((end, n) => Number((at * (1 + n / 10)).toFixed(2)));
+  const of = (at: number, less = 0) => {
+    const quarters = ends.map((end, n) => Number((at * (1 + n / 10) - less).toFixed(2)));
     const years = ends.flatMap((end, n) => (end.getUTCMonth() === 11 && n >= 3 ? [fact(end, 12, Number(quarters.slice(n - 3, n + 1).reduce((a, b) => a + b).toFixed(2)))] : []));
     return [...ends.map((end, n) => fact(end, 3, quarters[n]!)), ...years];
   };
   const facts = { "us-gaap": {
-    EarningsPerShareDiluted: { units: { "USD/shares": of(0.2 + i / 10) } },
+    EarningsPerShareDiluted: { units: { "USD/shares": of(0.2 + i / 10, STOCKS[i]!.symbol === FROM_LOSS ? 1.05 : 0) } },
     Revenues: { units: { USD: of(1e8 * (i + 1)) } }, NetIncomeLoss: { units: { USD: of(1e7 * (i + 1)) } },
   }, dei: { EntityCommonStockSharesOutstanding: { units: { shares: [fact(ends.at(-1)!, 3, 5e7 * (i + 1))] } } } };
   return { facts: { facts }, announcements: ends.map((end) => iso(end.getTime() + 25 * DAY)) };
