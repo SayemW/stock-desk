@@ -1,0 +1,50 @@
+import { el } from "./format.ts";
+
+// The pickers own loading and selection. Keep the tree in sync even when the editor changes a folder.
+export function makeTree(root: HTMLElement, lists: HTMLSelectElement, reports: HTMLSelectElement) {
+  const search = el("input", "", { type: "search", placeholder: "Find lists, screens…", "aria-label": "Filter lists, screens and reports" });
+  const content = el("div");
+  root.append(search, content);
+  const folded = new Set<string>();
+  function draw() {
+    const query = search.value.trim().toLowerCase();
+    content.replaceChildren();
+    function section(title: string, picker: HTMLSelectElement, options: HTMLOptionElement[], folder = "") {
+      const matches = options.filter(o => o.value && (title + " " + o.text).toLowerCase().includes(query));
+      if (!matches.length) return;
+      const group = el("details");
+      const key = folder + ":" + title;
+      group.open = !!query || !folded.has(key);
+      const summary = el("summary", title);
+      summary.onclick = () => {
+        if (!query) group.open ? folded.add(key) : folded.delete(key);
+      };
+      group.append(summary);
+      for (const option of matches) {
+        const button = el("button", option.text, { title: option.text });
+        if (option.selected && (picker === reports || !reports.value)) button.setAttribute("aria-current", "true");
+        button.disabled = picker.disabled;
+        button.onclick = () => {
+          picker.value = option.value;
+          picker.dispatchEvent(new Event("change"));
+          draw();
+        };
+        group.append(button);
+      }
+      content.append(group);
+    }
+    section("Lists", lists, [...lists.options]);
+    for (const folder of reports.querySelectorAll("optgroup[data-screens]")) {
+      section("Screens · " + folder.getAttribute("label"), reports, [...folder.querySelectorAll("option")], "screen");
+    }
+    section("Reports", reports, [...reports.querySelectorAll<HTMLOptionElement>(":scope > option")]);
+    if (!content.childElementCount) content.append(el("small", "No matches"));
+  }
+  const observer = new MutationObserver(draw);
+  for (const picker of [lists, reports]) {
+    observer.observe(picker, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    picker.addEventListener("change", draw);
+  }
+  search.oninput = draw;
+  draw();
+}
