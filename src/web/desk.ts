@@ -47,6 +47,26 @@ async function stocksOf(night: Night, { keys, needed = [], lengths = true }: Wan
 
 const ROW = ["priceDay", "partial", "epsEstimated"];
 const PICKED = [...ROW, "price", "change", "avgVolume", "offHigh", "volumeVsAverage", "changeOver:12:m", "epsChange0", "salesChange0"];
+/** The ratings that every row of the table has. */
+export interface Scores { combined: number | null; strength: number | null; earnings: number | null; industry: number | null }
+const NO_SCORES: Scores = { combined: null, strength: null, earnings: null, industry: null };
+
+/** The session the ratings are of, and those of each stock. */
+function scoresIn({ asOf, symbols, value }: Stocks): { day: string | null; scores: (symbol: string) => Scores } {
+  const places = new Map(symbols.map((symbol, i) => [symbol, i]));
+  const rating = (i: number, key: string) => (value(i, key) ?? null) as number | null;
+  return { day: asOf, scores: (symbol) => {
+    const i = places.get(symbol);
+    return i === undefined ? NO_SCORES : { combined: rating(i, "combined"), strength: rating(i, "strength12"), earnings: rating(i, "earnings"), industry: rating(i, "industryRating") };
+  } };
+}
+
+/** How far the downloads are: a night's set is made only when everything is there. */
+function whole({ symbols, updated }: Stocks) {
+  const all = { expected: symbols.length, loaded: symbols.length, noData: 0, failed: 0, running: false, complete: true };
+  return { ...all, companies: all, ranking: false, lateSince: null, ratingsFrom: null, night: updated };
+}
+
 /** What each report goes by, beside what its rows show. */
 const REPORTS = {
   "just-reported": { keys: ["reported", "sinceResults", "resultsFiled"], of: justReported, column: undefined },
@@ -103,16 +123,22 @@ export function makeDesk(get: GetFile) {
     return { ...rowOf(found, i), marketValue: found.value(i, "marketValue") ?? null, description: found.value(i, "description") ?? null };
   }
 
+  /** By the first part of the address, with what follows it and what is sent. Null where no file has it. */
+  const answers: Record<string, (arg: string, payload: unknown, query: URLSearchParams) => Promise<unknown> | null> = {
+    ...about.answers, row,
+    whole: about.whole,
+    reports: (name) => (Object.hasOwn(REPORTS, name) || isTrend(name) ? reportOf(stocks, name) : null),
+    values: (symbol, payload) => (symbol ? one(symbol) : some(payload)),
+    screen: (_, payload) => runScreen(payload),
+    search: (_, _payload, query) => find(query.get("q") ?? ""),
+    measures: () => Promise.resolve(MEASURES),
+    status: () => stocks({ keys: [] }).then(whole),
+    scores: () => stocks({ keys: ["combined", "strength12", "earnings", "industryRating"] }).then(scoresIn),
+  };
+
   /** The answer to what the page asks at `path`, or null where no file has it and a function is to be asked. */
   return function answer(path: string, payload?: unknown): Promise<unknown> | null {
-    const [address = "", query = ""] = path.split("?"), [name, ...rest] = address.split("/").map(decodeURIComponent), arg = rest.join("/");
-    const asked = new URLSearchParams(query);
-    if (name === "reports") return Object.hasOwn(REPORTS, arg) || isTrend(arg) ? reportOf(stocks, arg) : null;
-    if (name === "row") return row(arg);
-    if (Object.hasOwn(about.answers, name!)) return about.answers[name as keyof typeof about.answers](arg);
-    if (name === "values") return arg ? one(arg) : some(payload);
-    if (name === "screen") return runScreen(payload);
-    if (name === "search") return find(asked.get("q") ?? "");
-    return name === "measures" ? Promise.resolve(MEASURES) : null;
+    const [address = "", query = ""] = path.split("?"), [name = "", ...rest] = address.split("/").map(decodeURIComponent);
+    return Object.hasOwn(answers, name) ? answers[name]!(rest.join("/"), payload, new URLSearchParams(query)) : null;
   };
 }
