@@ -25,7 +25,7 @@ function inputsOf({ kind, values }: Indicator, set: (place: number, value: numbe
 }
 
 /** The button, and the list it opens; `changed` is called after every change. The choice stays for the next visit. */
-export function makeIndicatorPicker(box: HTMLElement, changed: () => void): () => Indicator[] {
+export function makeIndicatorPicker(box: HTMLElement, changed: () => void) {
   let chosen = readIndicators(localStorage.getItem("indicators"));
   const button = el("button", "", { type: "button", title: "Averages, bands, RSI, MACD and true range" });
   const list = el("div", "", { class: "indicators", popover: "auto", role: "dialog", "aria-label": "Indicators" });
@@ -74,5 +74,12 @@ export function makeIndicatorPicker(box: HTMLElement, changed: () => void): () =
     }));
   }
   draw();
-  return () => chosen;
+  return {
+    now: () => chosen,
+    /** All of them at once, in place of those there are. */
+    choose(next: Indicator[]) {
+      choose(next);
+      draw();
+    },
+  };
 }
