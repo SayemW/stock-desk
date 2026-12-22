@@ -1,5 +1,5 @@
 import { newYork } from "../shared/calendar.ts";
-import { atPrice } from "../shared/live.ts";
+import { atPrice, type LiveQuote, type Stored as StoredValues } from "../shared/live.ts";
 import { choices, editColumns, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
@@ -11,7 +11,7 @@ import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
 import { columns, compare, fill, read, tableCsv, type Entry, type Rated, type Scores, type Sort } from "./table-cells.ts";
 
-type Quote = { price: number; change: number | null };
+type Quote = Omit<LiveQuote, "at">;
 type TimedQuote = Quote & { at: number; day: string };
 type Measured = TableValues["rows"][number];
 type Stored = Pick<Measured, "priceDay" | "partial">;
@@ -38,9 +38,9 @@ function spacer(body: HTMLTableSectionElement, count: number) {
 }
 
 /** Always worked out from what is stored, so that putting in a second quote starts afresh. */
-export function withQuote(row: Rated, stored?: Pick<Measured, "values" | "priceDay">, quote?: Quote & { day: string }): Rated {
+export function withQuote(row: Rated, stored?: StoredValues, quote?: Quote & { day: string }): Rated {
   if (!quote) return row;
-  return { ...row, values: { ...row.values, ...(stored ? atPrice(stored.values, stored.priceDay, quote) : { price: quote.price, change: quote.change }) } };
+  return { ...row, values: { ...row.values, ...(stored ? atPrice(stored, quote) : { price: quote.price, change: quote.change }) } };
 }
 
 class StockTable {
@@ -244,8 +244,10 @@ class StockTable {
   }
 
   setLive = (quotes: Record<string, Quote & { at: number }>) => {
+    // Newer than the chart's prices, also in the evening, when the last trade is older than they are.
+    const now = Date.now();
     this.overlay(Object.fromEntries(Object.entries(quotes).map(([symbol, quote]) =>
-      [symbol, { ...quote, day: newYork(quote.at).day }])));
+      [symbol, { ...quote, day: newYork(quote.at).day, at: Math.max(now, this.quotes.get(symbol)?.at ?? 0) }])));
   };
 
   overlay(quotes: Record<string, TimedQuote>) {

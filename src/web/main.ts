@@ -95,7 +95,7 @@ const stock = new StockView({
   priced({ symbol, bars, fetchedAt }) {
     if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);
     const last = bars.at(-1), previous = bars.at(-2);
-    if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: previous ? percentChange(last.close, previous.close) : null });
+    if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: previous ? percentChange(last.close, previous.close) : null, whole: last.partial ? undefined : last });
   },
 });
 const lists = makeLists({
