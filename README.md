@@ -43,6 +43,11 @@ if some are missing, start with your own address, which is sent to SEC and nowhe
 SEC_CONTACT=you@example.com ./start
 ```
 
+While the market is open, the open stock and the table rows in view follow the price about once a
+minute, from a few Yahoo requests that all tabs share; the top bar says when the newest price is
+from. Nothing is asked for while the page is hidden or the market is closed. Ratings stay as of the
+last download's close.
+
 Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISHED` (this project's releases).
 
 Earnings per share are GAAP diluted EPS as filed with SEC, not adjusted ("non-GAAP") EPS: SEC's data
@@ -62,6 +67,10 @@ to 400 lines and each function to 60 lines, complexity 15, 5 arguments and nesti
 any warning. `eslint-suppressions.json` lists what is still to be brought within the limits: fix an
 entry, run `npx eslint . --prune-suppressions`, and never add one. `src/server` gets and serves the data, `src/web` is the screen, and
 `src/shared` is what both use: the types and the arithmetic on price bars.
+
+Every rating's formula is in `src/shared/formulas.ts`. To see what a change there does to all stocks,
+run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
+it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
 
 ## What it does
 
