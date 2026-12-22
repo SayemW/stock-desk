@@ -1,0 +1,64 @@
+// What the check of the alerts reads and writes, once a minute for everybody. An alert is one of its
+// person's things; once met, it says so itself, and the page gets that as any other change.
+import { rows, type Database } from "./d1.ts";
+import { keep, STALE } from "./own.ts";
+import { Refused } from "./refused.ts";
+
+/** What an alert waits for, as `shared/alert-check.ts` wants it. */
+interface Watched {
+  symbol: string;
+  kind: "price" | "sma50" | "sma200";
+  above: boolean;
+  target: number | null;
+  /** When it was set or changed, in ms: what was before doesn't count. */
+  since: number;
+}
+/** One not met yet, and whose it is. `value` is all that's kept of it, as of the change `changed`. */
+export interface Waiting extends Watched { person: string; item: string; changed: number; value: Record<string, unknown> }
+/** `at` in ms. */
+export interface Met { at: number; price: number; level: number }
+
+const KINDS = ["price", "sma50", "sma200"];
+const isNumber = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+
+/** Null for what isn't an alert that can be checked: anybody can send anything, and one mustn't stop everybody's. */
+function watched(value: Record<string, unknown>, changed: number): Watched | null {
+  const { symbol, kind, above, target, since } = value;
+  const known = typeof symbol === "string" && /^\^?[A-Z][A-Z0-9.-]{0,9}$/.test(symbol) && KINDS.includes(kind as string);
+  if (!known || typeof above !== "boolean" || (kind === "price" && !(isNumber(target) && Number(target) > 0))) return null;
+  return { symbol, kind: kind as Watched["kind"], above, target: isNumber(target) ? Number(target) : null, since: isNumber(since) ? Number(since) : changed };
+}
+
+/** `version` is another one after any change to any alert: until then those read before still hold. */
+export async function alertChecks(db: Database): Promise<{ version: number; checked: number }> {
+  const [row] = await rows(db, "SELECT version, checked FROM alert_checks WHERE id = 1");
+  return { version: Number(row!.version), checked: Number(row!.checked) };
+}
+
+/** Prices have been compared up to `at`. The one row that each check writes. */
+export async function saveChecked(db: Database, at: number): Promise<void> {
+  await rows(db, "UPDATE alert_checks SET checked = max(checked, ?1) WHERE id = 1", at);
+}
+
+export async function waitingAlerts(db: Database): Promise<Waiting[]> {
+  const found = await rows(db, `SELECT person, item, changed, value FROM own INDEXED BY own_alerts
+    WHERE kind = 'alert' AND value IS NOT NULL AND json_extract(value, '$.met') IS NULL`);
+  return found.flatMap((r) => {
+    const value = JSON.parse(String(r.value)) as Record<string, unknown>, changed = Number(r.changed), what = watched(value, changed);
+    return what ? [{ ...what, person: String(r.person), item: String(r.item), changed, value }] : [];
+  });
+}
+
+/**
+ * Marks an alert as met. False if it was changed or deleted since it was read, or is met already: then
+ * nobody is to be told, so ask this before sending anything.
+ */
+export async function markMet(db: Database, { person, item, value, changed }: Waiting, met: Met, now = Date.now()): Promise<boolean> {
+  try {
+    await keep(db, person, { kind: "alert", item, value: { ...value, met } }, { now, seen: changed, anyway: true });
+    return true;
+  } catch (error) {
+    if (error instanceof Refused && (error.message === STALE || error.status === 401)) return false;
+    throw error;
+  }
+}
