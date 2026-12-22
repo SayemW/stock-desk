@@ -5,6 +5,10 @@
 #paper tr { height: auto !important; }
 #paper td { border-bottom: 1px solid #ddd; }
 #paper td.text { max-width: 190px; }
+/* The flags, without what only a click needs. */
+#paper .flagging { all: unset; margin-right: 5px; }
+#paper th .flagging { display: none; }
+#paper .flag:empty { visibility: hidden; }
 #paper h2 { font-size: 14px; margin: 0 0 6px; }
 
 @page { size: landscape; margin: 10mm; }

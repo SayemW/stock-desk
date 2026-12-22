@@ -98,6 +98,9 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - The table sorts, lets you choose, save and lock columns, flags stocks, prints and exports.
   Every table shows each stock's Combined, 12-month strength, EPS and industry group ratings
   once all figures are in.
+  Print beside the table puts all its rows on paper, and Print over the chart puts the chart with the
+  stock's header on one page. The browser's own Print takes the table where it fills the window, and
+  the chart otherwise.
 - Selecting a row changes the chart. Play steps through the rows by itself.
 - The table can be small, half the window, or the whole window.
 
