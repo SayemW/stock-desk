@@ -55,17 +55,18 @@ test("adjusted earnings go before official ones, each where it's there, and only
   assert.ok(typeof used !== "string");
   // Nothing can be said on a quarter before of zero, so that one stays official.
   assert.deepEqual([used.latest, used.before, used.earlier, used.years3, used.years5], [0.5, 0.5, 0, 1, 0]);
-  assert.deepEqual(adjustedParts(c, today, true), ["latest", "before", "years3"]);
+  assert.deepEqual(adjustedParts(c, true), ["latest", "before", "years3"]);
   assert.deepEqual(earningsGrowth(c, today, false), earningsGrowth({ ...c, adjusted: undefined }, today, true));
-  assert.deepEqual(adjustedParts(c, today, false), []);
+  assert.deepEqual(adjustedParts(c, false), []);
 });
 
-test("an adjusted start of three years ago without a profit gives no rate, and an old one isn't used", () => {
+test("an adjusted start of three years ago without a profit gives no rate, and one up to another quarter isn't used", () => {
   const c = company([1, 1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1]);
   const years3 = (growthFrom: { end: string; now: number; then: number }) => {
     const found = earningsGrowth({ ...c, adjusted: { quarters: [], growth: growthFrom } }, today, true);
     return typeof found === "string" ? found : found.years3;
   };
   assert.equal(years3({ end: "2026-09-30", now: 1, then: -1 }), null);
-  assert.equal(years3({ end: "2026-03-31", now: 8, then: 1 }), 0);
+  assert.equal(years3({ end: "2026-09-26", now: 8, then: 1 }), 1);
+  assert.equal(years3({ end: "2026-06-30", now: 8, then: 1 }), 0);
 });
