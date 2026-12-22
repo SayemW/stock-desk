@@ -1,9 +1,9 @@
 // The stock being looked at: its name, chart, header, ratings, fiscal years and side panel.
 import { INDEXES } from "../shared/market.ts";
-import { withPrice, withToday, type LiveAnswer, type LiveQuote } from "../shared/live.ts";
+import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import type { Timeframe } from "../shared/series.ts";
-import type { Bar, Financials, History, SymbolInfo } from "../shared/types.ts";
+import type { Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import type { makeChart } from "./chart.ts";
 import { $ } from "./dom.ts";
@@ -74,8 +74,8 @@ export class StockView {
   update({ today, quotes }: LiveAnswer) {
     const current = this.#current;
     if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;
-    const joined = withToday(current.history, today.bar);
-    if (!joined) return void this.#reload(today.bar);
+    const joined = withToday(current.history, today);
+    if (!joined) return void this.#reload(today);
     // Changed in place: a drawing still waiting for the S&P 500 then takes the newer prices.
     current.history = joined;
     this.#showLatest(joined);
@@ -90,7 +90,7 @@ export class StockView {
   }
 
   /** Another day has begun since these prices were loaded, so the days between are fetched and drawn. */
-  async #reload(today: Bar) {
+  async #reload(today: Today) {
     const current = this.#current;
     const history = await getHistory(this.symbol).catch(() => null);
     const joined = history && withToday(history, today);
