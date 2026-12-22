@@ -6,6 +6,8 @@ export interface Bar {
   low: number;
   close: number;
   volume: number;
+  /** The day was still trading when this was fetched: the close and volume are only so far. */
+  partial?: boolean;
 }
 
 export interface Split {

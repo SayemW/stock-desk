@@ -27,6 +27,7 @@ export function aggregate(daily: Bar[], timeframe: Timeframe): Bar[] {
       last.low = Math.min(last.low, bar.low);
       last.close = bar.close;
       last.volume += bar.volume;
+      if (bar.partial) last.partial = true;
     }
   }
   return out;
@@ -55,11 +56,17 @@ export function percentChange(now: number, before: number): number {
   return ((now - before) / Math.abs(before)) * 100;
 }
 
+/** The latest bar whose day has finished trading, for what needs the whole day's volume. */
+export function lastFullDay(daily: Bar[]): Bar {
+  return daily.findLast((b) => !b.partial) ?? daily.at(-1)!;
+}
+
 /** Figures for a table row, from daily bars. */
 export function priceFigures(daily: Bar[]) {
   const last = daily.at(-1)!;
   const previous = daily.at(-2);
-  const earlier = daily.slice(-51, -1);
+  const day = lastFullDay(daily);
+  const earlier = daily.slice(0, daily.lastIndexOf(day)).slice(-50);
   const average = earlier.length === 50 ? earlier.reduce((s, b) => s + b.volume, 0) / 50 : null;
   const yearAgoDay = new Date(`${last.time}T00:00:00Z`);
   yearAgoDay.setUTCFullYear(yearAgoDay.getUTCFullYear() - 1);
@@ -69,7 +76,7 @@ export function priceFigures(daily: Bar[]) {
   return {
     price: last.close,
     change: previous ? percentChange(last.close, previous.close) : null,
-    volumeVsAverage: average ? percentChange(last.volume, average) : null,
+    volumeVsAverage: average ? percentChange(day.volume, average) : null,
     offHigh: percentChange(last.close, high),
     yearChange: yearAgo ? percentChange(last.close, yearAgo.close) : null,
   };

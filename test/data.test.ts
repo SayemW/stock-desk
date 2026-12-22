@@ -73,3 +73,21 @@ test("turns are the highs and lows of the bars around them, not the latest ones"
   const bars = [5, 9, 6, 4, 4, 7, 8, 12].map((v, i) => ({ time: String(i), open: v, high: v, low: v, close: v, volume: 1 }));
   assert.deepEqual(turns(bars, 2), { highs: [1], lows: [0, 3] });
 });
+
+test("a day still trading is marked, and volume is compared by the last full day", () => {
+  const at = (day: number) => Date.UTC(2026, 0, day, 15) / 1000;
+  const days = Array.from({ length: 52 }, (_, i) => i + 1);
+  const volume = days.map((_, i) => (i === 51 ? 10 : i === 50 ? 300 : 100));
+  const ones = days.map(() => 1);
+  const answer = { chart: { result: [{
+    meta: { exchangeTimezoneName: "America/New_York", currentTradingPeriod: { regular: { end: at(52) + 3600 } } },
+    timestamp: days.map(at),
+    indicators: { quote: [{ open: ones, high: ones, low: ones, close: ones, volume }] },
+  }] } };
+  const open = parseChart("X", answer, at(52) * 1000).bars;
+  assert.equal(open.at(-1)!.partial, true);
+  assert.equal(priceFigures(open).volumeVsAverage, 200);
+  const closed = parseChart("X", answer, (at(52) + 7200) * 1000).bars;
+  assert.equal(closed.at(-1)!.partial, undefined);
+  assert.ok(priceFigures(closed).volumeVsAverage! < -80);
+});

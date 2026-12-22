@@ -1,4 +1,4 @@
-import { priceFigures } from "./series.ts";
+import { lastFullDay, priceFigures } from "./series.ts";
 import type { Bar, Row } from "./types.ts";
 
 export const fields = {
@@ -6,8 +6,8 @@ export const fields = {
   salesChange: "Quarterly sales YoY (%)",
   price: "Price ($)",
   change: "Daily change (%)",
-  volume: "Volume (shares)",
-  volumeVsAverage: "Volume vs 50-day (%)",
+  volume: "Full-day volume (shares)",
+  volumeVsAverage: "Full-day volume vs 50-day (%)",
   offHigh: "Off 52-week high (%, ≤ 0)",
   yearChange: "1 year (%)",
 };
@@ -33,7 +33,7 @@ export function validRules(input: unknown): input is Rule[] {
 }
 
 export function screenValues(bars: Bar[]) {
-  return { ...priceFigures(bars), volume: bars.at(-1)!.volume };
+  return { ...priceFigures(bars), volume: lastFullDay(bars).volume };
 }
 
 export function matches(rule: Rule, value: number | null): boolean | null {

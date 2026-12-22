@@ -151,7 +151,9 @@ export function findBases(bars: Bar[]): Base[] {
 
     const s = shape(bars, start, i - 1);
     if (s && bar.close > buyPoint(s) && advanced(bars, start)) {
-      found.push({ ...describe(s, i, true), volumeRatio: average ? bar.volume / average : null });
+      const ratio = average ? bar.volume / average : null;
+      // Volume only grows through a day: heavy so far is heavy, but light so far says nothing.
+      found.push({ ...describe(s, i, true), volumeRatio: bar.partial && ratio !== null && isLight(ratio) ? null : ratio });
       stage++;
       start = i;
     } else if (bar.high > bars[start]!.high && (i - start < 5 * WEEK || bar.close > (s ? cents(bars[start]!.high + 0.1) : bars[start]!.high))) {
