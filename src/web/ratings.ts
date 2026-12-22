@@ -68,7 +68,7 @@ export function showRatings(root: HTMLElement, values: StockValues | string | nu
 }
 
 /** How many fiscal years the block has room for. */
-const YEARS = 5;
+const YEARS = 7;
 
 /** The reports that SEC's data lacks among the years shown, a sentence each. */
 export function lacking({ years, missing }: Financials): string {
@@ -89,7 +89,7 @@ export function showYears(root: HTMLElement, figures: Financials | string) {
     el("th", "Sales", { title: "Change in sales from the year before" }),
   );
   const body = table.createTBody();
-  for (const p of figures.years.slice(-YEARS).reverse()) {
+  for (const p of figures.years.slice(-YEARS)) {
     const sales = p.sales === null ? "" : `Sales $${amount(p.sales)}`;
     body.insertRow().append(
       el("td", month(p.end)),
