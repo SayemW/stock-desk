@@ -1,5 +1,5 @@
 import { showGrades } from "./grades.ts";
-import type { CompanyRatings } from "../shared/company-ratings.ts";
+import type { Grades } from "../shared/combined.ts";
 import { checklist } from "./checklist.ts";
 import { showPressure } from "./pressure.ts";
 import { showRatings } from "./ratings.ts";
@@ -13,6 +13,7 @@ import { makeAlerts } from "./alerts.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
 import { industryPanel } from "./industry-panel.ts";
+import { newsPanel } from "./news-panel.ts";
 import { makeChart } from "./chart.ts";
 import { marketPanel } from "./market-panel.ts";
 import { INDEXES } from "../shared/market.ts";
@@ -33,6 +34,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
     void select(s);
   }),
   checklist,
+  newsPanel((s, days) => chart.setNews(s, days)),
   notesPanel(() => play(false)),
   marketPanel({
     prices: (s) => get<History>(`history/${enc(s)}`),
@@ -49,7 +51,7 @@ const enc = encodeURIComponent;
 
 let priceStatus: BulkStatus | null = null;
 let ratings: RatingReport = null;
-let grades: CompanyRatings | null = null;
+let grades: Grades | null = null;
 let symbol = "";
 let timeframe: Timeframe = "D";
 let watched: string[] = [];
@@ -84,7 +86,7 @@ function showRanks() {
 
 async function select(next: string) {
   symbol = next;
-  showGrades($("#grades"), symbol, grades);
+  showGrades($("#grades"), symbol, INDEXES.some(i => i.symbol === symbol) ? null : grades);
   $("#pressure").replaceChildren();
   showRanks();
   location.hash = next;
@@ -303,8 +305,9 @@ async function showDownload() {
     showRanks();
     const done = s.loaded + s.noData;
     const c = s.companies;
-    grades = c.complete ? await api<CompanyRatings>("company-ratings").catch(() => null) : null;
-    showGrades($("#grades"), symbol, grades);
+    grades = c.complete ? await api<Grades>("company-ratings").catch(() => null) : null;
+    if (grades && (!ratings || ratings.date !== grades.strength?.date)) delete grades.strength;
+    showGrades($("#grades"), symbol, INDEXES.some(i => i.symbol === symbol) ? null : grades);
     $("#download").textContent = s.running
       ? `Downloading all stocks: ${done} of ${s.expected}`
       : c.running ? `Company figures: ${c.loaded + c.noData} of ${c.expected}` : "";

@@ -18,6 +18,34 @@ function facts(view: IndustryView): [string, string, string?][] {
   ];
 }
 
+/** The table of all groups, fetched when first opened. */
+function allGroups(pick: (symbol: string) => void) {
+  const details = el("details");
+  details.append(el("summary", "All groups, ranked"));
+  details.ontoggle = async () => {
+    if (!details.open || details.querySelector("table, p")) return;
+    try {
+      const groups = await api<{ rank: number; name: string; stocks: number; strongest: string }[]>("groups");
+      const table = el("table");
+      const head = table.createTHead().insertRow();
+      head.append(el("th", "#"), el("th", "Group", { class: "text" }), el("th", "Stocks"));
+      const body = table.createTBody();
+      for (const group of groups) {
+        const row = body.insertRow();
+        const button = el("button", group.name, { title: `Show ${group.strongest}, its strongest` });
+        button.onclick = () => pick(group.strongest);
+        const name = el("td", "", { class: "text" });
+        name.append(button);
+        row.append(el("td", String(group.rank)), name, el("td", String(group.stocks)));
+      }
+      details.append(table);
+    } catch (error) {
+      details.append(el("p", (error as Error).message));
+    }
+  };
+  return details;
+}
+
 export const industryPanel = (pick: (symbol: string) => void): Panel => ({
   id: "industry",
   title: "Industry",
@@ -44,6 +72,7 @@ export const industryPanel = (pick: (symbol: string) => void): Panel => ({
         list,
         ...(view.strongest.length ? [el("h3", "Strongest in the group"), strongest] : []),
         el("p", "Groups are SEC's industry codes. A group's strength is the middle 12-month relative strength score of its stocks (40% the 3-month return, 20% each the 6, 9 and 12-month); 1 is the strongest. Groups with fewer than 3 such stocks aren't ranked."),
+        allGroups(pick),
         ...unfinished,
       );
     } catch (error) {

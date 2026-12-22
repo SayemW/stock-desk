@@ -1,5 +1,5 @@
 import {
-  BarSeries, ColorType, createChart, createSeriesMarkers, HistogramSeries, LineSeries, PriceScaleMode, type Time,
+  BarSeries, ColorType, createChart, createSeriesMarkers, HistogramSeries, LineSeries, PriceScaleMode, type SeriesMarker, type Time,
 } from "lightweight-charts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import { aggregate, relativeStrength, sma, type Timeframe } from "../shared/series.ts";
@@ -44,6 +44,20 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
   const drawings = makeDrawings(chart, bars, toolbar);
   let shown: Bar[] = [];
   let baseText = "";
+  let news = { symbol: "", days: [] as string[] };
+  let onSymbol = "";
+  let others: SeriesMarker<Time>[] = [];
+
+  /** The markers of the last drawing with the news days added, one for each bar. */
+  function mark() {
+    const times = new Set(
+      (news.symbol === onSymbol ? news.days : []).map((day) => (shown.find((b) => b.time >= day) ?? shown.at(-1))?.time),
+    );
+    const headlines = [...times].flatMap((time) =>
+      time ? [{ time: time as Time, position: "aboveBar" as const, shape: "circle" as const, color: "#8a5cc2", size: 0.6, text: "N" }] : [],
+    );
+    markers.setMarkers([...others, ...headlines].sort((a, b) => String(a.time).localeCompare(String(b.time))));
+  }
 
   function describe(bar: Bar | undefined, lengths: [number, string][]) {
     if (!bar) return legend.replaceChildren();
@@ -65,6 +79,11 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
   });
 
   return {
+    /** Days to mark with "N". Leaves the chart where it's scrolled to. */
+    setNews(symbol: string, days: string[]) {
+      news = { symbol, days };
+      mark();
+    },
     show(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
       shown = aggregate(history.bars, timeframe);
       lengths = AVERAGES[timeframe];
@@ -87,7 +106,8 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
       const selling = market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
       baseText = found.text;
       // Each announcement goes on the first bar on or after its day.
-      markers.setMarkers([
+      onSymbol = history.symbol;
+      others = [
         ...found.markers,
         ...selling.map((day) => ({ time: day as Time, position: "aboveBar" as const, shape: "arrowDown" as const, color: down, size: 0.8 })),
         ...(figures?.quarters ?? []).flatMap((q) => {
@@ -102,7 +122,8 @@ export function makeChart(container: HTMLElement, legend: HTMLElement, toolbar: 
           const text = s.ratio >= 1 ? `${+s.ratio.toFixed(2)}:1` : `1:${+(1 / s.ratio).toFixed(2)}`;
           return [{ time: bar.time as Time, position: "aboveBar" as const, shape: "square" as const, color: color("--dim"), size: 0.6, text }];
         }),
-      ].sort((a, b) => String(a.time).localeCompare(String(b.time))));
+      ];
+      mark();
       chart.timeScale().setVisibleLogicalRange({ from: shown.length - VISIBLE[timeframe], to: shown.length + 3 });
       describe(shown.at(-1), lengths);
     },

@@ -48,12 +48,13 @@ export function earningsGrowth({ quarters, years }: Pick<Company, "quarters" | "
     rate = year.eps! > 0 ? (year.eps! / base.eps!) ** (1 / span) - 1 : -1;
   }
   const latest = change(last, earlier(reported, last.end, 365, 20));
-  if (latest === null && rate === null) return "there are no earlier earnings to compare with";
+  const before = previous ? change(previous, earlier(reported, previous.end, 365, 20)) : null;
+  if (latest === null && before === null && rate === null) return "there are no earlier earnings to compare with";
   const fourQuarters = reported.filter((p) => days(p.end, last.end) < 300);
   const total = fourQuarters.length === 4 ? fourQuarters.reduce((sum, p) => sum + p.eps!, 0) : (year ?? last).eps!;
   return {
     latest,
-    before: previous ? change(previous, earlier(reported, previous.end, 365, 20)) : null,
+    before,
     years: rate,
     losing: total <= 0,
   };

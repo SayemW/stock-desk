@@ -30,3 +30,11 @@ test("steady growth ranks above a shrinking loss, and the unrated say why", () =
   assert.ok(scores.get("LOSING")! <= 0.5);
   assert.deepEqual([...unrated.keys()], ["YEARLY", "OLD"]);
 });
+
+test("the quarter before is enough to rate on", () => {
+  const nothingToCompare = company("Z", [1, 0, 1, 1, 1, 1, 1]);
+  nothingToCompare.quarters = [p("2025-06-30", 1), p("2025-09-30", 0), p("2026-06-30", 2), p("2026-09-30", 1)];
+  const g = earningsGrowth(nothingToCompare, "2026-12-22");
+  assert.ok(typeof g !== "string");
+  assert.deepEqual([g.latest, g.before], [null, 1]);
+});
