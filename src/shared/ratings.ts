@@ -9,12 +9,21 @@ function valid(price: number | null): price is number {
 // Rank each horizon independently. Map the lowest through highest positions
 // to 1..99, sharing the midpoint of tied positions. No peers means no rank.
 export function rankSnapshots(rows: readonly (Rating & { symbol: string })[]): Map<string, Rating> {
-  const result = new Map<string, Rating>();
+  return rankMetrics(rows, periods);
+}
+
+export function rankMetrics<K extends string>(
+  rows: readonly (Record<K, number | null> & { symbol: string })[],
+  keys: readonly K[],
+) {
+  const result = new Map<string, Record<K, number | null>>();
   for (const { symbol } of rows) {
     if (result.has(symbol)) throw new Error("Duplicate symbol " + symbol);
-    result.set(symbol, { months3: null, months6: null, months12: null });
+    const empty = {} as Record<K, number | null>;
+    for (const key of keys) empty[key] = null;
+    result.set(symbol, empty);
   }
-  for (const period of periods) {
+  for (const period of keys) {
     const scores: { symbol: string; ratio: number }[] = [];
     for (const row of rows) {
       const ratio = row[period];

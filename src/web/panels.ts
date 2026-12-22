@@ -16,6 +16,8 @@ export interface Panel {
   title: string;
   /** Keep editors mounted when only the price history changes. */
   symbolOnly?: boolean;
+  /** Not about the stock on the chart: not named after it, nor redrawn when it changes. */
+  general?: boolean;
   /** Fills `root`, which is empty. Called when the panel opens and when the stock changes. */
   render(root: HTMLElement, stock: Stock): void;
 }
@@ -34,7 +36,7 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
     const head = el("header");
     const close = el("button", "×", { "aria-label": `Close ${open.title}`, title: "Close" });
     close.onclick = () => choose(undefined);
-    head.append(el("h2", `${open.title} · ${stock.symbol}`), close);
+    head.append(el("h2", open.general ? open.title : `${open.title} · ${stock.symbol}`), close);
     const body = el("div");
     box.append(head, body);
     open.render(body, stock);
@@ -57,7 +59,7 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
       if (open?.id === id) draw();
     },
     show(next: Stock) {
-      if (open?.symbolOnly && stock.symbol === next.symbol) {
+      if (open?.general || (open?.symbolOnly && stock.symbol === next.symbol)) {
         stock = next;
         return;
       }
