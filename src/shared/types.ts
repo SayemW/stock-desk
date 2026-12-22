@@ -75,6 +75,8 @@ export interface Period {
   salesChange: number | null;
   /** After-tax margin: net income as a percent of sales. Absent from figures stored before it was kept. */
   margin?: number | null;
+  /** The profit for common shares where it isn't the net income that the margin is of. */
+  common?: number;
   /** True when worked out as the difference of two reported totals (usually the fourth quarter). */
   epsDerived: boolean;
   /** Not filed, but worked out from the profit and the share count. */
@@ -91,6 +93,8 @@ export interface Financials {
   years: Period[];
   /** Reports SEC lists as filed whose figures its data doesn't hold. */
   missing?: { form: string; end: string; filed: string }[];
+  /** What the amounts are in, like "EUR"; absent for US dollars. */
+  currency?: string;
   /** Why figures are missing, for the screen to show. */
   note: string | null;
 }
@@ -180,6 +184,8 @@ export interface Company {
   /** SEC's industry code and its name; "" if unknown. */
   sic: string;
   industry: string;
+  /** What all amounts here are in, like "EUR"; absent for US dollars, which prices are in. */
+  currency?: string;
   /** Newest last. */
   quarters: Period[];
   years: Period[];
@@ -189,7 +195,7 @@ export interface Company {
   trailing5?: { eps: Trailing | null; sales: Trailing | null };
   /** The last five fiscal years, newest last; missing in figures stored before this was kept. */
   annuals?: YearlyReturn[];
-  /** The latest fiscal year, in US dollars; null where not filed. */
+  /** The latest fiscal year; null where not filed. */
   annual: AnnualFigures;
   /** The latest count of shares outstanding, on today's shares after a split. */
   shares: number | null;
@@ -226,7 +232,7 @@ export interface AnnualFigures {
   longTermDebt: number | null;
 }
 
-/** A fiscal year's profit and closing equity in US dollars, each null where not filed. */
+/** A fiscal year's profit and closing equity, each null where not filed. */
 export type YearlyReturn = { end: string } & Pick<AnnualFigures, "netIncome" | "equity">;
 
 export interface Headline {
