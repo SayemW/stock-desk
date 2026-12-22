@@ -105,6 +105,9 @@ export async function downloadCompanies(
           else if (old?.outcome === "ok" && old.filed === basis) {
             db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
           } else {
+            // The look at what was filed may have taken long enough for another to be refused.
+            await waitOut();
+            if (shutOut) return;
             fetched = true;
             const { cik, sic, industry } = state;
             const record = await source.record(symbol, cik, splits);
