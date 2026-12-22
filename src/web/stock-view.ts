@@ -60,20 +60,20 @@ export class StockView {
     this.#parts = parts;
   }
 
-  /** The same stock, for when the page shows another day. The chart keeps its view. */
+  /** The same stock, for when the page shows another day. */
   async again() {
     // The figures of the other day go first, as they'd stay until this day's are here.
     this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
     this.#parts.chart.setNews(this.symbol, []);
-    await this.#open(this.symbol, true);
+    await this.#open(this.symbol);
   }
 
   async select(next: string) {
     location.hash = addressOf(next);
-    await this.#open(next, false);
+    await this.#open(next);
   }
 
-  async #open(next: string, keepView: boolean) {
+  async #open(next: string) {
     this.symbol = next;
     // The chart is still another stock's or day's. Where the prices can't be had, it stays so.
     $("#chartside").classList.add("waiting");
@@ -86,10 +86,10 @@ export class StockView {
     this.#current = { history, figures: null };
     this.#showPrices(history);
     // Prices show at once; the rest follows as it comes.
-    await Promise.all([this.redraw(keepView), this.#loadTitle(history), this.#loadRanks(), this.#loadFigures(history)]);
+    await Promise.all([this.redraw(), this.#loadTitle(history), this.#loadRanks(), this.#loadFigures(history)]);
   }
 
-  async redraw(keepView = false) {
+  async redraw() {
     const asked = this.#current;
     const every = this.#parts.timeframe();
     if (asked && typeof every === "number") return this.#drawIntraday(asked, every);
@@ -98,9 +98,7 @@ export class StockView {
     // Another stock or timeframe may have come meanwhile, and draws itself.
     if (!asked || asked !== this.#current || typeof timeframe === "number") return;
     $("#chartside").classList.remove("waiting");
-    const { chart } = this.#parts;
-    if (keepView) chart.moveTo(asked.history, index, asked.figures, timeframe);
-    else chart.show(asked.history, index, asked.figures, timeframe);
+    this.#parts.chart.show(asked.history, index, asked.figures, timeframe);
   }
 
   async #drawIntraday(asked: Current, every: Every) {

@@ -8,6 +8,7 @@ import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
 import { AVERAGES, chartColors, makeSeries, openChart, type ChartColors } from "./chart-series.ts";
+import { ChartView } from "./chart-view.ts";
 import { makeTypePicker, type ChartType } from "./chart-type.ts";
 import { rearranged } from "./parts.ts";
 import { makeCompare, type CompareSource } from "./compare.ts";
@@ -21,7 +22,6 @@ import { amount, el, price, signed } from "./format.ts";
 import { makePriceMarks } from "./price-marks.ts";
 import { makeStrengthLabel } from "./strength-label.ts";
 
-const VISIBLE: Record<Timeframe, number> = { D: 250, W: 156, M: 120 };
 /** Bars drawn at first, ten years of days: the library takes as long as there are bars, seen or not. */
 const LOADED = 2520;
 /** How near the oldest drawn bar the view comes before the rest are drawn too. */
@@ -39,8 +39,6 @@ const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: nu
   hidden ? markers.filter((m) => String(m.time) > shown[0]!.time) : markers;
 
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
-
-interface Range { from: number; to: number }
 
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
 function makeOverlays(chart: IChartApi, { bars, relative }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
@@ -129,8 +127,7 @@ class StockChart {
   #places = new Map<string, number>();
   #about: Legend = { timeframe: "D", hasIndex: false, baseText: "" };
   #drawing = false;
-  /** The view asked for, until the library has moved there. */
-  #coming: Range | null = null;
+  #view: ChartView;
 
   /** The chart within the day, made when it's first asked for, and whether it's the one on the screen. */
   #intraday: IntradayChart | null = null;
@@ -144,6 +141,7 @@ class StockChart {
     this.#place = container;
     this.#daily = [toolbar, comparing.box];
     this.#chart = openChart(container, this.#colors);
+    this.#view = new ChartView(this.#chart, "scrolled");
     this.#series = makeSeries(this.#chart, this.#colors);
     this.#over = makeOverlays(this.#chart, this.#series, this.#colors, toolbar);
     this.#types = makeTypePicker(types, () => {
@@ -205,7 +203,7 @@ class StockChart {
     if (this.#within && this.#intraday) return this.#intraday.picture();
     // The view jumps about meanwhile.
     this.#drawing = true;
-    const picture = pictureOf(this.#chart, this.#colors, this.#over.strip.fitNow);
+    const picture = this.#view.aside(() => pictureOf(this.#chart, this.#colors, this.#over.strip.fitNow));
     this.#drawing = false;
     return picture;
   }
@@ -216,12 +214,14 @@ class StockChart {
     for (const control of this.#daily) control.hidden = within;
   }
 
+  /** The view keeps the width of its bars, and its distance from the latest one. */
   show(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
     this.#setWithin(false);
-    this.#now = { history, index, figures, timeframe };
     const bars = aggregate(history.bars, timeframe);
+    if (this.#now && this.#now.timeframe !== timeframe) this.#view.onto(this.#shown.map((b) => b.time), bars.map((b) => b.time));
+    this.#now = { history, index, figures, timeframe };
     this.#hidden = leftOut(bars, earliestLine(history.symbol));
-    this.#draw(this.#now, bars, { from: bars.length - VISIBLE[timeframe], to: bars.length + 10 });
+    this.#draw(this.#now, bars);
   }
 
   /** The same stock with newer prices: the view stays where it is. Another stock's are ignored. */
@@ -232,39 +232,22 @@ class StockChart {
     this.#redraw(this.#now);
   }
 
-  /** Like `show`, but for the same stock up to another day: the view stays as wide, and as far from the latest bar. */
-  moveTo(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
-    const view = this.#view();
-    const same = !this.#within && this.#now?.history.symbol === history.symbol && this.#now.timeframe === timeframe;
-    if (!same || !view || !this.#shown.length) return this.show(history, index, figures, timeframe);
-    const bars = aggregate(history.bars, timeframe), by = bars.length - this.#hidden - this.#shown.length;
-    this.#now = { history, index, figures, timeframe };
-    this.#hidden = leftOut(bars, earliestLine(history.symbol));
-    this.#draw(this.#now, bars, { from: view.from + by, to: view.to + by });
-  }
-
   /** Draws the bars left out so far, once the view comes near them. */
   #reachBack() {
-    const view = this.#view();
-    if (!this.#now || !view || !this.#hidden || this.#drawing || view.from - this.#hidden >= NEAR) return;
+    const from = this.#chart.timeScale().getVisibleLogicalRange()?.from;
+    if (!this.#now || from === undefined || !this.#hidden || this.#drawing || this.#view.coming || from >= NEAR) return;
     this.#hidden = 0;
-    this.#redraw(this.#now, view);
+    this.#redraw(this.#now);
   }
 
-  /** The bars in view, or about to be, counted from the first there is, drawn or not. */
-  #view(): Range | null {
-    if (this.#coming) return this.#coming;
-    const range = this.#chart.timeScale().getVisibleLogicalRange();
-    return range && { from: range.from + this.#hidden, to: range.to + this.#hidden };
+  #redraw(now: Request) {
+    this.#draw(now, aggregate(now.history.bars, now.timeframe));
   }
 
-  #redraw(now: Request, view = this.#view()) {
-    this.#draw(now, aggregate(now.history.bars, now.timeframe), view);
-  }
-
-  #draw(now: Request, bars: Bar[], view: Range | null) {
+  #draw(now: Request, bars: Bar[]) {
     // While the series change, the view jumps about.
     this.#drawing = true;
+    this.#view.leave();
     this.#shown = bars.slice(this.#hidden);
     this.#places = new Map(this.#shown.map((b, i) => [b.time, i]));
     // Before the other series: days they still held from another timeframe would put their markers out.
@@ -273,23 +256,12 @@ class StockChart {
     this.#series.clear();
     this.#drawFigures(now);
     this.#drawPrices(now, bars);
-    if (view) this.#look(view);
+    this.#view.look(bars.length, () => this.#reachBack());
     this.#compare.show(now.history.symbol, this.#shown, now.timeframe);
     this.#indicators.show(bars, bars.map((b) => b.time), this.#hidden, this.#chosen());
     this.#over.strip.fit();
     this.#drawing = false;
     this.#describe();
-  }
-
-  /** Moves the view. The library does so on the next frame, and until then tells where it was before. */
-  #look(view: Range) {
-    this.#coming = view;
-    this.#chart.timeScale().setVisibleLogicalRange({ from: view.from - this.#hidden, to: view.to - this.#hidden });
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (this.#coming !== view) return;
-      this.#coming = null;
-      this.#reachBack();
-    }));
   }
 
   /** The strip under the chart, and the announcements. */
