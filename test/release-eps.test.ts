@@ -268,3 +268,9 @@ test("a table that a page's end cuts in two keeps its headings", () => {
   assert.equal(readYear(first + table("Adjusted diluted earnings per share||0.97|2.16|3.34|8.33")).now, null);
   assert.equal(readYear(first + table("|2023|2022|2021|2020", rest)).now, null);
 });
+
+test("a quarter's number with \"YTD\" is the year up to it", () => {
+  const html = table("|Q3’26|Q2’26|Q3’25|Q3’26 YTD|Q3’25 YTD", "Net income per share, diluted|0.10|0.09|0.08|0.27|0.21", "Adjusted earnings per share, diluted|0.15|0.12|0.11|0.38|0.30");
+  const months = (n: number, now: number) => releaseEps(html, { end: END, official: { now, before: null }, months: n, number: 3 }).adjusted;
+  assert.deepEqual([months(9, 0.27), read(html, { now: 0.1, before: null }).adjusted], [{ now: 0.38, before: 0.3 }, { now: 0.15, before: 0.11 }]);
+});
