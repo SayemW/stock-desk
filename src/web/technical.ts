@@ -20,10 +20,9 @@ export function technicalPanel(getRatings: () => RatingReport, index: () => Prom
         const value = before && before.close > 0 ? percentChange(last.close, before.close) : null;
         changes.append(el("dt", name), el("dd", signed(value), { class: direction(value) }));
       }
-      root.append(el("h3", "Price change · " + last.time), changes, el("p", "Over 1, 5, 21, 63, 126 and 252 trading sessions."));
+      root.append(el("h3", "Price change · " + last.time), changes);
       const range = dailyRange(bars);
-      root.append(el("h3", "Daily range"), el("p", range === null ? "—" : `${range.toFixed(1)}% of the price`),
-        el("p", "The average true range of the last 21 full sessions: each day's high less low, counting any gap from the close before, as a percent of the latest full day's close."));
+      root.append(el("h3", "Daily range"), el("p", range === null ? "—" : `${range.toFixed(1)}% of the price`));
       const report = getRatings();
       const benchmark = (await index())?.bars ?? [];
       if (!root.isConnected) return;
@@ -42,9 +41,7 @@ export function technicalPanel(getRatings: () => RatingReport, index: () => Prom
         label.append(el("br"), el("small", date ?? "—"));
         body.insertRow().append(label, el("td", close && base ? (close / base).toPrecision(4) : "—"), el("td", String(rank ?? "—")));
       });
-      root.append(el("h3", "Relative strength"), table,
-        el("p", "RS line divides the stock by the S&P 500. The 12-month rank (1–99) compares weighted returns among current listings with enough history on each date. Higher ranks are stronger."),
-        el("p", "Ranks use stored prices. A dash means a missing price, incomplete rankings or too few peers."));
+      root.append(el("h3", "Relative strength"), table);
     },
   };
 }
