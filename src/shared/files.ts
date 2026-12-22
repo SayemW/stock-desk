@@ -1,7 +1,7 @@
 // The short forms in which bars and tables are kept in files. Zipped, two years of a stock's bars take
 // 4 KB instead of 8. What is read back is what was written, prices to a ten-thousandth of a dollar.
 import { parseKey } from "./measures.ts";
-import type { Value } from "./measure-types.ts";
+import { shownKey, type Value } from "./measure-types.ts";
 import type { Bar } from "./types.ts";
 
 const DAY = 86_400_000;
@@ -74,7 +74,7 @@ const digits = (n: number) => (value: number) => Number(value.toPrecision(n));
 const SHOWN = { "%": decimals(2), x: decimals(3), $: digits(5), shares: digits(5) };
 
 function rounding(key: string): (value: number) => number {
-  const measure = parseKey(key)?.measure;
+  const measure = parseKey(shownKey(key))?.measure;
   // A price is what everything about today is worked out from.
   if (!measure || measure.id === "price") return decimals(4);
   return measure.unit ? SHOWN[measure.unit] : decimals(3);
