@@ -245,7 +245,7 @@ input.onkeydown = (e) => {
 };
 
 document.addEventListener("keydown", (e) => {
-  if (e.target === input || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") input.focus();
   else if (e.key === "ArrowDown") step(1);
   else if (e.key === "ArrowUp") step(-1);

@@ -78,3 +78,15 @@ body[data-size="full"] #bottom { height: auto; flex: 1; }
   #panel { width: auto; border-left: 0; }
   #top:has(#panel:not([hidden])) #figures { display: block; }
 }
+
+#reports { max-width: 180px; }
+#editor { width: min(470px, 95vw); padding: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+#editor::backdrop { background: #18233855; }
+#editor header, #editor footer { display: flex; justify-content: space-between; gap: 8px; padding: 0 0 10px; }
+#editor h2 { font-size: 16px; margin: 0; }
+#editor p { color: var(--dim); }
+#editor select, #editor input, #editor label { min-width: 0; width: 100%; }
+#editor .screen-fields { display: flex; gap: 8px; margin-bottom: 16px; }
+#saved-screen { margin: 12px 0; }
+#rules > div { display: grid; grid-template-columns: 2fr 55px 1fr auto; gap: 5px; margin: 8px 0; }
+#editor [type=submit] { margin-left: auto; background: var(--accent); color: white; }
