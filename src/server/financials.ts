@@ -1,6 +1,6 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
 import { percentChange } from "../shared/series.ts";
-import { credible, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
+import { credible, currencySince, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
 
 /** A yearly or quarterly report in SEC's filing index. */
@@ -284,6 +284,9 @@ function resultsDay(end: string, announcements: readonly string[], reports: read
   return after.findLast((a) => (filed ? a <= filed : days(end, a) <= REPORT_DUE)) ?? first;
 }
 
+/** Days after which a year's figures aren't the latest any more, with the time to file the next. */
+const OUT_OF_DATE = 550;
+
 /** `announcements` are the days of results announcements, oldest first. */
 export function financials(
   data: CompanyFacts,
@@ -296,6 +299,12 @@ export function financials(
   const income = collect(data, ANNUAL.netIncome, "USD", null);
   const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), withDerivedQuarters(income));
   const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear));
+  const last = [...quarters, ...years].reduce((day, p) => (p.end > day ? p.end : day), "");
+  // Some gave a few figures in dollars years ago, which would stand here as if they were the latest.
+  const currency = !last || days(last, new Date().toISOString()) > OUT_OF_DATE ? currencySince(data, last) : null;
+  if (currency && currency !== "USD") {
+    return { quarters: [], years: [], note: `This company reports in another currency (${currency}). Only figures in US dollars are shown so far.` };
+  }
   const none = quarters.length === 0 && years.length === 0;
   const missing = none ? [] : missingReports(data, reports);
   const annual = (r: Report) => r.form === "10-K";
