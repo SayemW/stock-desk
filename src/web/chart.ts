@@ -44,7 +44,7 @@ const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
 function makeOverlays(chart: IChartApi, { bars, relative, index }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
   const markers = createSeriesMarkers(bars);
-  const bases = makeBases(chart, bars, colors);
+  const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
   const earnings = makeEarningsMarks(chart, bars, colors.text, colors.background);
   const strength = makeEndLabel(chart, relative, "600 20px system-ui, sans-serif", () => ({ color: colors.strength, background: colors.background }));
@@ -58,11 +58,10 @@ function makeOverlays(chart: IChartApi, { bars, relative, index }: ReturnType<ty
 interface Legend {
   timeframe: Timeframe;
   hasIndex: boolean;
-  baseText: string;
 }
 
-/** The line over the chart: a bar's prices, what each line is, and the current base. */
-function legendOf(bar: Bar, previous: Bar | undefined, { timeframe, hasIndex, baseText }: Legend, colors: ChartColors): HTMLElement[] {
+/** The line over the chart: a bar's prices, and what each line is. */
+function legendOf(bar: Bar, previous: Bar | undefined, { timeframe, hasIndex }: Legend, colors: ChartColors): HTMLElement[] {
   const change = previous ? percentChange(bar.close, previous.close) : null;
   const prices = `O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
   return [
@@ -73,7 +72,6 @@ function legendOf(bar: Bar, previous: Bar | undefined, { timeframe, hasIndex, ba
       el("span", "RS vs S&P 500  ", { style: `color:${colors.strength}` }),
       el("span", "S&P 500 (own scale)", { style: `color:${colors.market}` }),
     ] : []),
-    el("div", baseText, { style: `color:${colors.base}` }),
   ];
 }
 
@@ -128,7 +126,7 @@ class StockChart {
   #shown: Bar[] = [];
   #hidden = 0;
   #places = new Map<string, number>();
-  #about: Legend = { timeframe: "D", hasIndex: false, baseText: "" };
+  #about: Legend = { timeframe: "D", hasIndex: false };
   #drawing = false;
   #view: ChartView;
 
@@ -304,7 +302,7 @@ class StockChart {
         ...splitMarkers(this.#picker.has("splits") ? history.splits : [], bars, this.#colors.text),
       ],
     });
-    this.#about = { timeframe, hasIndex: !!indexEnd, baseText: found.text };
+    this.#about = { timeframe, hasIndex: !!indexEnd };
   }
 
   /** Writes the legend for the bar at a place, or the latest. */

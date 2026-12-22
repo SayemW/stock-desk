@@ -3,6 +3,11 @@
 // came later. The thresholds are a first choice, not a standard.
 import type { Bar } from "./types.ts";
 
+/** Whether the page has the patterns at all. Off until they are found by the well-known rules; everything that shows one asks here. */
+export const PATTERNS: boolean = false;
+/** The measure that goes by them. While they're off, what someone saved with it is passed over and kept. */
+export const PATTERN_MEASURE = "toPivot";
+
 export type BaseType = "flat base" | "cup with handle" | "cup" | "double bottom";
 
 export interface Base {

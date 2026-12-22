@@ -6,8 +6,8 @@ import type { Measured, Ranks } from "./measures.ts";
 import { readPrices } from "./pass.ts";
 import { justReported, resultsExpected, topRated } from "./picked-reports.ts";
 import { breadthBuilder } from "../shared/market.ts";
-import { REPORTS, reportBuilder } from "../shared/reports.ts";
-import type { Bar, Market, Report, ReportName, SymbolInfo } from "../shared/types.ts";
+import { isReport, REPORTS, reportBuilder } from "../shared/reports.ts";
+import type { Bar, Market, Report, SymbolInfo } from "../shared/types.ts";
 
 let results = reportBuilder().finish();
 let breadth = breadthBuilder().finish();
@@ -48,13 +48,13 @@ function picked(name: string, ranks: Ranks, measured?: Measured) {
 }
 
 export function report(name: string, status: BulkStatus, figuresComplete: boolean, ranks: Ranks): Report {
-  if (!Object.hasOwn(REPORTS, name)) throw new HttpError(404, "No such report");
+  if (!isReport(name)) throw new HttpError(404, "No such report");
   const found = picked(name, ranks);
   if (found) {
     const complete = status.complete && figuresComplete && (name !== "top-rated" || !!ranks.grades?.strength);
-    return { ...found, title: REPORTS[name as ReportName], expected: status.expected, complete };
+    return { ...found, title: REPORTS[name], expected: status.expected, complete };
   }
-  const snapshot = results(name as ReportName);
+  const snapshot = results(name);
   // Figures can arrive after prices. Join at read time without changing cached report rows.
   const growth = snapshot.rows.length ? quarterlyGrowth() : null;
   const rows = snapshot.rows.map(row => {
@@ -68,12 +68,12 @@ type Found = ReturnType<ReturnType<typeof reportBuilder>["finish"]>;
 
 /** A report of a past day, from what was found and measured for it. */
 export function pastReport(name: string, found: Found, { measured, ranks }: { measured: Measured; ranks: Ranks }): Report {
-  if (!Object.hasOwn(REPORTS, name)) throw new HttpError(404, "No such report");
+  if (!isReport(name)) throw new HttpError(404, "No such report");
   const all = { expected: measured.stocks.size, complete: true };
   if (name === "top-rated") throw new HttpError(400, "Combined and EPS ratings aren't known for past days, so there are no top ratings");
   const chosen = picked(name, ranks, measured);
-  if (chosen) return { ...chosen, title: REPORTS[name as ReportName], ...all };
-  const snapshot = found(name as ReportName);
+  if (chosen) return { ...chosen, title: REPORTS[name], ...all };
+  const snapshot = found(name);
   const change = (symbol: string, key: string) => (measured.stocks.get(symbol)?.values[key] ?? null) as number | null;
   const rows = snapshot.rows.map((row) => ({ ...row, epsChange: change(row.symbol, "epsChange0"), salesChange: change(row.symbol, "salesChange0") }));
   return { ...snapshot, rows, ...all };

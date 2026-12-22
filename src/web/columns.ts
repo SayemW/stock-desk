@@ -1,7 +1,13 @@
+import { PATTERN_MEASURE } from "../shared/bases.ts";
 import { MEASURES } from "../shared/measures.ts";
 import { el } from "./format.ts";
 
-export interface Layout { visible: string[]; locked: string[] }
+export interface Layout {
+  visible: string[];
+  locked: string[];
+  /** Columns that are switched off now, to come back with what they show. */
+  resting?: string[];
+}
 const defaults = ["symbol", "name", "combined", "strength12", "earnings", "industryRating", "price", "change", "volumeVsAverage", "marketValue", "description", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0"];
 export const choices = new Map(MEASURES.map(m => [m.period ? m.id + ":" + m.period.n + ":" + m.period.unit : m.id, m]));
 choices.set("changeOver:12:m", { ...choices.get("changeOver:4:w")!, name: "Price change over 12 months", short: "1 year" });
@@ -12,8 +18,9 @@ export function layout(raw: string | null): Layout {
   try {
     const saved = JSON.parse(raw ?? "null");
     if (Array.isArray(saved?.visible) && Array.isArray(saved.locked)) {
-      const visible = [...new Set<string>(saved.visible)].filter(id => ids.includes(id));
-      if (visible.includes("symbol")) return { visible, locked: visible.filter(id => saved.locked.includes(id)) };
+      const all = [...new Set<string>([...saved.visible, ...(Array.isArray(saved.resting) ? saved.resting : [])])];
+      const visible = all.filter(id => ids.includes(id)), resting = all.filter(id => id === PATTERN_MEASURE && !ids.includes(id));
+      if (visible.includes("symbol")) return { visible, locked: visible.filter(id => saved.locked.includes(id)), ...(resting.length ? { resting } : {}) };
     }
   } catch { /* Fall back to the initial view. */ }
   return { visible: [...defaults], locked: ["symbol"] };

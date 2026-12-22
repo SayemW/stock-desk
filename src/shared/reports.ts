@@ -1,5 +1,5 @@
 // Reports over all stocks, from cached daily bars.
-import { findBases } from "./bases.ts";
+import { findBases, PATTERNS } from "./bases.ts";
 import { priceFigures, yearExtremes } from "./series.ts";
 import type { Bar, Report, ReportName, Row } from "./types.ts";
 
@@ -15,6 +15,10 @@ export const REPORTS: Record<ReportName, string> = {
   expected: "Results expected within two weeks, going by last year's day",
   "top-rated": `Combined ${TOP.combined}+, 12-month strength and EPS rating ${TOP.parts}+`,
 };
+
+/** Whether there is such a report: two of them only while patterns are switched on. */
+export const isReport = (name: string): name is ReportName =>
+  Object.hasOwn(REPORTS, name) && (PATTERNS || (name !== "near-buy-point" && name !== "breaking-out"));
 
 /** Thinner or cheaper stocks than this are left out: their patterns say little. */
 export const MIN_PRICE = 10;
@@ -54,7 +58,7 @@ function baseHit(symbol: string, name: string, bars: Bar[]): Hit | null {
 }
 
 /** Collects the reports one stock at a time. */
-export function reportBuilder() {
+export function reportBuilder(patterns = PATTERNS) {
   const hits: Hit[] = [];
   let latest = "";
   let covered = 0;
@@ -69,7 +73,7 @@ export function reportBuilder() {
       }
       covered++;
       if (!eligible(bars)) return;
-      const base = baseHit(symbol, name, bars);
+      const base = patterns ? baseHit(symbol, name, bars) : null;
       if (base) hits.push(base);
       const row = base?.row ?? { symbol, name, ...priceFigures(bars), epsChange: null, salesChange: null };
       const volume = row.volumeVsAverage;
