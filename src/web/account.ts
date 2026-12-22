@@ -82,7 +82,7 @@ function showMenu(name: string | null, sync: ReturnType<typeof makeSync>) {
       await leave("/auth/out");
     })()),
     button("Delete account…", () => {
-      if (confirm("Delete your account with all lists, notes, screens, alerts, flags, drawn lines and layouts? This can't be undone.")) void leave("/auth/forget");
+      if (confirm("Delete your account with all lists, notes, screens, alerts, flags, drawn lines and layouts? This can't be undone. Backups of the server may hold them for a while longer.")) void leave("/auth/forget");
     }),
   );
 }
