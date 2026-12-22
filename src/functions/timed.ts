@@ -16,6 +16,10 @@ import type { KnownFile } from "../shared/ready.ts";
  * its 10 ms of processor time are the narrower limit.
  */
 export const MOST_WATCHED = 300;
+/** The clock's settings at the host, in UTC. Trading hours in New York, summer and winter, with an hour after for a last look. */
+export const EVERY_MINUTE = "* 13-22 * * MON-FRI";
+export const DAILY = "7 0 * * *";
+
 /** Alerts marked as met in one minute, which takes five of the 50 statements each. The others are found again in the next. */
 export const MOST_MET = 4;
 
