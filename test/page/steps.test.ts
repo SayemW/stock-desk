@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { openBrowser, type Page } from "../../scripts/browser.ts";
-import { openDesk, STOCKS } from "./desk.ts";
+import { FROM_LOSS, openDesk, STOCKS } from "./desk.ts";
 
 let desk: Awaited<ReturnType<typeof openDesk>>, page: Page;
 before(async () => {
@@ -36,6 +36,16 @@ test("from one stock to the next everything stays where it is", async () => {
     await shown(symbol);
     assert.deepEqual(await places(), first, symbol);
   }
+  assert.deepEqual(page.errors, []);
+});
+
+test("a change in earnings from a loss is marked, beside the chart and in the table", async () => {
+  await page.open(`${desk.site}#${FROM_LOSS}`);
+  await shown(FROM_LOSS);
+  assert.match(await page.tab.locator("#years").innerText(), /L \+\d/);
+  const row = page.tab.locator(`#tablewrap tr[data-symbol="${FROM_LOSS}"]`), cell = row.locator("td", { hasText: /^L \+/ });
+  await cell.waitFor();
+  assert.match((await cell.getAttribute("title"))!, /From a loss/);
   assert.deepEqual(page.errors, []);
 });
 

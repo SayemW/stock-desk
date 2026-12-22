@@ -3,7 +3,7 @@ import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightwei
 import { isMarked, officialPeriod, yearBeforeEps } from "../shared/shown-eps.ts";
 import type { Period } from "../shared/types.ts";
 import { keepHeights, type Fitted } from "./chart-heights.ts";
-import { markOf } from "./eps-mark.ts";
+import { LOSS, markOf } from "./eps-mark.ts";
 import { amount, signed } from "./format.ts";
 import { overlay, type Scope } from "./overlay.ts";
 
@@ -68,7 +68,7 @@ function cell(row: Row, period: Period, before: Period | undefined): Cell {
   const isEps = row.name === "EPS", mark = isEps && period.eps !== null ? markOf(period) : "";
   const value = row.of(period), then = isEps ? yearBeforeEps(period, before) : before ? row.of(before) : null, change = row.change(period);
   const now = value === null ? "—" : row.show(value);
-  return { mark, now, both: then === null ? now : `${now} vs ${row.show(then)}`, percent: change === null ? "" : signed(change), change };
+  return { mark, now, both: then === null ? now : `${now} vs ${row.show(then)}`, percent: change === null ? "" : (isEps && period.epsFromLoss ? LOSS : "") + signed(change), change };
 }
 
 /** The chart library's logo has the bottom left corner. */

@@ -1,4 +1,4 @@
-import type { Bar } from "./types.ts";
+import type { Bar, Period } from "./types.ts";
 
 export type Timeframe = "D" | "W" | "M";
 
@@ -54,6 +54,12 @@ export function relativeStrength(bars: Bar[], index: Bar[]): { time: string; val
 
 export function percentChange(now: number, before: number): number {
   return ((now - before) / Math.abs(before)) * 100;
+}
+
+/** Earnings against those of a year before, in percent of the size of those; from nothing there is no percentage. */
+export function epsChangeFrom(now: number | null | undefined, before: number | null | undefined): Pick<Period, "epsChange" | "epsFromLoss"> {
+  if (now == null || !before) return { epsChange: null };
+  return { epsChange: percentChange(now, before), ...(before < 0 && { epsFromLoss: true }) };
 }
 
 /** The latest bar whose day has finished trading, for what needs the whole day's volume. */

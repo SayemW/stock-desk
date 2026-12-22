@@ -62,8 +62,10 @@ test("things are kept, read, taken along and deleted by their own person only", 
   const took = await ann("POST", "own", { items: [{ kind: "part", item: "table", value: 1 }, { kind: "note", item: "A/B é?", value: "old" }] });
   assert.deepEqual((took.body as { items: { value: unknown }[] }).items.map((i) => i.value), [{ text: "mine" }, 1]);
   assert.equal((await ann("DELETE", `own/note/${item}`)).status, 200);
+  assert.deepEqual((await ann("PUT", "own", { items: [{ kind: "flag", item: "AAPL", value: 1 }, { kind: "part", item: "table", value: null }] })).body, { left: [] });
+  assert.deepEqual((await ann("GET", "own") as { body: { items: { item: string }[] } }).body.items.map((i) => i.item), ["AAPL"]);
 
-  const asked: [string, string, unknown?][] = [["GET", "own"], ["POST", "own", { items: [] }], ["PUT", "own/note/A", 1], ["DELETE", "own/note/A"]];
+  const asked: [string, string, unknown?][] = [["GET", "own"], ["POST", "own", { items: [] }], ["PUT", "own", { items: [] }], ["PUT", "own/note/A", 1], ["DELETE", "own/note/A"]];
   for (const [method, path, value] of asked) assert.equal((await nobody(method, path, value)).status, 401, `${method} ${path}`);
 });
 
@@ -71,7 +73,7 @@ test("wrong requests get a plain error", async () => {
   const ann = as("ann");
   const asked: [string, string, unknown, number][] = [
     ["GET", "own?since=x", undefined, 400], ["GET", "own?since=-1", undefined, 400], ["POST", "own", { items: 1 }, 400], ["POST", "own", { items: [null] }, 400],
-    ["POST", "own", 5, 400], ["PUT", "own", 1, 405], ["GET", "own/note/A", undefined, 405], ["PUT", "own/other/A", 1, 404], ["PUT", "own/note", 1, 400],
+    ["POST", "own", 5, 400], ["PUT", "own", 1, 400], ["GET", "own/note/A", undefined, 405], ["PUT", "own/other/A", 1, 404], ["PUT", "own/note", 1, 400],
     ["PUT", "own/note/A", undefined, 400], ["PUT", "own/note/A", "x".repeat(70_000), 413], ["PUT", "own/note/A", "x".repeat(210_000), 413],
   ];
   for (const [method, path, value, status] of asked) {

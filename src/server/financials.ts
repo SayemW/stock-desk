@@ -1,5 +1,5 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
-import { percentChange } from "../shared/series.ts";
+import { epsChangeFrom, percentChange } from "../shared/series.ts";
 import { commonProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
 import { credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
@@ -100,7 +100,7 @@ function yearBefore<T extends { end: string }>(list: T[], end: string): T | unde
 }
 
 function change(now: number | undefined, before: number | undefined): number | null {
-  // From a loss or from nothing a percentage says nothing true.
+  // From nothing a percentage says nothing true.
   if (now === undefined || before === undefined || before <= 0) return null;
   return percentChange(now, before);
 }
@@ -110,10 +110,10 @@ const marginOf = (income: Value | undefined, sales: Value | undefined) =>
 
 function periods(eps: Value[], sales: Value[], income: Value[], common: Value[]): Period[] {
   const ends = [...new Set([...eps, ...sales].map((v) => v.end))].sort();
-  /** The period's value of one figure, and its change on a year before. */
+  /** The period's value of one figure, and the one a year before. */
   const figure = (list: Value[], end: string) => {
     const found = list.find((v) => v.end === end);
-    return { found, val: found?.val ?? null, change: change(found?.val, yearBefore(list, end)?.val), derived: found?.derived ?? false };
+    return { found, val: found?.val ?? null, before: yearBefore(list, end)?.val, derived: found?.derived ?? false };
   };
   return ends.map((end) => {
     const e = figure(eps, end);
@@ -124,8 +124,8 @@ function periods(eps: Value[], sales: Value[], income: Value[], common: Value[])
       end,
       eps: e.val,
       sales: s.val,
-      epsChange: e.change,
-      salesChange: s.change,
+      ...epsChangeFrom(e.val, e.before),
+      salesChange: change(s.found?.val, s.before),
       margin: marginOf(profit, s.found),
       ...(forCommon && forCommon.val !== profit?.val && { common: forCommon.val }),
       epsDerived: e.derived,
