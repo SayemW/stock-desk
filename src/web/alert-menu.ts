@@ -67,12 +67,13 @@ export function makeAlertMenu(store: AlertStore) {
 
   /** Sets one kind of alert on many stocks, and says for how many it couldn't be. */
   async function setAll(at: Spot, symbols: readonly string[], kind: StockAlert["kind"], target: number | null) {
-    // Asked before the prices have come: some browsers want that right after the click.
-    const [latest, silent] = await Promise.all([store.look(symbols).catch(() => null), hearing()]);
+    // Asked before the prices have come: some browsers want that right after the click. The alerts don't wait for the answer.
+    const heard = hearing(), latest = await store.look(symbols).catch(() => null);
     if (!latest) return say(at, "The prices couldn't be had. Try again in a moment.");
     const refused = symbols.flatMap((symbol) => put(store, { symbol, kind, target }, undefined, latest[symbol] ?? null) || []);
     const count = symbols.length - refused.length;
-    if (refused.length || silent) say(at, ...(count && symbols.length > 1 ? [`${count} alerts set.`] : []), ...reasons(refused), ...(count && silent ? [silent] : []));
+    const silent = count ? await heard : "";
+    if (refused.length || silent) say(at, ...(count && symbols.length > 1 ? [`${count} alerts set.`] : []), ...reasons(refused), ...(silent ? [silent] : []));
   }
 
   /** The lines about alerts for a menu on rows of the table; `at` is where the menu is. */
