@@ -68,3 +68,8 @@ test("steadier earnings stray less from their line", () => {
   assert.ok(steady < 0.01 && jumpy > steady);
   assert.equal(unsteadiness(Array.from({ length: 7 }, (_, i) => quarter(i, 1))), null);
 });
+
+test("a whole letter in a rule takes in its + and -", () => {
+  const rule = { measure: "pressure", grades: ["A", "C"] };
+  assert.deepEqual(["A+", "A", "A-", "B+", "C-", "E", null].map((v) => meets(rule, v)), [true, true, true, false, true, false, false]);
+});
