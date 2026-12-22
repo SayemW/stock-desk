@@ -1,4 +1,5 @@
 // Asks once a minute whether levels have been reached, and keeps which were.
+import { isGroup } from "../shared/industry.ts";
 import { watchedOf, type CheckAnswer, type StockAlert } from "../shared/alerts.ts";
 import { phaseAt, settledAt } from "../shared/live.ts";
 import { post } from "./api.ts";
@@ -38,7 +39,8 @@ export function makeChecker(shelf: Shelf, send = ask, clock = Date.now) {
       const now = clock(), kept = due(now) ? shelf.read() : null;
       if (!kept) return [];
       shelf.hold(begun(kept));
-      const waiting = shelf.all().filter((a) => !a.met);
+      // A group has no price within the day, and the server refuses all alerts over one it doesn't know.
+      const waiting = shelf.all().filter((a) => !a.met && !isGroup(a.symbol));
       const answer = waiting.length ? await send(waiting).catch(() => null) : { met: [], failed: [], unknown: [] };
       failing = !answer || answer.failed.length > 0;
       if (!failing) checked = now;

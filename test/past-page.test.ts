@@ -6,6 +6,9 @@ import { addressOf, dated, readAddress, setPastDay } from "../src/web/past.ts";
 const real = globalThis.fetch;
 afterEach(() => { globalThis.fetch = real; setPastDay(null); });
 
+// A browser that holds nothing yet.
+Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
+
 test("on a past day every question carries the day, and what can't be dated isn't asked", async () => {
   const asked: string[] = [];
   globalThis.fetch = (async (path: string) => {

@@ -229,9 +229,9 @@ export function quarterlyGrowth(adjusted?: ReadonlyMap<string, AdjustedEps>): Ma
   for (const row of query.iterate()) {
     if (!row.quarter) continue;
     const symbol = String(row.symbol), quarters = [JSON.parse(String(row.quarter)) as Period];
-    const [quarter] = withAdjusted({ quarters, years: [] }, adjusted?.get(symbol)).quarters, { end, epsChange, salesChange } = quarter!;
+    const [quarter] = withAdjusted({ quarters, years: [] }, adjusted?.get(symbol)).quarters, { end, epsChange, epsFromLoss, salesChange } = quarter!;
     if (!isRecent(end, today, 200)) continue;
-    result.set(symbol, { end, epsChange, salesChange, ...(isMarked(quarter!) && { epsOfficial: quarter!.adjusted!.epsChange }) });
+    result.set(symbol, { end, epsChange, salesChange, ...(epsFromLoss && { epsFromLoss }), ...(isMarked(quarter!) && { epsOfficial: quarter!.adjusted!.epsChange }) });
   }
   return result;
 }

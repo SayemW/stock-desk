@@ -38,7 +38,7 @@ function refuse(status: 400 | 401, error: string): never {
 const SYMBOL = /^[\^A-Z][A-Z0-9.$-]{0,14}$/;
 const DAY = 86_400_000;
 /** The host's days begin at midnight UTC. */
-const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
+export const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 /** What is written is only for an account that's still there: a ticket on another device outlives it by some minutes. */
 export function makeLimits(db: Database, limiter: Limiter | undefined, { now = Date.now, random = Math.random } = {}): Limits {

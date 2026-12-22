@@ -1,6 +1,7 @@
 // The Alerts panel: every alert with where it stands, and a form for the stock on the chart behind a button.
 import { evaluate, levels, rests, type Quote, type StockAlert } from "../shared/alerts.ts";
 import { currentBase, findBases } from "../shared/bases.ts";
+import { isGroup } from "../shared/industry.ts";
 import type { Bar } from "../shared/types.ts";
 import { makeAlertStore, type AlertStore } from "./alert-store.ts";
 import { clockTime } from "../shared/live.ts";
@@ -156,10 +157,11 @@ export function makeAlerts(select: (symbol: string) => void) {
       const list = el("div");
       form.hidden = true;
       const set = wideButton("Set alert", () => {
+        if (isGroup(stock.symbol)) return alert("Alerts are for stocks and indexes. A group's line is worked out once a day.");
         form.hidden = !form.hidden;
         if (!form.hidden) form.querySelector<HTMLElement>("select")?.focus();
       });
-      root.append(list, set, form, el("p", "Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York, while Stock desk is open."));
+      root.append(list, set, form, el("p", "Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York, while Stock Desk is open."));
       redraw = () => {
         if (!list.isConnected) return;
         list.replaceChildren(...listed(store, select, () => redraw()));
