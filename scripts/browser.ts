@@ -8,7 +8,7 @@ import { join } from "node:path";
 interface Answer {
   id?: number;
   method?: string;
-  params?: { exceptionDetails?: { exception?: { description?: string }; text: string } };
+  params?: { encodedDataLength?: number; exceptionDetails?: { exception?: { description?: string }; text: string } };
   result?: { metrics?: { name: string; value: number }[]; result?: { value?: unknown }; exceptionDetails?: { exception?: { description?: string }; text: string } };
   error?: { message: string };
 }
@@ -19,6 +19,12 @@ export interface Page {
   run<T>(body: string): Promise<T>;
   /** Milliseconds of processor time the page's main thread has used, which a busy computer barely changes. */
   worked(): Promise<number>;
+  /** From here on, a line of so many megabits a second with that delay, and a processor so many times slower. */
+  slow(line: { megabits: number; delay: number; processor: number }): Promise<void>;
+  /** Empties the browser's cache, and starts counting anew what `fetched` tells. */
+  forget(): Promise<void>;
+  /** Requests answered since then, and their bytes as they came over the line. */
+  fetched(): { requests: number; bytes: number };
   /** Errors nothing in the page caught. */
   errors: string[];
   close(): Promise<void>;
@@ -47,12 +53,17 @@ async function connect(host: string) {
   });
   const waiting = new Map<number, (answer: Answer) => void>();
   const errors: string[] = [];
+  const fetched = { requests: 0, bytes: 0 };
   let last = 0;
   socket.onmessage = ({ data }) => {
     const answer = JSON.parse(String(data)) as Answer;
     if (answer.id) waiting.get(answer.id)?.(answer);
     const thrown = answer.method === "Runtime.exceptionThrown" ? answer.params?.exceptionDetails : undefined;
     if (thrown) errors.push(thrown.exception?.description ?? thrown.text);
+    if (answer.method === "Network.loadingFinished") {
+      fetched.requests++;
+      fetched.bytes += answer.params?.encodedDataLength ?? 0;
+    }
   };
   const send = (method: string, params = {}) =>
     new Promise<NonNullable<Answer["result"]>>((resolve, reject) => {
@@ -64,20 +75,31 @@ async function connect(host: string) {
       });
       socket.send(JSON.stringify({ id, method, params }));
     });
-  return { send, errors };
+  return { send, errors, fetched };
 }
 
 export async function openBrowser(program: string, width: number, height: number): Promise<Page> {
   const profile = mkdtempSync(join(tmpdir(), "stock-desk-speed-"));
   const browser = spawn(program, ["--headless=new", "--no-sandbox", "--no-first-run", "--remote-debugging-port=0",
     `--user-data-dir=${profile}`, `--window-size=${width},${height}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-  const { send, errors } = await connect(await listening(browser));
+  const { send, errors, fetched } = await connect(await listening(browser));
   await send("Runtime.enable");
   await send("Page.enable");
+  await send("Network.enable");
   await send("Performance.enable", { timeDomain: "threadTicks" });
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   return {
     errors,
+    fetched: () => ({ ...fetched }),
+    async slow({ megabits, delay, processor }) {
+      const bytes = (megabits * 1_000_000) / 8;
+      await send("Network.emulateNetworkConditions", { offline: false, latency: delay, downloadThroughput: bytes, uploadThroughput: bytes });
+      await send("Emulation.setCPUThrottlingRate", { rate: processor });
+    },
+    async forget() {
+      await send("Network.clearBrowserCache");
+      Object.assign(fetched, { requests: 0, bytes: 0 });
+    },
     async open(url) {
       await send("Page.navigate", { url });
     },
