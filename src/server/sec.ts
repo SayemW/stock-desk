@@ -3,7 +3,7 @@ import { SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient } from "./fetch.ts";
 import { shareCounts, type CompanyFacts } from "./facts.ts";
-import { annualFigures, financials, joinFacts, trailing, yearlyReturns, type Report } from "./financials.ts";
+import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
 
@@ -59,18 +59,24 @@ export function companyKey(name: string): string {
 
 type Names = Record<string, number[]>;
 
+/** One figure of all companies for one quarter's end; empty where there's no such list. */
+async function frame(tag: string, unit: string, quarter: string) {
+  const url = `https://data.sec.gov/api/xbrl/frames/${tag}/${unit}/${quarter}I.json`;
+  const answer = await json<{ data: { cik: number; entityName: string; accn: string }[] }>(url).catch((error) => {
+    if (error instanceof HttpError && error.status === 404) return { data: [] };
+    throw error;
+  });
+  return answer.data;
+}
+
+const quarterOf = (day: Date) => `CY${day.getUTCFullYear()}Q${Math.floor(day.getUTCMonth() / 3) + 1}`;
+
 /** Adds the filers of one balance-sheet figure in the quarter `back` quarters before `day`. */
 async function addFilers(names: Names, day: Date, back: number): Promise<void> {
   const q = new Date(Date.UTC(day.getUTCFullYear(), Math.floor(day.getUTCMonth() / 3) * 3 - 3 * back));
-  const frame = `CY${q.getUTCFullYear()}Q${q.getUTCMonth() / 3 + 1}I`;
   // Foreign companies mostly file under the international (IFRS) names.
   for (const taxonomy of ["us-gaap", "ifrs-full"]) {
-    const url = `https://data.sec.gov/api/xbrl/frames/${taxonomy}/Assets/USD/${frame}.json`;
-    const answer = await json<{ data: { cik: number; entityName: string }[] }>(url).catch((error) => {
-      if (error instanceof HttpError && error.status === 404) return { data: [] };
-      throw error;
-    });
-    for (const { cik, entityName } of answer.data) {
+    for (const { cik, entityName } of await frame(`${taxonomy}/Assets`, "USD", quarterOf(q))) {
       const list = (names[companyKey(entityName)] ??= []);
       if (!list.includes(cik)) list.push(cik);
     }
@@ -166,6 +172,38 @@ async function withPredecessor(cik: number, symbol: string, facts: CompanyFacts)
   };
 }
 
+/** The number SEC's data has each report under, for the periods that ended in one quarter. */
+const reportHolders = (quarter: string) =>
+  cached(`sec:holders:${quarter}`, 24 * HOUR, async () => {
+    const holders: Record<string, number> = {};
+    // A year's balance sheet is listed under the last report that repeats it, and not every company gives the second.
+    for (const [tag, unit] of [["us-gaap/Assets", "USD"], ["dei/EntityCommonStockSharesOutstanding", "shares"]] as const) {
+      for (const { accn, cik } of await frame(tag, unit, quarter)) holders[accn] = cik;
+    }
+    return holders;
+  });
+
+/** Enough for the quarters kept and the year before them. */
+const JOINT_REACH = 1000 * 24 * HOUR;
+
+/**
+ * Adds the reports SEC's data keeps under another company's number, as it does with many that a
+ * parent files together with its subsidiaries. The report's own number tells that it's the same one,
+ * and what the data holds from it is the parent's: figures of one subsidiary alone are left out there.
+ */
+async function withJointReports(facts: CompanyFacts, reports: Report[], factsOf: typeof fetchFacts): Promise<CompanyFacts> {
+  const missing = missingReports(facts, reports).filter((r) => Date.now() - Date.parse(r.end) < JOINT_REACH);
+  const accns = new Set(missing.map((r) => r.accn));
+  const numbers = new Set<number>();
+  // A quarter can end some days into the next calendar quarter.
+  for (const quarter of new Set(missing.map((r) => quarterOf(new Date(Date.parse(r.end) - 15 * 24 * HOUR))))) {
+    const holders = await reportHolders(quarter);
+    for (const accn of accns) if (holders[accn]) numbers.add(holders[accn]);
+  }
+  for (const number of numbers) facts = withReports(facts, await factsOf(number), accns);
+  return facts;
+}
+
 /** The company's number, remembered for a week; a miss for an hour. */
 async function cikOf(symbol: string): Promise<number | null> {
   const cik = await cached(`cik:2:${symbol}`, 7 * 24 * HOUR, () => findCik(symbol));
@@ -176,7 +214,7 @@ export async function companyFinancials(symbol: string, splits: Split[]): Promis
   const cik = await cikOf(symbol);
   if (cik === null) return NOT_FOUND;
   const { facts, announcements, reports } = await withPredecessor(cik, symbol, await companyFacts(cik));
-  return financials(facts, splits, announcements, reports);
+  return financials(await withJointReports(facts, reports, companyFacts), splits, announcements, reports);
 }
 
 /** What a company has filed lately; `latest` changes when there's a new report. */
@@ -189,7 +227,8 @@ export async function filingState(symbol: string) {
 
 /** Everything kept about a company, worked out the same way as the panel's figures. */
 export async function companyRecord(symbol: string, cik: number, splits: Split[]) {
-  const { facts, announcements, reports } = await withPredecessor(cik, symbol, await fetchFacts(cik));
+  const { facts: own, announcements, reports } = await withPredecessor(cik, symbol, await fetchFacts(cik));
+  const facts = await withJointReports(own, reports, fetchFacts);
   const { quarters, years } = financials(facts, splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {

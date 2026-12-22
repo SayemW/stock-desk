@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
+const { companyRecord } = await import("../src/server/sec.ts");
+const { allCompanies, downloadCompanies } = await import("../src/server/companies.ts");
+const { db } = await import("../src/server/db.ts");
+
+const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
+const [q1, q2] = [day(140), day(49)];
+const sales = (accn: string, end: string, val: number) =>
+  ({ accn, start: new Date(Date.parse(end) - 90 * 86_400_000).toISOString().slice(0, 10), end, val, filed: end, form: "10-Q" });
+const facts = (...list: object[]) => ({ facts: { "us-gaap": { Revenues: { units: { USD: list } } } } });
+
+test("a report that SEC's data keeps under a subsidiary's number is found by its own", async (t) => {
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    asked.push(url);
+    const answer = (body: object) => new Response(JSON.stringify(body));
+    if (url.includes("/submissions/")) {
+      return answer({ tickers: ["PAR"], sic: "4911", sicDescription: "Electric Services", filings: { recent: {
+        form: ["10-Q", "10-Q"], filingDate: [day(20), day(110)], reportDate: [q2, q1], accessionNumber: ["b", "a"], items: ["", ""],
+      } } });
+    }
+    if (url.endsWith("/CIK0000000001.json")) return answer(facts(sales("a", q1, 10)));
+    // The subsidiary's own report of the quarter before isn't the parent's.
+    if (url.endsWith("/CIK0000000002.json")) return answer(facts(sales("own", q1, 3), sales("b", q2, 12)));
+    if (url.includes("/frames/us-gaap/Assets/")) return answer({ data: [{ cik: 2, entityName: "Parent", accn: "b" }, { cik: 3, entityName: "Other", accn: "z" }] });
+    return new Response("", { status: 404 });
+  });
+  const { quarters } = await companyRecord("PAR", 1, []);
+  assert.deepEqual(quarters.map((q) => [q.end, q.sales]), [[q1, 10], [q2, 12]]);
+  assert.equal(asked.some((url) => url.includes("CIK0000000003")), false);
+});
+
+test("a company with a report missing is fetched again, one without isn't", async () => {
+  let records = 0;
+  const period = (sales: number | null) => ({ start: "", end: q2, eps: null, sales, epsChange: null, salesChange: null, epsDerived: false, salesDerived: false, announced: null });
+  const none = { eps: null, sales: null };
+  const source = {
+    state: async () => ({ cik: 1, sic: "", industry: "", latest: "b" }),
+    record: async () => (records++, { quarters: [period(records > 1 ? 12 : null)], years: [], annual: {} as never, shares: 1, trailing: none, trailing5: none, annuals: [], counts: [] }),
+  };
+  for (let look = 0; look < 3; look++) {
+    db.prepare("UPDATE companies SET checked_at = 0").run();
+    await downloadCompanies(["PAR"], { source, each: 0 });
+  }
+  assert.equal(records, 2);
+  assert.equal([...allCompanies(["PAR"])][0]!.quarters[0]!.sales, 12);
+});
