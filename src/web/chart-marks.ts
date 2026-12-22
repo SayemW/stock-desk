@@ -2,7 +2,7 @@
 import type { ISeriesMarkersPluginApi, SeriesMarker, Time } from "lightweight-charts";
 import { turns, type Timeframe } from "../shared/series.ts";
 import type { Bar, History } from "../shared/types.ts";
-import type { Rating } from "../shared/ratings.ts";
+import type { Rating } from "../shared/strength.ts";
 import type { ChartColors } from "./chart-series.ts";
 import { price } from "./format.ts";
 import type { makeStrengthLabel } from "./strength-label.ts";

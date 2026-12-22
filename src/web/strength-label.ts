@@ -1,6 +1,6 @@
 // The strength ratings at the end of the strength line: 12 months large, 3 and 6 months right under it.
 import type { IChartApi, ISeriesApi, Time } from "lightweight-charts";
-import type { Rating } from "../shared/ratings.ts";
+import type { Rating } from "../shared/strength.ts";
 import { overlay, type Scope } from "./overlay.ts";
 
 const FONT = "system-ui, sans-serif";
