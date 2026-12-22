@@ -181,6 +181,11 @@ test("net income under \"Per share\" is earnings per share, and a sum beside it 
   assert.deepEqual([found.adjusted, found.official], [{ now: 5.24, before: 5.69 }, { now: 5.22, before: 5.86 }]);
 });
 
+test("a heading that names the units doesn't make a sum earnings per share", () => {
+  const html = table("|2:Three Months Ended September 30, (in millions, except per share data)", "|2026|2025", "Adjusted net income|53.12|49.85", "Diluted EPS|0.52|0.57");
+  assert.equal(read(html, { now: 0.52, before: 0.57 }).adjusted.now, null);
+});
+
 test("the year before may stand only in a row that says less", () => {
   const html = table("Quarter ended September 30, 2026|Reported|Adjusted", "Diluted EPS|0.66|1.08") + table("|2:Three Months Ended September 30,", "|2026|2025", "Adjusted EPS|1.08|0.41");
   assert.deepEqual(read(html, { now: 0.66, before: -0.28 }).adjusted, { now: 1.08, before: 0.41 });
@@ -203,4 +208,10 @@ test("a title about non-GAAP measures doesn't make an \"as reported\" row adjust
 test("distributable earnings are named, and not taken", () => {
   const html = `<p>Distributable Earnings of $1.2 billion, or $0.34 per share</p>${table("|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|0.40|0.35")}`;
   assert.equal(read(html).how, "no adjusted EPS in its tables (distributable earnings only)");
+});
+
+test("a long title over the table still says which day its columns are of", () => {
+  const html = table("5:The Company and Subsidiaries, Condensed Consolidated Statement of Earnings, Third Quarter Ended September 30, 2026 and 2025", "|2026|2025||",
+    "Diluted earnings per share|0.53|0.94||", "Diluted earnings per share, excluding specified items|1.42|1.30||");
+  assert.deepEqual(read(html).adjusted, { now: 1.42, before: 1.3 });
 });

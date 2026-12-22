@@ -144,6 +144,8 @@ export function rowKind(label: string): RowKind | null {
   };
 }
 
+/** "In millions, except per share data" says nothing of a column. */
+const UNITS = /\bexcept\b|\bin (?:thousands|millions|billions)\b/i;
 /** Rows of what was earned as a whole, whose figure under "Per share" is earnings per share. */
 const NET = /^(?:(?:as )?(?:adjusted|non-?gaap|core|reported|gaap) )?net (?:income|earnings|loss|\(loss\))/i;
 
@@ -153,7 +155,8 @@ const NET = /^(?:(?:as )?(?:adjusted|non-?gaap|core|reported|gaap) )?net (?:inco
  */
 export function kindByColumn(label: string, over: readonly string[]): RowKind | null {
   if (label.length > 80 || OTHER_MONEY.test(label)) return null;
-  if (NET.test(label) && PER_SHARE.test(over.join(" "))) return rowKind(`${label} ${over.join(" ")}`);
+  const words = over.filter((text) => !UNITS.test(text)).join(" ");
+  if (NET.test(label) && PER_SHARE.test(words)) return rowKind(`${label} ${words}`);
   const column = over.map(rowKind).find((k) => k !== null);
   if (!column || ITEM.test(label)) return null;
   if (/^(?:as )?(?:adjusted|(?:comparable \()?non-?gaap)\b/i.test(label)) return { ...column, basis: "adjusted" };
