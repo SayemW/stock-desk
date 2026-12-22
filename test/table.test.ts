@@ -2,7 +2,7 @@ import { layout, choices } from "../src/web/columns.ts";
 import { parseKey } from "../src/shared/measures.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { percentText, rowWindow, tableCsv } from "../src/web/table.ts";
+import { percentText, rowWindow, superseded, tableCsv } from "../src/web/table.ts";
 
 test("CSV preserves row order, precision, zero and empty fields", () => {
   const header = tableCsv([]);
@@ -44,4 +44,13 @@ test("visible rows include partial rows and stop at the end of the result set", 
   assert.deepEqual(rowWindow(26, 100, 5000), { start: 1, end: 6 });
   assert.deepEqual(rowWindow(124950, 100, 5000), { start: 4998, end: 5000 });
   assert.deepEqual(rowWindow(200, 100, 0), { start: 0, end: 0 });
+});
+
+test("the stored close supersedes an intraday quote for that stock, even after a later rebuild", () => {
+  const day = "2026-12-21";
+  assert.equal(superseded(day), false);
+  assert.equal(superseded(day, { priceDay: "2026-12-18", partial: false }), false);
+  assert.equal(superseded(day, { priceDay: day, partial: true }), false);
+  assert.equal(superseded(day, { priceDay: day, partial: false }), true);
+  assert.equal(superseded(day, { priceDay: "2026-12-22", partial: true }), true);
 });
