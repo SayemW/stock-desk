@@ -99,3 +99,14 @@ test("each quarter carries its after-tax margin", () => {
   } } }, []);
   assert.equal(quarters[0]!.margin, 25);
 });
+
+test("earnings per share under the name used without discontinued business fill the periods the usual one lacks", () => {
+  const fact = (start: string, end: string, val: number) => f(start, end, val, "2026-11-01");
+  const { quarters } = financials({ facts: { "us-gaap": {
+    EarningsPerShareDiluted: { units: { "USD/shares": [fact("2025-01-01", "2025-12-31", 10)] } },
+    IncomeLossFromContinuingOperationsPerDilutedShare: { units: { "USD/shares": [
+      fact("2025-01-01", "2025-09-30", 7), fact("2025-01-01", "2025-12-31", 11), fact("2026-01-01", "2026-03-31", 3),
+    ] } },
+  } } }, []);
+  assert.deepEqual(quarters.map((q) => [q.end, q.eps, q.epsDerived]), [["2025-12-31", 3, true], ["2026-03-31", 3, false]]);
+});

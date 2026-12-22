@@ -32,6 +32,8 @@ const EPS_TAGS = [
   "us-gaap:EarningsPerShareDiluted",
   "us-gaap:EarningsPerShareBasicAndDiluted",
   "us-gaap:EarningsPerShareBasic",
+  // The same figure for a company with no discontinued business, and all that many of them give.
+  "us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare",
   "us-gaap:NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted",
   "ifrs-full:DilutedEarningsLossPerShare",
   "ifrs-full:BasicAndDilutedEarningsLossPerShare",
@@ -61,13 +63,18 @@ const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) /
 const isQuarter = (v: Value) => days(v.start, v.end) >= 75 && days(v.start, v.end) <= 120;
 const isYear = (v: Value) => days(v.start, v.end) >= 350 && days(v.start, v.end) <= 380;
 
+/** What was filed under a tag like "us-gaap:Assets", in one unit. */
+function filed(data: CompanyFacts, tag: string, unit: string): Fact[] {
+  const [taxonomy, name] = tag.split(":") as [string, string];
+  return data.facts?.[taxonomy]?.[name]?.units[unit] ?? [];
+}
+
 /** One value per period, the latest filed (so restatements win), on today's share count. */
 function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split[] | null): Value[] {
   const periods = new Map<string, Value>();
   for (const tag of tags) {
-    const [taxonomy, name] = tag.split(":") as [string, string];
     const latest = new Map<string, Fact>();
-    for (const f of data.facts?.[taxonomy]?.[name]?.units[unit] ?? []) {
+    for (const f of filed(data, tag, unit)) {
       if (!f.start || isProxy(f)) continue;
       const key = `${f.start} ${f.end}`;
       const seen = latest.get(key);
@@ -111,25 +118,70 @@ function change(now: number | undefined, before: number | undefined): number | n
   return percentChange(now, before);
 }
 
+const marginOf = (income: Value | undefined, sales: Value | undefined) =>
+  income && sales && sales.val > 0 ? (100 * income.val) / sales.val : null;
+
 function periods(eps: Value[], sales: Value[], income: Value[], announcements: string[]): Period[] {
   const ends = [...new Set([...eps, ...sales].map((v) => v.end))].sort();
+  /** The period's value of one figure, and its change on a year before. */
+  const figure = (list: Value[], end: string) => {
+    const found = list.find((v) => v.end === end);
+    return { found, val: found?.val ?? null, change: change(found?.val, yearBefore(list, end)?.val), derived: found?.derived ?? false };
+  };
   return ends.map((end) => {
-    const e = eps.find((v) => v.end === end);
-    const s = sales.find((v) => v.end === end);
-    const n = income.find((v) => v.end === end);
+    const e = figure(eps, end);
+    const s = figure(sales, end);
     return {
-      start: (e ?? s)!.start,
+      start: (e.found ?? s.found)!.start,
       end,
-      eps: e?.val ?? null,
-      sales: s?.val ?? null,
-      epsChange: change(e?.val, yearBefore(eps, end)?.val),
-      salesChange: change(s?.val, yearBefore(sales, end)?.val),
-      margin: n && s && s.val > 0 ? (100 * n.val) / s.val : null,
-      epsDerived: e?.derived ?? false,
-      salesDerived: s?.derived ?? false,
+      eps: e.val,
+      sales: s.val,
+      epsChange: e.change,
+      salesChange: s.change,
+      margin: marginOf(income.find((v) => v.end === end), s.found),
+      epsDerived: e.derived,
+      salesDerived: s.derived,
       announced: announcements.find((a) => a > end && days(end, a) <= 100) ?? null,
     };
   });
+}
+
+/** Every fact of both, the newer company's after the older's. */
+function merged(older: CompanyFacts, newer: CompanyFacts): CompanyFacts {
+  const facts: NonNullable<CompanyFacts["facts"]> = {};
+  for (const data of [older, newer]) {
+    for (const [taxonomy, tags] of Object.entries(data.facts ?? {})) {
+      for (const [tag, { units }] of Object.entries(tags)) {
+        const into = ((facts[taxonomy] ??= {})[tag] ??= { units: {} });
+        for (const [unit, list] of Object.entries(units)) into.units[unit] = (into.units[unit] ?? []).concat(list);
+      }
+    }
+  }
+  return { facts };
+}
+
+/** Whether the two report the same figures for the same periods, as one company under two numbers does. */
+function agree(older: CompanyFacts, newer: CompanyFacts): boolean {
+  const same = new Set<string>();
+  let equal = 0;
+  let different = 0;
+  const byPeriod = (list: Fact[]) => new Map(list.map((f) => [`${f.start} ${f.end}`, f]));
+  const compare = (tag: string, unit: string) => {
+    const before = byPeriod(filed(older, tag, unit));
+    for (const [period, { end, val }] of byPeriod(filed(newer, tag, unit))) {
+      const value = before.get(period)?.val;
+      if (value === undefined || (value === 0 && val === 0)) continue;
+      if (value === val) {
+        equal++;
+        same.add(end);
+      } else different++;
+    }
+  };
+  for (const tag of [...EPS_TAGS, ...SALES_TAGS, "us-gaap:Assets"]) {
+    const [taxonomy, name] = tag.split(":") as [string, string];
+    for (const unit of Object.keys(newer.facts?.[taxonomy]?.[name]?.units ?? {})) compare(tag, unit);
+  }
+  return same.size >= 2 && different <= equal / 4;
 }
 
 /**
@@ -140,34 +192,7 @@ function periods(eps: Value[], sales: Value[], income: Value[], announcements: s
  */
 export function joinFacts(former: CompanyFacts, newer: CompanyFacts, succeeded: string): CompanyFacts | null {
   const older = upTo(former, succeeded);
-  const same = new Set<string>();
-  let equal = 0;
-  let different = 0;
-  const facts: NonNullable<CompanyFacts["facts"]> = {};
-  for (const data of [older, newer]) {
-    for (const [taxonomy, tags] of Object.entries(data.facts ?? {})) {
-      for (const [tag, { units }] of Object.entries(tags)) {
-        const into = ((facts[taxonomy] ??= {})[tag] ??= { units: {} });
-        for (const [unit, list] of Object.entries(units)) into.units[unit] = (into.units[unit] ?? []).concat(list);
-      }
-    }
-  }
-  for (const tag of [...EPS_TAGS, ...SALES_TAGS, "us-gaap:Assets"]) {
-    const [taxonomy, name] = tag.split(":") as [string, string];
-    for (const [unit, list] of Object.entries(newer.facts?.[taxonomy]?.[name]?.units ?? {})) {
-      const before = new Map<string, number>();
-      for (const f of older.facts?.[taxonomy]?.[name]?.units[unit] ?? []) before.set(`${f.start} ${f.end}`, f.val);
-      for (const f of new Map(list.map((f) => [`${f.start} ${f.end}`, f])).values()) {
-        const value = before.get(`${f.start} ${f.end}`);
-        if (value === undefined || (value === 0 && f.val === 0)) continue;
-        if (value === f.val) {
-          equal++;
-          same.add(f.end);
-        } else different++;
-      }
-    }
-  }
-  return same.size >= 2 && different <= equal / 4 ? { facts } : null;
+  return agree(older, newer) ? merged(older, newer) : null;
 }
 
 /** The facts about periods ending no later than `day`. */
@@ -230,8 +255,6 @@ export function financials(
   };
 }
 
-const DAYS = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
-
 /** The latest four quarters' total beside that of the same four three years before, or two. */
 export function trailing(quarters: readonly Period[], key: "eps" | "sales"): Trailing | null {
   const reported = quarters.filter((q) => q[key] !== null);
@@ -240,12 +263,12 @@ export function trailing(quarters: readonly Period[], key: "eps" | "sales"): Tra
   // Four in a row: a missing quarter would let five quarters' time pass.
   const total = (end: number) => {
     const four = reported.slice(Math.max(0, end - 3), end + 1);
-    return four.length === 4 && DAYS(four[0]!.end, four[3]!.end) < 300 ? four.reduce((sum, q) => sum + q[key]!, 0) : null;
+    return four.length === 4 && days(four[0]!.end, four[3]!.end) < 300 ? four.reduce((sum, q) => sum + q[key]!, 0) : null;
   };
   const now = total(reported.length - 1);
   if (now === null) return null;
   for (const years of [3, 2]) {
-    const then = total(reported.findIndex((q) => Math.abs(DAYS(q.end, last.end) - years * 365.25) <= 25));
+    const then = total(reported.findIndex((q) => Math.abs(days(q.end, last.end) - years * 365.25) <= 25));
     if (then !== null) return { end: last.end, now, then, years };
   }
   return null;
@@ -271,8 +294,7 @@ const ANNUAL: Record<keyof AnnualFigures, string[]> = {
 export function annualFigures(data: CompanyFacts, end: string | undefined): AnnualFigures {
   const find = (tags: string[]) => {
     for (const tag of tags) {
-      const [taxonomy, name] = tag.split(":") as [string, string];
-      const facts = (data.facts?.[taxonomy]?.[name]?.units.USD ?? []).filter(
+      const facts = filed(data, tag, "USD").filter(
         (f) => f.end === end && !isProxy(f) && (!f.start || isYear({ start: f.start, end: f.end, val: f.val, derived: false })),
       );
       if (facts.length) return facts.reduce((a, b) => (b.filed >= a.filed ? b : a)).val;
@@ -292,8 +314,7 @@ const SHARES_FOR = 500 * 86_400_000;
  */
 export function sharesOutstanding(data: CompanyFacts, today = Date.now()): number | null {
   const latest = (tag: string) => {
-    const [space, name] = tag.split(":") as [string, string];
-    const facts = (data.facts?.[space]?.[name]?.units.shares ?? []).filter((f) => !isProxy(f) && Date.parse(f.end) <= today && today - Date.parse(f.end) <= SHARES_FOR);
+    const facts = filed(data, tag, "shares").filter((f) => !isProxy(f) && Date.parse(f.end) <= today && today - Date.parse(f.end) <= SHARES_FOR);
     // Of those ending last, the one filed last: the shortest period where a report gives two.
     const best = facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? "")).at(-1);
     return best?.val ?? null;
