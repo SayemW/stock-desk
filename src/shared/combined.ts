@@ -1,4 +1,7 @@
 import { rankMetrics } from "./ratings.ts";
+import type { CompanyRatings } from "./company-ratings.ts";
+import type { Group } from "./groups.ts";
+import type { RatingReport } from "./ratings.ts";
 
 // Group positions run strongest first, whereas a higher rating is stronger.
 export function groupRating(rank: number, of: number): number | null {
@@ -22,9 +25,6 @@ export function combinedRatings(rows: Iterable<Components>) {
   })), ["combined"]);
 }
 
-import type { CompanyRatings } from "./company-ratings.ts";
-import type { Group } from "./groups.ts";
-import type { RatingReport } from "./ratings.ts";
 
 export function combine(groups: readonly Group[], prices: NonNullable<RatingReport>, companies: CompanyRatings) {
   const industry = new Map<string, number | null>();

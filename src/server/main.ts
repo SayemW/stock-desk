@@ -11,7 +11,8 @@ import { HOST, PORT, SEC_CONTACT } from "./config.ts";
 import { createList, deleteList, readLists, renameList, setMember } from "./watchlists.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
-import { buildGroups, currentGroups, industryOf } from "./groups.ts";
+import { buildGroups, currentGroups, groupTable, industryOf } from "./groups.ts";
+import { news } from "./news.ts";
 import { buildReports, market, report, screen } from "./reports.ts";
 import { companyFinancials } from "./sec.ts";
 import { allSymbols, search } from "./symbols.ts";
@@ -74,7 +75,7 @@ async function refreshCompanies() {
     if (complete) grades = companyRatings(allCompanies(symbols));
     const index = (await history(INDEX)).bars;
     await buildGroups(symbols, index);
-    if (grades && ratings && ratings.date === index.at(-1)?.time && bulkStatus(symbols, downloading).complete) {
+    if (complete && grades && ratings && ratings.date === index.at(-1)?.time && bulkStatus(symbols, downloading).complete) {
       grades.strength = combine(currentGroups(), ratings, grades);
     }
     console.log(`Figures for ${loaded} companies; none for ${noData}; ${failed} failed.`);
@@ -143,7 +144,9 @@ async function api(req: IncomingMessage, url: URL): Promise<unknown> {
     }
     return readLists(db);
   }
+  if (what === "groups") return groupTable();
   const symbol = await known(arg ?? "");
+  if (what === "news") return news(symbol);
   if (what === "industry") {
     return { view: industryOf(symbol), complete: bulkStatus(await stockSymbols(), downloading).complete && companyStatus(await stockSymbols(), fetchingCompanies).complete };
   }

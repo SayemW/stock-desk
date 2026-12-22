@@ -20,6 +20,8 @@ export interface Panel {
   general?: boolean;
   /** Fills `root`, which is empty. Called when the panel opens and when the stock changes. */
   render(root: HTMLElement, stock: Stock): void;
+  /** Called when the panel is closed or another takes its place. */
+  closed?(): void;
 }
 
 export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]) {
@@ -43,6 +45,7 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
   }
 
   function choose(panel: Panel | undefined) {
+    if (open !== panel) open?.closed?.();
     open = panel;
     localStorage.setItem("panel", panel?.id ?? "");
     draw();
