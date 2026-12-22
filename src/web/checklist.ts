@@ -2,7 +2,7 @@ import { fields, matches, screenValues, needsGrowth, type Growth } from "../shar
 import { api } from "./api.ts";
 import { el } from "./format.ts";
 import type { Panel } from "./panels.ts";
-import { groupScreens, readScreens } from "./screens.ts";
+import { groupScreens, lastScreenDates, readScreens } from "./screens.ts";
 
 export const checklist: Panel = {
   id: "checklist",
@@ -56,7 +56,14 @@ export const checklist: Panel = {
         items.append(label, el("div", detail, { class: met === null ? "" : met ? "up" : "down" }));
       }
       if (growth?.end) items.prepend(el("p", `Quarter ended ${growth.end}`));
-      results.replaceChildren(el("p", `${count} of ${rules.length} met · chart prices through ${bars.at(-1)!.time}`), items);
+      const chartDay = bars.at(-1)!.time;
+      const screenDay = lastScreenDates.get(picker.value);
+      const dates = el("p", `Chart · ${chartDay}`);
+      if (screenDay) {
+        dates.append(el("br"), `Last screen · ${screenDay}`);
+        if (screenDay !== chartDay) dates.append(el("br"), el("strong", "Dates differ. Checks use chart prices."));
+      }
+      results.replaceChildren(el("h3", `${count} of ${rules.length} met`), dates, items);
     };
     picker.onchange = draw;
     draw();

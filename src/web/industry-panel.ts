@@ -26,6 +26,7 @@ function allGroups(pick: (symbol: string) => void) {
     if (!details.open || details.querySelector("table, p")) return;
     try {
       const groups = await api<{ rank: number; name: string; stocks: number; strongest: string }[]>("groups");
+      if (!groups.length) return details.append(el("p", "No groups ranked yet."));
       const table = el("table");
       const head = table.createTHead().insertRow();
       head.append(el("th", "#"), el("th", "Group", { class: "text" }), el("th", "Stocks"));
@@ -56,7 +57,7 @@ export const industryPanel = (pick: (symbol: string) => void): Panel => ({
     try {
       const { view, complete } = await api<{ view: IndustryView | null; complete: boolean }>(`industry/${encodeURIComponent(symbol)}`);
       const unfinished = complete ? [] : [el("p", "The download of all stocks isn't complete, so ranks may change.")];
-      if (!view) return root.replaceChildren(el("p", "This stock's industry isn't here (yet)."), ...unfinished);
+      if (!view) return root.replaceChildren(el("p", "No industry available for this symbol."), allGroups(pick), ...unfinished);
       const list = el("dl");
       for (const [label, value, className] of facts(view)) list.append(el("dt", label), el("dd", value, className ? { class: className } : {}));
       const strongest = el("ol");
@@ -76,7 +77,7 @@ export const industryPanel = (pick: (symbol: string) => void): Panel => ({
         ...unfinished,
       );
     } catch (error) {
-      root.replaceChildren(el("p", (error as Error).message));
+      root.replaceChildren(el("p", (error as Error).message), allGroups(pick));
     }
   },
 });

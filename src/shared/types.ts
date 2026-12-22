@@ -71,7 +71,7 @@ export interface Watchlist {
   symbols: string[];
 }
 
-export type ReportName = "near-buy-point" | "breaking-out";
+export type ReportName = "near-buy-point" | "breaking-out" | "new-highs" | "volume-leaders";
 
 /** Stocks picked out of all of them. */
 export interface Report {

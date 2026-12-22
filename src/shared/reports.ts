@@ -1,4 +1,4 @@
-// Reports over all stocks, from their bases.
+// Reports over all stocks, from cached daily bars.
 import { findBases } from "./bases.ts";
 import { priceFigures } from "./series.ts";
 import type { Bar, Report, ReportName, Row } from "./types.ts";
@@ -6,6 +6,8 @@ import type { Bar, Report, ReportName, Row } from "./types.ts";
 export const REPORTS: Record<ReportName, string> = {
   "near-buy-point": "Near a buy point",
   "breaking-out": "Breaking out today",
+  "new-highs": "New highs vs prior 252 sessions",
+  "volume-leaders": "Volume increases vs prior 50 sessions",
 };
 
 /** Thinner or cheaper stocks than this are left out: their patterns say little. */
@@ -21,14 +23,20 @@ interface Hit {
   row: Row;
 }
 
-/** What one stock adds to the reports, going by its last bar. */
+function eligible(bars: Bar[]) {
+  return bars.length >= 51 && bars.at(-1)!.close >= MIN_PRICE &&
+    bars.slice(-51, -1).reduce((sum, b) => sum + b.volume, 0) / 50 >= MIN_VOLUME;
+}
+
 export function judge(symbol: string, name: string, bars: Bar[]): Hit | null {
-  const last = bars.at(-1);
-  if (!last || last.close < MIN_PRICE || bars.length < 51) return null;
-  if (bars.slice(-51, -1).reduce((sum, b) => sum + b.volume, 0) / 50 < MIN_VOLUME) return null;
+  return eligible(bars) ? baseHit(symbol, name, bars) : null;
+}
+
+function baseHit(symbol: string, name: string, bars: Bar[]): Hit | null {
+  const last = bars.at(-1)!;
   const base = findBases(bars).at(-1);
   if (!base) return null;
-  // No company figures: asking SEC about every stock would take too long.
+  // The server adds cached company figures when the report opens.
   const row = (): Row => ({ symbol, name, ...priceFigures(bars), epsChange: null, salesChange: null });
   if (base.status === "broken out" && base.end === last.time) {
     return { report: "breaking-out", rank: base.volumeRatio ?? 0, row: row() };
@@ -41,23 +49,36 @@ export function judge(symbol: string, name: string, bars: Bar[]): Hit | null {
 
 /** Collects the reports one stock at a time. */
 export function reportBuilder() {
-  const hits: (Hit & { day: string })[] = [];
+  const hits: Hit[] = [];
   let latest = "";
   let covered = 0;
   return {
     add(symbol: string, name: string, bars: Bar[]) {
-      const day = bars.at(-1)?.time;
-      if (!day) return;
+      const last = bars.at(-1);
+      if (!last || last.time < latest) return;
+      if (last.time > latest) {
+        latest = last.time;
+        covered = 0;
+        hits.length = 0;
+      }
       covered++;
-      if (day > latest) latest = day;
-      const hit = judge(symbol, name, bars);
-      if (hit) hits.push({ ...hit, day });
+      if (!eligible(bars)) return;
+      const base = baseHit(symbol, name, bars);
+      if (base) hits.push(base);
+      const row = base?.row ?? { symbol, name, ...priceFigures(bars), epsChange: null, salesChange: null };
+      const volume = row.volumeVsAverage;
+      if (volume !== null && volume > 0) hits.push({ report: "volume-leaders", rank: volume, row });
+
+      // Match the market breadth definition, including intraday highs even if the close fell back.
+      if (bars.length > 252 && bars.slice(-253, -1).every(b => b.high < last.high)) {
+        hits.push({ report: "new-highs", rank: row.change ?? -Infinity, row });
+      }
     },
     finish() {
+      hits.sort((a, b) => b.rank - a.rank || a.row.symbol.localeCompare(b.row.symbol));
       return (name: ReportName): Pick<Report, "title" | "rows" | "covered" | "asOf"> => ({
         title: REPORTS[name],
-        // A stock that didn't trade in the latest session has nothing to say about today.
-        rows: hits.filter((h) => h.report === name && h.day === latest).sort((a, b) => b.rank - a.rank).map((h) => h.row),
+        rows: hits.filter(h => h.report === name).map(h => h.row),
         covered,
         asOf: latest || null,
       });

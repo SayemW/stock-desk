@@ -31,7 +31,7 @@ test("group membership is independent of individual eligibility for the combined
   const price = { months3: 50, months6: 50, months12: 50 };
   const company = { earnings: 50, sales: 50, margin: 50, roe: 50 };
   const report = combine(groups, {
-    ratings: { A: price, E: price, D: { ...price, months12: null } },
+    prior: [], ratings: { A: price, E: price, D: { ...price, months12: null } },
     counts: { months3: 3, months6: 3, months12: 2 }, date: "2026-12-21",
   }, {
     ranks: { A: company, E: company, D: company },

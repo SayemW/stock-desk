@@ -39,5 +39,70 @@ test("only stocks that traded in the latest session are listed", () => {
   const report = builder.finish();
   assert.deepEqual(report("near-buy-point").rows, []);
   assert.deepEqual(report("breaking-out").rows.map((r) => r.symbol), ["NEW"]);
-  assert.equal(report("breaking-out").covered, 2);
+  assert.equal(report("breaking-out").covered, 1);
+});
+
+test("new highs require a strict intraday high above the preceding 252 sessions", () => {
+  const builder = reportBuilder();
+  const bars = path(10, [252, 20]);
+  bars.at(-1)!.close = 19;
+  builder.add("HIGH", "", bars);
+  builder.add("SHORT", "", bars.slice(1));
+  builder.add("TIE", "", bars.with(0, { ...bars[0], high: bars.at(-1)!.high }));
+  const result = builder.finish()("new-highs");
+  assert.deepEqual(result.rows.map(r => r.symbol), ["HIGH"]);
+  assert.equal(result.covered, 3);
+});
+
+test("volume increases use 50 prior sessions, skip flat and stale stocks, and sort descending", () => {
+  const builder = reportBuilder();
+  const bars = path(10, [50, 12]);
+  function add(symbol: string, multiple: number, series = bars) {
+    const last = series.at(-1)!;
+    builder.add(symbol, "", series.with(-1, { ...last, volume: multiple * last.volume }));
+  }
+  add("ONE", 2);
+  add("FLAT", 1);
+  add("TWO", 3);
+  add("SHORT", 4, bars.slice(1));
+  add("OLD", 5, bars.slice(0, -1));
+  const result = builder.finish()("volume-leaders");
+  assert.deepEqual(result.rows.map(r => [r.symbol, r.volumeVsAverage]), [["TWO", 200], ["ONE", 100]]);
+  assert.equal(result.covered, 4);
+});
+
+test("base reports pick up fresh cached growth without rebuilding or retaining failed figures", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "desk-report-"));
+  const { buildReports, report } = await import("../src/server/reports.ts");
+  const { db } = await import("../src/server/db.ts");
+  db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at) VALUES ('A','ok',?,0)").run(JSON.stringify(forming()));
+  await buildReports([{ symbol: "A", name: "A Co", exchange: "NYSE" }]);
+  const status = { expected: 1, loaded: 1, failed: 0, noData: 0, running: false, complete: true };
+  const row = () => report("near-buy-point", status).rows[0];
+  assert.equal(row().epsChange, null);
+  const end = new Date().toISOString().slice(0, 10);
+  db.prepare("INSERT INTO companies (symbol, outcome, data, checked_at) VALUES ('A','ok',?,0)")
+    .run(JSON.stringify({ quarters: [{ end, epsChange: 0, salesChange: -5 }] }));
+  assert.equal(row().epsChange, 0);
+  assert.equal(row().salesChange, -5);
+  db.exec("UPDATE companies SET outcome='failed'");
+  assert.equal(row().salesChange, null);
+});
+
+test("highs and volume leaders apply both floors, excluding today's volume from the average", () => {
+  const builder = reportBuilder();
+  for (const [symbol, close, volume] of [["PASS", 10, 100_000], ["LOW", 9.99, 100_000], ["THIN", 10, 99_999]] as const) {
+    const bars: Bar[] = path(8, [252, 10]).map(b => ({ ...b, volume }));
+    bars.at(-1)!.close = close;
+    bars.at(-1)!.volume = 1_000_000;
+    builder.add(symbol, symbol, bars);
+  }
+  const report = builder.finish();
+  for (const name of ["new-highs", "volume-leaders"] as const) {
+    assert.deepEqual(report(name).rows.map(r => r.symbol), ["PASS"]);
+    assert.equal(report(name).covered, 3);
+  }
 });

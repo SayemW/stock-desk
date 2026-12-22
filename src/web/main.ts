@@ -10,6 +10,7 @@ import type { Timeframe } from "../shared/series.ts";
 import type { Financials, History, Market, Row, Watchlist, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { makeAlerts } from "./alerts.ts";
+import { technicalPanel } from "./technical.ts";
 import { ownersPanel } from "./owners.ts";
 import { notesPanel } from "./notes-panel.ts";
 import { basesPanel } from "./bases-panel.ts";
@@ -36,6 +37,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   }),
   checklist,
   ownersPanel,
+  technicalPanel(() => ratings, () => index()),
   newsPanel((s, days) => chart.setNews(s, days)),
   notesPanel(() => play(false)),
   marketPanel({
@@ -304,6 +306,7 @@ async function showDownload() {
   if (s) {
     ratings = s.complete ? await api<RatingReport>("ratings").catch(() => null) : null;
     priceStatus = s;
+    panels.refresh("technical");
     showRanks();
     const done = s.loaded + s.noData;
     const c = s.companies;

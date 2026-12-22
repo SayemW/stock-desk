@@ -40,9 +40,12 @@ Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`).
 Earnings per share are GAAP diluted EPS as filed with SEC, not adjusted ("non-GAAP") EPS: SEC's data
 doesn't carry adjusted figures, and we haven't found a free source for them that needs no key.
 
-Reports (above the table) look through every stock's prices: those forming a base within 5% under
-its buy point, and those that broke out in the latest session. Stocks under $10 or trading fewer than
-100,000 shares a day are left out. They are worked out as the download goes, from two years of prices.
+Reports above the table use stocks with prices on the latest stored session. New highs exceed every
+high in the preceding 252 sessions and are sorted by daily price change. Biggest volume rises lists
+stocks above their prior 50-session average volume, largest percentage increase first.
+The two base reports show stocks forming a base within 5% below its buy point or breaking out in
+the latest session. All four reports require a close of at least $10 and an average of at least
+100,000 shares per day over the preceding 50 sessions.
 
 ## Working on it
 
