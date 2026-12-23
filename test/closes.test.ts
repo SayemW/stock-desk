@@ -8,7 +8,7 @@ import "../src/server/owners.ts";
 import { measuresBuilder, stocksOf } from "../src/server/measures.ts";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
 import { barsFrom, isLost, onSessions, readCloses } from "../src/shared/closes.ts";
-import { MEASURES, priceValues, pack } from "../src/shared/measures.ts";
+import { MEASURES, overPeriod, pack, priceValues } from "../src/shared/measures.ts";
 import type { Bar } from "../src/shared/types.ts";
 
 const DAYS = ["2026-12-23"];
@@ -43,6 +43,13 @@ test("where a close isn't known, nothing that rests on it is a number", () => {
     assert.notEqual(right[key], null, key);
     assert.ok(lost[key] === null || Number.isNaN(lost[key]), key);
   }
+});
+
+test("a change over sessions isn't a number with one of them unknown between, and one over months is", () => {
+  const series = pack(barsFrom({ days: DAYS, close: all.map(([, c], i) => (i === 390 ? null : c)), firstTrade: null, partial: false }));
+  assert.equal(overPeriod(series, "changeOver", 4, "w"), null);
+  assert.equal(typeof overPeriod(series, "changeOver", 5, "d"), "number");
+  assert.equal(typeof overPeriod(series, "changeOver", 3, "m"), "number");
 });
 
 test("what was before a jump that may be a split isn't known", () => {
@@ -87,5 +94,5 @@ test("from closes comes what whole days give, or nothing", () => {
     return value !== null;
   }).map((m) => m.id);
   for (const id of ["price", "change", "changeOver", "vsAverage", "average200Rising", "lineOffHigh"]) assert.ok(filled.includes(id), id);
-  for (const id of ["volume", "avgVolume", "dollarVolume", "offHigh", "aboveLow", "range", "closingRange", "upDownVolume", "volumeVsAverage"]) assert.equal(closes.value(0, id), null, id);
+  for (const id of ["volume", "avgVolume", "dollarVolume", "offHigh", "aboveLow", "range", "closingRange", "beta", "upDownVolume", "volumeVsAverage"]) assert.equal(closes.value(0, id), null, id);
 });

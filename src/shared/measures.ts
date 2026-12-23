@@ -28,7 +28,7 @@ const MOST_RISING = 8;
 
 /** What closes alone don't give (dividends come with the full days), and what has to wait for all stocks' prices. */
 const NEEDS: Record<string, Measure["needs"]> = {};
-for (const id of ["offHigh", "aboveLow", PATTERN_MEASURE, "volume", "volumeVsAverage", "avgVolume", "dollarVolume", "upDownVolume", "closingRange", "range", "dividendYield"]) NEEDS[id] = "days";
+for (const id of ["offHigh", "aboveLow", PATTERN_MEASURE, "volume", "volumeVsAverage", "avgVolume", "dollarVolume", "upDownVolume", "closingRange", "range", "beta", "dividendYield"]) NEEDS[id] = "days";
 for (const id of ["groupRank", "groupRankGain", "groupReturn", "groupStocks", "groupCount", "peVsMarket"]) NEEDS[id] = "all";
 
 const ALL: Measure[] = [
@@ -197,6 +197,12 @@ const mean = (list: ArrayLike<number>, from: number, to: number) => {
   return sum / (to - from);
 };
 
+/** Sessions are counted by the days a stock traded on: with one that isn't known since `from`, the count may be off. */
+function hasUnknown(close: ArrayLike<number>, from: number): boolean {
+  for (let i = from; i < close.length; i++) if (Number.isNaN(close[i])) return true;
+  return false;
+}
+
 /** The measures that take a period. A week is five sessions. */
 export function overPeriod(s: Dated, id: string, n: number, unit: PeriodUnit): number | null {
   const count = s.close.length, price = s.close[count - 1];
@@ -207,7 +213,7 @@ export function overPeriod(s: Dated, id: string, n: number, unit: PeriodUnit): n
   if (unit === "m") {
     const cutoff = monthsBefore(s.time[count - 1]!, n);
     for (back = count - 1; back >= 0 && s.time[back]! > cutoff; back--);
-  }
+  } else if (hasUnknown(s.close, Math.max(back, 0))) return null;
   return back >= 0 ? percentChange(price, s.close[back]!) : null;
 }
 

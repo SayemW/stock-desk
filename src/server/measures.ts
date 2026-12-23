@@ -225,7 +225,9 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
     const info = infos.get(symbol);
     if (!info || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
     const stock = measure(info, bars, companies.get(symbol), { firstTradeDate, announced: announced.get(symbol) }, common);
-    next.set(symbol, { ...stock, closesOnly: true, values: Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])) });
+    // The closes begin some days later than what beta goes by, so it would come out a little different.
+    const values = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null };
+    next.set(symbol, { ...stock, closesOnly: true, values });
     const last = bars.at(-1)!.time;
     if (!asOf || last > asOf) asOf = last;
   }
