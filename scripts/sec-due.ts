@@ -82,14 +82,14 @@ export async function whomToAsk(symbols: readonly string[], mode: Mode, given: P
     return state;
   };
   if (mode === "off") return { state: ask, report: () => undefined };
+  // An answer from the look before, kept for some hours, wouldn't have what was filed since; also where all are asked.
+  if (mode === "on") forgetFilings(sources.now - HOUR);
   const chosen = await choose(symbols, sources).catch((error: unknown) => {
     say(`SEC's lists can't be used, so every company is asked about: ${reasonOf(error)}`);
     return null;
   });
   if (!chosen) return { state: ask, report: () => undefined };
   const { named, round, from } = chosen;
-  // A list named a company because of what it filed since. An answer from before that, kept for some hours, wouldn't have it.
-  if (mode === "on") forgetFilings(sources.now - HOUR);
   say(`SEC's lists since ${from}: ${named.size} of ${symbols.length} companies to ask about, and ${round.size} whose turn it is${mode === "compare" ? "; all are asked, to compare" : ""}`);
   const before = new Map(symbols.map((s) => [s, knownState(s)?.latest]));
   const isQuiet = (s: string) => mode === "on" && !named.has(s) && !round.has(s);

@@ -116,6 +116,9 @@ test("what a company had filed is asked anew, and not taken from the look before
   assert.equal(kept().length, 2, "a comparison changes nothing");
   await evening(QUIET);
   assert.deepEqual(kept(), ["submissions:5:2"]);
+  keep();
+  assert.match((await evening({ indexes: {}, feeds: {} })).said, /every company is asked about/);
+  assert.deepEqual(kept(), ["submissions:5:2"], "also where the lists can't be used");
 });
 
 test("beside everybody asked, the log names whom the lists missed", async () => {
