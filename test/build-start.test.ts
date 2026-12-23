@@ -29,10 +29,11 @@ test("the build is started where the last session isn't online: this workflow al
   assert.equal(address, "https://api.github.com/repos/SayemW/stock-desk/actions/workflows/daily.yml/dispatches");
   assert.deepEqual([init.body, init.redirect, new Headers(init.headers).get("authorization")], ['{"ref":"main"}', "manual", `Bearer ${KEY}`]);
   assert.equal((await start({ night: null })).started, 1, "a night that can't be read counts as missing");
+  assert.equal((await start({ night: "2026-12-22-f99-2230" })).started, 1, "of a form that this code can't read");
 });
 
 test("nothing is asked of GitHub while the last session is online, on a weekend and a holiday too", async () => {
-  for (const [night, now] of [["2026-12-22-f1-2230", EVENING], ["2026-12-21-2230", EVENING - 80 * 60_000], ["2026-12-18-f2-2230", Date.parse("2026-12-20T22:17:00Z")], ["2026-12-24-f1-1930", Date.parse("2026-12-25T22:17:00Z")]] as const) {
+  for (const [night, now] of [["2026-12-22-f1-2230", EVENING], ["2026-12-21-2230", EVENING - 80 * 60_000], ["2026-12-18-f1-2230", Date.parse("2026-12-20T22:17:00Z")], ["2026-12-24-f1-1930", Date.parse("2026-12-25T22:17:00Z")]] as const) {
     assert.deepEqual(await start({ night, now }), { said: null, asked: [], started: 0 }, night);
   }
 });
