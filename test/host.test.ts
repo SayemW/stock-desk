@@ -8,7 +8,7 @@ import { fileRoutes } from "../src/functions/files.ts";
 import * as entry from "../src/functions/main.ts";
 import { DAILY, EVERY_MINUTE } from "../src/functions/timed.ts";
 import { MOST_AT_ONCE, readFiles } from "../src/shared/several.ts";
-import { isServed } from "../scripts/host-files.ts";
+import { HEADERS, isServed } from "../scripts/host-files.ts";
 
 const ADDRESS = "https://desk.example";
 const NIGHT = "2026-12-22-2230";
@@ -91,11 +91,19 @@ test("the host's settings open the page's own files and nothing else", () => {
   const [all, ...open] = settings.assets.run_worker_first;
   assert.equal(all, "/*");
   const isOpen = (path: string) => open.some((rule) => new RegExp(`^${rule.slice(1).replace(/[.]/g, "\\.").replace("*", ".*")}$`).test(path));
-  const page = ["main.js", "part-A1B2C3D4.js", "sign-in.js", "push.js", "page.css", "build.json", ...readdirSync("src/web").filter(isServed)];
+  const page = ["main.js", "part-A1B2C3D4.js", "sign-in.js", "push.js", "stream.js", "page.css", "build.json", ...readdirSync("src/web").filter(isServed)];
   assert.deepEqual(page.filter((f) => !isOpen(`/${f}`)), ["index.html"], "the page itself is only for those signed in");
   assert.deepEqual(["/n/current", `/n/${NIGHT}/first`, "/auth/me", "/api/own", "/", "/main.js.map", "/part-A.js/x", "/_headers"].filter(isOpen), []);
   assert.deepEqual([settings.preview_urls, settings.assets.html_handling], [false, "none"]);
   assert.ok(!isServed("main.js.map"));
+});
+
+test("only the frame with Yahoo's stream may be held by a page, and only it may connect elsewhere", () => {
+  const [all, frame] = HEADERS.split(/^(?=\/)/m) as [string, string];
+  assert.match(all, /^\/\*\n.*frame-ancestors 'none'\n/);
+  assert.doesNotMatch(all, /connect-src|wss:/);
+  // Two of the same name would both hold: the first has to go.
+  assert.match(frame, /^\/stream\.html\n {2}! Content-Security-Policy\n {2}! X-Frame-Options\n {2}Content-Security-Policy: default-src 'none';.* connect-src wss:\/\/streamer\.finance\.yahoo\.com;.* frame-ancestors 'self'; sandbox allow-scripts\n$/);
 });
 
 test("the host's clock is the code's, and the entry has nothing but what the host takes", () => {

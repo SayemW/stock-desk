@@ -18,7 +18,7 @@
     // A test holds this list against what the page is made of.
     "run_worker_first": [
       "/*", "!/main.js", "!/part-*.js", "!/page.css", "!/style.css", "!/sign-in.js", "!/push.js", "!/build.json",
-      "!/sign-in.html", "!/privacy.html", "!/help.html",
+      "!/sign-in.html", "!/privacy.html", "!/help.html", "!/stream.html", "!/stream.js",
       "!/logo.svg", "!/favicon.svg", "!/icon-180.png", "!/icon-512.png", "!/app.webmanifest"
     ]
   },

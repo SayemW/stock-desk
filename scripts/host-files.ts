@@ -2,21 +2,26 @@
 //   node scripts/host-files.ts NIGHT_DIR NAME      after `npm run build` and `scripts/ready.ts NIGHT_DIR`
 // Only this night's set: a page that is open from before begins anew with it when it misses a file.
 import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { PAGE_RULES, STREAM_PAGE, STREAM_RULES } from "../src/shared/page-rules.ts";
 import { BUILD, isCopied } from "./page.ts";
 
 /** Ours alone, so they may be emptied. */
 export const FILES = "host/files", NIGHT_FILES = "host/night/files";
 
 /** What of `dist` goes to the host: not the maps, which hold the whole source and only make the upload longer. */
-export const isServed = (file: string) => /^(main|sign-in|push|part-[A-Z0-9]+)\.js$/.test(file) || file === "page.css" || file === BUILD || isCopied(file);
+export const isServed = (file: string) => /^(main|sign-in|push|stream|part-[A-Z0-9]+)\.js$/.test(file) || file === "page.css" || file === BUILD || isCopied(file);
 
-/** For the files that the host gives out without the functions, which send the same by themselves. */
-const HEADERS = `/*
-  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://streamer.finance.yahoo.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+/** For the files that the host gives out without the functions, which send the same by themselves. "!" takes back what an earlier rule has set. */
+export const HEADERS = `/*
+  Content-Security-Policy: ${PAGE_RULES}
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: same-origin
   Strict-Transport-Security: max-age=15552000
+${STREAM_PAGE}
+  ! Content-Security-Policy
+  ! X-Frame-Options
+  Content-Security-Policy: ${STREAM_RULES}
 /part-*
   Cache-Control: public, max-age=31536000, immutable
 `;

@@ -46,7 +46,7 @@ allows on a first call. Google is asked for no e-mail address.
 | sign-in, session, deleting an account | Google only. Deleting takes everything with that person in it |
 | files | the sign-in check and a most of different stocks and past days a day per person, then the file |
 | own things | by person and time, asked for on coming back and every five minutes |
-| live prices | 20 stocks a request to Yahoo, one answer for everybody for a minute; while the market is closed only the open stock's price outside regular trading (`shared/outside-hours.ts`), one request for one stock. Its new trades come by Yahoo's stream, which the page opens itself (`web/stream.ts`) |
+| live prices | 20 stocks a request to Yahoo, one answer for everybody for a minute; while the market is closed only the open stock's price outside regular trading (`shared/outside-hours.ts`), one request for one stock. Its new trades come by Yahoo's stream, which the browser opens itself (`web/stream.ts`), in a sandboxed frame: the page's own rules allow no connection elsewhere, only `stream.html` has one, and Yahoo sees no address of ours |
 | long history, minutes, news | the answer handed on unread; the browser reads it |
 | alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked |
 
