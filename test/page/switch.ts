@@ -3,7 +3,9 @@ import { TIMES } from "../../scripts/goals.ts";
 import assert from "node:assert/strict";
 import { availableParallelism, loadavg } from "node:os";
 import { setTimeout as wait } from "node:timers/promises";
-import { openBrowser } from "../../scripts/browser.ts";
+import { openBrowser, type Page } from "../../scripts/browser.ts";
+import { closedAt, isSession } from "../../src/shared/calendar.ts";
+import { message } from "../trades.ts";
 import { openDesk, STOCKS } from "./desk.ts";
 
 const stocks = [...STOCKS];
@@ -66,13 +68,40 @@ function reportLoad(when: string) {
   console.log(when, "one-minute load", load, "available CPUs", availableParallelism());
 }
 
+/** With `--live` it's noon of a session, and forty of the stocks trade once a second each, by a stand-in for Yahoo's stream; with `--still` the same without a trade, to compare with. */
+const isStill = process.argv.includes("--still"), isLive = isStill || process.argv.includes("--live"), ROWS = 40;
+async function tradeOn(tab: Page["tab"]) {
+  let day = new Date().toISOString().slice(0, 10);
+  while (!isSession(day)) day = new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
+  const ahead = closedAt(day) - 3_600_000 - Date.now(), sent = { trades: 0, followed: 0 };
+  await tab.addInitScript((by) => { const now = Date.now.bind(Date); Date.now = () => now() + by; }, ahead);
+  await tab.route("**/api/live", (route) => route.fulfill({ json: { phase: "open", quotes: {}, today: null } }));
+  await tab.routeWebSocket(/yahoo/, (socket) => {
+    const names = new Set<string>();
+    socket.onMessage((text) => {
+      const { subscribe = [], unsubscribe = [] } = JSON.parse(String(text)) as { subscribe?: string[]; unsubscribe?: string[] };
+      for (const name of unsubscribe) names.delete(name);
+      for (const name of subscribe) names.add(name);
+      sent.followed = Math.max(sent.followed, names.size);
+    });
+    setInterval(() => {
+      const name = [...names][sent.trades % (names.size || 1)];
+      if (name && !isStill) socket.send(message({ name, price: 50 + (sent.trades++ % 7) / 10, change: 1, at: Date.now() + ahead, hours: 1 }));
+    }, 1000 / ROWS).unref();
+  });
+  return sent;
+}
+
 const limit = TIMES["Switch to a stock seen before: everything"]!;
 const desk = await openDesk(stocks.slice(STOCKS.length), { files: true });
 try {
-  const page = await openBrowser(1440, 900);
+  // So high that forty rows are in view, with the table's part made higher below.
+  const page = await openBrowser(1440, isLive ? 1700 : 900);
   try {
+    const sent = isLive ? await tradeOn(page.tab) : null;
     await page.open(desk.site + "#" + stocks[0]!.symbol);
     await page.tab.waitForSelector("#tablewrap tr[data-symbol]");
+    if (sent) await page.tab.addStyleTag({ content: "#bottom { height: 1130px !important; flex: none !important; }" });
     await page.tab.waitForSelector("#years tbody td", { state: "attached" });
     await page.tab.waitForSelector("#chartside:not(.waiting) #legend span", { state: "attached" });
     // Measure an open list after startup and the deferred panel script. speed:visit covers startup.
@@ -80,6 +109,8 @@ try {
     reportLoad("Before switches");
     const rows = await page.tab.evaluate(walk, stocks.slice(1).map(s => s.symbol));
     reportLoad("After switches");
+    if (sent) console.log(sent.trades, "trades sent, of", sent.followed, "stocks at most");
+    if (sent) assert.ok(sent.followed >= ROWS, "forty rows are to be in view");
     assert.deepEqual(rows.map(row => row.actual), rows.map(row => row.symbol), "one step per key in list order");
     const chart = report(rows, "chart", limit);
     const figures = report(rows, "figures", limit);

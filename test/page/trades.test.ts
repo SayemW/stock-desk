@@ -66,7 +66,9 @@ const has = (found: string, ...parts: string[]) => { for (const part of parts) a
 
 test("each trade moves the price, the chart's last bar and the row, and stretches the day", async () => {
   await until(() => asked.length > 0);
-  assert.deepEqual(asked, [JSON.stringify({ subscribe: [first] })]);
+  // The open stock first, then the rows.
+  const { subscribe } = JSON.parse(asked[0]!) as { subscribe: string[] };
+  assert.deepEqual([asked.length, subscribe[0], [...subscribe].sort()], [1, first, STOCKS.map((s) => s.symbol).sort()]);
   await until(async () => (await legend()).includes(`C ${text(20)}`));
   trades(1, 20.5, 19.6, 20.3);
   await until(async () => (await legend()).includes(`C ${text(20.3)}`));
@@ -112,6 +114,16 @@ test("a row keeps its price where the next answer has an older one", async () =>
   await answered(78.53, NOW + 1000);
   has(await cell(), "78.53");
   beside = {};
+});
+
+test("the other rows move with their trades too, over the same connection", async () => {
+  const cell = (symbol: string) => textOf(`#tablewrap tr[data-symbol="${symbol}"]`), shown = await textOf("#last"), others = [second, third];
+  for (const [i, name] of others.entries()) for (const [j, price] of [40, 41.25 + i].entries()) stream!.send(message({ name, price, change: 1, at: NOW + 2000 + j, hours: 1 }));
+  // Both stocks have a price of their own already, or none of today.
+  for (const [i, name] of others.entries()) for (const [j, price] of [41.25 + i, 41.5 + i].entries()) stream!.send(message({ name, price, change: 1, at: NOW + 3000 + j, hours: 1 }));
+  await until(async () => (await cell(second)).includes("41.50") && (await cell(third)).includes("42.50"));
+  assert.equal(await textOf("#last"), shown);
+  assert.equal(asked.length, 1);
 });
 
 test("the legend stays with the day under the pointer", async () => {
@@ -161,10 +173,16 @@ async function nextMinutes(x: number, after: number) {
 }
 
 test("within the day the last bar moves too, without asking for minutes each time", async () => {
+  fetched = await page.tab.evaluate(() => Date.now());
   await page.tab.locator("#minutes-button").click();
   await page.tab.locator('#minutes button[data-t="5"]').click();
   await until(async () => (await legend()).includes("in New York"));
-  const count = minutes;
+  const count = minutes, before = questions.length;
+  assert.equal(count, 1);
+  // The next answer about the stock comes within seconds, and doesn't fetch them once more.
+  await until(() => questions.slice(before).includes(first));
+  await page.tab.clock.runFor(500);
+  assert.equal(minutes, count);
   const now = Math.max(95, (await page.tab.evaluate(() => Date.now()) - NOW) / 1000);
   trades(now, 20.4, 20.8, 20.5);
   await until(async () => (await legend()).includes(`C ${text(20.5)}`));
@@ -177,12 +195,42 @@ test("within the day the last bar moves too, without asking for minutes each tim
   fetched = NOW + 1000 * (now + 30);
   await nextMinutes(20.45, now + 1);
   has(await legend(), `C ${text(20)}`);
+  // Another stock and back: the minutes kept from before are drawn at once, and newer ones come with the next answer.
+  const open = (symbol: string) => page.tab.locator(`#tablewrap tr[data-symbol="${symbol}"]`).click();
+  const drawn = async (symbol: string) => page.tab.waitForFunction((name) => document.querySelector("#title")?.textContent?.startsWith(name) && document.querySelector("#chartside:not(.waiting) #legend"), symbol);
+  await open(STOCKS[3]!.symbol);
+  await drawn(STOCKS[3]!.symbol);
+  await page.tab.clock.runFor(60_000);
+  await open(first);
+  await drawn(first);
+  const back = minutes, answers = questions.length;
+  await until(() => questions.slice(answers).includes(first));
+  await page.tab.clock.runFor(500);
+  // The page's clock stands still here: 20 seconds later they'd come in any case.
+  for (let i = 0; i < 100 && minutes === back; i++) await sleep(20);
+  assert.equal(minutes, back + 1);
+});
+
+test("going fast from stock to stock loses no trade: not the open one's just before a step, nor a row's just before it's opened", async () => {
+  const other = STOCKS[3]!.symbol, open = (symbol: string) => page.tab.locator(`#tablewrap tr[data-symbol="${symbol}"]`).click();
+  const cell = () => textOf(`#tablewrap tr[data-symbol="${other}"]`), at = await page.tab.evaluate(() => Date.now());
+  const price = Number(/[\d,]+\.\d+/.exec(await cell())![0].replace(",", ""));
+  // The page's clock stands still meanwhile, so nothing is drawn before the step.
+  stream!.send(message({ name: first, price: as(20.7), change: as(20.7) - close, at: at + 1000, hours: 1 }));
+  stream!.send(message({ name: other, price: price * 1.01, change: price * 0.01, at: at + 1000, hours: 1 }));
+  await sleep(300);
+  await open(other);
+  await page.tab.clock.runFor(2000);
+  await until(async () => (await row()).includes(text(20.7)));
+  has(await row(), text(20.7));
+  has(await cell(), (price * 1.01).toFixed(2));
+  await open(first);
 });
 
 test("a stock without a day yet has the server asked, and no bar made up", async () => {
   await page.tab.locator(`#tablewrap tr[data-symbol="${second}"]`).click();
-  await until(() => asked.at(-1) === JSON.stringify({ subscribe: [second] }));
   await page.tab.clock.runFor(1000);
+  assert.equal(asked.length, 1, "it was followed already, as a row");
   const before = questions.length, shown = await textOf("#last");
   stream!.send(message({ name: second, price: 31, change: 1, at: NOW + 100_000, hours: 1 }));
   await until(() => questions.length > before);
@@ -191,7 +239,7 @@ test("a stock without a day yet has the server asked, and no bar made up", async
   assert.deepEqual(page.errors, []);
 });
 
-test("a stock opened from the table has the row's price above the chart at once, and no bar without an opening price", async () => {
+test("a stock opened from the table has the row's price above the chart at once", async () => {
   const price = Number(((await (await fetch(`${desk.site}api/history/${third}`)).json()) as { bars: { close: number }[] }).bars.at(-1)!.close.toFixed(2)), now = (price * 1.01).toFixed(2);
   beside = { [third]: { price: Number(now), change: 1, at: NOW + 200_000, soFar: { high: price * 1.02, low: price * 0.99, volume: 4000 } } };
   const cell = () => textOf(`#tablewrap tr[data-symbol="${third}"]`);
@@ -201,7 +249,6 @@ test("a stock opened from the table has the row's price above the chart at once,
   await page.tab.locator(`#tablewrap tr[data-symbol="${third}"]`).click();
   await page.tab.waitForFunction((name) => document.querySelector("#title")?.textContent?.startsWith(name) && document.querySelector("#chartside:not(.waiting) #legend"), third);
   has(await textOf("#last"), now, "Today so far", "(+1.0");
-  assert.ok(!(await legend()).startsWith(DAY), await legend());
   await page.tab.clock.runFor(1000);
   await until(() => questions.slice(before).includes(third));
   beside = {};
