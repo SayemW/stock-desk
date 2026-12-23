@@ -25,6 +25,8 @@ test("who to call isn't kept", () => {
   assert.equal(before("Investors: Ann Bell, ann@example.com Media: Ben Cole, press@example.com Statements of Income (in thousands)"), "Statements of Income (in thousands)");
   assert.equal(before("Ann Bell (212) 555-0123 or 212-555-0124 For the quarter ended September 30, 2026"), "For the quarter ended September 30, 2026");
   assert.equal(before("In millions, 2026 and 2025"), "In millions, 2026 and 2025");
+  const [found] = statementsOf(table([["Sales", "1,000", "900"], ["Ann Bell, ann@example.com"], ["Ben Cole", "212-555-0124"], ["Net income", "10", "9"]]));
+  assert.deepEqual(found!.rows.map((row) => row[0]![2]), ["Sales", "Net income"]);
 });
 
 test("a recent exhibit's tables are kept beside the reading, by its filing", async () => {
