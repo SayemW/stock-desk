@@ -63,7 +63,7 @@ large and the app doesn't need it.
 
 ```sh
 npm run build && DATA_DIR=... node scripts/ready.ts /some/new/folder      # holds prices: keep it to yourself
-node scripts/host-files.ts /some/new/folder 2026-12-22-2230               # into host/files
+node scripts/host-files.ts /some/new/folder 2026-12-22-2230               # into host/files and host/night/files
 node test/google.ts 4700 &                                                # stands in for Google
 cd host && npm ci
 printf 'GOOGLE_CLIENT_ID=trial\nGOOGLE_CLIENT_SECRET=trial\nADDRESS=http://localhost:4600\nWHO=anyone\nGOOGLE_STAND_IN=http://localhost:4700\n' > .dev.vars

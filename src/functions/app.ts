@@ -19,13 +19,18 @@ import { makeTickets } from "./ticket.ts";
 import { fromOwnPage, whoAsks } from "./who.ts";
 import { yahooRoutes } from "./yahoo.ts";
 
+/** Files by their address, of which only the path counts. */
+export interface Files { fetch(address: string): Promise<Response> }
+
 /** What the host gives the functions: its settings and the databases. */
 export interface Env {
   DB: Database;
   /** Past days alone, in a database of their own. */
   PAST: Database;
-  /** The ready-made files. */
-  ASSETS: { fetch(address: string): Promise<Response> };
+  /** The page's own files. */
+  ASSETS: Files;
+  /** The night's ready-made files, in a Worker that only this one reaches. */
+  NIGHT: Files;
   /** Calls a minute, by person and by address. */
   LIMITER?: Limiter;
   GOOGLE_CLIENT_ID: string;
