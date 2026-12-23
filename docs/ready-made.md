@@ -103,6 +103,12 @@ Everything else that's secret is typed in at the host itself and stays there. On
 starts the daily build (`src/functions/build-start.ts`); GitHub's own timers are the second way. The two databases are found by their names, `stock-desk` and
 `stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
 
+**The kept history** (`stock-desk-history`) is a third database, for the evening's build alone: no Worker is bound to it. It holds two years of
+prices as Yahoo gives them, so that an evening fetches only what's new and a day that Yahoo loses stays. Each evening adds the new day of
+every stock, some stocks whole, and what isn't a price beside them (`scripts/history-form.ts`). An evening counts only with its line in
+`evenings`, which is written last. The workflow [Kept history](../.github/workflows/history.yml) makes the database, says how much is in it, and
+takes an evening back, one of the last seven. **Nothing uses it yet.**
+
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
 the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the
 code put back, the other one has to go back too.
