@@ -87,13 +87,22 @@ export function changesSince(before: LastKnown, now: LastKnown): string {
 }
 const NAMED = 20;
 
+type Index = (typeof INDEXES)[number];
+type Get = (symbol: string) => Promise<History>;
+
+/** The indexes that Yahoo has no prices of a session for. An error where it doesn't answer at all. */
+export async function lateIndexes(session: string, get: Get, indexes = INDEXES): Promise<Index[]> {
+  const all = await Promise.all(indexes.map(async (index) => ({ index, bars: (await get(index.symbol)).bars })));
+  return all.filter(({ bars }) => !bars.some((b) => b.time === session)).map(({ index }) => index);
+}
+
+export const lacking = (session: string, indexes: Index[]) => `Yahoo has no prices of ${session} for ${indexes.map((i) => i.name).join(", ")} yet`;
+
 /** The needed indexes have to be there up to the session, so they come first: without them an hour of downloads is for nothing. */
-export async function takeIndexes(session: string, get: (symbol: string) => Promise<History>): Promise<void> {
-  const all = await Promise.all(INDEXES.map(async ({ symbol, name, needed }) => ({ name, needed, bars: (await get(symbol)).bars })));
-  const late = all.filter(({ bars }) => !bars.some((b) => b.time === session)), needed = late.filter((i) => i.needed);
-  const said = (indexes: typeof late) => `Yahoo has no prices of ${session} for ${indexes.map((i) => i.name).join(", ")} yet`;
-  if (needed.length) throw new Error(said(needed));
-  if (late.length) console.warn(`${said(late)}. The night goes up without them`);
+export async function takeIndexes(session: string, get: Get): Promise<void> {
+  const late = await lateIndexes(session, get), needed = late.filter((i) => i.needed);
+  if (needed.length) throw new Error(lacking(session, needed));
+  if (late.length) console.warn(`${lacking(session, late)}. The night goes up without them`);
 }
 
 export function checkDay(db: DatabaseSync, input: Input): Downloaded {
