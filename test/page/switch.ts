@@ -1,4 +1,5 @@
 // Run separately from correctness tests: this measures the speed of the computer too.
+import { TIMES } from "../../scripts/goals.ts";
 import assert from "node:assert/strict";
 import { openBrowser } from "../../scripts/browser.ts";
 import { openDesk, STOCKS } from "./desk.ts";
@@ -58,7 +59,8 @@ function report(rows: View[], key: "chart" | "figures", limit: number) {
   return hits >= rows.length * .95;
 }
 
-const desk = await openDesk(stocks.slice(STOCKS.length));
+const limit = TIMES["Switch to a stock seen before: everything"]!;
+const desk = await openDesk(stocks.slice(STOCKS.length), { files: true });
 try {
   const page = await openBrowser(1440, 900);
   try {
@@ -68,8 +70,8 @@ try {
     await page.tab.waitForSelector("#chartside:not(.waiting) #legend span", { state: "attached" });
     const rows = await page.tab.evaluate(walk, stocks.slice(1).map(s => s.symbol));
     assert.deepEqual(rows.map(row => row.actual), rows.map(row => row.symbol), "one step per key in list order");
-    const chart = report(rows, "chart", 50);
-    const figures = report(rows, "figures", 50);
+    const chart = report(rows, "chart", limit);
+    const figures = report(rows, "figures", limit);
     assert.deepEqual(page.errors, []);
     assert.ok(chart && figures, "At least 48 of 50 switches must meet each deadline");
   } finally {

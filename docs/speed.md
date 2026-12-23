@@ -37,14 +37,14 @@ Run separately from CI and other jobs because machine load affects both times.
 Run `npm run speed:visit` on the same local setup. Chromium requests a 25 Mbps connection
 with 40 ms latency and no CPU slowdown. This is a simulation. A visit needs the chart,
 company title, ratings, fiscal years and table. The targets are 1.5 seconds for the first
-visit and 200 ms to open a stock outside the starter list. A saved price screen, sorting
+visit and 200 ms to open a stock outside the starter list. The test then removes the 40 ms delay to model a home server. A saved price screen, sorting
 by price and filtering to flagged stocks each have 50 ms. The fixture has 13 stocks.
 
 For 12 seconds a simulated open market gives a fresh price every time the app asks.
 The test checks the displayed price every 100 ms. Its age should stay under 10 seconds.
-Real trades can be older. Finally the fixture stops the server, checks that an uncached
+Real trades can be older. For the offline check a separate browser uses a simulated signed-in account and waits for the page to be cached. The fixture stops the server, checks that an uncached
 request fails and gives the page 500 ms to reopen offline. The command exits with a
-failure if any target is missed. A failed offline visit is reported as unavailable.
+failure if any target in `scripts/goals.ts` is missed. A failed offline visit is reported as unavailable.
 
 For the hosted version, the owner can use the browser's Performance panel while signed in.
 Record a reload, open a stock outside the list, then run a screen and sort it. Stop recording.

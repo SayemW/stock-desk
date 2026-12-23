@@ -1,4 +1,5 @@
 // The other speed goals, on a fresh local desk with a simulated connection.
+import { TIMES } from "../../scripts/goals.ts";
 import assert from "node:assert/strict";
 import type { Page as Tab } from "playwright-core";
 import { openBrowser } from "../../scripts/browser.ts";
@@ -8,7 +9,9 @@ import { openDesk, STOCKS } from "./desk.ts";
 const first = STOCKS[0]!.symbol;
 const unseen = "ZZTOP";
 const failures: string[] = [];
-function note(name: string, ms: number, aim: number) {
+function note(name: string, ms: number) {
+  const aim = TIMES[name]!;
+  assert.ok(Number.isFinite(aim), name);
   console.log(name, Number.isFinite(ms) ? Math.ceil(ms) + " ms" : "unavailable", "target", aim, "ms");
   if (ms > aim) failures.push(name);
 }
@@ -64,7 +67,7 @@ async function tableActions() {
   document.querySelector<HTMLButtonElement>("#tablewrap th .flagging")!.click();
   const filter = await timed(() => [...document.querySelectorAll<HTMLButtonElement>(".flags button")].find(b => b.textContent.startsWith("Any flag"))!.click(),
     () => text("#row-count").includes("with any flag"));
-  return { screen, sort, filter };
+  return { "Open every stock in the table": screen, "Sort every stock": sort, "Filter by flag": filter };
 }
 
 // A source that trades continuously and always gives the latest print on request.
@@ -102,17 +105,18 @@ try {
     const tab = page.tab, url = desk.site + "#" + first;
     await page.slow({ megabits: 25, delay: 40, processor: 1 });
     await page.open(url);
-    note("First visit", await usable(tab, first), 1500);
+    note("First page: name, ratings and years too", await usable(tab, first));
     const from = await tab.evaluate(s => { const start = performance.now(); location.hash = s; return start; }, unseen);
-    note("Unseen stock", await usable(tab, unseen, from), 200);
+    note("Switch to a stock not seen yet: everything", await usable(tab, unseen, from));
+    await page.slow({ megabits: 1000, delay: 0, processor: 1 });
     await tab.evaluate(s => {
       localStorage.setItem("stock-flags", JSON.stringify({ [s]: 1 }));
       localStorage.setItem("stock-desk:screens", JSON.stringify([{ id: "speed-all", folder: "Speed", name: "All", rules: [{ measure: "price", min: 0 }] }]));
     }, first);
     await page.open(url.split("#")[0]! + "?table#" + first);
     await usable(tab, first);
-    for (const [name, ms] of Object.entries(await tab.evaluate(tableActions))) note(name, ms, 50);
-    note("Simulated quote age", await tab.evaluate(age, first), 10000);
+    for (const [name, ms] of Object.entries(await tab.evaluate(tableActions))) note(name, ms);
+    note("Simulated quote age", await tab.evaluate(age, first));
     const returning = await openBrowser(1440, 900);
     try {
       await hosted(returning, desk.site);
@@ -120,7 +124,7 @@ try {
       await usable(returning.tab, first);
       await returning.tab.waitForFunction(async () => !!(await (await caches.open("page")).match("/kept-page")));
       await returning.tab.unrouteAll();
-      note("Offline return", await offline(returning.tab, url), 500);
+      note("Offline return", await offline(returning.tab, url));
       assert.deepEqual(returning.errors, []);
     } finally {
       await returning.close();
