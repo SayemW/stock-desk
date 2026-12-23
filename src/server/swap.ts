@@ -1,7 +1,7 @@
 // Puts whole tables from downloaded SQLite files in place of the app's own, all of them or none.
 import { DatabaseSync } from "node:sqlite";
 import { setImmediate as breathe, setTimeout as sleep } from "node:timers/promises";
-import { db } from "./db.ts";
+import { countable, db } from "./db.ts";
 
 /** The only tables ever replaced: lists and anything else of the user's stay out of reach. */
 export type SwapTable = "companies" | "prices";
@@ -42,6 +42,7 @@ function inTransaction(work: () => void): void {
 function makeStaged(table: SwapTable): void {
   const sql = String(db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)!.sql);
   db.exec(sql.replace(/^CREATE TABLE\s+"?\w+"?/i, `CREATE TABLE ${staged(table)}`));
+  countable(table, staged(table));
 }
 
 async function stage({ table, path, rows }: Incoming): Promise<void> {

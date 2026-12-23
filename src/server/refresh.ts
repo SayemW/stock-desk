@@ -7,7 +7,8 @@ import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
-import { giveWay, readPrices } from "./pass.ts";
+import { giveWay } from "./give-way.ts";
+import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
@@ -33,7 +34,7 @@ let indexDay: string | null | undefined;
  */
 export async function storedIndex(look = true) {
   const { bars } = await history(INDEX);
-  if (look || indexDay === undefined) indexDay = storedDay(await stockSymbols());
+  if (look || indexDay === undefined) indexDay = await storedDay(await stockSymbols());
   const day = indexDay;
   return day ? bars.filter((b) => b.time <= day) : bars;
 }
