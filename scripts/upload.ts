@@ -1,61 +1,63 @@
-// Sends the app and a night's files to the host, with the host's own tool:
-//   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/upload.ts NIGHT_DIR
-// NIGHT_DIR has the ready-made files in `files`, the night's name in `name`, and maybe `past.sql` for the database
-// of past days. The page changes over at once: the host takes new files and code together, or not at all.
-import { spawn } from "node:child_process";
+// Sends to the host either the code with the page, or a night's files, with the host's own tool:
+//   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/upload.ts code
+//   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/upload.ts night NIGHT_DIR
+// NIGHT_DIR is what scripts/night.ts makes. Afterwards the app is looked at from outside; where something is
+// wrong, the version that was online when this began is put back, and it ends with an error.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createInterface } from "node:readline";
-import { stripVTControlCharacters } from "node:util";
-import { FILES, put } from "./host-files.ts";
+import { FILES, NIGHT_FILES, putNight, putPage } from "./host-files.ts";
+import { run, type Step } from "./host-tool.ts";
+import { addressesOf, faultOf, versionOf, WORKERS, type Addresses, type What } from "./look.ts";
+import { putBack } from "./put-back.ts";
 
-/** What may be in the public log. The tool's other lines could hold the account's address or a statement's own text. */
-const TOLD = [
-  /Total Upload: [\d.]+ KiB \/ gzip: [\d.]+ KiB/, /Uploaded \d+ of \d+ assets?/, /Worker Startup Time: \d+ ms/, /No migrations to apply!/,
-  /has been deployed to 100% of traffic/,
-  // Of an error only its number.
-  /\[code: \d+\]/,
-];
-/** The part of a line that may be in the log, and never what stands around it; null where there is none. */
-export function told(line: string): string | null {
-  const plain = stripVTControlCharacters(line);
-  return TOLD.map((one) => one.exec(plain)?.[0]).find(Boolean) ?? null;
-}
-
-/** `must`: what the tool has to have said, where it ends without an error though it did nothing. */
-export interface Step { what: string; args: string[]; must?: string }
-
-/** In this order: the tables have to be there before the code that asks for them. */
-export function steps(night: string, hasPast: boolean): Step[] {
-  return [
-    { what: "The tables", args: ["d1", "migrations", "apply", "DB", "--remote"] },
-    { what: "The tables of past days", args: ["d1", "migrations", "apply", "PAST", "--remote"] },
-    ...(hasPast ? [{ what: "Past days", args: ["d1", "execute", "PAST", "--remote", "--yes", "--file", join(night, "past.sql")] }] : []),
-    { what: "The app and the night's files", args: ["deploy", "--autoconfig=false"] },
-  ];
-}
-
-export function run({ what, args, must }: Step): Promise<void> {
-  console.log(what);
-  let isDone = !must;
-  const tool = spawn("node_modules/.bin/wrangler", args, { cwd: "host", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1" } });
-  for (const stream of [tool.stdout, tool.stderr]) {
-    createInterface(stream).on("line", (line) => {
-      const say = told(line);
-      if (must && say === must) isDone = true;
-      if (say) console.log(`  ${say}`);
-    });
+/** The tables go first: they only ever get more, so the version online can live with them. */
+export function steps(what: What, { name = "", past = "" } = {}): Step[] {
+  const deploy = { what: what === "code" ? "The app" : "The night's files", args: ["deploy", "--config", WORKERS[what].config, "--autoconfig=false", ...(name ? ["--message", name] : [])] };
+  if (what === "code") {
+    return [{ what: "The tables", args: ["d1", "migrations", "apply", "DB", "--remote"] }, { what: "The tables of past days", args: ["d1", "migrations", "apply", "PAST", "--remote"] }, deploy];
   }
-  return new Promise((done, failed) => {
-    tool.once("error", () => failed(new Error(`${what}: the host's tool can't be started`)));
-    tool.once("close", (code) => (code === 0 && isDone ? done() : failed(new Error(`${what}: the host's tool ended with ${code}${code === 0 ? " and hasn't done it" : ""}`))));
-  });
+  return [...(past ? [{ what: "Past days", args: ["d1", "execute", "PAST", "--remote", "--yes", "--file", past] }] : []), deploy];
+}
+
+interface Doing { run(step: Step): Promise<void>; version(name: string): Promise<string | null>; look(at: Addresses): Promise<string | null>; addresses(): Promise<Addresses>; say(line: string): void }
+const FOR_REAL: Doing = {
+  run, version: versionOf, addresses: addressesOf, say: console.log,
+  look: (at) => faultOf(at, readFileSync(`${FILES}/main.js`, "utf8")),
+};
+
+/** Sends, looks, and goes back if there's something wrong. Throws unless the new version is online and right. */
+export async function send(what: What, todo: readonly Step[], { run: doStep, version, look, addresses, say }: Doing = FOR_REAL): Promise<void> {
+  const worker = WORKERS[what], before = await version(worker.name), at = await addresses();
+  let fault: string | null;
+  try {
+    for (const step of todo) await doStep(step);
+    fault = await look(at);
+  } catch (err) {
+    // The tool may have stopped after the code had gone online.
+    fault = err instanceof Error ? err.message : "It couldn't be sent";
+  }
+  if (!fault) return;
+  say(`Something is wrong: ${fault}`);
+  const now = await version(worker.name).catch(() => null);
+  if (before === null) throw new Error("There is no version before to go back to");
+  if (now === before) throw new Error("The version before is still online");
+  await doStep(putBack(before, worker.config));
+  throw new Error("The version before is online again");
+}
+
+async function sendNight(folder: string) {
+  const name = readFileSync(join(folder, "name"), "utf8").trim(), past = join(folder, "past.sql");
+  console.log(`${putNight(join(folder, "files"), name)} files in ${NIGHT_FILES}`);
+  // Which page is online isn't known here, only that one has to answer.
+  await send("night", steps("night", { name, past: existsSync(past) ? past : "" }), { ...FOR_REAL, look: (at) => faultOf(at) });
 }
 
 if (import.meta.main) {
-  const night = resolve(process.argv[2] ?? "");
-  if (!process.argv[2] || !existsSync(join(night, "name"))) throw new Error("Say where the night's files are");
-  console.log(`${put(join(night, "files"), readFileSync(join(night, "name"), "utf8").trim())} files in ${FILES}`);
-  for (const step of steps(night, existsSync(join(night, "past.sql")))) await run(step);
-  console.log("Sent.");
+  const [what, folder = ""] = process.argv.slice(2);
+  if (what === "code") {
+    console.log(`${putPage()} files in ${FILES}`);
+    await send("code", steps("code"));
+  } else if (what === "night" && existsSync(join(folder, "name"))) await sendNight(resolve(folder));
+  else throw new Error("Say what to send: code, or night and where its files are");
+  console.log("Sent, and looked at from outside.");
 }

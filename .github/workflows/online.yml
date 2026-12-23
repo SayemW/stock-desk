@@ -1,0 +1,48 @@
+name: Put main online
+# What is merged goes online once it is green: the code and the page, without the night's files.
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  # The same run and the same commit, so that nothing has to be trusted about another run.
+  check:
+    uses: ./.github/workflows/ci.yml
+  code:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: host
+    concurrency:
+      # One upload at a time, code or night, and none is dropped.
+      group: upload
+      queue: max
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      WRANGLER_SEND_ERROR_REPORTS: "false"
+    steps:
+      # By their commit: a version's name can be given to other code, and the key is used beside it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # No package runs a script of its own, here or in host/.
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+        working-directory: host
+      - run: npm run build
+      # If main has moved on while this waited, the newer one goes, and this would only be put over it.
+      - id: newest
+        run: |
+          now=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          if [ "$now" = "$GITHUB_SHA" ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; else echo "Main has moved on; the newer one goes online."; fi
+      - name: Send
+        if: steps.newest.outputs.yes == 'true'
+        run: node scripts/upload.ts code
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
