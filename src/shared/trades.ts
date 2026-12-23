@@ -26,6 +26,12 @@ const lowest = (trades: readonly Trade[]) => trades.reduce((a, b) => (b.price < 
 
 const closeOf = (today: Today | null, { symbol, day }: Trade) => (today?.symbol === symbol && today.bar.time === day ? today.bar.close : null);
 
+/**
+ * Whether it's the first second of the regular hours. Yahoo dates all trades of the first 15 seconds or so with it, so
+ * one of the same second may be newer than the answer. In any other the answer is right: at the close it has the last trade.
+ */
+const isOpening = (at: number) => phaseAt(at) === "open" && phaseAt(at - 1000) !== "open";
+
 export function makeTrades() {
   let held: Trade[] = [], odd: Trade | null = null;
   return {
@@ -48,8 +54,8 @@ export function makeTrades() {
     /** The day with the trades since put on, and the same where there are none. The volume stays the server's. */
     onto(today: Today): Today {
       if (held[0]?.symbol !== today.symbol) return today;
-      // Those of the answer's own second as well: at the open Yahoo dates all trades of the first 15 seconds or so 9:30:00.
-      held = held.filter(({ at, day }) => at >= today.at && day >= today.bar.time);
+      const from = isOpening(today.at) ? today.at : today.at + 1;
+      held = held.filter(({ at, day }) => at >= from && day >= today.bar.time);
       const later = held.filter(({ day }) => day === today.bar.time), last = later.at(-1);
       if (!last) return today;
       const { bar } = today;
