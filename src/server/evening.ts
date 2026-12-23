@@ -110,17 +110,46 @@ const SOME = 5;
 /** So many questions may stay without an answer. With more of them Yahoo is out of reach, and the evening is for later. */
 const UNANSWERED = 3;
 
-/** Asks for a month, and once more in a minute. After that these stocks are asked for one by one, but not where Yahoo wants fewer questions. */
-function patient(month: Source["month"]): Source["month"] {
-  let unanswered = 0;
+/**
+ * Asks for a month, and once more in a minute. After that these stocks are asked for one by one, but not where Yahoo wants fewer questions.
+ * With `isSecond` the evening has its prices already, and doesn't end for a second look: no more is asked then.
+ */
+function patient(month: Source["month"], isSecond: boolean): Source["month"] {
+  let unanswered = 0, isOver = false;
   return async (symbols) => {
+    if (isOver) return { spark: { result: [] } };
     try {
       return await month(symbols).catch(() => new Promise((again) => setTimeout(again, 60_000)).then(() => month(symbols)));
     } catch (error) {
-      if ((error instanceof HttpError && error.status === 429) || ++unanswered > UNANSWERED) throw error;
+      if ((error instanceof HttpError && error.status === 429) || ++unanswered > UNANSWERED) {
+        if (!isSecond) throw error;
+        console.log(`The second look ended: ${(error as Error).message}`);
+        isOver = true;
+      }
       return { spark: { result: [] } };
     }
   };
+}
+
+/**
+ * What a second look says of a stock that has the session's day since the first stage: Yahoo goes on mending the close and the volume for
+ * some hours. Null where nothing is to be done; whole only where its older closes have changed, as by a split heard of since.
+ */
+function again(had: RawBar, found: { add: RawBar | null } | Reason): { add: RawBar } | "differs" | null {
+  if (typeof found === "string") return found === "differs" ? found : null;
+  const { add } = found;
+  if (!add) return null;
+  // The short answer has fewer digits for a price under a dollar.
+  const isNear = (["high", "low", "close"] as const).every((key) => Math.abs(add[key] - had[key]) < 0.0051);
+  // On another price, the open is asked for anew too.
+  if (!isNear || had.open === null) return { add };
+  return add.volume === had.volume ? null : { add: { ...had, volume: add.volume } };
+}
+
+/** What there is to do for one stock, by the month that came of it; null for nothing. */
+function found(kept: RawStock, answer: Parameters<typeof look>[1] | undefined, session: string) {
+  const first = answer ? look(kept, answer, session) : "silent", last = kept.bars.at(-1);
+  return last?.time === session ? again(last, first) : first;
 }
 
 /** What the month says of each stock that is kept: its new day, or why it has to be fetched whole. */
@@ -129,9 +158,9 @@ async function lookAtAll(asked: readonly string[], session: string, kept: Readon
   for (let at = 0; at < asked.length; at += SPARK_MOST) {
     const some = asked.slice(at, at + SPARK_MOST), months = readMonth(await month(some), session);
     for (const symbol of some) {
-      const answer = months.get(yahooName(symbol)), found = answer ? look(kept.get(symbol)!, answer, session) : "silent";
-      if (typeof found === "string") alone.set(symbol, found);
-      else changed.set(symbol, found.add ? [found.add] : []);
+      const its = found(kept.get(symbol)!, months.get(yahooName(symbol)), session);
+      if (typeof its === "string") alone.set(symbol, its);
+      else if (its) changed.set(symbol, its.add ? [its.add] : []);
     }
   }
   return { alone, changed };
@@ -180,11 +209,12 @@ function tell(session: string, alone: ReadonlyMap<string, Reason>, { whole, chan
 /**
  * Brings the prices of `symbols` up to `session`: into the store of this machine, put right, and gives what the kept
  * history takes, as Yahoo has it. `kept` is what there was before, empty for none. Where the history has the session
- * already (`isThere`), as in the evening's second stage, only stocks without that day are asked for: some didn't trade, and some couldn't be had before.
+ * already (`isThere`), as in the evening's second stage, only what Yahoo has mended since is taken, and the stocks without that day, whole: some didn't
+ * trade, and some couldn't be had before.
  */
 export async function takeEvening(symbols: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, isThere = false, source: Source = YAHOO): Promise<Prices> {
   const asked = symbols.filter((s) => kept.has(s)), whole: Prices["whole"] = new Map();
-  const { alone, changed } = await lookAtAll(isThere ? asked.filter((s) => kept.get(s)!.bars.at(-1)?.time !== session) : asked, session, kept, patient(source.month));
+  const { alone, changed } = await lookAtAll(asked, session, kept, patient(source.month, isThere));
   for (const symbol of symbols) if (!kept.has(symbol)) alone.set(symbol, "new");
   const turn = isThere ? [] : onTurn(asked.filter((s) => !alone.has(s)), new Map([...kept].map(([s, k]) => [s, k.whole])), session);
   for (const symbol of turn) alone.set(symbol, "turn");
