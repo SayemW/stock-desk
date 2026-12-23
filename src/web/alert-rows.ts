@@ -1,6 +1,7 @@
 // Setting one kind of alert on all rows selected in the table, with Undo.
 import { levels, type StockAlert } from "../shared/alerts.ts";
-import { averageText, priceLine, say as tell } from "./alert-menu.ts";
+import { say as tell } from "./alert-menu.ts";
+import { averageText, priceLine } from "./alert-offer.ts";
 import { putAll, reasons, unheard, without, type Average } from "./alert-set.ts";
 import type { AlertStore } from "./alert-store.ts";
 import { choice, openMenu, type Spot } from "./context-menu.ts";
