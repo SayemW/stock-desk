@@ -95,8 +95,8 @@ export interface ScreenResult extends Snapshot {
   rows: { symbol: string; name: string; values: Record<string, Value> }[];
   /** Of how many stocks, where the prices of many aren't there yet. */
   expected?: number;
-  /** How many of the stocks looked at have only their closes so far; left out where none. */
-  closesOnly?: number;
+  /** For each rule, how many of the stocks looked at have only their closes so far and no value; left out where there are none with only closes. */
+  waiting?: number[];
 }
 
 /** Per-symbol dates matter when a stored result includes stocks from different sessions. `before`: for today's figures, once the day is over. */

@@ -81,7 +81,9 @@ export function earnedOf({ values, epsEstimated, epsFromLoss, epsOfficial, close
   const stored = values?.[officialKey(key)], official = stored === undefined && key === "epsChange0" ? epsOfficial : stored;
   // The values asked for go before the row's own.
   const fromLoss = values && key in values ? values[lossKey(key)] === true : key === "epsChange0" && !!epsFromLoss;
-  const needs = choices.get(key)?.needs, loading = needs === "days" ? closesOnly : needs && first.on;
+  const { needs, group } = choices.get(key) ?? {};
+  // Closes have gaps too, and what needs such a day waits for the full ones.
+  const loading = needs === "all" ? first.on : !!closesOnly && (!!needs || group === "price");
   return { estimated: !!(values?.epsEstimated ?? epsEstimated), fromLoss, ...(loading && { loading }), ...(official !== undefined && { official }) };
 }
 

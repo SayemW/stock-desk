@@ -116,17 +116,17 @@ function valueOf(stocks: Stocks, rule: Rule, sets: NonNullable<Asked["sets"]>): 
 
 export function screen(stocks: Stocks, { rules, columns, sets = {} }: Asked): ScreenResult {
   const keys = [...new Set([...columns, ...rules.filter((rule) => rule.measure !== IN).map(ruleKey)])];
-  const all = current(stocks), known: number[] = [];
+  const all = current(stocks), known: number[] = [], waiting: number[] = [], closesOnly = all.filter((i) => stocks.value(i, "closesOnly") === true);
   let left = all;
   const after = rules.map((rule) => {
     const value = valueOf(stocks, rule, sets);
     known.push(all.filter((i) => value(i) !== null).length);
+    waiting.push(closesOnly.filter((i) => value(i) === null).length);
     left = left.filter((i) => meets(rule, value(i)));
     return left.length;
   });
   const rows = left.map((i) => ({ symbol: stocks.symbols[i]!, name: stocks.names[i]!, values: pick(stocks, i, keys) }));
-  const closesOnly = all.filter((i) => stocks.value(i, "closesOnly") === true).length;
-  return { asOf: stocks.asOf, updated: stocks.updated, total: all.length, after, known, rows, ...(closesOnly && { closesOnly }) };
+  return { asOf: stocks.asOf, updated: stocks.updated, total: all.length, after, known, rows, ...(closesOnly.length && { waiting }) };
 }
 
 /** Which values of which stocks are asked for, or in words what is wrong with that. */

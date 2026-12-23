@@ -42,3 +42,13 @@ test("the bar says what is ready, and a dash in the table that it's still loadin
   if (process.env.PICTURES) await page.tab.screenshot({ path: `${process.env.PICTURES}/first-start.png` });
   assert.deepEqual(page.errors, []);
 });
+
+test("the window for the columns opens, and what is chosen there is in the table", async () => {
+  await page.tab.evaluate(() => document.querySelector<HTMLButtonElement>("#columns")!.click());
+  const editor = page.tab.locator("#column-editor");
+  await editor.getByLabel("Find a column").fill("beta");
+  await editor.getByRole("checkbox").first().check();
+  await editor.getByRole("button", { name: "Save" }).click();
+  await page.tab.locator("#tablewrap th", { hasText: "Beta" }).waitFor();
+  assert.deepEqual(page.errors, []);
+});
