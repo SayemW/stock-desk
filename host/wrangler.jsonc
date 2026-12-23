@@ -24,8 +24,8 @@
   },
   // Past days have one of their own: the night writes into it, and never into the one with people in it.
   "d1_databases": [
-    { "binding": "DB", "database_name": "stock-desk", "database_id": "set-when-there-is-an-account", "migrations_dir": "../migrations" },
-    { "binding": "PAST", "database_name": "stock-desk-past", "database_id": "set-when-there-is-an-account-too", "migrations_dir": "../migrations-past" }
+    { "binding": "DB", "database_name": "stock-desk", "migrations_dir": "../migrations" },
+    { "binding": "PAST", "database_name": "stock-desk-past", "migrations_dir": "../migrations-past" }
   ],
   // Calls a minute, by person and by address.
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1", "simple": { "limit": 120, "period": 60 } }],

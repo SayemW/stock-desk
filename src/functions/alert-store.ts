@@ -3,6 +3,8 @@
 import { rows, type Database, type Statement } from "./d1.ts";
 import { keep, STALE } from "./own.ts";
 import { Refused } from "./refused.ts";
+import { newYork, OPENS } from "../shared/calendar.ts";
+import { phaseAt, settledAt } from "../shared/live.ts";
 
 /** What an alert waits for, as `shared/alert-check.ts` wants it. */
 interface Watched {
@@ -40,6 +42,17 @@ export async function alertChecks(db: Database): Promise<{ version: number; chec
 /** Prices have been compared up to `at`. The one row that each check writes. */
 export async function saveChecked(db: Database, at: number): Promise<void> {
   await rows(db, "UPDATE alert_checks SET checked = max(checked, ?1) WHERE id = 1", at);
+}
+
+/** How long the check of each minute may be missing before the page says so, in ms. */
+const LATE = 5 * 60_000;
+
+/** Since when alerts should have been checked and haven't, in ms, by when they last were; null while all is well. */
+export function uncheckedSince(checked: number, now = Date.now()): number | null {
+  const by = now - LATE, phase = phaseAt(by);
+  if (phase === "closed" || checked >= (phase === "after" ? settledAt(by) : by)) return null;
+  // On an earlier day all was well: it's this one that is missing from its beginning.
+  return Math.max(checked, Math.floor(by / 60_000 - newYork(by).minutes + OPENS) * 60_000);
 }
 
 export async function waitingAlerts(db: Database): Promise<Waiting[]> {
