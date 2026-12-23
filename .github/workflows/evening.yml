@@ -13,7 +13,7 @@ permissions:
   contents: read
 concurrency:
   # As for "Kept history": nothing is taken back while an evening is being added.
-  group: history
+  group: upload-night
   queue: max
 jobs:
   evening:

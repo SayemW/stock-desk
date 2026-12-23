@@ -3,8 +3,9 @@
 // By hand:        create           the database and its tables, where they aren't there
 //                 look             reads all of it, as an evening does
 //                 back EVENING     takes away EVENING, as "look" writes it, and all after it
-// In an evening:  read FOLDER      puts the history there; without one, or if it can't be read, the evening goes the long way
+// In an evening:  read FOLDER      puts the history there; `there=true` for GitHub's steps. Without one, or if it can't be read, the evening goes the long way
 //                 write FOLDER     adds what the evening left there (night.ts)
+import { appendFileSync } from "node:fs";
 import { loadEvening, loadKept, saveKept } from "./history-file.ts";
 import { atHost, create } from "./history-store.ts";
 
@@ -22,6 +23,7 @@ async function read(folder: string) {
   if (!kept) return void console.log("Without a history: every stock is fetched whole");
   saveKept(folder, kept);
   console.log(`The history of ${kept.day}, with ${kept.stocks.size} stocks`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "there=true\n");
 }
 
 async function write(folder: string) {

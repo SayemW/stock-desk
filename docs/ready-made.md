@@ -120,7 +120,12 @@ The short answer lacks the day's open: that comes five stocks at a time (`src/se
 It's made by `scripts/night.ts` with a third argument, the folder where `scripts/history.ts read` has put the history, and with `early` before SEC's part is
 done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due. The workflow
 [Evening, the lean way](../.github/workflows/evening.yml) tries it by hand and sends nothing online; with `compare` it first makes the night with every stock fetched whole, and where there's
-no history yet, cuts the last day off that download to go on from (`scripts/history-cut.ts`). **The nightly build doesn't use it yet.**
+no history yet, cuts the last day off that download to go on from (`scripts/history-cut.ts`).
+
+**The daily build uses it twice** (`daily.yml`): the job `early` sends the evening's prices, with the ratings worked out from them and the figures of the
+release before, while SEC's part is still under way. The job `night` then makes the whole night with that evening's release, and takes the prices out of the
+history. Without a history there's no early night, and where the history can't be used or that way fails, `night` fetches every stock whole. Where the form
+of the files changes there's no early night either. All that touch the history or the night's files wait for each other, in the group `upload-night`.
 
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
 the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the
