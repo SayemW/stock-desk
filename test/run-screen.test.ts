@@ -17,7 +17,7 @@ const above = (min: number): Rule => ({ measure: "price", min });
 /** The page with these screens, by id; every screen sent has to be one the server takes. */
 function page(screens: Record<string, Rule[]>) {
   let asked = 0;
-  const run = makeRunner({
+  const { run, setsOf } = makeRunner({
     async run(input) {
       asked++;
       const read = readScreen(JSON.parse(JSON.stringify(input)));
@@ -31,8 +31,15 @@ function page(screens: Record<string, Rule[]>) {
     screens: () => Object.entries(screens).map(([id, rules]) => ({ id, name: id.toUpperCase(), rules })),
   });
   const found = async (rules: Rule[], within?: string[]) => (await run(rules, ["price"], () => true, within)).rows.map((r) => r.symbol).join("");
-  return { found, run, asked: () => asked };
+  return { found, run, setsOf, asked: () => asked };
 }
+
+test("the Checklist gets the stocks of what its rules name, and asks for no more", async () => {
+  const { setsOf, asked } = page({ dear: [above(20)] });
+  assert.deepEqual(await setsOf([isIn("list:1"), isIn("screen:dear", false), above(5)], () => true), { "list:1": ["A", "B", "GONE"], "screen:dear": ["B", "C", "D"] });
+  assert.equal(asked(), 1);
+  assert.deepEqual(await setsOf([above(5)], () => true), {});
+});
 
 test("a stock is in or not in a list, the flagged ones, a report or another screen", async () => {
   const { found, run } = page({ dear: [above(20)] });

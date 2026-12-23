@@ -6,7 +6,7 @@ import { allSymbols } from "./symbols.ts";
 
 makeServer(ONLINE, HOST).listen(PORT, HOST, () => {
   console.log(`Stock Desk is at ${ONLINE?.address ?? `http://localhost:${PORT}`}`);
-  if (!SEC_CONTACT) console.log("Tip: set SEC_CONTACT to your email address if company figures are missing (see the README).");
+  if (!SEC_CONTACT) console.log("Tip: set SEC_CONTACT to your email address if company figures are missing (see docs/settings.md).");
   // From what was kept last time, so that the page doesn't wait for the download.
   void rank().catch((error) => console.error("Couldn't work out the rankings:", error.message));
   if (BULK) {
