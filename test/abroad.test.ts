@@ -83,6 +83,19 @@ test("a profit that belongs to another number of shares isn't the company's, eve
   assert.equal(typeof other.eps, "object");
 });
 
+test("earnings per share that don't add up are proven by the profit and the year's number of shares", () => {
+  const none = { sales: [], profit: [], eps: [] }, ends = ["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31"];
+  const releases = (label: string) => ends.map((end, i) => ({ end, nine: none, pairs: {
+    sales: [{ label: "revenue", now: i === 3 ? 5000 : 9000, before: 5000, step: 1 }], profit: [{ label: "net income", now: i === 3 ? 500 : 550, before: 500, step: 1 }],
+    // The last quarter isn't given, as with many.
+    eps: i === 3 ? [] : [{ label, now: 1.07, before: 1.02, step: 0.01 }, { label: "diluted", now: 510_000, before: 495_000, step: 1 }],
+  } }));
+  const year = { end: "2025-12-31", sales: 20e6, profit: 2e6, eps: 4 }, { eps } = foundIn(releases("diluted"), year);
+  assert.deepEqual(eps, { by: "shares", scale: 1, quarters: ends.slice(0, 3).map((end) => ({ end, now: 1.07, before: 1.02 })) });
+  assert.equal(foundIn(releases("adjusted diluted"), year).eps, "a quarter is missing");
+  assert.equal(foundIn(releases("diluted"), { ...year, eps: 1 }).eps, "a quarter is missing", "per ordinary share, where the release has it per ADS of four");
+});
+
 test("asked for are companies with a recent year and no quarters of late", () => {
   const data = (quarters: { end: string }[], end: string, more = {}) => JSON.stringify({ quarters, years: [{ end: "2023-12-31", sales: 4, eps: 1 }, { end, sales: 200, margin: 10, eps: 2 }, { end: "2026-12-31", sales: null, eps: null }], ...more });
   const all = abroad([{ symbol: "A", data: data([{ end: "2026-09-30" }], "2025-12-31") }, { symbol: "AZN", data: data([{ end: "2025-06-30" }], "2025-12-31") }, { symbol: "OLD", data: data([], "2024-12-31") }, { symbol: "TSM", data: data([], "2025-12-31", { currency: "TWD" }) }], "2026-12-23");

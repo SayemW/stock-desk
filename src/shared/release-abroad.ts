@@ -102,8 +102,8 @@ function scalesOf(nine: number, total: number, what: keyof Figures, scale: numbe
 export interface Proven {
   /** Newest first. */
   quarters: { end: string; now: number; before: number }[];
-  /** What the quarters of the year before add up to. */
-  by: "year" | "nine months";
+  /** What the quarters of the year before add up to; "shares" where a proven profit and the year's number of shares show it. */
+  by: "year" | "nine months" | "shares";
   /** What one is in the releases. */
   scale: number;
 }
@@ -113,7 +113,7 @@ export type Why = "a quarter is missing" | "doesn't add up" | "several";
 interface Year { end: string; total: number }
 
 /** Every way in which the year's quarters add up; null where there aren't enough of them, and "several" where there are too many. */
-function waysOf(releases: readonly Release[], { end, total }: Year, what: keyof Figures, scale: number | undefined, by: Proven["by"]): Way[] | "several" | null {
+function waysOf(releases: readonly Release[], { end, total }: Year, what: keyof Figures, scale: number | undefined, by: "year" | "nine months"): Way[] | "several" | null {
   let tooMany = false;
   const labels = [...new Set(releases.flatMap((r) => r.pairs[what].map((p) => p.label)))], isEps = what === "eps";
   const lists = labels.flatMap((label) => {
@@ -150,4 +150,26 @@ export function provenIn(releases: readonly Release[], year: Year, what: keyof F
     return one && more.every((m) => Math.abs(m.now - one.now) <= 1.01 * m.step) ? [{ end: r.end, now: one.now, before }] : [];
   });
   return { quarters: quarters.toSorted((a, b) => b.end.localeCompare(a.end)), by, scale: best.scale };
+}
+
+/** The company's own measure, which may be near the official one. */
+const ADJUSTED = /adjusted|non gaap|underlying|core|normali[sz]ed/;
+/** The number of shares moves this much within a year at most companies, and a figure has to be this many steps to tell. */
+const SHARES_ROOM = 1.1, TELLING_STEPS = 5;
+
+/**
+ * Earnings per share that don't add up to the year's, as after new shares were sold, or of which a quarter is missing:
+ * a quarter's are right where its proven profit divided by them gives the year's number of shares, and that of the
+ * year before does, too. `shares` is that number, by the year's own profit and earnings per share.
+ */
+export function provenByShares(releases: readonly Release[], profit: Proven, shares: number): Proven | null {
+  const isNear = (part: number) => part >= 1 / SHARES_ROOM && part <= SHARES_ROOM;
+  const quarters = profit.quarters.flatMap(({ end, now, before }): Proven["quarters"] => {
+    const fits = (of: number, eps: number, step: number) => Math.abs(eps) >= TELLING_STEPS * step && isNear(of / eps / shares);
+    const pairs = releases.filter((r) => r.end === end).flatMap((r) => r.pairs.eps.filter((p) => !ADJUSTED.test(p.label) && fits(now, p.now, p.step) && fits(before, p.before, p.step)));
+    const [best, ...others] = pairs.toSorted((a, b) => a.step - b.step);
+    const isOne = best && others.every((p) => Math.abs(p.now - best.now) <= 1.01 * p.step && Math.abs(p.before - best.before) <= 1.01 * p.step);
+    return isOne ? [{ end, now: best.now, before: best.before }] : [];
+  });
+  return quarters.length ? { quarters, by: "shares", scale: 1 } : null;
 }

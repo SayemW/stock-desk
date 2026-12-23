@@ -3,7 +3,7 @@
 import { fiscalQuarters } from "../shared/fiscal-quarters.ts";
 import { readTables } from "../shared/html-tables.ts";
 import { daysBetween } from "../shared/periods.ts";
-import { provenIn, releaseOf, type Pairs, type Proven, type Release, type Why } from "../shared/release-abroad.ts";
+import { provenByShares, provenIn, releaseOf, type Pairs, type Proven, type Release, type Why } from "../shared/release-abroad.ts";
 import type { Figures } from "../shared/release-figures.ts";
 
 /** One 6-K, as SEC lists it. */
@@ -111,7 +111,8 @@ export function foundIn(releases: readonly Release[], year: YearKnown): Found {
   const { end, sales } = year;
   const of = (what: keyof Figures, total: number | null, scale?: number) => (total === null ? "no total" : provenIn(releases, { end, total }, what, scale));
   const first = of("sales", sales), scale = typeof first === "string" ? undefined : first.scale;
-  const profit = of("profit", year.profit, scale), eps = of("eps", year.eps, scale);
+  const profit = of("profit", year.profit, scale), byYear = of("eps", year.eps, scale);
+  const eps = typeof byYear === "string" && typeof profit !== "string" && year.profit && year.eps ? provenByShares(releases, profit, year.profit / year.eps) ?? byYear : byYear;
   const isOff = typeof profit !== "string" && typeof eps !== "string" && !fitsShares(profit, eps, year);
   return { sales: first, profit: isOff ? "doesn't fit the shares" : profit, eps };
 }
