@@ -3,6 +3,7 @@
 // once that it is the right row, period and unit. Everything else stays without a figure.
 import type { Cell, Table } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
+import type { Pair } from "./release-eps.ts";
 import { columnBasis, completed, readHeading, type Heading } from "./release-periods.ts";
 
 export interface Figures { sales: number | null; profit: number | null; eps: number | null }
@@ -13,12 +14,16 @@ export interface YearBefore {
   figures: Figures;
   /** The earnings per share are a year less its other quarters, and so can differ by a cent. */
   derived?: boolean;
+  /** The official pair that the reader of adjusted earnings has found anywhere in the release. */
+  official?: Pair;
 }
 export interface Found extends Figures {
   /** The quarter's last day as the release has it; null where only a number names it. */
   end: string | null;
   /** Of what there's no figure: that no row fits, or that those that do disagree. */
   why: Partial<Record<keyof Figures, "no row" | "several">>;
+  /** How exactly the release gives each, in dollars. */
+  steps: Partial<Record<keyof Figures, number>>;
 }
 
 const LABEL: Record<keyof Figures, RegExp> = {
@@ -72,31 +77,37 @@ function headingOf(cell: Cell, heads: readonly Cell[][], before: string): Headin
   return completed(heading, ...titles, ...corner, before.slice(-250));
 }
 
+/** The figures of a row, without its label. */
+const amountsOf = (cells: readonly Cell[]) => cells.flatMap((cell, i) => {
+  const amount = i === 0 || isYear(cell.text) ? null : amountOf(cell, cells[i + 1]);
+  return amount ? [{ cell, amount }] : [];
+});
+
+/** Whether a row without figures says which period the columns are of. */
+function isOfPeriod(cells: readonly Cell[]): boolean {
+  const said = readHeading(cells.map((c) => c.text).join(" "));
+  return said !== null && (said.length !== null || said.day !== null || said.year !== null);
+}
+
 /** Walks down a table: rows of headings, and rows of figures below them. */
 function rowsOf({ rows, before }: Table): Row[] {
   let heads: Cell[][] = [], above = "", reading = false;
-  const found: Row[] = [];
-  for (const cells of rows.map((row) => row.filter((c) => c.text))) {
-    const first = cells[0];
-    if (!first) continue;
-    const amounts = cells.flatMap((cell, i) => { const amount = isYear(cell.text) ? null : amountOf(cell, cells[i + 1]); return amount && cell !== first ? [{ cell, amount }] : []; });
+  return rows.map((row) => row.filter((c) => c.text)).filter((cells) => cells.length).flatMap((cells): Row[] => {
+    const amounts = amountsOf(cells), label = cells[0]!.text;
     if (amounts.length) {
       reading = true;
       const unit = unitOf([...heads.flat().map((c) => c.text).reverse(), before.slice(-250)]);
-      found.push({ label: first.text, above, unit, cells: amounts.flatMap(({ cell, amount }) => { const heading = headingOf(cell, heads, before); return heading ? [{ amount, heading }] : []; }) });
-      continue;
+      return [{ label, above, unit, cells: amounts.flatMap(({ cell, amount }) => { const heading = headingOf(cell, heads, before); return heading ? [{ amount, heading }] : []; }) }];
     }
-    const said = readHeading(cells.map((c) => c.text).join(" ")), speaks = said !== null && (said.length !== null || said.day !== null || said.year !== null);
-    if (speaks || (!reading && cells.some((c) => c.from > 0))) {
-      if (reading) heads = [];
-      heads.push(cells);
+    if (isOfPeriod(cells) || (!reading && cells.some((c) => c.from > 0))) {
+      heads = reading ? [cells] : [...heads, cells];
       reading = false;
     } else if (cells.length === 1) {
-      above = first.text;
+      above = label;
       if (!reading) heads.push(cells);
     }
-  }
-  return found;
+    return [];
+  });
 }
 
 const YEAR = 364.5, NEAR = 11;
@@ -107,6 +118,12 @@ function sideOf({ months, day, year, number }: Heading, end: string, latest: num
   if (day === null) return number === null ? null : ({ 0: "now", 4: "before" } as const)[latest - (year * 4 + number)] ?? null;
   const off = daysBetween(`${year}-${day.replace("02-29", "02-28")}`, end);
   return Math.abs(off) <= NEAR ? "now" : Math.abs(off - YEAR) <= NEAR ? "before" : null;
+}
+
+/** The earnings per share often stand in a table of their own, which the other reader has seen. */
+function officialMatch({ official, figures: { eps }, derived }: YearBefore): Match[] {
+  if (!official || official.now === null || official.before === null || eps === null) return [];
+  return Math.abs(official.before - eps) <= (derived ? 0.0151 : 0.00501) ? [{ value: official.now, step: 0.01, end: null }] : [];
 }
 
 interface Match { value: number; step: number; end: string | null }
@@ -135,12 +152,13 @@ function agreed(matches: readonly Match[]): Match | "no row" | "several" {
 export function figuresIn(tables: readonly Table[], known: YearBefore): Found {
   const rows = tables.flatMap(rowsOf);
   const latest = Math.max(...rows.flatMap((r) => r.cells.flatMap(({ heading: h }) => (h.months === 3 && h.day === null && h.year !== null && h.number !== null ? [h.year * 4 + h.number] : []))));
-  const found: Found = { end: null, sales: null, profit: null, eps: null, why: {} };
+  const found: Found = { end: null, sales: null, profit: null, eps: null, why: {}, steps: {} };
   for (const what of ["sales", "profit", "eps"] as const) {
-    const one = agreed(rows.flatMap((row) => matchOf(row, what, known, latest) ?? []));
+    const one = agreed([...rows.flatMap((row) => matchOf(row, what, known, latest) ?? []), ...(what === "eps" ? officialMatch(known) : [])]);
     if (typeof one === "string") found.why[what] = one;
     else {
       found[what] = one.value;
+      found.steps[what] = one.step;
       found.end ??= one.end;
     }
   }

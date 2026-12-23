@@ -1,0 +1,27 @@
+// For how many companies the figures in a results release are those of the later filing, from the tables that
+// scripts/releases-all.ts has kept in DATA_DIR. It asks nobody:
+//   DATA_DIR=... node scripts/release-quarters.ts COMPANIES.sqlite OUT.csv
+import { writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { compared, linesOf, summary, type Compared } from "./release-quarters-share.ts";
+import type { Kept } from "../src/server/adjusted.ts";
+import { db } from "../src/server/db.ts";
+import { statementsIn } from "../src/server/release-statements.ts";
+import type { Company } from "../src/shared/types.ts";
+
+const [companies, out] = process.argv.slice(2);
+if (!companies || !out) throw new Error("Say where the companies are, and where to write the table");
+const stored = new DatabaseSync(companies, { readOnly: true }), find = stored.prepare("SELECT data FROM companies WHERE symbol = ? AND data IS NOT NULL");
+
+const all: Compared[] = [];
+for (const row of db.prepare("SELECT symbol, data FROM adjusted ORDER BY symbol").iterate()) {
+  const symbol = String(row.symbol), company = find.get(symbol);
+  if (!company) continue;
+  const { said } = JSON.parse(String(row.data)) as Kept, { quarters } = JSON.parse(String(company.data)) as Company;
+  for (const [key, { end, filing, official }] of Object.entries(said)) {
+    const tables = key.endsWith(" 3") && filing ? statementsIn(filing.slice(0, filing.lastIndexOf("/"))) : [];
+    if (tables.length) all.push({ symbol, ...compared(tables, { end, official }, quarters) });
+  }
+}
+console.log(summary(all));
+writeFileSync(out, linesOf(all).join("\n") + "\n");
