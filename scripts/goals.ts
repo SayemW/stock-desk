@@ -35,11 +35,14 @@ type Part = keyof typeof PARTS | keyof typeof REST;
 export const TIMES: Readonly<Record<string, number>> = {
   "First page: prices drawn": 1000,
   "First page: name, ratings and years too": 1500,
-  "Switch to a stock seen before: everything": 100,
-  "Switch to a stock not seen yet: everything": 300,
+  "Switch to a stock seen before: everything": 50,
+  "Switch to a stock not seen yet: everything": 200,
   "Run a screen of seven rules": 50,
   "Open every stock in the table": 50,
   "Sort every stock": 50,
+  "Filter by flag": 50,
+  "Offline return": 500,
+  "Simulated quote age": 10_000,
 };
 
 export const zipped = (data: string | Uint8Array) => gzipSync(data).length;
