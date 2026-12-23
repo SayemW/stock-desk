@@ -4,9 +4,10 @@ import { download } from "../src/server/bulk.ts";
 import { ownersOf, storeOwners } from "../src/server/owners.ts";
 import { firstTable, lengthTable, marketFile, restTable, stockFiles } from "../src/server/ready-files.ts";
 import { readBars, readTable } from "../src/shared/files.ts";
-import { MEASURES, parseKey } from "../src/shared/measures.ts";
+import { MEASURES, parseKey, ruleKey } from "../src/shared/measures.ts";
 import { financialsOf, historyOf, LENGTH_FILES, lengthName } from "../src/shared/ready.ts";
-import { fromTable, type Stocks } from "../src/shared/stocks.ts";
+import { fromTable, otherName, type Stocks } from "../src/shared/stocks.ts";
+import { TREND_REPORTS } from "../src/shared/trend-reports.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const bars: Bar[] = ["2026-12-17", "2026-12-18", "2026-12-21"].map((time, i) => ({ time, open: 10 + i, high: 11.5 + i, low: 9.25 + i, close: 10.1234 + i, volume: 1000 * i }));
@@ -57,6 +58,13 @@ test("the first table and the rest together have every measure, and only the fir
   const both = fromTable({ ...first, columns: { ...first.columns, ...rest.columns } });
   for (const { id } of MEASURES) assert.deepEqual([both.value(0, id), both.value(1, id)], id === "epsChange0" ? [10, both.value(1, id)] : [id.length, id.length + 1], id);
   assert.deepEqual([both.before(0), both.before(1)], [stocks.before(0), null]);
+});
+
+test("no column is there twice under two names, and what reports go by has an answer all the same", () => {
+  const { columns } = restTable({ ...stocks, value: (i, key) => (key.startsWith("official:") ? undefined : stocks.value(i, key)) });
+  for (const key of Object.keys(columns)) { const other = otherName(key); assert.ok(other === null || !(other in columns), key); }
+  const both = fromTable({ ...readTable(firstTable(stocks)), columns: { ...readTable(firstTable(stocks)).columns, ...readTable({ ...restTable(stocks), columns }).columns } });
+  for (const key of Object.values(TREND_REPORTS).flatMap(({ rules }) => rules.map(ruleKey))) assert.notEqual(both.value(0, key), undefined, key);
 });
 
 test("official values come back for the stocks that have some, also where there is none by official earnings", () => {
