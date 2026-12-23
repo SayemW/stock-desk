@@ -91,6 +91,8 @@ export interface ScreenResult extends Snapshot {
   /** How many of all the stocks looked at have a value for each rule: with hardly any, it says nothing. */
   known: number[];
   rows: { symbol: string; name: string; values: Record<string, Value> }[];
+  /** Of how many stocks, where the prices of many aren't there yet. */
+  expected?: number;
 }
 
 /** Per-symbol dates matter when a stored result includes stocks from different sessions. `before`: for today's figures, once the day is over. */

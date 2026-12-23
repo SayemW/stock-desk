@@ -8,6 +8,7 @@ import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
+import { isFirst, isStep, likelyFirst, sayFirst } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
 import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
@@ -24,6 +25,8 @@ export const INDEX = "^GSPC";
 
 let ratings: RatingReport = null;
 let downloading = false;
+/** How far the first download of all prices is, and since when; null during any other. */
+let first: { since: number; done: number; total: number } | null = null;
 const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 
 /** The day the stored prices reached when they were last compared; undefined before that. */
@@ -63,11 +66,14 @@ async function refreshAll() {
   try {
     const stocks = await allSymbols();
     const symbols = stocks.map((s) => s.symbol);
-    await download(symbols, recentHistory, {
+    first = isFirst(symbols) ? { since: Date.now(), done: 0, total: symbols.length } : null;
+    await download(likelyFirst(symbols), recentHistory, {
       progress: (done, total) => {
+        if (first) Object.assign(first, { done, total });
         if (done % 500 === 0 || done === total) console.log(`Prices: ${done} of ${total} stocks.`);
-        // A first download is long: let the reports fill as it goes.
-        if (done % 500 === 0 && done < total) void buildReports(stocks);
+        // A first download is long: let screens and reports fill as it goes.
+        if (first && isStep(done) && done < total) void rank().catch(sayUnranked);
+        else if (done % 500 === 0 && done < total) void buildReports(stocks);
       },
     });
     const { loaded, noData, failed } = bulkStatus(symbols, false);
@@ -76,10 +82,13 @@ async function refreshAll() {
     console.error("Couldn't download prices:", (error as Error).message);
   } finally {
     downloading = false;
+    first = null;
   }
   // The companies' figures come next, and need no ranking.
-  await rank().catch((error: unknown) => console.error("Couldn't work out the ratings:", (error as Error).message));
+  await rank().catch(sayUnranked);
 }
+
+const sayUnranked = (error: unknown) => console.error("Couldn't work out the ratings:", (error as Error).message);
 
 let grades: Grades | null = null;
 let fetchingCompanies = false;
@@ -172,16 +181,16 @@ export async function refresh() {
   if (refreshing) return;
   refreshing = looking = true;
   try {
-    const changed = await updatePublished();
+    // How many funds hold a stock says which prices to fetch first.
+    const changed = [await updatePublished(), await updateOwners()].includes(true);
     if (await fillFirstTrades().catch(sayUnfilled)) await rank();
     // Prices first: their splits are needed for the earnings.
     if (!covered("prices")) await refreshAll();
     else if (changed) await rank();
     if (SEC && !covered("companies")) await refreshCompanies();
     looking = false;
-    const funds = await updateOwners();
     // Last, as it takes some minutes the first time, and the ratings hardly need it.
-    if (await downloadShareCounts(await allSymbols()) || funds) await rank();
+    if (await downloadShareCounts(await allSymbols())) await rank();
   } catch (error) {
     console.error("Couldn't bring the data up to date:", (error as Error).message);
   } finally {
@@ -199,5 +208,5 @@ export const priceStatus = async () => bulkStatus(await stockSymbols(), download
 export const figureStatus = async () => companyStatus(await stockSymbols(), fetchingCompanies);
 
 export async function status() {
-  return { ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), ratingsFrom: standIns()?.prices?.date ?? null };
+  return { ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), first: first && sayFirst(first.done, first.total, Date.now() - first.since), ratingsFrom: standIns()?.prices?.date ?? null };
 }

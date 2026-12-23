@@ -18,10 +18,13 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
 
 - **Within seconds:** the chart, earnings, sales and ratings of any stock you open. The ratings are the
   ones this project publishes once a day, and the top bar says of which day.
-- **After about 40 minutes:** reports, screens, the table's other columns and past days, for all stocks.
-  They need two years of prices for each stock, which the app downloads from Yahoo in the background
-  (slow on purpose: Yahoo refuses fast callers). The top bar says how far it is. Until it's done,
-  reports are marked "Partial". You can close the app. It carries on where it stopped.
+- **After about a minute:** reports, screens and the table's other columns, for 100 stocks: those on your
+  lists and then those that most funds hold. More join them on the way. Until all are there, a report or
+  screen says "Partial" and how many stocks it looked at. It takes in the new ones when you open it again.
+- **After about 40 minutes:** the same for all stocks, and past days. The app needs two years of prices for
+  each stock, which it downloads from Yahoo in the background (slow on purpose: Yahoo refuses fast callers).
+  That's only for the first start. The top bar says how far it is and how long it still takes. You can close
+  the app. It carries on where it stopped.
 - **From then on:** the app works out its own ratings from those prices. While it runs, it looks every
   hour for new prices and published data.
 

@@ -1,5 +1,5 @@
 // Every stock's measures, kept in memory so that a screen over all of them takes a moment.
-import { storedExtras } from "./bulk.ts";
+import { covers, storedExtras, type BulkStatus } from "./bulk.ts";
 import { allCompanies, announcedDays } from "./companies.ts";
 import { db } from "./db.ts";
 import { standings } from "./groups.ts";
@@ -288,6 +288,10 @@ function valid<T>(read: T | string): T {
 }
 
 export const screenStocks = (input: unknown, ranks: Ranks, measured = latest): ScreenResult => screen(stocksOf(ranks, measured), valid(readScreen(input)));
+/** Of how many stocks a screen should be, where many aren't measured yet: it mustn't pass for one of them all. */
+export const missing = ({ expected, noData }: BulkStatus, measured = latest) =>
+  (covers(measured.stocks.size + noData, expected) ? {} : { expected: expected - noData });
+
 export const values = (input: unknown, ranks: Ranks, measured = latest): TableValues => valuesOf(stocksOf(ranks, measured), valid(readAsked(input)));
 
 /**

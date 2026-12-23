@@ -17,6 +17,7 @@ header h1 a { display: flex; gap: 8px; align-items: center; color: inherit; text
 #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--down); }
 /* Older data than there should be by now: in the bar itself, as nobody looks for that in a menu. */
 #late { padding: 2px 8px; border: 1px solid #b8952a; border-radius: 3px; background: #f3d774; color: var(--ink); font-variant-numeric: tabular-nums; }
+#late.first { background: none; }
 #late:empty { display: none; }
 #today { font-variant-numeric: tabular-nums; }
 #today:empty { visibility: hidden; }
