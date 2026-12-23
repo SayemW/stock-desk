@@ -21,7 +21,7 @@ const HEADERS = `/*
   Cache-Control: public, max-age=31536000, immutable
 `;
 
-function put(night: string, name: string): number {
+export function put(night: string, name: string): number {
   if (!/^\d{4}-\d\d-\d\d-[\w-]{1,30}$/.test(name)) throw new Error("A night's name is its day and the time it was made, as in 2026-12-22-2230");
   rmSync(FILES, { recursive: true, force: true });
   mkdirSync(`${FILES}/n`, { recursive: true });
