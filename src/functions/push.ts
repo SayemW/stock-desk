@@ -5,7 +5,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { rows, type Database, type Statement } from "./d1.ts";
-import { dayOf } from "./limits.ts";
+import { dayOf, type Limits } from "./limits.ts";
 import { hashOf } from "./sessions.ts";
 import { sessionToken, type Asking, type whoAsks } from "./who.ts";
 
@@ -68,12 +68,12 @@ function readDevice(sent: unknown): Device | null {
   return { endpoint, p256dh, auth };
 }
 
-function refuse(status: 400 | 413, error: string): never {
+function refuse(status: 400 | 409 | 413 | 503, error: string): never {
   throw new HTTPException(status, { res: Response.json({ error }, { status }) });
 }
 
 /** /api/push: the public key, and whether this browser gets messages. */
-export function pushRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["bySession"]) {
+export function pushRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["bySession"], limits: Pick<Limits, "test">, address: string) {
   const app = new Hono<Asking>(), session = (c: Context) => hashOf(sessionToken(c));
   app.use(bySession, async (c, next) => {
     await next();
@@ -92,6 +92,10 @@ export function pushRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["
   });
   app.delete("/", async (c) => {
     await rows(db, "DELETE FROM push_devices WHERE session = ?", await session(c));
+    return c.body(null, 204);
+  });
+  app.post("/test", async (c) => {
+    await sendTest(db, address, await session(c), () => limits.test(c.get("person")));
     return c.body(null, 204);
   });
   return app;
@@ -131,7 +135,7 @@ export interface Sent {
   waited: number;
 }
 
-async function sendOne(key: Key, address: string, { endpoint, p256dh, auth, text }: Waiting): Promise<"sent" | "again" | "gone" | "refused"> {
+async function sendOne(key: Key, address: string, { endpoint, p256dh, auth, text }: Device & { text: string }): Promise<"sent" | "again" | "gone" | "refused"> {
   const { headers, body, method } = await buildPushPayload(
     { data: text, options: { ttl: TOO_LATE / 1000, urgency: "high" } }, { endpoint, expirationTime: null, keys: { p256dh, auth } }, { subject: address, ...key },
   );
@@ -141,6 +145,21 @@ async function sendOne(key: Key, address: string, { endpoint, p256dh, auth, text
   if (status >= 200 && status < 300) return "sent";
   if (status === 404 || status === 410) return "gone";
   return status === 429 || status >= 500 ? "again" : "refused";
+}
+
+const TEST: Omit<Message, "tag"> = { title: "Test message", body: "This is how a met alert is told.", symbol: "" };
+
+/** To the device that asks and no other, at once and not in line: whoever asks waits for what comes of it. */
+async function sendTest(db: Database, address: string, session: string, count: () => Promise<void>): Promise<void> {
+  const [device] = await rows(db, "SELECT endpoint, p256dh, auth FROM push_devices WHERE session = ?", session) as unknown as Device[];
+  if (!device) refuse(409, "This device wasn't getting messages any more. Please switch them on again.");
+  await count();
+  const text = JSON.stringify({ ...TEST, tag: `test ${Date.now()}` } satisfies Message);
+  const how = await sendOne(await keyOf(db), address, { ...device, text }).catch(() => "again" as const);
+  if (how === "sent") return;
+  if (how !== "gone") refuse(503, "The browser's service for messages didn't take it. Please try again later.");
+  await rows(db, "DELETE FROM push_devices WHERE session = ? AND endpoint = ?", session, device.endpoint);
+  refuse(409, "This device wasn't getting messages any more. Please switch them on again.");
 }
 
 /** Each person's oldest, then each one's second: nobody's many hold up the others. */

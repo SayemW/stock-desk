@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadEvening, loadKept, saveEvening, saveKept } from "../scripts/history-file.ts";
+import { cut } from "../scripts/history-cut.ts";
 import { BACK, backSql, eveningSql, together, type Evening, type Piece } from "../scripts/history-form.ts";
 import type { RawBar, RawStock } from "../src/shared/kept.ts";
 
@@ -154,4 +155,16 @@ test("between two steps of a run it goes through a file as it is", () => {
   saveKept(folder, kept);
   assert.deepEqual(loadKept(folder), kept);
   rmSync(folder, { recursive: true });
+});
+
+test("a history cut out of a whole evening is what the evening before would have left", () => {
+  const split = { ...stock(28, 5), splits: [{ date: DAYS[2]!, ratio: 3 }, { date: DAYS[27]!, ratio: 2 }] }, fresh = { ...stock(28), bars: [bar(DAYS[27]!, 10)] };
+  const jump = (date: string) => ({ symbol: "AAA", date, jump: 0.5, until: DAYS[27]! });
+  const kept = cut(evening(28, { AAA: stock(28), BBB: split, CCC: fresh }, {}, { beside: { found: { splits: [], open: [jump(DAYS[20]!), jump(DAYS[27]!)] }, counts: [1] } }));
+  assert.equal(kept.day, "2026-12-24");
+  assert.deepEqual([...kept.stocks.keys()], ["AAA", "BBB"]);
+  assert.deepEqual(kept.stocks.get("AAA")!.bars, stock(28).bars.slice(0, -1));
+  const { bars, splits } = kept.stocks.get("BBB")!;
+  assert.deepEqual([bars.at(-1), splits], [{ time: DAYS[26], open: 10, high: 11, low: 9, close: 10, volume: 500 }, [{ date: DAYS[2], ratio: 3 }]]);
+  assert.deepEqual(kept.beside, { found: { splits: [], open: [jump(DAYS[20]!)] }, counts: [1] });
 });

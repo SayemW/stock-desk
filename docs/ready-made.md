@@ -46,7 +46,7 @@ allows on a first call. Google is asked for no e-mail address.
 | sign-in, session, deleting an account | Google only. Deleting takes everything with that person in it |
 | files | the sign-in check and a most of different stocks and past days a day per person, then the file |
 | own things | by person and time, asked for on coming back and every five minutes |
-| live prices | 20 stocks a request to Yahoo, one answer for everybody: while the market trades the open stock every 5 seconds and the rows in view every 20, otherwise once a minute, at most 30 requests at once and then one a second, of which the rows leave ten to the open stock; with the rows in view go at least the next twenty, so that somebody going fast through a list has each stock's price without a call for each, as a person has 120 a minute; while the market is closed the prices outside regular trading (`shared/outside-hours.ts`), of the open stock by itself and of the same rows, 20 a request. The open stock's new trades, in regular hours too, come by Yahoo's stream, which the browser opens itself (`web/stream.ts`), in a sandboxed frame: the page's own rules allow no connection elsewhere, only `stream.html` has one, and Yahoo sees no address of ours |
+| live prices | 20 stocks a request to Yahoo, one answer for everybody: while the market trades the open stock every 5 seconds and the rows in view every 20, otherwise once a minute, at most 30 requests at once and then one a second, of which the rows leave ten to the open stock; with the rows in view go at least the next twenty, so that somebody going fast through a list has each stock's price without a call for each, as a person has 120 a minute; while the market is closed the prices outside regular trading (`shared/outside-hours.ts`), of the open stock by itself and of the same rows, 20 a request. While the rows' trades come by themselves, the rows are asked for once a minute. The open stock's new trades, and in regular hours those of the rows in view, come by Yahoo's stream, which the browser opens itself (`web/stream.ts`), in a sandboxed frame: the page's own rules allow no connection elsewhere, only `stream.html` has one, and Yahoo sees no address of ours |
 | long history, minutes, news | the answer handed on unread; the browser reads it |
 | alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked |
 
@@ -103,6 +103,10 @@ Everything else that's secret is typed in at the host itself and stays there. On
 starts the daily build (`src/functions/build-start.ts`); GitHub's own timers are the second way. The two databases are found by their names, `stock-desk` and
 `stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
 
+**What may be public** is a fixed list of files and fields (`scripts/public-form.ts`). `scripts/public-check.ts DIR` holds a day's files against it and
+fails on anything else, so a price put beside the rest doesn't get out. It says where something is wrong and never the value. A new field has to be
+added to the list first. **Not part of the build yet.** It can't notice a price in a field that may hold a number.
+
 **The kept history** (`stock-desk-history`) is a third database, for the evening's build alone: no Worker is bound to it. It holds two years of
 prices as Yahoo gives them, so that an evening fetches only what's new and a day that Yahoo loses stays. Each evening adds the new day of
 every stock, some stocks whole, and what isn't a price beside them (`scripts/history-form.ts`). An evening counts only with its line in
@@ -110,11 +114,13 @@ every stock, some stocks whole, and what isn't a price beside them (`scripts/his
 takes an evening back, one of the last seven. Each evening keeps a sum over all there is after it: where that doesn't fit, the history isn't used.
 
 **An evening made from it** (`src/server/evening.ts`) asks Yahoo for a month of closes, 20 stocks at a time. Where they are those that are kept, only the
-new day is added. The others are fetched whole: new stocks, those with another close, days behind or far from the day before, and a twentieth in
+new day is added. The others are fetched whole: new stocks, those with another close, a dividend due, days behind or far from the day before, and a twentieth in
 turn. If more than a tenth of those in turn had other closes further back, all are fetched whole the same evening. Without a history it does the same for all.
+The short answer lacks the day's open: that comes five stocks at a time (`src/server/opens.ts`), and where it can't be had it stays unknown until the stock is fetched whole.
 It's made by `scripts/night.ts` with a third argument, the folder where `scripts/history.ts read` has put the history, and with `early` before SEC's part is
 done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due. The workflow
-[Evening, the lean way](../.github/workflows/evening.yml) tries it by hand and sends nothing online. **The nightly build doesn't use it yet.**
+[Evening, the lean way](../.github/workflows/evening.yml) tries it by hand and sends nothing online; with `compare` it first makes the night with every stock fetched whole, and where there's
+no history yet, cuts the last day off that download to go on from (`scripts/history-cut.ts`). **The nightly build doesn't use it yet.**
 
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
 the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the

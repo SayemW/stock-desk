@@ -70,6 +70,8 @@ test("a stored day comes back however long ago it was, and on the shares of toda
   const halved = { ...all, splits: [{ date: "2026-12-23", ratio: 2 }] }, day: Bar = { time: LOST, open: 26, high: 30, low: 25, close: 28, volume: 77 };
   const had = [...all.bars.filter((b) => b.time < LOST).map((b) => ({ ...b, close: b.close * 2 })), day];
   assert.deepEqual(storedDays(halved, [LOST], had), [{ time: LOST, open: 13, high: 15, low: 12.5, close: 14, volume: 154 }]);
+  // The first of two splits is in what was stored already.
+  assert.equal(storedDays({ ...halved, splits: [{ date: "2026-12-23", ratio: 0.1 }, { date: "2026-12-24", ratio: 2 }] }, [LOST], had)[0]!.close, 14);
   // Stored on today's shares already.
   assert.deepEqual(storedDays(halved, [LOST], [...all.bars.filter((b) => b.time < LOST), day]), [day]);
 });

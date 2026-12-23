@@ -33,6 +33,8 @@ const original = new DatabaseSync(stored, { readOnly: true });
 original.prepare("VACUUM INTO ?").run(join(copy, "stock-desk.sqlite"));
 original.close();
 process.env.DATA_DIR = copy;
+// What is stored is ranked however old it is.
+process.env.BULK = "0";
 
 const { ourSide } = await import("./reference/ours.ts");
 const { GAP_HEAD, gapCells, pairs, table } = await import("./reference/text.ts");

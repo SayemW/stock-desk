@@ -76,3 +76,32 @@ test("a refused call is tried again soon, and once the calls of the day are used
   await run(60);
   assert.deepEqual(asked, [first, first + 60]);
 });
+
+test("while the rows' trades are heard the server is asked about them once a minute, and at once when they end", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-23T15:00:00Z") });
+  Object.assign(globalThis, { window: globalThis, localStorage: { getItem: () => null, removeItem() {} }, document: Object.assign(new EventTarget(), { hidden: false }) });
+  const asked: number[] = [], began = Date.now();
+  t.mock.method(globalThis, "fetch", async (address: string, { body }: { body: string }) => {
+    if (address !== "/api/live") return new Response("{}", { status: 404 });
+    if (!(JSON.parse(body) as { open: string | null }).open) asked.push(Math.round((Date.now() - began) / 1000));
+    return Response.json({ phase: "open", quotes: {}, today: null });
+  });
+  let isHeard = false;
+  const live = startLive({ open: () => "", rows: () => ["KO"], show: () => {} });
+  const settle = async () => { for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate); };
+  await settle();
+  const run = async (seconds: number) => {
+    for (let i = 0; i < seconds; i++) {
+      if (isHeard) live.heard(true);
+      t.mock.timers.tick(1000);
+      await settle();
+    }
+    return asked.splice(0);
+  };
+  assert.deepEqual(await run(45), [0, 20, 40]);
+  isHeard = true;
+  assert.deepEqual(await run(100), [60, 120]);
+  isHeard = false;
+  live.heard(false);
+  assert.deepEqual(await run(45), [146, 166, 186]);
+});
