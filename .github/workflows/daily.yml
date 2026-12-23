@@ -97,8 +97,10 @@ jobs:
     permissions:
       contents: read
     environment: host
+    outputs:
+      turn: ${{ steps.send.outputs.turn }}
     concurrency:
-      group: upload
+      group: upload-night
       queue: max
     env:
       WRANGLER_SEND_METRICS: "false"
@@ -129,8 +131,23 @@ jobs:
         env:
           DATA_DIR: ${{ github.workspace }}/data
       - name: Send
+        id: send
         if: steps.look.outputs.due == 'true'
         run: node scripts/upload.ts night "$RUNNER_TEMP/night"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # The code that waited for this night goes online now, with its own checks before it.
+  code-next:
+    needs: night
+    if: needs.night.outputs.turn == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run online.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

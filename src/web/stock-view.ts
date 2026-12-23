@@ -241,6 +241,7 @@ export class StockView {
     const values = this.#values;
     const measured = typeof values === "object" ? values?.values : undefined;
     this.#parts.chart.setStrength(this.symbol, scores(this.symbol).strength);
+    this.#parts.chart.setExpected(this.symbol, typeof measured?.expected === "string" ? measured.expected : null);
     const waiting = prices && !prices.complete && typeof values !== "string" && measured?.strength12 == null;
     showRatings($("#ratings"), values, waiting ? ratingsMessage(prices) : "", this.#unrated ?? undefined);
     this.#header.measured(measured ?? {});
@@ -274,7 +275,8 @@ export class StockView {
     if (isIndex(symbol)) return showYears($("#years"), "An index has no company figures.");
     const asked = get<Financials>(`financials/${enc(symbol)}`).catch((error: Error) => error.message);
     // Where the older ones aren't in the file, the server may take seconds: meanwhile those there are.
-    const recent = pastDay() || this.#current?.figures ? null : await fromFiles<Financials>(`recent-financials/${enc(symbol)}`).catch(() => null);
+    const day = pastDay(), recent = this.#current?.figures ? null : await fromFiles<Financials>(`recent-financials/${enc(symbol)}`, undefined, day).catch(() => null);
+    if (day !== pastDay()) return;
     if (recent) this.#showFigures(symbol, recent.answer);
     const figures = await asked;
     if (!recent || typeof figures !== "string") this.#showFigures(symbol, figures);

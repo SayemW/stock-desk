@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { told } from "../scripts/host-tool.ts";
-import { faultOf, lookOnce } from "../scripts/look.ts";
+import { faultOf, lookOnce, shut } from "../scripts/look.ts";
 import { isDue } from "../scripts/night-due.ts";
 import { putBack } from "../scripts/put-back.ts";
-import { send, steps } from "../scripts/upload.ts";
+import { send, steps, waitsFor } from "../scripts/upload.ts";
+import { FORM } from "../src/shared/ready.ts";
 
 const workflow = (file: string) => readFileSync(`.github/workflows/${file}`, "utf8");
 const AT = { app: "https://stock-desk.somebody.workers.dev", night: "https://stock-desk-night.somebody.workers.dev" };
@@ -24,22 +25,25 @@ test("the log says how much was sent, and nothing of the account, the people or 
 
 test("the tables come before the code, and past days before the night, which carries its name", () => {
   const said = (of: ReturnType<typeof steps>) => of.map(({ args }) => args.join(" "));
-  assert.deepEqual(said(steps("code")), ["d1 migrations apply DB --remote", "d1 migrations apply PAST --remote", "deploy --config wrangler.jsonc --autoconfig=false"]);
-  assert.deepEqual(said(steps("night", { name: "2026-12-22-2230", past: "/night/past.sql" })), [
+  assert.deepEqual(said(steps("code", "abc 1.1")), ["d1 migrations apply DB --remote", "d1 migrations apply PAST --remote", "deploy --config wrangler.jsonc --autoconfig=false --message abc 1.1"]);
+  assert.deepEqual(said(steps("night", "2026-12-22-2230", "/night/past.sql")), [
     "d1 execute PAST --remote --yes --file /night/past.sql", "deploy --config night/wrangler.jsonc --autoconfig=false --message 2026-12-22-2230",
   ]);
-  assert.equal(steps("night", { name: "n" }).length, 1);
+  assert.equal(steps("night", "n").length, 1);
 });
 
 /** An upload with a made-up host: what is run, and how it ends. */
-async function upload({ fault = null as string | null, breaks = "", before = "old" as string | null, goesOnline = true } = {}) {
+async function upload({ fault = null as string | null, breaks = "", before = "old" as string | null, goesOnline = true, meanwhile = "", open = null as string | null } = {}) {
   const ran: string[] = [];
-  let online = before;
-  const end = await send("code", steps("code"), {
-    addresses: async () => AT, say: (line) => void ran.push(line), version: async () => online, look: async () => fault,
+  // The versions that were online, the newest first. `meanwhile` is a change by somebody else, before the upload or after it.
+  const online = before === null ? [] : [before];
+  const end = await send({ what: "code", todo: steps("code", "mine"), message: "mine" }, {
+    addresses: async () => AT, say: (line) => void ran.push(line), versions: async () => [...online], message: async (_, version) => (version === "new" ? "mine" : null), shut: async () => open, look: async () => fault,
     async run({ args }) {
       ran.push(args.slice(0, 2).join(" "));
-      if (args[0] === "deploy" && goesOnline) online = "new";
+      if (args[0] === "deploy" && meanwhile === "before") online.unshift("other");
+      if (args[0] === "deploy" && goesOnline) online.unshift("new");
+      if (args[0] === "deploy" && meanwhile === "after") online.unshift("other");
       if (args[0] === breaks) throw new Error("it stopped");
     },
   }).then(() => "sent", (err: Error) => err.message);
@@ -57,9 +61,46 @@ test("what is wrong from outside goes back to the version from before, and is an
 
 test("without anything new online, or anything before, nothing is put back", async () => {
   const early = await upload({ breaks: "d1", before: OLD });
-  assert.deepEqual([early.end, early.ran.length], ["The version before is still online", 2]);
-  assert.match((await upload({ breaks: "deploy", goesOnline: false, before: OLD })).end, /still online/);
+  assert.deepEqual([early.end, early.ran.length], ["Nothing new is online", 2]);
+  assert.match((await upload({ breaks: "deploy", goesOnline: false, before: OLD })).end, /Nothing new/);
   assert.match((await upload({ fault: "x", before: null })).end, /no version before/);
+});
+
+test("what somebody changed at the host meanwhile is never undone", async () => {
+  for (const meanwhile of ["before", "after"]) for (const goesOnline of [true, false]) {
+    const { ran, end } = await upload({ fault: "x", before: OLD, meanwhile, goesOnline });
+    assert.match(end, /nothing is put back/, `${meanwhile} ${goesOnline}`);
+    assert.ok(!ran.some((line) => line.startsWith("rollback")));
+  }
+});
+
+test("an address that mustn't be there is an error, however well the app looks, and is taken away", async (t) => {
+  assert.match((await upload({ open: "it had an address", before: OLD })).end, /online again/);
+  let set: object | null = null, missing = 10007;
+  const asked: [method: string, url: string, body: unknown][] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, { method = "GET", body }: { method?: string; body?: string } = {}) => {
+    asked.push([method, url.replace(/.*\/workers\//, ""), body && JSON.parse(body)]);
+    return set ? Response.json({ result: set }) : Response.json({ errors: [{ code: missing }] }, { status: 404 });
+  });
+  const closed = async (what: "code" | "night", now: object | null) => { set = now; asked.length = 0; const said = await shut(what); return { said, sent: asked.find(([method]) => method === "POST") }; };
+  const night = "scripts/stock-desk-night/subdomain", code = "scripts/stock-desk/subdomain";
+  assert.deepEqual(await closed("night", null), { said: null, sent: undefined });
+  missing = 7003;
+  await assert.rejects(closed("night", null), /404/, "another 404 isn't a Worker that isn't there");
+  assert.deepEqual(await closed("night", { enabled: false, previews_enabled: false }), { said: null, sent: undefined });
+  assert.deepEqual(await closed("code", { enabled: true, previews_enabled: false }), { said: null, sent: undefined });
+  for (const now of [{ enabled: true, previews_enabled: false }, { enabled: false, previews_enabled: true }, {}]) {
+    const { said, sent } = await closed("night", now);
+    assert.match(said!, /had an address/);
+    assert.deepEqual(sent, ["POST", night, { enabled: false, previews_enabled: false }]);
+  }
+  assert.deepEqual((await closed("code", { enabled: true, previews_enabled: true })).sent, ["POST", code, { enabled: true, previews_enabled: false }]);
+});
+
+test("the code waits for a night that it can read", () => {
+  assert.match(waitsFor(null)!, /first night/);
+  assert.deepEqual(["2026-12-22-2230", `2026-12-22-f${FORM}-2230`].map(waitsFor), [null, null]);
+  assert.match(waitsFor(`2026-12-22-f${FORM + 1}-2230`)!, /another form/);
 });
 
 /** The app as a stranger finds it when all is well, but for what is given. */
@@ -99,7 +140,7 @@ test("what takes some seconds to be everywhere is waited for", async () => {
 
 test("a night is due until the last session's is online", () => {
   const night = Date.parse("2026-12-23T03:45:00Z");
-  assert.deepEqual([null, "2026-12-21-2230", "2026-12-22-2230", "2026-12-22-f2-2230"].map((online) => isDue(online, night)), [true, true, false, false]);
+  assert.deepEqual([null, "2026-12-21-2230", "2026-12-22-2230", `2026-12-22-f${FORM}-2230`, `2026-12-22-f${FORM + 1}-2230`].map((online) => isDue(online, night)), [true, true, false, false, true]);
 });
 
 test("the version before, or one named in full, is put back, and nothing else gets into the command", () => {
@@ -124,7 +165,7 @@ test("the host's key: on main only, behind the environment, and only for our own
     const { text, head, steps: its, all } = holding(file);
     assert.doesNotMatch(text, /pull_request|workflow_run/, file);
     assert.match(head, /\n {4}if: github\.ref == 'refs\/heads\/main'\n/, file);
-    assert.match(`${text.slice(0, text.indexOf("\njobs:"))}\n${head}\n`, /concurrency:\n(?: +#.*\n)* +group: upload\n +queue: max\n/, file);
+    assert.match(`${text.slice(0, text.indexOf("\njobs:"))}\n${head}\n`, /concurrency:\n(?: +#.*\n)* +group: upload-(night|code|\$\{\{ inputs\.what \}\})\n +queue: max\n/, file);
     assert.equal(text.split("secrets.CLOUDFLARE").length, all.split("secrets.CLOUDFLARE").length, "in no other job");
     for (const step of its.filter((one) => one.includes("secrets."))) assert.match(step, /\n {8}run: node scripts\/(night-due|put-back|upload)\.ts\b/, file);
     assert.match(its.at(-1)!, /secrets\.CLOUDFLARE_API_TOKEN/, "nothing runs after it");
@@ -136,7 +177,7 @@ test("the host's key: on main only, behind the environment, and only for our own
 
 test("main goes online only after its own checks, in the same run", () => {
   const { text, head } = holding("online.yml");
-  assert.match(text, /\non:\n {2}push:\n {4}branches: \[main\]\npermissions:\n {2}contents: read\n/);
+  assert.match(text, /\non:\n {2}push:\n {4}branches: \[main\]\n(?: +#.*\n)* {2}workflow_dispatch:\npermissions:\n {2}contents: read\n/);
   assert.match(text, /\n {2}check:\n {4}uses: \.\/\.github\/workflows\/ci\.yml\n/);
   assert.match(head, /\n {4}needs: check\n/);
 });

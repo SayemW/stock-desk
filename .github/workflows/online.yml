@@ -3,6 +3,8 @@ name: Put main online
 on:
   push:
     branches: [main]
+  # After a night that the code has waited for (daily.yml).
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -16,8 +18,8 @@ jobs:
     timeout-minutes: 15
     environment: host
     concurrency:
-      # One upload at a time, code or night, and none is dropped.
-      group: upload
+      # One upload of the code at a time, and none is dropped. The night has a queue of its own.
+      group: upload-code
       queue: max
     env:
       WRANGLER_SEND_METRICS: "false"
@@ -38,7 +40,8 @@ jobs:
       # If main has moved on while this waited, the newer one goes, and this would only be put over it.
       - id: newest
         run: |
-          now=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          now=$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main)
+          now=${now%%[[:space:]]*}
           if [ "$now" = "$GITHUB_SHA" ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; else echo "Main has moved on; the newer one goes online."; fi
       - name: Send
         if: steps.newest.outputs.yes == 'true'
