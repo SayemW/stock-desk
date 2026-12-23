@@ -152,8 +152,8 @@ export function provenIn(releases: readonly Release[], year: Year, what: keyof F
   return { quarters: quarters.toSorted((a, b) => b.end.localeCompare(a.end)), by, scale: best.scale };
 }
 
-/** The company's own measure, which may be near the official one. */
-const ADJUSTED = /adjusted|non gaap|underlying|core|normali[sz]ed/;
+/** The company's own measure or a part of the whole, which may be near the official one. */
+const ADJUSTED = /adjusted|non gaap|underlying|core|normali[sz]ed|continuing|recurring|before|excluding/;
 /** The number of shares moves this much within a year at most companies, and a figure has to be this many steps to tell. */
 const SHARES_ROOM = 1.1, TELLING_STEPS = 5;
 
