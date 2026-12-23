@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { jsonFile } from "../scripts/daily-files.ts";
-import { archives, checkQuarters, checkShared } from "../scripts/owner-counts.ts";
+import { archives, checkQuarters, checkShared, ownerFile } from "../scripts/owner-counts.ts";
 import { positionsOf } from "../scripts/owner-releases.ts";
 import { ownersShown, type OwnerFile, type StockOwners } from "../src/shared/owners.ts";
 
@@ -63,6 +63,9 @@ test("the part of the company is of all its classes, and left out where it can't
   // Reorganised between May and August: March is still of the old shares, and June of either.
   const reorganised = { ...a, counts: [{ from: "2026-02-20", shares: 2500 }, { from: "2026-05-05", shares: 2500 }, { from: "2026-08-05", shares: 1000 }] };
   assert.deepEqual(ownersShown(QUARTERS, [reorganised]).quarters.map((q) => q.held), [null, 12]);
+  // Shares given out for another company in May: June can't be told, as the count was taken before or after it.
+  const merged = { ...a, counts: [{ from: "2026-02-20", shares: 1000 }, { from: "2026-05-05", shares: 1000 }, { from: "2026-08-05", shares: 1200 }] };
+  assert.deepEqual(ownersShown(QUARTERS, [merged]).quarters.map((q) => q.held), [null, 30]);
 });
 
 test("a new file takes the old one's place whole, or not at all", async () => {
@@ -237,6 +240,35 @@ test("counting: under a new name a stock is found by today's ticker, though fund
   if (!now) return t.skip("DuckDB isn't there");
   assert.deepEqual(now, { BNY: [14, 4], CCC: [10, null] });
   assert.deepEqual(await of([]), { BK: [null, 4], CCC: [10, null] }, "without the tickers of today");
+});
+
+test("counting: a ticker that another company had before starts with today's, and goes on where funds only got new shares", async (t) => {
+  const [march, june] = ["31-MAR-2026", "30-JUN-2026"], [X, Y, Z, NEW, RIGHT] = ["444444444", "555555555", "666666666", "777777777", "888888888"];
+  const all = await counting({
+    "2026-03-31": [
+      // Barnes had the ticker B, and Barrick was GOLD, which is a third company's now.
+      ...funds(1, 20, [[A, 1, "B"]], march), ...funds(100, 20, [[B, 2, "GOLD"]], march), ...funds(200, 20, [[C, 3, "AMRK"]], march),
+      // Moved abroad, with a new number for the same shares; and one that funds have a right of, too.
+      ...funds(300, 20, [[X, 4, "AZN"]], march), ...funds(400, 9, [[Z, 5, "RNAC"], [RIGHT, 50, "RNAC", { price: "1" }]], march),
+    ],
+    "2026-06-30": [
+      ...funds(100, 20, [[Y, 2, "B"]], june), ...funds(200, 20, [[C, 3, "GOLD"]], june), ...funds(300, 18, [[NEW, 4, "AZN"]], june),
+      ...funds(400, 9, [[Z, 5, "RNAC"], [RIGHT, 50, "RNAC", { price: "1" }]], june),
+    ],
+  }, ["B", "GOLD", "AZN", "RNAC"]);
+  if (!all) return t.skip("DuckDB isn't there");
+  assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, o.shares.map((x) => x?.[1] ?? null)])), { AZN: [72, 80], B: [40, null], GOLD: [60, 60], RNAC: [45, 45] });
+});
+
+test("a stock's first quarter waits until it was listed at its end", () => {
+  const quarters = ["2026-06-30", "2026-03-31", "2025-12-31"].map((day) => ({ day, funds: 100 }));
+  const row = (symbol: string, i: number, funds: number, shares: [number, number, number]) => ({ symbol, day: quarters[i]!.day, funds, shares });
+  const { stocks } = ownerFile(quarters, [
+    row("CNR", 0, 90, [1, 5, 2]), row("CNR", 1, 80, [1, 5, 2]), row("CNR", 2, 20, [0, 0, 2]),
+    // The few funds of this one all report a month later, and this one came after the newest quarter.
+    row("FEW", 0, 12, [0, 0, 2]), row("FEW", 1, 11, [0, 0, 2]), row("NEW", 0, 40, [0, 0, 9]),
+  ], []);
+  assert.deepEqual(Object.fromEntries(Object.entries(stocks).map(([s, o]) => [s, o.funds])), { CNR: [90, 80, null], FEW: [12, 11, null] });
 });
 
 test("counting stops where many tickers have two issuers at different prices", async (t) => {

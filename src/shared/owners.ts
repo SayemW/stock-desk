@@ -36,15 +36,16 @@ function onToday(day: string, month: number, splits: readonly Split[]): number {
   return splits.filter((s) => s.date > reported).reduce((by, s) => by * s.ratio, 1);
 }
 
+const APART = 1.1;
 /**
  * The company's count in the report filed nearest to a day, if that's within half a year. Where the reports before and
- * after the day differ more than twofold, as after a reorganisation, none: either may be of other shares than the funds had.
+ * after the day differ more than this, none: with shares given out for another company, either may be far from that day's.
  */
 export function countAt(day: string, counts: readonly ShareCount[]): number | null {
   const away = (c: ShareCount) => Math.abs(Date.parse(c.from) - Date.parse(day));
   const near = counts.filter((c) => c.shares > 0 && c.from >= daysAfter(day, -183) && c.from <= daysAfter(day, 183)).sort((a, b) => away(a) - away(b));
   const before = near.find((c) => c.from <= day)?.shares, after = near.find((c) => c.from > day)?.shares;
-  if (before && after && Math.max(before, after) > 2 * Math.min(before, after)) return null;
+  if (before && after && Math.max(before, after) > APART * Math.min(before, after)) return null;
   return near[0]?.shares ?? null;
 }
 
