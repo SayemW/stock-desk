@@ -61,7 +61,7 @@ function closesOf({ meta, timestamp = [], indicators }: Result, day: (seconds: n
   return isWithin && day(at) === day(timestamp[last]!) ? close.with(last, price) : close;
 }
 
-const dayIn = ({ meta }: Result) => {
+export const dayIn = ({ meta }: Result) => {
   const format = new Intl.DateTimeFormat("en-CA", { timeZone: meta.exchangeTimezoneName });
   return (seconds: number) => format.format(seconds * 1000);
 };

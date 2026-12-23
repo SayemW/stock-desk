@@ -122,8 +122,8 @@ export function makeLive(client: Patient, clock = Date.now, kept = nothingKept()
     return ask(`${HOST}/chart/${encodeURIComponent(yahooName(symbol))}?range=1d&interval=1d`, (answer) => {
       const chart = answer as DayAnswer;
       const bar = parseChart(symbol, chart, clock()).bars.at(-1);
-      const previousClose = chart.chart.result?.[0]?.meta.chartPreviousClose ?? null;
-      bars.set(symbol, { today: bar ? { symbol, bar, previousClose } : null, fetched: clock() });
+      const { chartPreviousClose: previousClose = null, regularMarketTime = 0 } = chart.chart.result?.[0]?.meta ?? {};
+      bars.set(symbol, { today: bar ? { symbol, bar, previousClose, at: regularMarketTime * 1000 } : null, fetched: clock() });
     }, () => bars.set(symbol, { today: null, fetched: clock() }));
   }
 

@@ -77,6 +77,19 @@ test("after a refusal by Yahoo nobody asks for five minutes, and the answer is w
   assert.equal(asked.length, 2);
 });
 
+test("after an answer that failed on the way it's asked again five seconds later", async () => {
+  const { ask, asked, state } = open();
+  state.status = 502;
+  assert.equal((await ask({ symbols: ["AAPL"], open: null })).status, 200);
+  state.status = 200;
+  state.now += 4900;
+  await ask({ symbols: ["AAPL"], open: null });
+  assert.equal(asked.length, 1);
+  state.now += 100;
+  assert.ok("AAPL" in ((await (await ask({ symbols: ["AAPL"], open: null })).json()) as { quotes: object }).quotes);
+  assert.equal(asked.length, 2);
+});
+
 test("a wrong question asks nobody, and the page hears when to ask less", async () => {
   const { ask, asked } = open({ slower: 3 });
   for (const body of [null, {}, { symbols: ["../x"] }, { symbols: [], open: 5 }, { symbols: Array.from({ length: 81 }, (_, i) => `A${i}`) }]) assert.equal((await ask(body)).status, 400);

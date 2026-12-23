@@ -1,6 +1,6 @@
 // All stocks as they were on a past day, worked out from what's stored when someone asks for that day.
 import { isDay, sessionBy as sessionIn, type PastDay } from "../shared/past-day.ts";
-import { reportBuilder } from "../shared/reports.ts";
+import { reportBuilder } from "../shared/report-builder.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import type { Company } from "../shared/types.ts";
 import { listed } from "./company-shares.ts";

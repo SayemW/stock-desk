@@ -1,5 +1,5 @@
 // The list of measures, the arithmetic for those that come from prices, and how a rule is met.
-import { PATTERN_MEASURE, PATTERNS } from "./bases.ts";
+import { PATTERN_MEASURE, PATTERNS } from "./patterns.ts";
 import { unsteadinessOf } from "./formulas.ts";
 import { NAMES } from "./names.ts";
 import { lossKey, type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
