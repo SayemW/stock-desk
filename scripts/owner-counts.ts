@@ -146,7 +146,7 @@ others AS MATERIALIZED (
   SELECT cusip FROM stay WHERE funds >= ${ENOUGH} AND stayed < ${STAYED} * funds
   UNION SELECT cusip FROM beside WHERE having_both >= 3 AND having_both >= 0.3 * funds
   UNION SELECT o.cusip FROM others o JOIN today t ON t.cusip = o.main JOIN all_funds a ON a.symbol = o.symbol AND a.n = o.before JOIN all_funds b ON b.symbol = o.symbol AND b.n = o.after
-    WHERE left(o.cusip, 6) <> left(o.main, 6) AND t.first > o.before AND a.funds >= ${ENOUGH} AND b.funds > ${HOME} * a.funds
+    WHERE left(o.cusip, 6) <> left(o.main, 6) AND t.first > o.before AND o.after - o.before <= 2 AND a.funds >= ${ENOUGH} AND b.funds > ${HOME} * a.funds
   -- It had the ticker while the stock itself had another.
   UNION SELECT o.cusip FROM others o JOIN by_quarter a ON a.cusip = o.cusip AND a.called = o.symbol JOIN by_quarter b ON b.cusip = o.main AND b.n = a.n AND b.called <> o.symbol
 )
