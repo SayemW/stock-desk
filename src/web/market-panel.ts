@@ -1,9 +1,12 @@
 // The Market panel: the indexes, their days of heavy selling, and how much of the market is rising.
 import { INDEXES, sellingDays } from "../shared/market.ts";
+import { withPrice, type LiveQuote } from "../shared/live.ts";
 import { percentChange, sma } from "../shared/series.ts";
 import type { Breadth, History, Market } from "../shared/types.ts";
 import { direction, el, price, signed } from "./format.ts";
+import type { Also } from "./live.ts";
 import type { Panel } from "./panels.ts";
+import { pastDay } from "./past.ts";
 
 // The colours of these two averages on the chart (the brown a touch stronger, to hold up as a thin line).
 const LINES = [
@@ -87,37 +90,52 @@ function breadth(market: Market): HTMLElement[] {
   ];
 }
 
+/** Where an index stands: its price, its averages and its days of heavy selling. */
+function standing({ bars }: History, volume: boolean): HTMLElement[] {
+  const close = bars.at(-1)!.close, change = percentChange(close, bars.at(-2)!.close), closes = bars.map((b) => b.close);
+  const side = (length: number) => `${close > sma(closes, length).at(-1)! ? "above" : "below"} ${length}-day`;
+  return [
+    el("span", `${price(close)} `),
+    el("span", signed(change), { class: direction(change) }),
+    el("div", `${side(50)}, ${side(200)}`),
+    ...(volume ? [el("div", `Heavy-selling days in the last 25: ${sellingDays(bars).length}`)] : []),
+  ];
+}
+
 export function marketPanel(load: {
   prices(symbol: string): Promise<History>;
   market(): Promise<Market>;
   open(symbol: string): void;
+  /** Has the latest prices of these told while the market trades; null ends it. */
+  live(also: Also | null): void;
 }): Panel {
   return {
     id: "market",
     title: "Market",
     general: true,
     render(root) {
+      const moves = new Map<string, (quote: LiveQuote) => void>();
       for (const index of INDEXES) {
         const button = el("button", index.name, { class: "index" });
         button.onclick = () => load.open(index.symbol);
         const detail = el("div", "Getting prices…", { class: "detail" });
         root.append(button, detail);
         load.prices(index.symbol).then(
-          ({ bars }) => {
-            const close = bars.at(-1)!.close;
-            const change = percentChange(close, bars.at(-2)!.close);
-            const closes = bars.map((b) => b.close);
-            const side = (length: number) => `${close > sma(closes, length).at(-1)! ? "above" : "below"} ${length}-day`;
-            detail.replaceChildren(
-              el("span", `${price(close)} `),
-              el("span", signed(change), { class: direction(change) }),
-              el("div", `${side(50)}, ${side(200)}`),
-              ...(index.volume ? [el("div", `Heavy-selling days in the last 25: ${sellingDays(bars).length}`)] : []),
-            );
+          (history) => {
+            detail.replaceChildren(...standing(history, index.volume));
+            let shown = history.bars.at(-1)!.close;
+            moves.set(index.symbol, (quote) => {
+              const now = quote.price === shown ? null : withPrice(history, quote);
+              if (!now) return;
+              shown = quote.price;
+              detail.replaceChildren(...standing(now, index.volume));
+            });
           },
           (error) => (detail.textContent = (error as Error).message),
         );
       }
+      // A past day's panel stays as it was then.
+      load.live(pastDay() ? null : { symbols: INDEXES.map((i) => i.symbol), act: (quotes) => { for (const [symbol, move] of moves) if (quotes[symbol]) move(quotes[symbol]); } });
       const rest = el("div", "Counting stocks…");
       root.append(el("h3", "All US stocks"), rest);
       load.market().then(
@@ -125,5 +143,6 @@ export function marketPanel(load: {
         (error) => (rest.textContent = (error as Error).message),
       );
     },
+    closed: () => load.live(null),
   };
 }

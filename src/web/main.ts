@@ -1,7 +1,7 @@
 import { backToPlace } from "./place.ts";
 import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
-import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
+import { clockTime, newestAt, type LiveAnswer } from "../shared/live.ts";
 import { isGroup } from "../shared/industry.ts";
 import type { Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
@@ -88,7 +88,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   later({ id: "technical", title: "Technical" }, (all) => all.technicalPanel()),
   later({ id: "news", title: "News", symbolOnly: true }, (all) => all.newsPanel((symbol, days) => chart.setNews(symbol, days))),
   later({ id: "notes", title: "Notes", symbolOnly: true }, (all) => all.notesPanel(player.stop)),
-  later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open })),
+  later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open, live: (also) => live.also(also) })),
 ]);
 const flags = makeFlags();
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), (symbol) => void stock.select(symbol), flags);
@@ -104,6 +104,7 @@ const stock = new StockView({
     live.refresh();
     streamOther();
   },
+  moved: ({ symbol, bars }) => { if (!pastDay()) alerts.moved(symbol, bars); },
   priced({ symbol, bars, fetchedAt }) {
     lookAhead();
     if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);
@@ -179,10 +180,12 @@ function setRankings(next: Rankings, progress: string, late?: Late | null) {
   table.setScores(next.scores);
 }
 
-function showLive(answer: LiveAnswer) {
-  stock.update(answer);
+let newest = 0;
+function showLive(answer: LiveAnswer, asked: string | null) {
+  stock.update(answer, asked);
   table.setLive(answer.quotes);
-  livePrices = pricesAsOf(answer);
+  newest = newestAt(answer, newest);
+  livePrices = newest ? `${clockTime(newest)} in New York` : "";
   sayAsOf();
 }
 

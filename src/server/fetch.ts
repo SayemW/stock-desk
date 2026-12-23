@@ -1,22 +1,8 @@
 import { USER_AGENT } from "./config.ts";
 import { outgoing } from "./limits.ts";
+import { HttpError, Limited } from "../shared/http-error.ts";
 
-export class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-/** Refused by this server itself, for `seconds`: it says nothing about the one that would have been asked. */
-export class Limited extends HttpError {
-  seconds: number;
-  constructor(status: number, seconds: number) {
-    super(status, status === 429 ? "That was a lot at once. Please wait a moment." : "Busy just now. Please try again in a moment.");
-    this.seconds = seconds;
-  }
-}
+export { HttpError, Limited };
 
 /** For catching an error inside `cached`: does without, but never keeps for everybody what one visitor's limit left out. */
 export const unlessLimited = <T>(without: () => T) => (error: unknown): T => {

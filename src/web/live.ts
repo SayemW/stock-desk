@@ -1,8 +1,9 @@
-// Asks for the latest prices of what's on the screen, about once a minute while someone can see it.
-import { MOST_LIVE, type LiveAnswer } from "../shared/live.ts";
+// Asks for the latest prices of what's on the screen while someone can see it: the open stock's every few
+// seconds, those of the rows in view a few times a minute. When the market isn't open, once a minute.
+import { MOST_LIVE, type LiveAnswer, type LiveQuote } from "../shared/live.ts";
 import { post } from "./api.ts";
 
-const EVERY = 60_000;
+export const PACE = { open: 5000, rows: 20_000, quiet: 60_000 };
 /** Always asked for: every stock's strength line is measured against it. */
 export const INDEX = "^GSPC";
 
@@ -12,40 +13,68 @@ export interface LiveOptions {
   /** The symbols of the table rows in view. */
   rows: () => string[];
   /** Called with each answer. `today` can be for a stock no longer open: compare its symbol. */
-  show: (answer: LiveAnswer) => void;
+  /** `open` is the stock the question was about, null for the rows. */
+  show: (answer: LiveAnswer, open: string | null) => void;
 }
 
-/** Starts asking. The server knows when the market is open, and asks nobody when it isn't. */
-export function startLive({ open, rows, show }: LiveOptions) {
-  let timer: number | undefined;
-  let request = 0;
+type Wanted = { symbols: string[]; open: string | null };
 
+/**
+ * Asks again and again, `every` ms after the last answer. Each failure in a row doubles that, up to the
+ * quiet pace: without an answer the last prices stay, with the time they are from.
+ */
+function rhythm(every: number, wanted: () => Wanted, show: LiveOptions["show"]) {
+  let timer: number | undefined, request = 0, failures = 0;
   async function ask() {
     clearTimeout(timer);
     if (document.hidden) return;
-    const mine = ++request;
-    const symbol = open();
-    const symbols = [INDEX, ...rows()].filter((s) => s !== symbol).slice(0, MOST_LIVE - 1);
-    if (symbol || symbols.length) {
-      // Without an answer the last prices stay, with the time they are from.
-      const answer = await post<LiveAnswer>("live", { symbols, open: symbol || null }).catch(() => null);
+    const mine = ++request, what = wanted();
+    let wait = PACE.quiet;
+    if (what.open || what.symbols.length) {
+      const answer = await post<LiveAnswer>("live", what).catch(() => null);
       // A newer request has its own answer and its own timer.
       if (mine !== request) return;
-      if (answer) show(answer);
+      failures = answer ? 0 : failures + 1;
+      if (answer) show(answer, what.open);
+      if (!answer || answer.phase === "open") wait = Math.min(PACE.quiet, every * (answer?.slower ?? 1) * 2 ** failures);
     }
-    timer = window.setTimeout(() => void ask(), EVERY);
+    timer = window.setTimeout(() => void ask(), wait);
   }
+  return ask;
+}
+
+/** Prices that a panel wants beside those of the table, and what it does with them. */
+export interface Also { symbols: readonly string[]; act: (quotes: Record<string, LiveQuote>) => void }
+
+/** Starts asking. The server knows when the market is open, and asks nobody when it isn't. */
+export function startLive({ open, rows, show }: LiveOptions) {
+  const askOpen = rhythm(PACE.open, () => ({ symbols: [], open: open() || null }), show);
+  let also: Also | null = null;
+  const askRows = rhythm(PACE.rows, () => {
+    const all = new Set([INDEX, ...also?.symbols ?? [], ...rows()]);
+    // The open stock has its own rhythm, but a panel hears of it here.
+    if (!also?.symbols.includes(open())) all.delete(open());
+    return { symbols: [...all].slice(0, MOST_LIVE), open: null };
+  }, (answer) => { show(answer, null); also?.act(answer.quotes); });
+  const ask = () => { void askOpen(); void askRows(); };
 
   let soon: number | undefined;
   /** For when the stock or the rows in view change; several calls close together make one request. */
   function refresh() {
     clearTimeout(soon);
-    soon = window.setTimeout(() => void ask(), 250);
+    soon = window.setTimeout(ask, 250);
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) void ask();
+    if (!document.hidden) ask();
   });
-  void ask();
-  return { refresh };
+  ask();
+  return {
+    refresh,
+    /** One panel at a time; null when it's closed. */
+    also(next: Also | null) {
+      also = next;
+      if (next) refresh();
+    },
+  };
 }
