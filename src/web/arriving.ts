@@ -70,6 +70,10 @@ export function doneAfter(before: Sign["what"] | undefined, next: Sign | null): 
 }
 
 const ARROW = "M13.5 8a5.5 5.5 0 1 1-1.7-4M12.5 1.5v3h-3", TICK = "M2.5 8.5l3.5 3.5 7.5-8", CLOCK = "M1.8 8a6.2 6.2 0 1 0 12.4 0a6.2 6.2 0 1 0-12.4 0M8 4.5V8l2.5 1.5";
+/** By what is said: the class, and the picture beside the words. */
+const LOOKS: Record<Sign["what"], [string, string?]> = {
+  first: ["moves", ARROW], behind: ["moves", ARROW], done: ["", TICK], late: ["old", CLOCK], refused: ["old", CLOCK], offline: [""], days: [""],
+};
 const picture = (path: string) => `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>`;
 
 /** Here and not with the other styles, as a visit on which nothing is to be said needn't fetch them. */
@@ -103,9 +107,9 @@ export function makeSign(box: HTMLElement) {
 
   function draw(sign: Sign | null) {
     if (sign?.what !== shown?.what) {
-      const moves = sign?.part !== undefined, isOld = sign?.what === "late" || sign?.what === "refused";
-      box.className = moves ? "moves" : isOld ? "old" : "";
-      icon.innerHTML = moves ? picture(ARROW) : isOld ? picture(CLOCK) : sign?.what === "done" ? picture(TICK) : "";
+      const [name, path] = sign ? LOOKS[sign.what] : [""];
+      box.className = name;
+      icon.innerHTML = path ? picture(path) : "";
       read.textContent = sign ? sign.text.replace(/, about .*/, "") : "";
     }
     shown = sign;

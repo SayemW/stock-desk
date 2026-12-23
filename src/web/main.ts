@@ -173,7 +173,7 @@ let known: Known | undefined, showSign: (now?: Known) => void = () => {};
 function setRankings(next: Rankings, progress: string, now?: Known) {
   const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
-  first.on = !!next.prices?.arriving;
+  first.on = /first|days/.test(next.prices?.arriving?.what ?? "");
   $("#download").textContent = progress;
   showSign(known = now);
   sayAsOf();
