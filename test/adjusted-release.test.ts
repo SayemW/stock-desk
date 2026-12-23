@@ -54,7 +54,7 @@ test("an address that isn't one at SEC keeps its row out of the file", () => {
 
 test("readings of the reader before go along where they are still good, and not where they are in doubt", () => {
   store("ONE", {}, READER - 1);
-  store("DOUBT", { said: { x: said("In the text: Adjusted EPS") } }, READER - 1);
+  store("DOUBT", { said: { x: said("In the text: Adjusted EPS") } }, 2);
   assert.deepEqual(Object.keys(sent(["ONE", "DOUBT"])), ["ONE"]);
   takeAdjusted(sent(["ONE", "DOUBT"]));
   assert.equal(adjustedOf("ONE")!.quarters[0]!.now, 1.5);
@@ -63,6 +63,7 @@ test("readings of the reader before go along where they are still good, and not 
 test("a split that became known after the build is counted once, and one the build knew not again", () => {
   store("ONE");
   takeAdjusted(sent(["ONE"]));
+  assert.equal(adjustedOf("ONE", [{ date: "2026-12-22", ratio: 2 }])!.quarters[0]!.now, 0.75, "by the prices it is shown with, before those of all stocks are there");
   db.prepare("INSERT INTO prices (symbol, outcome, fetched_at, splits) VALUES ('ONE', 'ok', 1, ?)").run(JSON.stringify([{ date: "2025-01-02", ratio: 4 }, { date: "2026-12-22", ratio: 2 }]));
   assert.deepEqual([adjustedOf("ONE")!.quarters[0]!.now, adjustedOf("ONE")!.growth!.then], [0.75, 1.5]);
   // One that the build found itself, and that Yahoo lists under a day some days off.

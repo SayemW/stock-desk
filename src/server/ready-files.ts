@@ -8,9 +8,9 @@ import { daysAfter } from "../shared/periods.ts";
 import { stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
 import { officialColumn, shortBars, shortTable, written, type ShortTable } from "../shared/files.ts";
 import { lossKey, officialKey, type Value } from "../shared/measure-types.ts";
-import { MEASURES, ruleKey } from "../shared/measures.ts";
+import { MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
 import { TREND_REPORTS } from "../shared/trend-reports.ts";
-import { BEFORE, values, type Stocks } from "../shared/stocks.ts";
+import { BEFORE, otherName, values, type Stocks } from "../shared/stocks.ts";
 import { ratedBefore } from "../shared/strength.ts";
 import type { ListedReports, PastFile, SplitsFile } from "../shared/ready-past.ts";
 import type { Bar, History, Market, Split, SymbolInfo } from "../shared/types.ts";
@@ -65,8 +65,11 @@ const FIRST = [
 /** The changes in earnings that can be from a loss. */
 const EPS_CHANGES = ["epsChange1", "epsChange2", "epsChange3", "yearEpsChange"];
 
-/** Every measure, whether a change is from a loss, and the lengths that reports go by. */
-const EVERY = [...new Set([...MEASURES.map((m) => m.id), ...EPS_CHANGES.map(lossKey), ...Object.values(TREND_REPORTS).flatMap(({ rules }) => rules.map(ruleKey))])];
+/** The lengths that reports go by, without those a measure has of itself: that column would be there twice. */
+const LENGTHS = Object.values(TREND_REPORTS).flatMap(({ rules }) => rules.map(ruleKey)).filter((key) => otherName(key) !== parseKey(key)?.measure.id);
+
+/** Every measure, whether a change is from a loss, and those lengths. */
+const EVERY = [...new Set([...MEASURES.map((m) => m.id), ...EPS_CHANGES.map(lossKey), ...LENGTHS])];
 
 /** What `Stocks.value` doesn't answer, and `fromTable` reads. */
 const BESIDE: Record<string, (stocks: Stocks, i: number) => Value> = {

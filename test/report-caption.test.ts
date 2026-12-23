@@ -6,8 +6,8 @@ const report = { title: "Volume leaders", rows: [], covered: 5911, expected: 600
 
 test("the title row says only what is out of the ordinary, and all of it when pointed at", () => {
   assert.deepEqual(caption({ ...report, complete: false }, false), [
-    "Partial",
-    "Volume leaders: 0 found in 5911 of 6000 stocks · 2026-12-21 (download not complete)",
+    "Partial: 5911 of 6000 stocks",
+    "Volume leaders: 0 found in 5911 of 6000 stocks · 2026-12-21",
   ]);
   assert.match(caption(report, true)[1], /5911 with prices/);
   assert.equal(caption(report, false)[0], "");

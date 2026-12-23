@@ -16,7 +16,7 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
 |---|---|---|
 | `/n/current` | the name of the current set, never kept | tiny |
 | `NIGHT/first` | symbols, names, all ratings and the usual columns: what a first visit ends with | about 230 KB |
-| `NIGHT/table` | every other measure, also the 50- and 200-day averages, "new high" and the last full day's sums for `atPrice` | about 400 KB |
+| `NIGHT/table` | every other measure, also the 50- and 200-day averages, "new high" and the last full day's sums for `atPrice`, to six digits | about 640 KB |
 | `NIGHT/stock/SYMBOL` | **two years** of bars, splits, dividends, first trading day, results days, all quarters and years of the company in a short form, earlier RS Ratings, owners | about 8 KB |
 | `NIGHT/stocks/AAPL,MSFT,…` | up to 25 of those in one answer, for loading ahead: made when asked for by joining them, see `shared/several.ts` | about 6 KB a stock |
 | `NIGHT/market` | breadth, S&P 500 for two years, status | about 20 KB |
@@ -46,7 +46,7 @@ allows on a first call. Google is asked for no e-mail address.
 | sign-in, session, deleting an account | Google only. Deleting takes everything with that person in it |
 | files | the sign-in check and a most of different stocks and past days a day per person, then the file |
 | own things | by person and time, asked for on coming back and every five minutes |
-| live prices | 20 stocks a request to Yahoo, one answer for everybody for a minute; while the market is closed only the open stock's price outside regular trading (`shared/outside-hours.ts`), one request for one stock. Its new trades come by Yahoo's stream, which the browser opens itself (`web/stream.ts`), in a sandboxed frame: the page's own rules allow no connection elsewhere, only `stream.html` has one, and Yahoo sees no address of ours |
+| live prices | 20 stocks a request to Yahoo, one answer for everybody for a minute; while the market is closed the prices outside regular trading (`shared/outside-hours.ts`), of the open stock by itself and of the rows in view with the next ten, 20 a request, so that one opened from the list has its price at once. The open stock's new trades come by Yahoo's stream, which the browser opens itself (`web/stream.ts`), in a sandboxed frame: the page's own rules allow no connection elsewhere, only `stream.html` has one, and Yahoo sees no address of ours |
 | long history, minutes, news | the answer handed on unread; the browser reads it |
 | alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked |
 

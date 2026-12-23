@@ -10,6 +10,8 @@ export const DATA_DIR = resolve(process.env.DATA_DIR ?? "data");
  * Optional: whoever runs the app may set their own address. It is sent to SEC only.
  */
 export const SEC_CONTACT = process.env.SEC_CONTACT ?? "";
+/** False with SEC=0: SEC is asked for nothing, and the companies' figures are the published ones, however old. */
+export const SEC = process.env.SEC !== "0";
 export const USER_AGENT = "stock-desk/0.1";
 /** False with BULK=0: nothing is downloaded for all stocks, and what's stored is what there is. */
 export const BULK = process.env.BULK !== "0";

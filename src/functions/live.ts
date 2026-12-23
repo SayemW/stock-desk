@@ -12,7 +12,7 @@ import { liveBudget, makeLive, nothingKept, readRequest } from "../shared/live-p
 import { patient, rested } from "../shared/patient.ts";
 
 /** Seconds in the host's store, by address: the open stock's bar, prices of rows, and those before and after hours. */
-const keptFor = (url: string) => (url.includes("/spark?") ? 15 : /interval=1d/.test(url) ? 4 : 50);
+const keptFor = (url: string) => (!url.includes("interval=1d") ? 50 : url.includes("/spark?") ? 15 : 4);
 
 const refuse = (status: 400 | 413, error: string): never => {
   throw new HTTPException(status, { res: Response.json({ error }, { status, headers: { "cache-control": "no-store" } }) });

@@ -19,6 +19,7 @@ import { enc, get, getGroups, getHistory, getIndex, getWhole } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
+import { keepOutside } from "./outside.ts";
 import { addressOf, pastDay } from "./past.ts";
 import { NONE, type Rankings } from "./rankings.ts";
 import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
@@ -188,7 +189,8 @@ export class StockView {
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
   /** `asked`: the stock whose bar the question was about, null for an answer about the rows. */
-  update({ today, quotes, outside }: LiveAnswer, asked: string | null) {
+  update({ today, quotes, outside, outsides }: LiveAnswer, asked: string | null) {
+    outsides?.forEach(keepOutside);
     if (asked) this.#header.outside(outside);
     const index = quotes[INDEX], indexMoved = !!index && index.price !== this.#index?.price;
     this.#index = index ?? this.#index;
