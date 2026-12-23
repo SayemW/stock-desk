@@ -106,7 +106,9 @@ test("of a yearly report from abroad SEC's data may have the shares alone, and t
     if (url.endsWith("/CIK0000000009.json")) {
       return new Response(JSON.stringify({ facts: { "ifrs-full": { Revenue: { units: { TWD: [year(before, 2894)] } } }, dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ accn: "y2", end: last, val: 25, filed: day(190), form: "20-F" }] } } }, srt: { StockRepurchased: { units: { shares: [{ accn: "y2", end: last, val: 3, filed: day(190), form: "20-F" }] } } } } }));
     }
-    if (url.endsWith("/y2/y2_htm.xml")) {
+    // As in a 40-F, whose figures are in an attachment.
+    if (url.endsWith("/y2/index.json")) return new Response(JSON.stringify({ directory: { item: [{ name: "y2.htm" }, { name: "accounts_htm.xml" }] } }));
+    if (url.endsWith("/y2/accounts_htm.xml")) {
       return new Response(`<xbrl><context id="c"><entity><identifier scheme="x">0000000009</identifier></entity><period><startDate>${day(664)}</startDate><endDate>${last}</endDate></period></context>
         <unit id="t"><measure>iso4217:TWD</measure></unit><ifrs-full:Revenue contextRef="c" unitRef="t">3809</ifrs-full:Revenue></xbrl>`);
     }
@@ -115,4 +117,5 @@ test("of a yearly report from abroad SEC's data may have the shares alone, and t
   const { years, quarters, missing, currency } = await companyRecord("TAI", 9, []).then((r) => ({ ...r, missing: r.older.missing }));
   assert.deepEqual([years.map((y) => [y.end, y.sales]), quarters, missing, currency], [[[before, 2894], [last, 3809]], [], [], "TWD"]);
   assert.equal(asked.some((url) => url.includes("/frames/")), false, "no other company has it");
+  assert.deepEqual(asked.filter((url) => url.includes("/y2/")).map((url) => url.split("/").at(-1)), ["y2_htm.xml", "index.json", "accounts_htm.xml"]);
 });

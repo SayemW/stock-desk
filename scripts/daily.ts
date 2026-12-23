@@ -14,6 +14,7 @@ import { allFound, foundOn, openOn } from "../src/server/found-splits.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { rankAll } from "../src/server/rankings.ts";
 import { allSymbols } from "../src/server/symbols.ts";
+import { ownFiles } from "../src/server/sec.ts";
 import { history, updatedHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
 import { MANIFEST_FORMAT, type Manifest } from "../src/shared/manifest.ts";
@@ -46,6 +47,7 @@ async function bringUpToDate(symbols: string[], session: string) {
   console.log(`Unlisted splits found on their first day: ${said(foundOn(session))}; jumps that nothing explains yet: ${said(openOn(session))}`);
   // After the prices: earnings per share depend on the splits.
   for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { since, progress: progress(name) });
+  console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}`);
   // After the figures, which have just asked who filed something new.
   await readNewReleases(symbols);
   await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });

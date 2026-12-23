@@ -235,9 +235,32 @@ async function withJointReports(facts: CompanyFacts, reports: Report[], factsOf:
   return facts;
 }
 
+/** How many reports' own files were asked for, for the log of a build, and how many of them couldn't be had. */
+export const ownFiles = { read: 0, absent: 0 };
+
+/** The file goes by the name of the document with the figures, which in a 40-F is an attachment. Then the filing's list has it. */
+async function textOfOwnFile(url: string): Promise<string> {
+  const text = async (from: string) => (await askSec(from, 120_000)).text();
+  try {
+    return await text(url).catch(async (error) => {
+      if (!(error instanceof HttpError) || error.status !== 404) throw error;
+      const folder = url.slice(0, url.lastIndexOf("/")), { directory } = await json<{ directory: { item: { name: string }[] } }>(`${folder}/index.json`);
+      const other = directory.item.find(({ name }) => /^[\w.-]+_htm\.xml$/.test(name));
+      if (!other) throw error;
+      return text(`${folder}/${other.name}`);
+    });
+  } catch (error) {
+    ownFiles.absent++;
+    throw error;
+  }
+}
+
 /** A file has some megabytes, what is taken from it far less; and it never changes. */
 const readOwnFile = (report: Report, { cik, url }: OwnFile) =>
-  cached(`report:1:${report.accn}`, 90 * 24 * HOUR, async () => factsIn(await (await askSec(url, 120_000)).text(), cik, report));
+  cached(`report:1:${report.accn}`, 90 * 24 * HOUR, async () => {
+    ownFiles.read++;
+    return factsIn(await textOfOwnFile(url), cik, report);
+  });
 
 /** Adds the reports that are filed and that SEC's data has under no number, from their own files. */
 async function withOwnFiles(facts: CompanyFacts, reports: Report[]): Promise<CompanyFacts> {
