@@ -21,6 +21,7 @@ test("figures are fetched again only after a new filing, and a failure keeps the
   let records = 0;
   let broken = false;
   const source = {
+    oldSplits: async () => [],
     state: async (symbol: string) => (symbol === "ETF" ? null : { cik: 1, sic: "3571", industry: "Computers", latest }),
     record: async () => {
       if (broken) throw new Error("offline");
@@ -75,6 +76,7 @@ test("a refusal is waited out, and a lasting one stops the pass", async () => {
   let asked = 0;
   let refusals = 1;
   const source = {
+    oldSplits: async () => [],
     state: async () => {
       asked++;
       if (refusals-- > 0) throw new HttpError(429, "slow down");
@@ -97,6 +99,7 @@ test("both workers keep to a wait the other lengthens, and both stop when one is
   const calls: [string, number][] = [];
   const start = Date.now();
   const source = {
+    oldSplits: async () => [],
     state: async (symbol: string) => {
       calls.push([symbol, Date.now() - start]);
       if (symbol === "P2") await new Promise((r) => setTimeout(r, 40));
@@ -189,6 +192,7 @@ test("figures read the old way are fetched again without waiting a day", async (
   const { db } = await import("../src/server/db.ts");
   let fetched = 0;
   const source = {
+    oldSplits: async () => [],
     state: async () => ({ cik: 1, sic: "1", industry: "", latest: "x" }),
     record: async () => (fetched++, { quarters: [], years: [], annual: {} as never, shares: 1, trailing: none, trailing5: none, annuals: [], counts: [] }),
   };
@@ -201,7 +205,7 @@ test("figures read the old way are fetched again without waiting a day", async (
 });
 
 test("companies that fail are paced like those that don't", async () => {
-  const source = { state: async () => { throw new Error("down"); }, record: async () => { throw new Error("down"); } };
+  const source = { oldSplits: async () => [], state: async () => { throw new Error("down"); }, record: async () => { throw new Error("down"); } };
   const started = Date.now();
   await downloadCompanies(["F1", "F2", "F3"], { source, each: 40, workers: 1 });
   assert.ok(Date.now() - started >= 115);
