@@ -78,9 +78,12 @@ A page that is open meanwhile begins anew with the new set.
 ## Sending it
 
 The workflow "Upload to the host" does it, by hand only: `scripts/night.ts` makes the night's files, `scripts/upload.ts` sends the tables, then the
-code and the files together. **Its key is in the GitHub environment `host`,** which only `main` may use, and the owner lets each run through by a click.
+code and the files together. **Its key is in the GitHub environment `host`,** which only `main` may use.
 Everything else that's secret is typed in at the host itself and stays there. The two databases are found by their names, `stock-desk` and
 `stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
+
+**If an upload went wrong,** the workflow "Put the version before back online" changes code, page and files back together, in a minute or two. The
+databases stay as they are. **The settings typed in at the host go back as well,** so look at `INVITED` afterwards if it was changed since.
 
 **All that a night sends is made by `scripts/night.ts NEW_FOLDER [PAST_DAYS]`:** the files, the night's name and the past days, from the day's release and
 Yahoo's prices. It takes about an hour, needs no key and asks SEC nothing. If the release isn't out, or the day isn't whole, it ends with an error.

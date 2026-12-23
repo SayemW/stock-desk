@@ -57,8 +57,8 @@ async function announced(): Promise<Packed | null> {
   }
 }
 
-/** Takes the published counts if they aren't those that are here; true if so. A failure leaves what there was. */
-export async function updateOwners(): Promise<boolean> {
+/** Takes the published counts if they aren't those that are here; true if so. Throws if there are some and they can't be had. */
+export async function takeOwners(): Promise<boolean> {
   if (!PUBLISHED) return false;
   const folder = join(DATA_DIR, "incoming-owners");
   try {
@@ -69,13 +69,16 @@ export async function updateOwners(): Promise<boolean> {
     const path = await fetchFile(OWNERS_TAG, file, join(folder, "owners.json"));
     storeOwners(JSON.parse(await readFile(path, "utf8")) as OwnerFile, file.rawSha256);
     return true;
-  } catch (error) {
-    console.error("Kept the funds there were; couldn't use the published:", (error as Error).message);
-    return false;
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
 }
+
+/** The same for the running app, where a failure leaves what there was. */
+export const updateOwners = (): Promise<boolean> => takeOwners().catch((error: unknown) => {
+  console.error("Kept the funds there were; couldn't use the published:", (error as Error).message);
+  return false;
+});
 
 const held = (symbol: string) => {
   const row = db.prepare("SELECT data FROM owner_stocks WHERE symbol = ?").get(symbol);
