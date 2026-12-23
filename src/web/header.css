@@ -36,32 +36,45 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 .past #today, .past #today:hover { background: #f3d774; border-color: #b8952a; color: var(--ink); font-weight: 600; }
 
 #masthead { flex: none; height: 54px; display: flex; gap: 28px; align-items: center; padding: 0 12px; overflow: hidden; border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
-#company { flex: 1; min-width: 0; }
+#company { flex: 1; min-width: 190px; }
 #title, #group { overflow: hidden; text-overflow: ellipsis; }
 #title { font-size: 20px; line-height: 26px; }
 #group { height: 17px; font-size: 12px; line-height: 17px; color: var(--dim); }
-#facts { flex: none; display: flex; gap: 24px; font-size: 12px; line-height: 16px; }
+/* Without room for all, whole columns go: they wrap to a line that is out of sight. */
+#facts { flex: 0 1 auto; min-width: 0; height: 48px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 24px; font-size: 12px; line-height: 16px; }
 #facts dl { margin: 0; width: 214px; }
 #facts dl:last-child { width: 278px; }
 #facts dl > div { display: flex; justify-content: space-between; gap: 12px; }
 #facts dt { color: var(--dim); }
 #facts dd { margin: 0; font-weight: 600; }
-/* As wide as most prices need, so that the figures beside it stay where they are. The line below is for the price outside regular trading, and keeps its place without one. */
-#last { flex: none; min-width: 262px; }
-#last div { display: flex; gap: 10px; align-items: baseline; justify-content: flex-end; }
-#last div + div { gap: 6px; height: 16px; font-size: 12px; line-height: 16px; color: var(--dim); }
-#last strong { color: var(--ink); }
-#last b { font-size: 26px; line-height: 30px; }
-#last div:first-child span { font-size: 15px; font-weight: 600; }
+/* Two blocks of the same kind: the price outside regular trading, and the last one of it. As wide as most prices need, so that what's beside them stays where it is. */
+#last { flex: none; display: flex; gap: 16px; }
+#last > div { min-width: 215px; padding-left: 12px; border-left: 1px solid var(--line); }
+#last > div:empty { border-color: transparent; }
+#last > [hidden] { display: none; }
+#last div div { display: flex; gap: 8px; align-items: baseline; }
+#last :is(b, strong) { font-size: 24px; line-height: 28px; font-weight: 700; }
+#last span { font-size: 13px; font-weight: 600; }
+#last small { display: block; height: 16px; font-size: 12px; line-height: 16px; color: var(--dim); }
 
 /* Less room: a long name takes two smaller lines, in the same height. */
 @media (max-width: 1300px) {
-  #masthead, #facts { gap: 16px; }
+  #masthead { gap: 16px; }
+  #facts { column-gap: 16px; }
   #title { font-size: 15px; line-height: 17px; max-height: 34px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
 
 @media (max-width: 760px) {
   body > header, #masthead { height: auto; flex-wrap: wrap; padding: 6px 10px; }
   #masthead { gap: 6px 20px; }
-  #company { flex-basis: 100%; }
+  #company, #facts { flex-basis: 100%; }
+  #facts { justify-content: flex-start; }
+  /* Side by side on a phone, and below each other where even that is too wide. */
+  #last { flex-wrap: wrap; gap: 4px 12px; }
+  #last > div { min-width: 0; padding-left: 8px; }
+  #last > div:empty { display: none; }
+  #last > div:first-child { padding-left: 0; border-left: 0; }
+  #last :is(b, strong) { font-size: 20px; }
+  #last span { font-size: 12px; }
+  #last div div { gap: 6px; }
 }
