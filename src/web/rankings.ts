@@ -43,7 +43,6 @@ const withScores = (prices: BulkStatus | null, { ratings, grades }: Reports): Ra
     combined: grades?.strength?.combined[symbol] ?? null,
     strength: ratings?.ratings[symbol]?.months12 ?? null,
     earnings: grades?.ranks[symbol]?.earnings ?? null,
-    industry: grades?.strength?.industry[symbol] ?? null,
   }),
 });
 
