@@ -145,7 +145,7 @@ export function makeLive(client: Patient, clock = Date.now, kept = nothingKept()
 
   function askBar(symbol: string) {
     // Only next to the days before does it show that an index's volume is just a part.
-    const isMonth = isIndex(symbol) && phaseAt(clock()) === "after";
+    const isMonth = isIndex(symbol) && !isOpen(clock());
     return ask(`${HOST}/chart/${encodeURIComponent(yahooName(symbol))}?range=${isMonth ? "1mo" : "1d"}&interval=1d`, (answer) => {
       const fetched = clock(), today = readDay(symbol, answer as DayAnswer, isMonth, fetched);
       bars.set(symbol, { today, fetched });
