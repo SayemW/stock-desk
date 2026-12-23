@@ -19,6 +19,9 @@ const whole: DayFacts = {
 
 test("a whole day passes, and each thing that can be wrong is named", () => {
   assert.deepEqual(problems(whole), []);
+  // As on 23 December 2026, with 174 that didn't trade, and fewer still on a half day.
+  for (const upToDate of [5710, 5600]) assert.deepEqual(problems({ ...whole, upToDate }), []);
+  assert.match(problems({ ...whole, upToDate: 5500 }).join(), /Only 5500 of 5890/);
   const wrong: [Partial<DayFacts>, RegExp][] = [
     [{ indexDay: "2026-12-21" }, /S&P 500 ends on 2026-12-21/],
     [{ prices: { ok: 5000, none: 5, failed: 0 } }, /Prices: 895 of 5900 stocks weren't reached/],
