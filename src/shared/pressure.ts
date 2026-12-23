@@ -1,5 +1,6 @@
 // Buying against selling, from daily bars.
 import { pressureLetter, pressureScore } from "./formulas.ts";
+import { hasVolume } from "./volume.ts";
 import type { Bar } from "./types.ts";
 
 /** About ten weeks: with fewer days there is no letter. */
@@ -14,6 +15,6 @@ const valid = (b: PressureBar) =>
 export function volumePressure(bars: readonly PressureBar[]) {
   const days = bars.filter(valid);
   if (days.length < SESSIONS + 1 || !days.slice(-SESSIONS).some((b) => b.volume)) return null;
-  const score = pressureScore(days.slice(1).map((day, i) => ({ ...day, before: days[i]!.close })));
+  const score = pressureScore(days.slice(1).map((day, i) => ({ ...day, volume: hasVolume(day) ? day.volume : null, before: days[i]!.close })));
   return score === null ? null : { grade: pressureLetter(score, days.length), score };
 }
