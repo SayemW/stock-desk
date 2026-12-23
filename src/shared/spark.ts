@@ -6,12 +6,13 @@ export const SPARK_MOST = 20;
 /** Yahoo writes BRK.B as BRK-B. */
 export const yahooName = (symbol: string) => symbol.replace(".", "-");
 
-interface Entry {
-  meta: { chartPreviousClose?: number | null; regularMarketVolume?: number | null; regularMarketDayHigh?: number | null; regularMarketDayLow?: number | null };
+export interface SparkEntry {
+  meta: { chartPreviousClose?: number | null; regularMarketVolume?: number | null; regularMarketDayHigh?: number | null; regularMarketDayLow?: number | null;
+    firstTradeDate?: number | null; regularMarketTime?: number; currentTradingPeriod?: { regular?: { end: number } } };
   timestamp?: number[];
   indicators?: { quote?: { close?: (number | null)[] }[] };
 }
-export interface SparkAnswer { spark: { result?: { symbol: string; response?: Entry[] }[] | null } }
+export interface SparkAnswer { spark: { result?: { symbol: string; response?: SparkEntry[] }[] | null } }
 
 /** A stock's latest day so far. What Yahoo doesn't give is null. */
 export interface SparkDay {
@@ -37,7 +38,7 @@ const EVERY = 15_000;
 /** By Yahoo's own symbols, which have a dash for a dot. */
 export const sparkUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=1d${anew(now, EVERY)}`;
 
-function dayOf({ meta, timestamp, indicators }: Entry): SparkDay | null {
+function dayOf({ meta, timestamp, indicators }: SparkEntry): SparkDay | null {
   const price = indicators?.quote?.[0]?.close?.at(-1), seconds = timestamp?.at(-1);
   if (price == null || seconds == null) return null;
   return {

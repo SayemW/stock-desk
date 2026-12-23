@@ -31,7 +31,7 @@ try {
       performance.setResourceTimingBufferSize(4000);
       for(let i=0;i<50;i++) {
         const before=location.hash;
-        const key=Math.floor(i/10)%2===0?'ArrowDown':'ArrowUp';
+        const key=['ArrowDown','ArrowUp'][Math.floor(i/10)%2];
         const start=performance.now();
         document.body.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
         const dispatch=performance.now()-start;
