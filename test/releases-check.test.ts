@@ -12,7 +12,7 @@ const table = (...rows: string[]) => [HEAD, ...rows, ""].join("\n");
 test("a table of figures passes, with blanks where a release gives none", () => {
   const csv = table(`AAA,2026-09-30,1.25,-0.4,1.1,-0.52,${FILING},table: diluted`, `BRK.B,,,,,,,no release found`);
   assert.deepEqual(faults(csv), []);
-  assert.equal(summary(csv), "2 rows for 2 companies; adjusted EPS in 1 (1 companies), with the year before in 1; 1 without a quarter.");
+  assert.equal(summary(csv), "2 rows for 2 companies; adjusted EPS in 1 (1 companies), with the year before in 1; 1 without a quarter. 0 quarters are given again a year later: 0 the same, 0 far apart (0 companies), 0 of them with the other sign alone.");
 });
 
 test("text of a release, a person's address and other columns don't, and aren't repeated", () => {

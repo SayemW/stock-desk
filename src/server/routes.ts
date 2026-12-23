@@ -17,7 +17,7 @@ import { news } from "./news.ts";
 import { own, ownItem } from "./own-routes.ts";
 import { owners } from "./owners.ts";
 import { onPastDay } from "./past-routes.ts";
-import { figureStatus, priceStatus, ranks, status, storedIndex } from "./refresh.ts";
+import { figureStatus, priceStatus, ranks, status, storedDays, storedIndex } from "./refresh.ts";
 import { market, report } from "./reports.ts";
 import type { Person } from "./sessions.ts";
 import { figures, known, measured, numbers, ratedOf, row } from "./stock.ts";
@@ -113,7 +113,7 @@ export async function api(req: IncomingMessage, url: URL, person: Person | null)
   if (name === "own") return ownItem(req, person, { kind: arg, item: item ?? "" }, () => body(req));
   const route = from(ABOUT, name);
   if (route) return route(arg, request);
-  if (isGroup(arg) && name === "history") return groupHistory(arg, await storedIndex(false));
+  if (isGroup(arg) && name === "history") return groupHistory(arg, await storedDays(await storedIndex(false)));
   const symbol = await known(arg);
   const ask = from(OF_SYMBOL, name) ?? (symbol.startsWith("^") ? undefined : from(OF_STOCK, name));
   if (!ask) throw new HttpError(404, "Not found");

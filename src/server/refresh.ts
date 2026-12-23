@@ -2,7 +2,7 @@
 import { combine, priceParts, type Grades } from "../shared/combined.ts";
 import { companyGrades } from "./company-grades.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
-import { bulkStatus, download, storedDay } from "./bulk.ts";
+import { bulkStatus, download, storedDay, tradedDays } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
@@ -37,6 +37,21 @@ export async function storedIndex(look = true) {
   if (look || indexDay === undefined) indexDay = await storedDay(await stockSymbols());
   const day = indexDay;
   return day ? bars.filter((b) => b.time <= day) : bars;
+}
+
+let traded: { day: string; days: string[] } | null = null;
+
+/**
+ * The trading days up to the one the stored prices reach: the S&P 500's, and those on which most stocks have a
+ * price. For hours Yahoo can lack the index's latest day, and the ratings of all stocks would slip back by one.
+ */
+export async function storedDays(index: readonly { time: string }[]): Promise<{ time: string }[]> {
+  const day = indexDay;
+  if (!day || index.at(-1)?.time === day) return [...index];
+  // Reading them takes a moment, and a stock's page and each past day ask for them too.
+  if (traded?.day !== day) traded = { day, days: tradedDays(await stockSymbols(), day) };
+  const first = index[0]?.time ?? "";
+  return [...new Set([...index.map((b) => b.time), ...traded.days.filter((d) => d > first)])].sort().map((time) => ({ time }));
 }
 
 /** Brings every stock's recent prices up to date, saying how far it is, and ranks by them. */
@@ -108,14 +123,15 @@ async function rankStored() {
     await buildReports(stocks);
     throw error;
   });
-  const reports = reportsBuilder(stocks), strength = strengthBuilder(index, await listed(companies.values())), others = priceParts();
-  const groups = groupsBuilder(companies, index, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index);
+  const days = await storedDays(index);
+  const reports = reportsBuilder(stocks), strength = strengthBuilder(days, await listed(companies.values())), others = priceParts();
+  const groups = groupsBuilder(companies, days, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index);
   await readPrices(symbols, [reports, strength, others, groups, measures]);
   reports.finish();
   const prices = bulkStatus(symbols, false).complete ? strength.finish() : null;
   ratings = prices;
   groups.finish();
-  if (next && prices && prices.date === index.at(-1)?.time) next.strength = combine(currentGroups(), prices, next, others.parts);
+  if (next && prices && prices.date === days.at(-1)?.time) next.strength = combine(currentGroups(), prices, next, others.parts);
   measures.finish();
 }
 
