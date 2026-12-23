@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HttpError } from "../src/server/fetch.ts";
-import { makeLive, parseSpark, readRequest } from "../src/server/live.ts";
+import { FRESH, makeLive, parseSpark, readRequest } from "../src/server/live.ts";
 import { patient } from "../src/server/patient.ts";
+import { outsidesUrl } from "../src/shared/outside-hours.ts";
+import { sparkUrl } from "../src/shared/spark.ts";
 import { atPrice, clockTime, newestAt, phaseAt, settledAt, splitSince, withPrice, withToday, type LiveAnswer, type Phase } from "../src/shared/live.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
@@ -282,4 +284,14 @@ test("a new high or low counts as the year's, and a split doesn't move the marke
   const split = atPrice({ values: stored, priceDay: "2026-12-21" }, { price: 25, change: 0, day: "2026-12-22" });
   assert.deepEqual([split.marketValue, split.offHigh], [5000, -5]);
   assert.deepEqual(atPrice({ values: { price: null, marketValue: 5 }, priceDay: "2026-12-21" }, { price: 25, change: null, day: "2026-12-22" }), { price: 25, change: null });
+});
+
+test("each round of the rows asks Yahoo under a new address, as its own store keeps an answer for minutes", () => {
+  const at = (ms: number) => sparkUrl(["AAPL", "BRK-B"], TRADING + ms), outside = (ms: number) => outsidesUrl(["AAPL"], TRADING + ms);
+  assert.notEqual(at(0), at(FRESH.rows));
+  assert.notEqual(outside(0), outside(55_000));
+  // Those who ask close together share one answer in the host's store.
+  const start = Math.ceil(TRADING / 15_000) * 15_000 - TRADING;
+  assert.equal(at(start), at(start + 14_999));
+  assert.notEqual(at(start), at(start + 15_000));
 });
