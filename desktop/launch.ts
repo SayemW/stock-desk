@@ -22,8 +22,8 @@ export function program(slot: string, platform: NodeJS.Platform = process.platfo
 }
 
 export type Start = "up" | "busy" | "failed";
-/** A trial stays off the network: it's no first start that needs prices. */
-const OFFLINE = { BULK: "0", PUBLISHED: "0", NODE_USE_ENV_PROXY: "1", HTTP_PROXY: "http://127.0.0.1:9", HTTPS_PROXY: "http://127.0.0.1:9", NO_PROXY: "" };
+/** A trial stays off the network. */
+const OFFLINE = { NODE_USE_ENV_PROXY: "1", HTTP_PROXY: "http://127.0.0.1:9", HTTPS_PROXY: "http://127.0.0.1:9", NO_PROXY: "" };
 
 /** Ends it, by force if asking doesn't help: as long as it runs, no other can have the window. */
 async function end(child: ChildProcess, over: () => boolean, grace: number): Promise<void> {

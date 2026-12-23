@@ -125,6 +125,8 @@ function start() {
     "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY", "NODE_EXTRA_CA_CERTS"]) {
     if (process.env[key]) env[key] = process.env[key];
   }
+  // Out of sight it's no first start that needs prices.
+  if (trial) Object.assign(env, { BULK: "0", PUBLISHED: "0" });
   child = spawn(process.execPath, [join(import.meta.dirname, "src/server/start.mjs")], {
     env, cwd: data, stdio: ["ignore", "ignore", "inherit", "ipc"],
   });
