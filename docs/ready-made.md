@@ -103,6 +103,10 @@ Everything else that's secret is typed in at the host itself and stays there. On
 starts the daily build (`src/functions/build-start.ts`); GitHub's own timers are the second way. The two databases are found by their names, `stock-desk` and
 `stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
 
+**What may be public** is a fixed list of files and fields (`scripts/public-form.ts`). `scripts/public-check.ts DIR` holds a day's files against it and
+fails on anything else, so a price put beside the rest doesn't get out. It says where something is wrong and never the value. A new field has to be
+added to the list first. **Not part of the build yet.** It can't notice a price in a field that may hold a number.
+
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
 the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the
 code put back, the other one has to go back too.
