@@ -12,6 +12,8 @@ export const SALES_TAGS = [
   "us-gaap:SalesRevenueGoodsNet",
   "us-gaap:RevenuesNetOfInterestExpense",
   "ifrs-full:Revenue",
+  "ifrs-full:RevenueFromContractsWithCustomers",
+  "ifrs-full:RevenueAndOperatingIncome",
 ];
 /** All that some give: utilities, landlords, investment banks, and funds that lend to companies. Others have rent too, on the side. */
 const OWN_LINE_TAGS = [
@@ -26,7 +28,7 @@ const COST_TAGS = ["CostsAndExpenses", "OperatingExpenses", "NoninterestExpense"
 const COSTS_AT_MOST = 2;
 
 /** Lines that can be of the whole company or, beside another, of a small part of it. */
-const USUAL_PARTS = SALES_TAGS.slice(0, 3), RENT = "us-gaap:OperatingLeaseLeaseIncome";
+const USUAL_PARTS = [...SALES_TAGS.slice(0, 3), ...SALES_TAGS.slice(-3)], RENT = "us-gaap:OperatingLeaseLeaseIncome";
 /** A line that is mostly below this part of another one is of a part of the company. Losses on hedges are in the total, but take less, and not always. */
 const SMALL_PART = 0.25;
 

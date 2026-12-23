@@ -32,13 +32,16 @@ export function filed(data: CompanyFacts, tag: string, unit: string): Fact[] {
 /** Long enough for a company that reports once a year, with the time it takes to file. */
 const LATELY = 550 * 86_400_000;
 
+/** The names for what stands in a company's accounts. Others say what it pays SEC for the notes it sells, always in dollars. */
+const ACCOUNTS = ["us-gaap", "ifrs-full"];
+
 /**
  * The currency a company reports in, like "EUR": the one most of its amounts of late are in. Some also
  * give the latest year in dollars, so where as many are in two, it's the one with more in all years.
  */
 export function currencyOf(data: CompanyFacts, today = Date.now()): string {
   const since = new Date(today - LATELY).toISOString().slice(0, 10), amounts = new Map<string, { late: number; all: number }>();
-  for (const { units } of Object.values(data.facts ?? {}).flatMap((tags) => Object.values(tags))) {
+  for (const { units } of ACCOUNTS.flatMap((names) => Object.values(data.facts?.[names] ?? {}))) {
     for (const [unit, list] of Object.entries(units)) {
       if (!CURRENCY.test(unit)) continue;
       const { late, all } = amounts.get(unit) ?? { late: 0, all: 0 };
