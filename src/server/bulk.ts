@@ -30,7 +30,7 @@ export function bulkSplits(symbol: string): Split[] {
 /** Prices this recent aren't fetched again, unless a session's have become final since. */
 const FRESH = 12 * 3_600_000;
 /** So many minutes after the close a session's prices are taken for final, as by the daily build. */
-const SETTLED = 75;
+export const SETTLED = 75;
 /** Prices fetched before this are fetched again: those from during a session have its day half done, and right after it the closing auction can be missing. */
 export const freshSince = (now: number): number => Math.max(now - FRESH, closedAt(lastClosedSession(now, SETTLED)) + SETTLED * 60_000);
 /** Older than this and they can't be compared with the rest. */
@@ -141,6 +141,11 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", history: Histor
       reading = CASE WHEN excluded.outcome = 'failed' THEN prices.reading ELSE excluded.reading END`)
     .run(symbol, outcome, history && JSON.stringify(history.bars), Date.now(), history && JSON.stringify(history.splits),
       history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null, PRICE_READING);
+}
+
+/** A stock's days with a later one put after them. What came with its history stays. */
+export function saveBars(symbol: string, bars: readonly Bar[]): void {
+  db.prepare("UPDATE prices SET bars = ?, outcome = 'ok', fetched_at = ? WHERE symbol = ?").run(JSON.stringify(bars), Date.now(), symbol);
 }
 
 interface Options {

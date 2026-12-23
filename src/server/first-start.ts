@@ -11,11 +11,19 @@ export function likelyFirst(symbols: readonly string[]): string[] {
   return symbols.toSorted((a, b) => (of(a) === of(b) ? 0 : of(b) - of(a)));
 }
 
-/** Whether the first download isn't over: also after a restart on the way. Prices of any age count, and having none to give. */
-export function isFirst(symbols: readonly string[]): boolean {
-  const have = new Set(db.prepare("SELECT symbol FROM prices WHERE bars IS NOT NULL OR outcome = 'none'").all().map((r) => String(r.symbol)));
-  return !covers(symbols.filter((s) => have.has(s)).length, symbols.length);
+const settledOnes = () => new Set(db.prepare("SELECT symbol FROM prices WHERE bars IS NOT NULL OR outcome = 'none'").all().map((r) => String(r.symbol)));
+
+/** How many have whole days, of any age, or none to give. */
+export const settled = (symbols: readonly string[]): number => symbols.length - unsettled(symbols).length;
+
+/** Those still to be asked for. */
+export function unsettled(symbols: readonly string[]): string[] {
+  const have = settledOnes();
+  return symbols.filter((s) => !have.has(s));
 }
+
+/** Whether the first download isn't over: also after a restart on the way. */
+export const isFirst = (symbols: readonly string[]): boolean => !covers(settled(symbols), symbols.length);
 
 /** After so many, and then after every 500, everything that needs all stocks is worked out from those there are. */
 const EARLY = [100, 250];
@@ -27,13 +35,3 @@ const TELLING = 20;
 /** Minutes until all are there, by the pace so far; null while that says nothing. */
 export const minutesLeft = (done: number, total: number, ms: number): number | null =>
   (done < TELLING ? null : Math.ceil(((total - done) * ms) / done / 60_000));
-
-/** What the top bar says meanwhile, and the sentence behind it. After a restart, `before` were there already. */
-export function sayFirst(done: number, total: number, ms: number, before = 0) {
-  const minutes = minutesLeft(done, total, ms);
-  return {
-    textContent: `First download: ${before + done} of ${before + total}${minutes ? `, ${minutes} min left` : ""}`,
-    title: "The app fetches two years of prices for all stocks, only this once and the most widely held first. Screens and reports fill meanwhile. If you close the app, it carries on where it stopped.",
-    className: "first",
-  };
-}

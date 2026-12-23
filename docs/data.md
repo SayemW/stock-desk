@@ -5,6 +5,7 @@ These answered without a key on 22 December 2026:
 | What | Where |
 |---|---|
 | Daily prices and volume, full history, splits, dividends | `https://query1.finance.yahoo.com/v8/finance/chart/AAPL?period1=0&period2=9999999999&interval=1d` |
+| Closing prices of 20 stocks at once, for the first start: two years, no volume, highs, lows or splits, and some days missing | `https://query1.finance.yahoo.com/v7/finance/spark?symbols=AAPL,MSFT&range=2y&interval=1d` |
 | Company figures from filings | `https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json` |
 | Every US stock and fund, with its exchange | `https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt` |
 
