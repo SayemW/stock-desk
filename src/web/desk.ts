@@ -11,7 +11,7 @@ import { REPORTS as TITLES } from "../shared/reports.ts";
 import { search } from "../shared/search.ts";
 import { fromTable, justReported, listedReport, readAsked, readScreen, resultsExpected, rowOf, screen, topRated, trendReport, values, type Stocks } from "../shared/stocks.ts";
 import { isTrend, TREND_REPORTS } from "../shared/trend-reports.ts";
-import { isDay, sessionBy } from "../shared/past-day.ts";
+import { isDay, sessionBy, type PastDay } from "../shared/past-day.ts";
 import type { SymbolInfo } from "../shared/types.ts";
 import { groupHistory, IN_GROUPS, inGroup, stocksReport } from "./desk-groups.ts";
 import { makeAbout, type Ask } from "./desk-stock.ts";
@@ -187,13 +187,21 @@ export function makeDesk(get: GetFile, past?: PastFiles) {
     }));
   }
 
-  return function answer(path: string, payload?: unknown, day: string | null = null): Promise<unknown> | null {
-    if (day === null) return latest(path, payload);
+  /** The page goes to a day only once that is there. At home it takes a while to make, and the page says so meanwhile. */
+  async function dayFor(path: string) {
+    const found = await latest(path) as PastDay;
+    if (!past?.near) await answer("scores", undefined, found.day);
+    return found;
+  }
+
+  function answer(path: string, payload?: unknown, day: string | null = null): Promise<unknown> | null {
+    if (day === null) return path.startsWith("past?") ? dayFor(path) : latest(path, payload);
     if (!past) return null;
     const found = days.get(day) ?? onDay(day, past);
     days.delete(day);
     days.set(day, found);
     if (days.size > DAYS) days.delete(days.keys().next().value!);
     return found(path, payload);
-  };
+  }
+  return answer;
 }

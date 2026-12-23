@@ -62,6 +62,8 @@ test("a stock ends on the past day, with only what was out by then", async () =>
   // It has older prices than these, although what is left is less than two years.
   assert.equal(prices.older, true);
   assert.deepEqual(figures.quarters.map((q) => q.end), ["2026-03-31", "2026-06-30"]);
+  // The same without the older ones, for while those are asked for.
+  assert.deepEqual((await ask<Financials>("recent-financials/OLD")).quarters.map((q) => q.end), ["2026-06-30"]);
   // The prices don't wait for the day's file, and don't need it.
   assert.deepEqual(days, []);
   await assert.rejects(ask("history/NEW"), /wasn't traded yet/);
@@ -94,9 +96,15 @@ test("screens and reports run over the past day, and say what they can't", async
 });
 
 test("which day is meant, and one that isn't there", async () => {
-  const { ask } = desk(), found = await ask<PastDay>("past?day=2026-10-05", undefined, null);
+  const { ask, days } = desk(), found = await ask<PastDay>("past?day=2026-10-05", undefined, null);
+  assert.deepEqual(days, [DAY]);
   assert.deepEqual([found.day, found.before, found.after, found.last], [DAY, "2026-10-04", "2026-10-06", "2026-12-20"]);
   await assert.rejects(ask("past?day=2020-01-01", undefined, null), /can't be shown/);
   await assert.rejects(ask("past?day=soon", undefined, null), /Not a day/);
-  await assert.rejects(ask("scores", undefined, "2026-10-06"), /aren't there/);
+  // The page stays where it is, and says why.
+  await assert.rejects(ask("past?day=2026-10-06", undefined, null), /aren't there/);
+  // At home the page goes there at once, and the day is worked out meanwhile.
+  const home = desk(true);
+  assert.equal((await home.ask<PastDay>("past?day=2026-10-06", undefined, null)).day, "2026-10-06");
+  assert.deepEqual(home.days, []);
 });
