@@ -88,20 +88,28 @@ export function startLive({ open, rows, show }: LiveOptions) {
   }, (answer) => { show(answer, null); also?.act(answer.quotes); });
   const ask = () => { void askOpen(); void askRows(); };
 
-  let settling: number | undefined, stepped = -Infinity, asking: number | undefined, begun = -Infinity;
+  let settling: number | undefined, stepped = -Infinity, asking: number | undefined, begun = -Infinity, sure = false;
   function opened() {
     const now = Date.now(), quick = now - stepped < SETTLED * 1.3;
     stepped = now;
     clearTimeout(settling);
     settling = window.setTimeout(() => void askOpen(true), quick ? SETTLED : 250);
   }
-  /** Several calls close together make one request, and going on and on at most one a second. */
-  function refresh() {
+  /** Other rows are in view. Several calls close together make one request, and going on and on at most one a second; none where all have been asked for. That's looked at later, as a step to the next stock is to be drawn first. */
+  function scrolled() {
     asking ??= window.setTimeout(() => {
       asking = undefined;
+      if (!sure && rows(LEFT).every((symbol) => covered.has(symbol))) return;
+      sure = false;
       begun = Date.now();
       void askRows(true);
     }, Math.max(250, begun + 1000 - Date.now()));
+  }
+
+  /** Whatever was asked for before. */
+  function refresh() {
+    sure = true;
+    scrolled();
   }
 
   document.addEventListener("visibilitychange", () => {
@@ -110,8 +118,7 @@ export function startLive({ open, rows, show }: LiveOptions) {
   ask();
   return {
     refresh,
-    /** Other rows are in view: those asked for ahead have their prices. */
-    scrolled() { if (!rows(LEFT).every((symbol) => covered.has(symbol))) refresh(); },
+    scrolled,
     /** Another stock is open. */
     opened,
     /** One panel at a time; null when it's closed. */
