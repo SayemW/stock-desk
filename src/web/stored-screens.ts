@@ -16,12 +16,12 @@ export interface SavedScreen {
 
 export const key = "stock-desk:screens";
 
-/** The letter for buying and selling pressure, which only counts in the Composite Rating now. */
-const GONE = "pressure";
+/** Buying and selling pressure, and the group's rating: they only count in the Composite Rating now. */
+const GONE = new Set<unknown>(["pressure", "industryRating"]);
 
 function rests(rule: unknown) {
   const measure = (rule as Rule | null)?.measure;
-  return measure === GONE || (!PATTERNS && measure === PATTERN_MEASURE);
+  return GONE.has(measure) || (!PATTERNS && measure === PATTERN_MEASURE);
 }
 
 /** Every screen in the storage, also one that has only resting rules. */

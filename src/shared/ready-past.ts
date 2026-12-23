@@ -16,6 +16,16 @@ export interface PastFile {
   splits: SplitsFile;
 }
 
+/** At the host a day is given out in this form, named in the header `x-form`: zipped, and that as text. */
+export const PAST_FORM = "gzip-base64";
+
+/** The file out of the answer to /n/past/DAY, which is plain at home. */
+export async function pastOf(answer: Response): Promise<PastFile> {
+  if (answer.headers.get("x-form") !== PAST_FORM) return answer.json() as Promise<PastFile>;
+  const zipped = Uint8Array.from(atob(await answer.text()), (letter) => letter.charCodeAt(0));
+  return new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream("gzip"))).json() as Promise<PastFile>;
+}
+
 /** Every split after some day, by symbol. */
 export type SplitsFile = Record<string, [date: string, ratio: number][]>;
 

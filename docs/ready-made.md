@@ -29,10 +29,12 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
 
 - **Two years and not five** in a stock's file, until we know how long the upload takes: it is 24 MB a night instead of 60. The rest of
   the history is asked for when somebody looks further back.
-- **No file holds the closing prices of all stocks.** A length nobody made a file for is said to be missing, not guessed.
+- **One file holds the last close of every stock: `first`,** as the list sorts and screens by it. Past days hold that day's.
+- A length nobody made a file for is said to be missing, not guessed.
 - **Every file with a price goes through the sign-in check,** `first`, `table`, `period` and `past` too. A new kind of file is closed until somebody opens it.
 - Files are zipped the night before and handed on unread.
-- `past/DAY` counts once however many nights are held, but may have to be sent again each night. If so, it goes to D1, a row a day.
+- **`past/DAY` is in a database of its own (D1, `migrations-past`), not among the files,** which are sent anew each night. A day is 11 rows of zipped text, about 1 MB; 250 days are about 240 MB of the 500 that a free database holds. A person can open 40 different ones a day, as each has a price of every stock.
+  `scripts/ready-past.ts` writes what puts them there, and what clears away the days that can't be shown any more. `pastOf` in `shared/ready-past.ts` reads the answer, at home too.
 
 ## The functions
 
@@ -43,7 +45,7 @@ allows on a first call. Google is asked for no e-mail address.
 | Function | Notes |
 |---|---|
 | sign-in, session, deleting an account | Google only. Deleting takes everything with that person in it |
-| files | the sign-in check and a most of different stocks a day per person, then the file |
+| files | the sign-in check and a most of different stocks and past days a day per person, then the file |
 | own things | by person and time, asked for on coming back and every five minutes |
 | live prices | 20 stocks a request to Yahoo, one answer for everybody for a minute; while the market is closed only the open stock's price outside regular trading (`shared/outside-hours.ts`), one request for one stock |
 | long history, minutes, news | the answer handed on unread; the browser reads it |

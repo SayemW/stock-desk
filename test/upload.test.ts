@@ -25,10 +25,10 @@ test("only one workflow gets the host's key: by hand, on main, behind the enviro
   const having = readdirSync(".github/workflows").filter((file) => /CLOUDFLARE|environment: host/.test(workflow(file)));
   assert.deepEqual(having, ["upload.yml"]);
   const text = workflow("upload.yml"), [head, ...rest] = text.split("\n      - ");
-  assert.match(head!, /\non:\n {2}workflow_dispatch:\npermissions:\n {2}contents: read\n/);
+  assert.match(head!, /\non:\n {2}workflow_dispatch:\n(?: {4,}.*\n)*permissions:\n {2}contents: read\n/);
   assert.match(head!, /\n {4}if: github\.ref == 'refs\/heads\/main'\n[^]*\n {4}environment: host\n/);
   assert.deepEqual(rest.filter((step) => step.includes("secrets.")).map((step) => step.split("\n")[0]), ["name: Send"]);
   assert.equal(rest.at(-1)!.split("\n")[0], "name: Send");
-  assert.doesNotMatch(text, /artifact@|cache@|cache\/save|SEC_CONTACT/);
+  assert.doesNotMatch(text, /artifact@|actions\/cache|cache:|SEC_CONTACT/);
   assert.ok(rest.filter((step) => /npm (ci|i)/.test(step)).every((step) => step.includes("--ignore-scripts")));
 });

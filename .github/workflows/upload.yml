@@ -2,6 +2,11 @@ name: Upload to the host
 # By hand only. The environment gives its key to main alone, and the owner lets each run through by a click.
 on:
   workflow_dispatch:
+    inputs:
+      past:
+        description: How many past days to send; more than the night's 10 only to fill the database
+        type: number
+        default: 10
 permissions:
   contents: read
 concurrency:
@@ -27,17 +32,14 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts
         working-directory: host
-      # The figures of the last daily build. Only read here: this run keeps nothing.
-      - uses: actions/cache/restore@v4
-        with:
-          path: data
-          key: daily-data-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: daily-data-
       - run: npm run build
       # Outside the checkout. The files hold prices: never an artifact, never in a cache. It fails unless the
       # night is whole, and then nothing is sent.
       - name: Make the night's files
-        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night"
+        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night" "$PAST"
+        env:
+          PAST: ${{ inputs.past }}
+          GH_TOKEN: ${{ github.token }}
       - name: Send
         run: node scripts/upload.ts "$RUNNER_TEMP/night"
         env:

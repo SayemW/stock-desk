@@ -1,9 +1,12 @@
 name: Daily data
 on:
   schedule:
-    # After the close in New York, summer and winter; the second is for when the first failed.
+    # After the close in New York, summer and winter. GitHub may start a run late or leave it out, and a
+    # build may fail: each later one looks first, and is over in seconds where the day is published.
     - cron: "17 22 * * 1-5"
-    - cron: "43 3 * * 2-6"
+    - cron: "43 0,6,9 * * 2-6"
+    # On Sunday and Monday too, for Friday's.
+    - cron: "43 3 * * *"
   workflow_dispatch:
     inputs:
       force:
