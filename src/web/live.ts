@@ -17,6 +17,10 @@ export interface LiveOptions {
   show: (answer: LiveAnswer, open: string | null) => void;
 }
 
+const HALF_HOUR = 1_800_000;
+/** While the market isn't open: a minute, or less so that the first request comes just after the opening, which is on a half hour. */
+export const untilNext = (now: number) => Math.min(PACE.quiet, HALF_HOUR - now % HALF_HOUR + 500);
+
 type Wanted = { symbols: string[]; open: string | null };
 
 /**
@@ -29,7 +33,7 @@ function rhythm(every: number, wanted: () => Wanted, show: LiveOptions["show"]) 
     clearTimeout(timer);
     if (document.hidden) return;
     const mine = ++request, what = wanted();
-    let wait = PACE.quiet;
+    let wait = untilNext(Date.now());
     if (what.open || what.symbols.length) {
       const answer = await post<LiveAnswer>("live", what).catch(() => null);
       // A newer request has its own answer and its own timer.
