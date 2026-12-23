@@ -152,7 +152,7 @@ export function meets(rule: Rule, value: Value): boolean {
   return value >= (rule.from ?? "") && value <= (rule.to ?? "9999");
 }
 
-/** The daily bars a stock is measured from, packed so that every stock's fit in memory. Never written to: a past day's may be a view of the latest ones. */
+/** The daily bars a stock is measured from, packed so that every stock's fit in memory. NaN is a price or volume that isn't known. Never written to: a past day's may be a view of the latest ones. */
 export interface Series {
   time: string[];
   close: Float64Array;
@@ -213,7 +213,8 @@ function ofFullDay(s: Series, full: number): Record<string, Value> {
 
 /** Whether each average is over the next longer one; null while one is missing. */
 function averagesInOrder(closes: number[], lengths: number[]): boolean | null {
-  const found = lengths.map((length) => sma(closes, length).at(-1) ?? null);
+  // Only the days since the last one that isn't known.
+  const since = closes.slice(closes.findLastIndex(Number.isNaN) + 1), found = lengths.map((length) => sma(since, length).at(-1) ?? null);
   return found.includes(null) ? null : found.every((v, i) => !i || found[i - 1]! > v!);
 }
 
@@ -223,6 +224,7 @@ function averageRising({ close }: Series): number | null {
   for (let end = close.length; end >= 200 && averages.length <= MOST_RISING; end -= 20) averages.push(mean(close, end - 200, end));
   if (averages.length < 2) return null;
   const stops = averages.findIndex((average, i) => i > 0 && averages[i - 1]! <= average);
+  if (averages.slice(0, stops < 0 ? averages.length : stops + 1).some(Number.isNaN)) return null;
   return (stops < 0 ? averages.length : stops) - 1;
 }
 
@@ -233,6 +235,7 @@ function lineOffHigh(s: Series, year: number, index: ReadonlyMap<string, number>
     const at = index.get(s.time[i]!);
     if (at) line.push(s.close[i]! / at);
   }
+  if (line.some(Number.isNaN)) return null;
   // Half a year at least, and only if it reaches the latest day.
   return line.length >= 126 && index.has(s.time.at(-1)!) ? percentChange(line.at(-1)!, Math.max(...line)) : null;
 }

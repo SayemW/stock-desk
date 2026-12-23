@@ -1,0 +1,69 @@
+// The first download of all stocks takes most of an hour. Their closes come first, in some minutes, so that what
+// needs no more is there for every stock from the start. A store of their own: nothing takes them for whole days.
+import { db } from "./db.ts";
+// Makes the table of the whole days, which take the closes' place.
+import { freshSince } from "./bulk.ts";
+import { foundSplits } from "./found-splits.ts";
+import { bulk } from "./yahoo.ts";
+import { barsFrom, closesUrl, isLost, onSessions, readCloses, type Closes } from "../shared/closes.ts";
+import { newYork, sessionBefore } from "../shared/calendar.ts";
+import { CORRECTIONS } from "../shared/corrections.ts";
+import { readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
+import type { Bar } from "../shared/types.ts";
+
+db.exec("CREATE TABLE IF NOT EXISTS closes (symbol TEXT PRIMARY KEY, found TEXT NOT NULL, fetched_at INTEGER NOT NULL)");
+
+const WITHOUT_DAYS = "symbol NOT IN (SELECT symbol FROM prices WHERE bars IS NOT NULL OR outcome = 'none')";
+
+type Client = (url: string) => Promise<Response>;
+const ask = async (client: Client, url: string) => (await (await client(url)).json()) as SparkAnswer;
+
+/** The closes of some stocks, by Yahoo's symbol. A lost day's comes from the answer for the day after, as long as that is the latest. */
+async function fetchCloses(client: Client, names: readonly string[]): Promise<Map<string, Closes>> {
+  const found = readCloses(await ask(client, closesUrl(names)));
+  if (!found.size) return found;
+  const days = [...found.values()].flatMap((s) => [s.days[0]!, s.days.at(-1)!]).sort(), start = days[0]!, last = days.at(-1)!, before = sessionBefore(last);
+  const now = isLost(found.values(), before) ? readSpark(await ask(client, sparkUrl(names, Date.now()))) : new Map<string, never>();
+  return new Map([...found].map(([name, closes]) => {
+    const day = now.get(name), known = day && newYork(day.at).day === last ? day.previousClose : null;
+    return [name, onSessions(closes, start, (at) => (at === before ? known : null))];
+  }));
+}
+
+/**
+ * The closes of all `symbols` that have neither days nor fresh closes yet. The first refusal or failure ends it, and
+ * says so: the whole days come all the same. Left out are those whose prices we put right, which takes whole days.
+ */
+export async function downloadCloses(symbols: readonly string[], { client = bulk, progress }: { client?: Client; progress?(done: number): void } = {}): Promise<"all" | "stopped"> {
+  const have = new Set(db.prepare(`SELECT symbol FROM closes WHERE fetched_at > ? UNION SELECT symbol FROM prices WHERE bars IS NOT NULL OR outcome = 'none'`).all(freshSince(Date.now())).map((r) => String(r.symbol)));
+  const corrected = new Set(CORRECTIONS.map((c) => c.symbol)), queue = symbols.filter((s) => !have.has(s) && !corrected.has(s) && !foundSplits(s).length);
+  const save = db.prepare("INSERT OR REPLACE INTO closes VALUES (?, ?, ?)");
+  for (let at = 0; at < queue.length; at += SPARK_MOST) {
+    const some = queue.slice(at, at + SPARK_MOST);
+    try {
+      const found = await fetchCloses(client, some.map(yahooName));
+      for (const symbol of some) {
+        const closes = found.get(yahooName(symbol));
+        if (closes) save.run(symbol, JSON.stringify(closes), Date.now());
+      }
+      progress?.(at + some.length);
+    } catch (error) {
+      console.error(`Closes stopped after ${at} of ${queue.length} stocks:`, (error as Error).message);
+      return "stopped";
+    }
+  }
+  return "all";
+}
+
+/** Of those without whole days yet, the closes as bars, one stock at a time. */
+export function* closesOnly(): Generator<[symbol: string, bars: Bar[], firstTrade: string | null]> {
+  for (const row of db.prepare(`SELECT symbol, found FROM closes WHERE ${WITHOUT_DAYS} ORDER BY symbol`).iterate()) {
+    const closes = JSON.parse(String(row.found)) as Closes;
+    yield [String(row.symbol), barsFrom(closes), closes.firstTrade];
+  }
+}
+
+export const closesCount = () => Number(db.prepare(`SELECT count(*) AS n FROM closes WHERE ${WITHOUT_DAYS}`).get()!.n);
+
+/** Once the whole days are there. */
+export const forgetCloses = () => { db.exec("DELETE FROM closes"); };
