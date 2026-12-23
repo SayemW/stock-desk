@@ -8,7 +8,7 @@ import { openBrowser, type Page } from "../../scripts/browser.ts";
 import { message } from "../trades.ts";
 import { openDesk, STOCKS } from "./desk.ts";
 
-const [first, second] = STOCKS.map((s) => s.symbol) as [string, string];
+const [first, second, third] = STOCKS.map((s) => s.symbol) as [string, string, string];
 /** 23:27 in New York, of the latest day before this one that leads into a session. */
 const NIGHT = (() => {
   let at = Math.floor(Date.now() / 86_400_000) * 86_400_000 + (4 * 60 + 27) * 60_000;
@@ -19,6 +19,7 @@ const NIGHT = (() => {
   }
 })();
 const asked: string[] = [];
+let rows: string[] = [];
 let desk: Awaited<ReturnType<typeof openDesk>>, page: Page, stream: WebSocketRoute | undefined;
 before(async () => {
   // With the rules it has online, which the frame has to get along with.
@@ -27,9 +28,12 @@ before(async () => {
   page.tab.setDefaultTimeout(20_000);
   await page.tab.clock.install({ time: NIGHT });
   await page.tab.route("**/api/live", (route) => {
-    const { open } = route.request().postDataJSON() as { open: string | null };
+    const { open, symbols } = route.request().postDataJSON() as { open: string | null; symbols: string[] };
+    if (!open) rows = symbols;
+    // The third is answered only as a row.
+    if (open === third) return;
     const outside = open === second ? { symbol: second, when: "night", price: 41, close: 40, at: NIGHT, untimed: true } : undefined;
-    return route.fulfill({ json: { phase: "closed", quotes: {}, today: null, outside } });
+    return route.fulfill({ json: { phase: "closed", quotes: {}, today: null, outside, ...(!open && { outsides: [{ symbol: third, when: "night", price: 31, close: 30, at: NIGHT - 300_000 }] }) } });
   });
   await page.tab.routeWebSocket(/yahoo/, (socket) => {
     stream = socket;
@@ -79,6 +83,26 @@ test("another stock has its own, also where the ordinary answer gave no time, an
   await page.tab.locator(`#tablewrap tr[data-symbol="${first}"]`).click();
   await page.tab.waitForFunction(() => /11:27 PM/.test(document.querySelector("#last")!.firstElementChild!.textContent!));
   assert.equal(await says(1), "10.50 +0.50 (+5.0%) Overnight, 11:27 PM");
+});
+
+test("a stock opened from the list has its price at once, from the answer about the rows", async () => {
+  assert.ok(rows.includes(third), rows.join());
+  await page.tab.locator(`#tablewrap tr[data-symbol="${third}"]`).click();
+  // No clock runs here: nothing is asked for in between.
+  await page.tab.waitForFunction((name) => document.querySelector("#title")!.textContent!.includes(name) && document.querySelector("#last")!.textContent, third);
+  assert.equal(await says(1), "31.00 +1.00 (+3.3%) Overnight, 11:22 PM");
+  await page.tab.locator(`#tablewrap tr[data-symbol="${first}"]`).click();
+});
+
+test("in the night the rows next to those in view are asked for as well", async () => {
+  await page.tab.setViewportSize({ width: 1440, height: 420 });
+  await page.tab.clock.runFor(400);
+  const inView = await page.tab.evaluate(() => {
+    const { top, bottom } = document.querySelector("#tablewrap")!.getBoundingClientRect();
+    return [...document.querySelectorAll<HTMLElement>("#tablewrap tr[data-symbol]")].filter((row) => { const box = row.getBoundingClientRect(); return box.bottom > top && box.top < bottom; }).length;
+  });
+  await until(() => rows.length > inView);
+  assert.ok(rows.length > inView + 3, `${rows.length} asked for, ${inView} in view`);
 });
 
 test("with less room the figures go first, and both prices stay whole", async () => {

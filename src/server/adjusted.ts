@@ -12,9 +12,9 @@ import type { Pair } from "../shared/release-eps.ts";
 import type { AdjustedEps, Period, Split } from "../shared/types.ts";
 
 /** Raised when releases are read better, so that each company's are read once more. */
-export const READER = 3;
+export const READER = 4;
 /** What these kept is still good, but for the companies with a reading that `isDoubtful`. */
-const STILL_GOOD: readonly unknown[] = [1, 2];
+const STILL_GOOD: readonly unknown[] = [1, 2, 3];
 
 /** The latest quarters, for the rating. */
 const QUARTERS = 4;
@@ -166,7 +166,7 @@ function empty(none: string, today: string, splits: readonly Split[] = []): Kept
 const NOT_PER_SHARE = "not sure: its adjusted figures are many times the official ones";
 const without = (rows: readonly Row[]) => ({ rows: rows.map((r): Row => ({ ...r, adjusted: { now: null, before: null }, how: NOT_PER_SHARE })), growth: noGrowth(NOT_PER_SHARE) });
 
-/** Texts without tables were read worse by all readers before this one: it took a running total, or didn't know a row by its name. */
+/** Texts without tables were read worse by the first two readers: it took a running total, or didn't know a row by its name. */
 const isFromText = ({ how }: Pick<Row, "how">) => how.includes("In the text") || how.endsWith("no row was found");
 
 const OPPOSITE = "not sure: a year later it has the other sign", FAR = "not sure: read in a text, and far from what the release a year apart says";
@@ -240,7 +240,11 @@ const isOfFirst = ({ pair, official, how }: Said) => how.startsWith("not sure: i
   how.includes("calculation(") || isTooLarge(pair, official) ||
   (/\bloss\b/i.test(how) && !/\bincome\b|\bearnings\b|\(loss/i.test(how) && Math.max(pair.now, pair.before ?? 0) > 0)));
 
-const isDoubtful = (reader: unknown) => (one: Said) => reader !== READER && (isFromText(one) || (reader === 1 && isOfFirst(one)));
+/** The third didn't know a row beside "in millions, except per share data". Its table did have the official figure. */
+const isOfThird = ({ how, official }: Said) => how.endsWith("no row was found") && official.now !== null;
+
+const isDoubtful = (reader: unknown) => (one: Said) =>
+  reader !== READER && (reader === 3 ? isOfThird(one) : isFromText(one) || (reader === 1 && isOfFirst(one)));
 
 /** What is kept in a row of the table; null if it's to be read again. */
 function keptIn(row: Record<string, unknown> | undefined): Kept | null {

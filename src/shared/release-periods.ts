@@ -108,8 +108,8 @@ export type Basis = "adjusted" | "official" | "neither";
 /** "Core" alone can be a company's name. */
 const ADJUSTED = /\bnon[- ]?gaap\b|\badjusted\b|\bcore (?:\w+ ){0,3}(?:earnings|eps|income|loss|profit|results)\b|\bnormali[sz]ed\b|\bas adjusted\b|\bcash eps\b/i;
 
-/** Whether a heading says that what's below it is earnings per share. */
-export const isPerShare = (text: string) => PER_SHARE.test(text) && readHeading(text) !== null;
+/** Whether a heading says that what's below it is earnings per share; "in millions, except per share data" is of the whole table. */
+export const isPerShare = (text: string) => PER_SHARE.test(text) && !/\bexcept\b|\b(?:thousand|million|billion)s?\b/i.test(text) && readHeading(text) !== null;
 
 /** The basis a column's heading names; null if it names none. */
 export function columnBasis(heading: string): Basis | null {
