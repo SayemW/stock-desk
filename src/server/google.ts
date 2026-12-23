@@ -16,10 +16,11 @@ export interface Google {
   /** Google's page to send someone to. */
   begin(): Promise<{ at: string; way: UnderWay }>;
   /** Who came back from it with what `url` says, or why nobody did. */
-  whoCame(url: URL, way: UnderWay): Promise<{ google: string; name: string } | Message>;
+  whoCame(url: URL, way: UnderWay): Promise<{ google: string; name: string; entry?: string } | Message>;
 }
 
-export function makeGoogle(online: Online): Google {
+/** `entryOf`: another list than the settings' that may let an address in, by an entry of its own. */
+export function makeGoogle(online: Online, entryOf?: (address: string) => Promise<string | null>): Google {
   // From the settings, never from what a request calls this server.
   const back = `${online.address}/auth/back`;
   const options = online.issuer.startsWith("http:") ? { execute: [openid.allowInsecureRequests] } : undefined;
@@ -30,6 +31,13 @@ export function makeGoogle(online: Online): Google {
    */
   const google = async () => (kept ??= await openid
     .discovery(new URL(online.issuer), online.id, undefined, openid.ClientSecretPost(online.secret), options));
+
+  /** By the settings, or else by an entry of the other list; null for who isn't invited. */
+  async function letIn(address: string): Promise<{ entry?: string } | null> {
+    if (online.invited.has(address)) return {};
+    const entry = address && await entryOf?.(address);
+    return entry ? { entry } : null;
+  }
 
   return {
     async begin() {
@@ -55,9 +63,9 @@ export function makeGoogle(online: Online): Google {
         idTokenExpected: true,
       });
       const { sub, name, email, email_verified: verified } = tokens.claims()!;
-      const invited = verified === true && typeof email === "string" && online.invited.has(email.trim().toLowerCase());
-      if (online.who === "invited" && !invited) return "notInvited";
-      return { google: sub, name: typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : "Signed in" };
+      const by = online.who === "anyone" ? {} : await letIn(verified === true && typeof email === "string" ? email.trim().toLowerCase() : "");
+      if (!by) return "notInvited";
+      return { ...by, google: sub, name: typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : "Signed in" };
     },
   };
 }
