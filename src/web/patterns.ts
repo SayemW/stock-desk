@@ -1,5 +1,5 @@
 // The parts of the page that are about patterns, none while those are switched off.
-import { PATTERNS } from "../shared/bases.ts";
+import { PATTERNS } from "../shared/patterns.ts";
 import { later, type Panel } from "./panels.ts";
 
 export const patternPanels: Panel[] = PATTERNS ? [later({ id: "bases", title: "Bases" }, (all) => all.basesPanel)] : [];

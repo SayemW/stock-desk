@@ -1,13 +1,19 @@
 // Draws the bases on the chart: a line at each buy point, and the breakouts.
 import { LineStyle, type IChartApi, type IPriceLine, type ISeriesApi, type SeriesMarker, type Time } from "lightweight-charts";
-import { currentBase, findBases, PATTERNS } from "../shared/bases.ts";
+import { PATTERNS } from "../shared/patterns.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
+import { loadLater } from "./build.ts";
 import { overlay } from "./overlay.ts";
 import type { Level } from "./price-marks.ts";
 
+/** What finds them, once it's here. Not fetched while they're off; a chart drawn before it's here has them from its next prices on. */
+type Finder = Pick<Awaited<ReturnType<typeof loadLater>>, "currentBase" | "findBases">;
+let fetched: Finder | null = null;
+if (PATTERNS) void loadLater().then((all) => { fetched = all; });
+
 const DRAWN = 8;
-export function makeBases(chart: IChartApi, bars: ISeriesApi<"Bar">, color: string, on = PATTERNS) {
+export function makeBases(chart: IChartApi, bars: ISeriesApi<"Bar">, color: string, finder = () => fetched) {
   let lines: { price: number; from: string; to: string }[] = [];
   let buyPoint: IPriceLine | null = null;
   const x = (time: string) => chart.timeScale().timeToCoordinate(time as Time);
@@ -26,7 +32,7 @@ export function makeBases(chart: IChartApi, bars: ISeriesApi<"Bar">, color: stri
       if (buyPoint) bars.removePriceLine(buyPoint);
       buyPoint = null;
       // A month is too coarse to show a base on.
-      const all = !on || timeframe === "M" ? [] : findBases(daily);
+      const find = finder(), all = !find || timeframe === "M" ? [] : find.findBases(daily);
       const drawn = all.slice(-DRAWN);
       const barOn = (day: string) => shown.find((b) => b.time >= day)!.time;
       const markers: SeriesMarker<Time>[] = [];
@@ -41,7 +47,7 @@ export function makeBases(chart: IChartApi, bars: ISeriesApi<"Bar">, color: stri
       const levels: Level[] = [...lines];
 
       redraw();
-      const base = currentBase(all, daily);
+      const base = find?.currentBase(all, daily);
       if (base) {
         levels.push({ price: base.pivot });
         buyPoint = bars.createPriceLine({ price: base.pivot, title: "buy point", color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true });

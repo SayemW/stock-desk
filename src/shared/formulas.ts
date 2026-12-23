@@ -148,7 +148,8 @@ export interface PressureDay {
   high: number;
   low: number;
   close: number;
-  volume: number;
+  /** Null where it isn't known. */
+  volume: number | null;
   /** The close of the day before. */
   before: number;
 }
@@ -171,17 +172,20 @@ function fade(days: number) {
 
 /**
  * Each day's move from the close before, and where in its range it closed, against what is usual for
- * the stock; more on heavy volume. Smoothed over about two months, the latest is set against the past
- * year: 0 is the stock's own mean, 1 a standard deviation above. Oldest first, as many days as there
- * are; null for too few, and where the line never moves.
+ * the stock; more on heavy volume, and as on a usual one where the volume isn't known. Smoothed over
+ * about two months, the latest is set against the past year: 0 is the stock's own mean, 1 a standard
+ * deviation above. Oldest first, as many days as there are; null for too few, and where the line never moves.
  */
 export function pressureScore(days: readonly PressureDay[]): number | null {
   const usualMove = fade(PRESSURE.days), usualVolume = fade(PRESSURE.volumeDays), slow = fade(PRESSURE.days), smooth = fade(PRESSURE.smooth);
+  let traded = 0;
   const line = days.map(({ high, low, close, volume, before }) => {
     const move = (close - before + PRESSURE.place * (2 * close - high - low)) / before;
-    const usual = usualMove(Math.abs(move)), traded = usualVolume(volume);
+    const usual = usualMove(Math.abs(move));
+    if (volume !== null) traded = usualVolume(volume);
+    const weight = volume === null ? 1 : traded ? Math.min(PRESSURE.mostVolume, volume / traded) : 0;
     const held = usual ? Math.max(-PRESSURE.most, Math.min(PRESSURE.most, move / usual)) : 0;
-    return smooth(slow(held * Math.cbrt(traded ? Math.min(PRESSURE.mostVolume, volume / traded) : 0)));
+    return smooth(slow(held * Math.cbrt(weight)));
   });
   const year = line.slice(PRESSURE_YEAR.settle).slice(-PRESSURE_YEAR.days);
   if (!year.length) return null;

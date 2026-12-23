@@ -1,6 +1,5 @@
 // The Alerts panel: every alert with where it stands, and a form for the stock on the chart behind a button.
 import { evaluate, levels, rests, type StockAlert } from "../shared/alerts.ts";
-import { currentBase, findBases } from "../shared/bases.ts";
 import { isGroup } from "../shared/industry.ts";
 import type { Bar } from "../shared/types.ts";
 import { makeAlertMenu } from "./alert-menu.ts";
@@ -49,9 +48,11 @@ function makeForm(store: AlertStore, symbol: string, added: () => void) {
     form,
     setBars(bars: Bar[]) {
       if (!buy) return;
-      pivot = currentBase(findBases(bars), bars)?.pivot;
-      buy.text = pivot ? `Buy point · ${price(pivot)}` : "Buy point unavailable";
-      buy.disabled = !pivot;
+      void loadLater().then(({ currentBase, findBases }) => {
+        pivot = currentBase(findBases(bars), bars)?.pivot;
+        buy.text = pivot ? `Buy point · ${price(pivot)}` : "Buy point unavailable";
+        buy.disabled = !pivot;
+      });
     },
   };
 }

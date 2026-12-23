@@ -27,39 +27,36 @@ export function withDays(all: History, days: readonly Bar[]): History {
 
 const middle = (found: number[]) => found.toSorted((a, b) => a - b)[found.length >> 1]!;
 
-/**
- * An index has no volume on such a day, which is 0 for "not known": whether it fell on more than the day before is
- * what counts there, and that an estimate can't tell. What was stored for one can be half of it, too.
- */
-const volumeOf = (symbol: string, volume: number) => (symbol.startsWith("^") ? 0 : volume);
-
 /** Whether both have the same close on the last day before this one. */
 function sameBefore(day: string, had: ReadonlyMap<string, Bar>, now: readonly Bar[]): boolean {
   const before = now.findLast((b) => b.time < day), known = before && had.get(before.time);
   return !!known && !known.partial && Math.abs(before.close / known.close - 1) <= 1e-3;
 }
 
-/** Those of the lost days that were stored whole, where the day before each has the same close in both: no split lies between. */
+/**
+ * Those of the lost days that were stored whole, where the day before each has the same close in both: no split lies
+ * between. An index's volume isn't kept: in the evening Yahoo may have given half of it.
+ */
 export function storedDays(all: History, lost: readonly string[], stored: readonly Bar[]): Bar[] {
   const had = new Map(stored.map((b) => [b.time, b]));
   return lost.flatMap((day) => {
     const bar = had.get(day);
-    return bar && !bar.partial && sameBefore(day, had, all.bars) ? [{ ...bar, volume: volumeOf(all.symbol, bar.volume) }] : [];
+    return bar && !bar.partial && sameBefore(day, had, all.bars) ? [all.symbol.startsWith("^") ? { ...bar, volume: 0 } : bar] : [];
   });
 }
 
 function wholeDays(hours: readonly IntradayBar[]): Map<string, Bar> {
   const days = new Map<string, Bar>();
-  for (const { at, open, high, low, close, volume } of hours) {
+  for (const { at, open, high, low, close } of hours) {
     const time = newYork(at * 1000).day, day = days.get(time);
-    if (!day) days.set(time, { time, open, high, low, close, volume });
-    else Object.assign(day, { high: Math.max(day.high, high), low: Math.min(day.low, low), close, volume: day.volume + volume });
+    if (!day) days.set(time, { time, open, high, low, close, volume: 0 });
+    else Object.assign(day, { high: Math.max(day.high, high), low: Math.min(day.low, low), close });
   }
   return days;
 }
 
 /**
- * `bar` with the close that Yahoo names for its day, where that can be right: no split is as small as a tenth. The hours
+ * `bar` with the close that Yahoo names for its day, where that can be right: further off, it may be on other shares. The hours
  * lack the closing auction, so it may lie outside their range. For some indexes Yahoo has named another day's.
  */
 function withClose(symbol: string, bar: Bar, named: number | undefined): Bar {
@@ -68,21 +65,18 @@ function withClose(symbol: string, bar: Bar, named: number | undefined): Bar {
 }
 
 /**
- * The lost days by their hours. Open, high and low are the day's own. The close is the one in `closes`,
- * by day, or else the last hour's. The volume lacks the auctions, so it's an estimate: as much more as on the
- * stock's other days, or a usual day's where the hours have none. No day where the hours are on other shares than the days.
+ * The lost days by their hours. Open, high and low are the day's own. The close is the one in `closes`, by day, or
+ * else the last hour's. The volume would lack the auctions, so it's 0 for "not known" (`hasVolume`): an estimate
+ * never passes for the real thing. No day where the hours are on other shares than the days.
  */
 export function fromHours(all: History, lost: readonly string[], hours: readonly IntradayBar[], closes: ReadonlyMap<string, number>): Bar[] {
   const made = wholeDays(hours), both = all.bars.flatMap((bar) => {
     const same = bar.partial ? undefined : made.get(bar.time);
-    return same && bar.high > 0 ? [{ prices: same.high / bar.high, volume: bar.volume, more: bar.volume / same.volume }] : [];
+    return same && bar.high > 0 ? [same.high / bar.high] : [];
   }).slice(-LOOKED_AT);
-  if (both.length < COMMON || Math.abs(middle(both.map((b) => b.prices)) - 1) > CLOSE) return [];
-  const usual = middle(both.map((b) => b.volume)), more = middle(both.map((b) => b.more));
+  if (both.length < COMMON || Math.abs(middle(both) - 1) > CLOSE) return [];
   return lost.flatMap((day) => {
     const bar = made.get(day);
-    if (!bar) return [];
-    const volume = bar.volume > 0 && Number.isFinite(more) ? Math.round(bar.volume * more) : usual;
-    return [{ ...withClose(all.symbol, bar, closes.get(day)), volume: volumeOf(all.symbol, volume) }];
+    return bar ? [withClose(all.symbol, bar, closes.get(day))] : [];
   });
 }
