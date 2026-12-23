@@ -5,6 +5,7 @@ import { NAMES } from "./names.ts";
 import { lossKey, type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
 import { monthsBefore, percentChange, sma } from "./series.ts";
 import { daysBefore, fullDayValues } from "./full-day.ts";
+import { settled } from "./periods.ts";
 import type { Bar, Period } from "./types.ts";
 
 /** Every letter a grade can be, best first: the order to sort and list them in. */
@@ -291,7 +292,7 @@ export function unsteadiness(quarters: readonly Period[]): number | null {
   for (let end = quarters.length; end >= 4; end--) {
     const four = quarters.slice(end - 4, end);
     if (four.some((q) => q.eps === null) || Date.parse(four[3]!.end) - Date.parse(four[0]!.end) > 300 * DAY) break;
-    totals.unshift(four.reduce((sum, q) => sum + q.eps!, 0));
+    totals.unshift(settled(four.reduce((sum, q) => sum + q.eps!, 0)));
   }
   return unsteadinessOf(totals);
 }
