@@ -1,8 +1,9 @@
 // The Market panel: the indexes, their days of heavy selling, and how much of the market is rising.
-import { INDEXES, sellingDays, unknownDays } from "../shared/market.ts";
+import { INDEXES, sellingDays } from "../shared/market.ts";
 import { withPrice, type LiveQuote } from "../shared/live.ts";
 import { percentChange, sma } from "../shared/series.ts";
 import type { Bar, Breadth, History, Market } from "../shared/types.ts";
+import { unknownDays } from "../shared/unknown-days.ts";
 import { direction, el, price, signed } from "./format.ts";
 import type { Also } from "./live.ts";
 import type { Panel } from "./panels.ts";

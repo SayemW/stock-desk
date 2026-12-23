@@ -1,5 +1,4 @@
 // The market as a whole: heavy selling in an index, and how many stocks are going along.
-import { isHalfDay } from "./calendar.ts";
 import { priceFigures } from "./series.ts";
 import type { Bar, Breadth } from "./types.ts";
 
@@ -28,7 +27,7 @@ const RALLY = 0.05;
 const isFall = (day: Bar, before: Bar) => day.close <= before.close * (1 - FALL);
 
 /** The falls that still matter at the last bar, oldest first, each with the day before it. */
-function falls(bars: readonly Bar[]): [day: Bar, before: Bar][] {
+export function falls(bars: readonly Bar[]): [day: Bar, before: Bar][] {
   const out: [Bar, Bar][] = [];
   let since = -Infinity; // the highest close after the day being looked at
   for (let i = bars.length - 1; i >= Math.max(1, bars.length - SESSIONS); i--) {
@@ -41,25 +40,11 @@ function falls(bars: readonly Bar[]): [day: Bar, before: Bar][] {
 }
 
 /** A day of an index that Yahoo lost has a volume of 0: it isn't known (see lost-day.ts). */
-const isKnown = ([day, before]: [Bar, Bar]) => day.volume > 0 && before.volume > 0;
+export const isKnown = ([day, before]: [Bar, Bar]) => day.volume > 0 && before.volume > 0;
 
 /** The days of heavy selling that still count at the last bar, oldest first. */
 export const sellingDays = (bars: readonly Bar[]): string[] =>
   falls(bars).filter((fall) => isKnown(fall) && fall[0].volume > fall[1].volume).map(([day]) => day.time);
-
-/** Sessions that say what volume is usual, and the share of it below which a day's isn't whole yet. */
-const USUAL = 20, WHOLE = 0.6;
-
-/** In the evening Yahoo may give an index about half of the newest day's volume, and the rest by the next day. */
-function isHalfGiven(bars: readonly Bar[], [day, before]: [Bar, Bar]): boolean {
-  if (day !== bars.at(-1) || day.volume > before.volume || isHalfDay(day.time)) return false;
-  const usual = bars.slice(-1 - USUAL, -1).map((b) => b.volume).sort((a, b) => a - b);
-  return day.volume < WHOLE * usual[Math.floor(usual.length / 2)]!;
-}
-
-/** The falls whose volume can't tell whether they were heavy selling, oldest first. Not the day still traded. */
-export const unknownDays = (bars: readonly Bar[]): string[] =>
-  falls(bars).filter((fall) => !fall[0].partial && (!isKnown(fall) || isHalfGiven(bars, fall))).map(([day]) => day.time);
 
 /** About a year of sessions. */
 const YEAR = 252;

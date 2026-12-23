@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { breadthBuilder, sellingDays, unknownDays } from "../src/shared/market.ts";
+import { breadthBuilder, sellingDays } from "../src/shared/market.ts";
 import type { Bar } from "../src/shared/types.ts";
+import { unknownDays } from "../src/shared/unknown-days.ts";
 
 const day = (i: number) => new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10);
 const bars = (rows: [close: number, volume: number][]): Bar[] =>
