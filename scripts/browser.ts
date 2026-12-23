@@ -45,6 +45,8 @@ export async function openBrowser(width: number, height: number): Promise<Page> 
   const tools = await tab.context().newCDPSession(tab);
   await tools.send("Network.enable");
   await tools.send("Performance.enable", { timeDomain: "threadTicks" });
+  // The page opens a stream at Yahoo by itself; nothing here is to depend on that.
+  await tab.routeWebSocket(/yahoo/, (socket) => socket.close());
   const errors: string[] = [], fetched = { requests: 0, bytes: 0 };
   tab.on("pageerror", (error) => errors.push(error.stack ?? error.message));
   tools.on("Network.loadingFinished", ({ encodedDataLength }) => {

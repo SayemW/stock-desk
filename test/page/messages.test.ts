@@ -31,6 +31,8 @@ before(async () => {
   });
   // No push service answers a test: the browser's part ends here.
   await page.tab.addInitScript(() => {
+    // Not in the frame with the stream, which has no storage.
+    if (window !== top) return;
     localStorage.setItem("own-person", "7");
     let device: { endpoint: string; unsubscribe: () => Promise<boolean> } | null = null;
     Object.assign(PushManager.prototype, {

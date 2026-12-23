@@ -17,5 +17,5 @@ export async function hosted(page: Page, site: string) {
     delete headers["x-person"];
     return route.continue({ headers });
   });
-  await page.tab.addInitScript(() => { if (location.pathname === "/") localStorage.setItem("own-person", "7"); });
+  await page.tab.addInitScript(() => { if (window === top && location.pathname === "/") localStorage.setItem("own-person", "7"); });
 }
