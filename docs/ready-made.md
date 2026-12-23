@@ -107,7 +107,14 @@ starts the daily build (`src/functions/build-start.ts`); GitHub's own timers are
 prices as Yahoo gives them, so that an evening fetches only what's new and a day that Yahoo loses stays. Each evening adds the new day of
 every stock, some stocks whole, and what isn't a price beside them (`scripts/history-form.ts`). An evening counts only with its line in
 `evenings`, which is written last. The workflow [Kept history](../.github/workflows/history.yml) makes the database, says how much is in it, and
-takes an evening back, one of the last seven. **Nothing uses it yet.**
+takes an evening back, one of the last seven. Each evening keeps a sum over all there is after it: where that doesn't fit, the history isn't used.
+
+**An evening made from it** (`src/server/evening.ts`) asks Yahoo for a month of closes, 20 stocks at a time. Where they are those that are kept, only the
+new day is added. The others are fetched whole: new stocks, those with another close, days behind or far from the day before, and a twentieth in
+turn. If more than a tenth of those in turn had other closes further back, all are fetched whole the same evening. Without a history it does the same for all.
+It's made by `scripts/night.ts` with a third argument, the folder where `scripts/history.ts read` has put the history, and with `early` before SEC's part is
+done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due. The workflow
+[Evening, the lean way](../.github/workflows/evening.yml) tries it by hand and sends nothing online. **The nightly build doesn't use it yet.**
 
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
 the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the
