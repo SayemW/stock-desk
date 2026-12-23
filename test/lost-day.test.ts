@@ -36,7 +36,8 @@ test("its hours make the day, with the close that Yahoo names, and the volume by
   const made = (named?: number, symbol = "AAA") => line(fromHours({ ...all, symbol }, [LOST], hours, named === undefined ? none : new Map([[LOST, named]]))[0]);
   assert.deepEqual(made(14), ["22", 13.5, 15.02, 12.5, 14, 1000]);
   assert.deepEqual(made(), ["22", 13.5, 15.02, 12.5, 14.02, 1000], "Yahoo names none");
-  assert.deepEqual(made(140)?.[4], 14.02, "a close outside the day's range is another day's, or on other shares");
+  assert.deepEqual(made(140)?.[4], 14.02, "another day's, or on other shares");
+  assert.deepEqual(made(15.3), ["22", 13.5, 15.3, 12.5, 15.3, 1000], "the closing auction can go beyond the hours");
   assert.deepEqual([made(14.01, "^X")?.[4], made(13, "^X")?.[4]], [14.01, 14.02], "an index's has to be near");
   assert.deepEqual(withDays(all, fromHours(all, [LOST], hours, none)).bars.map((b) => b.time), DAYS);
 });

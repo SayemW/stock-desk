@@ -58,11 +58,13 @@ function wholeDays(hours: readonly IntradayBar[]): Map<string, Bar> {
   return days;
 }
 
-/** `named` is what Yahoo says it was. For some indexes it has named another day's, so there it has to be near the last hour's. */
-function closeOf(symbol: string, { high, low, close }: Bar, named: number | undefined): number {
-  if (named === undefined) return close;
-  const isRight = symbol.startsWith("^") ? Math.abs(named / close - 1) <= 1e-3 : named <= high * 1.0001 && named >= low * 0.9999;
-  return isRight ? named : close;
+/**
+ * `bar` with the close that Yahoo names for its day, where that can be right: no split is as small as a tenth. The hours
+ * lack the closing auction, so it may lie outside their range. For some indexes Yahoo has named another day's.
+ */
+function withClose(symbol: string, bar: Bar, named: number | undefined): Bar {
+  if (named === undefined || Math.abs(named / bar.close - 1) > (symbol.startsWith("^") ? 1e-3 : 0.1)) return bar;
+  return { ...bar, high: Math.max(bar.high, named), low: Math.min(bar.low, named), close: named };
 }
 
 /**
@@ -81,6 +83,6 @@ export function fromHours(all: History, lost: readonly string[], hours: readonly
     const bar = made.get(day);
     if (!bar) return [];
     const volume = bar.volume > 0 && Number.isFinite(more) ? Math.round(bar.volume * more) : usual;
-    return [{ ...bar, close: closeOf(all.symbol, bar, closes.get(day)), volume: volumeOf(all.symbol, volume) }];
+    return [{ ...withClose(all.symbol, bar, closes.get(day)), volume: volumeOf(all.symbol, volume) }];
   });
 }
