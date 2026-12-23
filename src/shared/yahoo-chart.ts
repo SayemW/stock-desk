@@ -1,4 +1,5 @@
 // Reads Yahoo's answer about daily prices: on the server, and in the page where a function only hands it on.
+import { sessionBefore } from "./calendar.ts";
 import type { Bar, History, Split } from "./types.ts";
 
 /** Yahoo's answer about daily prices. */
@@ -60,11 +61,42 @@ function closesOf({ meta, timestamp = [], indicators }: Result, day: (seconds: n
   return isWithin && day(at) === day(timestamp[last]!) ? close.with(last, price) : close;
 }
 
+const dayIn = ({ meta }: Result) => {
+  const format = new Intl.DateTimeFormat("en-CA", { timeZone: meta.exchangeTimezoneName });
+  return (seconds: number) => format.format(seconds * 1000);
+};
+
+/** The latest day where the answer lists it without a price, as Yahoo did for the S&P 500 in the night of 22 December 2026. */
+export function emptyDay(answer: ChartAnswer): string | null {
+  const result = answer.chart.result?.[0], last = result?.timestamp?.at(-1);
+  if (!result || last === undefined) return null;
+  const day = dayIn(result);
+  return closesOf(result, day).at(-1) == null ? day(last) : null;
+}
+
+/** Yahoo's close of the day before is rounded another way in the head: to a cent, or to a hundredth of one. */
+const isSame = (one: number, other: number) => Math.abs(one - other) <= Math.max(0.0051, 0.0005 * other);
+
+/**
+ * `all` with its missing latest `day` from the answer for that one day. The close before it, there on the new day's
+ * shares, has to be the one that `all` ends with. Where it differs, a day may be missing between, unless `all` ends on
+ * the session before and the new day `isFar` from it: whether that is a split is for others to say, and tomorrow Yahoo can't.
+ * An index has no splits, and Yahoo gives some of them the close of another day there, so for them the session before is enough.
+ */
+export function withDay(all: History, day: string, one: ChartAnswer, isFar: (bars: readonly Bar[]) => boolean): History {
+  const result = one.chart.result?.[0], last = all.bars.at(-1), before = result?.meta.chartPreviousClose;
+  if (!result?.timestamp || !last || last.time >= day) return all;
+  const bar = parseChart(all.symbol, one).bars.at(-1);
+  if (bar?.time !== day || bar.partial) return all;
+  const bars = [...all.bars, bar], isNext = last.time === sessionBefore(day);
+  const isRight = all.symbol.startsWith("^") ? isNext : before != null && (isSame(before, last.close) || (isNext && isFar(bars)));
+  return isRight ? { ...all, bars } : all;
+}
+
 export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()): History {
   const result = answer.chart.result?.[0];
   if (!result?.timestamp) throw new Error(`No prices for ${symbol}`);
-  const format = new Intl.DateTimeFormat("en-CA", { timeZone: result.meta.exchangeTimezoneName });
-  const day = (seconds: number) => format.format(seconds * 1000);
+  const day = dayIn(result);
   const quote = result.indicators.quote[0]!, closes = closesOf(result, day);
   const bars = new Map<string, Bar>();
   result.timestamp.forEach((t, i) => {

@@ -17,11 +17,14 @@ const OPENS_WITHIN = 20_000;
 const LOOK = 30_000;
 /** Prices are shown this many ms apart at the least. */
 const DRAWN = 300;
+const DAY = 86_400_000;
 
 /** A trade of the stock outside regular hours; null for any other. What the frame says is a stranger's word, so all of it is looked at. */
 export function tradeOf(symbol: string, said: unknown): Outside | null {
   const { name, price, close, at, isRegular } = (said ?? {}) as Partial<Said>;
   if (name !== yahooName(symbol) || isRegular !== false || ![price, close, at].every(Number.isFinite)) return null;
+  // In the night there are also messages with the latest price, dated by the day alone and without its change.
+  if (at! % DAY === 0) return null;
   const when = sideOf(at!), trade = { symbol, price: toCent(price!), close: toCent(close!), at: at! };
   return when && trade.price > 0 && trade.close > 0 ? { ...trade, when } : null;
 }
