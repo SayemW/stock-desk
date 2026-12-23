@@ -1,10 +1,14 @@
 // The kept history: evenings written into its tables, read back, taken back and cleared away, in a database
 // here that takes the same statements as the host's.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { BACK, backSql, eveningSql, together, type Evening, type Piece, type RawBar, type RawStock } from "../scripts/history-form.ts";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadEvening, loadKept, saveEvening, saveKept } from "../scripts/history-file.ts";
+import { BACK, backSql, eveningSql, together, type Evening, type Piece } from "../scripts/history-form.ts";
+import type { RawBar, RawStock } from "../src/shared/kept.ts";
 
 const DAYS = Array.from({ length: 28 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
 const bar = (time: string, close: number, open: number | null = close): RawBar => ({ time, open, high: close + 0.5, low: close - 0.5, close, volume: 1000 });
@@ -116,4 +120,15 @@ test("the database has no way to it but the tool: no Worker is bound to it", () 
   for (const file of ["host/wrangler.jsonc", "host/night/wrangler.jsonc"]) assert.doesNotMatch(read(file), /history/i);
   const { workers_dev: address, preview_urls: previews, main, routes } = JSON.parse(read("host/history/wrangler.jsonc")) as Record<string, unknown>;
   assert.deepEqual([address, previews, main, routes], [false, false, undefined, undefined]);
+});
+
+test("between two steps of a run it goes through a file as it is", () => {
+  const folder = mkdtempSync(join(tmpdir(), "history-test-")), one = evening(3, { AAA: stock(3) }, { "BRK.B": [bar(DAYS[2]!, 10, null)] });
+  assert.deepEqual([loadKept(folder), loadEvening(folder)], [null, null]);
+  saveEvening(folder, one);
+  assert.deepEqual(loadEvening(folder), one);
+  const kept = { made: one.made, day: one.day, stocks: new Map(one.whole), beside: { found: { splits: [], open: [] } } };
+  saveKept(folder, kept);
+  assert.deepEqual(loadKept(folder), kept);
+  rmSync(folder, { recursive: true });
 });

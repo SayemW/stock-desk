@@ -75,6 +75,10 @@ async function looked(client: typeof get, raw: History): Promise<History> {
 /** How far back the splits go that come with a stock's prices. */
 export const SPLIT_YEARS = 5;
 
+/** Five years as Yahoo gives them. `stored` as in `fetchChart`. */
+export const rawRecent = (symbol: string, stored: readonly Bar[]): Promise<History> => fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored });
+export const putRight = (raw: History): Promise<History> => looked(getInBulk, raw);
+
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
 export async function recentHistory(symbol: string, kept: Pick<Kept, "bars"> | null = null): Promise<History> {
   const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored: kept?.bars }));

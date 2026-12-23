@@ -143,6 +143,9 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", history: Histor
       history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null, PRICE_READING);
 }
 
+/** One that didn't come by `download`. */
+export const saveHistory = (history: History): void => save(history.symbol, "ok", history);
+
 /** A stock's days with a later one put after them. What came with its history stays. */
 export function saveBars(symbol: string, bars: readonly Bar[]): void {
   db.prepare("UPDATE prices SET bars = ?, outcome = 'ok', fetched_at = ? WHERE symbol = ?").run(JSON.stringify(bars), Date.now(), symbol);

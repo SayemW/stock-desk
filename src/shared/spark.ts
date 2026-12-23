@@ -38,6 +38,9 @@ const EVERY = 15_000;
 /** By Yahoo's own symbols, which have a dash for a dot. */
 export const sparkUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=1d${anew(now, EVERY)}`;
 
+/** The last month's closes; its head has the latest day, too. */
+export const monthUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1mo&interval=1d${anew(now, EVERY)}`;
+
 function dayOf({ meta, timestamp, indicators }: SparkEntry): SparkDay | null {
   const price = indicators?.quote?.[0]?.close?.at(-1), seconds = timestamp?.at(-1);
   if (price == null || seconds == null) return null;
