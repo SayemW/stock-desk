@@ -8,7 +8,7 @@ import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
-import { isFirst, isStep, likelyFirst, minutesLeft, sayFirst } from "./first-start.ts";
+import { isFirst, isStep, likelyFirst, minutesLeft, settled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
 import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
@@ -20,6 +20,7 @@ import { downloadShareCounts } from "./share-counts.ts";
 import { repairStored } from "./stored-repair.ts";
 import { allSymbols } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
+import { firstWords, type Filling } from "../shared/first-words.ts";
 import type { Company } from "../shared/types.ts";
 
 export const INDEX = "^GSPC";
@@ -27,7 +28,7 @@ export const INDEX = "^GSPC";
 let ratings: RatingReport = null;
 let downloading = false;
 /** How far the first download of all prices is, and since when; null during any other. */
-let first: { since: number; done: number; total: number; before: number } | null = null;
+let first: { phase: Filling["phase"]; since: number; done: number; total: number; before: number } | null = null;
 const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 
 /** The day the stored prices reached when they were last compared; undefined before that. */
@@ -70,12 +71,13 @@ async function refreshAll() {
   try {
     const stocks = await allSymbols();
     const symbols = stocks.map((s) => s.symbol);
-    first = isFirst(symbols) ? { since: Date.now(), done: 0, total: symbols.length, before: 0 } : null;
+    const before = settled(symbols);
+    first = isFirst(symbols) ? { phase: "closes", since: Date.now(), done: 0, total: symbols.length - before, before } : null;
     if (first) {
       // What needs only closes is there for all stocks some minutes from the start, and also after a restart on the way.
       const got = await downloadCloses(likelyFirst(symbols), { progress: (done) => { if (SHOWN_EARLY.includes(done)) void rank().catch(sayUnranked); } });
       console.log(`Closes of ${closesCount()} stocks${got === "stopped" ? ", and no more for now" : ""}.`);
-      first.since = Date.now();
+      Object.assign(first, { phase: "days", since: Date.now() });
       void rank().catch(sayUnranked);
     }
     await download(likelyFirst(symbols), (symbol) => recentHistory(symbol, keptPrices(symbol)), {
@@ -227,11 +229,13 @@ export const priceStatus = async () => bulkStatus(await stockSymbols(), download
 export const figureStatus = async () => companyStatus(await stockSymbols(), fetchingCompanies);
 
 /** How far the first download is: stocks with at least their closes, those with whole days or none to give, and how long the rest takes. */
-const filling = () => first && {
+const filling = (): Filling | null => first && {
+  phase: first.phase,
   closes: first.before + first.done + closesCount(), days: first.before + first.done, of: first.before + first.total,
   minutes: minutesLeft(first.done, first.total, Date.now() - first.since),
 };
 
 export async function status() {
-  return { filling: filling(), ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), first: first && sayFirst(first.done, first.total, Date.now() - first.since, first.before), ratingsFrom: standIns()?.prices?.date ?? null };
+  const far = filling();
+  return { filling: far, ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), first: far && firstWords(far), ratingsFrom: standIns()?.prices?.date ?? null };
 }
