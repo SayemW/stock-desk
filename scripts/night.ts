@@ -77,11 +77,11 @@ async function takeLean(symbols: string[], session: string, historyFolder: strin
   takeFound(had?.beside.found as Partial<Found> | undefined);
   takeCounts(had?.beside.counts as KeptCount[] | undefined);
   const prices = await takeEvening(symbols, session, had?.stocks ?? new Map(), isThere);
-  const there = symbols.filter((s) => prices.whole.has(s) || had?.stocks.has(s)), before = allCounts().length;
+  const there = symbols.filter((s) => prices.whole.has(s) || had?.stocks.has(s)), before = JSON.stringify(allCounts());
   return () => {
     const counts = allCounts();
     // Nothing to add where the history had all of it already.
-    if ((kept && !had) || (isThere && !prices.whole.size && ![...prices.changed.values()].some((days) => days.length) && counts.length === before)) return;
+    if ((kept && !had) || (isThere && !prices.whole.size && ![...prices.changed.values()].some((days) => days.length) && JSON.stringify(counts) === before)) return;
     saveEvening(historyFolder, { made, day: session, ...prices, beside: { found: allFound(), counts }, symbols: there });
   };
 }
