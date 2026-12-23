@@ -3,6 +3,7 @@ import type { BulkStatus } from "../server/bulk.ts";
 import type { CompanyStatus } from "../server/companies.ts";
 import type { Grades } from "../shared/combined.ts";
 import { missingDay } from "../shared/due.ts";
+import type { Filling } from "../shared/first-words.ts";
 import type { RatingReport } from "../shared/strength.ts";
 import { api } from "./api.ts";
 import type { Scores } from "./desk.ts";
@@ -10,10 +11,10 @@ import { fromFiles } from "./files.ts";
 import { dayText } from "./format.ts";
 import { pastDay } from "./past.ts";
 
-type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; /** Newer data may still come from a look under way. */ looking: boolean; lateSince: string | null; /** What to say during the first download of all prices. */ first?: Late | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
+type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; /** Newer data may still come from a look under way. */ looking: boolean; lateSince: string | null; /** What to say during the first download of all prices, and how far it is. */ first?: Late | null; filling?: Filling | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
 
 export interface Rankings {
-  prices: BulkStatus | null;
+  prices: BulkStatus & { filling?: Filling | null } | null;
   /** The session the ratings are of; null while there are none. */
   day: string | null;
   scores: (symbol: string) => Scores;
@@ -34,8 +35,8 @@ function lateBy(day: string | null, companies: string | null = null): Late | nul
 }
 
 /** How far the downloads are. */
-function progress({ running, loaded, noData, expected, companies, ratingsFrom }: Status): string {
-  const now = running ? `Downloading all stocks: ${loaded + noData} of ${expected}`
+function progress({ running, loaded, noData, expected, companies, ratingsFrom, filling }: Status): string {
+  const now = filling ? "" : running ? `Downloading all stocks: ${loaded + noData} of ${expected}`
     : companies.running ? `Company figures: ${companies.loaded + companies.noData} of ${companies.expected}` : "";
   return [now, ratingsFrom && `Ratings from ${ratingsFrom} until new ones are ready`].filter(Boolean).join(" · ");
 }
@@ -48,7 +49,7 @@ const askGrades = () => api<Grades>("company-ratings").catch(() => null);
 
 interface Reports { ratings: RatingReport; grades: Grades | null }
 
-const withScores = (prices: BulkStatus | null, { ratings, grades }: Reports): Rankings => ({
+const withScores = (prices: Rankings["prices"], { ratings, grades }: Reports): Rankings => ({
   prices, day: ratings?.date ?? null,
   scores: (symbol) => ({
     combined: grades?.strength?.combined[symbol] ?? null,

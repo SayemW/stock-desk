@@ -32,7 +32,9 @@ export function columns(ids: string[]) {
 /** The same where the rows are industry groups. */
 export const groupColumns = () => [...GROUP_COLUMNS].map(([key, { short, kind, unit }]) =>
   ({ key, title: short, text: kind === "text", percent: unit === "%", unit }));
-export type Rated = Entry & { values?: Record<string, Value> };
+export type Rated = Entry & { values?: Record<string, Value>; /** Its volume, highs and lows are still on their way. */ closesOnly?: true };
+/** During the first download, while what goes by all stocks isn't there. */
+export const first = { on: false };
 export function read(row: Rated, key: string) {
   // The stored growth is from before the results this row is listed for.
   if (row.awaiting && (key === "epsChange0" || key === "salesChange0")) return null;
@@ -71,18 +73,21 @@ export interface Earned {
   fromLoss?: boolean;
   /** The value by the official figures; only there where the one shown is by adjusted ones. */
   official?: Value;
+  /** Without a value, it's still on its way. */
+  loading?: boolean;
 }
 
-export function earnedOf({ values, epsEstimated, epsFromLoss, epsOfficial }: Rated, key: Key): Earned {
+export function earnedOf({ values, epsEstimated, epsFromLoss, epsOfficial, closesOnly }: Rated, key: Key): Earned {
   const stored = values?.[officialKey(key)], official = stored === undefined && key === "epsChange0" ? epsOfficial : stored;
   // The values asked for go before the row's own.
   const fromLoss = values && key in values ? values[lossKey(key)] === true : key === "epsChange0" && !!epsFromLoss;
-  return { estimated: !!(values?.epsEstimated ?? epsEstimated), fromLoss, ...(official !== undefined && { official }) };
+  const needs = choices.get(key)?.needs, loading = needs === "days" ? closesOnly : needs && first.on;
+  return { estimated: !!(values?.epsEstimated ?? epsEstimated), fromLoss, ...(loading && { loading }), ...(official !== undefined && { official }) };
 }
 
 /** A cell's text, and what it says for the pointer. */
-function written(c: Column, value: Value | undefined, { estimated, fromLoss, official }: Earned): { text: string; title: string } {
-  if (value == null && official === undefined) return { text: "—", title: "—" };
+function written(c: Column, value: Value | undefined, { estimated, fromLoss, official, loading }: Earned): { text: string; title: string } {
+  if (value == null && official === undefined) return { text: "—", title: loading ? "Still loading" : "—" };
   const text = (fromLoss && value != null ? LOSS : "") + format(c, value), about = fromLoss ? `. ${FROM_LOSS}` : "";
   if (official !== undefined) return { text: ADJ + text, title: officially(format(c, official)) + about };
   const guess = c.key === "expected";

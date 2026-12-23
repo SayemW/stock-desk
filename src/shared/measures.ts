@@ -11,7 +11,7 @@ import type { Bar, Period } from "./types.ts";
 export const GRADES = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "E"];
 const whole = { letters: GRADES.filter((g) => g.length === 1) };
 
-type Extra = Pick<Measure, "unit" | "period" | "letters">;
+type Extra = Pick<Measure, "unit" | "period" | "letters" | "needs">;
 const make = (kind: Measure["kind"]) => (group: GroupId, id: string, name: string, short: string, extra: Extra = {}): Measure =>
   ({ id, group, name, short, kind, ...extra });
 const number = make("number"), grade = make("grade"), flag = make("flag"), date = make("date"), text = make("text");
@@ -26,7 +26,12 @@ const named = (id: keyof typeof NAMES): [string, string, string] => [id, NAMES[i
 export const AVERAGE_RISING = "average200Rising";
 const MOST_RISING = 8;
 
-export const MEASURES: Measure[] = [
+/** What closes alone don't give (dividends come with the full days), and what has to wait for all stocks' prices. */
+const NEEDS: Record<string, Measure["needs"]> = {};
+for (const id of ["offHigh", "aboveLow", PATTERN_MEASURE, "volume", "volumeVsAverage", "avgVolume", "dollarVolume", "upDownVolume", "closingRange", "range", "dividendYield"]) NEEDS[id] = "days";
+for (const id of ["groupRank", "groupRankGain", "groupReturn", "groupStocks", "groupCount", "peVsMarket"]) NEEDS[id] = "all";
+
+const ALL: Measure[] = [
   number("ratings", ...named("combined")),
   number("ratings", ...named("earnings")),
   number("ratings", ...named("strength12")),
@@ -96,6 +101,7 @@ export const MEASURES: Measure[] = [
   text("general", "exchange", "Exchange", "Exchange"),
   text("general", "description", "Business, as SEC classes it", "Business"),
 ];
+export const MEASURES: Measure[] = ALL.map((m) => ({ ...m, needs: NEEDS[m.id] }));
 
 const BY_ID = new Map(MEASURES.map((m) => [m.id, m]));
 const LIMIT = { d: 500, w: 100, m: 24 };

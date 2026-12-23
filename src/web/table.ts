@@ -161,7 +161,7 @@ class StockTable {
   draw() {
     this.ordered = this.entries.filter(e => this.flags.shows(e.symbol)).map(e => {
       const row = this.extra.get(e.symbol);
-      const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, loadFailed: false }) };
+      const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, closesOnly: row.closesOnly, loadFailed: false }) };
       return this.priced(rated);
     });
     const sort = this.sort;
