@@ -78,3 +78,7 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
   #last span { font-size: 12px; }
   #last div div { gap: 6px; }
 }
+
+.report-actions { display: flex; align-items: center; gap: 4px; }
+#bug { display: grid; place-items: center; padding: 5px; background: transparent; border-color: transparent; }
+#bug:hover { color: var(--accent); background: var(--panel); }
