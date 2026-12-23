@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Period, ShownPeriod } from "../src/shared/types.ts";
-import { columns, fitted, rowMiddles, stripOf } from "../src/web/figures-strip.ts";
+import { columns, fitted, rowMiddles, stripOf, whyNone } from "../src/web/figures-strip.ts";
 
 test("each period lies between the last bar of the one before and its own", () => {
   const periods = ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map((end) => ({ end }) as Period);
@@ -55,4 +55,11 @@ test("rows never run over each other: a low strip has fewer", () => {
     assert.equal(middles.length, Math.min(4, Math.max(1, Math.floor(height / 14))));
     for (let i = 1; i < middles.length; i++) assert.ok(middles[i]! - middles[i - 1]! >= 14);
   }
+});
+
+test("a company without quarters says why, if it has years", () => {
+  const years = [{ end: "2025-06-30" } as Period];
+  assert.match(whyNone({ quarters: [], years })[0]!, /^SEC's data has only fiscal years of this company, no quarters\. The monthly/);
+  assert.match(whyNone({ quarters: [], years, byHalves: true })[0]!, /^This company reports by half-years/);
+  assert.deepEqual([whyNone({ quarters: years, years }), whyNone({ quarters: [], years: [] })], [[], []]);
 });

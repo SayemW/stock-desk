@@ -103,6 +103,8 @@ export interface Financials {
   missing?: { form: string; end: string; filed: string }[];
   /** What the amounts are in, like "EUR"; absent for US dollars. */
   currency?: string;
+  /** The company gives results twice a year, so that no quarters are missing. */
+  byHalves?: true;
   /** Why figures are missing, for the screen to show. */
   note: string | null;
 }
@@ -197,6 +199,8 @@ export interface Company {
   industry: string;
   /** What all amounts here are in, like "EUR"; absent for US dollars, which prices are in. */
   currency?: string;
+  /** Its releases give half-years and never quarters. Absent as well where nobody has looked. */
+  byHalves?: true;
   /** Newest last. */
   quarters: Period[];
   years: Period[];

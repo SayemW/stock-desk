@@ -20,7 +20,7 @@ import { makeEndLabel } from "./end-label.ts";
 import { nameLine } from "./line-name.ts";
 import { makeEarningsCard, marksOf } from "./earnings-card.ts";
 import { makeEarningsMarks } from "./earnings-marks.ts";
-import { makeFiguresStrip } from "./figures-strip.ts";
+import { makeFiguresStrip, whyNone } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
 import { own } from "./keep.ts";
 import { makeIndicators } from "./indicators.ts";
@@ -309,7 +309,7 @@ class StockChart {
     const results = this.#results?.symbol === history.symbol ? this.#results : null;
     const figures = found && { ...found, quarters: [...withAwaited(found.quarters, results?.awaited ?? null, history.bars.at(-1)?.time ?? "")] };
     const { periods, unit } = stripFigures(figures, timeframe);
-    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, figures?.currency);
+    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, { currency: figures?.currency, why: unit === "Quarter" && figures ? whyNone(figures) : [] });
     this.#over.earnings.show(marksOf(figures, this.#shown, timeframe, results?.expected ?? null));
   }
 
