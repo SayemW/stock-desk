@@ -74,6 +74,19 @@ test("each trade moves the price, the chart's last bar and the row, and stretche
   has(await row(), text(20.3));
 });
 
+test("the figures over the chart go with the price, and none is cut off", async () => {
+  await page.tab.setViewportSize({ width: 1456, height: 900 });
+  const value = /\$[\d.]+[MBT]/.exec(await row())?.[0];
+  has(await textOf("#facts"), `Market value ${value}`, "Prior volume against its 50-day average");
+  const cut = await page.tab.evaluate(() => {
+    const { right, bottom } = document.querySelector("#facts")!.getBoundingClientRect();
+    return [...document.querySelectorAll("#facts dt, #facts dd")].filter((on) => { const box = on.getBoundingClientRect(); return box.right > right || box.bottom > bottom || on.scrollWidth > on.clientWidth + 1; }).map((on) => on.textContent);
+  });
+  assert.deepEqual(cut, []);
+  if (process.env.PICTURES) await page.tab.locator("#masthead").screenshot({ path: `${process.env.PICTURES}/figures.png` });
+  await page.tab.setViewportSize({ width: 1440, height: 900 });
+});
+
 test("one that's far off doesn't show, and an older answer of the server's doesn't take the price back", async () => {
   trades(4, 55);
   const before = questions.length;
