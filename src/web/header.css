@@ -15,10 +15,14 @@ header h1 a { display: flex; gap: 8px; align-items: center; color: inherit; text
 #timeframes > button:hover:not([aria-pressed="true"], :disabled), #today:hover, #more-button:hover { background: var(--panel); }
 #timeframes > button:disabled { opacity: 0.45; cursor: default; }
 #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--down); }
-/* Older data than there should be by now: in the bar itself, as nobody looks for that in a menu. */
-#late { padding: 2px 8px; border: 1px solid #b8952a; border-radius: 3px; background: #f3d774; color: var(--ink); font-variant-numeric: tabular-nums; }
-#late.first { background: none; }
-#late:empty { display: none; }
+/* Data on its way, or older than it should be: quiet, and with a line that fills (arriving.ts). */
+#late { position: relative; display: flex; gap: 6px; align-items: center; padding: 3px 0; color: var(--dim); font-variant-numeric: tabular-nums; }
+#late[hidden], #late > span + span { display: none; }
+#late s { position: absolute; bottom: 0; left: 0; height: 2px; background: var(--accent); }
+#late > [role] { position: absolute; display: block; clip-path: inset(50%); }
+@media (prefers-reduced-motion: no-preference) { .moves svg { animation: 2s linear infinite turn; } }
+@keyframes turn { to { rotate: 1turn; } }
+@media (max-width: 1180px) { #late > span { display: none; } #late > span + span { display: block; } }
 #today { font-variant-numeric: tabular-nums; }
 #today:empty { visibility: hidden; }
 #more-button { position: relative; font-size: 16px; line-height: 1; padding: 4px 9px; }

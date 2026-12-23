@@ -20,7 +20,7 @@ import { downloadShareCounts } from "./share-counts.ts";
 import { repairStored } from "./stored-repair.ts";
 import { allSymbols } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
-import { firstWords, type Filling } from "../shared/first-words.ts";
+import type { Arriving } from "../shared/arriving.ts";
 import type { Company } from "../shared/types.ts";
 
 export const INDEX = "^GSPC";
@@ -28,7 +28,9 @@ export const INDEX = "^GSPC";
 let ratings: RatingReport = null;
 let downloading = false;
 /** How far the first download of all prices is, and since when; null during any other. */
-let first: { phase: Filling["phase"]; since: number; done: number; total: number; before: number } | null = null;
+let first: { what: "first" | "days"; since: number; done: number; total: number; before: number } | null = null;
+/** Of those that get only their closes at first. */
+let closesPace = { done: 0, of: 0 };
 const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 
 /** The day the stored prices reached when they were last compared; undefined before that. */
@@ -72,12 +74,16 @@ async function refreshAll() {
     const stocks = await allSymbols();
     const symbols = stocks.map((s) => s.symbol);
     const before = settled(symbols);
-    first = isFirst(symbols) ? { phase: "closes", since: Date.now(), done: 0, total: symbols.length - before, before } : null;
+    first = isFirst(symbols) ? { what: "first", since: Date.now(), done: 0, total: symbols.length - before, before } : null;
     if (first) {
+      closesPace = { done: 0, of: 0 };
       // What needs only closes is there for all stocks some minutes from the start, and also after a restart on the way.
-      const got = await downloadCloses(likelyFirst(symbols), { progress: (done) => { if (SHOWN_EARLY.includes(done)) void rank().catch(sayUnranked); } });
+      const got = await downloadCloses(likelyFirst(symbols), { progress: (done, of) => {
+        closesPace = { done, of };
+        if (SHOWN_EARLY.includes(done)) void rank().catch(sayUnranked);
+      } });
       console.log(`Closes of ${closesCount()} stocks${got === "stopped" ? ", and no more for now" : ""}.`);
-      Object.assign(first, { phase: "days", since: Date.now() });
+      Object.assign(first, { what: "days", since: Date.now() });
       void rank().catch(sayUnranked);
     }
     const inOrder = likelyFirst(symbols);
@@ -229,14 +235,17 @@ export const ranks = (): Ranks => standIns() ?? { grades, prices: ratings };
 export const priceStatus = async () => bulkStatus(await stockSymbols(), downloading);
 export const figureStatus = async () => companyStatus(await stockSymbols(), fetchingCompanies);
 
-/** How far the first download is: stocks with at least their closes, those with whole days or none to give, and how long the rest takes. */
-const filling = (): Filling | null => first && {
-  phase: first.phase,
-  closes: first.before + first.done + closesCount(), days: first.before + first.done, of: first.before + first.total,
-  minutes: minutesLeft(first.done, first.total, Date.now() - first.since),
-};
+/** The pace of the first requests says little: each has 20 stocks. */
+const PACED = 100;
+
+/** How far the first download is: stocks with at least their closes, then those with whole days or none to give, and how long that takes. */
+function arriving(): Arriving | null {
+  if (!first) return null;
+  const { what, since, before, total, done } = first, ms = Date.now() - since, days = before + done, shared = { what, from: null, again: null, of: before + total };
+  if (what === "days") return { ...shared, done: days, minutes: minutesLeft(done, total, ms) };
+  return { ...shared, done: days + closesCount(), minutes: closesPace.done < PACED ? null : minutesLeft(closesPace.done, closesPace.of, ms) };
+}
 
 export async function status() {
-  const far = filling();
-  return { filling: far, ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), first: far && firstWords(far), ratingsFrom: standIns()?.prices?.date ?? null };
+  return { arriving: arriving(), ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), ratingsFrom: standIns()?.prices?.date ?? null };
 }

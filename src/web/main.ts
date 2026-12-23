@@ -9,6 +9,7 @@ import { areNear, fetchAhead } from "./files.ts";
 import { likely, makeAhead, makePace, onRest } from "./ahead.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api } from "./api.ts";
+import type { Known } from "./arriving.ts";
 import { loadAhead, loadLater, mayBeginAnew } from "./build.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
@@ -29,7 +30,7 @@ import { offerPatternReports, patternPanels } from "./patterns.ts";
 import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
-import { followRankings, NONE, type Late, type Rankings } from "./rankings.ts";
+import { followRankings, NONE, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
 import { makeRowActions } from "./row-actions.ts";
 import { makeRowLoader } from "./row-loader.ts";
@@ -166,12 +167,15 @@ function sayAsOf() {
   $("#asof").textContent = [livePrices && `Prices ${livePrices}`, day && `${livePrices ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");
 }
 
-function setRankings(next: Rankings, progress: string, late?: Late | null) {
+/** The sign for data on its way, once what draws it is here. */
+let known: Known | undefined, showSign: (now?: Known) => void = () => {};
+
+function setRankings(next: Rankings, progress: string, now?: Known) {
   const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
-  first.on = !!next.prices?.filling;
+  first.on = !!next.prices?.arriving;
   $("#download").textContent = progress;
-  Object.assign($("#late"), { textContent: "", title: "", className: "" }, late);
+  showSign(known = now);
   sayAsOf();
   panels.refresh("technical");
   // The groups are worked out along with the ratings: just after the start there are none yet.
@@ -337,7 +341,9 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
-loadAhead(({ setupPrinting, startTrades }) => {
+loadAhead(({ makeSign, setupPrinting, startTrades }) => {
+  showSign = makeSign($("#late"));
+  showSign(known);
   setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
   streamOther = startTrades({
     open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),
