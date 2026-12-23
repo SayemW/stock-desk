@@ -1,5 +1,5 @@
 name: Upload to the host
-# By hand only. The environment gives its key to main alone, and the owner lets each run through by a click.
+# By hand only, and the environment gives its key to main alone.
 on:
   workflow_dispatch:
     inputs:
@@ -10,8 +10,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  # Its own, and not the daily build's: a run that waits for the click would hold that up.
+  # Its own, and not the daily build's, which an upload would hold up. One after the other, and none is dropped.
   group: upload
+  queue: max
 jobs:
   upload:
     if: github.ref == 'refs/heads/main'
