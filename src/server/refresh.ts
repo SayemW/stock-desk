@@ -16,7 +16,7 @@ import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, publishedState, updatePublished } from "./published.ts";
-import { closesCount, closesOnly, downloadCloses, forgetCloses, hasCloses, knownCloses, wholeFirst } from "./closes.ts";
+import { closesCount, closesOnly, downloadCloses, forgetCloses, hasCloses, knownCloses, knownRange, wholeFirst } from "./closes.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { areCounted, downloadShareCounts } from "./share-counts.ts";
 import { repairStored } from "./stored-repair.ts";
@@ -198,7 +198,7 @@ async function rankStored() {
     if (!catching) return false;
     // A day that Yahoo has lost, whose hours are still to come.
     const lacking = isOld(bars) ? null : withKnownCloses(bars, sessions, knownCloses(symbol));
-    if (lacking) measures.add(symbol, lacking, true);
+    if (lacking) measures.add(symbol, lacking, knownRange(symbol));
     else if (isOld(bars)) measures.addOld(symbol, bars);
     else return false;
     left++;
@@ -207,8 +207,8 @@ async function rankStored() {
   await readPrices(symbols, [reports, strength, others, groups, measures], aside);
   whole.prices &&= covers(symbols.length - left, symbols.length);
   // The other collectors go by whole days, and are left without.
-  for (const { symbol, bars, firstTrade } of closesOnly(from)) {
-    measures.addCloses(symbol, bars, firstTrade);
+  for (const { symbol, bars, firstTrade, ...range } of closesOnly(from)) {
+    measures.addCloses(symbol, bars, firstTrade, range);
     await pause();
   }
   reports.finish();

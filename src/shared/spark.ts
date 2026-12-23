@@ -8,7 +8,7 @@ export const yahooName = (symbol: string) => symbol.replace(".", "-");
 
 export interface SparkEntry {
   meta: { chartPreviousClose?: number | null; regularMarketVolume?: number | null; regularMarketDayHigh?: number | null; regularMarketDayLow?: number | null;
-    firstTradeDate?: number | null; regularMarketTime?: number; currentTradingPeriod?: { regular?: { end: number } } };
+    fiftyTwoWeekHigh?: number | null; fiftyTwoWeekLow?: number | null; firstTradeDate?: number | null; regularMarketTime?: number; currentTradingPeriod?: { regular?: { end: number } } };
   timestamp?: number[];
   indicators?: { quote?: { close?: (number | null)[] }[] };
 }

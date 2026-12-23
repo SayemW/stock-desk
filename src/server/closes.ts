@@ -5,7 +5,7 @@ import { db } from "./db.ts";
 import { freshSince } from "./bulk.ts";
 import { foundSplits } from "./found-splits.ts";
 import { bulk } from "./yahoo.ts";
-import { barsFrom, closesUrl, isLost, onSessions, readCloses, type Closes } from "../shared/closes.ts";
+import { barsFrom, closesUrl, isLost, onSessions, readCloses, type Closes, type YearRange } from "../shared/closes.ts";
 import { newYork, sessionBefore } from "../shared/calendar.ts";
 import { CORRECTIONS } from "../shared/corrections.ts";
 import { readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
@@ -71,17 +71,23 @@ export async function downloadCloses(symbols: readonly string[], { client = bulk
   return "all";
 }
 
-interface Found { symbol: string; bars: Bar[]; firstTrade: string | null }
+interface Found extends YearRange { symbol: string; bars: Bar[]; firstTrade: string | null }
 
 /** The closes that reach the session `from`, as bars, one stock at a time: also of those whose whole days came meanwhile, as whoever read the days may have passed their place before. */
 export function* closesOnly(from: string): Generator<Found> {
   for (const row of db.prepare("SELECT symbol, found FROM closes WHERE json_extract(found, '$.days[#-1]') >= ? ORDER BY symbol").iterate(from)) {
     const closes = JSON.parse(String(row.found)) as Closes;
-    yield { symbol: String(row.symbol), bars: barsFrom(closes), firstTrade: closes.firstTrade };
+    yield { symbol: String(row.symbol), bars: barsFrom(closes), firstTrade: closes.firstTrade, high: closes.high, low: closes.low };
   }
 }
 
 export const closesCount = () => Number(db.prepare(`SELECT count(*) AS n FROM closes WHERE ${WITHOUT_DAYS}`).get()!.n);
+
+/** The high and low of the year that came with the closes. */
+export function knownRange(symbol: string): YearRange {
+  const row = db.prepare("SELECT json_extract(found, '$.high') AS high, json_extract(found, '$.low') AS low FROM closes WHERE symbol = ?").get(symbol);
+  return { high: row?.high as number | null | undefined, low: row?.low as number | null | undefined };
+}
 
 /** One stock's known closes by day; none without a row. */
 export function knownCloses(symbol: string): Map<string, number> {

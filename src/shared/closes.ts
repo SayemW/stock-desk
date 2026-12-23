@@ -1,6 +1,7 @@
 // Two years of closes for 20 stocks in one answer of Yahoo's. It has no open, high, low, volume, splits or dividends.
 import { newYork, sessionBefore } from "./calendar.ts";
 import { SPARK, type SparkAnswer, type SparkEntry } from "./spark.ts";
+import { monthsBefore, percentChange } from "./series.ts";
 import type { Bar } from "./types.ts";
 
 export const closesUrl = (names: readonly string[]) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=2y&interval=1d`;
@@ -12,6 +13,34 @@ export interface Closes {
   firstTrade: string | null;
   /** The last day is still trading. */
   partial: boolean;
+  /** The highest and lowest price of a year; null where Yahoo's may not be right. */
+  high?: number | null;
+  low?: number | null;
+}
+
+/** Yahoo's own high and low of the year, while a stock's days don't give them. */
+export type YearRange = Partial<Record<"high" | "low", number | null>>;
+export const fromRange = ({ high, low }: YearRange, bars: readonly Bar[]) =>
+  ({ offHigh: high ? percentChange(bars.at(-1)!.close, high) : null, aboveLow: low ? percentChange(bars.at(-1)!.close, low) : null });
+
+/** So far from the highest or lowest close may the year's high or low lie. Further off it can be on other shares. */
+const BEYOND = 1.25;
+/** So near to it may the close of the day a year ago come at most: Yahoo leaves that day out, and we count it. */
+const NEAR = 1.1;
+
+/**
+ * The year's high and low that Yahoo names in the head of its answer. It doesn't always put them on new shares after a
+ * split, so they have to fit the closes of the year from `yearAgo` on, nearly all known.
+ */
+export function yearRange({ high, low }: { high?: number | null; low?: number | null }, days: readonly string[], close: readonly (number | null)[], yearAgo: string): { high: number | null; low: number | null } {
+  const from = days.findIndex((day) => day >= yearAgo), year = close.slice(from), known = year.filter((c) => c !== null);
+  // One day may be lost. A year of trading has about 250.
+  if (from < 0 || days[0]! > yearAgo || year.length < 240 || known.length < year.length - 5 || year[0] === null) return { high: null, low: null };
+  const top = Math.max(...known), bottom = Math.min(...known), first = year[0]!;
+  return {
+    high: high && high >= top * 0.9999 && high <= top * BEYOND && first * NEAR < high ? high : null,
+    low: low && low <= bottom * 1.0001 && low >= bottom / BEYOND && first / NEAR > low ? low : null,
+  };
 }
 
 /**
@@ -28,6 +57,8 @@ function closesOf({ meta, timestamp = [], indicators }: SparkEntry, now: number)
   const days = [...byDay.keys()], close = [...byDay.values()], jump = close.findLastIndex((_, i) => isLarge(close, i));
   if (!close.length) return null;
   return {
+    // Checked against the closes once each has its session (`onSessions`).
+    high: meta.fiftyTwoWeekHigh ?? null, low: meta.fiftyTwoWeekLow ?? null,
     days, close: close.map((c, i) => (i < jump ? null : c)),
     firstTrade: meta.firstTradeDate ? newYork(meta.firstTradeDate * 1000).day : null,
     // By the clock: a stock that hardly trades had its last trade before the bell.
@@ -62,7 +93,8 @@ function sessions(from: string, to: string): string[] {
 export function onSessions(closes: Closes, start: string, closeOn: (day: string) => number | null = () => null): Closes {
   const { days, close, firstTrade } = closes, had = new Map(days.map((day, i) => [day, close[i]!]));
   const all = sessions(firstTrade && firstTrade < days[0]! ? start : days[0]!, days.at(-1)!);
-  return { ...closes, days: all, close: all.map((day) => (had.has(day) ? had.get(day)! : closeOn(day))) };
+  const known = all.map((day) => (had.has(day) ? had.get(day)! : closeOn(day)));
+  return { ...closes, days: all, close: known, ...yearRange(closes, all, known, monthsBefore(all.at(-1)!, 12)) };
 }
 
 /** For measuring only: all but the close is NaN, for "not known", and so is a lost close. Nothing worked out from it is a number. */
