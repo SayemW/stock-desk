@@ -2,7 +2,8 @@
 // doesn't tell: a spin-off, a direct listing and a move from another market have one too.
 import { daysAfter, daysBetween } from "../shared/periods.ts";
 import { db } from "./db.ts";
-import { askSec, filingState } from "./sec.ts";
+import { SEC_CONTACT } from "./config.ts";
+import { askSec, filingState, tickerList } from "./sec.ts";
 
 // `day` is null where there was no IPO, and `kind` says why.
 db.exec("CREATE TABLE IF NOT EXISTS ipos (symbol TEXT PRIMARY KEY, first_trade TEXT NOT NULL, day TEXT, kind TEXT NOT NULL)");
@@ -97,6 +98,9 @@ const atSec: Look = async ({ symbol, firstTrade }) => {
   const state = await filingState(symbol);
   return state ? ipoOf(state.cik, firstTrade) : { day: null, kind: "not found at SEC" };
 };
+
+/** Without SEC's list of companies most would seem unknown there, and that would be kept. */
+export const canLookUp = async (list: () => Promise<object | null> = tickerList, contact = SEC_CONTACT): Promise<boolean> => !contact || !!(await list().catch(() => null));
 
 /** How long after the first trade a prospectus, or the company itself, may still be missing at SEC. */
 const SETTLED = 14;

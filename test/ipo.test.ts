@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { findIpos, ipoDays, kindOf, pricedNear, storedIpos } = await import("../src/server/ipo.ts");
+const { canLookUp, findIpos, ipoDays, kindOf, pricedNear, storedIpos } = await import("../src/server/ipo.ts");
 
 const filing = (form: string, filed: string) => ({ form, filed, url: `${form} ${filed}` });
 
@@ -35,6 +35,14 @@ test("the prospectus says whether it's an IPO, a direct listing, a blank cheque 
     ["No sales shall occur until the shares sold in our initial public offering begin trading", "not said"],
   ];
   for (const [html, kind] of cases) assert.equal(kindOf(html), kind, html.slice(0, 80));
+});
+
+test("nothing is looked up while SEC's list of companies can't be had", async () => {
+  assert.deepEqual(await Promise.all([
+    canLookUp(async () => ({ AAA: 1 }), "somebody"), canLookUp(async () => null, "somebody"), canLookUp(() => Promise.reject(new Error("offline")), "somebody"),
+    // On one's own computer without an address the list isn't used at all.
+    canLookUp(async () => null, ""),
+  ]), [true, false, false, true]);
 });
 
 test("what is known isn't asked again, unless it's new or another company's", async () => {

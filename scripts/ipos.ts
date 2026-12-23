@@ -4,9 +4,7 @@
 // The log is public: it gives counts, and never an error's own text.
 import { readFileSync, writeFileSync } from "node:fs";
 import { firstTrades } from "../src/server/first-trades.ts";
-import { findIpos, recentSince, storedIpos, type Listed } from "../src/server/ipo.ts";
-import { SEC_CONTACT } from "../src/server/config.ts";
-import { tickerList } from "../src/server/sec.ts";
+import { canLookUp, findIpos, recentSince, storedIpos, type Listed } from "../src/server/ipo.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 
 for (const kind of ["uncaughtException", "unhandledRejection"] as const) {
@@ -33,8 +31,7 @@ async function writeListed(path: string) {
 }
 
 async function writeIpos(listed: Listed[], path: string) {
-  // Without it most companies would seem unknown to SEC.
-  if (SEC_CONTACT && !(await tickerList())) {
+  if (!(await canLookUp())) {
     console.log("SEC's list of companies can't be had just now, so nothing was looked up.");
     process.exit(1);
   }
