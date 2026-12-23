@@ -65,7 +65,7 @@ async function tried(archive: string, slot: string): Promise<void> {
   await unpack(archive, slot);
   const profile = await mkdtemp(join(tmpdir(), "stock-desk-trial-"));
   try {
-    if (!await comesUp(slot, [`--user-data-dir=${profile}`], true)) throw new Error("The new version didn't start");
+    if (await comesUp(slot, [`--user-data-dir=${profile}`], true) !== "up") throw new Error("The new version didn't start");
   } finally {
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
   }
@@ -77,8 +77,11 @@ async function failures(file: string, sequence: number): Promise<number> {
   return of === sequence ? times || 0 : 0;
 }
 
-/** The newer version's name once it's there for the next start; null if there is none. `own`: the installed one's number. */
-export async function takeUpdate(folder: string, own: number, source: Source, ask: typeof fetch = fetch, check = tried): Promise<string | null> {
+/** What there is: the folder of the versions, the installed one's number, and the name of the one that's running, null for the installed. */
+export interface Here { folder: string; own: number; running?: string | null }
+
+/** The newer version's name once it's there for the next start; null if there is none. */
+export async function takeUpdate({ folder, own, running }: Here, source: Source, ask: typeof fetch = fetch, check = tried): Promise<string | null> {
   const answer = await ask(new URL(`${process.platform}-${process.arch}.json`, source.feed), { signal: AbortSignal.timeout(30_000), cache: "no-store" });
   if (answer.status === 404) return null;
   if (!answer.ok) throw new Error(`The updates answered ${answer.status}`);
@@ -94,7 +97,7 @@ export async function takeUpdate(folder: string, own: number, source: Source, as
     await writeFile(file, `${sequence} ${failed + 1}`);
     await check(zip, slot);
     await rm(file);
-  });
-  await tidy(folder);
+  }, running);
+  await tidy(folder, running);
   return version;
 }

@@ -22,6 +22,17 @@ interface Selection {
   previous: string | null;
 }
 
+// Damaged, it's as if nothing had been stored: the installed version opens, and updates start again from there.
+function readSelection(raw: string): Selection | null {
+  try {
+    const { high, current, previous } = JSON.parse(raw) as Selection;
+    const slots = [current, previous].every(slot => slot === null || typeof slot === "string" && /^version-[a-zA-Z0-9]+$/.test(slot));
+    return slots && Number.isSafeInteger(high) && high > 0 ? { high, current, previous } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function selection(folder: string): Promise<Selection> {
   const file = join(folder, "active.json");
   const raw = await readFile(file, "utf8").catch(error => {
@@ -29,12 +40,7 @@ async function selection(folder: string): Promise<Selection> {
     throw error;
   });
   if (raw === null) return { high: 0, current: null, previous: null };
-  const saved: Selection = JSON.parse(raw);
-  for (const slot of [saved.current, saved.previous]) {
-    if (slot !== null && (typeof slot !== "string" || !/^version-[a-zA-Z0-9]+$/.test(slot))) throw Error("Invalid slot");
-  }
-  if (!Number.isSafeInteger(saved.high) || saved.high < 1) throw Error("Invalid version history");
-  return saved;
+  return readSelection(raw) ?? { high: 0, current: null, previous: null };
 }
 
 async function select(folder: string, state: Selection) {
@@ -56,18 +62,19 @@ export async function chosen(folder: string) {
 /** The number of the newest version that was ever taken here, also of one that didn't start; 0 without any. */
 export const highest = async (folder: string): Promise<number> => (await selection(folder)).high;
 
-/** Removes all versions but the newest and the one to go back to. */
-export async function tidy(folder: string) {
+/** Removes all versions but the newest, the one to go back to and the one that's running. */
+export async function tidy(folder: string, running: string | null = null) {
   const { current, previous } = await selection(folder);
-  const old = (await readdir(folder)).filter(name => name.startsWith("version-") && name !== current && name !== previous);
+  const old = (await readdir(folder)).filter(name => name.startsWith("version-") && ![current, previous, running].includes(name));
   // One that is still running can't go on Windows; it goes the next time.
   for (const name of old) await rm(join(folder, name), { recursive: true, force: true }).catch(() => {});
 }
 
 // Called by one launcher at a time. Its trusted public key is independent of the
-// download. The probe must use a disposable profile and succeed before selection.
+// download. `running` is the slot in use, null for the installed bundle: that one has
+// proved itself, so it's the one to go back to. The probe must use a disposable profile and succeed before selection.
 export async function stage(folder: string, key: KeyObject, delivery: Delivery,
-  unpackAndCheck: (archive: string, slot: string) => Promise<void>) {
+  unpackAndCheck: (archive: string, slot: string) => Promise<void>, running?: string | null) {
   const { sequence, signature } = delivery;
   const bytes = Buffer.from(delivery.archive);
   if (key.type !== "public" || key.asymmetricKeyType !== "ed25519" ||
@@ -81,7 +88,7 @@ export async function stage(folder: string, key: KeyObject, delivery: Delivery,
     await writeFile(file, bytes, { flag: "wx" });
     await unpackAndCheck(file, slot);
     await rm(file);
-    await select(folder, { high: sequence, current: basename(slot), previous: old.current });
+    await select(folder, { high: sequence, current: basename(slot), previous: running === undefined ? old.current : running });
   } catch (error) {
     await rm(slot, { recursive: true, force: true }).catch(() => {});
     throw error;

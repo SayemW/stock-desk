@@ -5,9 +5,9 @@ import { setTimeout, clearTimeout, setInterval } from "node:timers";
 import process from "node:process";
 import { app, BrowserWindow, dialog, net, Notification, shell } from "electron";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { comesUp, openNewest, READY, TRIAL } from "./launch.ts";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { BUSY, comesUp, openNewest, READY, TRIAL } from "./launch.ts";
 import { own, source } from "./built.ts";
 import { takeUpdate } from "./updates.ts";
 
@@ -19,6 +19,12 @@ const { [READY]: ready, [TRIAL]: trial } = process.env;
 delete process.env[READY];
 delete process.env[TRIAL];
 const versions = () => join(app.getPath("userData"), "versions");
+/** The folder among them that this one runs from; null for the installed one. */
+function running() {
+  if (!ready) return null;
+  const [slot] = relative(realpathSync(versions()), realpathSync(import.meta.dirname)).split(sep);
+  return slot.startsWith("version-") ? slot : null;
+}
 const SIX_HOURS = 6 * 60 * 60_000;
 
 function stop(message) {
@@ -73,8 +79,9 @@ async function look() {
   if (looking) return;
   looking = true;
   try {
-    const version = await takeUpdate(versions(), own, source, net.fetch);
-    if (version && Notification.isSupported()) new Notification({ title: `Stock Desk ${version} is ready`, body: "It opens the next time you start the app." }).show();
+    // Without the version's name: that isn't signed.
+    const version = await takeUpdate({ folder: versions(), own, running: running() }, source, net.fetch);
+    if (version && Notification.isSupported()) new Notification({ title: "A new version of Stock Desk is ready", body: "It opens the next time you start the app." }).show();
   } catch (error) {
     // The app works without it, and the next look is in six hours.
     console.error("No update taken:", error.message);
@@ -90,14 +97,20 @@ async function open() {
   const opened = await openNewest(versions(), own, slot => {
     app.releaseSingleInstanceLock();
     return comesUp(slot, process.argv.slice(1));
+  }).catch(error => {
+    // Whatever is wrong with the stored ones, the installed one is the way back.
+    console.error("Opened the installed version:", error.message);
+    return "itself";
   });
-  if (opened === "opened" || opened === "went back" && !app.requestSingleInstanceLock()) {
+  const went = opened === "went back" && dialog.showMessageBox({ message: "The newest version of Stock Desk did not start, so this is the one before." });
+  // Another start may have taken the lock meanwhile; that one opens the window then.
+  if (opened === "opened" || !app.requestSingleInstanceLock()) {
+    await went;
     quitting = true;
     app.quit();
+    return;
   }
-  if (opened === "opened") return;
-  if (opened === "went back") void dialog.showMessageBox({ message: "The newest version of Stock Desk did not start, so this is the one before. Your lists and settings are as they were." });
-  if (!quitting) start();
+  start();
 }
 
 function start() {
@@ -130,7 +143,7 @@ function start() {
   });
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) app.exit(ready ? BUSY : 0);
 else {
   app.on("second-instance", () => {
     if (window?.isMinimized()) window.restore();
