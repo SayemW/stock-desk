@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { breadthBuilder, sellingDays, unknownDay } from "../src/shared/market.ts";
+import { breadthBuilder, sellingDays } from "../src/shared/market.ts";
 import type { Bar } from "../src/shared/types.ts";
+import { unknownDays } from "../src/shared/unknown-days.ts";
 
 const day = (i: number) => new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10);
 const bars = (rows: [close: number, volume: number][]): Bar[] =>
@@ -26,13 +27,26 @@ test("a fall with far less volume than usual isn't known yet, on the newest day 
   // The S&P 500 as Yahoo gave it from the evening of 22 December 2026 on, in billions.
   const before: [number, number][] = [[7302, 5.13], [7310, 4.99], [7301, 8.88], [7349, 5.26]];
   const last = (close: number, volume: number) => bars([...before, [close, volume]]);
-  assert.equal(unknownDay(last(7318, 2.68)), day(4));
-  assert.deepEqual([unknownDay(last(7345, 2.68)), unknownDay(last(7318, 4.4)), unknownDay(last(7318, 5.4))], [null, null, null], "hardly a fall, a quiet day, and one that counts");
-  assert.equal(unknownDay(bars([...before, [7318, 2.68], [7330, 5.1]])), null);
+  assert.deepEqual(unknownDays(last(7318, 2.68)), [day(4)]);
+  assert.deepEqual([unknownDays(last(7345, 2.68)), unknownDays(last(7318, 4.4)), unknownDays(last(7318, 5.4))], [[], [], []], "hardly a fall, a quiet day, and one that counts");
+  assert.deepEqual(unknownDays(bars([...before, [7318, 2.68], [7330, 5.1]])), []);
   const short = last(7318, 2.4);
   short.at(-1)!.time = "2026-12-24";
-  assert.equal(unknownDay(short), null, "a half day has little volume");
-  assert.deepEqual([unknownDay([]), unknownDay(last(7318, 2.68).slice(-1))], [null, null]);
+  assert.deepEqual(unknownDays(short), [], "a half day has little volume");
+  assert.deepEqual([unknownDays([]), unknownDays(last(7318, 2.68).slice(-1))], [[], []]);
+});
+
+test("a fall isn't counted but said to be unknown where its volume or that of the day before is lost", () => {
+  // 22 December 2026, which Yahoo lost a day later: a fall itself, and here the 23rd falls too.
+  const lost = bars([[7349, 5.26], [7318, 0], [7290, 5.1], [7250, 5.5], [7260, 5.6]]);
+  assert.deepEqual([sellingDays(lost), unknownDays(lost)], [[day(3)], [day(1), day(2)]]);
+  const rose = bars([[7349, 5.26], [7360, 0], [7380, 5.1]]);
+  assert.deepEqual([sellingDays(rose), unknownDays(rose)], [[], []], "no fall, so its volume doesn't matter");
+  lost.push({ ...lost[0]!, time: day(5), close: 7700 });
+  assert.deepEqual(unknownDays(lost), [], "after a rise of 5% it wouldn't count anyway");
+  const trading = bars([[7349, 5.26], [7360, 0], [7300, 1.1]]);
+  trading[2]!.partial = true;
+  assert.deepEqual([sellingDays(trading), unknownDays(trading)], [[], []]);
 });
 
 test("breadth counts stocks above their averages, up and down, and at new highs and lows", () => {
