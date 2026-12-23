@@ -4,8 +4,8 @@
 import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { isCopied } from "./page.ts";
 
-/** Ours alone, so it may be emptied. */
-export const FILES = "host/files";
+/** Ours alone, so they may be emptied. */
+export const FILES = "host/files", NIGHT_FILES = "host/night/files";
 
 /** What of `dist` goes to the host: not the maps, which hold the whole source and only make the upload longer. */
 export const isServed = (file: string) => /^(main|sign-in|push|part-[A-Z0-9]+)\.js$/.test(file) || file === "page.css" || isCopied(file);
@@ -21,19 +21,29 @@ const HEADERS = `/*
   Cache-Control: public, max-age=31536000, immutable
 `;
 
-export function put(night: string, name: string): number {
-  if (!/^\d{4}-\d\d-\d\d-[\w-]{1,30}$/.test(name)) throw new Error("A night's name is its day and the time it was made, as in 2026-12-22-2230");
+const count = (folder: string) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length;
+
+/** The page as built, for the Worker with the code. */
+export function putPage(): number {
   rmSync(FILES, { recursive: true, force: true });
-  mkdirSync(`${FILES}/n`, { recursive: true });
+  mkdirSync(FILES, { recursive: true });
   for (const file of readdirSync("dist").filter(isServed)) cpSync(`dist/${file}`, `${FILES}/${file}`);
-  cpSync(night, `${FILES}/n/${name}`, { recursive: true });
   writeFileSync(`${FILES}/_headers`, HEADERS);
-  writeFileSync(`${FILES}/n/current`, name);
-  return readdirSync(FILES, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length;
+  return count(FILES);
+}
+
+/** One night's files, for the Worker that has nothing else and no address. */
+export function putNight(night: string, name: string): number {
+  if (!/^\d{4}-\d\d-\d\d-[\w-]{1,30}$/.test(name)) throw new Error("A night's name is its day and the time it was made, as in 2026-12-22-2230");
+  rmSync(NIGHT_FILES, { recursive: true, force: true });
+  mkdirSync(`${NIGHT_FILES}/n`, { recursive: true });
+  cpSync(night, `${NIGHT_FILES}/n/${name}`, { recursive: true });
+  writeFileSync(`${NIGHT_FILES}/n/current`, name);
+  return count(NIGHT_FILES);
 }
 
 if (import.meta.main) {
   const [night, name] = process.argv.slice(2);
   if (!night || !name) throw new Error("Say where the night's files are, and what the night is called");
-  console.log(`${put(night, name)} files in ${FILES}`);
+  console.log(`${putPage()} files in ${FILES}, ${putNight(night, name)} in ${NIGHT_FILES}`);
 }
