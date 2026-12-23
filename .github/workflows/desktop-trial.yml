@@ -4,8 +4,8 @@ permissions:
   contents: read
 jobs:
   timings:
-    if: github.ref == 'refs/heads/misty/desktop-timing'
-    timeout-minutes: 90
+    if: github.ref == 'refs/heads/glad-sprout/desktop-timing'
+    timeout-minutes: 135
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

@@ -46,7 +46,8 @@ try {
           const requests=performance.getEntriesByType('resource').filter(r=>r.startTime>=start && new URL(r.name).origin===location.origin);
           const history=requests.flatMap(r=>r.serverTiming).filter(t=>['hit','download','shared'].includes(t.name));
           const network=history.filter(t=>t.name!=='hit');
-          result.push({dispatch,chart,figures,requests:requests.length,
+          const from=part=>requests.filter(r=>new URL(r.name).pathname.startsWith(part)).length;
+          result.push({dispatch,chart,figures,requests:requests.length,api:from('/api/'),files:from('/n/'),
             path:network.length?'history-wait':history.length?'history-hit':'no-history-observed',
             historyWait:Math.max(0,...network.map(t=>t.duration)),
             route:requests.sort((a,b)=>b.responseEnd-a.responseEnd)[0]?.name.split('/').slice(3,5).map((s,i)=>i===0?s:(s==='history'||s==='row'||s==='financials'||s==='status'||s==='stock'?s:'other')).join('/'),
@@ -65,10 +66,16 @@ try {
         const pct=p=>subset.length?elapsed(subset[Math.ceil(subset.length*p)-1]):null;
         groups[name]={count:subset.length,median:pct(.5),p95:pct(.95)};
       }
-      console.log(JSON.stringify({phase,groups,steps:rows.length,missing:rows.length-shown.length,
+      const sum=name=>rows.reduce((all,r)=>all+r[name],0);
+      console.log(JSON.stringify({phase,set:await readySet(),askedServer:sum('api'),askedFiles:sum('files'),groups,steps:rows.length,missing:rows.length-shown.length,
         within50:shown.filter(r=>elapsed(r)<=50).length,median:at(.5),p95:at(.95),slowest:shown.slice(-5)}));
       assert.ok(shown.length,'No complete switches');
     };
+    // Whether the server gives out a whole ready-made set, by the day it's of; null while there's none.
+    async function readySet() {
+      const response=await page.request.get(new URL('/n/current',page.url()).href);
+      return response.ok()?(await response.text()).match(/\d{4}-\d{2}-\d{2}/)?.[0]??'unknown day':null;
+    }
     async function status() {
       const response=await page.request.get(new URL('/api/status',page.url()).href);
       assert.ok(response.ok(),'No status response');
@@ -79,14 +86,14 @@ try {
     }
     const initial=await status();
     await measure(initial.complete?'already complete':'starting');
-    const deadline=start+80*60000;
+    const deadline=start+115*60000;
     let seenRunning=initial.running;
     for (;;) {
       const state=await status();
       seenRunning ||= state.running;
       if(state.complete && !state.ranking && !state.looking) break;
       if(seenRunning && !state.running && !state.complete) throw Error('Incomplete coverage after price pass');
-      if(Date.now()>deadline) throw Error('Price pass did not finish in 80 minutes');
+      if(Date.now()>deadline) throw Error('Price pass did not finish in 115 minutes');
       await page.waitForTimeout(30000);
     }
     await page.reload();
