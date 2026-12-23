@@ -11,13 +11,12 @@ export interface Scores {
   combined: number | null;
   strength: number | null;
   earnings: number | null;
-  industry: number | null;
 }
 
 export type Entry = Partial<Row> & Partial<Scores> & { symbol: string; loadFailed?: boolean; flag?: number | null };
 type Key = string;
 const fallback: Record<string, keyof Entry> = {
-  strength12: "strength", industryRating: "industry", epsChange0: "epsChange", salesChange0: "salesChange", "changeOver:12:m": "yearChange",
+  strength12: "strength", epsChange0: "epsChange", salesChange0: "salesChange", "changeOver:12:m": "yearChange",
 };
 const titles: Record<string, string> = { symbol: "Symbol", name: "Company", change: "Change", flag: "Flag" };
 // Where a stock stands, not how far it moved: no plus sign, and no color for up or down.

@@ -26,8 +26,25 @@ test("text of a release, a person's address and other columns don't, and aren't 
   assert.deepEqual(faults(table()), ["no rows"]);
 });
 
-test("the address goes to one step of the workflow, which no pull request can start", () => {
-  const workflow = readFileSync(new URL("../.github/workflows/releases-trial.yml", import.meta.url), "utf8");
-  assert.equal(workflow.match(/secrets\./g)?.length, 1);
-  assert.match(workflow, /^on:\n {2}workflow_dispatch:\n( {4}.*\n)+permissions:\n {2}contents: read\n/m);
+const workflow = (name: string) => readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+
+test("the address goes to one step of each workflow, which no pull request can start", () => {
+  for (const name of ["releases-trial", "releases-all"]) {
+    const text = workflow(name);
+    assert.equal(text.match(/secrets\./g)?.length, 1);
+    assert.match(text, /^on:\n {2}workflow_dispatch:\n( {4}.*\n)+permissions:\n {2}contents: read\n/m);
+    assert.match(text, /^ {4}if: github\.ref == 'refs\/heads\/main'$/m);
+  }
+});
+
+test("the long run and the daily build wait for each other, and the daily build reads no releases", () => {
+  const group = (text: string) => /^concurrency:\n((?: {2}.*\n)+)/m.exec(text)?.[1]?.replace(/^ {2}#.*\n/gm, "");
+  assert.equal(group(workflow("releases-all")), "  group: daily-data\n  queue: max\n");
+  assert.equal(group(workflow("daily")), group(workflow("releases-all")));
+  // And neither keeps what may still have prices in it.
+  for (const name of ["daily", "releases-all"]) {
+    assert.match(workflow(name), /- id: keep\n.*\n {8}run: .* scripts\/daily-keep\.ts\n(?: {6}#.*\n)?.*steps\.keep\.outcome == 'success'\n {8}uses: actions\/cache\/save@v4\n/);
+  }
+  assert.doesNotMatch(workflow("daily"), /releases-all/);
+  assert.doesNotMatch(readFileSync(new URL("../scripts/daily.ts", import.meta.url), "utf8"), /adjusted/);
 });

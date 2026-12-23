@@ -32,8 +32,6 @@ export const MEASURES: Measure[] = [
   number("ratings", ...named("strength12")),
   number("ratings", ...named("strength6")),
   number("ratings", ...named("strength3")),
-  number("ratings", ...named("industryRating")),
-  grade("ratings", ...named("pressure"), whole),
   grade("ratings", ...named("business"), whole),
   number("ratings", ...named("steadiness")),
 

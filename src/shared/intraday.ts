@@ -6,6 +6,11 @@ import type { Bar } from "./types.ts";
 /** Minutes in a bar. */
 export const EVERY = [1, 5, 15, 30, 60] as const;
 export type Every = (typeof EVERY)[number];
+/**
+ * As far back as Yahoo goes for each. It counts 730 sessions, but for a stock first traded within
+ * them it starts at that day, and refuses if that's over 730 days ago: then two years are asked for.
+ */
+export const RANGES: Record<Every, string[]> = { 1: ["7d"], 5: ["60d"], 15: ["60d"], 30: ["60d"], 60: ["730d", "2y"] };
 
 export interface IntradayBar {
   /** When the bar starts, in UTC seconds. */

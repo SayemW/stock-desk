@@ -24,7 +24,7 @@ test("descriptions distinguish periods, bounds, dates, grades and negative flags
   const rule = { measure: "vsAverage", n: 21, unit: "d", min: -5, max: 0 } as const;
   assert.match(describe(decodeRule(rule)), /21d.*-5% – 0%/);
   assert.match(describe(decodeRule({ ...rule, n: 50 })), /50d/);
-  assert.match(describe(decodeRule({ measure: "pressure", grades: ["A", "B"] })), /A, B/);
+  assert.match(describe(decodeRule({ measure: "business", grades: ["A", "B"] })), /A, B/);
   assert.match(describe(decodeRule({ measure: "lineHigh", is: false })), /No$/);
   assert.match(describe(decodeRule({ measure: "firstTrade", to: "2025-01-01" })), /≤ 2025-01-01/);
 });

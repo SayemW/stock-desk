@@ -5,19 +5,24 @@ import { secureHeaders } from "hono/secure-headers";
 import { makeGoogle } from "../server/google.ts";
 import { readOnline, ruleOf } from "../server/online.ts";
 import type { Database } from "./d1.ts";
+import { fileRoutes } from "./files.ts";
 import { forgetDays, makeLimits, type Limiter } from "./limits.ts";
 import { starterList } from "./lists.ts";
 import { ownRoutes } from "./own-routes.ts";
 import { forgetOwn, startOwn } from "./own.ts";
 import { forgetPush, pushRoutes } from "./push.ts";
+import { pastRoutes } from "./past.ts";
 import { sessionsIn, type Parts } from "./sessions.ts";
 import { signInRoutes } from "./sign-in.ts";
 import { makeTickets } from "./ticket.ts";
 import { fromOwnPage, whoAsks } from "./who.ts";
+import { yahooRoutes } from "./yahoo.ts";
 
-/** What the host gives the functions: its settings and the database. */
+/** What the host gives the functions: its settings and the databases. */
 export interface Env {
   DB: Database;
+  /** Past days alone, in a database of their own. */
+  PAST: Database;
   /** The ready-made files. */
   ASSETS: { fetch(address: string): Promise<Response> };
   /** Calls a minute, by person and by address. */
@@ -42,7 +47,7 @@ export function onlineOf({ GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ADDRESS, WHO,
 
 /** Without the right settings it throws, and nothing is answered at all. */
 export function makeApp(env: Env) {
-  const { DB, LIMITER } = env, online = onlineOf(env);
+  const { DB, PAST, LIMITER } = env, online = onlineOf(env);
   const sessions = sessionsIn(DB, ruleOf(online), PARTS), limits = makeLimits(DB, LIMITER);
   const checks = whoAsks(sessions, makeTickets(online.secret), limits);
 
@@ -53,6 +58,10 @@ export function makeApp(env: Env) {
   app.use(fromOwnPage(online.address));
   app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online), sessions, checks }));
   app.route("/api/push", pushRoutes(DB, checks.bySession));
+  // Before the person's own things, which are never kept: these are, for some minutes.
+  app.route("/api", yahooRoutes(checks, limits));
   app.route("/api", ownRoutes(DB, checks.bySession, limits));
+  app.route("/", pastRoutes(PAST, checks, limits));
+  app.route("/", fileRoutes(env, checks, limits));
   return { app, limits, ...checks };
 }

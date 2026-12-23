@@ -38,8 +38,6 @@ export function ratingLines(v: StockValues["values"], noEarnings = ""): RatingLi
     { label: `${NAMES.strength6.short} / ${NAMES.strength3.short}`, value: `${rank(v.strength6)} / ${rank(v.strength3)}`, title: "6-month and 3-month RS Rating" },
     { ...called("combined"), value: rank(v.combined) },
     earnings,
-    { ...called("industryRating"), value: rank(v.industryRating) },
-    { ...called("pressure"), value: grade(v.pressure) },
     { ...called("business"), value: grade(v.business) },
     { ...called("steadiness"), value: rank(v.steadiness), title: `${NAMES.steadiness.name}: how steadily earnings have grown` },
   ];

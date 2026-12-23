@@ -13,10 +13,8 @@ import { currentBase, findBases, PATTERNS } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
-import { groupRating } from "../shared/formulas.ts";
 import { daysBefore } from "../shared/full-day.ts";
 import { fullDay, growthValues, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
-import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
@@ -133,7 +131,6 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
   const price = bars.at(-1)!.close, quarters = company?.quarters ?? [], results = latestResults(quarters, announced);
   const values: Record<string, Value> = {
     ...priceValues(series, closes),
-    pressure: volumePressure(bars.filter((b) => !b.partial))?.grade ?? null,
     ...(PATTERNS ? { toPivot: base ? percentChange(base.pivot, price) : null } : {}),
     firstTrade: extras.firstTradeDate,
     exchange: info.exchange,
@@ -230,17 +227,16 @@ export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promis
   builder.finish();
 }
 
-/** The stock's industry group; `rating` stands in for a group that isn't ranked. */
-function groupValues(standing: Standing, rating: number | null): Record<string, Value> {
+/** The stock's industry group. */
+function groupValues(standing: Standing): Record<string, Value> {
   const group = standing?.group;
   if (!group) {
     return {
-      industryRating: rating, groupName: standing?.name ?? null,
+      groupName: standing?.name ?? null,
       groupRank: null, groupCount: null, groupRankGain: null, groupReturn: null, groupStocks: null,
     };
   }
   return {
-    industryRating: groupRating(group.rank, group.of),
     groupName: standing.name,
     groupRank: group.rank,
     groupCount: group.of,
@@ -263,7 +259,7 @@ function ranked({ grades, prices, groups = standings() }: Ranks) {
       earnings: grades?.ranks[symbol]?.earnings ?? null,
       ...strengthValues(prices?.ratings[symbol]),
       business: grades?.ranks[symbol]?.business ?? null,
-      ...groupValues(groups.get(symbol), combined?.industry[symbol] ?? null),
+      ...groupValues(groups.get(symbol)),
     };
   };
 }

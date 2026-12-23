@@ -58,7 +58,7 @@ export function marketFile({ day, updated }: Pick<MarketFile, "day" | "updated">
 /** What the page shows before anybody picks a column or a screen; the rest is in `table`. */
 const FIRST = [
   "priceDay", "partial", "epsEstimated", "companyRead", "exchange", "description",
-  "combined", "strength12", "earnings", "industryRating", "pressure", "business",
+  "combined", "strength12", "earnings", "business",
   "price", "change", "volume", "volumeVsAverage", "avgVolume", "marketValue", "offHigh", "changeOver:12:m", "epsChange0", lossKey("epsChange0"), "salesChange0",
 ];
 
