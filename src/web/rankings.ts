@@ -10,7 +10,7 @@ import { fromFiles } from "./files.ts";
 import { dayText } from "./format.ts";
 import { pastDay } from "./past.ts";
 
-type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; /** Newer data may still come from a look under way. */ looking: boolean; lateSince: string | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
+type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; /** Newer data may still come from a look under way. */ looking: boolean; lateSince: string | null; /** What to say during the first download of all prices. */ first?: Late | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
 
 export interface Rankings {
   prices: BulkStatus | null;
@@ -22,13 +22,15 @@ export interface Rankings {
 const WORKING = 5000;
 const SETTLED = 300_000;
 
-/** Data of an older day than there should be by now: which day, and a sentence about it. */
-export interface Late { day: string; text: string }
+/** What the top bar says of the data, and a sentence about it: that it's of an older day than it should be, or still on its way for the first time. */
+export interface Late { textContent: string; title: string; className?: string }
 
 function lateBy(day: string | null, companies: string | null = null): Late | null {
   const missing = day === null ? null : missingDay(day, Date.now());
-  if (missing) return { day: day!, text: `Prices and ratings are of ${dayText(day!)}. Those of ${dayText(missing)} should be here by now.` };
-  return companies === null ? null : { day: companies, text: `Company figures are of ${dayText(companies)}: the daily update is late.` };
+  const old = missing ? day : companies;
+  if (!old) return null;
+  const of = `of ${dayText(old)}`;
+  return { textContent: `Data ${of}`, title: missing ? `Prices and ratings are ${of}. Those of ${dayText(missing)} are due.` : `Company figures are ${of}: the daily update is late.` };
 }
 
 /** How far the downloads are. */
@@ -39,7 +41,7 @@ function progress({ running, loaded, noData, expected, companies, ratingsFrom }:
 }
 
 /** Nothing is late while it's on its way. */
-const lateNow = (status: Status, day: string | null) => (status.looking || progress(status) ? null : lateBy(day, status.lateSince));
+const lateNow = (status: Status, day: string | null): Late | null => status.first ?? (status.looking || progress(status) ? null : lateBy(day, status.lateSince));
 
 const askRatings = () => api<RatingReport>("ratings").catch(() => null);
 const askGrades = () => api<Grades>("company-ratings").catch(() => null);
