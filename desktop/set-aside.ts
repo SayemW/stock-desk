@@ -2,8 +2,9 @@
 // it is copied before, and put back if that version doesn't come up. Once it has, the copy goes: from then on what the
 // person does is only in the new one.
 import { constants } from "node:fs";
-import { cp, mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 /** Lists, prices and ratings; what the page keeps, such as screens, notes and alerts; and the port that this hangs on. */
 const THINGS = ["data", "Local Storage", "server-port"];
@@ -57,21 +58,41 @@ export async function setAside(profile: string, folder: string, slot: string): P
   }
 }
 
+/** Moves a file or folder; on Windows that has to wait for whoever still holds something in it. */
+async function move(from: string, to: string, tries: number): Promise<void> {
+  for (let left = tries; ; left--) try {
+    return await rename(from, to);
+  } catch (error) {
+    if (left <= 1) throw error;
+    await sleep(200);
+  }
+}
+
+/** Throws the copy away, in an order in which it can never be put back again, however far this gets. */
+export async function drop(folder: string): Promise<void> {
+  const copy = join(folder, COPY);
+  await rm(join(copy, FOR), PATIENT);
+  await rm(copy, PATIENT).catch(() => {});
+}
+
 /**
  * Puts the data back if the version it was set aside for never came up, and otherwise throws the copy away. At every
- * start too: the computer may have gone off in between. Stopped halfway, it goes on the next time, as each thing leaves the copy as it's put back.
+ * start too: the computer may have gone off in between. Only for the one that has the lock. Nothing is removed before
+ * its older state is in its place, and stopped anywhere it goes on the next time. If it throws there is still something
+ * to put back, and the app mustn't open: what a person did now would be put over later.
  */
-export async function settle(profile: string, folder: string): Promise<"put back" | "nothing"> {
+export async function settle(profile: string, folder: string, tries = 20): Promise<"put back" | "nothing"> {
   const copy = join(folder, COPY), name = await textOf(join(copy, FOR));
   if (name === null || name === await textOf(join(folder, CAME_UP))) {
-    await rm(copy, PATIENT);
+    await drop(folder);
     return "nothing";
   }
   for (const thing of THINGS) {
-    if (!await isThere(join(copy, thing))) continue;
-    await rm(join(profile, thing), PATIENT);
-    await rename(join(copy, thing), join(profile, thing));
+    const mine = join(profile, thing), kept = join(copy, thing);
+    if (!await isThere(kept)) continue;
+    if (await isThere(mine)) await move(mine, join(await mkdtemp(join(copy, "changed-")), thing), tries);
+    await move(kept, mine, tries);
   }
-  await rm(copy, PATIENT);
+  await drop(folder);
   return "put back";
 }

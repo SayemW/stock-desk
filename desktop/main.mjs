@@ -9,7 +9,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { BUSY, comesUp, openNewest, READY, TRIAL } from "./launch.ts";
 import { own, source } from "./built.ts";
-import { cameUp as hasComeUp, setAside, settle } from "./set-aside.ts";
+import { cameUp as hasComeUp, drop, setAside, settle } from "./set-aside.ts";
 import { takeUpdate } from "./updates.ts";
 
 let child, window, shown = false, quitting = false, wentBack = false;
@@ -70,9 +70,10 @@ async function cameUp() {
   // The page's own code has to have run, not only have arrived.
   const drawn = await window.webContents.executeJavaScript("Boolean(document.querySelector('#tree'))").catch(() => false);
   if (!drawn) return stop("The page did not start. Please restart Stock Desk.");
+  // Once this is written, nothing puts older data in the place of what the person does from here on. If it can't be, it ends at once.
+  const said = !ready || trial || !running() || await hasComeUp(versions(), running()).then(() => true, () => false);
+  if (!said) return stop("Stock Desk could not write to its folder. Is the disk full?");
   shown = true;
-  // First: once this is written, nothing puts older data in the place of what the person does from here on.
-  if (ready && !trial && running()) await hasComeUp(versions(), running());
   if (ready) writeFileSync(ready, "");
   if (trial) return app.quit();
   if (!source) return;
@@ -100,12 +101,22 @@ async function look() {
   }
 }
 
+/** On data that is still to be put back nothing may open: what the person did there would be lost the next time. */
+async function settleOrEnd() {
+  await settle(app.getPath("userData"), versions()).catch(error => {
+    console.error("The data can't be put back:", error.message);
+    dialog.showErrorBox("Stock Desk", "A new version did not start, and your lists could not be put back yet. A copy of them is kept. Please restart the computer and open Stock Desk again.");
+    app.exit(1);
+    // Ending takes a moment, in which nothing else may go on.
+    return new Promise(() => {});
+  });
+}
+
 /** Opens one of the versions. Before its first time the person's data is set aside, and put back if it doesn't come up. */
 async function openSlot(slot) {
   const data = app.getPath("userData");
   try {
     // While this one still has the lock, nobody else writes.
-    await settle(data, versions());
     await setAside(data, versions(), slot);
   } catch (error) {
     console.error("Not opened for now:", error.message);
@@ -113,7 +124,11 @@ async function openSlot(slot) {
   }
   app.releaseSingleInstanceLock();
   const how = await comesUp(slot, process.argv.slice(1));
-  if (how !== "busy") await settle(data, versions()).catch(error => console.error("The data set aside is still there:", error.message));
+  if (how === "up") await drop(versions()).catch(error => console.error("The data set aside is still there:", error.message));
+  if (how !== "failed") return how;
+  // Only the one that has the lock may put data back. Where another start has taken it meanwhile, that one does.
+  if (!app.requestSingleInstanceLock()) return "busy";
+  await settleOrEnd();
   return how;
 }
 
@@ -121,7 +136,7 @@ async function openSlot(slot) {
 async function open() {
   if (!source || ready) return start();
   // Also where none of them opens: the computer may have gone off while one was changing the data.
-  await settle(app.getPath("userData"), versions()).catch(error => console.error("The data set aside is still there:", error.message));
+  await settleOrEnd();
   // The other one wants the same lock, by which there's only ever one window.
   const opened = await openNewest(versions(), own, openSlot).catch(error => {
     // Whatever is wrong with the stored ones, the installed one is the way back.
