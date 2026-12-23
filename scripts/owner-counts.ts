@@ -35,6 +35,13 @@ const RENAMING = 0.2;
  * both, what funds have from Toronto counts too.
  */
 const IN_DOLLARS = 0.03;
+/**
+ * Worth less than one part in this many of the stock's price it isn't the stock: a fund's slip in the shares, rights
+ * and warrants under the same ticker, or a company in Moscow written down to nothing. No split is as large.
+ */
+const NOTHING = 100;
+/** Prices of one kind of share, in dollars, differ by less than this factor from fund to fund, a month apart or in another currency. */
+const ALIKE = 1.25;
 
 /** The tickers of today, for `POSITIONS`. */
 export const listing = (symbols: readonly string[]) => `
@@ -44,12 +51,22 @@ ${symbols.length ? `INSERT INTO listed VALUES ${symbols.filter((s) => /^[A-Z.]+$
 /** What each fund holds of each stock, how much of the fund that is, in percent, and what a share was worth in dollars. */
 export const POSITIONS = `
 CREATE OR REPLACE TABLE positions AS
-WITH held AS MATERIALIZED (
-  SELECT holding_id, fund, name, month, issuer_cusip AS cusip, balance::DOUBLE AS shares, coalesce(percentage::DOUBLE, 0) AS percent,
-    currency_code = 'USD' AS dollars, TRY_CAST(currency_value AS DOUBLE) / balance::DOUBLE AS price
+WITH reported AS MATERIALIZED (
+  SELECT TRY_CAST(currency_value AS DOUBLE) / balance::DOUBLE AS price, * REPLACE (CASE WHEN regexp_full_match(issuer_cusip, '[A-Z0-9]{9}') AND issuer_cusip NOT IN ('000000000', '999999999') THEN issuer_cusip END AS issuer_cusip)
   FROM reports JOIN fund_reported_holding USING (accession_number)
+  LEFT JOIN (SELECT holding_id, max(upper(trim(identifier_isin))) AS isin FROM identifiers WHERE regexp_full_match(upper(trim(identifier_isin)), '[A-Z]{2}[A-Z0-9]{9}[0-9]') GROUP BY holding_id) USING (holding_id)
   WHERE asset_cat = 'EC' AND unit = 'NS' AND payoff_profile = 'Long' AND balance::DOUBLE > 0
-    AND regexp_full_match(issuer_cusip, '[A-Z0-9]{9}') AND issuer_cusip <> '000000000'
+), beside AS (
+  SELECT isin, mode(issuer_cusip) AS cusip FROM reported WHERE isin IS NOT NULL AND issuer_cusip IS NOT NULL GROUP BY isin HAVING count(DISTINCT fund) >= 2
+), abroad AS (
+  -- A few may give the CUSIP of the shares in New York beside the ISIN of those at home, of which there can be five to one.
+  SELECT isin, cusip FROM beside JOIN (SELECT isin, median(price) AS price FROM reported GROUP BY isin) own USING (isin)
+  WHERE coalesce((SELECT median(price) FROM reported r WHERE r.issuer_cusip = beside.cusip AND r.isin IS DISTINCT FROM beside.isin) BETWEEN own.price / ${ALIKE} AND own.price * ${ALIKE}, true)
+), held AS MATERIALIZED (
+  -- For companies abroad most funds give no CUSIP, only an ISIN: one of here or Canada has it inside, for the others some funds give both.
+  SELECT holding_id, fund, name, month, coalesce(issuer_cusip, CASE WHEN left(isin, 2) IN ('US', 'CA') THEN substr(isin, 3, 9) END, abroad.cusip, isin) AS cusip, balance::DOUBLE AS shares, coalesce(percentage::DOUBLE, 0) AS percent,
+    currency_code = 'USD' AS dollars, price
+  FROM reported LEFT JOIN abroad USING (isin) WHERE coalesce(issuer_cusip, isin) IS NOT NULL
 ), here AS (
   SELECT cusip, median(price) FILTER (dollars) AS price FROM held
   GROUP BY cusip HAVING count(DISTINCT fund) FILTER (dollars) >= ${IN_DOLLARS} * count(DISTINCT fund)
@@ -74,11 +91,13 @@ WITH held AS MATERIALIZED (
 ), stocks AS (
   -- A new CUSIP can stand beside the old one for a while; they are one stock, but a ticker used again isn't.
   -- And a ticker that only holdings abroad tell gives way to one told in dollars.
-  SELECT cusip, symbol FROM (SELECT * FROM agreed QUALIFY choice < 3 OR min(choice) OVER (PARTITION BY symbol) = 3)
-  QUALIFY funds >= 0.1 * max(funds) OVER (PARTITION BY symbol)
+  SELECT cusip, symbol, price FROM (
+    SELECT * FROM (SELECT * FROM agreed JOIN here USING (cusip) QUALIFY choice < 3 OR min(choice) OVER (PARTITION BY symbol) = 3)
+    QUALIFY coalesce(price, 0) * ${NOTHING} >= coalesce(max(price) OVER (PARTITION BY symbol), 0)
+  ) QUALIFY funds >= 0.1 * max(funds) OVER (PARTITION BY symbol)
 )
-SELECT symbol, cusip, fund, any_value(name) AS name, any_value(month) AS month, sum(shares) AS shares, sum(percent) AS percent, any_value(here.price) AS price
-FROM held JOIN stocks USING (cusip) JOIN here USING (cusip) GROUP BY symbol, cusip, fund ORDER BY symbol, cusip, fund`;
+SELECT symbol, cusip, fund, any_value(name) AS name, any_value(month) AS month, sum(shares) AS shares, sum(percent) AS percent, any_value(stocks.price) AS price
+FROM held JOIN stocks USING (cusip) WHERE coalesce(held.price * ${NOTHING} >= stocks.price, true) GROUP BY symbol, cusip, fund ORDER BY symbol, cusip, fund`;
 
 /** The quarters in which the largest holders' shares are compared. */
 const COMPARED = 4;
@@ -98,7 +117,7 @@ same AS (
  */
 export const SHARED = `
 SELECT DISTINCT strftime(day, '%Y-%m-%d') AS day, a.symbol FROM held a JOIN held b USING (day, symbol)
-WHERE left(a.cusip, 6) < left(b.cusip, 6) AND greatest(a.price, b.price) > 1.25 * least(a.price, b.price) ORDER BY ALL`;
+WHERE left(a.cusip, 6) < left(b.cusip, 6) AND greatest(a.price, b.price) > ${ALIKE} * least(a.price, b.price) ORDER BY ALL`;
 /** A few are right, and of 36 tickers it was wrong before funds' currencies told the companies apart. */
 const MOST_SHARED = 10;
 export function checkShared(day: string, symbols: readonly string[]): void {
