@@ -1,8 +1,8 @@
 // The Market panel: the indexes, their days of heavy selling, and how much of the market is rising.
-import { INDEXES, sellingDays } from "../shared/market.ts";
+import { INDEXES, sellingDays, unknownDay } from "../shared/market.ts";
 import { withPrice, type LiveQuote } from "../shared/live.ts";
 import { percentChange, sma } from "../shared/series.ts";
-import type { Breadth, History, Market } from "../shared/types.ts";
+import type { Bar, Breadth, History, Market } from "../shared/types.ts";
 import { direction, el, price, signed } from "./format.ts";
 import type { Also } from "./live.ts";
 import type { Panel } from "./panels.ts";
@@ -90,15 +90,24 @@ function breadth(market: Market): HTMLElement[] {
   ];
 }
 
-/** Where an index stands: its price, its averages and its days of heavy selling. */
-function standing({ bars }: History, volume: boolean): HTMLElement[] {
-  const close = bars.at(-1)!.close, change = percentChange(close, bars.at(-2)!.close), closes = bars.map((b) => b.close);
+function selling(bars: Bar[]): HTMLElement[] {
+  const unknown = unknownDay(bars);
+  return [
+    el("div", `Heavy-selling days in the last 25: ${sellingDays(bars).length}`),
+    ...(unknown ? [el("div", `${unknown}: not known yet, its volume isn’t complete`)] : []),
+  ];
+}
+
+/** `newest` is the last day that any of the indexes has. */
+function ofIndex(bars: Bar[], volume: boolean, newest: string): HTMLElement[] {
+  const { close, time } = bars.at(-1)!, change = percentChange(close, bars.at(-2)!.close), closes = bars.map((b) => b.close);
   const side = (length: number) => `${close > sma(closes, length).at(-1)! ? "above" : "below"} ${length}-day`;
   return [
     el("span", `${price(close)} `),
-    el("span", signed(change), { class: direction(change) }),
+    // The change of the day before would be taken for the newest day's.
+    ...(time < newest ? [el("div", `${time}; no price of ${newest} yet`)] : [el("span", signed(change), { class: direction(change) })]),
     el("div", `${side(50)}, ${side(200)}`),
-    ...(volume ? [el("div", `Heavy-selling days in the last 25: ${sellingDays(bars).length}`)] : []),
+    ...(volume ? selling(bars) : []),
   ];
 }
 
@@ -115,20 +124,23 @@ export function marketPanel(load: {
     general: true,
     render(root) {
       const moves = new Map<string, (quote: LiveQuote) => void>();
-      for (const index of INDEXES) {
+      const asked = INDEXES.map((index) => load.prices(index.symbol));
+      const newest = Promise.allSettled(asked).then((all) => all.flatMap((one) => (one.status === "fulfilled" ? one.value.bars.at(-1)!.time : [])).sort().at(-1) ?? "");
+      for (const [i, index] of INDEXES.entries()) {
         const button = el("button", index.name, { class: "index" });
         button.onclick = () => load.open(index.symbol);
         const detail = el("div", "Getting prices…", { class: "detail" });
         root.append(button, detail);
-        load.prices(index.symbol).then(
-          (history) => {
-            detail.replaceChildren(...standing(history, index.volume));
+        Promise.all([asked[i]!, newest]).then(
+          ([history, day]) => {
+            detail.replaceChildren(...ofIndex(history.bars, index.volume, day));
             let shown = history.bars.at(-1)!.close;
             moves.set(index.symbol, (quote) => {
               const now = quote.price === shown ? null : withPrice(history, quote);
               if (!now) return;
               shown = quote.price;
-              detail.replaceChildren(...standing(now, index.volume));
+              const { time } = now.bars.at(-1)!;
+              detail.replaceChildren(...ofIndex(now.bars, index.volume, time > day ? time : day));
             });
           },
           (error) => (detail.textContent = (error as Error).message),
