@@ -3,8 +3,9 @@ import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } fro
 import { isGroup } from "../shared/industry.ts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
+import { withAwaited } from "../shared/results.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
-import type { Bar, Financials, History } from "../shared/types.ts";
+import type { Bar, Financials, ShownFinancials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
@@ -76,7 +77,7 @@ function firstTrade({ bars, firstTradeDate }: History): string {
 }
 
 /** The figures under the chart: quarters, or fiscal years by month, where a quarter's have no room. */
-function stripFigures(figures: Financials | null, timeframe: Timeframe) {
+function stripFigures(figures: ShownFinancials | null, timeframe: Timeframe) {
   return timeframe === "M" ? { periods: figures?.years ?? [], unit: "Year" as const } : { periods: figures?.quarters ?? [], unit: "Quarter" as const };
 }
 
@@ -112,7 +113,7 @@ class StockChart {
   #chosen = () => this.#picker.now();
   #legend: HTMLElement;
   #now: Request | null = null;
-  #expected: { symbol: string; day: string | null } | null = null;
+  #results: { symbol: string; expected: string | null; awaited: string | null } | null = null;
   /** The bars drawn, and how many older ones are left out until they're asked for. */
   #shown: Bar[] = [];
   #hidden = 0;
@@ -178,10 +179,11 @@ class StockChart {
     this.#over.marks.setStrength(symbol, rating);
   }
 
-  /** The day its next results are expected, where that's known. */
-  setExpected(symbol: string, day: string | null) {
-    if (this.#expected?.symbol === symbol && this.#expected.day === day) return;
-    this.#expected = { symbol, day };
+  /** The day its next results are expected, and that of the latest while their figures aren't there yet; null where there is none. */
+  setResults(symbol: string, expected: string | null, awaited: string | null) {
+    const had = this.#results;
+    if (had?.symbol === symbol && had.expected === expected && had.awaited === awaited) return;
+    this.#results = { symbol, expected, awaited };
     if (this.#now?.history.symbol === symbol && !this.#drawing) this.#drawFigures(this.#now);
   }
 
@@ -292,10 +294,12 @@ class StockChart {
   }
 
   /** The strip under the chart, and the announcements. */
-  #drawFigures({ history, figures, timeframe }: Request) {
+  #drawFigures({ history, figures: found, timeframe }: Request) {
+    const results = this.#results?.symbol === history.symbol ? this.#results : null;
+    const figures = found && { ...found, quarters: [...withAwaited(found.quarters, results?.awaited ?? null, history.bars.at(-1)?.time ?? "")] };
     const { periods, unit } = stripFigures(figures, timeframe);
     this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, figures?.currency);
-    this.#over.earnings.show(marksOf(figures, this.#shown, timeframe, this.#expected?.symbol === history.symbol ? this.#expected.day : null));
+    this.#over.earnings.show(marksOf(figures, this.#shown, timeframe, results?.expected ?? null));
   }
 
   #drawPrices({ history, index, timeframe }: Request, bars: Bar[]) {

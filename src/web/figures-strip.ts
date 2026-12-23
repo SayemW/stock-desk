@@ -1,21 +1,21 @@
 // EPS, sales and margin in a strip under the chart: a box for each period, between the bars it ran from and to.
 import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { isMarked, officialPeriod, yearBeforeEps } from "../shared/shown-eps.ts";
-import type { Period } from "../shared/types.ts";
+import type { Period, ShownPeriod } from "../shared/types.ts";
 import { keepHeights, type Fitted } from "./chart-heights.ts";
 import { LOSS, markOf } from "./eps-mark.ts";
-import { amount, month, signed } from "./format.ts";
+import { amount, month, shortDay, signed } from "./format.ts";
 import { overlay, type Scope } from "./overlay.ts";
 
 export interface Column {
   /** The last bar of the period before, or null for the first. */
   from: string | null;
   to: string;
-  period: Period;
+  period: ShownPeriod;
 }
 
 /** Each period that ends within the bars, oldest first, with the bars it lies between. */
-export function columns(periods: readonly Period[], times: readonly string[]): Column[] {
+export function columns(periods: readonly ShownPeriod[], times: readonly string[]): Column[] {
   const out: Column[] = [];
   let from: string | null = null;
   for (const period of periods) {
@@ -123,11 +123,15 @@ export interface Box {
   cells: Cell[];
   /** Those while one points at them, where the earnings shown are adjusted. */
   official?: Cell[];
+  /** In place of figures that aren't there yet: two lines, the longest first. */
+  awaited?: string[][];
 }
 export interface Strip { boxes: Box[]; names: string[] }
 
+const awaitedText = (day: string) => [[`reported ${day}`, "figures to follow"], [day, "to follow"], [day, "…"]];
+
 /** All the strip's text, made once and not at every redraw. */
-export function stripOf(periods: readonly Period[], times: readonly string[], unit: "Quarter" | "Year", currency = ""): Strip {
+export function stripOf(periods: readonly ShownPeriod[], times: readonly string[], unit: "Quarter" | "Year", currency = ""): Strip {
   const found = columns(periods, times);
   return {
     boxes: found.map(({ from, to, period }, i) => {
@@ -136,6 +140,7 @@ export function stripOf(periods: readonly Period[], times: readonly string[], un
         from, to, end: period.end, after: found[i - 1]?.period.end ?? null,
         headings: [`${unit} ended ${ended}`, ...(unit === "Quarter" ? [`Qtr ended ${ended}`] : []), ended, ended.replace(" 20", " ’")],
         cells: cellsOf(period, before),
+        ...(period.awaited && { awaited: awaitedText(shortDay(period.announced!)) }),
         ...(isMarked(period) && { official: cellsOf(officialPeriod(period), before).map((c, row) => (row ? c : { ...c, mark: "official ", now: `official ${c.now}` })) }),
       };
     }),
@@ -143,8 +148,22 @@ export function stripOf(periods: readonly Period[], times: readonly string[], un
   };
 }
 
+/** The box of a quarter that has been reported and has no figures yet. */
+function drawAwaited(context: CanvasRenderingContext2D, { headings, awaited = [] }: Pick<Box, "headings" | "awaited">, [left, right]: [number, number], middles: number[], colors: StripColors) {
+  const width = (text: string) => context.measureText(text).width, room = right - left - 2 * EDGE;
+  const lines = awaited.find((form) => form.every((text) => width(text) <= room));
+  if (!lines) return;
+  const heading = headings.find((text) => width(text) <= room) ?? "", start = (left + right - Math.max(...[heading, ...lines].map(width))) / 2;
+  [heading, ...lines].slice(0, middles.length).forEach((text, i) => {
+    context.fillStyle = i ? colors.text : colors.ink;
+    context.fillText(text, start, middles[i]!);
+  });
+}
+
 /** A box in the middle of its room: the heading, and the figures in columns under each other. */
-function drawBox(context: CanvasRenderingContext2D, { headings, cells }: Pick<Box, "headings" | "cells">, [left, right]: [number, number], middles: number[], colors: StripColors) {
+function drawBox(context: CanvasRenderingContext2D, box: Pick<Box, "headings" | "cells" | "awaited">, [left, right]: [number, number], middles: number[], colors: StripColors) {
+  if (box.awaited) return drawAwaited(context, box, [left, right], middles, colors);
+  const { headings, cells } = box;
   const width = (text: string) => (text ? context.measureText(text).width : 0), room = right - left;
   const heading = headings.find((text) => width(text) + 2 * EDGE <= room), found = fitted(cells, room, width);
   if (!found) return;
@@ -195,7 +214,7 @@ export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time:
     if (start > mediaSize.width) break;
     const room: [number, number] = [Math.max(margin, start), Math.min(mediaSize.width, end)];
     drawGround({ context, mediaSize }, room, box.end === lit || box.end === pointed, colors);
-    drawBox(context, { headings: box.headings, cells: box.end === pointed && box.official ? box.official : box.cells }, room, middles, colors);
+    drawBox(context, { ...box, cells: box.end === pointed && box.official ? box.official : box.cells }, room, middles, colors);
   }
   drawNames({ context, mediaSize }, strip.names, margin, middles, colors);
 }
@@ -232,7 +251,7 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: 
       redraw();
     },
     /** `periods` oldest first; null takes the strip away, as for an index. */
-    show(periods: readonly Period[] | null, times: string[], unit: "Quarter" | "Year", currency?: string) {
+    show(periods: readonly ShownPeriod[] | null, times: string[], unit: "Quarter" | "Year", currency?: string) {
       if (!periods) {
         // The pane goes with its only series.
         if (series) chart.removeSeries(series);

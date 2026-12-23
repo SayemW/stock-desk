@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Period } from "../src/shared/types.ts";
+import type { Period, ShownPeriod } from "../src/shared/types.ts";
 import { columns, fitted, rowMiddles, stripOf } from "../src/web/figures-strip.ts";
 
 test("each period lies between the last bar of the one before and its own", () => {
@@ -23,6 +23,13 @@ test("a box says its period and has the year before beside each figure, and the 
   assert.deepEqual(boxes[1]!.cells.map((c) => [c.now, c.then, c.percent]), [["1.50", "vs 1.00", "+50.0%"], ["—", "", ""], ["10.0%", "vs 10.0%", ""]]);
   const yearly = stripOf(periods, times, "Year", "EUR");
   assert.deepEqual([yearly.names, yearly.boxes[1]!.headings], [["EPS EUR", "Sales EUR", "After-tax margin"], ["Year ended Mar 2026", "Mar 2026", "Mar ’26"]]);
+});
+
+test("a box without figures yet says when the results came, and shorter with less room", () => {
+  const period = { end: "2026-11-27", announced: "2026-12-09", awaited: true, eps: null, sales: null, epsChange: null, salesChange: null } as ShownPeriod;
+  const [box] = stripOf([period], ["2026-11-27"], "Quarter").boxes;
+  assert.equal(box!.headings[0], "Quarter ended Nov 2026");
+  assert.deepEqual(box!.awaited, [["reported 9 Dec", "figures to follow"], ["9 Dec", "to follow"], ["9 Dec", "…"]]);
 });
 
 test("a change from a loss is marked, that of the sales beside it isn't", () => {
