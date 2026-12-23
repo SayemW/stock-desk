@@ -3,11 +3,15 @@
 ## Finding and flipping through stocks
 - Search by symbol or company name: just start typing, anywhere on the page.
 - Screens (saved sets of rules, in folders), lists, and reports, each opening as a table.
-  Choose Screens… to combine ratings, quarterly growth, industry ranks, market value and other measures.
+  In **Screens**, choose **+ New** to combine ratings, quarterly growth, industry ranks, market value and other measures.
+  To start in a particular folder, use **+** beside its name. To edit a saved screen, open it and select its rules above the table.
   Set minimums, maximums, grades, dates or yes/no conditions. Add a period measure again to compare
   different windows. The count beside each rule shows how many stocks still match. Missing values fail
-  that rule. Select a rule to edit it. Save and run keeps your rules for next time. Stars save immediately.
+  that rule. Select a rule to edit it. Choose **Save** to save your changes or **Save as new** to keep the original and save a separate copy.
+  Stars save immediately.
   Dollar and share amounts accept K, M, B and T (for example, 500M or 10B). Checklist uses the selected stock’s chart data and shows when the last screen used another date.
+- In **Lists**, choose **+ New**, type a name and press Enter. To rename a list or screen, double-click its name or press F2.
+  Use **⋯** beside the name for more actions, including Duplicate and Delete.
 - The table sorts, lets you choose, save and lock columns, and exports as CSV. Keys 1 to 5 put
   coloured flags on stocks, which it filters and sorts by. Many rows can be selected and flagged,
   listed or copied at once. Tick the boxes, use Ctrl or Cmd with a click to add a row,
@@ -23,8 +27,9 @@
 
 ## The chart
 
-Before the open and after the close, a separate price shows the last extended-hours
-trade and its change from the regular close. It does not change the table, screens,
+Outside regular trading hours, a second price of the same size shows the last trade after
+hours, overnight or pre-market, and its change from the regular close. The open stock's new
+trades come straight from Yahoo's stream to the browser. It does not change the table, screens,
 ratings or alert levels.
 
 - Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
@@ -50,6 +55,8 @@ ratings or alert levels.
   50-day average, average volume in shares and dollars, distance from the 52-week high, average daily
   range, market value, and the industry group with its rank among all groups.
 - Drawing tools, comparing stocks, a crosshair.
+- Measuring between two points: Shift and a click, or the ruler. A box says the change, the bars and days, and the
+  volume.
 - Layouts kept under a name, in the table's menu: chart type, indicators, timeframe, columns,
   the open side panel, and what was made smaller or put away.
 - Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD

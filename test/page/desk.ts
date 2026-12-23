@@ -10,7 +10,7 @@ const { download } = await import("../../src/server/bulk.ts");
 const { downloadCompanies } = await import("../../src/server/companies.ts");
 const { rank } = await import("../../src/server/refresh.ts");
 const { companyRecord, filingState } = await import("../../src/server/sec.ts");
-const { SAFE } = await import("../../src/server/gate.ts");
+const { safeFor } = await import("../../src/server/gate.ts");
 const { makeServer } = await import("../../src/server/server.ts");
 const { STARTER, readLists, setMember } = await import("../../src/server/watchlists.ts");
 
@@ -90,12 +90,12 @@ export async function openDesk(extra: SymbolInfo[] = [], { files = false, unlist
   }
   await download(symbols, async (symbol) => histories.get(symbol)!);
   globalThis.fetch = async (input) => new Response(JSON.stringify(factsOf(Number(/CIK0*(\d+)/.exec(String(input))?.[1]) - 1).facts));
-  await downloadCompanies(symbols, { source: { state: filingState, record: companyRecord }, each: 0 });
+  await downloadCompanies(symbols, { source: { oldSplits: async () => [], state: filingState, record: companyRecord }, each: 0 });
   globalThis.fetch = blocked;
   await rank();
   const server: Server = makeServer(null, "127.0.0.1");
   // As where people sign in.
-  if (files) server.prependListener("request", (_, res) => { for (const [name, value] of Object.entries(SAFE)) res.setHeader(name, value); });
+  if (files) server.prependListener("request", (req, res) => { for (const [name, value] of Object.entries(safeFor(req.url!))) res.setHeader(name, value); });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   return {
     site: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, asked: outside,

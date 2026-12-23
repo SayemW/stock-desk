@@ -31,7 +31,9 @@ after(() => { server.close(); server.closeAllConnections(); });
 process.env.DATA_DIR = folder;
 process.env.PUBLISHED = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const { covered, lateSince, publishedIpos, publishedRanks, publishedState, updatePublished } = await import("../src/server/published.ts");
+const { openOn } = await import("../src/server/found-splits.ts");
 const { allCompanies } = await import("../src/server/companies.ts");
+const { adjustedOf } = await import("../src/server/adjusted.ts");
 const { allBars } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
 const { readLists } = await import("../src/server/watchlists.ts");
@@ -112,6 +114,26 @@ test("a newer day replaces everything at once, and lists stay", async () => {
   tidy();
   // The keys came along: storing a company again must replace it.
   assert.throws(() => db.exec("INSERT INTO companies (symbol, outcome, checked_at) VALUES ('BBB', 'ok', 1)"), /UNIQUE/);
+});
+
+test("jumps that the build couldn't explain come along", async () => {
+  const found = { splits: [], open: [{ symbol: "AAA", date: "2026-12-22", jump: 30, until: "9999-12-31" }] };
+  publish("2026-12-22", { companies: companies("new"), ratings: Buffer.from(JSON.stringify({ ...JSON.parse(String(ratings(2))), found })) });
+  assert.equal(await updatePublished(), true);
+  assert.deepEqual(openOn("2026-12-22"), ["AAA"]);
+});
+
+test("adjusted earnings come along into their own table, and the ratings are kept without them", async () => {
+  const quarter = ["2026-09-30", "2026-11-01", 1.5, 1.25, "https://www.sec.gov/Archives/edgar/data/1/2/x.htm"];
+  const adjusted = { AAA: { asOf: "2026-12-22", splits: [], quarters: [quarter], older: [], years: [], growth: null } };
+  publish("2026-12-22", { companies: companies("new"), ratings: Buffer.from(JSON.stringify({ ...JSON.parse(String(ratings(2))), adjusted })) });
+  assert.equal(await updatePublished(), true);
+  assert.deepEqual([adjustedOf("AAA")!.quarters[0]!.now, combined()], [1.5, 2]);
+  assert.doesNotMatch(String(db.prepare("SELECT ratings FROM published").get()!.ratings), /adjusted/);
+  // A later build that has none, as one from before: what is here stays.
+  publish("2026-12-23", { companies: companies("newer"), ratings: ratings(3) });
+  assert.equal(await updatePublished(), true);
+  assert.equal(adjustedOf("AAA")!.quarters[0]!.now, 1.5);
 });
 
 test("the same build again costs one small request", async () => {

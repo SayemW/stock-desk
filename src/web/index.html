@@ -47,11 +47,11 @@
           <div class="screen-head">
             <strong>Screens</strong>
             <select id="saved-screen" aria-label="Saved screen"><option value="">New screen</option></select>
-            <input id="folder" list="folders" placeholder="Folder" aria-label="Folder" maxlength="40"><datalist id="folders"></datalist>
-            <input id="screen-name" placeholder="Screen name" aria-label="Screen name" maxlength="60">
-            <button id="remove-screen">Delete</button>
+            <label>Folder <input id="folder" list="folders" maxlength="40"></label><datalist id="folders"></datalist>
+            <label>Name <input id="screen-name" maxlength="60"></label>
+            <button id="copy-screen">Save as new</button>
             <button id="cancel-screen">Cancel</button>
-            <button id="save-screen">Save and run</button>
+            <button id="save-screen">Save</button>
           </div>
           <div class="screen-body">
             <nav id="measure-groups" aria-label="Measure groups"></nav>
@@ -71,7 +71,7 @@
           <div id="legend"></div>
           <div id="block"><aside id="figures"><section id="years"></section><section id="ratings"></section></aside><button id="fold" aria-controls="figures"></button></div>
           <div id="charttools">
-            <div id="titlebar"><div id="type" role="group" aria-label="Chart type"></div><div id="indicators"></div><div id="compare" role="group" aria-label="Compare"></div><div id="draw" role="group" aria-label="Drawing tools"></div><button id="print-chart" title="The chart as it stands, with its header, on one page">Print</button></div>
+            <div id="titlebar"><div id="type" role="group" aria-label="Chart type"></div><div id="indicators"></div><div id="compare" role="group" aria-label="Compare"></div><div id="ruler"></div><div id="draw" role="group" aria-label="Drawing tools"></div><button id="print-chart" title="The chart as it stands, with its header, on one page">Print</button></div>
             <button id="charttools-fold" aria-controls="titlebar"></button>
           </div>
         </div>
@@ -98,15 +98,12 @@
         </select>
         <strong id="table-name"></strong>
         <span id="row-count"></span>
+        <button id="rule-summary" hidden></button>
         <span id="said" role="status"></span>
         <span id="report-title" role="status"></span>
         <button id="play">▶ Play</button>
-        <button id="table-button" title="Lists, screens, columns, export, print and layouts" aria-label="More for the table">⋯</button>
+        <button id="table-button" title="Columns, export, print and layouts" aria-label="More for the table">⋯</button>
         <div id="table-menu">
-          <button data-list id="new-list">New list</button>
-          <button data-list id="rename-list">Rename list</button>
-          <button data-list id="delete-list">Delete list</button>
-          <button id="screens">Screens…</button>
           <button id="columns">Columns…</button>
           <button id="export-csv" title="Download current rows in sort order. Missing or pending values are blank.">Export CSV</button>
           <button id="print-table" title="All rows in sort order, with the columns shown">Print table</button>

@@ -109,7 +109,7 @@ export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolba
   }
   showState(buttons, state);
   const inHand = () => state.tool !== null;
-  const choose = (tool: State["tool"]) => set({ tool, start: null, pointer: null });
+  const choose = (tool: State["tool"]) => set({ tool, start: null, pointer: null }), drop = () => { if (inHand()) choose(null); };
   function change(drawings: Drawing[], tool: State["tool"] = null) {
     set({ drawings, tool, start: null, pointer: null });
     if (!save(symbol, drawings)) buttons.hint.textContent = "Couldn't save the drawing in this browser";
@@ -137,7 +137,7 @@ export function makeDrawings(chart: IChartApi, series: ISeriesApi<"Bar">, toolba
   });
 
   return {
-    inHand,
+    inHand, drop,
     heard(changed: string | null) { if (symbol && (changed === key(symbol) || changed === null)) set({ drawings: kept(symbol) }); },
     /** Shows the drawings of the stock now on the chart, over its bars. */
     show(next: string, barTimes: string[]) {

@@ -3,12 +3,14 @@
 // What DATA_DIR holds from the day before is added to. Ends with an error unless the day is whole.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readNewReleases } from "./daily-adjusted.ts";
 import { changesSince, checkDay, lastKnown, type Downloaded } from "./daily-facts.ts";
 import { jsonFile, tableFile } from "./daily-files.ts";
+import { adjustedToPublish } from "../src/server/adjusted-release.ts";
 import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
 import { downloadCompanies } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
-import { foundOn } from "../src/server/found-splits.ts";
+import { allFound, foundOn, openOn } from "../src/server/found-splits.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { canLookUp, findIpos, ipoDays, recentSince } from "../src/server/ipo.ts";
 import { rankAll } from "../src/server/rankings.ts";
@@ -41,10 +43,12 @@ async function bringUpToDate(symbols: string[], session: string) {
   }
   const days = [...storedExtras().values()], known = days.filter((d) => d.firstTradeDate).length;
   console.log(`First trading day known for ${known} of ${days.length} stocks with prices`);
-  const found = foundOn(session);
-  console.log(`Unlisted splits found on their first day: ${found.length}${found.length ? ` (${found.join(", ")})` : ""}`);
+  const said = (list: string[]) => `${list.length}${list.length ? ` (${list.join(", ")})` : ""}`;
+  console.log(`Unlisted splits found on their first day: ${said(foundOn(session))}; jumps that nothing explains yet: ${said(openOn(session))}`);
   // After the prices: earnings per share depend on the splits.
   for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { since, progress: progress(name) });
+  // After the figures, which have just asked who filed something new.
+  await readNewReleases(symbols);
   await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });
   await lookForIpos(session);
 }
@@ -63,7 +67,7 @@ async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
   mkdirSync(out, { recursive: true });
   const files = await Promise.all([
     tableFile(db, "companies", day.symbols, out),
-    jsonFile("ratings", { day: day.session, ...day.rankings, ipos: ipoDays(day.symbols) }, out).then((file) => ({ kind: "ratings" as const, ...file })),
+    jsonFile("ratings", { day: day.session, ...day.rankings, found: allFound(), ipos: ipoDays(day.symbols), adjusted: adjustedToPublish(day.symbols) }, out).then((file) => ({ kind: "ratings" as const, ...file })),
     ...(WITH_PRICES ? [tableFile(db, "prices", day.symbols, out)] : []),
   ]);
   const { prices, companies } = day.facts;
@@ -80,6 +84,8 @@ console.log(`Building ${session}${WITH_PRICES ? ", prices included" : ", without
 // Yesterday's list may still be stored, without the day's new listings.
 const symbols = (await allSymbols(3_600_000)).map((s) => s.symbol);
 const wanted = new Set(symbols), before = lastKnown(db, wanted);
+// Kept from here on: an hour later Yahoo may have its latest day empty for a while.
+await history("^GSPC");
 await bringUpToDate(symbols, session);
 console.log(changesSince(before, lastKnown(db, wanted)));
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);

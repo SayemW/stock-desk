@@ -14,6 +14,7 @@ import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, rose, type ChartType } from "./chart-type.ts";
 import { amount, axisFormat, el, price, signed } from "./format.ts";
 import { makeIndicators } from "./indicators.ts";
+import type { makeRuler } from "./measure.ts";
 
 /** One average, of so many bars. */
 const AVERAGE = 50;
@@ -89,7 +90,7 @@ export class IntradayChart {
   #before: (number | null)[] = [];
 
   /** Takes the place of `beside` when it's shown. */
-  constructor(beside: HTMLElement, legend: HTMLElement, colors: ChartColors, alerts: ChartAlerts) {
+  constructor(beside: HTMLElement, legend: HTMLElement, colors: ChartColors, { alerts, ruler }: { alerts: ChartAlerts; ruler: ReturnType<typeof makeRuler> }) {
     this.#colors = colors;
     this.#legend = legend;
     beside.after(this.#box);
@@ -99,7 +100,8 @@ export class IntradayChart {
     this.#chart.applyOptions({ rightPriceScale: { mode: PriceScaleMode.Normal, scaleMargins: { top: 0.08, bottom: 0.08 } }, timeScale: { timeVisible: true, secondsVisible: false } });
     this.#bars = this.#chart.addSeries(BarSeries, { upColor: colors.up, downColor: colors.down, thinBars: false, priceLineVisible: false });
     this.#typed = makeTypeSeries(this.#chart, this.#bars, colors);
-    this.#alerts = makeAlertLines(this.#chart, this.#bars, { colors, alerts });
+    ruler.over({ chart: this.#chart, series: this.#bars, bars: () => (this.#shown?.bars ?? []).map(({ volume }, i) => ({ time: this.#times[i]!, volume })) });
+    this.#alerts = makeAlertLines(this.#chart, this.#bars, { colors, alerts, busy: ruler.inHand });
     this.#average = this.#chart.addSeries(LineSeries, { ...QUIET, color: colors.short, crosshairMarkerVisible: false });
     this.#volume = this.#chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
     this.#volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
@@ -123,6 +125,9 @@ export class IntradayChart {
     this.#view.grow(within.prices.bars.length - (this.#shown?.bars.length ?? 0));
     this.#draw(within, type, chosen);
   }
+
+  /** Whether these are bars of the same stock and as many minutes. */
+  isOf = ({ symbol, every }: Intraday) => this.#shown?.symbol === symbol && this.#shown.every === every;
 
   refreshAlerts = () => this.#alerts.refresh();
   hold = (on: boolean) => holdSize(this.#chart, on);
