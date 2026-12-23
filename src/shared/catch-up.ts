@@ -88,6 +88,14 @@ export function withShortDay(bars: readonly Bar[], due: string, day: string, { p
   return hasVolume(bar) ? [...stored, bar] : null;
 }
 
+/**
+ * The first day on which the stored close isn't the source's, among those that both know; null where all agree. After a
+ * split, a spin-off or a correction old prices change, and the stock has to be fetched whole.
+ */
+export function firstDifference(stored: readonly Bar[], closes: ReadonlyMap<string, number>): string | null {
+  return stored.find((b) => !b.partial && closes.has(b.time) && !isSame(closes.get(b.time)!, b.close))?.time ?? null;
+}
+
 /** `bars` as they came, but a stored day stays where it has the same close and a volume, and the new one has none. */
 export function keepWhole(bars: readonly Bar[], stored: readonly Bar[]): Bar[] {
   const had = new Map(stored.map((b) => [b.time, b]));
