@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { justOut, latestResults, moveSince, withAwaited } from "../src/shared/results.ts";
-import type { Bar, Period, SymbolInfo } from "../src/shared/types.ts";
+import type { Bar, Period, ShownPeriod, SymbolInfo } from "../src/shared/types.ts";
 import { justReported } from "../src/shared/stocks.ts";
 
 const quarter = (end: string, announced: string | null, eps: number | null = 1): Period => ({
@@ -25,7 +25,7 @@ test("an announcement counts before its quarter's figures are in", () => {
 });
 
 test("a quarter that's reported but has no figures yet stands with its end, where that's sure", () => {
-  const ends = (list: readonly Period[]) => list.map((q) => `${q.end} ${q.announced} ${q.awaited ?? ""}`.trim());
+  const ends = (list: readonly ShownPeriod[]) => list.map((q) => `${q.end} ${q.announced} ${q.awaited ?? ""}`.trim());
   const newest = (list: Period[], day: string | null) => ends(withAwaited(list, day, "2026-12-22")).at(-1);
   const year = [quarter("2025-11-28", "2025-12-10"), quarter("2026-08-28", "2026-09-11")];
   assert.equal(newest(year, "2026-12-09"), "2026-11-27 2026-12-09 true");

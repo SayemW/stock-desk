@@ -3,7 +3,7 @@
 import type { IChartApi, MouseEventParams } from "lightweight-charts";
 import { isSession } from "../shared/calendar.ts";
 import type { Timeframe } from "../shared/series.ts";
-import type { Bar, Financials, Period } from "../shared/types.ts";
+import type { Bar, Period, ShownFinancials, ShownPeriod } from "../shared/types.ts";
 import { barFrom } from "./chart-marks.ts";
 import { HEIGHT, type EarningsMark, type makeEarningsMarks } from "./earnings-marks.ts";
 import { changeText, epsTitle, markOf } from "./eps-mark.ts";
@@ -14,7 +14,7 @@ export interface CardLine { text: string; change?: string; way?: number | null; 
 export interface Card { title: string; day: string; lines: CardLine[] }
 
 /** The results of one quarter, in words. `next` is the day the following ones are expected. */
-export function reported(q: Period, all: readonly Period[], currency = "", next: string | null = null): Card {
+export function reported(q: ShownPeriod, all: readonly Period[], currency = "", next: string | null = null): Card {
   const after = next && `Next expected about ${dayText(next)}`;
   const faint = (...texts: (string | null)[]) => texts.flatMap((text): CardLine[] => (text ? [{ text, faint: true }] : []));
   const said = { title: "Earnings reported", day: dayText(q.announced!) }, quarter = { text: `Quarter ended ${month(q.end)}` };
@@ -46,7 +46,7 @@ export function barsAhead(last: string, day: string, timeframe: Timeframe): numb
 }
 
 /** Each announcement goes on the first bar on or after its day, and one still to come after the last. */
-export function marksOf(figures: Financials | null, bars: readonly Bar[], timeframe: Timeframe, expected: string | null): (EarningsMark & { card: Card })[] {
+export function marksOf(figures: ShownFinancials | null, bars: readonly Bar[], timeframe: Timeframe, expected: string | null): (EarningsMark & { card: Card })[] {
   const all = figures?.quarters ?? [], last = bars.at(-1);
   const known = all.flatMap((q) => {
     const bar = q.announced ? barFrom(bars, q.announced) : undefined;

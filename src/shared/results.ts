@@ -1,7 +1,7 @@
 // When a company last announced its results, and whether SEC's data has that quarter's figures yet.
 import { RESULTS_TIME } from "./as-of.ts";
 import { daysAfter, daysBetween, hasFigures } from "./periods.ts";
-import type { Period } from "./types.ts";
+import type { Period, ShownPeriod } from "./types.ts";
 
 /** Later than this after a quarter's end, an announcement is about the quarter after it. */
 const NEXT = 90;
@@ -89,7 +89,7 @@ export function expectedResults(quarters: readonly Period[], latest: Results | n
  * one, where it has no figures, or the one after it. Further on it would be a guess which quarter it was, so then
  * none; and none half a year later, by `asOf`, as nothing follows any more.
  */
-export function withAwaited(quarters: readonly Period[], day: string | null, asOf: string): readonly Period[] {
+export function withAwaited(quarters: readonly Period[], day: string | null, asOf: string): readonly ShownPeriod[] {
   const last = quarters.at(-1);
   if (!day || !last || daysBetween(day, asOf) > 2 * QUARTER) return quarters;
   const since = daysBetween(last.end, day);

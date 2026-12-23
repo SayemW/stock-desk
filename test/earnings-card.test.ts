@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Bar, Financials, Period } from "../src/shared/types.ts";
+import type { Bar, Financials, Period, ShownPeriod } from "../src/shared/types.ts";
 import { awaited, barsAhead, marksOf, reported } from "../src/web/earnings-card.ts";
 import { makeEarningsMarks } from "../src/web/earnings-marks.ts";
 import { fakeChart } from "./fake-chart.ts";
 
-const quarter = (end: string, announced: string | null, more: Partial<Period> = {}) =>
+const quarter = (end: string, announced: string | null, more: Partial<ShownPeriod> = {}) =>
   ({ start: "", end, eps: 1.3, sales: 57e9, epsChange: null, salesChange: null, epsDerived: false, salesDerived: false, announced, ...more }) as Period;
 const before = quarter("2025-10-26", "2025-11-19");
 const texts = (q: Period, ...more: [string?, string?]) => reported(q, [before, q], ...more).lines.map((l) => [l.text, l.change ?? ""].join("|"));

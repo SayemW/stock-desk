@@ -1,7 +1,7 @@
 // EPS, sales and margin in a strip under the chart: a box for each period, between the bars it ran from and to.
 import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { isMarked, officialPeriod, yearBeforeEps } from "../shared/shown-eps.ts";
-import type { Period } from "../shared/types.ts";
+import type { Period, ShownPeriod } from "../shared/types.ts";
 import { keepHeights, type Fitted } from "./chart-heights.ts";
 import { LOSS, markOf } from "./eps-mark.ts";
 import { amount, month, shortDay, signed } from "./format.ts";
@@ -11,11 +11,11 @@ export interface Column {
   /** The last bar of the period before, or null for the first. */
   from: string | null;
   to: string;
-  period: Period;
+  period: ShownPeriod;
 }
 
 /** Each period that ends within the bars, oldest first, with the bars it lies between. */
-export function columns(periods: readonly Period[], times: readonly string[]): Column[] {
+export function columns(periods: readonly ShownPeriod[], times: readonly string[]): Column[] {
   const out: Column[] = [];
   let from: string | null = null;
   for (const period of periods) {
@@ -131,7 +131,7 @@ export interface Strip { boxes: Box[]; names: string[] }
 const awaitedText = (day: string) => [[`reported ${day}`, "figures to follow"], [day, "to follow"], [day, "…"]];
 
 /** All the strip's text, made once and not at every redraw. */
-export function stripOf(periods: readonly Period[], times: readonly string[], unit: "Quarter" | "Year", currency = ""): Strip {
+export function stripOf(periods: readonly ShownPeriod[], times: readonly string[], unit: "Quarter" | "Year", currency = ""): Strip {
   const found = columns(periods, times);
   return {
     boxes: found.map(({ from, to, period }, i) => {
@@ -251,7 +251,7 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: 
       redraw();
     },
     /** `periods` oldest first; null takes the strip away, as for an index. */
-    show(periods: readonly Period[] | null, times: string[], unit: "Quarter" | "Year", currency?: string) {
+    show(periods: readonly ShownPeriod[] | null, times: string[], unit: "Quarter" | "Year", currency?: string) {
       if (!periods) {
         // The pane goes with its only series.
         if (series) chart.removeSeries(series);

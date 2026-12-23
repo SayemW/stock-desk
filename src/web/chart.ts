@@ -5,7 +5,7 @@ import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
 import { withAwaited } from "../shared/results.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
-import type { Bar, Financials, History } from "../shared/types.ts";
+import type { Bar, Financials, ShownFinancials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
@@ -77,7 +77,7 @@ function firstTrade({ bars, firstTradeDate }: History): string {
 }
 
 /** The figures under the chart: quarters, or fiscal years by month, where a quarter's have no room. */
-function stripFigures(figures: Financials | null, timeframe: Timeframe) {
+function stripFigures(figures: ShownFinancials | null, timeframe: Timeframe) {
   return timeframe === "M" ? { periods: figures?.years ?? [], unit: "Year" as const } : { periods: figures?.quarters ?? [], unit: "Quarter" as const };
 }
 

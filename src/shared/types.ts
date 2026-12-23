@@ -88,6 +88,10 @@ export interface Period {
   salesDerived: boolean;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;
+}
+
+/** As the chart has it, in no file. */
+export interface ShownPeriod extends Period {
   /** The results are out, but SEC's data doesn't have them yet: only the days are known. */
   awaited?: true;
 }
@@ -102,6 +106,7 @@ export interface Financials {
   /** Why figures are missing, for the screen to show. */
   note: string | null;
 }
+export type ShownFinancials = Omit<Financials, "quarters"> & { quarters: ShownPeriod[] };
 
 export interface Row {
   symbol: string;
