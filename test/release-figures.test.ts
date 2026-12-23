@@ -67,6 +67,14 @@ test("a small figure of the year before proves nothing by itself", () => {
   assert.equal(inMillions(eps, { eps: 0.02 }, { now: 0.05, before: 0.02 }).why.eps, "several");
 });
 
+test("a part that was all of last year's isn't taken for the total", () => {
+  const sales = (rows: string[][]) => { const found = figuresIn(statement(rows, "(in thousands)"), { end: known.end, figures: { sales: 80_000_000, profit: null, eps: null } }); return found.sales ?? found.why.sales; };
+  assert.equal(sales([["Product revenue", "100,000", "80,000", "1", "2"], ["Collaboration revenue", "20,000", "—", "1", "—"], ["Total", "120,000", "80,000", "1", "2"]]), "several");
+  assert.equal(sales([["Product revenue", "100,000", "80,000", "1", "2"], ["Total revenue", "120,000", "80,000", "1", "2"]]), "several");
+  assert.equal(sales([["Total", "120,000", "80,000", "1", "2"]]), "no row");
+  assert.equal(sales([["Net sales", "120,000", "80,000", "1", "2"], ["Total", "120,000", "80,000", "1", "2"], ["Adjusted sales", "121,000", "80,000", "1", "2"]]), 120_000_000);
+});
+
 test("the share counts what is the same as in the filing, rounded, different or left out", () => {
   const quarter = (end: string, sales: number, eps: number) => ({ end, sales, eps, margin: null, epsDerived: false }) as unknown as Period;
   const over = (sales: number, eps: number) => ({ symbol: "A", ...compared(statement(ROWS), { end: "2026-09-30", official: { now: null, before: null } }, [quarter("2025-09-30", 725_106_000, -0.27), quarter("2026-09-30", sales, eps)]) });
