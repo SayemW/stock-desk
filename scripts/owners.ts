@@ -10,7 +10,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { DuckDBConnection } from "@duckdb/node-api";
 import { jsonFile } from "./daily-files.ts";
-import { archives, checkQuarters, checkShared, HOLDERS, listing, NUMBERS, ownerFile, PAGE, POSITIONS, REPORTING, REPORTS, SHARED, TABLES, type HolderRow, type NumberRow } from "./owner-counts.ts";
+import { archives, checkQuarters, checkShared, HOLDERS, listing, NUMBERS, OURS, ownerFile, PAGE, POSITIONS, REPORTING, REPORTS, SHARED, TABLES, type HolderRow, type NumberRow } from "./owner-counts.ts";
 import { tickersIn } from "./owner-companies.ts";
 import { counted, positionsOf } from "./owner-releases.ts";
 import { askSec } from "../src/server/sec.ts";
@@ -65,6 +65,7 @@ export async function together(dir: string): Promise<OwnerFile> {
     await conn.run(`CREATE TABLE held AS ${all.join(" UNION ALL ")}`);
     const rows = async <T>(sql: string) => (await conn.runAndReadAll(sql)).getRowObjectsJson() as T[];
     for (const [day, shared] of Map.groupBy(await rows<{ day: string; symbol: string }>(SHARED), (r) => r.day)) checkShared(day, shared.map((r) => r.symbol));
+    await conn.run(OURS);
     return ownerFile(await rows<OwnerFile["quarters"][number]>(REPORTING), await rows<NumberRow>(NUMBERS), await rows<HolderRow>(HOLDERS));
   } finally {
     conn.closeSync();
