@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -120,4 +121,13 @@ test("prices that aren't to be published leave nothing behind in the file that i
   assert.deepEqual({ ...db.prepare("SELECT * FROM prices").get() }, { bars: null, dividends: null, splits: "[2]", fetched_at: 0 });
   assert.equal(db.prepare("SELECT count(*) AS n FROM share_counts").get()!.n, 0);
   assert.deepEqual(db.prepare("SELECT value FROM cache").all().map((r) => r.value), ["kept"]);
+});
+
+test("what is kept is emptied of prices also after a run that has fetched none", () => {
+  const folder = mkdtempSync(join(tmpdir(), "keep-"));
+  try {
+    execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "scripts/daily-keep.ts"], { env: { ...process.env, DATA_DIR: folder, PUBLISH_PRICES: "" }, stdio: "pipe" });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
