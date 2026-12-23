@@ -9,6 +9,7 @@ import { lastClosedSession } from "../shared/calendar.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
+import { withoutPartVolumes } from "../shared/unknown-days.ts";
 import type { Bar, History } from "../shared/types.ts";
 import { emptyDay, parseChart, withDay, type ChartAnswer } from "../shared/yahoo-chart.ts";
 
@@ -74,6 +75,10 @@ async function looked(client: typeof get, raw: History): Promise<History> {
 
 /** How far back the splits go that come with a stock's prices. */
 export const SPLIT_YEARS = 5;
+
+/** Five years as Yahoo gives them. `stored` as in `fetchChart`. */
+export const rawRecent = (symbol: string, stored: readonly Bar[]): Promise<History> => fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored });
+export const putRight = (raw: History): Promise<History> => looked(getInBulk, raw);
 
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. Without `hours`, a day that Yahoo has lost is left out, for `fillLost` to bring. */
 export async function recentHistory(symbol: string, kept: Pick<Kept, "bars"> | null = null, hours = true): Promise<History> {
@@ -141,6 +146,6 @@ export function history(symbol: string): Promise<History> {
     const raw = await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999", { stored: last?.bars });
     // The chart shows even if the look for a split fails.
     const whole = await looked(get, raw).catch(unlessLimited(() => repaired(raw)));
-    return keepingLastDay(last, whole);
+    return keepingLastDay(last, symbol.startsWith("^") ? { ...whole, bars: withoutPartVolumes(whole.bars) } : whole);
   });
 }
