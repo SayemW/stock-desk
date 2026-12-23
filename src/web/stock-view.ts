@@ -25,6 +25,7 @@ import { keepOutside } from "./outside.ts";
 import { addressOf, pastDay } from "./past.ts";
 import { NONE, type Rankings } from "./rankings.ts";
 import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
+import { makeToday } from "./today.ts";
 
 interface Parts {
   chart: ReturnType<typeof makeChart>;
@@ -64,9 +65,6 @@ const intradayPath = (symbol: string, every: Every) => `intraday/${enc(symbol)}?
 /** How often newer bars within the day are asked for, in ms. */
 const MINUTES = 20_000;
 
-/** Two answers can come from two places, and the later one be from before. */
-const newerOf = (had: Today | null, next: Today | null) => (next && !(had?.symbol === next.symbol && next.at < had.at) ? next : had);
-
 /** How long trades are held for the minutes, whose answers can be a minute old, in ms. */
 const RECENT = 120_000;
 /** An answer about the minutes may miss the last trades before it was fetched, by so many ms. */
@@ -82,8 +80,8 @@ export class StockView {
   #current: Current | null = null;
   #values: StockValues | string | null = null;
   #rankings = NONE;
-  /** The latest that came of the stock's day, which may be here before its other prices. */
-  #today: Today | null = null;
+  /** What came of today's prices, which may be here before a stock's others. */
+  #days = makeToday();
   /** Goes up with each opening: what an earlier one still brings, or that it failed, says nothing any more. */
   #opened = 0;
   /** Why there is no earnings rating, once that was asked for. */
@@ -129,7 +127,8 @@ export class StockView {
     const found = await getHistory(next).catch((error: Error) => error.message);
     if (opened !== this.#opened) return;
     if (typeof found === "string") return this.#fail(found);
-    const history = (!pastDay() && this.#today?.symbol === next && withToday(found, this.onto(this.#today))) || found;
+    const today = pastDay() ? null : this.#days.since(found);
+    const history = (today && withToday(found, this.onto(today))) || found;
     this.#current = { history, figures: null };
     this.#showPrices(history);
     // Prices show at once; the rest follows as it comes.
@@ -200,14 +199,15 @@ export class StockView {
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
   /** `asked`: the stock whose bar the question was about, null for an answer about the rows. */
-  update({ today, quotes, outside, outsides }: LiveAnswer, asked: string | null) {
+  update({ today: next, quotes, outside, outsides }: LiveAnswer, asked: string | null) {
     outsides?.forEach(keepOutside);
     if (asked) this.#header.outside(outside);
     const index = quotes[INDEX], indexMoved = !!index && index.price !== this.#index?.price;
     this.#index = index ?? this.#index;
-    this.#today = newerOf(this.#today, today);
-    if (this.#current?.history.symbol !== this.symbol || this.#today?.symbol !== this.symbol) return;
-    if (today) this.#join(this.#current, this.onto(this.#today), indexMoved);
+    this.#days.hear({ today: next, quotes });
+    const { today } = this;
+    if (this.#current?.history.symbol !== this.symbol || !today) return;
+    if (next?.symbol === this.symbol) this.#join(this.#current, this.onto(today), indexMoved);
     // Only beside today's bar: the strength line would else end on the index's price of now over the stock's of before.
     else if (indexMoved) void this.#moveChart(this.#index);
   }
@@ -216,7 +216,7 @@ export class StockView {
   onto = (today: Today) => today;
 
   get today() {
-    return this.#today;
+    return this.#days.of(this.symbol);
   }
 
   /** The bars within the day with the trades of just now, which the server's answer may not have yet. */
@@ -227,12 +227,12 @@ export class StockView {
 
   /** The open stock has traded: only its latest bar is drawn, as this comes a few times a second. False where there's no bar of today to put it on. */
   traded(trades: readonly Trade[]): boolean {
-    const current = this.#current, day = trades.at(-1)?.day;
+    const current = this.#current, { today } = this;
     this.#recent = [...this.#recent, ...trades].filter(({ at }) => at > Date.now() - RECENT);
     // Its prices are on their way, and get the trades with them.
     if (current?.history.symbol !== this.symbol) return true;
-    if (this.#today?.symbol !== this.symbol || this.#today.bar.time !== day) return false;
-    const joined = withToday(current.history, this.onto(this.#today));
+    if (!today || today.bar.time !== trades.at(-1)?.day) return false;
+    const joined = withToday(current.history, this.onto(today));
     if (!joined) return false;
     current.history = joined;
     this.#showLatest(joined);
@@ -243,7 +243,7 @@ export class StockView {
 
   /** The open stock's latest trade as the table has prices; nothing where the server's answer is the latest. */
   quote(): Record<string, LiveQuote> {
-    const said = this.#today, now = said?.symbol === this.symbol ? this.onto(said) : said;
+    const said = this.today, now = said && this.onto(said);
     if (!now || now === said) return {};
     const { bar: { close: price }, previousClose, at } = now;
     return { [now.symbol]: { price, change: previousClose ? percentChange(price, previousClose) : null, at } };
@@ -316,7 +316,8 @@ export class StockView {
     this.#parts.panels.show({ symbol: this.symbol, history: null, error: message });
   }
 
-  #showLatest(history: History) {
+  #showLatest(prices: History) {
+    const history = pastDay() ? prices : this.#days.withRow(prices);
     const latest = history.bars.at(-1)?.time;
     $("#today").textContent = latest ? dayText(latest) : "";
     this.#header.show(history.symbol, history);
@@ -337,7 +338,7 @@ export class StockView {
     this.#parts.chart.setResults(this.symbol, day(measured?.expected), measured?.resultsFiled === false ? day(measured.reported) : null);
     const waiting = prices && !prices.complete && typeof values !== "string" && measured?.strength12 == null;
     showRatings($("#ratings"), values, waiting ? ratingsMessage(prices) : "", this.#unrated ?? undefined);
-    this.#header.measured(measured ?? {});
+    this.#header.measured(typeof values === "object" ? values : null);
   }
 
   /** The ratings are ranked on the server; a stock it hasn't reached is measured there now. */

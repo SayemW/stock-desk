@@ -4,11 +4,12 @@ import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { WebSocketRoute } from "playwright-core";
 import { closedAt, isSession } from "../../src/shared/calendar.ts";
+import type { LiveQuote } from "../../src/shared/live.ts";
 import { openBrowser, type Page } from "../../scripts/browser.ts";
 import { message } from "../trades.ts";
 import { openDesk, STOCKS } from "./desk.ts";
 
-const [first, second] = STOCKS.map((s) => s.symbol) as [string, string];
+const [first, second, third] = STOCKS.map((s) => s.symbol) as [string, string, string];
 /** The session after the last day that the made-up prices have, an hour and a minute before its close. */
 const DAY = (() => {
   for (let at = Date.now(); ; at += 86_400_000) { const day = new Date(at).toISOString().slice(0, 10); if (isSession(day)) return day; }
@@ -19,9 +20,9 @@ let close = 0;
 const as = (x: number) => Number(((close * x) / 20).toFixed(2)), text = (x: number) => as(x).toFixed(2);
 const asked: string[] = [], questions: (string | null)[] = [];
 /** What the server says of the first stock's day; it has nothing of the second's yet. */
-let said = { x: 20, at: NOW - 30_000 }, minutes = 0, fetched = NOW;
+let said = { x: 20, at: NOW - 30_000 }, minutes = 0, fetched = NOW, beside: Record<string, LiveQuote> = {};
 const answer = (open: string | null) => ({
-  phase: "open", quotes: { [first]: { price: as(said.x), change: 0, at: said.at } },
+  phase: "open", quotes: { [first]: { price: as(said.x), change: 0, at: said.at }, ...beside },
   today: open === first ? { symbol: first, bar: { time: DAY, open: as(20), high: as(20.2), low: as(19.8), close: as(said.x), volume: 1000, partial: true }, previousClose: close, at: said.at } : null,
 });
 let desk: Awaited<ReturnType<typeof openDesk>>, page: Page, stream: WebSocketRoute | undefined;
@@ -74,6 +75,19 @@ test("each trade moves the price, the chart's last bar and the row, and stretche
   has(await row(), text(20.3));
 });
 
+test("the figures over the chart go with the price, and none is cut off", async () => {
+  await page.tab.setViewportSize({ width: 1456, height: 900 });
+  const value = /\$[\d.]+[MBT]/.exec(await row())?.[0];
+  has(await textOf("#facts"), `Market value ${value}`, "Prior volume against its 50-day average");
+  const cut = await page.tab.evaluate(() => {
+    const { right, bottom } = document.querySelector("#facts")!.getBoundingClientRect();
+    return [...document.querySelectorAll("#facts dt, #facts dd")].filter((on) => { const box = on.getBoundingClientRect(); return box.right > right || box.bottom > bottom || on.scrollWidth > on.clientWidth + 1; }).map((on) => on.textContent);
+  });
+  assert.deepEqual(cut, []);
+  if (process.env.PICTURES) await page.tab.locator("#masthead").screenshot({ path: `${process.env.PICTURES}/figures.png` });
+  await page.tab.setViewportSize({ width: 1440, height: 900 });
+});
+
 test("one that's far off doesn't show, and an older answer of the server's doesn't take the price back", async () => {
   trades(4, 55);
   const before = questions.length;
@@ -82,6 +96,22 @@ test("one that's far off doesn't show, and an older answer of the server's doesn
   await page.tab.clock.runFor(500);
   has(await legend(), `H ${text(20.5)} L ${text(19.6)} C ${text(20.3)}`);
   has(await row(), text(20.3));
+});
+
+test("a row keeps its price where the next answer has an older one", async () => {
+  const cell = () => textOf(`#tablewrap tr[data-symbol="${second}"]`);
+  const answered = async (price: number, at: number) => {
+    beside = { [second]: { price, change: 1, at } };
+    const before = questions.length;
+    await until(() => questions.slice(before).filter((open) => open === null).length > 1);
+  };
+  await answered(77.31, NOW);
+  has(await cell(), "77.31");
+  await answered(76.42, NOW - 300_000);
+  has(await cell(), "77.31");
+  await answered(78.53, NOW + 1000);
+  has(await cell(), "78.53");
+  beside = {};
 });
 
 test("the legend stays with the day under the pointer", async () => {
@@ -147,6 +177,25 @@ test("a stock without a day yet has the server asked, and no bar made up", async
   await until(() => questions.length > before);
   assert.ok(questions.includes(second));
   assert.equal(await textOf("#last"), shown);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a stock opened from the table has the row's price above the chart at once, and no bar without an opening price", async () => {
+  const price = Number(((await (await fetch(`${desk.site}api/history/${third}`)).json()) as { bars: { close: number }[] }).bars.at(-1)!.close.toFixed(2)), now = (price * 1.01).toFixed(2);
+  beside = { [third]: { price: Number(now), change: 1, at: NOW + 200_000, soFar: { high: price * 1.02, low: price * 0.99, volume: 4000 } } };
+  const cell = () => textOf(`#tablewrap tr[data-symbol="${third}"]`);
+  await until(async () => (await cell()).includes(now));
+  const before = questions.length;
+  // The page's clock stands still, so nothing can be asked meanwhile.
+  await page.tab.locator(`#tablewrap tr[data-symbol="${third}"]`).click();
+  await page.tab.waitForFunction((name) => document.querySelector("#title")?.textContent?.startsWith(name) && document.querySelector("#chartside:not(.waiting) #legend"), third);
+  has(await textOf("#last"), now, "Today so far", "(+1.0");
+  assert.ok(!(await legend()).startsWith(DAY), await legend());
+  assert.equal(questions.length, before);
+  await page.tab.clock.runFor(1000);
+  await until(() => questions.length > before);
+  assert.deepEqual(questions.slice(before), [third], "the rows aren't asked for again");
+  beside = {};
   assert.deepEqual(page.errors, []);
 });
 

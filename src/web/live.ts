@@ -7,6 +7,16 @@ export const PACE = { open: 5000, quiet: 60_000, rows: 20_000 };
 /** Always asked for: every stock's strength line is measured against it. */
 export const INDEX = "^GSPC";
 
+const newest = new Map<string, LiveQuote>();
+/** Each stock's newest price so far: an answer can be older than the one before, as several servers keep one each. Those of a whole day are final. */
+export function newestOf(quotes: Record<string, LiveQuote>): Record<string, LiveQuote> {
+  return Object.fromEntries(Object.entries(quotes).map(([symbol, quote]) => {
+    const had = newest.get(symbol), now = had && !quote.whole && quote.at < had.at ? had : quote;
+    newest.set(symbol, now);
+    return [symbol, now];
+  }));
+}
+
 export interface LiveOptions {
   /** The stock on the chart, or "" before there is one. */
   open: () => string;
@@ -39,7 +49,7 @@ function rhythm(every: number, wanted: () => Wanted, show: LiveOptions["show"]) 
       // A newer request has its own answer and its own timer.
       if (mine !== request) return;
       failures = answer ? 0 : failures + 1;
-      if (answer) show(answer, what.open);
+      if (answer) show({ ...answer, quotes: newestOf(answer.quotes) }, what.open);
       if (!answer || answer.phase === "open") wait = Math.min(PACE.quiet, every * (answer?.slower ?? 1) * 2 ** failures);
     }
     timer = window.setTimeout(() => void ask(), wait || untilNext(Date.now()));
@@ -62,19 +72,25 @@ export function startLive({ open, rows, show }: LiveOptions) {
   }, (answer) => { show(answer, null); also?.act(answer.quotes); });
   const ask = () => { void askOpen(); void askRows(); };
 
-  let soon: number | undefined;
-  /** For when the stock or the rows in view change; several calls close together make one request. */
-  function refresh() {
-    clearTimeout(soon);
-    soon = window.setTimeout(ask, 250);
+  /** Several calls close together make one request. */
+  function soon(act: () => unknown) {
+    let timer: number | undefined;
+    return () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(act, 250);
+    };
   }
+  const refresh = soon(askRows);
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) ask();
   });
   ask();
   return {
+    /** Other rows are in view. */
     refresh,
+    /** Another stock is open. */
+    opened: soon(askOpen),
     /** One panel at a time; null when it's closed. */
     also(next: Also | null) {
       also = next;

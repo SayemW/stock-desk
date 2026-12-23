@@ -14,11 +14,16 @@ export const FRESH = { open: 4500, rows: 19_000 };
 
 /** The most to ask Yahoo for by itself, for everybody together. A page with 80 rows takes about 27 a minute; an arrow key held down would take 200. */
 const MOST = { burst: 30, perSecond: 1 };
+/** So many of them only the open stock may take: the rows wait first. */
+const FOR_OPEN = 10;
 
-export type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: { meta: { chartPreviousClose?: number | null } }[] } };
+export type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: { meta: { chartPreviousClose?: number | null }; timestamp?: number[] }[] } };
 
-/** The day from open to close, where Yahoo has all of it. */
-const wholeDay = ({ price: close, high, low, volume }: SparkDay) => (high === null || low === null || volume === null ? undefined : { close, high, low, volume });
+/** What a day has beside its price, where Yahoo has all of it: a whole day's once it's over. */
+function rest({ price: close, high, low, volume }: SparkDay, over: boolean): Pick<LiveQuote, "whole" | "soFar"> {
+  if (high === null || low === null || volume === null) return {};
+  return over ? { whole: { close, high, low, volume } } : { soFar: { high, low, volume } };
+}
 
 /** The latest price of each symbol that Yahoo has one for. `over`: the day is, so its volume is a whole day's. */
 export function parseSpark(symbols: string[], answer: SparkAnswer, over: boolean): Map<string, LiveQuote> {
@@ -26,13 +31,17 @@ export function parseSpark(symbols: string[], answer: SparkAnswer, over: boolean
   return new Map(symbols.flatMap((symbol) => {
     const day = days.get(yahooName(symbol));
     if (!day) return [];
-    const { price, previousClose, at } = day, whole = over ? wholeDay(day) : undefined;
-    return [[symbol, { price, change: previousClose ? percentChange(price, previousClose) : null, at, ...(whole && { whole }) }] as const];
+    const { price, previousClose, at } = day;
+    return [[symbol, { price, change: previousClose ? percentChange(price, previousClose) : null, at, ...rest(day, over) }] as const];
   }));
 }
 
-const withBar = (quote: LiveQuote, { bar: { close }, previousClose }: Today): LiveQuote =>
-  ({ ...quote, price: close, change: previousClose ? percentChange(close, previousClose) : quote.change });
+const withBar = (quote: LiveQuote, { bar: { close }, previousClose, at }: Today): LiveQuote =>
+  ({ ...quote, price: close, at: at || quote.at, change: previousClose ? percentChange(close, previousClose) : quote.change });
+
+/** What the row of the open stock shows, from its bar while that still moves. */
+const rowOf = ({ bar: { close: price, high, low, volume }, previousClose, at }: Today): LiveQuote =>
+  ({ price, change: previousClose ? percentChange(price, previousClose) : null, at, soFar: { high, low, volume } });
 
 /** What was asked for, checked: the page sends this, but anything on this computer could. */
 export function readRequest(body: unknown): { symbols: string[]; open: string | null } {
@@ -58,11 +67,11 @@ export const liveBudget = (clock = Date.now) => allowance(MOST, clock);
  * Asks for many stocks, as many in one request as Yahoo takes. A stock that is in a request already isn't asked for
  * in another one, with other rows in view. `keep` is told when an answer was asked for, too.
  */
-function inBatches({ ask }: Patient, clock: () => number, spare: () => boolean, urlOf: (names: string[]) => string, keep: (symbols: string[], answer: unknown, asked: number) => void) {
+function inBatches({ ask }: Patient, clock: () => number, spare: () => boolean, urlOf: (names: string[], now: number) => string, keep: (symbols: string[], answer: unknown, asked: number) => void) {
   const asking = new Map<string, Promise<void>>();
   function askOne(symbols: string[]) {
     const asked = clock();
-    const job = ask(urlOf(symbols.map(yahooName)), (answer) => keep(symbols, answer, asked)).finally(() => { for (const s of symbols) asking.delete(s); });
+    const job = ask(urlOf(symbols.map(yahooName), asked), (answer) => keep(symbols, answer, asked)).finally(() => { for (const s of symbols) asking.delete(s); });
     for (const s of symbols) asking.set(s, job);
     return job;
   }
@@ -109,7 +118,7 @@ function makeOutside({ ready, ask }: Patient, clock: () => number, beyond: Kept[
 /** Keeps the latest answers, and asks Yahoo only for what has gone stale. `kept` and `budget` can outlive it, and be shared. */
 export function makeLive(client: Patient, clock = Date.now, kept = nothingKept(), budget = liveBudget(clock)) {
   const { quotes, bars } = kept, outsideOf = makeOutside(client, clock, kept.beyond);
-  const { ready, ask } = client, spare = () => ready() && budget("live") === 0;
+  const { ready, ask } = client, spare = (spared = FOR_OPEN) => ready() && budget("live", spared) === 0;
   const outsidesOf = makeOutsides(client, clock, kept.beyond, spare);
   const askQuotes = inBatches(client, clock, spare, sparkUrl, (symbols, answer, asked) => {
     // By when it was asked: an answer on its way at the minute the day ends may still miss some.
@@ -122,8 +131,10 @@ export function makeLive(client: Patient, clock = Date.now, kept = nothingKept()
     return ask(`${HOST}/chart/${encodeURIComponent(yahooName(symbol))}?range=1d&interval=1d`, (answer) => {
       const chart = answer as DayAnswer;
       const bar = parseChart(symbol, chart, clock()).bars.at(-1);
-      const { chartPreviousClose: previousClose = null, regularMarketTime = 0 } = chart.chart.result?.[0]?.meta ?? {};
-      bars.set(symbol, { today: bar ? { symbol, bar, previousClose, at: regularMarketTime * 1000 } : null, fetched: clock() });
+      const { meta, timestamp } = chart.chart.result?.[0] ?? {}, { chartPreviousClose: previousClose = null, regularMarketTime = timestamp?.at(-1) ?? 0 } = meta ?? {};
+      const today = bar ? { symbol, bar, previousClose, at: regularMarketTime * 1000 } : null, fetched = clock();
+      bars.set(symbol, { today, fetched });
+      if (today && phaseAt(fetched) === "open") quotes.set(symbol, { quote: rowOf(today), fetched });
     }, () => bars.set(symbol, { today: null, fetched: clock() }));
   }
 
@@ -134,8 +145,9 @@ export function makeLive(client: Patient, clock = Date.now, kept = nothingKept()
     const beside = () => Promise.all([ofOpen, outsidesOf(symbols.filter((s) => s !== open), now)]).then(([one, others]) => ({ ...one, ...others }));
     if (phase === "closed") return { phase, quotes: {}, today: null, ...(await beside()) };
     // The open stock first.
-    const bar = open && stale(bars.get(open), now, FRESH.open) && spare() ? askBar(open) : null;
-    const rows = askQuotes(symbols.filter((s) => stale(quotes.get(s), now, FRESH.rows))), outsides = beside();
+    const bar = open && stale(bars.get(open), now, FRESH.open) && spare(0) ? askBar(open) : null;
+    // While its bar moves, that has what its row needs.
+    const rows = askQuotes(symbols.filter((s) => (s !== open || phase === "after") && stale(quotes.get(s), now, FRESH.rows))), outsides = beside();
     await Promise.all([bar, rows]);
     // A stock that hasn't traded today still has yesterday's price, which the stored bars know better.
     const today = newYork(now).day;
