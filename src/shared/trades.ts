@@ -56,7 +56,8 @@ export function makeTrades() {
     /** The day with the trades since put on, and the same where there are none. The volume stays the server's. */
     onto(today: Today): Today {
       if (held[0]?.symbol !== today.symbol) return today;
-      const from = tradeLeads(today.at) ? today.at : today.at + 1;
+      // Once the day is over the server's answer is final.
+      const from = today.bar.partial && tradeLeads(today.at) ? today.at : today.at + 1;
       held = held.filter(({ at, day }) => at >= from && day >= today.bar.time);
       const later = held.filter(({ day }) => day === today.bar.time), last = later.at(-1);
       if (!last) return today;

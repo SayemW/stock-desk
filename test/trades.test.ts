@@ -80,3 +80,11 @@ test("within the day a trade moves its bar or begins the next, and leaves those 
   assert.deepEqual(withTrades(bars, 5, [{ price: 9, at: OPENED + 86_400_000 }]), bars, "another day");
   assert.deepEqual(withTrades([], 5, [trade(1, 9)]), []);
 });
+
+test("once the day is over the server's answer stands, also for a stock whose last trade was long before the close", () => {
+  const trades = makeTrades(), seconds = 6 * 3600, during = said(seconds, 100);
+  assert.ok(trades.add(trade(seconds, 100.5), during));
+  assert.equal(trades.onto(during).bar.close, 100.5);
+  const over = { ...during, bar: { ...during.bar, partial: undefined } };
+  assert.equal(trades.onto(over), over);
+});

@@ -93,3 +93,9 @@ test("the stock's own answer of the same second doesn't take its bar back from a
   today.hear({ today: null, quotes: { A: quote(105, opening) } });
   assert.equal(today.of("A")!.bar.close, 103, "an answer about the rows is no later than its own");
 });
+
+test("once the day is over a row's trade of the same second doesn't change its bar", () => {
+  const today = makeToday(), day = seen(TRADING);
+  today.hear({ today: { ...day, bar: { ...day.bar, partial: undefined } }, quotes: { A: quote(105, TRADING, { traded: true, soFar: { high: 104, low: 99, volume: 500 } }) } });
+  assert.equal(today.of("A")!.bar.close, 103);
+});
