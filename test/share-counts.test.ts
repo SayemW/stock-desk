@@ -6,7 +6,7 @@ import { beforeEach, test } from "node:test";
 import type { SymbolInfo } from "../src/shared/types.ts";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { downloadShareCounts, latestCount, unequalClasses, unlike, yahooShares } = await import("../src/server/share-counts.ts");
+const { areCounted, downloadShareCounts, latestCount, unequalClasses, unlike, yahooShares } = await import("../src/server/share-counts.ts");
 const { allCompanies } = await import("../src/server/companies.ts");
 const { HttpError } = await import("../src/server/fetch.ts");
 const { db } = await import("../src/server/db.ts");
@@ -115,4 +115,21 @@ test("a failure keeps the count there was, and a refusal ends the asking", async
   assert.equal(await downloadShareCounts(symbols, { fetch: failing(500), since: Date.now() + 1 }), 0);
   assert.equal(await downloadShareCounts(symbols, { fetch: failing(429), since: Date.now() + 1 }), 0);
   assert.deepEqual([asked, yahooShares("A")], [4, 20]);
+});
+
+test("the counts are there once nearly all were asked for, with or without an answer", async () => {
+  const symbols = Array.from({ length: 200 }, (_, i) => listed(`C${i}`)), names = symbols.map((s) => s.symbol);
+  assert.ok(areCounted(names), "nothing to ask");
+  for (const [i, name] of names.entries()) {
+    company(name, i < 50 ? 10 : null);
+    price(name, 20);
+  }
+  assert.ok(!areCounted(names));
+  // Yahoo refuses on the way: those asked for stay, and the rest is still to come.
+  let asked = 0;
+  await downloadShareCounts(symbols, { fetch: async () => { if (++asked > 100) throw new HttpError(429, "too many"); return count(1e9); } });
+  assert.ok(!areCounted(names));
+  await downloadShareCounts(symbols, { fetch: async (symbol) => (symbol === "C199" ? Promise.reject(new Error("no answer")) : null) });
+  assert.ok(areCounted(names), "one that failed holds up nobody");
+  assert.ok(areCounted(names.slice(0, 50)));
 });

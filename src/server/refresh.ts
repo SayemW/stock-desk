@@ -18,7 +18,7 @@ import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
 import { closesCount, closesOnly, downloadCloses, forgetCloses, hasCloses, wholeFirst } from "./closes.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
-import { downloadShareCounts } from "./share-counts.ts";
+import { areCounted, downloadShareCounts } from "./share-counts.ts";
 import { repairStored } from "./stored-repair.ts";
 import { allSymbols } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
@@ -30,6 +30,11 @@ import type { Bar, Company, SymbolInfo } from "../shared/types.ts";
 export const INDEX = "^GSPC";
 
 let ratings: RatingReport = null;
+let waits = false;
+/** For the app, which fetches the counts last. The daily build has them before it ranks, and goes on without where Yahoo refuses. */
+export const waitForCounts = () => { waits = true; };
+/** Whether the counts are still to come. What ranks stocks by their size or by the money traded would be off without. */
+export const areCountsDue = (symbols: readonly string[]) => waits && !areCounted(symbols);
 let downloading = false;
 /** How far the first download of all prices is, and since when; null during any other. */
 let first: { phase: Filling["phase"]; since: number; done: number; total: number; before: number } | null = null;
@@ -179,7 +184,7 @@ async function rankStored() {
   const days = await storedDays(index), pause = giveWay();
   const reports = reportsBuilder(stocks), strength = strengthBuilder(days, await listed(companies.values())), others = priceParts();
   // During the first download only what needs no other stock's prices is right.
-  const whole = { prices: !isFirst(symbols), companies: next !== null };
+  const uncounted = areCountsDue(symbols), whole = { prices: !isFirst(symbols) && !uncounted, companies: next !== null };
   const groups = groupsBuilder(companies, days, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index, undefined, whole);
   let left = 0;
   const isOld = (bars: readonly Bar[]) => catching && (bars.findLast((b) => !b.partial)?.time ?? "") < from;
@@ -242,7 +247,7 @@ export async function refresh() {
     else if (changed) await rank();
     if (SEC && !covered("companies")) await refreshCompanies();
     looking = false;
-    // Last, as it takes some minutes the first time, and the ratings hardly need it.
+    // Last, as it goes by the stocks' whole days. The first time it takes some minutes, and the published ratings stay until then.
     if (await downloadShareCounts(await allSymbols())) await rank();
   } catch (error) {
     console.error("Couldn't bring the data up to date:", (error as Error).message);
