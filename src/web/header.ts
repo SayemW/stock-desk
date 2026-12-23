@@ -10,6 +10,7 @@ import type { Bar, History } from "../shared/types.ts";
 import { amount, dayText, direction, el, moved, price, shortDay, signed } from "./format.ts";
 import { keepOutside, outsideNow } from "./outside.ts";
 import { pastDay } from "./past.ts";
+import { tintChanges } from "./tint.ts";
 
 export interface Fact { label: string; text: string; hint: string }
 export interface Named { name?: string; exchange?: string; firstTrade: string | null }
@@ -115,6 +116,7 @@ export function makeHeader(box: HTMLElement) {
   let wanted = "";
   let history: History | null = null;
   let stored: Values = {}, own: Values = {}, called = "";
+  const tinted = tintChanges();
 
   function draw() {
     // Without bars there is nothing to say about the price, stored or not.
@@ -123,6 +125,7 @@ export function makeHeader(box: HTMLElement) {
     figures.replaceChildren(...facts(values, { index: wanted.startsWith("^"), group: isGroup(wanted), partial: history?.bars.at(-1)?.partial }).map(column));
     const now = number(values, "price"), change = number(values, "change");
     last.replaceChildren(...lastPrices(history, change, wanted));
+    tinted(last.querySelector("b"), wanted, now);
     document.title = tabTitle(isGroup(wanted) ? called : wanted, now);
   }
 
