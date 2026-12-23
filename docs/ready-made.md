@@ -34,7 +34,7 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
 - **Every file with a price goes through the sign-in check,** `first`, `table`, `period` and `past` too. A new kind of file is closed until somebody opens it.
 - Files are zipped the night before and handed on unread.
 - **`past/DAY` is in a database of its own (D1, `migrations-past`), not among the files,** which are sent anew each night. A day is 11 rows of zipped text, about 1 MB; 250 days are about 240 MB of the 500 that a free database holds. A person can open 40 different ones a day, as each has a price of every stock.
-  `scripts/ready-past.ts` writes what puts them there, and what clears away the days that can't be shown any more. `pastOf` in `shared/ready-past.ts` reads the answer, at home too.
+  `scripts/ready-past.ts` writes what puts those there that the database lacks, at most 50 a night, and what clears away the days that can't be shown any more. So a night left out mends itself. `pastOf` in `shared/ready-past.ts` reads the answer, at home too.
 
 ## The functions
 

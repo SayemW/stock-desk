@@ -13,3 +13,15 @@ export function daySql(day: string, zipped: Buffer): string {
 
 /** Days before `first` can't be shown any more. */
 export const forgetSql = (first: string) => `DELETE FROM past_days WHERE day < '${first}';\n`;
+
+/** Asks the database which days it has whole. */
+export const WHOLE_DAYS = "SELECT day FROM past_days GROUP BY day HAVING count(*) = max(parts)";
+
+/** Which of the `days` that can be shown the database lacks, by its answer to `WHOLE_DAYS`: the latest `most` of them. */
+export function lackingDays(days: readonly string[], answer: unknown, most = Infinity): string[] {
+  const results = (answer as { results?: { day?: unknown }[] }[])[0]?.results;
+  // Anything else than its answer isn't taken for an empty database: that would send all days again.
+  if (!Array.isArray(results) || !results.every((row) => typeof row.day === "string")) throw new Error("That isn't the database's answer about its past days");
+  const has = new Set(results.map((row) => row.day));
+  return days.filter((day) => !has.has(day)).slice(-most);
+}

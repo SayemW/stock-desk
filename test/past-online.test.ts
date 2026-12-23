@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import { Hono } from "hono";
 import { DAY_PAST, makeLimits } from "../src/functions/limits.ts";
 import { pastRoutes } from "../src/functions/past.ts";
-import { daySql, forgetSql } from "../src/server/past-sql.ts";
+import { daySql, forgetSql, lackingDays, WHOLE_DAYS } from "../src/server/past-sql.ts";
 import { pastOf } from "../src/shared/ready-past.ts";
 import { testD1, wholeTables } from "./d1.ts";
 
@@ -70,6 +70,17 @@ test("days that can't be shown any more are cleared away, and a name that isn't 
   sqlite.exec(daySql("2025-12-19", zipped) + daySql("2025-12-22", zipped) + forgetSql("2025-12-22"));
   assert.deepEqual([(await ask("2025-12-19")).status, (await ask("2025-12-22")).status], [404, 200]);
   assert.throws(() => daySql("2026-12-01'; DROP TABLE people; --", zipped), /A day is written/);
+});
+
+test("a night adds the days that the database lacks, the latest first", () => {
+  const { sqlite } = host(), days = ["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"];
+  sqlite.exec(daySql("2026-12-16", zipped) + daySql("2026-12-17", zipped));
+  sqlite.exec("DELETE FROM past_days WHERE day = '2026-12-17' AND part = 0");
+  const answer = [{ results: sqlite.prepare(WHOLE_DAYS).all(), success: true }];
+  assert.deepEqual(lackingDays(days, answer, 9), ["2026-12-15", "2026-12-17", "2026-12-18"], "one that is there only in part is sent again");
+  assert.deepEqual(lackingDays(days, answer, 2), ["2026-12-17", "2026-12-18"]);
+  assert.deepEqual(lackingDays(days, [{ results: [] }], 9), days);
+  for (const wrong of [[], {}, [{ error: "no such table" }], [{ results: [{ n: 1 }] }]]) assert.throws(() => lackingDays(days, wrong, 9), /isn't the database's answer/);
 });
 
 test("at home the same function reads the plain answer", async () => {

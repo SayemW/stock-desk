@@ -1,11 +1,12 @@
-// Writes what puts past days into the host's database. Each is made once and never changes:
-//   DATA_DIR=... node scripts/ready-past.ts OUT.sql [FIRST_DAY [LAST_DAY]]
-// Without days it's all that can be shown; a night only needs the latest of them. The file holds prices: it
-// goes to the host (`wrangler d1 execute --file`) and nowhere else.
-import { appendFileSync, writeFileSync } from "node:fs";
+// Writes what puts past days into the host's database: those it lacks, the latest first, at most MOST of them.
+// So a night that was left out mends itself, and a new database fills up within some nights.
+//   node scripts/ready-past.ts                                    says what to ask the database
+//   DATA_DIR=... node scripts/ready-past.ts OUT.sql HAS.json [MOST]    HAS.json is its answer
+// The file holds prices: it goes to the host (`wrangler d1 execute --file`) and nowhere else.
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { bulkSplits } from "../src/server/bulk.ts";
 import { past, pastDays } from "../src/server/past.ts";
-import { daySql, forgetSql } from "../src/server/past-sql.ts";
+import { daySql, forgetSql, lackingDays, WHOLE_DAYS } from "../src/server/past-sql.ts";
 import { stocksOf } from "../src/server/measures.ts";
 import { pastFile } from "../src/server/ready-files.ts";
 import { zip } from "../src/server/ready-set.ts";
@@ -14,11 +15,18 @@ import { listedReports } from "../src/server/reports.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { splitsFile } from "../src/shared/ready-past.ts";
 
-const [out, from = "", to = "9999"] = process.argv.slice(2);
-if (!out) throw new Error("Say which file to write");
+/** Each takes some seconds to work out. */
+const MOST = 50;
+
+const [out, has, most = String(MOST)] = process.argv.slice(2);
+if (!out) {
+  console.log(WHOLE_DAYS);
+  process.exit(0);
+}
+if (!has || !(Number(most) > 0)) throw new Error("Say which file to write, where the database's answer is, and how many days at most");
+const answer = JSON.parse(readFileSync(has, "utf8")) as unknown;
 await rank();
-const { days, first } = await pastDays(), wanted = days.filter((day) => day >= from && day <= to);
-if (!wanted.length) throw new Error("No past day to be shown is among those");
+const { days, first } = await pastDays(), lacking = lackingDays(days, answer), wanted = lacking.slice(-Number(most));
 if (!((await priceStatus()).complete)) throw new Error("The prices aren't all there");
 const stocks = (await allSymbols()).map(({ symbol }) => ({ symbol, splits: bulkSplits(symbol) }));
 // Only a new file: by mistake it may be the name of something else.
@@ -30,5 +38,5 @@ for (const day of wanted) {
   appendFileSync(out, daySql(day, body));
   sum += body.length;
 }
-console.log(`${wanted.length} past days, ${(sum / 1e6).toFixed(1)} MB zipped`);
+console.log(`${wanted.length} past days, ${(sum / 1e6).toFixed(1)} MB zipped; ${lacking.length - wanted.length} more are lacking`);
 process.exit(0);
