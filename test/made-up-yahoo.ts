@@ -1,6 +1,7 @@
 // A stand-in for Yahoo with made-up stocks, for evenings in a row: it answers the same addresses in the same form, so
 // that all between the network and the store is tried. What is wrong with it is set by the test.
 import type { SparkAnswer } from "../src/shared/spark.ts";
+import type { BesideAnswer } from "../src/shared/beside.ts";
 import { sessionBefore } from "../src/shared/calendar.ts";
 import type { Bar, Split } from "../src/shared/types.ts";
 import type { ChartAnswer } from "../src/shared/yahoo-chart.ts";
@@ -21,7 +22,7 @@ export interface MadeUp {
   splits: (Split & { known: string })[];
 }
 
-type Instead = (kind: "month" | "whole" | "other", symbols: readonly string[]) => Response | undefined;
+type Instead = (kind: "month" | "whole" | "five" | "other", symbols: readonly string[]) => Response | undefined;
 
 /** Stocks that move by a pattern of their own. */
 function madeUp(count: number) {
@@ -32,6 +33,14 @@ function madeUp(count: number) {
   }) }]));
   return { names, stocks };
 }
+
+/** Up to five stocks beside another, on its days. */
+const beside = (stocks: readonly { symbol: string; bars: readonly Bar[] }[], lost: ReadonlySet<string>): BesideAnswer => ({ chart: { result: [{
+  timestamp: DAYS.map(seconds), comparisons: stocks.slice(0, 5).map(({ symbol, bars }) => {
+    const of = (key: "open" | "high" | "low" | "close") => DAYS.map((day) => (lost.has(day) ? null : bars.find((b) => b.time === day)?.[key] ?? null));
+    return { symbol, open: of("open"), high: of("high"), low: of("low"), close: of("close") };
+  }),
+}] } });
 
 /** What is asked of Yahoo and what it does wrong. */
 export function madeUpYahoo(count: number) {
@@ -44,7 +53,7 @@ export function madeUpYahoo(count: number) {
     instead: undefined as Instead | undefined,
     /** Changes a stock's latest day in the short answer alone. */
     short: new Map<string, Partial<Record<"high" | "low" | "volume" | "close", number | null>>>(),
-    asked: { month: 0, whole: [] as string[], other: 0 },
+    asked: { month: 0, five: 0, whole: [] as string[], other: 0 },
   };
 
   /** As Yahoo has a stock now: on today's shares, by the splits that it has heard of. */
@@ -84,11 +93,12 @@ export function madeUpYahoo(count: number) {
   /** In place of `fetch`. */
   function answer(address: string | URL | Request): Promise<Response> {
     const url = new URL(address instanceof Request ? address.url : address), range = url.searchParams.get("range");
-    const isShort = url.pathname.endsWith("/spark"), symbols = isShort ? url.searchParams.get("symbols")!.split(",") : [url.pathname.split("/").at(-1)!];
-    const kind = isShort && range === "1mo" ? "month" : !isShort && range === "5y" ? "whole" : "other";
+    const others = url.searchParams.get("comparisons");
+    const isShort = url.pathname.endsWith("/spark"), symbols = isShort ? url.searchParams.get("symbols")!.split(",") : others?.split(",") ?? [url.pathname.split("/").at(-1)!];
+    const kind = isShort && range === "1mo" ? "month" : others !== null ? "five" : !isShort && range === "5y" ? "whole" : "other";
     if (kind === "whole") state.asked.whole.push(symbols[0]!);
     else state.asked[kind]++;
-    return Promise.resolve(state.instead?.(kind, symbols) ?? Response.json(isShort ? spark(symbols, range) : chart(symbols[0]!, range)));
+    return Promise.resolve(state.instead?.(kind, symbols) ?? Response.json(isShort ? spark(symbols, range) : kind === "five" ? beside(symbols.filter((s) => stocks.has(s)).map((symbol) => ({ symbol, ...whole(symbol) })), state.lost) : chart(symbols[0]!, range)));
   }
 
   return Object.assign(state, { whole, answer });

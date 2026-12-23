@@ -85,7 +85,7 @@ export async function splitsOf(symbol: string): Promise<Split[]> {
   return stored ? bulkSplits(symbol) : (await recentHistory(symbol)).splits;
 }
 
-const FROM_SEC: Source = {
+export const FROM_SEC: Source = {
   state: filingState, splits: splitsOf, filings: (cik) => announcements(cik, Date.now(), REACH),
   figures: (symbol, splits) => companyFinancials(symbol, splits, fetchFacts), text: keepingStatements(fetchText),
 };

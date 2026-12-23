@@ -14,7 +14,7 @@ test("a past day is shown only once the first download is through, as its ranks 
   await cached("history:2:^GSPC", 0, async () => ({ symbol: "^GSPC", bars, splits: [], firstTradeDate: null, fetchedAt: "" }));
   const day = bars[400]!.time;
   store("A");
-  await assert.rejects(pastDay(day), { status: 503, message: "Past days can be shown once the first download of prices is through" });
+  await assert.rejects(pastDay(day), { status: 503, message: "Past days can be shown once the first download is through" });
   store("B");
   assert.equal((await pastDay(day)).day, day);
 });

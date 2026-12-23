@@ -5,10 +5,12 @@ import { HttpError } from "./fetch.ts";
 import { bulk, putRight, rawRecent, repaired } from "./yahoo.ts";
 import { pack, unpack } from "./packed.ts";
 import { isLarge, openOn } from "./found-splits.ts";
-import { firstDifference, keepWhole, onTurn } from "../shared/catch-up.ts";
+import { takeOpens, type AskFive } from "./opens.ts";
+import { firstDifference, keepWhole, mayHavePaid, onTurn } from "../shared/catch-up.ts";
 import { readCloses } from "../shared/closes.ts";
-import { canBe, type RawBar, type RawStock } from "../shared/kept.ts";
-import { newYork } from "../shared/calendar.ts";
+import { besideUrl, type BesideAnswer } from "../shared/beside.ts";
+import { canBe, widened, type RawBar, type RawStock } from "../shared/kept.ts";
+import { newYork, sessionBefore } from "../shared/calendar.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { monthUrl, readSpark, SPARK_MOST, yahooName, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
@@ -17,6 +19,8 @@ import { hasVolume } from "../shared/volume.ts";
 /** Where prices come from; the tests have their own. */
 export interface Source {
   month(symbols: readonly string[]): Promise<SparkAnswer>;
+  /** The latest days of up to five stocks with their opens. */
+  five: AskFive;
   /** Five years as Yahoo gives them, with the days that it has lost out of `stored`. */
   whole(symbol: string, stored: readonly Bar[]): Promise<History>;
   /** With our corrections. A price far from the one before is asked about. */
@@ -24,11 +28,12 @@ export interface Source {
 }
 const YAHOO: Source = {
   month: async (symbols) => (await (await bulk(monthUrl(symbols.map(yahooName), Date.now()))).json()) as SparkAnswer,
+  five: async (names) => (await (await bulk(besideUrl(names, "range=5d&interval=1d"))).json()) as BesideAnswer,
   whole: rawRecent, putRight,
 };
 
 /** Why a stock is fetched whole. */
-const REASONS = { new: "new", silent: "without an answer", differs: "with another close", behind: "days behind", jumped: "far from the day before", turn: "in their turn", all: "as many of those differed" };
+const REASONS = { new: "new", silent: "without an answer", differs: "with another close", behind: "days behind", jumped: "far from the day before", paid: "with a dividend due", turn: "in their turn", all: "as many of those differed" };
 type Reason = keyof typeof REASONS;
 
 /** An unknown open is 0 where bars are shown and measured, as for a volume. */
@@ -47,7 +52,10 @@ function look(kept: RawStock, answer: { closes: ReadonlyMap<string, number>; day
   if (!last || common.length < COMMON || firstDifference(common, answer.closes)) return "differs";
   // A day that nobody has is lost: that is no reason to ask for this stock alone.
   if ([...answer.closes.keys()].some((day) => day > common[0]!.time && day < session && !had.has(day))) return "behind";
-  return !day && answer.isListed ? "behind" : { add: day };
+  // Once the next session trades, the head is about that one: the close alone is left of this one.
+  if (!day && (answer.isListed || answer.closes.has(session))) return "behind";
+  // The short answer names no dividend.
+  return mayHavePaid(kept.dividends, kept.whole, session) ? "paid" : { add: day };
 }
 
 /** Whether the short answer has all of a day: its price is within its range, but for Yahoo's rounding, and it has a volume. */
@@ -131,23 +139,18 @@ async function lookAtAll(asked: readonly string[], session: string, kept: Readon
 
 /** As if it had been fetched whole long ago: so it's the first in turn the next evening. */
 const SOON = "2000-01-01";
-/** So far outside the day's range may a price be. Further off it isn't that day's. */
-const OUTSIDE = 0.1;
-
-/**
- * On the evening itself Yahoo gives some stocks that moved fast a close or an open outside the day's range, by up to 5%, and mends it
- * later. It was a price of that day, so the range takes it in.
- */
-function widened(b: Bar): Bar {
-  const all = b.open ? [b.open, b.close] : [b.close], high = Math.max(b.high, ...all), low = Math.min(b.low, ...all);
-  return b.high >= b.low && high <= b.high * (1 + OUTSIDE) && low >= b.low * (1 - OUTSIDE) && (high > b.high || low < b.low) ? { ...b, high, low } : b;
-}
+/** Yahoo mends the last days. An older one that it left like that stays so, and would have its stock first in turn for good. */
+const isMended = (time: string, session: string): boolean => {
+  let day = session;
+  for (let i = 0; i < 5; i++) day = sessionBefore(day);
+  return time > day;
+};
 
 /** Fetches stocks whole, one by one, into the store of this machine and into `whole`. */
 async function takeWhole(some: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, source: Source, whole: Prices["whole"]): Promise<void> {
   await download([...some], async (symbol) => {
     const before = kept.get(symbol), got = await source.whole(symbol, before?.bars.map(shown) ?? []);
-    const days = got.bars.filter((b) => b.time <= session).map(widened), isAsGiven = days.every((b) => got.bars.includes(b));
+    const days = got.bars.filter((b) => b.time <= session).map((b) => widened(b)), isAsGiven = days.every((b) => got.bars.includes(b) || !isMended(b.time, session));
     const all = { ...got, bars: keepWhole(days.filter((b) => canBe(raw(b))), sinceSplit(before, got.splits)) };
     if (!all.bars.length) throw new Error("No day of it can be used");
     const right = await source.putRight(all);
@@ -169,6 +172,11 @@ async function openAgain(session: string, kept: ReadonlyMap<string, RawStock>, s
   if (open.length) await takeWhole(open, session, kept, source, whole);
 }
 
+function tell(session: string, alone: ReadonlyMap<string, Reason>, { whole, changed }: Prices): void {
+  const counts = Map.groupBy(alone.values(), (why) => why), added = [...changed.values()].filter((days) => days.length).length;
+  console.log(`Prices up to ${session}: the day added to ${added} stocks; ${whole.size} fetched whole: ${[...counts].map(([why, all]) => `${all.length} ${REASONS[why]}`).join(", ") || "none"}`);
+}
+
 /**
  * Brings the prices of `symbols` up to `session`: into the store of this machine, put right, and gives what the kept
  * history takes, as Yahoo has it. `kept` is what there was before, empty for none. Where the history has the session
@@ -186,11 +194,12 @@ export async function takeEvening(symbols: readonly string[], session: string, k
     for (const symbol of rest) alone.set(symbol, "all");
     await takeWhole(rest, session, kept, source, whole);
   }
+  for (const symbol of whole.keys()) changed.delete(symbol);
+  await takeOpens(changed, session, source.five);
   // One that couldn't be had goes on with what there was of it.
   for (const symbol of asked.filter((s) => !whole.has(s))) keep(symbol, kept.get(symbol)!, changed.get(symbol) ?? []);
   await openAgain(session, kept, source, whole);
   for (const symbol of whole.keys()) changed.delete(symbol);
-  const counts = Map.groupBy(alone.values(), (why) => why), added = [...changed.values()].filter((days) => days.length).length;
-  console.log(`Prices up to ${session}: the day added to ${added} stocks; ${whole.size} fetched whole: ${[...counts].map(([why, all]) => `${all.length} ${REASONS[why]}`).join(", ") || "none"}`);
+  tell(session, alone, { whole, changed });
   return { whole, changed };
 }

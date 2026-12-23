@@ -15,6 +15,8 @@ export interface LiveQuote {
   whole?: WholeDay;
   /** Today so far, until then. */
   soFar?: Omit<WholeDay, "close">;
+  /** The price came by a trade from the stream, and not with an answer; only in the page. */
+  traded?: true;
 }
 
 /** "after" is the evening of a trading day, once closing prices are final. */
@@ -46,6 +48,15 @@ export function phaseAt(now: number): Phase {
   if (!isSession(day) || minutes < OPENS) return "closed";
   return minutes < closesAt(day) + SETTLE ? "open" : "after";
 }
+
+/**
+ * Whether it's the first second of the regular hours. Yahoo dates all trades of the first 15 seconds or so with it, so
+ * one of the same second may be newer than the answer. In any other the answer is right: at the close it has the last trade.
+ */
+export const isOpening = (at: number) => phaseAt(at) === "open" && phaseAt(at - 1000) !== "open";
+
+/** Whether a price is later than what was known at that time. */
+export const isLater = ({ at, traded }: LiveQuote, than: number) => at > than || (at === than && !!traded && isOpening(at));
 
 /** When today's closing prices became final, in ms. Only means something in the "after" phase. */
 export function settledAt(now: number): number {
@@ -79,13 +90,17 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
   }));
 }
 
+/** An opening price that's known stays. */
+const opened = (day: Bar, had: Bar | undefined): Bar => (had?.time === day.time && Number.isNaN(day.open) ? { ...day, open: had.open } : day);
+
 /**
  * The history with today's bar put in, or as it was if the bar is older than what's there. Null when
  * days between are missing or unfinished, or when a split since it was fetched couldn't be told.
  * A page left open overnight has all of these: load the history again.
  */
-export function withToday(history: History, { bar, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
+export function withToday(history: History, { bar: day, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
   const last = history.bars.at(-1);
+  const bar = opened(day, last);
   if (last && bar.time < last.time) return history;
   // Prices of the evening before may be of other shares: a split since shows only by the close before that Yahoo gives.
   const mayHaveSplit = previousClose === null && !history.symbol.startsWith("^");

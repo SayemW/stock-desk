@@ -18,7 +18,7 @@ import { takeEvening } from "../src/server/evening.ts";
 import { allFound, isLarge, openOn, takeFound, type Found } from "../src/server/found-splits.ts";
 import { takeOwners } from "../src/server/owners.ts";
 import { publishedState, updatePublished } from "../src/server/published.ts";
-import { rank, ranks, storedIndex } from "../src/server/refresh.ts";
+import { ownRanks, rank, storedIndex } from "../src/server/refresh.ts";
 import { allCounts, downloadShareCounts, takeCounts, type KeptCount } from "../src/server/share-counts.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history, recentHistory } from "../src/server/yahoo.ts";
@@ -77,11 +77,11 @@ async function takeLean(symbols: string[], session: string, historyFolder: strin
   takeFound(had?.beside.found as Partial<Found> | undefined);
   takeCounts(had?.beside.counts as KeptCount[] | undefined);
   const prices = await takeEvening(symbols, session, had?.stocks ?? new Map(), isThere);
-  const there = symbols.filter((s) => prices.whole.has(s) || had?.stocks.has(s)), before = allCounts().length;
+  const there = symbols.filter((s) => prices.whole.has(s) || had?.stocks.has(s)), before = JSON.stringify(allCounts());
   return () => {
     const counts = allCounts();
     // Nothing to add where the history had all of it already.
-    if ((kept && !had) || (isThere && !prices.whole.size && ![...prices.changed.values()].some((days) => days.length) && counts.length === before)) return;
+    if ((kept && !had) || (isThere && !prices.whole.size && ![...prices.changed.values()].some((days) => days.length) && JSON.stringify(counts) === before)) return;
     saveEvening(historyFolder, { made, day: session, ...prices, beside: { found: allFound(), counts }, symbols: there });
   };
 }
@@ -105,8 +105,7 @@ const all = await allSymbols(), symbols = all.map((s) => s.symbol);
 const saveLean = historyFolder ? await takeLean(symbols, session, historyFolder) : await takePrices(symbols, session);
 await downloadShareCounts(all, { progress: progress("Share counts") });
 await rank();
-const { prices, grades } = ranks();
-const { failed } = checkDay(db, { session, symbols, index: await storedIndex(), rankings: prices && grades && { prices, grades } });
+const { failed } = checkDay(db, { session, symbols, index: await storedIndex(), rankings: ownRanks() });
 console.log(`${session} is whole; ${failed.length} stocks keep older prices or figures.`);
 mkdirSync(folder, { recursive: true });
 await writeSet(join(folder, "files"));

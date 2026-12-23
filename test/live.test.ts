@@ -6,6 +6,7 @@ import { patient } from "../src/server/patient.ts";
 import { outsidesUrl } from "../src/shared/outside-hours.ts";
 import { sparkUrl } from "../src/shared/spark.ts";
 import { atPrice, clockTime, newestAt, phaseAt, settledAt, splitSince, withPrice, withToday, type LiveAnswer, type Phase } from "../src/shared/live.ts";
+import { sessionBefore } from "../src/shared/calendar.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -58,6 +59,28 @@ test("reads a price and its change, and leaves out what has none", () => {
   assert.deepEqual([...parseSpark(["BRK.B", "GONE", "EMPTY"], answer, false)], [["BRK.B", { ...quote, soFar: { high: 112, low: 99, volume: 7000 } }]]);
   assert.deepEqual([...parseSpark(["BRK.B"], answer, true)], [["BRK.B", { ...quote, whole: { close: 110, high: 112, low: 99, volume: 7000 } }]]);
   assert.equal(parseSpark(["A"], { spark: { result: null } }, true).size, 0);
+});
+
+test("in the evening an index's volume that is only a part comes as not known, by its bar and by its row", async () => {
+  const days: string[] = [], evening = at("2026-12-23T22:10:00Z");
+  for (let day = "2026-12-23"; days.length < 22; day = sessionBefore(day)) days.unshift(day);
+  const month = (last: number, lost = false) => {
+    const kept = days.filter((day) => !lost || day !== "2026-12-22"), list = (value: number) => kept.map(() => value);
+    return { chart: { result: [{ meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose: 50, regularMarketTime: at("2026-12-23T21:31:24Z") / 1000, currentTradingPeriod: { regular: { end: at("2026-12-23T21:00:00Z") / 1000 } } },
+      timestamp: kept.map((day) => at(`${day}T14:30:00Z`) / 1000), indicators: { quote: [{ open: list(100), high: list(112), low: list(99), close: list(100).with(-1, 103), volume: list(5500).with(-1, last) }] } }] } };
+  };
+  const look = async (last: number, lost = false) => {
+    const urls: string[] = [], client = patient(async (url) => {
+      urls.push(url);
+      return Response.json(url.includes("/chart/") ? month(last, lost) : { spark: { result: [spark("^GSPC", 103, evening)] } });
+    }, () => evening);
+    const { today, quotes } = await makeLive(client, () => evening)({ symbols: ["^GSPC"], open: "^GSPC" });
+    assert.ok(urls.some((url) => url.includes("range=1mo")));
+    return [today!.bar.time, today!.bar.volume, today!.previousClose, quotes["^GSPC"]!.whole!.volume, quotes["^GSPC"]!.change];
+  };
+  assert.deepEqual(await look(2130), ["2026-12-23", 0, 100, 0, 3]);
+  assert.deepEqual(await look(3600), ["2026-12-23", 3600, 100, 0, 3], "a quiet day");
+  assert.deepEqual(await look(2130, true), ["2026-12-23", 0, null, 0, 3], "after a lost day the close before isn't there to compare with");
 });
 
 test("checks what is asked for", () => {

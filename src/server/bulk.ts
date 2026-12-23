@@ -21,6 +21,10 @@ for (const column of ["splits", "first_trade", "dividends", "reading"]) {
 }
 countable("prices");
 
+// When a stock was last fetched whole, and up to when its splits and dividends are known: a day by the short form brings
+// none (catch-up.ts). Without a row it's the day its prices were fetched.
+db.exec("CREATE TABLE IF NOT EXISTS fetched (symbol TEXT PRIMARY KEY, whole TEXT NOT NULL, events TEXT NOT NULL)");
+
 export function bulkSplits(symbol: string): Split[] {
   const row = db.prepare("SELECT splits FROM prices WHERE symbol = ?").get(symbol);
   // Those kept from before a split listed twice was counted once still have both.
@@ -159,22 +163,27 @@ interface Options {
   /** Prices fetched after this moment aren't fetched again. */
   since?: number;
   progress?: (done: number, total: number) => void;
+  /** Told to slow down, it goes on at `until`. */
+  held?: (error: unknown, until: number) => void;
 }
 
 type Fetch = (symbol: string) => Promise<History>;
 
 const tooMany = (error: unknown) => error instanceof HttpError && error.status === 429;
 
+/** Whether the source says that it has none, which is an answer and no failure. */
+export const isNone = (error: unknown) => (error instanceof HttpError && error.status === 404) || (error as Error).message.startsWith("No prices for");
+
 /** Stores that a stock's prices couldn't be had, and says how: "none" where the source has none. */
 function saveFailure(symbol: string, error: unknown): "none" | "refused" | "failed" {
-  const none = (error instanceof HttpError && error.status === 404) || (error as Error).message.startsWith("No prices for");
+  const none = isNone(error);
   save(symbol, none ? "none" : "failed", null);
   if (none) return "none";
   return tooMany(error) ? "refused" : "failed";
 }
 
 /** Fetches and stores one stock's prices; "refused" once waiting hasn't helped. */
-async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType<typeof holdOff>, pause: number) {
+async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType<typeof holdOff>, hold: (error: unknown, attempt: number) => void) {
   for (let attempt = 1; ; attempt++) {
     await gate.wait();
     try {
@@ -182,7 +191,7 @@ async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType
       return "ok";
     } catch (error) {
       if (!tooMany(error) || attempt > 3) return saveFailure(symbol, error);
-      gate.hold(pause * attempt);
+      hold(error, attempt);
     }
   }
 }
@@ -190,7 +199,7 @@ async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType
 export async function download(
   symbols: string[],
   fetchHistory: Fetch,
-  { workers = 1, pause = 60_000, since = freshSince(Date.now()), progress }: Options = {},
+  { workers = 1, pause = 60_000, since = freshSince(Date.now()), progress, held }: Options = {},
 ): Promise<void> {
   const fresh = new Set(
     // Prices without dividends were stored by an older version, which didn't keep all that is needed now.
@@ -200,12 +209,16 @@ export async function download(
   lookTogether([...queue]);
   const total = queue.length;
   const gate = holdOff();
+  const hold = (error: unknown, attempt: number) => {
+    gate.hold(pause * attempt);
+    held?.(error, Date.now() + pause * attempt);
+  };
   let done = 0;
   let inARow = 0;
   await Promise.all(
     Array.from({ length: workers }, async () => {
       for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
-        const outcome = await downloadOne(symbol, fetchHistory, gate, pause);
+        const outcome = await downloadOne(symbol, fetchHistory, gate, hold);
         inARow = outcome === "ok" || outcome === "none" ? 0 : inARow + 1;
         // Offline or shut out: stop asking, and carry on another time.
         if (outcome === "refused" || inARow >= 25) queue.length = 0;
@@ -235,10 +248,11 @@ export function storedHistory(symbol: string): History | null {
 }
 
 /** What is kept of each history besides its bars: missing for prices stored before it was. */
-export function storedExtras(): Map<string, Pick<History, "firstTradeDate" | "dividends">> {
-  const rows = db.prepare("SELECT symbol, first_trade, dividends FROM prices WHERE bars IS NOT NULL").all();
+export function storedExtras(): Map<string, Pick<History, "firstTradeDate" | "dividends" | "eventsUntil">> {
+  const rows = db.prepare("SELECT symbol, first_trade, dividends, events FROM prices LEFT JOIN fetched USING (symbol) WHERE bars IS NOT NULL").all();
   return new Map(rows.map((r) => [String(r.symbol), {
     firstTradeDate: r.first_trade ? String(r.first_trade) : null,
     dividends: r.dividends ? (JSON.parse(String(r.dividends)) as History["dividends"]) : undefined,
+    ...(r.events && { eventsUntil: String(r.events) }),
   }]));
 }

@@ -2,19 +2,18 @@
 import type { BulkStatus } from "../server/bulk.ts";
 import type { CompanyStatus } from "../server/companies.ts";
 import type { Grades } from "../shared/combined.ts";
-import { missingDay } from "../shared/due.ts";
-import type { Filling } from "../shared/first-words.ts";
+import type { Arriving } from "../shared/arriving.ts";
 import type { RatingReport } from "../shared/strength.ts";
 import { api } from "./api.ts";
+import type { Known } from "./arriving.ts";
 import type { Scores } from "./desk.ts";
 import { fromFiles } from "./files.ts";
-import { dayText } from "./format.ts";
 import { pastDay } from "./past.ts";
 
-type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; /** Newer data may still come from a look under way. */ looking: boolean; lateSince: string | null; /** What to say during the first download of all prices, and how far it is. */ first?: Late | null; filling?: Filling | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
+type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; /** Newer data may still come from a look under way. */ looking: boolean; lateSince: string | null; arriving?: Arriving | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
 
 export interface Rankings {
-  prices: BulkStatus & { filling?: Filling | null } | null;
+  prices: BulkStatus & { arriving?: Arriving | null } | null;
   /** The session the ratings are of; null while there are none. */
   day: string | null;
   scores: (symbol: string) => Scores;
@@ -22,27 +21,15 @@ export interface Rankings {
 
 const WORKING = 5000;
 const SETTLED = 300_000;
+/** On one's own computer a look at how far everything is costs nothing, and data may begin to come at any time. */
+const AT_HOME = 30_000;
 
-/** What the top bar says of the data, and a sentence about it: that it's of an older day than it should be, or still on its way for the first time. */
-export interface Late { textContent: string; title: string; className?: string }
-
-function lateBy(day: string | null, companies: string | null = null): Late | null {
-  const missing = day === null ? null : missingDay(day, Date.now());
-  const old = missing ? day : companies;
-  if (!old) return null;
-  const of = `of ${dayText(old)}`;
-  return { textContent: `Data ${of}`, title: missing ? `Prices and ratings are ${of}. Those of ${dayText(missing)} are due.` : `Company figures are ${of}: the daily update is late.` };
-}
-
-/** How far the downloads are. */
-function progress({ running, loaded, noData, expected, companies, ratingsFrom, filling }: Status): string {
-  const now = filling ? "" : running ? `Downloading all stocks: ${loaded + noData} of ${expected}`
+/** How far the downloads are, for the menu. The first prices, and those after days away, have the sign in the top bar. */
+function progress({ running, loaded, noData, expected, companies, ratingsFrom, arriving }: Status): string {
+  const left = arriving?.minutes, now = arriving && arriving.what !== "days" ? "" : running ? `Downloading all stocks: ${loaded + noData} of ${expected}${left ? `, about ${left} min left` : ""}`
     : companies.running ? `Company figures: ${companies.loaded + companies.noData} of ${companies.expected}` : "";
   return [now, ratingsFrom && `Ratings from ${ratingsFrom} until new ones are ready`].filter(Boolean).join(" · ");
 }
-
-/** Nothing is late while it's on its way. */
-const lateNow = (status: Status, day: string | null): Late | null => status.first ?? (status.looking || progress(status) ? null : lateBy(day, status.lateSince));
 
 const askRatings = () => api<RatingReport>("ratings").catch(() => null);
 const askGrades = () => api<Grades>("company-ratings").catch(() => null);
@@ -80,8 +67,8 @@ async function fetchOwn(status: Status) {
 export const NONE = withScores(null, { ratings: null, grades: null });
 
 /** Calls `changed` with each new set, more often while they're being worked out. Begins, or begins anew for another day, when what it returns is called. */
-export function followRankings(changed: (rankings: Rankings, progress: string, late?: Late | null) => void) {
-  let timer: number | undefined;
+export function followRankings(changed: (rankings: Rankings, progress: string, known?: Known) => void) {
+  let timer: number | undefined, last = "", since = 0;
 
   /** A past day's ratings don't change, so they're asked for once. */
   async function lookBack() {
@@ -93,26 +80,39 @@ export function followRankings(changed: (rankings: Rankings, progress: string, l
     changed(withScores(null, { ratings, grades: null }), ratings ? "" : "That day's ratings couldn't be worked out");
   }
 
+  const again = (ms: number) => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => void look(), ms);
+  };
+
+  async function show(status: Status) {
+    if (status.night) {
+      const found = await api<Omit<Rankings, "prices">>("scores");
+      return changed({ prices: status, ...found }, "", { day: found.day });
+    }
+    const found = await (status.ratingsFrom ? fetchPublished(status.ratingsFrom) : fetchOwn(status)), said = progress(status);
+    changed(withScores(status, found), said, { arriving: status.arriving, day: found.ratings?.date ?? null, companies: status.lateSince, busy: status.looking || !!said });
+  }
+
   async function look() {
     if (pastDay()) return lookBack();
     const status = await api<Status>("status").catch(() => null);
     // The page has gone to a past day meanwhile, which was looked up then.
     if (pastDay()) return;
-    if (status?.night) {
-      const found = await api<Omit<Rankings, "prices">>("scores");
-      changed({ prices: status, ...found }, "", lateBy(found.day));
-    }
-    else if (status) {
-      const found = await (status.ratingsFrom ? fetchPublished(status.ratingsFrom) : fetchOwn(status));
-      changed(withScores(status, found), progress(status), lateNow(status, found.ratings?.date ?? null));
-    }
-    const settled = status && !status.running && !status.companies.running && !status.ranking && !status.looking;
-    clearTimeout(timer);
-    timer = window.setTimeout(() => void look(), settled ? SETTLED : WORKING);
+    if (!status) return again(WORKING);
+    const text = JSON.stringify(status), isSettled = !(status.running || status.companies.running || status.ranking || status.looking);
+    // Nothing new, so the ratings aren't asked for either; now and then they are all the same.
+    if (text === last && Date.now() - since < SETTLED) return again(AT_HOME);
+    since = Date.now();
+    // Without an answer about the ratings, the next look asks for them again.
+    const isShown = await show(status).then(() => true, () => false);
+    last = isShown && isSettled && !status.night ? text : "";
+    again(!isSettled ? WORKING : status.night ? SETTLED : AT_HOME);
   }
   /** `quiet` where only newer ratings are there: what is shown stays until then. */
   return (quiet = false) => {
     clearTimeout(timer);
+    last = "";
     if (!pastDay() && !quiet) changed(NONE, "");
     void look();
   };

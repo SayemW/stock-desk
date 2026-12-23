@@ -16,26 +16,29 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
 
 **What you see, and when:**
 
-- **Within seconds:** the chart, earnings, sales and ratings of any stock you open. The ratings are the
-  ones this project publishes once a day, and the top bar says of which day.
+- **Within seconds:** the chart, earnings, sales and ratings of any stock you open, with its industry group's
+  rank. The ratings and ranks are the ones this project publishes once a day, and the top bar says of which day.
 - **After a few minutes:** prices, changes and averages of all stocks, and screens on them. For this the app
   fetches two years of closing prices, 20 stocks at a time, the stocks on your lists and those that most
   funds hold first. The table shows the first 200 after some ten seconds.
-- **After about 40 minutes more:** everything that needs volume, highs or lows, the groups' ranks and past
-  days. Market value, shares, P/E and price to sales wait too: only the full prices tell
-  whether a stock has split since its figures were worked out. Those prices come from Yahoo stock by stock (slow on purpose: Yahoo refuses fast callers). Until a
+- **After about 40 minutes more:** everything that needs volume, highs or lows, the Industry panel and past
+  days. Market value, shares, P/E and price to sales wait too: only the full prices tell whether a stock has
+  split since its figures were worked out. Those prices come from Yahoo stock by stock (slow on purpose: Yahoo refuses fast callers). Until a
   stock has them, its dash says "Still loading", and a screen on such a figure says how many stocks it
   could look at; it takes in the new ones when you open it again. A stock you open has all of it at once.
-  This is only for the first start. The top bar says how far it is and how long it still takes. You can
-  close the app. It carries on where it stopped.
+  This is only for the first start. While the closing prices come, a small sign in the top bar says how long
+  that still takes; how far the full prices are stands in the menu (⋯). You can close the app. It carries on where it stopped.
 - **From then on:** the app works out its own ratings from those prices. While it runs, it looks every
   hour for new prices and published data. A trading day's own prices come from an hour and a quarter after
-  its close. Until then, what was fetched during the day counts, and the live prices on the page are newer.
+  its close, 20 stocks at a time, in some minutes. A twentieth of the stocks is fetched whole each day.
+- **After days off:** the closing prices of all stocks come first, in a few minutes, as on the first start,
+  and then the missing days in full. Until a stock has its new close, what rests on a price is a dash
+  and not an old number. A day that Yahoo has lost is asked for again each day, with a few stocks first.
 
 The local database in `data/` holds downloaded data and watchlists. Downloads leave lists alone.
 Screens, alerts, notes and preferences stay in this browser. Clearing site data removes them.
 
-The published data holds every company's figures and the ratings, about 3 MB, checked against its
+The published data holds every company's figures, the ratings and the industry groups' ranks, about 8 MB, checked against its
 checksums and put in place all at once. If that fails, the data already here stays in use. Only when it's
 missing or more than two sessions late does the app get the figures from SEC itself. The first time that
 takes an hour or two and a few GB of download, little of it kept. Later only new filings are fetched.
@@ -54,11 +57,11 @@ SEC_CONTACT=you@example.com ./start
 ```
 
 While the market is open, the open stock and the table rows in view follow the price about once a
-minute, from a few Yahoo requests that all tabs share. The top bar says when the newest price is
-from. After the close, in the night and before the open, the open stock, the rows in view and
+minute, from a few Yahoo requests that all tabs share. A line in the top bar says whether they are
+coming in; a click on it says what each part of the data is from. After the close, in the night and before the open, the open stock, the rows in view and
 the ten next to them on either side are asked for their price outside regular trading; on weekends and holidays once an hour. While there is trading, in regular hours and
 outside them, the page itself is also connected to Yahoo's stream of prices (`src/web/stream.ts`), in a hidden frame that keeps the site's address from Yahoo, and hears the open stock's trades as they
-happen. In regular hours they move the price, its row and the chart's last bar; the day's volume, the averages
+happen, in regular hours also those of the rows in view and five on either side, 60 stocks at most. In regular hours they move the price, its row and the chart's last bar; the day's volume, the averages
 and the other lines follow with the server's next answer. Nothing is asked for, and no connection is open, while the page is hidden. Ratings stay as of the last download's close.
 
 Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISHED` (this project's releases).
