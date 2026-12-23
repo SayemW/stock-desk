@@ -108,6 +108,7 @@ databases stay as they are. **The settings typed in at the host go back as well,
 
 **All that a night sends is made by `scripts/night.ts NEW_FOLDER [PAST_DAYS]`:** the files, the night's name and the past days, from the day's release and
 Yahoo's prices. It takes about an hour, needs no key and asks SEC nothing. If the release isn't out, or the day isn't whole, it ends with an error.
+Of the indexes only the S&P 500 and the Nasdaq have to have the day (`needed` in `src/shared/market.ts`). The Dow and the Russell may end a day earlier; the page then gives that day and no change.
 A file larger than its goal in `scripts/goals.ts` is named in the log and sent all the same; from twice the goal on it ends the night.
 
 ## What to measure on the host
