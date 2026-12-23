@@ -56,6 +56,15 @@ async function signedIn(server: Server, at: Record<string, string> = {}) {
   return { store, own };
 }
 
+test("who checks the alerts is known from the server's answer", async () => {
+  const { server } = account(), { own } = await signedIn(server);
+  assert.deepEqual([new Own(storage()).checking, own.checking], [{ page: true }, { page: true }]);
+  await own.fetch({ ...server, since: async (time) => ({ ...await server.since(time), unchecked: null }) });
+  assert.deepEqual(own.checking, { page: false, unchecked: null });
+  // Opened again, it waits for the answer.
+  assert.equal(new Own(storage({ "own-person": "7" })).checking, undefined);
+});
+
 test("what the page keeps comes apart into items and together again", () => {
   const texts = {
     "stock-flags": '{"AAPL":1,"BRK-B":3}',
