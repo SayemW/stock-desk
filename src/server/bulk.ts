@@ -147,6 +147,9 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", history: Histor
       history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null, PRICE_READING);
 }
 
+/** One that didn't come by `download`. */
+export const saveHistory = (history: History): void => save(history.symbol, "ok", history);
+
 /** A stock's days with a later one put after them. What came with its history stays. */
 export function saveBars(symbol: string, bars: readonly Bar[]): void {
   db.prepare("UPDATE prices SET bars = ?, outcome = 'ok', fetched_at = ? WHERE symbol = ?").run(JSON.stringify(bars), Date.now(), symbol);
@@ -160,6 +163,8 @@ interface Options {
   /** Prices fetched after this moment aren't fetched again. */
   since?: number;
   progress?: (done: number, total: number) => void;
+  /** Told to slow down, it goes on at `until`. */
+  held?: (error: unknown, until: number) => void;
 }
 
 type Fetch = (symbol: string) => Promise<History>;
@@ -178,7 +183,7 @@ function saveFailure(symbol: string, error: unknown): "none" | "refused" | "fail
 }
 
 /** Fetches and stores one stock's prices; "refused" once waiting hasn't helped. */
-async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType<typeof holdOff>, pause: number) {
+async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType<typeof holdOff>, hold: (error: unknown, attempt: number) => void) {
   for (let attempt = 1; ; attempt++) {
     await gate.wait();
     try {
@@ -186,7 +191,7 @@ async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType
       return "ok";
     } catch (error) {
       if (!tooMany(error) || attempt > 3) return saveFailure(symbol, error);
-      gate.hold(pause * attempt);
+      hold(error, attempt);
     }
   }
 }
@@ -194,7 +199,7 @@ async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType
 export async function download(
   symbols: string[],
   fetchHistory: Fetch,
-  { workers = 1, pause = 60_000, since = freshSince(Date.now()), progress }: Options = {},
+  { workers = 1, pause = 60_000, since = freshSince(Date.now()), progress, held }: Options = {},
 ): Promise<void> {
   const fresh = new Set(
     // Prices without dividends were stored by an older version, which didn't keep all that is needed now.
@@ -204,12 +209,16 @@ export async function download(
   lookTogether([...queue]);
   const total = queue.length;
   const gate = holdOff();
+  const hold = (error: unknown, attempt: number) => {
+    gate.hold(pause * attempt);
+    held?.(error, Date.now() + pause * attempt);
+  };
   let done = 0;
   let inARow = 0;
   await Promise.all(
     Array.from({ length: workers }, async () => {
       for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
-        const outcome = await downloadOne(symbol, fetchHistory, gate, pause);
+        const outcome = await downloadOne(symbol, fetchHistory, gate, hold);
         inARow = outcome === "ok" || outcome === "none" ? 0 : inARow + 1;
         // Offline or shut out: stop asking, and carry on another time.
         if (outcome === "refused" || inARow >= 25) queue.length = 0;

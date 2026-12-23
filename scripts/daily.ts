@@ -11,7 +11,7 @@ import { downloadCompanies, FROM_SEC } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
 import { foundOn, openOn } from "../src/server/found-splits.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
-import { rankAll } from "../src/server/rankings.ts";
+import { ownRanks, rank } from "../src/server/refresh.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { ownFiles } from "../src/server/sec.ts";
 import { history, updatedHistory } from "../src/server/yahoo.ts";
@@ -65,6 +65,8 @@ await history("^GSPC");
 await bringUpToDate(symbols, session);
 console.log(changesSince(before, lastKnown(db, wanted)));
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
-const day = checkDay(db, { session, symbols, index, rankings: await rankAll(symbols, index) });
+// As the website and the app do it, so that the same data gives the same ratings.
+await rank();
+const day = checkDay(db, { session, symbols, index, rankings: ownRanks() });
 const manifest = await writePublic(day, out, WITH_PRICES);
 console.log(JSON.stringify({ ...manifest, failed: manifest.failed.length }, null, 2));

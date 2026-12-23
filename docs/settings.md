@@ -26,8 +26,8 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
   split since its figures were worked out. Those prices come from Yahoo stock by stock (slow on purpose: Yahoo refuses fast callers). Until a
   stock has them, its dash says "Still loading", and a screen on such a figure says how many stocks it
   could look at; it takes in the new ones when you open it again. A stock you open has all of it at once.
-  This is only for the first start. The top bar says how far it is and how long it still takes. You can
-  close the app. It carries on where it stopped.
+  This is only for the first start. While the closing prices come, a small sign in the top bar says how long
+  that still takes; how far the full prices are stands in the menu (⋯). You can close the app. It carries on where it stopped.
 - **From then on:** the app works out its own ratings from those prices. While it runs, it looks every
   hour for new prices and published data. A trading day's own prices come from an hour and a quarter after
   its close, 20 stocks at a time, in some minutes. A twentieth of the stocks is fetched whole each day.
@@ -57,8 +57,8 @@ SEC_CONTACT=you@example.com ./start
 ```
 
 While the market is open, the open stock and the table rows in view follow the price about once a
-minute, from a few Yahoo requests that all tabs share. The top bar says when the newest price is
-from. After the close, in the night and before the open, the open stock, the rows in view and
+minute, from a few Yahoo requests that all tabs share. A line in the top bar says whether they are
+coming in; a click on it says what each part of the data is from. After the close, in the night and before the open, the open stock, the rows in view and
 the ten next to them on either side are asked for their price outside regular trading; on weekends and holidays once an hour. While there is trading, in regular hours and
 outside them, the page itself is also connected to Yahoo's stream of prices (`src/web/stream.ts`), in a hidden frame that keeps the site's address from Yahoo, and hears the open stock's trades as they
 happen. In regular hours they move the price, its row and the chart's last bar; the day's volume, the averages

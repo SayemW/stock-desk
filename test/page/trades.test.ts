@@ -119,10 +119,21 @@ test("the legend stays with the day under the pointer", async () => {
   await page.tab.mouse.move(box.x + box.width / 3, box.y + box.height / 2);
   await until(async () => !(await legend()).startsWith(DAY));
   const pointed = await legend();
+  // Whatever it says meanwhile, also for a moment.
+  await page.tab.evaluate(() => {
+    const said = new Set<string>(), box = document.querySelector("#legend")!;
+    new MutationObserver(() => said.add(box.textContent!.slice(0, 10))).observe(box, { childList: true, subtree: true });
+    Object.assign(window, { said });
+  });
   said = { x: 20.3, at: NOW + 3000 };
   trades(90, 20.6);
   await until(async () => (await textOf("#last")).includes(text(20.6)));
+  // The server's next answer draws all of it anew.
+  const count = questions.length;
+  await until(() => questions.slice(count).includes(first));
+  await page.tab.clock.runFor(500);
   assert.equal(await legend(), pointed);
+  assert.deepEqual(await page.tab.evaluate(() => [...(window as unknown as { said: Set<string> }).said].filter((day) => day)), [pointed.slice(0, 10)]);
   await page.tab.mouse.move(5, 5);
   await until(async () => (await legend()).startsWith(DAY));
   has(await legend(), `C ${text(20.6)}`);

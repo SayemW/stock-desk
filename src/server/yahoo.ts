@@ -23,12 +23,12 @@ const getInBulk = politeClient(400);
 export const bulk = getInBulk;
 
 /** `stored`: the prices kept from before, for days that Yahoo has lost since. */
-async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[] } = {}): Promise<History> {
+async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true } = {}): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
   const answer = (await (await client(url)).json()) as ChartAnswer, read = parseChart(symbol, answer), missing = emptyDay(answer);
   if (interval !== "1d") return read;
-  const all = await withLostDays(client, answer, read, stored);
+  const all = await withLostDays(client, answer, read, { stored, hours });
   // A session that isn't over has no close yet, and needn't be asked for.
   if (!missing || missing > lastClosedSession(Date.now())) return all;
   const one = await oneDay(client, symbol).catch(unlessLimited(() => null));
@@ -76,9 +76,13 @@ async function looked(client: typeof get, raw: History): Promise<History> {
 /** How far back the splits go that come with a stock's prices. */
 export const SPLIT_YEARS = 5;
 
-/** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
-export async function recentHistory(symbol: string, kept: Pick<Kept, "bars"> | null = null): Promise<History> {
-  const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored: kept?.bars }));
+/** Five years as Yahoo gives them. `stored` as in `fetchChart`. */
+export const rawRecent = (symbol: string, stored: readonly Bar[]): Promise<History> => fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored });
+export const putRight = (raw: History): Promise<History> => looked(getInBulk, raw);
+
+/** Two years of bars. Five are asked for, because older splits still matter to older earnings. Without `hours`, a day that Yahoo has lost is left out, for `fillLost` to bring. */
+export async function recentHistory(symbol: string, kept: Pick<Kept, "bars"> | null = null, hours = true): Promise<History> {
+  const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored: kept?.bars, hours }));
   return { ...all, bars: all.bars.slice(-KEPT) };
 }
 
