@@ -1,3 +1,4 @@
+import { markHistory } from "./desk-clock.ts";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { DATA_DIR } from "./config.ts";
@@ -36,11 +37,15 @@ export function lastCached<T>(key: string): T | null {
  * is used. Callers asking for the same key at once share one fetch.
  */
 export async function cached<T>(key: string, maxAge: number, fetchValue: () => Promise<T>): Promise<T> {
+  const chart = key.startsWith("history:2:");
   const hit = db.prepare("SELECT value, fetched_at FROM cache WHERE key = ?").get(key);
-  if (hit && Date.now() - Number(hit.fetched_at) < maxAge) return JSON.parse(String(hit.value)) as T;
+  if (hit && Date.now() - Number(hit.fetched_at) < maxAge) {
+    const value = JSON.parse(String(hit.value)) as T;
+    return chart ? markHistory("hit", Promise.resolve(value)) : value;
+  }
   const shared = running.get(key) as Promise<T> | undefined;
   // Whoever asked first may have asked too much; that isn't the others' fault, so they ask for themselves.
-  if (shared) return shared.catch((error) => { if (error instanceof Limited) return cached(key, maxAge, fetchValue); throw error; });
+  if (shared) return (chart ? markHistory("shared", shared) : shared).catch((error) => { if (error instanceof Limited) return cached(key, maxAge, fetchValue); throw error; });
   const job = fetchValue()
     .then((value) => {
       db.prepare("INSERT OR REPLACE INTO cache VALUES (?, ?, ?)").run(key, JSON.stringify(value), Date.now());
@@ -52,7 +57,7 @@ export async function cached<T>(key: string, maxAge: number, fetchValue: () => P
     })
     .finally(() => running.delete(key));
   running.set(key, job);
-  return job;
+  return chart ? markHistory("download", job) : job;
 }
 
 if (db.prepare("PRAGMA user_version").get()!.user_version === 0) {

@@ -23,38 +23,78 @@ try {
       document.querySelector('#years tbody td'),null,{timeout:120000});
     console.log('First chart and figures, ms',Date.now()-start);
     await page.waitForTimeout(10000);
-    const rows = await page.evaluate(async ()=>{
-      const wait = ms=>new Promise(resolve=>setTimeout(resolve,ms));
-      const frame = ()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
-      const result=[];
-      performance.setResourceTimingBufferSize(4000);
-      for(let i=0;i<50;i++) {
-        const before=location.hash;
-        const key=Math.floor(i/10)%2===0?'ArrowDown':'ArrowUp';
-        const start=performance.now();
-        document.body.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
-        const dispatch=performance.now()-start;
-        let chart=null, figures=null;
-        do {
-          await frame();
-          if(location.hash===before) continue;
-          if(document.querySelector('#chartside:not(.waiting) #legend span')) chart??=performance.now()-start;
-          if(document.querySelector('#years tbody td') && /RS Rating\s*\d/.test(document.querySelector('#ratings')?.textContent??'')) figures??=performance.now()-start;
-        } while ((chart===null || figures===null) && performance.now()-start<2000);
-        const requests=performance.getEntriesByType('resource').filter(r=>r.startTime>=start && new URL(r.name).origin===location.origin);
-        result.push({dispatch,chart,figures,requests:requests.length,
-          lastResponse:Math.max(0,...requests.map(r=>r.responseEnd-start))});
-        await wait(Math.max(0,200-(performance.now()-start)));
+    const measure = async phase => {
+      const rows = await page.evaluate(async ()=>{
+        performance.clearResourceTimings();
+        const wait = ms=>new Promise(resolve=>setTimeout(resolve,ms));
+        const frame = ()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+        const result=[];
+        performance.setResourceTimingBufferSize(4000);
+        for(let i=0;i<50;i++) {
+          const before=location.hash;
+          const key=Math.floor(i/10)%2===0?'ArrowDown':'ArrowUp';
+          const start=performance.now();
+          document.body.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+          const dispatch=performance.now()-start;
+          let chart=null, figures=null;
+          do {
+            await frame();
+            if(location.hash===before) continue;
+            if(document.querySelector('#chartside:not(.waiting) #legend span')) chart??=performance.now()-start;
+            if(document.querySelector('#years tbody td') && /RS Rating\s*\d/.test(document.querySelector('#ratings')?.textContent??'')) figures??=performance.now()-start;
+          } while ((chart===null || figures===null) && performance.now()-start<2000);
+          const requests=performance.getEntriesByType('resource').filter(r=>r.startTime>=start && new URL(r.name).origin===location.origin);
+          const history=requests.flatMap(r=>r.serverTiming).filter(t=>['hit','download','shared'].includes(t.name));
+          const network=history.filter(t=>t.name!=='hit');
+          result.push({dispatch,chart,figures,requests:requests.length,
+            path:network.length?'history-wait':history.length?'history-hit':'no-history-observed',
+            historyWait:Math.max(0,...network.map(t=>t.duration)),
+            route:requests.sort((a,b)=>b.responseEnd-a.responseEnd)[0]?.name.split('/').slice(3,5).map((s,i)=>i===0?s:(s==='history'||s==='row'||s==='financials'||s==='status'||s==='stock'?s:'other')).join('/'),
+            lastResponse:Math.max(0,...requests.map(r=>r.responseEnd-start))});
+          await wait(Math.max(0,200-(performance.now()-start)));
+        }
+        return result;
+      });
+      const shown=rows.filter(r=>r.chart!==null && r.figures!==null);
+      const elapsed=r=>Math.max(r.chart,r.figures);
+      shown.sort((a,b)=>elapsed(a)-elapsed(b));
+      const at=p=>shown[Math.ceil(rows.length*p)-1];
+      const groups={};
+      for(const name of ['history-wait','history-hit','no-history-observed']) {
+        const subset=shown.filter(r=>r.path===name);
+        const pct=p=>subset.length?elapsed(subset[Math.ceil(subset.length*p)-1]):null;
+        groups[name]={count:subset.length,median:pct(.5),p95:pct(.95)};
       }
-      return result;
-    });
-    const shown=rows.filter(r=>r.chart!==null && r.figures!==null);
-    const elapsed=r=>Math.max(r.chart,r.figures);
-    shown.sort((a,b)=>elapsed(a)-elapsed(b));
-    const at=p=>shown[Math.ceil(rows.length*p)-1];
-    console.log(JSON.stringify({steps:rows.length,missing:rows.length-shown.length,
-      within50:shown.filter(r=>elapsed(r)<=50).length,median:at(.5),p95:at(.95),slowest:shown.slice(-5)}));
-    assert.ok(shown.length,'No complete switches');
+      console.log(JSON.stringify({phase,groups,steps:rows.length,missing:rows.length-shown.length,
+        within50:shown.filter(r=>elapsed(r)<=50).length,median:at(.5),p95:at(.95),slowest:shown.slice(-5)}));
+      assert.ok(shown.length,'No complete switches');
+    };
+    async function status() {
+      const response=await page.request.get(new URL('/api/status',page.url()).href);
+      assert.ok(response.ok(),'No status response');
+      const {expected,loaded,noData,failed,running,complete,ranking,looking}=await response.json();
+      const state={expected,loaded,noData,failed,running,complete,ranking,looking};
+      console.log('Download after seconds',Math.round((Date.now()-start)/1000),state);
+      return state;
+    }
+    const initial=await status();
+    await measure(initial.complete?'already complete':'starting');
+    const deadline=start+80*60000;
+    let seenRunning=initial.running;
+    for (;;) {
+      const state=await status();
+      seenRunning ||= state.running;
+      if(state.complete && !state.ranking && !state.looking) break;
+      if(seenRunning && !state.running && !state.complete) throw Error('Incomplete coverage after price pass');
+      if(Date.now()>deadline) throw Error('Price pass did not finish in 80 minutes');
+      await page.waitForTimeout(30000);
+    }
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelector('#chartside:not(.waiting) #legend span') &&
+      document.querySelector('#years tbody td'),null,{timeout:120000});
+    await page.waitForTimeout(10000);
+    await measure('after download');
+    await measure('after download repeated');
   }
 } finally {
   await app.close();

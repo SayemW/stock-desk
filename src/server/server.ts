@@ -1,3 +1,4 @@
+import { responseClock } from "./desk-clock.ts";
 // The server itself: the page's files, and its data under /api. Everything passes the gate first.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
@@ -75,7 +76,7 @@ export function makeServer(online: Online | null, host: string): Server {
   }
 
   return hurry(createServer((req, res) => {
-    handle(req, res).catch((error: unknown) => {
+    responseClock.run(res, () => handle(req, res)).catch((error: unknown) => {
       if (error instanceof Limited) return void res.writeHead(error.status, { "retry-after": String(error.seconds), "cache-control": "no-store" }).end(error.message);
       console.error("Couldn't answer:", unforeseen(error, online !== null).log);
       if (!res.headersSent) res.writeHead(500);
