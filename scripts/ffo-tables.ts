@@ -16,21 +16,24 @@ import type { Company } from "../src/shared/types.ts";
 /** SEC's codes of trusts, of others in real estate, and of hotels: some trusts are filed under these. */
 const KINDS = new Set(["6798", "6500", "6510", "6512", "6513", "6552", "7011"]);
 const FFO = /\b[a-z]{0,2}ffo\b|\bfunds (?:from|available for)\b|\b(?:cash|earnings) available for distribution\b|\b[fc]ad\b/i;
+/** Anything that could be part of an address, also "2 loans @ 5%". */
+const AT = /@|%40/;
 const MOST_TABLES = 8, MOST_LINES = 8, LONGEST = 400, EXHIBITS = 3;
 
 export interface Told { symbol: string; end: string; url: string; tables: Short[]; lines: string[] }
 
 /** The tables of a release with a row of FFO, and the sentences that give it per share. Nothing with a name or number for the press. */
 export function ffoIn(html: string): Pick<Told, "tables" | "lines"> {
-  const tables = readTables(html).filter((table) => hasRow(table, FFO)).slice(0, MOST_TABLES).map(shortened);
-  const lines = textOf(html).trim().split(/(?<=[a-z)\d]\.)\s+(?=[A-Z])/).filter((s) => FFO.test(s) && /\bper\b[^.]*\b(?:share|unit)/i.test(s) && /\d\.\d\d/.test(s) && s.length <= LONGEST && !hasContact(s) && !s.includes("@"));
+  const tables = readTables(html).filter((table) => hasRow(table, FFO)).slice(0, MOST_TABLES).map(shortened)
+    .map(({ before, rows }) => ({ before: AT.test(before) ? "" : before, rows: rows.filter((row) => !row.some(([, , text]) => AT.test(text))) }));
+  const lines = textOf(html).trim().split(/(?<=[a-z)\d]\.)\s+(?=[A-Z])/).filter((s) => FFO.test(s) && /\bper\b[^.]*\b(?:share|unit)/i.test(s) && /\d\.\d\d/.test(s) && s.length <= LONGEST && !hasContact(s) && !AT.test(s));
   return { tables, lines: lines.slice(0, MOST_LINES) };
 }
 
 /** Throws where what is to be published holds an address of any kind, without saying which. */
 export function checkedLines(all: readonly Told[], contact: string): string {
   const text = all.map((one) => JSON.stringify(one)).join("\n") + "\n";
-  if (/@|%40/.test(text) || (contact && text.includes(contact))) throw new Error("There is an address in it, so nothing is written");
+  if (AT.test(text) || (contact && text.includes(contact))) throw new Error("There is an address in it, so nothing is written");
   return text;
 }
 
