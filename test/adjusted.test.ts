@@ -181,6 +181,18 @@ test("what the reader before this one kept is still good, but for readings in do
   assert.deepEqual([good.asked, misread.asked.length > 5, [...outcomes().keys()]], [[], true, ["ONE", "TWO"]]);
 });
 
+test("of the third reader's only a release without a row, though with the official figure, is read again", async () => {
+  await bringUpToDate("ONE", company(17).source);
+  const as = (reader: number, how: string, now: number | null) => {
+    const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted").get()!.data)) as { said: Record<string, { how: string; official: { now: number | null } }> };
+    Object.assign(Object.values(kept.said)[0]!, { how, official: { now, before: null } });
+    db.prepare("UPDATE adjusted SET reader = ?, data = ?").run(reader, JSON.stringify(kept));
+    return outcomes().size;
+  };
+  const none = "not sure: it speaks of adjusted EPS but no row was found";
+  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(4, none, 1.37)], [0, 1, 1, 0, 1]);
+});
+
 test("adjusted figures many times the official ones in every quarter aren't taken, and aren't read again for it", async () => {
   assert.equal(await bringUpToDate("ONE", swollen(10).source), "not sure");
   assert.deepEqual([adjustedOf("ONE"), quarterRows()[0]!.how], [null, "not sure: its adjusted figures are many times the official ones"]);
