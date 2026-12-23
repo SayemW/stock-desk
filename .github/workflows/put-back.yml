@@ -2,6 +2,7 @@ name: Put the version before back online
 # By hand only, for when an upload went wrong. It waits for an upload of the same kind that is under way,
 # never for the other: a night takes hours. If the number after
 # the f in the night's name differs from FORM in the version put back, the other one has to go back too.
+# The settings typed in at the host go back with the code: see docs/ready-made.md before choosing an older version.
 on:
   workflow_dispatch:
     inputs:
