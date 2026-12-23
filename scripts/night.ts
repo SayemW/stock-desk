@@ -6,7 +6,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkDay } from "./daily-facts.ts";
-import { isMorning } from "./night-due.ts";
 import { mustBeNew, writeSet } from "./ready.ts";
 import { readCount, writePast } from "./ready-past.ts";
 import { allBars, download } from "../src/server/bulk.ts";
@@ -19,10 +18,8 @@ import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { recentHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
+import { isMorning, SETTLED } from "../src/shared/night-due.ts";
 import { AGAIN, nameOfNight } from "../src/shared/ready.ts";
-
-/** Minutes after the close by which late trades are in the day's bar. */
-const SETTLED = 60;
 
 const progress = (what: string) => (done: number, total: number) => {
   if (done % 500 === 0 || done === total) console.log(`${what}: ${done} of ${total}`);

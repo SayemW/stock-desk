@@ -115,7 +115,8 @@ that day alone Yahoo also gives the close before it on the new share count (`src
 - **The same close as ours:** the move is real and keeps its numbers. The one exception is a rise without more trades than usual. That looks like a split
   Yahoo hasn't heard of, and is taken as real only after a week.
 - **A close that fits a split,** in any ratio: the days before are put on the new count.
-- **Neither, or no answer:** the days before are left out, so the stock has no change and no ratings. The night's name then ends in `-again`, and the
+- **Neither, or no answer:** the days before are left out, so the stock has no change and no ratings. Without an answer that ends after a
+  week, as Yahoo has listed a late split by then. The night's name then ends in `-again`, and the
   build's start in the morning makes that night once more, if it can be over before trading begins.
 
 What was found goes with the day's release, inside `ratings`: symbol, day and ratios, no price; real moves too. So a night made

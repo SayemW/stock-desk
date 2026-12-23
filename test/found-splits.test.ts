@@ -68,14 +68,18 @@ test("without an answer, as once trading has begun, what was found before holds"
   takeFound({ open: [{ symbol: "REAL", date: "2026-12-22", jump: 3.5, until: "" }] });
   assert.equal((await left(history("REAL", [...old, bar("2026-12-22", 0.35, 9_000_000)]), null)).length, 4);
   assert.ok(!openOn("2026-12-22").includes("REAL"));
+  // The next releases have no more use for a real move of long ago.
+  takeFound({ open: [{ symbol: "LONGAGO", date: "2026-12-01", jump: 3.5, until: "" }] });
+  assert.deepEqual(["REAL", "LONGAGO"].map((s) => allFound().open.some((o) => o.symbol === s)), [true, false]);
 });
 
 test("an unexplained jump stays so until Yahoo has the split, or has kept to its price for a week", async () => {
   const jump = { ...bar("2026-12-22", 0.35, 60_000) }, later = (symbol: string, day: string) => repaired(history(symbol, [...old, jump, bar(day, 0.36, 60_000)])).bars.length;
   await look(history("WK", [...old, jump]), 0.1);
   await look(history("EV", [...old, jump]), 0.17);
-  assert.deepEqual([later("WK", "2026-12-23"), later("EV", "2026-12-23")], [2, 2]);
-  assert.deepEqual([later("WK", "2026-12-30"), later("EV", "2026-12-30")], [5, 2], "0.17 is neither the close nor a split");
+  await look(history("NA", [...old, jump]), null);
+  assert.deepEqual([later("WK", "2026-12-23"), later("EV", "2026-12-23"), later("NA", "2026-12-23")], [2, 2, 2]);
+  assert.deepEqual([later("WK", "2026-12-30"), later("EV", "2026-12-30"), later("NA", "2026-12-30")], [5, 2, 5], "0.17 is neither the close nor a split");
   // Yahoo has put the older prices on the new count.
   assert.equal(repaired(history("WK", [...old.map((b) => ({ ...b, open: 0.3, high: 0.3, low: 0.3, close: 0.3 })), jump])).bars.length, 4);
 });

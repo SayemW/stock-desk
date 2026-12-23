@@ -20,7 +20,7 @@ const FITS = Math.log(4);
 const SAME = Math.log(1.03);
 /** Sessions of volume before the day. */
 const WEEK = 5;
-/** Within so many days Yahoo has listed a split that came late. After that, a rise which it confirms is taken as one. */
+/** Within so many days Yahoo has listed a split that came late. After that, a rise which it confirms is taken as one, and so is a jump it said nothing about. */
 const LATE = 7;
 const EVER = "9999-12-31", REAL = "";
 
@@ -74,9 +74,9 @@ function sharesBy(before: number, close: number, jump: number): number | null {
   return shares && Math.abs(Math.log(jump / shares)) <= FITS ? shares : null;
 }
 
-/** Whether an earlier look, here or by the build, had an answer about this jump. */
+/** Whether an earlier look, here or by the build, met this jump. */
 const isKnown = (symbol: string, day: string, jump: number) =>
-  db.prepare("SELECT jump FROM open_jumps WHERE symbol = ?1 AND date = ?2 AND until <> date UNION ALL SELECT jump FROM found_splits WHERE symbol = ?1 AND date = ?2")
+  db.prepare("SELECT jump FROM open_jumps WHERE symbol = ?1 AND date = ?2 UNION ALL SELECT jump FROM found_splits WHERE symbol = ?1 AND date = ?2")
     .all(symbol, day).some((row) => isSame(Number(row.jump), jump));
 
 const weekAfter = (day: string) => new Date(Date.parse(day) + LATE * 86_400_000).toISOString().slice(0, 10);
@@ -89,14 +89,14 @@ const weekAfter = (day: string) => new Date(Date.parse(day) + LATE * 86_400_000)
 export async function judgeJump({ symbol, bars }: History, previousClose: () => Promise<number | null>, now = Date.now()): Promise<boolean> {
   const last = bars.at(-1), before = bars.at(-2);
   if (!last || !before || last.partial || last.time !== lastClosedSession(now)) return false;
-  const close = await previousClose(), jump = jumpInto(bars, bars.length - 1);
+  const close = await previousClose(), jump = Number(jumpInto(bars, bars.length - 1).toPrecision(3));
   const forget = () => db.prepare("DELETE FROM open_jumps WHERE symbol = ? AND date = ?").run(symbol, last.time);
   const open = (until: string) => {
     db.prepare("INSERT OR REPLACE INTO open_jumps VALUES (?, ?, ?, ?)").run(symbol, last.time, jump, until);
     return until !== REAL;
   };
-  // Without an answer, as once the next session has begun, what was found before holds. Otherwise it's asked again.
-  if (!close) return !isKnown(symbol, last.time, jump) && open(last.time);
+  // Without an answer, as once the next session has begun, what was found before holds. Otherwise it's asked again while the day is the latest.
+  if (!close) return !isKnown(symbol, last.time, jump) && open(weekAfter(last.time));
   if (Math.abs(Math.log(close / before.close)) < SAME) return open(isCalmRise(bars) ? weekAfter(last.time) : REAL);
   // With a day missing between, the two closes are of different days, and a ratio would be wrong.
   if (before.time !== sessionBefore(last.time)) return open(close > 1.9 * before.close ? EVER : weekAfter(last.time));
@@ -108,9 +108,11 @@ export async function judgeJump({ symbol, bars }: History, previousClose: () => 
   return true;
 }
 
+/** Real moves and what is long explained go along for some days only. */
 export const allFound = (): Found => ({
   splits: db.prepare("SELECT symbol, date, ratio, jump FROM found_splits ORDER BY symbol, date").all() as unknown as Found["splits"],
-  open: db.prepare("SELECT symbol, date, jump, until FROM open_jumps ORDER BY symbol, date").all() as unknown as OpenJump[],
+  open: db.prepare(`SELECT symbol, date, jump, until FROM open_jumps
+    WHERE max(until, date) >= (SELECT date(max(date), '-${LATE} days') FROM open_jumps) ORDER BY symbol, date`).all() as unknown as OpenJump[],
 });
 
 /** Adds what a release has found: a computer that wasn't on that evening can't find it any more. */
