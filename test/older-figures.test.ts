@@ -31,7 +31,7 @@ test("all quarters and years of a company come back as the page of the stock has
   });
   db.prepare("INSERT INTO cache (key, value, fetched_at) VALUES ('cik:2:OLD', '7', ?)").run(Date.now());
   const live = await companyFinancials("OLD", []);
-  await downloadCompanies(["OLD"], { source: { state: async () => ({ cik: 7, sic: "", industry: "", latest: "a" }), record: companyRecord }, each: 0 });
+  await downloadCompanies(["OLD"], { source: { oldSplits: async () => [], state: async () => ({ cik: 7, sic: "", industry: "", latest: "a" }), record: companyRecord }, each: 0 });
   const stored = storedCompany("OLD")!, all = allFigures(stored, olderFigures("OLD"));
   const rounded = (p: Period) => ({ ...p, epsChange: p.epsChange?.toFixed(2), salesChange: p.salesChange?.toFixed(2), margin: p.margin?.toFixed(2) });
   assert.deepEqual([live.quarters.length, stored.quarters.length, live.missing!.length, "older" in stored], [58, 9, 1, false]);
@@ -40,7 +40,7 @@ test("all quarters and years of a company come back as the page of the stock has
 
 test("a company that can't be reached keeps its older figures", async () => {
   const before = olderFigures("OLD");
-  await downloadCompanies(["OLD"], { source: { state: async () => { throw new Error("offline"); }, record: companyRecord }, each: 0, since: Date.now() + 1000 });
+  await downloadCompanies(["OLD"], { source: { oldSplits: async () => [], state: async () => { throw new Error("offline"); }, record: companyRecord }, each: 0, since: Date.now() + 1000 });
   assert.notEqual(before, null);
   assert.deepEqual(olderFigures("OLD"), before);
 });

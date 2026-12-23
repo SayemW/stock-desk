@@ -13,6 +13,7 @@ import { DATA_DIR, PUBLISHED, USER_AGENT } from "./config.ts";
 import "./companies.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
+import { takeFound, type Found } from "./found-splits.ts";
 import type { Ranks } from "./measures.ts";
 import { swapTables, type Incoming } from "./swap.ts";
 import { lastClosedSession, sessionBefore } from "../shared/calendar.ts";
@@ -128,7 +129,9 @@ async function apply(manifest: Manifest, folder: string): Promise<void> {
     const path = await fetchFile(releaseTag(manifest.day), file, join(folder, file.kind));
     if (file.kind === "ratings") {
       ratings = await readFile(path, "utf8");
-      if (!readRanks(JSON.parse(ratings))) throw new Error("the published ratings aren't whole");
+      const read = JSON.parse(ratings) as { found?: Partial<Found> };
+      if (!readRanks(read)) throw new Error("the published ratings aren't whole");
+      takeFound(read.found);
     } else {
       tables.push({ table: file.kind, path, rows: manifest.counts[file.kind] });
     }

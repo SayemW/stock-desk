@@ -46,8 +46,10 @@ export function makersOf({ ranks, market, reports, indexes }: Omit<Night, "symbo
   if (!day || !stocks.updated || !market.complete) throw new Error("The prices aren't all there");
   // Fetched after the stocks, they may have a later day already.
   const until = new Map(indexes.map((h) => [h.symbol, { ...h, bars: h.bars.filter((b) => b.time <= day) }]));
-  const late = INDEXES.find(({ symbol }) => until.get(symbol)?.bars.at(-1)?.time !== day);
-  if (late) throw new Error(`${late.name} has no price of ${day}`);
+  for (const { symbol, name, needed } of INDEXES) {
+    const last = until.get(symbol)?.bars.at(-1)?.time;
+    if (!last || (needed && last !== day)) throw new Error(`${name} has no price of ${day}`);
+  }
   if (groupsDay() !== day) throw new Error(`The industry groups aren't of ${day}`);
   const groups = groupRows(), index = until.get(INDEX)!;
   const made = new Map<string, () => unknown>([

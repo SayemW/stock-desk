@@ -1,12 +1,7 @@
 name: Daily data
 on:
-  schedule:
-    # After the close in New York, summer and winter. GitHub may start a run late or leave it out, and a
-    # build may fail: each later one looks first, and is over in seconds where the day is published.
-    - cron: "17 22 * * 1-5"
-    - cron: "43 0,6,9 * * 2-6"
-    # On Sunday and Monday too, for Friday's.
-    - cron: "43 3 * * *"
+  # Started by the online version (src/functions/build-start.ts) and by daily-timer.yml. No timer may stand here:
+  # GitHub switches a workflow with one off after 60 days without activity, and then nobody can start it.
   workflow_dispatch:
     inputs:
       force:
@@ -48,14 +43,19 @@ jobs:
           path: data
           key: daily-data-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: daily-data-
-      - if: steps.check.outputs.needed == 'true'
+      # Where only Yahoo lacks the day, the rest is left out and the run ends well: the next start tries again. The job
+      # `watch` goes by the days that are published, and so tells of a missing one all the same.
+      - id: yahoo
+        if: steps.check.outputs.needed == 'true'
+        run: node --disable-warning=ExperimentalWarning scripts/day-there.ts ^GSPC
+      - if: steps.yahoo.outputs.there == 'true'
         run: node --disable-warning=ExperimentalWarning scripts/daily.ts out
         env:
           # Optional: the address SEC asks for. Sent to SEC only.
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
       # Kept after a failure too: the next run carries on from there.
       - id: keep
-        if: always() && steps.check.outputs.needed == 'true'
+        if: always() && steps.yahoo.outputs.there == 'true'
         run: node --disable-warning=ExperimentalWarning scripts/daily-keep.ts
       # Only once the prices are out of it: anyone who can open a pull request could read this.
       - if: always() && steps.keep.outcome == 'success'
@@ -63,7 +63,7 @@ jobs:
         with:
           path: data
           key: daily-data-${{ github.run_id }}-${{ github.run_attempt }}
-      - if: steps.check.outputs.needed == 'true'
+      - if: steps.yahoo.outputs.there == 'true'
         run: node scripts/daily-publish.ts out
         env:
           GH_TOKEN: ${{ github.token }}
@@ -125,14 +125,20 @@ jobs:
       - if: steps.look.outputs.due == 'true'
         run: npm ci --ignore-scripts
         working-directory: host
-      - name: Make the night's files
+      - name: Look whether Yahoo has the day
+        id: yahoo
         if: steps.look.outputs.due == 'true'
+        run: node --disable-warning=ExperimentalWarning scripts/day-there.ts
+        env:
+          DATA_DIR: ${{ github.workspace }}/data
+      - name: Make the night's files
+        if: steps.yahoo.outputs.there == 'true'
         run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night" 10
         env:
           DATA_DIR: ${{ github.workspace }}/data
       - name: Send
         id: send
-        if: steps.look.outputs.due == 'true'
+        if: steps.yahoo.outputs.there == 'true'
         run: node scripts/upload.ts night "$RUNNER_TEMP/night"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
