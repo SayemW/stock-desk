@@ -16,7 +16,7 @@ const facts = (unit: string, value: (i: number) => number) => ({ units: { [unit]
 const latestFirst = ENDS.map((_, i) => i).reverse();
 const ANSWERS: Record<string, object> = {
   "/submissions/CIK": { tickers: ["OLD"], sic: "3571", sicDescription: "Computers", filings: { recent: {
-    form: latestFirst.map(() => "10-Q"), filingDate: latestFirst.map(filed), reportDate: latestFirst.map((i) => ENDS[i]), accessionNumber: latestFirst.map(accn), items: latestFirst.map(() => ""),
+    form: latestFirst.map(() => "10-Q"), filingDate: latestFirst.map(filed), reportDate: latestFirst.map((i) => ENDS[i]), accessionNumber: latestFirst.map(accn), items: latestFirst.map(() => ""), primaryDocument: latestFirst.map(() => "a.htm"), isInlineXBRL: latestFirst.map(() => 0),
   } } },
   "/companyfacts/": { facts: { "us-gaap": {
     EarningsPerShareDiluted: facts("USD/shares", (i) => Math.round(100 * (1 + i * 0.037 - (i % 7) * 0.31)) / 100),
