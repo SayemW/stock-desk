@@ -13,7 +13,7 @@ import { keep } from "../src/functions/own.ts";
 import { inLine, isPushService, MOST_SENT, MOST_TOLD } from "../src/functions/push.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { ruleOf } from "../src/server/online.ts";
-import { makeTimed, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
+import { makeTimed, untilSettled, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
 import { FORM, type KnownFile } from "../src/shared/ready.ts";
 import type { SparkDay } from "../src/shared/spark.ts";
 import { testD1 } from "./d1.ts";
@@ -356,4 +356,9 @@ test("a test message goes at once, to the device that asks, and leaves the day t
   answers = { [ben.subscription.endpoint]: 410 };
   assert.match((await send(ben)).error, /switch them on again/);
   assert.equal(count("push_devices"), 1);
+});
+
+test("a check waits until Yahoo has the minute that has just ended", () => {
+  const at = Date.UTC(2026, 11, 23, 18, 0);
+  assert.deepEqual([at, at + 400, at + 20_000, at + 59_999].map(untilSettled), [20_000, 19_600, 0, 0]);
 });
