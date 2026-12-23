@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { beta, companyNumbers } from "../src/shared/company-numbers.ts";
+import { unsteadiness } from "../src/shared/measures.ts";
 import { growthOver } from "../src/shared/periods.ts";
 import type { Bar, Company, History } from "../src/shared/types.ts";
 
@@ -83,4 +84,8 @@ test("quarters that add up to 0 give no P/E and no growth, whatever the computer
   assert.deepEqual([n(grown(left, 1)).priceEarnings, n(grown(left, 1)).epsGrowth, n(grown(1, left)).epsGrowth], [null, null, null]);
   assert.equal(growthOver({ ...company, trailing: grown(left, 1) }, "eps", 3, today), null);
   assert.equal(growthOver({ ...company, trailing: grown(1, left) }, "eps", 3, today), -1, "all of it lost");
+  // Only losses until then: not a profit, so nothing says how steady earnings are.
+  const long = Array.from({ length: 24 }, (_, i) => period(new Date(Date.UTC(2020, 12 + 3 * i, 0)).toISOString().slice(0, 10), -1, 1)).concat(quarters);
+  assert.equal(long.length, 28);
+  assert.equal(unsteadiness(long), null);
 });
