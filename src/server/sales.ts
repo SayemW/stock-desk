@@ -26,7 +26,7 @@ const COST_TAGS = ["CostsAndExpenses", "OperatingExpenses", "NoninterestExpense"
 const COSTS_AT_MOST = 2;
 
 /** Lines that can be of the whole company or, beside another, of a small part of it. */
-const PARTS = [...SALES_TAGS.slice(0, 3), "us-gaap:OperatingLeaseLeaseIncome"];
+const USUAL_PARTS = SALES_TAGS.slice(0, 3), RENT = "us-gaap:OperatingLeaseLeaseIncome";
 /** A line that is mostly below this part of another one is of a part of the company. Losses on hedges are in the total, but take less, and not always. */
 const SMALL_PART = 0.25;
 
@@ -69,9 +69,15 @@ function smallBeside(line: readonly Value[], other: ReadonlyMap<string, Value>):
   return small.length > both.length / 2 ? small : [];
 }
 
-/** A line without what is only of a part of the company: from the first period on in which it's small beside another one. */
+/**
+ * A line without what is only of a part of the company: from the first period on in which it's small beside
+ * another one. The other has to be there for most of the time since: a single figure may be a slip of the pen.
+ */
 function whole(line: readonly Value[], others: readonly ReadonlyMap<string, Value>[]): Value[] {
-  const since = others.flatMap((other) => smallBeside(line, other)).map((v) => v.end).sort()[0];
+  const since = others.flatMap((other) => {
+    const small = smallBeside(line, other), first = small.map((v) => v.end).sort()[0];
+    return first !== undefined && small.length > line.filter((v) => v.end >= first).length / 2 ? [first] : [];
+  }).sort()[0];
   return since === undefined ? [...line] : line.filter((v) => v.end < since);
 }
 
@@ -90,8 +96,8 @@ const latest = (list: readonly Value[]) => list.reduce((day, v) => (v.end > day 
  * Lines of the usual names, or where those have ended or never were, the company's own. The two are
  * never mixed within a year: a fourth quarter worked out from both would be neither.
  */
-function usualSales(data: CompanyFacts, currency: string, lines: readonly Value[][]): Value[] {
-  const of = (tag: string) => collect(data, [tag], currency, null), costs = COST_TAGS.map(of);
+function usualSales(data: CompanyFacts, currency: string, lines: readonly Value[][], costs: readonly Value[][]): Value[] {
+  const of = (tag: string) => collect(data, [tag], currency, null);
   const usual = lines.reduce(filledIn, []), own = OWN_LINE_TAGS.map(of).find((line) => latest(line) > latest(usual) && coversCosts(line, costs));
   if (!own) return usual;
   const first = own.map((v) => v.start).sort()[0]!;
@@ -105,9 +111,11 @@ function goesOn(line: readonly Value[], data: CompanyFacts, currency: string): b
 }
 
 export function salesOf(data: CompanyFacts, currency: string): Value[] {
-  const line = (tag: string) => collect(data, [tag], currency, null), parts = new Map(PARTS.map((tag) => [tag, byPeriod(line(tag))]));
-  const lines = SALES_TAGS.map((tag) => (parts.has(tag) ? whole(line(tag), [...parts.values()]) : line(tag)));
-  const usual = usualSales(data, currency, lines), lender = lenderSales(data, currency);
+  const line = (tag: string) => collect(data, [tag], currency, null), costs = COST_TAGS.map(line), rent = line(RENT);
+  // Rent on the side says nothing about how large the other lines have to be.
+  const parts = [...USUAL_PARTS.map(line), ...(coversCosts(rent, costs) ? [rent] : [])].map(byPeriod);
+  const lines = SALES_TAGS.map((tag) => (USUAL_PARTS.includes(tag) ? whole(line(tag), parts) : line(tag)));
+  const usual = usualSales(data, currency, lines, costs), lender = lenderSales(data, currency);
   // One that reported this way long ago is judged by what it gives now.
   if (!lender || latest(lender) < latest(usual) || !goesOn(lender, data, currency)) return usual;
   // A company with a small bank or finance arm is no lender. A single large figure of long ago doesn't say so.
