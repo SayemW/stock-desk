@@ -76,9 +76,12 @@ export interface Source {
   text(url: string): Promise<string>;
 }
 
-/** Without stored prices Yahoo is asked: figures of three years ago would be on the wrong shares. */
-async function splitsOf(symbol: string): Promise<Split[]> {
-  const stored = db.prepare("SELECT 1 FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+/**
+ * Where a stock's splits aren't known Yahoo is asked: figures of three years ago would be on the wrong shares. They can be
+ * known without its prices, as in the step that has SEC's address (scripts/split-list.ts).
+ */
+export async function splitsOf(symbol: string): Promise<Split[]> {
+  const stored = db.prepare("SELECT 1 FROM prices WHERE symbol = ? AND (splits IS NOT NULL OR bars IS NOT NULL)").get(symbol);
   return stored ? bulkSplits(symbol) : (await recentHistory(symbol)).splits;
 }
 
