@@ -80,3 +80,17 @@ test("prices from before a session's are final are fetched again then", async ()
   assert.equal(iso(at("24T19:15")), "2026-12-24T19:15:00.000Z");
   assert.equal(iso(at("26T15:00")), "2026-12-26T03:00:00.000Z", "no session since");
 });
+
+test("told to slow down, it says when it goes on", async () => {
+  let isSlow = true;
+  const held: number[] = [], begun = Date.now();
+  await download(["HELD"], async (symbol) => {
+    if (isSlow) {
+      isSlow = false;
+      throw new HttpError(429, "slow down");
+    }
+    return history(symbol);
+  }, { pause: 50, held: (error, until) => { assert.ok(error instanceof HttpError); held.push(until - begun); } });
+  assert.equal(held.length, 1);
+  assert.ok(held[0]! >= 50 && held[0]! < 5000);
+});

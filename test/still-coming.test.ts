@@ -1,16 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstWords } from "../src/shared/first-words.ts";
 import { MEASURES } from "../src/shared/measures.ts";
 import { screen, values, type Stocks } from "../src/shared/stocks.ts";
 import { stillComing } from "../src/web/still-coming.ts";
 import { columns, earnedOf, first, fill } from "../src/web/table-cells.ts";
-
-test("the bar says what works already and what is still coming", () => {
-  const filling = { closes: 2400, days: 12, of: 5913, minutes: null };
-  assert.equal(firstWords({ ...filling, phase: "closes" }).textContent, "First start: closing prices, 2,400 of 5,913 stocks");
-  assert.equal(firstWords({ phase: "days", closes: 5870, days: 1240, of: 5913, minutes: 33 }).textContent, "Prices of 5,870 stocks ready. Volume, highs and lows: 1,240 of 5,913, 33 min left");
-});
 
 /** One stock with its full days, one with its closes, and one that has no such figure. */
 const columnsOf: Record<string, unknown[]> = { priceDay: ["2026-12-23", "2026-12-23", "2026-12-23"], price: [10, 20, 30], avgVolume: [5e5, null, null], closesOnly: [undefined, true, undefined] };

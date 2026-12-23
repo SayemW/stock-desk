@@ -1,6 +1,6 @@
 // Starts the server and what goes on beside it: the daily download and the rankings.
 import { BULK, HOST, ONLINE, PORT, SEC, SEC_CONTACT } from "./config.ts";
-import { rank, refresh, waitForCounts } from "./refresh.ts";
+import { keepLooking, rank, waitForCounts } from "./refresh.ts";
 import { makeServer } from "./server.ts";
 import { allSymbols } from "./symbols.ts";
 
@@ -11,10 +11,7 @@ export const server = makeServer(ONLINE, HOST).listen(PORT, HOST, () => {
   if (BULK) waitForCounts();
   // From what was kept last time, so that the page doesn't wait for the download.
   void rank().catch((error) => console.error("Couldn't work out the rankings:", error.message));
-  if (BULK) {
-    void refresh();
-    setInterval(() => void refresh(), 3_600_000).unref();
-  }
+  if (BULK) keepLooking();
   allSymbols().then(
     (s) => console.log(`${s.length} US stocks to search.`),
     (e) => console.error("Couldn't get the symbol list:", e.message),

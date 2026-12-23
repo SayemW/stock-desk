@@ -6,6 +6,8 @@ import { stocksOf, type Measured, type Ranks } from "./measures.ts";
 import { readPrices } from "./pass.ts";
 import { allAdjustedShown } from "./shown.ts";
 import { breadthBuilder } from "../shared/market.ts";
+import { dataTimes } from "./ready-times.ts";
+import { publishedState } from "./published.ts";
 import { AVERAGE_RISING } from "../shared/measures.ts";
 import { reportBuilder } from "../shared/report-builder.ts";
 import { isReport, REPORTS } from "../shared/reports.ts";
@@ -91,5 +93,6 @@ export const listedReports = (found: Found = results): ListedReports =>
   Object.fromEntries(LISTED.map((name) => [name, found(name).rows.map((r) => r.symbol)])) as ListedReports;
 
 export function market(status: BulkStatus): Market {
-  return { days: breadth, expected: status.expected, complete: status.complete };
+  const figures = publishedState();
+  return { days: breadth, expected: status.expected, complete: status.complete, times: dataTimes(), ...(figures && { figuresDay: figures.day }) };
 }
