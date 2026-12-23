@@ -1,12 +1,7 @@
 name: Daily data
 on:
-  schedule:
-    # After the close in New York, summer and winter. GitHub may start a run late or leave it out, and a
-    # build may fail: each later one looks first, and is over in seconds where the day is published.
-    - cron: "17 22 * * 1-5"
-    - cron: "43 0,6,9 * * 2-6"
-    # On Sunday and Monday too, for Friday's.
-    - cron: "43 3 * * *"
+  # Started by the online version (src/functions/build-start.ts) and by daily-timer.yml. No timer may stand here:
+  # GitHub switches a workflow with one off after 60 days without activity, and then nobody can start it.
   workflow_dispatch:
     inputs:
       force:

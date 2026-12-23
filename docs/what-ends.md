@@ -6,13 +6,14 @@ days are worked out, and old files are cleared away. What's left depends on othe
 
 **Where one notices it.** In the app, "Data of …" turns yellow in the top bar when a session is missing 12 hours after its close.
 On GitHub, the issue "The daily data needs a look" comes with a mail to the owner, and closes by itself. That issue is opened by the same workflow as
-the build, so it can't tell when GitHub starts nothing at all. The yellow line can.
+the build, so it can't tell when nothing starts it at all. The yellow line can.
 
 ## With a date
 
 | What stops | When | How one notices | What to do |
 |---|---|---|---|
-| **GitHub's timers:** no new data, no new Owners | after 60 days without activity in the repository. Whether a nightly release counts as activity, GitHub doesn't say | yellow line, no issue | before it: push any small change once in those 60 days. After it, on GitHub: Actions → Daily data → "Enable workflow", the same for Owners |
+| **GitHub's timers:** no new Owners. The daily build goes on: the online version starts it too, by its own clock | after 60 days without activity in the repository. Whether a nightly release counts as activity, GitHub doesn't say | an old quarter's date in the Owners panel, no issue | on GitHub: Actions → Owners → "Enable workflow", the same for "Start the daily build". A workflow that keeps itself on isn't the way: GitHub has blocked a well-known tool for it over its terms of service |
+| **The key that starts the build** (`GITHUB_START`, a secret of the online version) | never by date, if made without one; when somebody deletes it, or puts back a version from before it was set | not at all while GitHub's timers still run; once they are off too, the yellow line and no issue | make a new one at GitHub: fine-grained, this repository alone, only "Actions: read and write"; type it in at the host |
 | **The host's key** (Cloudflare token): no upload | on the end date chosen when it was made | the upload is red, the online app turns yellow | make a new one with the same rights and put it into the environment `host` |
 | **Node 22:** no more security fixes | end of April 2027 | not at all, it goes on running | raise the version in the workflows and in `package.json` |
 | **Old versions of GitHub's own steps** (`checkout@v4` and others) | when GitHub retires them, announced in the runs' notes | runs turn red, yellow line | raise the version |
