@@ -9,9 +9,9 @@ async function leave(path: string, person: string, ended: () => void) {
   if (left === "someone else") return ended();
   if (left === "no answer") return alert("The server didn't answer. Please try again.");
   if (own.person === person) own.signedOut();
-  // It may still be there from a session that ended before this one, and would be said now.
-  sessionStorage.removeItem(ENDED);
   await forgetFiles();
+  // It may be there from a session that ended before this one, or a request refused just now, and would be said.
+  sessionStorage.removeItem(ENDED);
   location.reload();
 }
 
