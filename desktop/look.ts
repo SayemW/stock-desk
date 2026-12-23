@@ -4,6 +4,8 @@ import { NotTaken, type Step } from "./updates.ts";
 
 /** Between two looks that somebody asks for, in ms. */
 const PAUSE = 60_000;
+/** The same where there was no connection: it may be back a moment later. */
+const NO_CONNECTION = 5_000;
 
 interface Settings {
   version: string;
@@ -35,7 +37,7 @@ export function makeLook({ version, looks, take, now = Date.now }: Settings) {
     waits() { be("ready"); },
     /** Does nothing where one is on its way or there already, or the last look has only just been. */
     async look(): Promise<void> {
-      if (!looks || state.what === "ready" || (!running && now() - last < PAUSE)) return;
+      if (!looks || state.what === "ready" || (!running && now() - last < (state.what === "offline" ? NO_CONNECTION : PAUSE))) return;
       running ??= look().finally(() => { running = null; last = now(); });
       await running;
     },
