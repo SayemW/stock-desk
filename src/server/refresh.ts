@@ -17,7 +17,7 @@ import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
 import { closesCount, closesOnly, downloadCloses, forgetCloses, hasCloses, wholeFirst } from "./closes.ts";
-import { noteRatings } from "./ready-times.ts";
+import { noteReady } from "./ready-times.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { areCounted, downloadShareCounts } from "./share-counts.ts";
 import { repairStored } from "./stored-repair.ts";
@@ -198,7 +198,7 @@ async function rankStored() {
   if (whole.prices) groups.finish();
   if (next && prices && prices.date === days.at(-1)?.time) {
     next.strength = combine(currentGroups(), prices, next, others.parts);
-    noteRatings(prices.date);
+    noteReady("ratings", prices.date);
   }
   measures.finish();
 }

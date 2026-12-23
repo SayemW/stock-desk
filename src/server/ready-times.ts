@@ -12,18 +12,12 @@ const FINAL = 75 * 60_000;
 /** Ready later than that, something was in the way. */
 const MOST = 6 * 60;
 
-const note = (kind: keyof DataTimes, day: string, at: number) => {
-  const minutes = Math.round((at - closedAt(day)) / 60_000);
-  if (minutes > 0 && minutes <= MOST) db.prepare("INSERT OR IGNORE INTO evenings VALUES (?, ?, ?)").run(kind, day, minutes);
-};
-
-/** Our own ratings of `day` are worked out. Counts only where the app has been running since the prices were due. */
-export function noteRatings(day: string, now = Date.now(), started = now - process.uptime() * 1000): void {
-  if (day === lastClosedSession(now) && started <= closedAt(day) + FINAL) note("ratings", day, now);
+/** That day's data is in use here from now on. Counts only for the latest session, and where the app has been running since its prices were due. */
+export function noteReady(kind: keyof DataTimes, day: string, now = Date.now(), started = now - process.uptime() * 1000): void {
+  const minutes = Math.round((now - closedAt(day)) / 60_000);
+  if (day !== lastClosedSession(now) || started > closedAt(day) + FINAL || minutes > MOST) return;
+  db.prepare("INSERT OR IGNORE INTO evenings VALUES (?, ?, ?)").run(kind, day, minutes);
 }
-
-/** The published company figures of `day` are from this moment on. */
-export const noteFigures = (day: string, built: string): void => note("figures", day, Date.parse(built));
 
 /** The middle one of the last evenings; null while there are none. */
 function middle(kind: keyof DataTimes): number | null {
