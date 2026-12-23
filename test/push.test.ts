@@ -332,5 +332,5 @@ test("there is one key for good, also when two ask first at once, and no answer 
 
 test("a check waits until Yahoo has the minute that has just ended", () => {
   const at = Date.UTC(2026, 11, 23, 18, 0);
-  assert.deepEqual([at, at + 400, at + 6000, at + 59_999].map(untilSettled), [6000, 5600, 0, 0]);
+  assert.deepEqual([at, at + 400, at + 20_000, at + 59_999].map(untilSettled), [20_000, 19_600, 0, 0]);
 });
