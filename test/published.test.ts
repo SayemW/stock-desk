@@ -31,6 +31,7 @@ after(() => { server.close(); server.closeAllConnections(); });
 process.env.DATA_DIR = folder;
 process.env.PUBLISHED = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const { covered, lateSince, publishedRanks, publishedState, updatePublished } = await import("../src/server/published.ts");
+const { openOn } = await import("../src/server/found-splits.ts");
 const { allCompanies } = await import("../src/server/companies.ts");
 const { allBars } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
@@ -112,6 +113,13 @@ test("a newer day replaces everything at once, and lists stay", async () => {
   tidy();
   // The keys came along: storing a company again must replace it.
   assert.throws(() => db.exec("INSERT INTO companies (symbol, outcome, checked_at) VALUES ('BBB', 'ok', 1)"), /UNIQUE/);
+});
+
+test("jumps that the build couldn't explain come along", async () => {
+  const found = { splits: [], open: [{ symbol: "AAA", date: "2026-12-22", jump: 30, until: "9999-12-31" }] };
+  publish("2026-12-22", { companies: companies("new"), ratings: Buffer.from(JSON.stringify({ ...JSON.parse(String(ratings(2))), found })) });
+  assert.equal(await updatePublished(), true);
+  assert.deepEqual(openOn("2026-12-22"), ["AAA"]);
 });
 
 test("the same build again costs one small request", async () => {

@@ -64,6 +64,8 @@ export class StockView {
   #rankings = NONE;
   /** The latest that came of the stock's day, which may be here before its other prices. */
   #today: Today | null = null;
+  /** Goes up with each opening: what an earlier one still brings, or that it failed, says nothing any more. */
+  #opened = 0;
   /** Why there is no earnings rating, once that was asked for. */
   #unrated: string | null = null;
 
@@ -83,8 +85,10 @@ export class StockView {
 
   /** A new night's figures are there: they take the place of the others without anything going blank. */
   async renew() {
+    // It couldn't be opened from the night before, or that is still being tried: that is made up for now.
+    if (!this.#current) return this.symbol ? this.#open(this.symbol) : undefined;
     const current = this.#current, history = await getHistory(this.symbol).catch(() => null);
-    if (!history || !current || current !== this.#current) return;
+    if (!history || current !== this.#current) return;
     current.history = history;
     this.#showPrices(history);
     await Promise.all([this.redraw(), this.#loadFigures(history)]);
@@ -96,6 +100,7 @@ export class StockView {
   }
 
   async #open(next: string) {
+    const opened = ++this.#opened;
     this.symbol = next;
     // The chart is still another stock's or day's. Where the prices can't be had, it stays so.
     $("#chartside").classList.add("waiting");
@@ -103,7 +108,7 @@ export class StockView {
     this.#clear();
     this.#current = null;
     const found = await getHistory(next).catch((error: Error) => error.message);
-    if (this.symbol !== next) return;
+    if (opened !== this.#opened) return;
     if (typeof found === "string") return this.#fail(found);
     const history = (!pastDay() && this.#today?.symbol === next && withToday(found, this.#today)) || found;
     this.#current = { history, figures: null };
