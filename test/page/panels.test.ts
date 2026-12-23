@@ -57,6 +57,23 @@ test("an alert on a group, from when one could be set, says that it isn't checke
   assert.deepEqual((await rows.allInnerTexts()).map((text) => /Not checked/.test(text)), [true, false]);
 });
 
+test("at home a test message is shown by the page itself, and where it isn't allowed the panel says so", async () => {
+  await page.tab.evaluate(() => {
+    const shown: string[] = [];
+    // Neither a test's browser nor its worker has a place to show one.
+    class Shown { static permission = "denied"; constructor(title: string) { shown.push(title); } }
+    Object.assign(window, { Notification: Shown, shown });
+    ServiceWorkerContainer.prototype.getRegistration = () => Promise.resolve(undefined);
+  });
+  const button = page.tab.getByRole("button", { name: "Send a test message" }), said = page.tab.locator("#panel [role=status]");
+  await button.click();
+  await said.filter({ hasText: "switched off for this page" }).waitFor();
+  await page.tab.evaluate(() => { (Notification as unknown as { permission: string }).permission = "granted"; });
+  await button.click();
+  await said.filter({ hasText: "Do Not Disturb" }).waitFor();
+  assert.deepEqual(await page.tab.evaluate(() => (window as unknown as { shown: string[] }).shown), ["Test message"]);
+});
+
 /** How much of the latest bars is seen: the pixels in their two colours beside the scale. */
 async function ofBars(): Promise<number> {
   await page.tab.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));

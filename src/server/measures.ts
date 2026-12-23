@@ -223,12 +223,12 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
   }
 
   /**
-   * For a stock without whole days yet: `bars` have only closes, and NaN for the rest and for closes that aren't known.
+   * For a stock whose whole days weren't there when they were read; where they were, these change nothing: `bars` have only closes, and NaN for the rest and for closes that aren't known.
    * They don't tell of splits, and after one the price is on other shares than the figures: what rests on both waits.
    */
   function addCloses(symbol: string, bars: Bar[], firstTradeDate: string | null) {
     const info = infos.get(symbol);
-    if (!info || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
+    if (!info || next.has(symbol) || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
     const stock = measure(info, bars, companies.get(symbol), { firstTradeDate, announced: announced.get(symbol) }, common);
     // The closes begin some days later than what beta goes by, so it would come out a little different.
     const values: Stock["values"] = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null, ...Object.fromEntries(ON_SHARES.map((key) => [key, null])) };
