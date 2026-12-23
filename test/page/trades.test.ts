@@ -19,9 +19,9 @@ let close = 0;
 const as = (x: number) => Number(((close * x) / 20).toFixed(2)), text = (x: number) => as(x).toFixed(2);
 const asked: string[] = [], questions: (string | null)[] = [];
 /** What the server says of the first stock's day; it has nothing of the second's yet. */
-let said = { x: 20, at: NOW - 30_000 }, minutes = 0, fetched = NOW;
+let said = { x: 20, at: NOW - 30_000 }, minutes = 0, fetched = NOW, beside: Record<string, { price: number; change: number; at: number }> = {};
 const answer = (open: string | null) => ({
-  phase: "open", quotes: { [first]: { price: as(said.x), change: 0, at: said.at } },
+  phase: "open", quotes: { [first]: { price: as(said.x), change: 0, at: said.at }, ...beside },
   today: open === first ? { symbol: first, bar: { time: DAY, open: as(20), high: as(20.2), low: as(19.8), close: as(said.x), volume: 1000, partial: true }, previousClose: close, at: said.at } : null,
 });
 let desk: Awaited<ReturnType<typeof openDesk>>, page: Page, stream: WebSocketRoute | undefined;
@@ -82,6 +82,22 @@ test("one that's far off doesn't show, and an older answer of the server's doesn
   await page.tab.clock.runFor(500);
   has(await legend(), `H ${text(20.5)} L ${text(19.6)} C ${text(20.3)}`);
   has(await row(), text(20.3));
+});
+
+test("a row keeps its price where the next answer has an older one", async () => {
+  const cell = () => textOf(`#tablewrap tr[data-symbol="${second}"]`);
+  const answered = async (price: number, at: number) => {
+    beside = { [second]: { price, change: 1, at } };
+    const before = questions.length;
+    await until(() => questions.slice(before).filter((open) => open === null).length > 1);
+  };
+  await answered(77.31, NOW);
+  has(await cell(), "77.31");
+  await answered(76.42, NOW - 300_000);
+  has(await cell(), "77.31");
+  await answered(78.53, NOW + 1000);
+  has(await cell(), "78.53");
+  beside = {};
 });
 
 test("the legend stays with the day under the pointer", async () => {
