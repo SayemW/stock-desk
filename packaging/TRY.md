@@ -4,7 +4,7 @@ This is a test build. It has no verified publisher certificate. Only open it if 
 
 ## Get the right download
 
-1. Sign in to GitHub and open [the Stock Desk build](https://github.com/SayemW/stock-desk/actions/runs/51386501267). Scroll down to **Artifacts**. This build is from 23 December 2026, and its items stay until 28 December. After that, ask for a fresh build.
+1. Sign in to GitHub and open [the Stock Desk build](https://github.com/SayemW/stock-desk/actions/runs/51397871144). Scroll down to **Artifacts**. This build is from 23 December 2026, and its items stay until 28 December. After that, ask for a fresh build.
 2. Click the item for your computer. On a Mac, the Apple menu → **About This Mac** shows the chip or processor.
 
    | Computer | Download |
@@ -34,6 +34,6 @@ This is the expected SmartScreen sequence, not a dialog we observed on the runne
 
 ## On first use
 
-Stock Desk opens without a Stock Desk account. Your computer fetches prices from Yahoo and downloads the project's published figures, ratings and fund ownership. Open a stock while prices load. The first download took between 40 and 80 minutes on our test machine. The top bar says how far it is, and you can close the app: it carries on where it stopped. The screens and prices of an earlier test build should stay when you replace the app; we haven't tried that yet. Reopen a screen to include newly downloaded stocks.
+Stock Desk opens without a Stock Desk account. Your computer fetches prices from Yahoo and downloads the project's published figures, ratings and fund ownership. Open a stock while prices load. The first download took between 40 and 80 minutes on our test machine. The top bar says how far it is, and you can close the app: it carries on where it stopped. The screens and prices of an earlier test build should stay when you replace the app. We tried that on Linux, where the list, the page setting and the stored prices we checked all stayed; not yet on a Mac or Windows. Reopen a screen to include newly downloaded stocks.
 
 Try copying selected symbols and making a screen. Quit, reopen and check that your screen is still there. If something fails, tell us your operating system, the step and the wording of any warning. Leave personal details out. This build does not update itself.
