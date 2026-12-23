@@ -1,12 +1,15 @@
 // The ready-made files at our address (docs/ready-made.md), and the page's answers from them. Where the
 // server gives out none, every question goes to the server itself.
 import { HOME } from "../shared/ready.ts";
+import { pastOf, type PastFile } from "../shared/ready-past.ts";
 import { readFiles } from "../shared/several.ts";
 import { SYMBOL } from "../shared/symbols.ts";
-import { answered } from "./answer.ts";
+import { answered, patiently, reach } from "./answer.ts";
 import { makeDesk } from "./desk.ts";
 import type { GetFile } from "./night.ts";
 import { Refused } from "./own.ts";
+import { NotKept } from "./past-night.ts";
+import { untilMoved } from "./past.ts";
 import { NIGHT, STORE } from "./place.ts";
 
 /** A new night comes once a day, and each look is one of the calls that a day has for everybody. */
@@ -18,6 +21,8 @@ export interface Place {
   /** The name of the newest night; null where there are no files. */
   current(): Promise<string | null>;
   file(night: string, name: string): Promise<unknown>;
+  /** What there was on a past day, which isn't of any night. */
+  past(day: string): Promise<PastFile>;
   /** The night that this browser has files of since the last visit. */
   held(): string | null;
   /** From now on this is the one: the files of any other can go. Null where there are none any more. */
@@ -44,16 +49,19 @@ function ofNight(night: string, place: Place, again: () => Promise<void>): GetFi
 
 type Desk = ReturnType<typeof makeDesk>;
 
+interface Question { path: string; payload: unknown; day: string | null }
+
 /** The answer from the files of the night that is there when it's done. */
-async function answerOf<T>(desk: () => Desk | null, path: string, payload: unknown): Promise<{ answer: T } | null> {
+async function answerOf<T>(desk: () => Desk | null, { path, payload, day }: Question): Promise<{ answer: T } | null> {
   for (;;) {
-    const asked = desk(), found = asked?.(path, payload);
+    const asked = desk(), found = asked?.(path, payload, day);
     if (!found) return null;
     try {
       const value = await found;
       // The file is there, but not what is asked for.
       return value === undefined ? null : { answer: value as T };
     } catch (error) {
+      if (error instanceof NotKept) return null;
       if (!(error instanceof Over) || asked === desk()) throw error;
     }
   }
@@ -72,7 +80,7 @@ export function makeFiles(place: Place, changed: () => void, now = Date.now) {
     looked = -Infinity;
     await look();
     if (night !== name) throw new Over();
-  }));
+  }), { get: (day) => place.past(day), near: atHome(name) });
 
   async function take(name: string | null) {
     if (name === night) return;
@@ -100,13 +108,13 @@ export function makeFiles(place: Place, changed: () => void, now = Date.now) {
   if (night) desk = deskOf(night);
 
   /** The answer, or null where the server is to be asked. `seen` says whether someone is looking at the page. */
-  return async function fromFiles<T>(path: string, payload?: unknown, seen = true): Promise<{ answer: T } | null> {
+  return async function fromFiles<T>(path: string, payload?: unknown, { seen = true, day = null }: { seen?: boolean; day?: string | null } = {}): Promise<{ answer: T } | null> {
     if (night === undefined) await look();
     // The night of the last visit answers at once. Whether there's a newer one is asked meanwhile, and again
     // with the question how far everything is, which the page repeats every few minutes.
     else if (seen && (looked === -Infinity || path === "status")) look().catch(() => {});
     if (path === "status" && atHome(night)) return null;
-    return answerOf<T>(() => desk, path, payload);
+    return answerOf<T>(() => desk, { path, payload, day });
   };
 }
 
@@ -122,7 +130,18 @@ async function clearBut(night: string | null) {
   for (const { url } of await files?.keys() ?? []) if (night === null || !new URL(url).pathname.startsWith(`/n/${night}/`)) await files!.delete(url);
 }
 
+/** The host gives a person only so many past days a day, so one that was fetched is kept as long as the night. */
+async function pastFile(day: string): Promise<PastFile> {
+  const signal = untilMoved(), address = addressOf("past", day), files = await store(), held = await files?.match(address, { ignoreVary: true });
+  if (held) return pastOf(held);
+  const response = await patiently(() => reach(address, { signal, ...(files && { cache: "no-store" as const }) }));
+  if (!response.ok) return answered<never>(response);
+  files?.put(address, response.clone()).then(() => localStorage.getItem(NIGHT) === null && files.delete(address)).catch(() => {});
+  return pastOf(response);
+}
+
 const place: Place = {
+  past: pastFile,
   async current() {
     const response = await fetch("/n/current", { cache: "no-store" });
     if (response.status === 404) return null;
@@ -132,7 +151,7 @@ const place: Place = {
     const address = addressOf(night, name), files = await store(), held = await files?.match(address, { ignoreVary: true });
     if (held) return held.json();
     // In one store only, and that is the one which can be cleared.
-    const response = await fetch(address, files ? { cache: "no-store" } : {});
+    const response = await reach(address, files ? { cache: "no-store" } : {});
     if (response.ok) {
       // One that was still on its way when its night ended isn't kept either.
       files?.put(address, response.clone()).then(() => gone.has(night) && files.delete(address)).catch(() => {});
@@ -153,9 +172,10 @@ const place: Place = {
 };
 
 let files: ReturnType<typeof makeFiles> | null = null;
-export const fromFiles = <T>(path: string, payload?: unknown) => {
+/** `day` is the past day that is asked about, or null for the latest. */
+export const fromFiles = <T>(path: string, payload?: unknown, day: string | null = null) => {
   files ??= makeFiles(place, () => document.dispatchEvent(new Event("new-night")));
-  return files<T>(path, payload, path !== "status" || !document.hidden);
+  return files<T>(path, payload, { seen: path !== "status" || !document.hidden, day });
 };
 
 /**

@@ -6,6 +6,7 @@ import { missingDay } from "../shared/due.ts";
 import type { RatingReport } from "../shared/strength.ts";
 import { api } from "./api.ts";
 import type { Scores } from "./desk.ts";
+import { fromFiles } from "./files.ts";
 import { dayText } from "./format.ts";
 import { pastDay } from "./past.ts";
 
@@ -82,6 +83,9 @@ export function followRankings(changed: (rankings: Rankings, progress: string, l
   /** A past day's ratings don't change, so they're asked for once. */
   async function lookBack() {
     changed(NONE, "Working out that day's ratings…");
+    const day = pastDay(), made = await fromFiles<Omit<Rankings, "prices">>("scores", undefined, day).catch(() => null);
+    if (day !== pastDay()) return;
+    if (made) return changed({ prices: null, ...made.answer }, "");
     const ratings = await askRatings();
     changed(withScores(null, { ratings, grades: null }), ratings ? "" : "That day's ratings couldn't be worked out");
   }
