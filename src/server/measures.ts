@@ -16,6 +16,7 @@ import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { daysBefore } from "../shared/full-day.ts";
 import { fullDay, growthValues, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
+import type { Standing } from "../shared/published-groups.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
@@ -41,14 +42,12 @@ interface Stock {
   closesOnly?: true;
 }
 
-type Standing = ReturnType<ReturnType<typeof standings>["get"]>;
-
 /** The ratings as they stand, which are ranked elsewhere. */
 export interface Ranks {
   grades: Grades | null;
   prices: RatingReport;
   /** Each stock's industry group; the current ones where this is left out. */
-  groups?: ReadonlyMap<string, NonNullable<Standing>>;
+  groups?: ReadonlyMap<string, Standing>;
 }
 
 /** What one pass over all stocks gave. */
@@ -224,12 +223,12 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
   }
 
   /**
-   * For a stock without whole days yet: `bars` have only closes, and NaN for the rest and for closes that aren't known.
+   * For a stock whose whole days weren't there when they were read; where they were, these change nothing: `bars` have only closes, and NaN for the rest and for closes that aren't known.
    * They don't tell of splits, and after one the price is on other shares than the figures: what rests on both waits.
    */
   function addCloses(symbol: string, bars: Bar[], firstTradeDate: string | null) {
     const info = infos.get(symbol);
-    if (!info || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
+    if (!info || next.has(symbol) || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
     const stock = measure(info, bars, companies.get(symbol), { firstTradeDate, announced: announced.get(symbol) }, common);
     // The closes begin some days later than what beta goes by, so it would come out a little different.
     const values: Stock["values"] = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null, ...Object.fromEntries(ON_SHARES.map((key) => [key, null])) };
@@ -267,7 +266,7 @@ export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promis
 }
 
 /** The stock's industry group. */
-function groupValues(standing: Standing): Record<string, Value> {
+function groupValues(standing: Standing | undefined): Record<string, Value> {
   const group = standing?.group;
   if (!group) {
     return {
@@ -280,8 +279,8 @@ function groupValues(standing: Standing): Record<string, Value> {
     groupRank: group.rank,
     groupCount: group.of,
     groupRankGain: standing.rankBefore === null ? null : standing.rankBefore - group.rank,
-    groupReturn: 100 * group.score,
-    groupStocks: group.members.length,
+    groupReturn: group.score === null ? null : 100 * group.score,
+    groupStocks: group.stocks,
   };
 }
 

@@ -9,6 +9,7 @@ import { groupIndexes, indexChange, strongestGroups, type GroupIndex, type Holdi
 import { assignGroups } from "../shared/groupings.ts";
 import { listingShares, rankGroups, type Group } from "../shared/groups.ts";
 import { groupSymbol, type GroupRow } from "../shared/industry.ts";
+import type { Standing } from "../shared/published-groups.ts";
 import { sectorOf } from "../shared/sectors.ts";
 import { yearExtremes } from "../shared/series.ts";
 import { hasVolume } from "../shared/volume.ts";
@@ -133,10 +134,10 @@ export const stocksIn = (name: string) => [...industries].filter(([, group]) => 
 export const partOf = (symbol: string) => parts.get(symbol) ?? null;
 
 /** Each grouped stock's group, with its rank now and three months ago. */
-export function standings() {
-  const groups = new Map(ranked.map((g) => [g.name, g]));
+export function standings(): Map<string, Standing> {
+  const groups = new Map(ranked.map(({ name, rank, of, score, members }) => [name, { rank, of, score, stocks: members.length }]));
   return new Map([...industries].map(([symbol, name]) => {
     const group = groups.get(name);
-    return [symbol, { name, group, rankBefore: before.at(-1)!.get(name) ?? null }];
+    return [symbol, { name, ...(group && { group }), rankBefore: before.at(-1)!.get(name) ?? null }];
   }));
 }
