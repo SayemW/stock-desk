@@ -140,7 +140,7 @@ test("what takes some seconds to be everywhere is waited for", async () => {
 
 test("a night is due until the last session's is online", () => {
   const night = Date.parse("2026-12-23T03:45:00Z");
-  assert.deepEqual([null, "2026-12-21-2230", "2026-12-22-2230", `2026-12-22-f${FORM}-2230`, `2026-12-22-f${FORM + 1}-2230`].map((online) => isDue(online, night)), [true, true, false, false, true]);
+  assert.deepEqual([null, "2026-12-21-2230", "2026-12-22-2230", `2026-12-22-f${FORM}-2230`, `2026-12-22-f${FORM + 1}-2230`, `2026-12-22-f${FORM}-2230-early`].map((online) => isDue(online, night)), [true, true, false, false, true, true]);
   // Made once more in the morning where a jump was unexplained, if that is over before trading begins.
   const again = `2026-12-22-f${FORM}-0412-again`;
   assert.deepEqual(["2026-12-23T04:30:00Z", "2026-12-23T09:43:00Z", "2026-12-23T13:00:00Z"].map((at) => isDue(again, Date.parse(at))), [false, true, false]);
@@ -163,7 +163,7 @@ function holding(file: string) {
 
 test("the host's key: on main only, behind the environment, and only for our own scripts", () => {
   const having = readdirSync(".github/workflows").filter((file) => /CLOUDFLARE|environment: host/.test(workflow(file)));
-  assert.deepEqual(having, ["daily.yml", "history.yml", "online.yml", "put-back.yml", "upload.yml"]);
+  assert.deepEqual(having, ["daily.yml", "evening.yml", "history.yml", "online.yml", "put-back.yml", "upload.yml"]);
   for (const file of having) {
     const { text, head, steps: its, all } = holding(file);
     assert.doesNotMatch(text, /pull_request|workflow_run/, file);
