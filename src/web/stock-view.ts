@@ -70,8 +70,8 @@ const RECENT = 120_000;
 /** An answer about the minutes may miss the last trades before it was fetched, by so many ms. */
 const BEHIND = 10_000;
 
-/** Whether nothing has traded since. */
-const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && a.open === b.open && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low && a.partial === b.partial;
+/** Whether nothing has traded since. An opening price that isn't known in both is the same. */
+const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && Object.is(a.open, b.open) && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low && a.partial === b.partial;
 
 export class StockView {
   symbol = "";

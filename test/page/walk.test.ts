@@ -73,7 +73,7 @@ test("sixty steps at 0.28 s: no call too many, today's price on each, and the la
   const without = seen.filter((s) => !s.today || s.price !== price(s.symbol).toFixed(2));
   console.log(`${during.length} calls for prices and ${files - had} for anything else, at most ${asked} requests to Yahoo, ${refused} refused, ${without.length} of ${STEPS} without today's price`);
   // With its opening price, which only the stock's own answer has.
-  await page.tab.waitForFunction((day) => { const text = document.querySelector("#legend")?.textContent ?? ""; return text.startsWith(day) && !text.includes("O —"); }, DAY);
+  await page.tab.waitForFunction((day) => { const text = document.querySelector("#legend")?.textContent ?? ""; return text.startsWith(day) && !text.includes("O\u00a0—"); }, DAY);
   console.log(`the last one's bar ${Date.now() - stopped} ms after its time was over`);
   assert.equal(new Set(seen.map((s) => s.symbol)).size, STEPS);
   assert.equal(refused, 0);
@@ -95,7 +95,7 @@ test("after refused calls another stock is asked for as if there had been none, 
   failing = false;
   const clicked = Date.now(), next = stocks[57]!.symbol;
   await page.tab.locator(`#tablewrap tr[data-symbol="${next}"]`).click();
-  await page.tab.waitForFunction(([name, day]) => { const text = document.querySelector("#legend")?.textContent ?? ""; return document.querySelector("#title")?.textContent?.startsWith(name!) && text.startsWith(day!) && !text.includes("O —"); }, [next, DAY]);
+  await page.tab.waitForFunction(([name, day]) => { const text = document.querySelector("#legend")?.textContent ?? ""; return document.querySelector("#title")?.textContent?.startsWith(name!) && text.startsWith(day!) && !text.includes("O\u00a0—"); }, [next, DAY]);
   console.log(`${Date.now() - clicked} ms`);
   assert.ok(Date.now() - clicked < 2500);
 });
