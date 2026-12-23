@@ -58,8 +58,10 @@ body:has(#editor[open]) #table-line { display: none; }
 }
 .screen-head { flex-wrap: wrap; padding: 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .screen-head strong { font-size: 15px; margin-right: 6px; }
-.screen-head input, .screen-head select { width: 15%; min-width: 100px; }
-#screen-name { flex: 1; }
+.screen-head label, .screen-head select { width: 15%; min-width: 100px; }
+.screen-head label { display: flex; align-items: center; gap: 4px; color: var(--dim); font-size: 12px; min-width: 150px; }
+.screen-head label:last-of-type { flex: 1; }
+.screen-head input { min-width: 0; width: 100%; color: var(--ink); }
 #save-screen, #criterion [type=submit] { color: white; background: var(--accent); border-color: var(--accent); }
 #save-screen:disabled { opacity: .5; cursor: default; }
 .screen-body { display: grid; grid-template-columns: minmax(150px, 17%) 35% 1fr; min-height: 0; flex: 1; }
