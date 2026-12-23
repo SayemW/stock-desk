@@ -96,7 +96,8 @@ test("with a panel open the line over the chart has two rows, and neither the bl
   const { x, y, width, height } = (await page.tab.locator("#chart").boundingBox())!;
   await page.tab.mouse.move(x + width * 0.7, y + height * 0.6);
   await page.tab.locator("#legend").waitFor();
-  const { rows, under } = await page.tab.evaluate(() => {
+  await page.tab.waitForFunction(() => document.querySelector<HTMLElement>("#chartside")!.style.getPropertyValue("--tools"));
+  const lies = () => page.tab.evaluate(() => {
     const over = ["#block", "#charttools"].map((id) => document.querySelector(id)!.getBoundingClientRect());
     const pieces = [...document.querySelectorAll("#legend > *")].flatMap((part) => [...part.getClientRects()]);
     return {
@@ -104,5 +105,25 @@ test("with a panel open the line over the chart has two rows, and neither the bl
       under: pieces.filter((piece) => over.some((box) => piece.left < box.right && piece.right > box.left && piece.top < box.bottom && piece.bottom > box.top)).length,
     };
   });
-  assert.deepEqual({ rows, under }, { rows: 2, under: 0 });
+  assert.deepEqual(await lies(), { rows: 2, under: 0 });
+  // Other computers have wider letters, and the block is as wide as they make it.
+  await page.tab.evaluate(() => { document.querySelector<HTMLElement>("#figures")!.style.paddingRight = "50px"; });
+  await page.tab.waitForTimeout(100);
+  assert.equal((await lies()).under, 0);
+  // Another stock compared has a line of its own there, which covers no more than its text.
+  await page.tab.locator('#compare button').first().click();
+  await page.tab.getByLabel("Compare with another stock or index").fill(STOCKS[1]!.symbol);
+  await page.tab.keyboard.press("Enter");
+  await page.tab.waitForFunction(() => document.querySelector("#legend > div"));
+  await page.tab.keyboard.press("Escape");
+  await page.tab.mouse.move(x + width * 0.7, y + height * 0.6);
+  await page.tab.locator("#legend").waitFor();
+  assert.equal((await lies()).under, 0);
+  const [ground, words] = await page.tab.evaluate(() => {
+    const line = document.querySelector("#legend > div")!, range = document.createRange();
+    range.selectNodeContents(line);
+    return [line.getBoundingClientRect().width, range.getBoundingClientRect().width];
+  });
+  assert.ok(ground! < words! + 2, `${ground} for ${words}`);
+  if (process.env.PICTURES) await page.tab.locator("#chartside").screenshot({ path: `${process.env.PICTURES}/legend.png` });
 });
