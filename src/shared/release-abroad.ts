@@ -10,7 +10,7 @@ import { isNamed, isOwn, latestNumber, rowsOf, sideOf, type Figures } from "./re
 export interface Pair { label: string; now: number; before: number; step: number }
 export type Pairs = Record<keyof Figures, Pair[]>;
 /** The pairs of the release of the quarter that ends about `end`. */
-export interface Release { end: string; pairs: Pairs; /** Of the nine months up to that day, where it has them. */ nine: Pairs }
+export interface Release { end: string; pairs: Pairs; /** Of the nine months up to that day, where it has them. */ nine: Pairs; /** And of the six. */ half?: Pairs }
 
 /** A longer one is a sentence, not the name of a row. */
 const LONGEST = 100;
@@ -25,7 +25,7 @@ export function releaseOf(tables: readonly Table[], end: string): Release {
     return now && before ? [{ label: nameOf(row.label), now: now.value, before: before.value, step: Math.max(now.step, before.step) }] : [];
   }));
   const all = (of: (what: keyof Figures) => Pair[]): Pairs => ({ sales: of("sales"), profit: of("profit"), eps: of("eps") });
-  return { end, pairs: all(pairs(3)), nine: all(pairs(9)) };
+  return { end, pairs: all(pairs(3)), nine: all(pairs(9)), half: all(pairs(6)) };
 }
 
 /** "14 522" and "– 3 608", as the Swiss and others write. */

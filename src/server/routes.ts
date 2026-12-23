@@ -12,7 +12,7 @@ import { groupRows, groupsDay } from "./groups.ts";
 import { intraday, readEvery } from "./intraday.ts";
 import { lists } from "./list-routes.ts";
 import { live, readRequest } from "./live.ts";
-import { screenStocks, values } from "./measures.ts";
+import { missing, screenStocks, values } from "./measures.ts";
 import { news } from "./news.ts";
 import { own, ownItem } from "./own-routes.ts";
 import { owners } from "./owners.ts";
@@ -61,7 +61,7 @@ const GENERAL: Record<string, (request: Request) => unknown> = {
   "company-ratings": () => ranks().grades,
   status,
   measures: () => MEASURES,
-  screen: async ({ req }) => screenStocks(await body(req), ranks()),
+  screen: async ({ req }) => ({ ...screenStocks(await body(req), ranks()), ...missing(await priceStatus()) }),
   values: async ({ req }) => values(await body(req), ranks()),
   live: async ({ req }) => live(readRequest(await body(req))),
   market: async () => market(await priceStatus()),

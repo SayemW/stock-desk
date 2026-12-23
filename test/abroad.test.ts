@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { abroad, foundOver, HEAD, linesOf, summary, type Row } from "../scripts/abroad.ts";
-import { documents, foundIn, likely, readRelease, releasesOf, sixKs } from "../src/server/abroad.ts";
+import { documents, foundIn, isByHalves, likely, readRelease, releasesOf, sixKs } from "../src/server/abroad.ts";
 import { fiscalQuarters, quarterAfter } from "../src/shared/fiscal-quarters.ts";
 
 test("quarters end with a month, or after 13 weeks", () => {
@@ -70,6 +70,31 @@ test("whoever has no figures in the latest two quarters isn't asked about the ot
   const half = `<table>${row("", "Six months ended June 30, 2026", "Six months ended June 30, 2025")}${row("Revenue", "9,000", "8,000")}</table>`;
   const releases = await releasesOf({ cik: 7, years: [{ end: "2025-12-31", sales: 1, profit: null, eps: null }] }, filings, async (url) => (url.endsWith("-index.htm") ? index(["r.htm", "EX-99.1", 50_000]) : half), "2026-12-23");
   assert.deepEqual(releases.map((r) => [r.end, r.filing]), [["2026-09-30", null], ["2026-06-30", null]]);
+});
+
+/** A company whose filings each have one page, by the end of the period they're about. */
+const reading = (pages: Record<string, string>, yearEnd: string, today = "2026-12-23") => {
+  const about = Object.keys(pages), later = (end: string) => new Date(Date.parse(end) + 40 * 86_400_000).toISOString().slice(0, 10);
+  return releasesOf({ cik: 7, years: [{ end: yearEnd, sales: 1, profit: null, eps: null }] }, sixKs(page(about.map((end) => ["6-K", later(end), end, 500]))),
+    async (url) => (url.endsWith("-index.htm") ? index(["r.htm", "EX-99.1", 50_000]) : pages[about[Number(/0-?26-?(\d+)/.exec(url)![1])]!]!), today);
+};
+const months = (name: string, day: string) => `<table>${row("", `${name} ended ${day}, 2026`, `${name} ended ${day}, 2025`)}${row("Revenue", "9,000", "8,000")}</table>`;
+
+test("whoever gives six months and nothing of a quarter reports by half-years", async () => {
+  const half = months("Six months", "June 30"), of = async (pages: Record<string, string>) => isByHalves(await reading(pages, "2025-12-31"));
+  assert.equal(await of({ "2026-06-30": half }), true);
+  assert.equal(await of({ "2026-06-30": `${half}<p>A dividend for the quarter ended June 30</p>` }), true, "a word about a quarter now and then");
+  assert.equal(await of({ "2026-06-30": half + months("Three months", "June 30") }), false);
+  assert.equal(await of({ "2026-06-30": half, "2026-09-30": months("Three months", "September 30") }), false);
+  // Quarters in a form that can't be read: as a picture, or with a heading in pieces.
+  assert.equal(await of({ "2026-06-30": half, "2026-09-30": "<p>Three months ended</p><p>The quarter&nbsp;ended</p><p>for the <b>three</b> months ended</p>" }), false);
+  assert.equal(await of({ "2026-06-30": "<p>See the pictures</p>" }), false, "nothing says so");
+});
+
+test("with a fiscal year that ends in June the half-year is looked for further back", async () => {
+  const releases = await reading({ "2025-12-31": months("Six months", "December 31").replaceAll("2025", "2024").replaceAll("2026", "2025"), "2026-06-30": "<p>The year</p>" }, "2026-06-30");
+  assert.deepEqual(releases.map((r) => r.end), ["2026-09-30", "2026-06-30", "2025-12-31"]);
+  assert.equal(isByHalves(releases), true);
 });
 
 test("a profit that belongs to another number of shares isn't the company's, even if it adds up", () => {
