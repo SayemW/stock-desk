@@ -44,12 +44,18 @@ ${symbols.length ? `INSERT INTO listed VALUES ${symbols.filter((s) => /^[A-Z.]+$
 /** What each fund holds of each stock, how much of the fund that is, in percent, and what a share was worth in dollars. */
 export const POSITIONS = `
 CREATE OR REPLACE TABLE positions AS
-WITH held AS MATERIALIZED (
-  SELECT holding_id, fund, name, month, issuer_cusip AS cusip, balance::DOUBLE AS shares, coalesce(percentage::DOUBLE, 0) AS percent,
-    currency_code = 'USD' AS dollars, TRY_CAST(currency_value AS DOUBLE) / balance::DOUBLE AS price
+WITH reported AS MATERIALIZED (
+  SELECT * REPLACE (CASE WHEN regexp_full_match(issuer_cusip, '[A-Z0-9]{9}') AND issuer_cusip <> '000000000' THEN issuer_cusip END AS issuer_cusip)
   FROM reports JOIN fund_reported_holding USING (accession_number)
+  LEFT JOIN (SELECT holding_id, max(upper(trim(identifier_isin))) AS isin FROM identifiers WHERE regexp_full_match(upper(trim(identifier_isin)), '[A-Z]{2}[A-Z0-9]{9}[0-9]') GROUP BY holding_id) USING (holding_id)
   WHERE asset_cat = 'EC' AND unit = 'NS' AND payoff_profile = 'Long' AND balance::DOUBLE > 0
-    AND regexp_full_match(issuer_cusip, '[A-Z0-9]{9}') AND issuer_cusip <> '000000000'
+), beside AS (
+  SELECT isin, mode(issuer_cusip) AS cusip FROM reported WHERE isin IS NOT NULL AND issuer_cusip IS NOT NULL GROUP BY isin HAVING count(DISTINCT fund) >= 2
+), held AS MATERIALIZED (
+  -- For companies abroad most funds give no CUSIP, only an ISIN: one of here or Canada has it inside, for the others some funds give both.
+  SELECT holding_id, fund, name, month, coalesce(issuer_cusip, CASE WHEN left(isin, 2) IN ('US', 'CA') THEN substr(isin, 3, 9) END, beside.cusip, isin) AS cusip, balance::DOUBLE AS shares, coalesce(percentage::DOUBLE, 0) AS percent,
+    currency_code = 'USD' AS dollars, TRY_CAST(currency_value AS DOUBLE) / balance::DOUBLE AS price
+  FROM reported LEFT JOIN beside USING (isin) WHERE coalesce(issuer_cusip, isin) IS NOT NULL
 ), here AS (
   SELECT cusip, median(price) FILTER (dollars) AS price FROM held
   GROUP BY cusip HAVING count(DISTINCT fund) FILTER (dollars) >= ${IN_DOLLARS} * count(DISTINCT fund)

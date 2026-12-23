@@ -60,6 +60,9 @@ test("the part of the company is of all its classes, and left out where it can't
   assert.deepEqual(held(a, a, a), [null, null], "over 100%");
   const none = { ...a, counts: [{ from: "2025-01-05", shares: 1000 }] };
   assert.deepEqual(ownersShown(QUARTERS, [none]).quarters.map((q) => q.held), [null, null], "a count of long ago");
+  // Reorganised between May and August: March is still of the old shares, and June of either.
+  const reorganised = { ...a, counts: [{ from: "2026-02-20", shares: 2500 }, { from: "2026-05-05", shares: 2500 }, { from: "2026-08-05", shares: 1000 }] };
+  assert.deepEqual(ownersShown(QUARTERS, [reorganised]).quarters.map((q) => q.held), [null, 12]);
 });
 
 test("a new file takes the old one's place whole, or not at all", async () => {
@@ -107,7 +110,7 @@ function archive(folder: string, reports: Report[]): void {
     REGISTRANT: [["ACCESSION_NUMBER", "CIK", "REGISTRANT_NAME"]],
     FUND_REPORTED_INFO: [["ACCESSION_NUMBER", "SERIES_NAME", "SERIES_ID"]],
     FUND_REPORTED_HOLDING: [["ACCESSION_NUMBER", "HOLDING_ID", "ISSUER_CUSIP", "BALANCE", "UNIT", "PERCENTAGE", "PAYOFF_PROFILE", "ASSET_CAT", "CURRENCY_CODE", "CURRENCY_VALUE"]],
-    IDENTIFIERS: [["HOLDING_ID", "IDENTIFIERS_ID", "IDENTIFIER_TICKER"]],
+    IDENTIFIERS: [["HOLDING_ID", "IDENTIFIERS_ID", "IDENTIFIER_ISIN", "IDENTIFIER_TICKER"]],
   };
   let id = 0;
   for (const { id: accession, day, filed = "20-AUG-2026", sub = "NPORT-P", series = "", cik = "1", name = "", holds } of reports) {
@@ -115,9 +118,9 @@ function archive(folder: string, reports: Report[]): void {
     rows.REGISTRANT!.push([accession, cik, `Trust ${cik}`]);
     rows.FUND_REPORTED_INFO!.push([accession, name, series]);
     for (const [cusip, shares, ticker, more] of holds) {
-      const { unit, side, kind, currency, price } = { unit: "NS", side: "Long", kind: "EC", currency: "USD", price: "10", ...more };
+      const { unit, side, kind, currency, price, isin } = { unit: "NS", side: "Long", kind: "EC", currency: "USD", price: "10", isin: "", ...more };
       rows.FUND_REPORTED_HOLDING!.push([accession, String(++id), cusip, String(shares), unit, "1.5", side, kind, currency, String(shares * Number(price))]);
-      if (ticker) rows.IDENTIFIERS!.push([String(id), String(id), ticker]);
+      if (ticker || isin) rows.IDENTIFIERS!.push([String(id), String(id), isin, ticker]);
     }
   }
   for (const [name, lines] of Object.entries(rows)) writeFileSync(join(folder, `${name}.tsv`), lines.map((l) => l.join("\t") + "\n").join(""));
@@ -193,6 +196,20 @@ test("counting: a company abroad with the same ticker is left out, and shares he
   ] });
   if (!all) return t.skip("DuckDB isn't there");
   assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, [o.funds[0], o.shares[0]![1]]])), { CCJ: [23, 49], KEY: [5, 500], LSPD: [6, 6], RY: [25, 70], SUN: [5, 5] });
+});
+
+test("counting: where a fund gives no CUSIP, the ISIN tells the stock", async (t) => {
+  const linde = { isin: "IE000S9YS762" }, L = "G54950103";
+  const all = await counting({ "2026-06-30": [
+    // Most give only the ISIN of a company abroad, some both, and one a wrong CUSIP beside it.
+    ...funds(1, 3, [[L, 10, "LIN", linde]]), ...funds(10, 6, [["N/A", 1, "", linde]]), ...funds(20, 4, [["000000000", 2, "LIN", linde]]), ...funds(30, 1, [[C, 5, "", linde]]),
+    // The ISIN of a company here has its CUSIP inside.
+    ...funds(40, 2, [["037833100", 7, "AAPL"]]), ...funds(50, 1, [["", 1, "", { isin: "us0378331005" }]]),
+    // Nobody gives a CUSIP, and one gives neither.
+    ...funds(60, 3, [["N/A", 4, "KEN", { isin: "SG9999012629" }]]), ...funds(70, 1, [["N/A", 100, "KEN"]]),
+  ] });
+  if (!all) return t.skip("DuckDB isn't there");
+  assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, [o.funds[0], o.shares[0]![1]]])), { AAPL: [3, 15], KEN: [3, 12], LIN: [13, 44] });
 });
 
 test("counting: under a new name a stock is found by today's ticker, though funds still use the old", async (t) => {

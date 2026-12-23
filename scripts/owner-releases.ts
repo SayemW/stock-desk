@@ -7,8 +7,8 @@ import type { Packed } from "../src/shared/manifest.ts";
  * The positions of a quarter. The number is of the way they are counted: raise it when that changes, and start the run
  * by hand for all quarters, as those of the way before are left aside and then deleted.
  */
-export const positionsOf = (day: string) => `positions-2-${day}.parquet`;
-const POSITIONS = /^positions-2-(\d{4}-\d\d-\d\d)\.parquet$/;
+export const positionsOf = (day: string) => `positions-3-${day}.parquet`;
+const POSITIONS = /^positions-3-(\d{4}-\d\d-\d\d)\.parquet$/;
 
 /** The names that aren't there; for the app's file also if it's another than the one written. */
 export function missing(names: readonly string[], file: Packed, assets: readonly Asset[]): string[] {
