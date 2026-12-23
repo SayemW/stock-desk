@@ -37,16 +37,16 @@ function figuresOn(found: Financials, stored: Company | undefined, day: string):
 }
 
 /** What the published data has of a company, for an app that doesn't ask SEC. */
-function publishedFigures(symbol: string): Financials {
+function publishedFigures(symbol: string, { splits }: History): Financials {
   if (!publishedState()) return { quarters: [], years: [], note: "The companies' figures haven't been downloaded yet." };
-  const file = { company: storedCompany(symbol) ?? null, older: olderFigures(symbol) };
+  const file = { company: storedCompany(symbol, undefined, splits) ?? null, older: olderFigures(symbol, splits) };
   return financialsOf(file) ?? recentFinancials(file) ?? { quarters: [], years: [], note: "The published data has no earnings or sales for this company." };
 }
 
 /** The company's quarters and years as they are shown, with the same estimates as its stored figures; with a past `day`, as they were known then. */
 export async function figures(symbol: string, prices: History, day?: string): Promise<Financials> {
-  const latest = SEC ? await companyFinancials(symbol, prices.splits) : publishedFigures(symbol);
-  const stored = storedCompany(symbol, day);
+  const latest = SEC ? await companyFinancials(symbol, prices.splits) : publishedFigures(symbol, prices);
+  const stored = storedCompany(symbol, day, prices.splits);
   const found = day ? figuresOn(latest, stored, day) : latest;
   return withAdjusted(stored ? estimated(found, stored) : found, adjustedShown(symbol), day);
 }
@@ -79,13 +79,13 @@ export async function row(symbol: string, day?: string): Promise<Row> {
     ...(last?.epsFromLoss && { epsFromLoss: true }),
     ...(last?.epsEstimated && { epsEstimated: true }),
     ...(last && isMarked(last) && { epsOfficial: last.adjusted!.epsChange }),
-    ...aboutCompany(storedCompany(symbol, day), prices.bars.at(-1)!.close, receipt),
+    ...aboutCompany(storedCompany(symbol, day, prices.splits), prices.bars.at(-1)!.close, receipt),
   };
 }
 
 /** The stored company, or its figures fetched now if the pass hasn't reached it. Null if SEC has none. */
 async function companyOf(symbol: string, prices: History): Promise<Company | null> {
-  const stored = storedCompany(symbol);
+  const stored = storedCompany(symbol, undefined, prices.splits);
   if (stored || !SEC) return stored ?? null;
   const state = await filingState(symbol);
   if (!state) return null;
@@ -95,7 +95,7 @@ async function companyOf(symbol: string, prices: History): Promise<Company | nul
 
 export async function numbers(symbol: string, day?: string) {
   const all = await history(symbol), prices = day ? historyOn(all, day) : all;
-  const company = day ? storedCompany(symbol, day) : await companyOf(symbol, prices);
+  const company = day ? storedCompany(symbol, day, prices.splits) : await companyOf(symbol, prices);
   if (!company) return null;
   const receipt = (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ?? false;
   // Only beta needs the S&P 500.

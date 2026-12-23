@@ -58,8 +58,8 @@ function due(now: number, missed: number): string {
 }
 
 /**
- * Whether published data of this kind is recent enough to need no download of our own. A stock that
- * splits after the build has its earnings on the old share count until the next one.
+ * Whether published data of this kind is recent enough to need no download of our own. A stock's
+ * split after the build is put on its figures where they're read (`later-splits.ts`).
  */
 export function covered(kind: FileKind, now = Date.now()): boolean {
   const state = PUBLISHED ? publishedState() : null;
