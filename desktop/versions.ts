@@ -1,7 +1,7 @@
 // A full, separate bundle for both page-only and Electron updates. Never patch a
 // running app or edit files inside a Mac signature. Only the launcher selects a slot.
 import { createHash, verify, type KeyObject } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 export interface Delivery {
@@ -51,6 +51,17 @@ async function select(folder: string, state: Selection) {
 export async function chosen(folder: string) {
   const { current } = await selection(folder);
   return current && join(folder, current);
+}
+
+/** The number of the newest version that was ever taken here, also of one that didn't start; 0 without any. */
+export const highest = async (folder: string): Promise<number> => (await selection(folder)).high;
+
+/** Removes all versions but the newest and the one to go back to. */
+export async function tidy(folder: string) {
+  const { current, previous } = await selection(folder);
+  const old = (await readdir(folder)).filter(name => name.startsWith("version-") && name !== current && name !== previous);
+  // One that is still running can't go on Windows; it goes the next time.
+  for (const name of old) await rm(join(folder, name), { recursive: true, force: true }).catch(() => {});
 }
 
 // Called by one launcher at a time. Its trusted public key is independent of the

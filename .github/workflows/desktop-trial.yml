@@ -22,6 +22,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm ci --prefix packaging
-      - run: node --test test/desktop-versions.test.ts
+      - run: node --test test/desktop-versions.test.ts test/desktop-updates.test.ts
       - run: node desktop/build.mjs
       - run: node packaging/rollback.mjs
+      - run: node packaging/updates.mjs

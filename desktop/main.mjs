@@ -1,17 +1,31 @@
+import console from "node:console";
 import { randomInt } from "node:crypto";
 import { URL } from "node:url";
-import { setTimeout, clearTimeout } from "node:timers";
+import { setTimeout, clearTimeout, setInterval } from "node:timers";
 import process from "node:process";
-import { app, BrowserWindow, dialog, shell } from "electron";
+import { app, BrowserWindow, dialog, net, Notification, shell } from "electron";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { comesUp, openNewest, READY, TRIAL } from "./launch.ts";
+import { own, source } from "./built.ts";
+import { takeUpdate } from "./updates.ts";
 
-let child, window, quitting = false;
+let child, window, shown = false, quitting = false;
+
+// Without a source, as in all packages so far, it neither looks for versions nor opens another.
+// Set by the version that opened this one, or that tries it out of sight.
+const { [READY]: ready, [TRIAL]: trial } = process.env;
+delete process.env[READY];
+delete process.env[TRIAL];
+const versions = () => join(app.getPath("userData"), "versions");
+const SIX_HOURS = 6 * 60 * 60_000;
 
 function stop(message) {
   if (quitting) return;
   quitting = true;
+  // One that was opened by another leaves it to that one to go back.
+  if (ready && !existsSync(ready) && !shown) return app.exit(1);
   dialog.showErrorBox("Stock Desk", message);
   app.quit();
 }
@@ -19,7 +33,7 @@ function stop(message) {
 function show(port) {
   const address = "http://127.0.0.1:" + port;
   window = new BrowserWindow({
-    width: 1440, height: 900, autoHideMenuBar: true, title: "Stock Desk",
+    width: 1440, height: 900, autoHideMenuBar: true, title: "Stock Desk", show: !trial,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -35,7 +49,55 @@ function show(port) {
     respond(["notifications", "clipboard-sanitized-write"].includes(permission) &&
       contents === window.webContents && new URL(contents.getURL()).origin === address);
   });
+  window.webContents.once("did-finish-load", () => void cameUp());
   window.loadURL(address).catch(() => stop("Could not open the local page. Please restart Stock Desk."));
+}
+
+/** Its page is there: says so to whoever opened it, and looks for a newer version now and every six hours. */
+async function cameUp() {
+  // The page's own code has to have run, not only have arrived.
+  const drawn = await window.webContents.executeJavaScript("Boolean(document.querySelector('#tree'))").catch(() => false);
+  if (!drawn) return stop("The page did not start. Please restart Stock Desk.");
+  shown = true;
+  if (ready) writeFileSync(ready, "");
+  if (trial) return app.quit();
+  if (!source) return;
+  // For a question of which version it was, and for the trial.
+  writeFileSync(join(app.getPath("userData"), "opened-version"), app.getVersion());
+  await look();
+  setInterval(look, SIX_HOURS).unref();
+}
+
+let looking = false;
+async function look() {
+  if (looking) return;
+  looking = true;
+  try {
+    const version = await takeUpdate(versions(), own, source, net.fetch);
+    if (version && Notification.isSupported()) new Notification({ title: `Stock Desk ${version} is ready`, body: "It opens the next time you start the app." }).show();
+  } catch (error) {
+    // The app works without it, and the next look is in six hours.
+    console.error("No update taken:", error.message);
+  } finally {
+    looking = false;
+  }
+}
+
+/** The installed version opens the newest one there is, and itself only where there's none or none comes up. */
+async function open() {
+  if (!source || ready) return start();
+  // The other one wants the same lock, by which there's only ever one window.
+  const opened = await openNewest(versions(), own, slot => {
+    app.releaseSingleInstanceLock();
+    return comesUp(slot, process.argv.slice(1));
+  });
+  if (opened === "opened" || opened === "went back" && !app.requestSingleInstanceLock()) {
+    quitting = true;
+    app.quit();
+  }
+  if (opened === "opened") return;
+  if (opened === "went back") void dialog.showMessageBox({ message: "The newest version of Stock Desk did not start, so this is the one before. Your lists and settings are as they were." });
+  if (!quitting) start();
 }
 
 function start() {
@@ -76,5 +138,5 @@ else {
   });
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", () => { quitting = true; child?.kill(); });
-  app.whenReady().then(start).catch(() => stop("Could not initialize Stock Desk."));
+  app.whenReady().then(open).catch(() => stop("Could not initialize Stock Desk."));
 }
