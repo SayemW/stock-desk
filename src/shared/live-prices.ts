@@ -31,8 +31,8 @@ export function parseSpark(symbols: string[], answer: SparkAnswer, over: boolean
   }));
 }
 
-const withBar = (quote: LiveQuote, { bar: { close }, previousClose }: Today): LiveQuote =>
-  ({ ...quote, price: close, change: previousClose ? percentChange(close, previousClose) : quote.change });
+const withBar = (quote: LiveQuote, { bar: { close }, previousClose, at }: Today): LiveQuote =>
+  ({ ...quote, price: close, at: at || quote.at, change: previousClose ? percentChange(close, previousClose) : quote.change });
 
 /** What was asked for, checked: the page sends this, but anything on this computer could. */
 export function readRequest(body: unknown): { symbols: string[]; open: string | null } {
