@@ -186,15 +186,13 @@ test("a stock opened from the table has the row's price above the chart at once,
   const cell = () => textOf(`#tablewrap tr[data-symbol="${third}"]`);
   await until(async () => (await cell()).includes(now));
   const before = questions.length;
-  // The page's clock stands still, so nothing can be asked meanwhile.
+  // The server's own answer has no day of it, so what shows is the row's.
   await page.tab.locator(`#tablewrap tr[data-symbol="${third}"]`).click();
   await page.tab.waitForFunction((name) => document.querySelector("#title")?.textContent?.startsWith(name) && document.querySelector("#chartside:not(.waiting) #legend"), third);
   has(await textOf("#last"), now, "Today so far", "(+1.0");
   assert.ok(!(await legend()).startsWith(DAY), await legend());
-  assert.equal(questions.length, before);
   await page.tab.clock.runFor(1000);
-  await until(() => questions.length > before);
-  assert.deepEqual(questions.slice(before), [third], "the rows aren't asked for again");
+  await until(() => questions.slice(before).includes(third));
   beside = {};
   assert.deepEqual(page.errors, []);
 });

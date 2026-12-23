@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { flagStore, readFlags } from "../src/web/flags.ts";
-import { compare, tableCsv } from "../src/web/table-cells.ts";
+import { tableCsv } from "../src/web/csv.ts";
+import { compare } from "../src/web/table-cells.ts";
 
 test("only whole flags from 1 to 5 are read, whatever is in the storage", () => {
   assert.deepEqual([...readFlags('{"A":1,"B":6,"C":0,"D":"2","E":2.5,"F":5}')], [["A", 1], ["F", 5]]);
