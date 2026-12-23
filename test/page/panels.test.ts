@@ -56,3 +56,35 @@ test("an alert on a group, from when one could be set, says that it isn't checke
   await rows.nth(1).waitFor();
   assert.deepEqual((await rows.allInnerTexts()).map((text) => /Not checked/.test(text)), [true, false]);
 });
+
+/** How much of the latest bars is seen: the pixels in their two colours beside the scale. */
+async function ofBars(): Promise<number> {
+  await page.tab.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const { x, y, width, height } = (await page.tab.locator("#chart").boundingBox())!;
+  const shot = await page.tab.screenshot({ clip: { x: x + width - 140, y, width: 75, height: height * 0.7 } });
+  return page.tab.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data: all } = context.getImageData(0, 0, image.width, image.height), colours = ["0,112,94", "214,0,7"];
+    let count = 0;
+    for (let i = 0; i < all.length; i += 4) if (colours.includes(all.slice(i, i + 3).join())) count++;
+    return count;
+  }, shot.toString("base64"));
+}
+
+test("an alert at the price of now leaves the latest bars to be seen", async () => {
+  const { symbol } = STOCKS[0]!, { bars } = (await (await fetch(`${desk.site}api/history/${symbol}`)).json()) as { bars: { close: number }[] };
+  const target = bars.at(-1)!.close, seen: number[] = [];
+  await page.open(`${desk.site}#${symbol}`);
+  for (const alerts of [[], [{ symbol, kind: "price", above: true, target, since: 1, met: { at: Date.now(), price: target, level: target } }]]) {
+    await page.tab.evaluate((all) => localStorage.setItem("stock-desk:alerts", all), JSON.stringify(alerts));
+    await page.tab.reload();
+    await page.tab.waitForSelector("#chartside:not(.waiting) #legend span", { state: "attached" });
+    seen.push(await ofBars());
+  }
+  assert.ok(seen[0]! > 20, `the bars are where the test looks: ${seen[0]} pixels`);
+  assert.equal(seen[1], seen[0]);
+});
