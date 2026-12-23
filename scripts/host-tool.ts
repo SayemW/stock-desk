@@ -35,3 +35,29 @@ export function run({ what, args, must }: Step): Promise<void> {
     tool.once("close", (code) => (code === 0 && isDone ? done() : failed(new Error(`${what}: the host's tool ended with ${code}${code === 0 ? " and hasn't done it" : ""}`))));
   });
 }
+
+/** The number of an error in what the tool says, and nothing else of it. */
+const errorIn = (said: string) => /\bcode"?: ?"?(\d+)/.exec(said)?.[1];
+
+/**
+ * The tool's answer to a question. It can be prices: it goes to the caller and never into the log, and of an error
+ * only its number does, as its text can quote the question.
+ */
+export async function ask(args: readonly string[]): Promise<unknown> {
+  const tool = spawn("node_modules/.bin/wrangler", [...args, "--json"], { cwd: "host", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1" } });
+  const said: Buffer[] = [], wrong: Buffer[] = [];
+  tool.stdout.on("data", (part: Buffer) => said.push(part));
+  tool.stderr.on("data", (part: Buffer) => wrong.push(part));
+  const code = await new Promise((done, failed) => {
+    tool.once("error", () => failed(new Error("The host's tool can't be started")));
+    tool.once("close", done);
+  });
+  const text = Buffer.concat(said).toString();
+  if (code !== 0) throw new Error(`The host's tool ended with ${String(code)}, error ${errorIn(text) ?? errorIn(Buffer.concat(wrong).toString()) ?? "without a number"}`);
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    // The parser's own message quotes the text.
+    throw new Error("The host's tool gave an answer that can't be read");
+  }
+}
