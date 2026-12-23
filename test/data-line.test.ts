@@ -59,3 +59,17 @@ test("the printed page names both days", () => {
   assert.equal(asOf({ day: TUE, newest: at("11:00") }), "Prices 23 Dec 2026, 8:00 AM · ratings 22 Dec 2026");
   assert.equal(asOf({ day: TUE, newest: 0 }), "Ratings 22 Dec 2026");
 });
+
+test("beside an hour stands the day where the person is", () => {
+  process.env.TZ = "Asia/Tokyo";
+  try {
+    const now = at("13:20"), [prices, ratings, , next] = cardOf(state({ times, newest: at("13:10") }), now).map(([, text]) => text);
+    assert.equal(prices, "Thu, 24 Dec, 3:10 AM");
+    assert.equal(ratings, "Tue, 22 Dec · next around 7:30 AM");
+    assert.equal(next, "Thu, 24 Dec · closes early, Fri 3:00 AM");
+    assert.match(cardOf(state({ day: WED, times }), at("09:00", "2026-12-24"))[1]![1], /next Fri around 4:30 AM$/);
+    assert.equal(asOf({ day: TUE, newest: at("13:10") }), "Prices 24 Dec 2026, 3:10 AM · ratings 22 Dec 2026");
+  } finally {
+    process.env.TZ = "America/Los_Angeles";
+  }
+});

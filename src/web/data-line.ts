@@ -23,6 +23,8 @@ const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "
 const nameOf = (day: string) => weekday.format(Date.parse(day));
 /** "Tue"; a day more than six days back by its date, as there's a nearer Tuesday. */
 const dayName = (day: string, today: string) => (Date.parse(today) - Date.parse(day) > 6 * DAY ? shortDay(day) : nameOf(day));
+/** The day where the person is: a trade on Tuesday afternoon in New York is on Wednesday in Tokyo. */
+const dayHere = (at: number) => new Date(at).toLocaleDateString("en-CA");
 const longDay = (day: string) => `${nameOf(day)}, ${shortDay(day)}`;
 
 function sessionAfter(day: string): string {
@@ -40,7 +42,7 @@ function begunBy(now: number): string {
 const isLive = (newest: number, now: number) => isOpen(now) && now - newest < LIVE;
 
 /** Whether that session's day is today for the exchange and for whoever reads it. */
-const isToday = (session: string, now: number) => session === newYork(now).day && new Date(now).toDateString() === new Date(closedAt(session)).toDateString();
+const isToday = (session: string, now: number) => session === newYork(now).day && dayHere(now) === dayHere(closedAt(session));
 
 /** When data of a session is there, by the last evenings, rounded up to ten minutes; null where nothing is measured. */
 const dueAt = (session: string, minutes: number | null | undefined) => (minutes ? Math.ceil((closedAt(session) + minutes * MINUTE) / (10 * MINUTE)) * 10 * MINUTE : null);
@@ -77,14 +79,14 @@ export function lineOf(state: State, now: number): Sign | null {
 /** The day that something is from, and when the next is there. */
 function dated(day: string | null, minutes: number | null | undefined, now: number): string {
   const session = begunBy(now), next = day && day >= session ? sessionAfter(session) : session, due = dueAt(next, minutes);
-  const when = !due ? `after ${isToday(next, now) ? "today" : nameOf(next)}'s close` : due < now ? "soon" : `${isToday(next, now) ? "" : `${nameOf(next)} `}around ${clock(due)}`;
+  const when = !due ? `after ${isToday(next, now) ? "today" : nameOf(next)}'s close` : due < now ? "soon" : `${dayHere(due) === dayHere(now) ? "" : `${nameOf(dayHere(due))} `}around ${clock(due)}`;
   // Nothing measured, and the close is over.
   return [day ? longDay(day) : "Not there yet", !due && closedAt(next) < now ? "newer ones to come" : `next ${when}`].join(" · ");
 }
 
 function nextSession(now: number): string {
-  const { day, minutes } = newYork(now), next = isSession(day) && minutes < OPENS ? day : sessionAfter(day);
-  return [longDay(next), isHalfDay(next) && `closes early, ${clock(closedAt(next))}`].filter(Boolean).join(" · ");
+  const { day, minutes } = newYork(now), next = isSession(day) && minutes < OPENS ? day : sessionAfter(day), closes = closedAt(next);
+  return [longDay(next), isHalfDay(next) && `closes early, ${dayHere(closes) === next ? "" : `${nameOf(dayHere(closes))} `}${clock(closes)}`].filter(Boolean).join(" · ");
 }
 
 /** The lines of the card: what, and from when. */
@@ -93,7 +95,7 @@ export function cardOf({ day, companies, newest, times, figuresDay }: State, now
   // During the day the last trade; once it's over the close.
   const isPart = traded && isOpen(now) && traded.minutes < closesAt(traded.day);
   return [
-    ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(prices)}, ${clock(newest)}` : `${longDay(prices)}, close`],
+    ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(dayHere(newest))}, ${clock(newest)}` : `${longDay(prices)}, close`],
     ["Ratings and screens", dated(day, times?.ratings, now)],
     ["Company figures", dated(companies ?? figuresDay ?? day, times?.figures, now)],
     ["Next trading day", nextSession(now)],
@@ -102,4 +104,4 @@ export function cardOf({ day, companies, newest, times, figuresDay }: State, now
 
 /** For the printed page. */
 export const asOf = ({ day, newest }: Pick<State, "day" | "newest">) =>
-  [newest ? `Prices ${dayText(newYork(newest).day)}, ${clock(newest)}` : "", day && `${newest ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");
+  [newest ? `Prices ${dayText(dayHere(newest))}, ${clock(newest)}` : "", day && `${newest ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");

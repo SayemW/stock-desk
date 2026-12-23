@@ -19,11 +19,13 @@ const picture = (path: string) => `<svg class="icon" viewBox="0 0 16 16" aria-hi
 
 /** Here and not with the other styles, so that the page's first visit needn't fetch them. */
 const STYLES = `
-#late { position: relative; min-width: 0; display: flex; gap: 6px; align-items: center; padding: 3px 6px; border-color: transparent; background: none; color: var(--dim); font-variant-numeric: tabular-nums; }
+#late { position: relative; min-width: 0; display: flex; gap: 6px; align-items: baseline; padding: 3px 6px; border-color: transparent; background: none; color: var(--dim); font-variant-numeric: tabular-nums; }
 #late:hover { background: var(--panel); }
 #late[hidden], #late > span + span, #late.old > i { display: none; }
 #late > span { overflow: hidden; text-overflow: ellipsis; }
-#late i { display: flex; }
+/* On the middle of the small letters, whatever the font. */
+#late i { display: block; line-height: 0; }
+#late svg { display: inline; margin: -3px 0; vertical-align: middle; }
 #late s { position: absolute; bottom: 0; left: 0; height: 2px; background: var(--accent); }
 .live .icon { color: var(--up); fill: currentColor; }
 #late-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -35,7 +37,7 @@ const STYLES = `
 @keyframes turn { to { rotate: 1turn; } }
 @media (max-width: 1180px) { #late > span { display: none; } #late > span + span { display: block; } }
 /* Hardly any room: the picture alone. */
-@media (max-width: 900px) { #late.old > i { display: flex; } #late > i:not(:empty) + span + span { display: none; } }
+@media (max-width: 900px) { #late.old > i { display: block; } #late > i:not(:empty) + span + span { display: none; } }
 /* The top bar has two lines there; the first is full. */
 @media (max-width: 760px) { #late { order: 1; } header .report-actions { order: 2; } }
 `;
@@ -50,24 +52,29 @@ let state: State | null = null;
 /** For the printed page; a past day's prices and ratings are of that day. */
 export const printedAsOf = () => asOf({ day: pastDay() ?? state?.day ?? null, newest: state?.newest ?? 0 });
 
-/** The times aren't in what the page asks for anyway, so they're fetched once a day of data, when they're needed. */
+/** An answer about the times counts for so long: at home the company figures come hours after the ratings. */
+const HOLDS = 10 * 60_000;
+const AFTER_FAILURE = 60_000;
+
+/** The times aren't in what the page asks for anyway, so they're fetched when they're needed. */
 function makeTimes(there: () => void) {
-  let asked: string | null = null, found: Pick<Market, "times" | "figuresDay"> = {};
-  return (day: string | null) => {
-    if (day && asked !== day) {
+  let asked: string | null = null, next = 0, found: Pick<Market, "times" | "figuresDay"> = {};
+  return (day: string | null, isOpening = false) => {
+    const now = Date.now();
+    if (day && (isOpening || asked !== day || now >= next)) {
       asked = day;
-      found = {};
-      api<Market>("market").then(({ times, figuresDay }) => { found = { times, figuresDay }; there(); }, () => { asked = null; });
+      next = now + HOLDS;
+      api<Market>("market").then(({ times, figuresDay }) => { found = { times, figuresDay }; there(); }, () => { next = now + AFTER_FAILURE; });
     }
     return found;
   };
 }
 
-function makeCard(box: HTMLButtonElement, rows: () => [string, string][]) {
+function makeCard(box: HTMLButtonElement, rows: (isOpening: boolean) => [string, string][]) {
   const card = el("div", "", { id: "data-card", class: "menu", role: "dialog", "aria-label": "What the data is from" }), list = el("dl");
   let said = "";
-  function fill() {
-    const now = rows(), text = JSON.stringify(now);
+  function fill(isOpening = false) {
+    const now = rows(isOpening), text = JSON.stringify(now);
     if (text === said) return;
     said = text;
     list.replaceChildren(...now.flatMap(([what, when]) => [el("dt", what), el("dd", when)]));
@@ -75,7 +82,7 @@ function makeCard(box: HTMLButtonElement, rows: () => [string, string][]) {
   card.append(list);
   box.after(card);
   box.setAttribute("aria-haspopup", "dialog");
-  opensUnder(box, card, fill);
+  opensUnder(box, card, () => fill(true));
   return () => { if (card.matches(":popover-open")) fill(); };
 }
 
@@ -115,7 +122,7 @@ export function makeStatus(box: HTMLButtonElement) {
   let timer: number | undefined;
   const { draw, shown } = makeLine(box);
   const timesOf = makeTimes(() => look());
-  const fillCard = makeCard(box, () => (state ? cardOf({ ...state, ...timesOf(state.day) }, Date.now()) : []));
+  const fillCard = makeCard(box, (isOpening) => (state ? cardOf({ ...state, ...timesOf(state.day, isOpening) }, Date.now()) : []));
 
   function lineNow(): Sign | null {
     const now = Date.now(), plain = lineOf(state!, now);
