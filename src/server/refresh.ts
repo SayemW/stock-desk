@@ -90,7 +90,7 @@ async function refreshAll() {
         else if (done % 500 === 0 && done < total) void buildReports(stocks);
       },
     });
-    if (first && !isFirst(symbols)) forgetCloses();
+    if (!isFirst(symbols)) forgetCloses();
     const { loaded, noData, failed } = bulkStatus(symbols, false);
     console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
   } catch (error) {
