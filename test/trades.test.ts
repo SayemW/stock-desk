@@ -20,17 +20,19 @@ test("trades since the server's answer move the close and stretch the day, and i
   assert.equal(trades.onto(later), later);
 });
 
-test("at the open many trades have the same second, and each moves the price", () => {
-  const trades = makeTrades(), today = said(0, 100);
-  for (const price of [100.5, 100.8, 100.3]) {
-    assert.ok(trades.add(trade(0, price), today));
-    assert.equal(trades.onto(today).bar.close, price);
+test("a trade stands over the server's answer of the same second: at the open many have the same one, and each moves the price", () => {
+  for (const seconds of [0, 60, 6.5 * 3600 - 2]) {
+    const trades = makeTrades(), today = said(seconds, 100);
+    for (const price of [100.5, 100.8, 100.3]) {
+      assert.ok(trades.add(trade(seconds, price), today));
+      assert.equal(trades.onto(today).bar.close, price);
+    }
   }
 });
 
-test("in any other second the server's answer stands over a trade of the same one", () => {
+test("at the close the server's answer stands over a trade of the same second", () => {
   // As KO on 23 December 2026: the last streamed trade and the official close both of the last second, at two prices.
-  for (const seconds of [60, 6.5 * 3600 - 1, 6.5 * 3600]) {
+  for (const seconds of [6.5 * 3600 - 1, 6.5 * 3600, 6.5 * 3600 + 60]) {
     const trades = makeTrades(), before = said(seconds - 5, 101), answer = said(seconds, 101.2);
     assert.ok(trades.add(trade(seconds, 101.3), before));
     assert.equal(trades.onto(before).bar.close, 101.3);

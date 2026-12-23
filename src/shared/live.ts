@@ -50,13 +50,17 @@ export function phaseAt(now: number): Phase {
 }
 
 /**
- * Whether it's the first second of the regular hours. Yahoo dates all trades of the first 15 seconds or so with it, so
- * one of the same second may be newer than the answer. In any other the answer is right: at the close it has the last trade.
+ * Whether a trade from the stream stays over an answer of the same second. It mostly is the newer of the two, as an answer
+ * is some seconds old when it comes, and Yahoo dates all trades of the first 15 seconds or so with the opening second.
+ * In the last second before the close and after it the answer is right: it has the closing price.
  */
-export const isOpening = (at: number) => phaseAt(at) === "open" && phaseAt(at - 1000) !== "open";
+export function tradeLeads(at: number): boolean {
+  const { day, minutes } = newYork(at + 1000);
+  return phaseAt(at) === "open" && minutes < closesAt(day);
+}
 
 /** Whether a price is later than what was known at that time. */
-export const isLater = ({ at, traded }: LiveQuote, than: number) => at > than || (at === than && !!traded && isOpening(at));
+export const isLater = ({ at, traded }: LiveQuote, than: number) => at > than || (at === than && !!traded && tradeLeads(at));
 
 /** When today's closing prices became final, in ms. Only means something in the "after" phase. */
 export function settledAt(now: number): number {
