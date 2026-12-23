@@ -45,8 +45,8 @@ test("a stock seen before has its bar at once, at the row's price where that is 
   assert.equal(today.of("A")!.bar.close, 103, "the row's is from before");
   today.hear({ today: null, quotes: { A: quote(105, TRADING + 60_000) } });
   assert.deepEqual(today.since(evening), { ...seen(TRADING + 60_000), bar: { ...seen(0).bar, high: 106, low: 99, close: 105, volume: 500 } });
-  // An answer from another place, from before.
-  today.hear({ today: seen(TRADING - 5000), quotes: { A: quote(90, TRADING) } });
+  // An answer from another place, from before; and a price from the stream, which says nothing of the day.
+  today.hear({ today: seen(TRADING - 5000), quotes: { A: quote(90, TRADING + 90_000, {}) } });
   assert.equal(today.of("A")!.bar.close, 105);
 });
 
