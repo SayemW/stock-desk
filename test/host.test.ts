@@ -112,6 +112,8 @@ test("the Worker with the night's files has no address and no code, and only the
     assets: { directory: "files", html_handling: "none", not_found_handling: "none" }, observability: { enabled: false },
   });
   assert.deepEqual(settings.services, [{ binding: "NIGHT", service: "stock-desk-night" }]);
+  // The host lets one call start 32 Workers at most: itself, and maybe one for each file. The host's runtime here doesn't count them.
+  assert.ok(1 + MOST_AT_ONCE <= 32, "so many stocks at once may fail on the host alone");
 });
 
 test("the tables only gain: the code from before still runs on them, so it can come back", () => {
