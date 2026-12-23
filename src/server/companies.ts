@@ -27,7 +27,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-const READING = 7;
+const READING = 8;
 
 /** How often to look for a new filing. */
 const FRESH = 24 * 3_600_000;

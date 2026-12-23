@@ -17,12 +17,13 @@ after(async () => {
   desk?.close();
 });
 
-/** A night's file as an earlier visit left it. */
+/** A night's file and the page itself, as an earlier visit left them. */
 const leave = () => page.tab.evaluate(async () => {
   localStorage.setItem("night", "one");
   await (await caches.open("nights")).put("/n/one/first", new Response("{}"));
+  await (await caches.open("page")).put("/", new Response("the page"));
 });
-const emptied = () => page.tab.waitForFunction(async () => localStorage.getItem("night") === null && !(await caches.has("nights")));
+const emptied = () => page.tab.waitForFunction(async () => localStorage.getItem("night") === null && !(await caches.has("nights")) && !(await caches.has("page")));
 
 test("the page before signing in clears away the night's files", async () => {
   await page.open(`${desk.site}/privacy.html`);
@@ -41,4 +42,5 @@ test("so does the app when the session has ended somewhere else", async () => {
   assert.equal(await page.tab.evaluate(() => localStorage.getItem("own-person")), null);
   // Opened again it may make itself a store, with nothing in it.
   assert.equal(await page.tab.evaluate(async () => (await (await caches.open("nights")).keys()).length), 0);
+  assert.equal(await page.tab.evaluate(() => caches.has("page")), false);
 });

@@ -162,6 +162,25 @@ test("a company's figures are read in the currency it reports in", () => {
   assert.equal(reading({ USD: [whole(2017, 28)] }).years.length, 1);
 });
 
+test("the notes a bank sells in dollars don't make it one that reports in dollars", () => {
+  const year = new Date().getUTCFullYear() - 1, whole = f(`${year}-01-01`, `${year}-12-31`, 66, `${year + 1}-02-28`);
+  const bank = { "ifrs-full": { Revenue: { units: { CAD: [whole] } } }, ffd: { NrrtvMaxAggtOfferingPric: { units: { USD: [whole, whole, whole] } } } };
+  const { currency, years } = financials({ facts: bank } as unknown as CompanyFacts, []);
+  assert.deepEqual([currency, years.map((y) => y.sales)], ["CAD", [66]]);
+});
+
+test("foreign companies' other names for sales and earnings are read", () => {
+  const year = (val: number) => [f("2025-01-01", "2025-12-31", val, "2026-02-28")];
+  const last = (lines: Record<string, number>) => {
+    const tags = Object.entries(lines).map(([tag, val]) => [tag, { units: { [tag.includes("PerShare") ? "USD/shares" : "USD"]: year(val) } }]);
+    const { sales, eps } = financials({ facts: { "ifrs-full": Object.fromEntries(tags) } } as CompanyFacts, []).years.at(-1)!;
+    return [sales, eps];
+  };
+  assert.deepEqual(last({ RevenueFromContractsWithCustomers: 6566, DilutedEarningsLossPerShare: 0.76, BasicEarningsLossPerShare: 0.77 }), [6566, 0.76]);
+  assert.deepEqual(last({ RevenueAndOperatingIncome: 49573, BasicEarningsLossPerShare: 2.46 }), [49573, 2.46]);
+  assert.deepEqual(last({ Revenue: 1000, RevenueFromContractsWithCustomers: 900, DilutedEarningsLossPerShareFromContinuingOperations: 1.1 }), [1000, 1.1]);
+});
+
 test("the accounts of a company that was taken over aren't the buyer's", () => {
   const own = f("2024-01-01", "2024-12-31", 2.5, "2025-02-20"), other = { ...f("2023-10-01", "2024-09-28", 4.38, "2025-04-29"), form: "8-K" };
   assert.deepEqual(financials(facts([own, other]), []).years.map((y) => y.eps), [2.5]);
