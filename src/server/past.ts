@@ -5,7 +5,9 @@ import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import type { Company } from "../shared/types.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies } from "./companies.ts";
+import { BULK } from "./config.ts";
 import { HttpError } from "./fetch.ts";
+import { isFirst } from "./first-start.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay } from "./give-way.ts";
 import { readPrices, type Collector } from "./pass.ts";
@@ -25,8 +27,17 @@ export function sessionBy(asked: string, sessions: readonly string[]): PastDay {
 
 const sessionDays = async () => (await storedDays(await storedIndex(false))).map((d) => d.time);
 
+/** Looked at no more once it's so, as it reads through all stocks. */
+let allThere = false;
+/** Ranked among the stocks loaded so far, a past day would be wrong. An app that downloads none has no ranks to be wrong. */
+async function needAll() {
+  allThere ||= !BULK || !isFirst((await allSymbols()).map((s) => s.symbol));
+  if (!allThere) throw new HttpError(503, "Past days can be shown once the first download of prices is through");
+}
+
 export async function pastDay(asked: string): Promise<PastDay> {
   if (!isDay(asked)) throw new HttpError(400, "Not a day");
+  await needAll();
   return sessionBy(asked, await sessionDays());
 }
 
