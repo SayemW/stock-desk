@@ -7,7 +7,7 @@ import { app, BrowserWindow, dialog, net, Notification, shell } from "electron";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { BUSY, comesUp, openNewest, READY, TRIAL } from "./launch.ts";
+import { BACK, BUSY, comesUp, openNewest, READY, TRIAL } from "./launch.ts";
 import { own, source } from "./built.ts";
 import { cameUp as hasComeUp, drop, setAside, settle } from "./set-aside.ts";
 import { takeUpdate } from "./updates.ts";
@@ -19,9 +19,9 @@ const WENT_BACK = "The newest version of Stock Desk did not start, so this is th
 
 // Without a source, as in all packages so far, it neither looks for versions nor opens another.
 // Set by the version that opened this one, or that tries it out of sight.
-const { [READY]: ready, [TRIAL]: trial } = process.env;
-delete process.env[READY];
-delete process.env[TRIAL];
+const { [READY]: ready, [TRIAL]: trial, [BACK]: back } = process.env;
+for (const name of [READY, TRIAL, BACK]) delete process.env[name];
+wentBack = back !== undefined;
 const versions = () => join(app.getPath("userData"), "versions");
 /** The folder among them that this one runs from; null for the installed one. */
 function running() {
@@ -129,6 +129,7 @@ async function openSlot(slot) {
   // Only the one that has the lock may put data back. Where another start has taken it meanwhile, that one does.
   if (!app.requestSingleInstanceLock()) return "busy";
   await settleOrEnd();
+  process.env[BACK] = "1";
   return how;
 }
 
@@ -146,7 +147,6 @@ async function open() {
   wentBack = opened === "went back";
   // Another start may have taken the lock meanwhile; that one opens the window then.
   if (opened === "opened" || !app.requestSingleInstanceLock()) {
-    if (wentBack) await dialog.showMessageBox({ message: WENT_BACK });
     quitting = true;
     app.quit();
     return;
