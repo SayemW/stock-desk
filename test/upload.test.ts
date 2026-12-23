@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { told } from "../scripts/host-tool.ts";
 import { faultOf, lookOnce, shut } from "../scripts/look.ts";
-import { isDue } from "../scripts/night-due.ts";
+import { isDue } from "../src/shared/night-due.ts";
 import { putBack } from "../scripts/put-back.ts";
 import { send, steps, waitsFor } from "../scripts/upload.ts";
 import { FORM } from "../src/shared/ready.ts";
@@ -141,6 +141,9 @@ test("what takes some seconds to be everywhere is waited for", async () => {
 test("a night is due until the last session's is online", () => {
   const night = Date.parse("2026-12-23T03:45:00Z");
   assert.deepEqual([null, "2026-12-21-2230", "2026-12-22-2230", `2026-12-22-f${FORM}-2230`, `2026-12-22-f${FORM + 1}-2230`].map((online) => isDue(online, night)), [true, true, false, false, true]);
+  // Made once more in the morning where a jump was unexplained, if that is over before trading begins.
+  const again = `2026-12-22-f${FORM}-0412-again`;
+  assert.deepEqual(["2026-12-23T04:30:00Z", "2026-12-23T09:43:00Z", "2026-12-23T13:00:00Z"].map((at) => isDue(again, Date.parse(at))), [false, true, false]);
 });
 
 test("the version before, or one named in full, is put back, and nothing else gets into the command", () => {

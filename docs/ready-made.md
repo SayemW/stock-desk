@@ -46,7 +46,7 @@ allows on a first call. Google is asked for no e-mail address.
 | sign-in, session, deleting an account | Google only. Deleting takes everything with that person in it |
 | files | the sign-in check and a most of different stocks and past days a day per person, then the file |
 | own things | by person and time, asked for on coming back and every five minutes |
-| live prices | 20 stocks a request to Yahoo, one answer for everybody for a minute; while the market is closed only the open stock's price outside regular trading (`shared/outside-hours.ts`), one request for one stock |
+| live prices | 20 stocks a request to Yahoo, one answer for everybody for a minute; while the market is closed only the open stock's price outside regular trading (`shared/outside-hours.ts`), one request for one stock. Its new trades come by Yahoo's stream, which the browser opens itself (`web/stream.ts`), in a sandboxed frame: the page's own rules allow no connection elsewhere, only `stream.html` has one, and Yahoo sees no address of ours |
 | long history, minutes, news | the answer handed on unread; the browser reads it |
 | alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked |
 
@@ -99,15 +99,38 @@ The [daily build](../.github/workflows/daily.yml) separately prepares and sends 
 data. [Send a night to the host](../.github/workflows/upload.yml) is the manual route
 for resending a night or filling the past-day database. The deployment key lives in the
 GitHub environment `host`, restricted to `main`.
-Everything else that's secret is typed in at the host itself and stays there. The two databases are found by their names, `stock-desk` and
+Everything else that's secret is typed in at the host itself and stays there. One of these is `GITHUB_START`, with which the host's clock
+starts the daily build (`src/functions/build-start.ts`); GitHub's own timers are the second way. The two databases are found by their names, `stock-desk` and
 `stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
 
-**If an upload went wrong,** the workflow "Put the version before back online" changes code, page and files back together, in a minute or two. The
-databases stay as they are. **The settings typed in at the host go back as well,** so look at `INVITED` afterwards if it was changed since.
+**If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
+the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the
+code put back, the other one has to go back too.
+
+**With the code, the settings typed in at the host go back as well.** Before putting back an older version, look at the host whether it already had:
+- **`GITHUB_START`,** the key with which the host's timer starts the daily build. It's there since 23 December 2026, 04:12 UTC. Without it only GitHub's own timers are left.
+- **Today's `INVITED`.** Otherwise somebody taken out since is let in again.
+
+What's missing is typed in again afterwards, which makes a new version.
 
 **All that a night sends is made by `scripts/night.ts NEW_FOLDER [PAST_DAYS]`:** the files, the night's name and the past days, from the day's release and
 Yahoo's prices. It takes about an hour, needs no key and asks SEC nothing. If the release isn't out, or the day isn't whole, it ends with an error.
+Of the indexes only the S&P 500 and the Nasdaq have to have the day (`needed` in `src/shared/market.ts`). The Dow and the Russell may end a day earlier; the page then gives that day and no change.
+The workflows look first whether Yahoo has the day for those two (`scripts/day-there.ts`). Where only that is lacking, they end well, with a notice in the run, and the next start tries again.
 A file larger than its goal in `scripts/goals.ts` is named in the log and sent all the same; from twice the goal on it ends the night.
+
+**A price that about doubled or halved in a day** is asked for again at the end of `night.ts`, as Yahoo lists some splits only late in the evening. On
+that day alone Yahoo also gives the close before it on the new share count (`src/server/found-splits.ts`):
+
+- **The same close as ours:** the move is real and keeps its numbers. The one exception is a rise without more trades than usual. That looks like a split
+  Yahoo hasn't heard of, and is taken as real only after a week.
+- **A close that fits a split,** in any ratio: the days before are put on the new count.
+- **Neither, or no answer:** the days before are left out, so the stock has no change and no ratings. Without an answer that ends after a
+  week, as Yahoo has listed a late split by then. The night's name then ends in `-again`, and the
+  build's start in the morning makes that night once more, if it can be over before trading begins.
+
+What was found goes with the day's release, inside `ratings`: symbol, day and ratios, no price; real moves too. So a night made
+after trading has begun, when Yahoo no longer has an answer, still knows them. Once Yahoo has put its older prices right, it's no longer used.
 
 ## What to measure on the host
 

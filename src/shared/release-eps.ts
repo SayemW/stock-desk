@@ -2,7 +2,8 @@
 // tables of a results release. In doubt it gives no figure: a wrong pair moves a rating a lot.
 import { readTables, textOf, type Cell, type Table } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
-import { columnBasis, completed, isOf, kindByColumn, readHeading, rowKind, speaksOfAdjusted, speaksOfDistributable, type Heading, type RowKind } from "./release-periods.ts";
+import { perShareOnly } from "./release-doubt.ts";
+import { columnBasis, completed, isOf, isPerShare, kindByColumn, readHeading, rowKind, speaksOfAdjusted, speaksOfDistributable, type Heading, type RowKind } from "./release-periods.ts";
 import { joined } from "./release-tables.ts";
 import { pairInText } from "./release-text.ts";
 
@@ -45,12 +46,15 @@ interface Figure extends RowKind {
 const AMOUNT = /^[^\d(]{0,4}\(?\s*[^\d(]{0,4}(\d{1,3}(?:,\d{3})*|\d*)\.(\d{1,4})\s*\)?\s*(?:\(\w\)|\*)*$/;
 const MINUS = /^[^\d]*[-–—−(]/;
 
+/** The bracket of a loss in the cell before the figure, as in "($" and "1.07". */
+const OPENED = /^[$€£]?\s*\(\s*[$€£]?$/;
+
 /** A figure with a decimal point; null for anything else, also a percentage. */
-function amount(cell: Cell, next: Cell | undefined): number | null {
+function amount(cell: Cell, next: Cell | undefined, last: Cell | undefined): number | null {
   const match = AMOUNT.exec(cell.text);
   if (!match || /^\)?\s*(?:%|pts|bps|x\b)/i.test(next?.text ?? "")) return null;
   const value = Number(`${match[1]!.replaceAll(",", "") || 0}.${match[2]}`);
-  return MINUS.test(cell.text) ? -value : value;
+  return MINUS.test(cell.text) || OPENED.test(last?.text ?? "") ? -value : value;
 }
 
 const covers = (over: Cell, under: Cell) => over.from < under.to && over.to > under.from;
@@ -61,7 +65,7 @@ const HEADS = /(?:\b|fy)20[1-4]\d\b|\bfy ?['’]?\d\d\b|\bmonths?\b|\bweeks?\b|\
 /** The figures of a row, by the cell each is in. */
 function valuesOf(cells: readonly Cell[]): { cell: Cell; value: number }[] {
   return cells.flatMap((cell, i) => {
-    const value = amount(cell, cells[i + 1]);
+    const value = amount(cell, cells[i + 1], cells[i - 1]);
     return value === null ? [] : [{ cell, value }];
   });
 }
@@ -211,6 +215,12 @@ const closest = (before: string) => /.*\bfor the ((?:(?:full|fiscal|first|second
 
 const inCents = (text: string) => /\bcents\b/i.test(text) && !/\bdollars\b/i.test(text);
 
+/** Beside columns headed "EPS" or "Per share" in the same row, one that isn't is of money, whatever the row's label names. */
+const isBesidePerShare = (heads: readonly Cell[][], cell: Cell) => heads.some((row) => {
+  const over = row.filter((c) => c.from > 0 && c.text.length <= TITLE), own = over.filter((c) => covers(c, cell));
+  return own.length > 0 && !own.some((c) => isPerShare(c.text) || columnBasis(c.text)) && over.some((c) => isPerShare(c.text));
+});
+
 interface Place {
   heads: readonly Cell[][];
   before: string;
@@ -223,7 +233,7 @@ function figureAt(cell: Cell, label: string, { heads, before, section }: Place):
   // What stands over the whole table is its title.
   const titles = texts((c) => c.from === 0 && covers(c, cell) && c.text.length <= TITLE);
   const kind = rowKind(label) ?? kindByColumn(label, over), heading = readHeading(over.join(" ") + (isWholeYear(heads, cell) ? " full year" : ""));
-  if (!kind || !heading || !readHeading(titles.join(" "))) return null;
+  if (!kind || !heading || !readHeading(titles.join(" ")) || isBesidePerShare(heads, cell)) return null;
   // A long heading often names both bases, and then says nothing of a column.
   const named = columnBasis(over.filter((t) => t.length <= TITLE && !/reconcil/i.test(t)).join(" "));
   if (named === "neither" || (named === "official" && kind.basis === "adjusted")) return null;
@@ -359,7 +369,7 @@ export function releaseEps(html: string, expected: Expected): ReleaseEps {
     return fromText(text, found, expected.official) ?? { ...found, how: speaksOfDistributable(text) ? `${none} (distributable earnings only)` : none };
   }
   const undated = match === null && !adjusted.some((f) => isDated(f.heading, expected));
-  const answer = answerOf(theirs, match === false && (!expected.derived || isYearOff(official, expected.official)), undated);
+  const answer = perShareOnly(answerOf(theirs, match === false && (!expected.derived || isYearOff(official, expected.official)), undated), known);
   return typeof answer === "string" ? { ...found, how: answer } : { ...found, adjusted: answer.pair, how: labelled(answer, !match || expected.official.now === null) };
 }
 
@@ -370,8 +380,8 @@ const labelled = ({ pair, label }: { pair: Pair; label: string }, unchecked: boo
 /** What the text gives where the tables have nothing adjusted; null if it doesn't speak of it. */
 function fromText(text: string, found: Omit<ReleaseEps, "how">, known: Pair): ReleaseEps | null {
   if (!speaksOfAdjusted(text)) return null;
-  const read = pairInText(text, known);
-  if (!read) return { ...found, how: "not sure: it speaks of adjusted EPS but no row was found" };
+  const read = perShareOnly(pairInText(text, known) ?? "not sure: it speaks of adjusted EPS but no row was found", known.now);
+  if (typeof read === "string") return { ...found, how: read };
   return { ...found, official: known, adjusted: read.pair, how: `In the text: ${read.label.slice(-60)}` };
 }
 

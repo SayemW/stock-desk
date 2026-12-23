@@ -15,6 +15,8 @@ import { NIGHT, STORE } from "./place.ts";
 
 /** A new night comes once a day, and each look is one of the calls that a day has for everybody. */
 const LOOK = 30 * 60_000;
+/** Sooner where the files of the night are gone and no other is there yet. */
+const LOOK_SOON = 60_000;
 /** On one's own computer a look costs nothing, and the server there says how far the data is. */
 const atHome = (night: string | null | undefined) => night === null || !!night?.startsWith(HOME);
 
@@ -87,6 +89,7 @@ export function makeFiles(place: Place, changed: () => void, now = Date.now) {
     looked = -Infinity;
     await look();
     if (night !== name) throw new Over();
+    looked = now() - LOOK + LOOK_SOON;
   }), { get: (day) => place.past(day), near: atHome(name) });
 
   async function take(name: string | null) {

@@ -19,6 +19,7 @@ import { dayText, el } from "./format.ts";
 import { hearOtherTabs, own } from "./keep.ts";
 import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
 import { startLive } from "./live.ts";
+import { startStream } from "./stream.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { makeMenu } from "./menu.ts";
@@ -74,7 +75,7 @@ async function step(by: number) {
 
 const player = makePlayer($("#play"), () => void step(1));
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
-const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") },
+const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), ruler: $("#ruler"), types: $("#type"), indicators: $("#indicators") },
   { box: $("#compare"), load: getWhole, search: findSymbols }, alerts.chart);
 alerts.watch(() => chart.refreshAlerts());
 const panels = makePanels($("#strip"), $("#panel"), [
@@ -101,6 +102,7 @@ const stock = new StockView({
     table.select(symbol);
     lists.showKeep();
     live.refresh();
+    streamOther();
   },
   priced({ symbol, bars, fetchedAt }) {
     lookAhead();
@@ -284,9 +286,10 @@ async function onAddress() {
 }
 
 const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => table.visible().filter((symbol) => !isGroup(symbol)), show: showLive });
+const streamOther = startStream({ open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol), heard: stock.outside, look: stock.outside });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
-  ofList: [$("#rename-list"), $("#delete-list")], newScreen: () => $("#screens").click(),
+  actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
 });
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
 makeMenu("#more-button", "#more");

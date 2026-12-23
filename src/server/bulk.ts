@@ -5,6 +5,7 @@ import { holdOff, HttpError } from "./fetch.ts";
 import { giveWay } from "./give-way.ts";
 import { PRICE_READING, type Kept } from "./yahoo.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
+import { eachOnce } from "../shared/yahoo-chart.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS prices (
   symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, bars TEXT, fetched_at INTEGER NOT NULL
@@ -20,7 +21,8 @@ countable("prices");
 
 export function bulkSplits(symbol: string): Split[] {
   const row = db.prepare("SELECT splits FROM prices WHERE symbol = ?").get(symbol);
-  return row?.splits ? (JSON.parse(String(row.splits)) as Split[]) : [];
+  // Those kept from before a split listed twice was counted once still have both.
+  return row?.splits ? eachOnce(JSON.parse(String(row.splits)) as Split[]) : [];
 }
 
 /** Prices this recent aren't fetched again. */
@@ -82,6 +84,25 @@ export async function storedDay(symbols: Iterable<string>): Promise<string | nul
   }
   const [most] = [...stocks].sort(([a, m], [b, n]) => n - m || b.localeCompare(a));
   return most?.[0] ?? null;
+}
+
+/** So many stocks say which days there were; all of them would take too long. */
+const ASKED = 200;
+
+/**
+ * The days up to `last` on which most stocks have a price, oldest first. Goes by some of those that
+ * reach that day: the few that hardly trade miss days, but not most.
+ */
+export function tradedDays(symbols: Iterable<string>, last: string): string[] {
+  const wanted = new Set(symbols), days = new Map<string, number>();
+  const rows = db.prepare(`SELECT symbol, bars FROM prices WHERE outcome = 'ok' AND json_extract(bars, '$[#-1].time') = ? ORDER BY symbol`).iterate(last);
+  let asked = 0;
+  for (const { symbol, bars } of rows) {
+    if (!wanted.has(String(symbol))) continue;
+    for (const { time } of JSON.parse(String(bars)) as Bar[]) days.set(time, (days.get(time) ?? 0) + 1);
+    if (++asked === ASKED) break;
+  }
+  return [...days].flatMap(([day, n]) => (n > asked / 2 ? [day] : [])).sort();
 }
 
 /**
