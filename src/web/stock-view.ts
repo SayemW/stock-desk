@@ -338,7 +338,7 @@ export class StockView {
     this.#parts.chart.setResults(this.symbol, day(measured?.expected), measured?.resultsFiled === false ? day(measured.reported) : null);
     const waiting = prices && !prices.complete && typeof values !== "string" && measured?.strength12 == null;
     showRatings($("#ratings"), values, waiting ? ratingsMessage(prices) : "", this.#unrated ?? undefined);
-    this.#header.measured(measured ?? {});
+    this.#header.measured(typeof values === "object" ? values : null);
   }
 
   /** The ratings are ranked on the server; a stock it hasn't reached is measured there now. */
