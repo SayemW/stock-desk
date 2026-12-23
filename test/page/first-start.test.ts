@@ -37,9 +37,11 @@ after(async () => {
 });
 
 const sign = () => page.tab.locator("#late");
-const says = (text: string) => page.tab.waitForFunction((wanted) => { const box = document.querySelector<HTMLElement>("#late")!; return wanted ? box.innerText.trim().split("\n")[0] === wanted : box.hidden; }, text);
+const says = (text: string) => page.tab.waitForFunction((wanted) => { const box = document.querySelector<HTMLElement>("#late")!; return box.innerText.trim().split("\n")[0] === wanted; }, text);
+/** Nothing is on its way: the line about the ratings has the place again (data-status.test.ts). */
+const rests = () => page.tab.waitForFunction(() => /^(Live|Up to date|Today|Ratings|Figures|Company|\w{3}'s)/.test(document.querySelector<HTMLElement>("#late > span")!.textContent!));
 const picture = async (name: string) => { if (process.env.PICTURES) await page.tab.screenshot({ path: `${process.env.PICTURES}/${name}.png`, clip: { x: 0, y: 0, width: page.tab.viewportSize()!.width, height: 96 } }); };
-const read = () => page.tab.locator("#late [role=status]").textContent();
+const read = () => page.tab.locator("#late-said").textContent();
 
 test("the first prices have a sign with the time left, and are told as ready for a moment", async () => {
   await says("Getting prices, about 3 min left");
@@ -54,7 +56,7 @@ test("the first prices have a sign with the time left, and are told as ready for
   await says("Prices ready");
   assert.equal(await read(), "Prices ready");
   await picture("4-ready");
-  await says("");
+  await rests();
 });
 
 test("a dash in the table says that it's still loading, and the menu how long that takes", async () => {
@@ -71,9 +73,7 @@ test("days away, no connection and no answer each have their words, and what fol
   await page.tab.locator('#tablewrap td[title="Still loading"]').first().waitFor();
   await picture("2-behind");
   arriving = null;
-  await says("Up to date");
-  await picture("3-done");
-  await says("");
+  await rests();
   arriving = coming("refused", { from: "2026-12-22", again: "2026-12-23T14:15:00" });
   await says("Prices from 22 Dec, trying again at 2:15 PM");
   await picture("6-refused");
@@ -81,21 +81,21 @@ test("days away, no connection and no answer each have their words, and what fol
   await says("Offline, prices from 22 Dec");
   await picture("5-offline");
   arriving = null;
-  await says("");
+  await rests();
 });
 
 test("the browser's own word that it's offline is enough, and one of a moment isn't told", async () => {
   await page.tab.evaluate(() => { Object.defineProperty(navigator, "onLine", { value: false, configurable: true }); dispatchEvent(new Event("offline")); });
-  assert.ok(await sign().isHidden());
+  assert.ok(!(await sign().textContent())!.startsWith("Offline"));
   await page.tab.waitForFunction(() => document.querySelector<HTMLElement>("#late")!.innerText.startsWith("Offline, prices from"));
   await page.tab.evaluate(() => { Object.defineProperty(navigator, "onLine", { value: true, configurable: true }); dispatchEvent(new Event("online")); });
-  await says("");
+  await rests();
 });
 
 test("on a narrow window its words are shorter, and the search and the date keep their places", async () => {
   arriving = null;
   await page.tab.waitForFunction(() => document.querySelector("#today")!.textContent !== "");
-  await says("");
+  await rests();
   for (const width of [1180, 1024, 820]) {
     await page.tab.setViewportSize({ width, height: 900 });
     const places = () => page.tab.evaluate(() => ["#search", "#timeframes", "#today", "#more-button"].map((id) => { const { left, right } = document.querySelector(id)!.getBoundingClientRect(); return [left, right].map(Math.round); }));
@@ -106,11 +106,11 @@ test("on a narrow window its words are shorter, and the search and the date keep
     assert.deepEqual(await places(), before, `${width}`);
     assert.equal(await wide(), wideBefore, `${width}`);
     arriving = coming("refused", { from: "2026-12-22", again: "2026-12-23T14:15:00" });
-    await page.tab.waitForFunction(() => document.querySelector("#late [role]")!.textContent!.startsWith("Prices from 22 Dec"));
+    await page.tab.waitForFunction(() => document.querySelector("#late-said")!.textContent!.startsWith("Prices from 22 Dec"));
     await picture(`narrow-${width}-old`);
     assert.deepEqual(await places(), before, `${width}, old prices`);
     arriving = null;
-    await says("");
+    await rests();
   }
   await page.tab.setViewportSize({ width: 1440, height: 900 });
 });

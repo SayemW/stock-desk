@@ -57,8 +57,8 @@ SEC_CONTACT=you@example.com ./start
 ```
 
 While the market is open, the open stock and the table rows in view follow the price about once a
-minute, from a few Yahoo requests that all tabs share. The top bar says when the newest price is
-from. After the close, in the night and before the open, the open stock, the rows in view and
+minute, from a few Yahoo requests that all tabs share. A line in the top bar says whether they are
+coming in; a click on it says what each part of the data is from. After the close, in the night and before the open, the open stock, the rows in view and
 the ten next to them on either side are asked for their price outside regular trading; on weekends and holidays once an hour. While there is trading, in regular hours and
 outside them, the page itself is also connected to Yahoo's stream of prices (`src/web/stream.ts`), in a hidden frame that keeps the site's address from Yahoo, and hears the open stock's trades as they
 happen. In regular hours they move the price, its row and the chart's last bar; the day's volume, the averages

@@ -21,8 +21,8 @@ header h1 a { display: flex; gap: 8px; align-items: center; color: inherit; text
 /* A download is under way, or something else that the menu tells. */
 header:has(#download:not(:empty)) #more-button::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #more { max-width: 280px; }
-#download, #asof, #no-advice { color: var(--dim); font-variant-numeric: tabular-nums; white-space: normal; }
-#download:empty, #asof:empty { display: none; }
+#download, #no-advice { color: var(--dim); font-variant-numeric: tabular-nums; white-space: normal; }
+#download:empty { display: none; }
 
 /* A past day: the date turns yellow, with the way back beside it. */
 #past, #past form { display: flex; gap: 6px; align-items: center; }

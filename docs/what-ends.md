@@ -4,7 +4,7 @@ For when nobody works on the app any more. State: 23 December 2026. No year is f
 days are worked out, and old files are cleared away. What's left depends on others, or on a date.
 **Nothing breaks at once:** where new data stops coming, at home or online, the app goes on with its last day.
 
-**Where one notices it.** In the app, "Prices from …" stands in the top bar when a session is missing 12 hours after its close.
+**Where one notices it.** In the app, "Ratings from …, …'s are late" stands in the top bar when a session's are missing an hour after their usual time, or 12 hours after its close where no time is measured yet.
 On GitHub, the issue "The daily data needs a look" comes with a mail to the owner, and closes by itself. That issue is opened by the same workflow as
 the build, so it can't tell when nothing starts it at all. That line can.
 

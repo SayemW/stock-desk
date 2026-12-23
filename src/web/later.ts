@@ -2,7 +2,7 @@
 // would share more with the page's own script than they'd save.
 export { companyNumbers } from "../shared/company-numbers.ts";
 export { deleteAccount, noRoomFor, signOut } from "./account-actions.ts";
-export { makeSign } from "./arriving.ts";
+export { makeStatus } from "./data-status.ts";
 export { currentBase, findBases } from "../shared/bases.ts";
 export { basesPanel } from "./bases-panel.ts";
 export { editColumns } from "./column-editor.ts";
