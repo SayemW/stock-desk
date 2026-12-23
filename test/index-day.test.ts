@@ -18,6 +18,8 @@ test("a night ends at once where an index lacks the day, and says which", async 
   await takeIndexes(TUE, () => Promise.resolve(upTo([MON, TUE, WED], true)));
   await assert.rejects(takeIndexes(TUE, (symbol) => Promise.resolve(upTo(symbol === INDEXES[0]!.symbol ? [MON] : [MON, TUE]))),
     { message: `Yahoo has no prices of ${TUE} for S&P 500 yet` });
+  // The Dow and the Russell hold up nothing.
+  await takeIndexes(TUE, (symbol) => Promise.resolve(upTo(["^DJI", "^RUT"].includes(symbol) ? [MON] : [MON, TUE])));
 });
 
 test("a day that was there isn't given up for an answer without it", () => {

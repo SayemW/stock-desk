@@ -95,6 +95,19 @@ function selling(bars: Bar[]): HTMLElement[] {
   ];
 }
 
+/** `newest` is the last day that any of the indexes has. */
+function ofIndex(bars: Bar[], volume: boolean, newest: string): HTMLElement[] {
+  const { close, time } = bars.at(-1)!, change = percentChange(close, bars.at(-2)!.close), closes = bars.map((b) => b.close);
+  const side = (length: number) => `${close > sma(closes, length).at(-1)! ? "above" : "below"} ${length}-day`;
+  return [
+    el("span", `${price(close)} `),
+    // The change of the day before would be taken for the newest day's.
+    ...(time < newest ? [el("div", `${time}; no price of ${newest} yet`)] : [el("span", signed(change), { class: direction(change) })]),
+    el("div", `${side(50)}, ${side(200)}`),
+    ...(volume ? selling(bars) : []),
+  ];
+}
+
 export function marketPanel(load: {
   prices(symbol: string): Promise<History>;
   market(): Promise<Market>;
@@ -105,24 +118,15 @@ export function marketPanel(load: {
     title: "Market",
     general: true,
     render(root) {
-      for (const index of INDEXES) {
+      const asked = INDEXES.map((index) => load.prices(index.symbol));
+      const newest = Promise.allSettled(asked).then((all) => all.flatMap((one) => (one.status === "fulfilled" ? one.value.bars.at(-1)!.time : [])).sort().at(-1) ?? "");
+      for (const [i, index] of INDEXES.entries()) {
         const button = el("button", index.name, { class: "index" });
         button.onclick = () => load.open(index.symbol);
         const detail = el("div", "Getting prices…", { class: "detail" });
         root.append(button, detail);
-        load.prices(index.symbol).then(
-          ({ bars }) => {
-            const close = bars.at(-1)!.close;
-            const change = percentChange(close, bars.at(-2)!.close);
-            const closes = bars.map((b) => b.close);
-            const side = (length: number) => `${close > sma(closes, length).at(-1)! ? "above" : "below"} ${length}-day`;
-            detail.replaceChildren(
-              el("span", `${price(close)} `),
-              el("span", signed(change), { class: direction(change) }),
-              el("div", `${side(50)}, ${side(200)}`),
-              ...(index.volume ? selling(bars) : []),
-            );
-          },
+        Promise.all([asked[i]!, newest]).then(
+          ([{ bars }, day]) => detail.replaceChildren(...ofIndex(bars, index.volume, day)),
           (error) => (detail.textContent = (error as Error).message),
         );
       }
