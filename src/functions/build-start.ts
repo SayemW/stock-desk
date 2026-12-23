@@ -4,9 +4,8 @@ import { isDue } from "../shared/night-due.ts";
 import type { Env } from "./app.ts";
 
 /**
- * After the close in New York, summer and winter, and again until the morning, each time with two more tries: Yahoo
- * may lack a day for hours in between.
- * They only do something as long as the night is due.
+ * After the close in New York, summer and winter, and again until the morning, as Yahoo may lack a day for hours in
+ * between; each time with two more tries. They only do something as long as the night is due.
  */
 export const BUILD_START = "17,37,57 0,3,6,9,12,22 * * *";
 
