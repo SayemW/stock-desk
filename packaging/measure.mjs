@@ -5,13 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
-const executablePath = readFileSync('packaging/dist/executable.txt','utf8');
+const executablePath = process.env.TEST_BINARY ?? readFileSync('packaging/dist/executable.txt','utf8');
 const profile = mkdtempSync(join(tmpdir(),'desk-check-'));
 const args = ['--user-data-dir='+profile];
 const start = Date.now();
 const app = await _electron.launch({executablePath,args,timeout:45000});
 try {
   const page = await app.firstWindow({timeout:30000});
+  if (process.env.WANT_VERSION) assert.equal(await app.evaluate(({app})=>app.getVersion()),process.env.WANT_VERSION);
   await page.locator('#tree').waitFor({state:'attached',timeout:30000});
   assert.equal(await page.evaluate(()=>typeof window.require),'undefined');
   assert.equal(new URL(page.url()).hostname,'127.0.0.1');
