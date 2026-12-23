@@ -35,6 +35,9 @@ const DRAGGED = 4;
 const MINUTE = 60, HOUR = 3600, DAY = 86_400;
 
 const many = (count: number, what: string) => `${count} ${what}${Math.abs(count) === 1 ? "" : "s"}`;
+/** With as many places as the price it began at has. */
+const changeText = (change: number, from: number) =>
+  `${change > 0 ? "+" : ""}${Math.abs(change) < 1 ? change.toFixed(from < 1 ? 4 : 2) : price(change)}`;
 const seconds = (time: When) => (typeof time === "number" ? time : Date.parse(time) / 1000);
 
 function timeText(from: When, to: When): string {
@@ -55,7 +58,7 @@ export function measured({ from, to }: { from: Point; to: Point }, bars: readonl
   return {
     rises: change >= 0,
     lines: [
-      `${change > 0 ? "+" : ""}${price(change)} (${signed(percentChange(to.price, from.price))})`,
+      `${changeText(change, from.price)} (${signed(percentChange(to.price, from.price))})`,
       `${many(count, "bar")}, ${timeText(from.time, to.time)}`,
       ...(count ? [`Volume ${amount(crossed.reduce((sum, bar) => sum + bar.volume, 0))}`] : []),
     ],

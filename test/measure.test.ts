@@ -19,6 +19,11 @@ test("on one bar there is no volume between", () => {
   assert.deepEqual(measured({ from: at("2026-12-22", 100), to: at("2026-12-22", 101) }, days).lines, ["+1.00 (+1.0%)", "0 bars, 0 days"]);
 });
 
+test("a small move has as many places as the stock's price", () => {
+  const change = (from: number, to: number) => measured({ from: at("2026-12-21", from), to: at("2026-12-22", to) }, days).lines[0];
+  assert.deepEqual([change(6, 6.09), change(6.09, 6), change(0.15, 0.1625)], ["+0.09 (+1.5%)", "-0.09 (-1.5%)", "+0.0125 (+8.3%)"]);
+});
+
 test("within the day the time is in hours and minutes, and over days in both", () => {
   const start = Date.UTC(2026, 11, 21, 9, 30) / 1000, bars = [0, 85 * 60, 86_400, 86_400 + 2 * 3600].map((passed) => ({ time: start + passed, volume: 500 }));
   const time = (i: number, from = 0) => measured({ from: at(bars[from]!.time, 10), to: at(bars[i]!.time, 10) }, bars).lines[1];
