@@ -19,6 +19,8 @@ test("a night ends at once where an index lacks the day, and says which", async 
   await takeIndexes(TUE, () => Promise.resolve(upTo([MON, TUE, WED], true)));
   await assert.rejects(takeIndexes(TUE, (symbol) => Promise.resolve(upTo(symbol === INDEXES[0]!.symbol ? [MON] : [MON, TUE]))),
     { message: `Yahoo has no prices of ${TUE} for S&P 500 yet` });
+  // The Dow and the Russell hold up nothing.
+  await takeIndexes(TUE, (symbol) => Promise.resolve(upTo(["^DJI", "^RUT"].includes(symbol) ? [MON] : [MON, TUE])));
 });
 
 test("a day that was there isn't given up for an answer without it", () => {
@@ -35,9 +37,9 @@ test("a day that was there isn't given up for an answer without it", () => {
 
 test("only a day that Yahoo lacks lets the build and the night end well; no answer stays an error", async () => {
   const get = (symbol: string) => Promise.resolve(upTo(symbol === "^DJI" ? [MON] : [MON, TUE]));
-  assert.deepEqual(await lateIndexes(TUE, get), ["Dow Jones Industrial"]);
-  // The release needs the S&P 500 alone.
-  assert.deepEqual(await lateIndexes(TUE, get, ["^GSPC"]), []);
+  assert.deepEqual((await lateIndexes(TUE, get)).map((i) => i.name), ["Dow Jones Industrial"]);
+  // Only those asked for are looked at.
+  assert.deepEqual(await lateIndexes(TUE, get, INDEXES.filter((i) => i.needed)), []);
   await assert.rejects(lateIndexes(TUE, () => Promise.reject(new Error("offline"))), /offline/);
 });
 

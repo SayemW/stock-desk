@@ -87,17 +87,22 @@ export function changesSince(before: LastKnown, now: LastKnown): string {
 }
 const NAMED = 20;
 
-/** The names of the indexes that Yahoo has no prices of a session for. An error where it doesn't answer at all. */
-export async function lateIndexes(session: string, get: (symbol: string) => Promise<History>, symbols = INDEXES.map((i) => i.symbol)): Promise<string[]> {
-  const all = await Promise.all(symbols.map(async (symbol) => ({ symbol, bars: (await get(symbol)).bars })));
-  const late = all.filter(({ bars }) => !bars.some((b) => b.time === session));
-  return late.map(({ symbol }) => INDEXES.find((i) => i.symbol === symbol)?.name ?? symbol);
+type Index = (typeof INDEXES)[number];
+type Get = (symbol: string) => Promise<History>;
+
+/** The indexes that Yahoo has no prices of a session for. An error where it doesn't answer at all. */
+export async function lateIndexes(session: string, get: Get, indexes = INDEXES): Promise<Index[]> {
+  const all = await Promise.all(indexes.map(async (index) => ({ index, bars: (await get(index.symbol)).bars })));
+  return all.filter(({ bars }) => !bars.some((b) => b.time === session)).map(({ index }) => index);
 }
 
-/** The indexes have to be there up to the session, so they come first: without them an hour of downloads is for nothing. */
-export async function takeIndexes(session: string, get: (symbol: string) => Promise<History>): Promise<void> {
-  const late = await lateIndexes(session, get);
-  if (late.length) throw new Error(`Yahoo has no prices of ${session} for ${late.join(", ")} yet`);
+export const lacking = (session: string, indexes: Index[]) => `Yahoo has no prices of ${session} for ${indexes.map((i) => i.name).join(", ")} yet`;
+
+/** The needed indexes have to be there up to the session, so they come first: without them an hour of downloads is for nothing. */
+export async function takeIndexes(session: string, get: Get): Promise<void> {
+  const late = await lateIndexes(session, get), needed = late.filter((i) => i.needed);
+  if (needed.length) throw new Error(lacking(session, needed));
+  if (late.length) console.warn(`${lacking(session, late)}. The night goes up without them`);
 }
 
 export function checkDay(db: DatabaseSync, input: Input): Downloaded {

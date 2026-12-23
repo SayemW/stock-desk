@@ -7,7 +7,7 @@ import { groupHistory } from "../src/server/group-routes.ts";
 import { buildGroups, groupRows } from "../src/server/groups.ts";
 import { buildMeasures } from "../src/server/measures.ts";
 import { knownFile } from "../src/server/ready-files.ts";
-import { readyFiles, type Night } from "../src/server/ready-set.ts";
+import { makersOf, readyFiles, type Night } from "../src/server/ready-set.ts";
 import { readBars, readTable, type ShortBars, type ShortTable } from "../src/shared/files.ts";
 import type { Groups } from "../src/shared/industry.ts";
 import { INDEXES } from "../src/shared/market.ts";
@@ -59,6 +59,12 @@ test("another pass on the same day makes a group's index anew", async () => {
 test("a night that isn't whole makes no set", () => {
   assert.throws(() => [...readyFiles({ ...night, market: { ...night.market, complete: false } })], /aren't all there/);
   assert.throws(() => [...readyFiles({ ...night, indexes: indexes.slice(1) })], /S&P 500 has no price of 2026-12-21/);
+  const without = (symbol: string) => ({ ...night, indexes: indexes.map((h) => (h.symbol === symbol ? { ...h, bars: h.bars.slice(0, -2) } : h)) });
+  assert.throws(() => makersOf(without("^IXIC")), /Nasdaq Composite has no price of 2026-12-21/);
+  // The Dow and the Russell may end a day earlier, but have to be there.
+  const { made } = makersOf(without("^DJI")), last = (path: string) => readBars(made.get(path)!() as ShortBars).at(-1)!.time;
+  assert.deepEqual([last("index/^DJI"), last("weeks/^DJI"), last("index/^RUT")], ["2026-12-18", "2026-12-18", "2026-12-21"]);
+  assert.throws(() => makersOf({ ...night, indexes: indexes.slice(0, 3) }), /Russell 2000 has no price/);
   assert.throws(() => [...readyFiles({ ...night, symbols: symbols.slice(1) })], /1 stocks have a file, and 2/);
 });
 
