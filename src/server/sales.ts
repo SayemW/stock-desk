@@ -1,6 +1,7 @@
 // A company's sales: which line of its reports they are depends on the kind of company.
 import { collect, type Value } from "./fact-values.ts";
 import type { CompanyFacts } from "./facts.ts";
+import { withoutSlips } from "./sales-slips.ts";
 
 /** Tags in order of preference: for each period the first that has it wins. */
 export const SALES_TAGS = [
@@ -119,7 +120,7 @@ export function salesOf(data: CompanyFacts, currency: string): Value[] {
   // Rent on the side says nothing about how large the other lines have to be.
   const parts = [...USUAL_PARTS.map(line), ...(coversCosts(rent, costs) ? [rent] : [])].map(byPeriod);
   const lines = SALES_TAGS.map((tag) => (USUAL_PARTS.includes(tag) ? whole(line(tag), parts) : line(tag)));
-  const usual = usualSales(data, currency, lines, costs), lender = lenderSales(data, currency);
+  const usual = withoutSlips(usualSales(data, currency, lines, costs), data, SALES_TAGS, currency), lender = lenderSales(data, currency);
   // One that reported this way long ago is judged by what it gives now.
   if (!lender || latest(lender) < latest(usual) || !goesOn(lender, data, currency)) return usual;
   // A company with a small bank or finance arm is no lender. A single large figure of long ago doesn't say so.

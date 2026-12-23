@@ -7,6 +7,8 @@ export interface Value {
   end: string;
   val: number;
   derived: boolean;
+  /** Not on the same footing as the shorter periods within it, so that no quarter comes from it. */
+  apart?: true;
 }
 
 const DAY = 86_400_000;
@@ -40,7 +42,7 @@ export function collect(data: CompanyFacts, tags: string[], unit: string, splits
 /** Adds the quarters that only show as the difference of two running totals from the same start. */
 export function withDerivedQuarters(values: Value[]): Value[] {
   const quarters = new Map(values.filter(isQuarter).map((v) => [v.end, v]));
-  const byStart = Map.groupBy(values, (v) => v.start);
+  const byStart = Map.groupBy(values.filter((v) => !v.apart), (v) => v.start);
   for (const totals of byStart.values()) {
     totals.sort((a, b) => a.end.localeCompare(b.end));
     for (let i = 1; i < totals.length; i++) {

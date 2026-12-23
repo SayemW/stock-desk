@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CompanyFacts } from "../src/server/facts.ts";
+import { withDerivedQuarters } from "../src/server/fact-values.ts";
 import { salesOf } from "../src/server/sales.ts";
 
 const QUARTERS = [["2026-01-01", "2026-03-31"], ["2026-04-01", "2026-06-30"], ["2026-07-01", "2026-09-30"]] as const;
@@ -84,4 +85,34 @@ test("a company that no longer reports like a bank isn't read as one", () => {
 
 test("a company without any sales has none", () => {
   assert.deepEqual(sales({ NoninterestIncome: [1, 2, 3], ProfitLoss: [1, 2, 3] }), []);
+});
+
+/** Sales by their first and last day, as filed under the usual line; where a period is given twice, both were filed. */
+const filedSales = (...list: [start: string, end: string, val: number, filed?: string][]) =>
+  salesOf({ facts: { "us-gaap": { Revenues: { units: { USD: list.map(([start, end, val, filed = "2026-02-20"]) => ({ start, end, val, filed })) } } } } } as unknown as CompanyFacts, "USD")
+    .sort((a, b) => a.end.localeCompare(b.end) || b.start.localeCompare(a.start)).map((v) => v.val);
+const FIRST = ["2025-01-01", "2025-03-31"] as const, HALF = ["2025-01-01", "2025-06-30"] as const, NINE = ["2025-01-01", "2025-09-30"] as const, YEAR = ["2025-01-01", "2025-12-31"] as const;
+
+test("a year with less sales than three of its quarters takes the other value filed for it, or none", () => {
+  const parts = [[...FIRST, 1831], [...HALF, 4004], [...NINE, 6455]] as [string, string, number][];
+  assert.deepEqual(filedSales(...parts, [...YEAR, 9102], [...YEAR, 1831]), [1831, 4004, 6455, 9102]);
+  assert.deepEqual(filedSales(...parts, [...YEAR, 1831]), [1831, 4004, 6455]);
+  assert.deepEqual(filedSales(...parts, [...YEAR, 6500]), [1831, 4004, 6455, 6500], "a weak fourth quarter is none");
+  assert.deepEqual(filedSales(...parts, [...YEAR, 9102, "2027-02-20"], [...YEAR, 1831]), [1831, 4004, 6455, 9102], "put right a year later");
+  assert.deepEqual(filedSales([...FIRST, 1831], [...HALF, 4004], [...YEAR, 1831]), [1831, 4004, 1831], "two quarters don't tell");
+  assert.deepEqual(filedSales([...FIRST, 100], [...HALF, 80], [...NINE, 200], [...YEAR, 120]), [100, 80, 200, 120], "with a negative quarter anything can be");
+});
+
+test("quarters filed in thousands beside a year in dollars are left out, small ones of a company that grew stay", () => {
+  const parts = [[...FIRST, 0.98], [...HALF, 2], [...NINE, 3.02], ["2026-01-01", "2026-03-31", 1.1]] as [string, string, number][];
+  assert.deepEqual(filedSales(...parts, [...YEAR, 4033]), [4033]);
+  assert.deepEqual(filedSales(...parts, [...YEAR, 900]), [0.98, 2, 3.02, 900, 1.1]);
+});
+
+test("a year filed anew without a business that was split off stays, and gives no fourth quarter", () => {
+  const lines = { facts: { "us-gaap": { Revenues: { units: { USD: [[...FIRST, 4469, "2025-05-01"], [...HALF, 9059, "2025-08-01"], [...NINE, 13392, "2025-11-01"], [...YEAR, 18045, "2026-02-19"], [...YEAR, 11465, "2027-02-27"]]
+    .map(([start, end, val, filed]) => ({ start, end, val, filed })) } } } } } as unknown as CompanyFacts;
+  const values = salesOf(lines, "USD");
+  assert.equal(values.find((v) => v.end === YEAR[1])!.val, 11465);
+  assert.deepEqual(withDerivedQuarters(values).map((v) => v.val), [4469, 4590, 4333]);
 });
