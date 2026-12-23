@@ -23,6 +23,12 @@ test("nothing comes of another stock's, one of regular trading, or what can't be
   for (const text of ["", "{}", '{"message":"zz"}', '{"message":"////"}', "[]"]) assert.equal(readTrade("NVDA", text), null, text);
 });
 
+test("a latest price that's dated by the day alone is no trade", () => {
+  const latest: Trade = { ...trade, change: 0, at: Date.parse("2026-12-23T00:00:00Z") };
+  assert.equal(readTrade("NVDA", message(latest)), null);
+  assert.equal(readTrade("NVDA", message({ ...latest, at: latest.at + 1000 }))?.when, "after");
+});
+
 test("the word of the frame is looked at before it's shown", () => {
   const said = { name: "NVDA", price: 10, close: 9, at: NIGHT, isRegular: false };
   assert.ok(tradeOf("NVDA", said));
