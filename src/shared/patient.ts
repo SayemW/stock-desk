@@ -30,7 +30,7 @@ export function patient(get: Get, clock: () => number, rest = rested()) {
   function failed(error: Error) {
     // Not Yahoo's answer: the other visitors' requests go on.
     if (error instanceof Limited) return;
-    console.error("Live prices:", error.message);
+    console.error("Live prices:", error instanceof HttpError ? error.message : error.name);
     // A stock Yahoo doesn't know, or has no such days of, says nothing about the others.
     if (unknown(error)) return;
     // Requests refused together count as one refusal.
