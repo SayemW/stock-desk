@@ -149,7 +149,7 @@ async function findCik(symbol: string): Promise<number | null> {
 const NOT_FOUND: Financials = {
   quarters: [],
   years: [],
-  note: "Couldn't match this stock to a company at SEC. Starting with SEC_CONTACT set to your email address may help (see the README). Companies that report in other currencies aren't handled yet.",
+  note: "Couldn't match this stock to a company at SEC. Starting with SEC_CONTACT set to your email address may help (see docs/settings.md).",
 };
 
 export async function fetchFacts(cik: number): Promise<CompanyFacts> {
