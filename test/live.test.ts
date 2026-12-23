@@ -67,6 +67,14 @@ test("checks what is asked for", () => {
   }
 });
 
+test("the open stock's price has the time of its bar, which is asked for more often than the rows", async () => {
+  const { state, live } = fake(), ask = async () => (await live({ symbols: ["S0", "S1"], open: "S0" })).quotes;
+  await ask();
+  state.now += 6000;
+  const { S0, S1 } = await ask();
+  assert.deepEqual([S0!.at, S1!.at], [TRADING + 6000, TRADING].map((when) => Math.floor(when / 1000) * 1000));
+});
+
 test("asks in batches of 20, for the open stock again after five seconds and for the others after twenty", async () => {
   const { state, live } = fake();
   const symbols = Array.from({ length: 45 }, (_, i) => `S${i}`);
