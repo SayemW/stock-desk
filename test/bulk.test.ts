@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { History } from "../src/shared/types.ts";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { allBars, bulkStatus, covers, download } = await import("../src/server/bulk.ts");
+const { allBars, bulkStatus, covers, download, freshSince } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
 const { HttpError } = await import("../src/server/fetch.ts");
 
@@ -69,4 +69,14 @@ test("counting the stocks doesn't read through their prices", () => {
   const plan = (sql: string) => String(db.prepare(`EXPLAIN QUERY PLAN ${sql}`).get()!.detail);
   assert.match(plan("SELECT symbol, outcome, fetched_at FROM prices"), /COVERING INDEX/);
   assert.match(plan("SELECT symbol FROM prices WHERE reading IS NOT 1"), /COVERING INDEX/);
+});
+
+test("prices from during a session are fetched again once it's over, and only once", async () => {
+  const at = (time: string) => Date.parse(`2026-12-${time}:00Z`), iso = (now: number) => new Date(freshSince(now)).toISOString();
+  // New York trades until 21:00 UTC, and until 18:00 on the 24th.
+  assert.equal(iso(at("23T20:59")), "2026-12-23T08:59:00.000Z");
+  assert.equal(iso(at("23T22:14")), "2026-12-23T10:14:00.000Z");
+  assert.equal(iso(at("23T22:15")), "2026-12-23T21:00:00.000Z");
+  assert.equal(iso(at("24T19:15")), "2026-12-24T18:00:00.000Z");
+  assert.equal(iso(at("26T15:00")), "2026-12-26T03:00:00.000Z", "no session since");
 });

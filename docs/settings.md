@@ -26,7 +26,8 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
   That's only for the first start. The top bar says how far it is and how long it still takes. You can close
   the app. It carries on where it stopped.
 - **From then on:** the app works out its own ratings from those prices. While it runs, it looks every
-  hour for new prices and published data.
+  hour for new prices and published data. A trading day's own prices come from an hour and a quarter after
+  its close. Until then, what was fetched during the day counts, and the live prices on the page are newer.
 
 The local database in `data/` holds downloaded data and watchlists. Downloads leave lists alone.
 Screens, alerts, notes and preferences stay in this browser. Clearing site data removes them.
