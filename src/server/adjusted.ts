@@ -162,13 +162,14 @@ function empty(none: string, today: string, splits: readonly Split[] = []): Kept
 const NOT_PER_SHARE = "not sure: its adjusted figures are many times the official ones";
 const without = (rows: readonly Row[]) => ({ rows: rows.map((r): Row => ({ ...r, adjusted: { now: null, before: null }, how: NOT_PER_SHARE })), growth: noGrowth(NOT_PER_SHARE) });
 
+const OPPOSITE = "not sure: a year later it has the other sign";
 /** Where a release gives a quarter and the one a year later gives it with the other sign, one of them is misread, and nobody knows which. */
 function withoutOpposites(rows: readonly Row[]): Row[] {
   const opposite = new Set(rows.flatMap((r) => rows.filter((later) => {
     const isYearLater = Math.abs(daysBetween(r.quarter!, later.quarter!) - YEAR) <= NEAR, { now } = r.adjusted, { before } = later.adjusted;
     return isYearLater && now !== null && before !== null && Math.abs(now) >= 0.05 && Math.abs(now + before) < 0.0051;
   }).flatMap((later) => [r, later])));
-  return rows.map((r) => (opposite.has(r) ? { ...r, adjusted: { now: null, before: null }, how: "not sure: a year later it has the other sign" } : r));
+  return rows.map((r) => (opposite.has(r) ? { ...r, adjusted: { now: null, before: null }, how: OPPOSITE } : r));
 }
 
 /** What there is to keep of a company after its latest filings, and how many times a release was read for it. */
@@ -195,8 +196,10 @@ export async function readAdjusted(symbol: string, cik: number, before: Kept | n
     const yearEnd = number ? yearsBefore(newest, (number % 4) / 4) : years.at(-1)?.end;
     if (isNeverPerShare([...rows, ...older])) return { ...without(rows), older: [], years: [] };
     const full = yearEnd ? await rowsOf(symbol, ask, YEARS_BACK.map((n) => yearsBefore(yearEnd, n)), 12) : [];
-    const signed = withoutOpposites([...rows, ...older]);
-    return { growth: await growthOf(newest, number), rows: signed.slice(0, rows.length), older: signed.slice(rows.length).filter((r) => r.adjusted.now !== null), years: full };
+    const signed = withoutOpposites([...rows, ...older]), growth = await growthOf(newest, number);
+    // The growth adds up what the same releases say, so it goes with them.
+    const isOpposite = signed.some((r) => r.how === OPPOSITE && r.filing && growth.filings.includes(r.filing));
+    return { growth: isOpposite ? noGrowth(OPPOSITE) : growth, rows: signed.slice(0, rows.length), older: signed.slice(rows.length).filter((r) => r.adjusted.now !== null), years: full };
   }
 
   async function growthOf(newest: string, number: number | null): Promise<Growth> {

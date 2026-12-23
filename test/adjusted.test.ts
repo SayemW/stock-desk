@@ -194,8 +194,12 @@ test("a quarter that a release a year later gives with the other sign isn't take
   const one = company(17), last = two(adjusted(13));
   const text = async (url: string) => { const html = await one.source.text(url); return url.includes("000017/") ? html.replace(`<td>${last}</td>`, `<td>(${last})</td>`) : html; };
   await bringUpToDate("ONE", { ...one.source, text });
-  const { quarters, older } = adjustedOf("ONE")!, there = [...quarters, ...older].map((q) => q.end);
+  const { quarters, older, growth } = adjustedOf("ONE")!, there = [...quarters, ...older].map((q) => q.end);
   assert.deepEqual([there.includes(ends[17]!), there.includes(ends[16]!), there.includes(ends[13]!), there.includes(ends[12]!)], [false, true, false, true]);
+  assert.equal(growth, null);
+  assert.equal(growthRows()[0]!.growth.how, "not sure: a year later it has the other sign");
+  await bringUpToDate("TWO", one.source);
+  assert.notEqual(adjustedOf("TWO")!.growth, null);
 });
 
 test("a company without releases is remembered with the reason, and a failure leaves what was there", async () => {
