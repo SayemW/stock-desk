@@ -36,7 +36,8 @@ the build, so it can't tell when GitHub starts nothing at all. The yellow line c
 
 - **Room on the host:** past days stay at about 240 of 500 MB, as each night clears what is over a year old. Up to nine nights left out in a row
   are made up for.
-- **A failed or missed build:** there are up to five starts a night, and each looks first whether the day is there.
+- **A failed or missed build:** there are up to five starts a night, and each looks first whether the day is there. GitHub may start one
+  hours late or not at all: on the first night one of two came, at 02:25 UTC.
 - **Alerts and people's own things:** the key for messages has no end. It must never be lost, though: it's in the database, and with a new one
   everybody would have to switch messages on again.
 - **Ratings:** only the limits in dollars lose a little of their meaning, over many years.
