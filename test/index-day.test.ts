@@ -47,8 +47,16 @@ test("without the day nothing is made, kept or sent, and a missing day is still 
   const read = (file: string) => readFileSync(`.github/workflows/${file}.yml`, "utf8"), daily = read("daily");
   const steps = `${daily}${read("upload")}`.split("\n      - ");
   const [builds, nights, sends, keeps, publishes] = ["scripts/daily.ts out", "scripts/night.ts", "upload.ts night", "scripts/daily-keep.ts", "daily-publish.ts out"].map((what) => steps.filter((step) => step.includes(what)));
-  assert.deepEqual([builds, nights, sends, keeps, publishes].map((all) => all!.length), [1, 2, 2, 1, 1]);
-  for (const step of [builds, nights, sends, keeps, publishes].flat()) assert.match(step!, /if: (always\(\) && )?steps\.yahoo\.outputs\.there == 'true'\n/);
+  assert.deepEqual([builds, nights, sends, keeps, publishes].map((all) => all!.length), [1, 4, 3, 1, 1]);
+  for (const step of [builds, nights, sends, keeps, publishes].flat()) assert.match(step!, /if: (always\(\) && )?steps\.(yahoo|history)\.outputs\.there == 'true'( && steps\.lean\.outcome != 'success')?\n|if: steps\.still\.outputs\.due == 'true'\n/);
+  // Those that go by another step hang on the day by that one.
+  const goesBy = (id: string, by: string) => {
+    const its = steps.filter((step) => step.includes(`\n        id: ${id}\n`));
+    assert.ok(its.length && its.every((step) => step.includes(`\n        if: steps.${by}\n`)), id);
+  };
+  goesBy("still", "made.outcome == 'success'");
+  goesBy("made", "history.outputs.there == 'true'");
+  goesBy("history", "yahoo.outputs.there == 'true'");
   // The job that opens the issue runs in any case, and goes by what is published.
   assert.match(daily, /\n {2}watch:\n {4}needs: build\n {4}if: always\(\)\n/);
 });
