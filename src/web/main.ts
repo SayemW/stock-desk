@@ -289,9 +289,9 @@ async function onAddress() {
   if (symbol !== stock.symbol) void stock.select(symbol);
 }
 
-/** Outside trading hours the next rows are asked for as well: one opened from there then has its price at once. */
+/** Outside trading hours the next rows are asked for as well: one opened from there then has its price at once. Those in view come first, as only so many are asked for. */
 const NEXT = 10;
-const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => table.visible(isOpen(Date.now()) ? 0 : NEXT).filter((symbol) => !isGroup(symbol)), show: showLive });
+const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => [...table.visible(), ...(isOpen(Date.now()) ? [] : table.visible(NEXT))].filter((symbol) => !isGroup(symbol)), show: showLive });
 const streamOther = startStream({ open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol), heard: stock.outside, look: stock.outside });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
