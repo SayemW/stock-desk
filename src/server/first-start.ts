@@ -11,10 +11,15 @@ export function likelyFirst(symbols: readonly string[]): string[] {
   return symbols.toSorted((a, b) => (of(a) === of(b) ? 0 : of(b) - of(a)));
 }
 
+const settledOnes = () => new Set(db.prepare("SELECT symbol FROM prices WHERE bars IS NOT NULL OR outcome = 'none'").all().map((r) => String(r.symbol)));
+
 /** How many have whole days, of any age, or none to give. */
-export function settled(symbols: readonly string[]): number {
-  const have = new Set(db.prepare("SELECT symbol FROM prices WHERE bars IS NOT NULL OR outcome = 'none'").all().map((r) => String(r.symbol)));
-  return symbols.filter((s) => have.has(s)).length;
+export const settled = (symbols: readonly string[]): number => symbols.length - unsettled(symbols).length;
+
+/** Those still to be asked for. */
+export function unsettled(symbols: readonly string[]): string[] {
+  const have = settledOnes();
+  return symbols.filter((s) => !have.has(s));
 }
 
 /** Whether the first download isn't over: also after a restart on the way. */

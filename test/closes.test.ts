@@ -67,15 +67,15 @@ test("closes are fetched 20 at a time, a lost day's by the short answer, and the
     return Response.json(short ? { spark: { result: names.map((symbol) => ({ symbol, response: [entry([all.at(-1)!], price(398))] })) } } : answer(all.filter(([d]) => d !== "2026-12-22"), names));
   };
   assert.equal(await downloadCloses(symbols, { client: client(3) }), "stopped");
-  assert.equal([...closesOnly()].length, 20);
+  assert.equal([...closesOnly("")].length, 20);
   asked.length = 0;
   assert.equal(await downloadCloses(symbols, { client: client(0) }), "all");
   assert.equal(asked.length, 4, "the first 20 are there already");
-  const { bars, firstTrade } = [...closesOnly()].find(({ symbol }) => symbol === "S0")!;
+  const { bars, firstTrade } = [...closesOnly("")].find(({ symbol }) => symbol === "S0")!;
   assert.deepEqual([bars.length, bars.at(-2)!.close, firstTrade], [400, price(398), "1990-01-02"]);
   db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at) VALUES ('S0', 'ok', '[]', 1)").run();
   assert.equal(closesCount(), 44, "whole days take the closes' place");
-  assert.equal([...closesOnly()].length, 45, "days that came after they were read don't take the stock out of the table");
+  assert.equal([...closesOnly("")].length, 45, "days that came after they were read don't take the stock out of the table");
 });
 
 test("from closes comes what whole days give, or nothing", () => {
