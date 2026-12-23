@@ -1,0 +1,9 @@
+name: Desktop trial
+# Register the Run workflow button. Choose misty/desktop-trial in the branch menu.
+on: workflow_dispatch
+permissions: {}
+jobs:
+  select-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Select misty/desktop-trial from the branch menu to run the comparison."
