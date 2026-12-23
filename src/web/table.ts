@@ -1,6 +1,6 @@
 import { newYork } from "../shared/calendar.ts";
 import { atPrice, type LiveQuote, type Stored as StoredValues } from "../shared/live.ts";
-import { choices, editColumns, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
+import { choices, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
 import type { StockRow } from "../shared/industry.ts";
 import type { Row } from "../shared/types.ts";
@@ -9,6 +9,7 @@ import { own } from "./keep.ts";
 import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
 import { rowPicks } from "./picking.ts";
+import { loadLater } from "./build.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
 import { columns, compare, earnedOf, fill, groupColumns, read, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
@@ -70,7 +71,7 @@ class StockTable {
     this.wrap.style.overflowAnchor = "none";
     this.wrap.addEventListener("scroll", () => this.paint());
     new ResizeObserver(() => this.paint(true)).observe(this.wrap);
-    document.querySelector<HTMLButtonElement>("#columns")!.onclick = () => editColumns(this.view, next => this.configure(next));
+    document.querySelector<HTMLButtonElement>("#columns")!.onclick = () => void loadLater().then(({ editColumns }) => editColumns(this.view, next => this.configure(next)), () => alert("The server didn't answer. Please try again."));
     flags.attach({
       symbols: () => this.entries.map(e => e.symbol),
       redraw: () => { this.header(); this.draw(); },
@@ -161,7 +162,7 @@ class StockTable {
   draw() {
     this.ordered = this.entries.filter(e => this.flags.shows(e.symbol)).map(e => {
       const row = this.extra.get(e.symbol);
-      const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, loadFailed: false }) };
+      const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, closesOnly: row.closesOnly, loadFailed: false }) };
       return this.priced(rated);
     });
     const sort = this.sort;
