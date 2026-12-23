@@ -1,6 +1,10 @@
 name: Owners
 on:
-  # By hand only, until the first numbers have been looked at. Then also on Sundays, when the daily data isn't built.
+  # On Sundays, when the daily data isn't built. It ends at once unless SEC has a new quarter, and until
+  # the first count has been published by hand. The second start is for when the first was left out or failed.
+  schedule:
+    - cron: "23 9 * * 0"
+    - cron: "41 17 * * 0"
   workflow_dispatch:
     inputs:
       new:
@@ -30,25 +34,39 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --omit=dev --include=optional --ignore-scripts
-      - run: node scripts/owners-publish.ts fetch owners
-        # Only these two steps get the token: the others run code that others wrote.
+      - id: look
+        if: github.event_name == 'schedule'
+        # Only this step and the two with `owners-publish.ts` below get the token: the others run code that others wrote.
+        run: node --disable-warning=ExperimentalWarning scripts/owners-publish.ts look
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: node --disable-warning=ExperimentalWarning scripts/owners.ts owners "$NEW"
-        env:
-          NEW: ${{ inputs.new }}
-      - if: inputs.publish
-        run: node scripts/owners-publish.ts publish owners
+      - id: get
+        if: github.event_name != 'schedule' || steps.look.outputs.needed == 'true'
+        run: node --disable-warning=ExperimentalWarning scripts/owners-publish.ts fetch owners
         env:
           GH_TOKEN: ${{ github.token }}
-      # To look at a trial's numbers. Only what SEC itself publishes is in it.
-      - if: ${{ !inputs.publish }}
+      - if: steps.get.outcome == 'success'
+        run: npm ci --omit=dev --include=optional --ignore-scripts
+      - id: count
+        if: steps.get.outcome == 'success'
+        run: node --disable-warning=ExperimentalWarning scripts/owners.ts owners "$NEW"
+        env:
+          NEW: ${{ inputs.new || '1' }}
+      # Nobody looks at it before it's published, so what looks wrong ends the run here, and the last count stays.
+      - if: steps.count.outcome == 'success'
+        run: node --disable-warning=ExperimentalWarning scripts/owners-check.ts owners
+      - id: publish
+        if: steps.count.outcome == 'success' && (github.event_name == 'schedule' || inputs.publish)
+        run: node --disable-warning=ExperimentalWarning scripts/owners-publish.ts publish owners
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # To look at the numbers of a trial, or of a count that was refused. Only what SEC itself publishes is in it.
+      - if: ${{ !cancelled() && steps.count.outcome == 'success' && steps.publish.outcome != 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: owners
           path: |
             owners/*.parquet
-            owners/*.gz
+            owners/owners-*.gz
             owners/manifest.json
           retention-days: 14
