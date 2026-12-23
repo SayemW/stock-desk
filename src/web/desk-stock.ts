@@ -1,12 +1,11 @@
 // What the page asks about one stock or an index, read out of its ready-made file.
 import { readBars, type ShortBars } from "../shared/files.ts";
-import { INDEXES } from "../shared/market.ts";
+import { INDEXES, indexFigures } from "../shared/market.ts";
 import type { StockValues, Value } from "../shared/measure-types.ts";
 import { quote, type Quote } from "../shared/alerts.ts";
 import { MEASURES } from "../shared/measures.ts";
 import { daysBetween } from "../shared/periods.ts";
 import { historyOf, recentFinancials, type MarketFile } from "../shared/ready.ts";
-import { priceFigures } from "../shared/series.ts";
 import type { Rated } from "../shared/strength.ts";
 import type { Bar, History, Row } from "../shared/types.ts";
 import type { Nightly } from "./night.ts";
@@ -81,7 +80,10 @@ export function makeAbout(ask: Ask) {
     },
     indexQuote: (symbol: string): Promise<Quote> => ask(async (night) => quote(await indexBars(night, symbol))),
     indexRow: ({ symbol, name }: { symbol: string; name: string }): Promise<Row> =>
-      ask(async (night) => ({ symbol, name, ...priceFigures(await indexBars(night, symbol)), epsChange: null, salesChange: null })),
+      ask(async (night) => {
+        const [bars, { day }] = await Promise.all([indexBars(night, symbol), night.file<MarketFile>("market")]);
+        return { symbol, name, ...indexFigures(bars, day), epsChange: null, salesChange: null };
+      }),
     /** All of an index's prices, by the week; null for a stock, whose older prices no file has. */
     whole(symbol: string): Promise<History> | null {
       if (!isIndex(symbol)) return null;

@@ -1,4 +1,5 @@
-// When a night has to be made.
+// Whether a night's files still have to be made. The host's clock, which starts the build, and the build's own
+// step go by this one rule.
 import { lastClosedSession, newYork, OPENS } from "./calendar.ts";
 import { AGAIN, FORM, formOf } from "./ready.ts";
 
@@ -14,6 +15,9 @@ export function isMorning(now: number): boolean {
   return minutes >= 3 * 60 && minutes < OPENS - TAKES;
 }
 
-/** Whether the night with this name, null for none, has to be made: asked by GitHub's timer and by the host's. */
+/**
+ * Yes unless those of the last session are online, in the form that this code makes. In the morning also where a
+ * price's jump was unexplained. `online` is the night's name.
+ */
 export const isDue = (online: string | null, now: number) =>
   !online?.startsWith(`${lastClosedSession(now, SETTLED)}-`) || formOf(online) !== FORM || (online.endsWith(AGAIN) && isMorning(now));

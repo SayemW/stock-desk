@@ -1,6 +1,5 @@
-// Whether the night's files still have to be sent: yes unless those of the last session are online,
-// in the form that this code makes. In the morning also where a price's jump was unexplained. So a night
-// that failed is made up for at the build's next start. For GitHub's own steps, as `due=true`.
+// Whether the night's files still have to be sent (src/shared/night-due.ts). So a night that failed is made up
+// for at the build's next start. For GitHub's own steps, as `due=true`.
 //   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/night-due.ts
 import { appendFileSync } from "node:fs";
 import { nightOnline } from "./look.ts";

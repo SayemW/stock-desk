@@ -2,11 +2,11 @@
 import { companyNumbers } from "../shared/company-numbers.ts";
 import { companyOn, historyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
-import { INDEXES } from "../shared/market.ts";
+import { INDEXES, indexFigures } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import { ratedBefore, type Rated } from "../shared/strength.ts";
-import type { Company, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
+import type { Bar, Company, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
 import { storedCompany } from "./companies.ts";
 import { cached } from "./db.ts";
 import { HttpError } from "./fetch.ts";
@@ -51,12 +51,18 @@ async function infoOf(symbol: string): Promise<Pick<SymbolInfo, "name" | "receip
   return INDEXES.find((i) => i.symbol === symbol) ?? (await allSymbols()).find((s) => s.symbol === symbol) ?? { name: symbol };
 }
 
+async function indexRow(index: Pick<Row, "symbol" | "name">, bars: Bar[], day?: string): Promise<Row> {
+  const market = await history(INDEX), newest = (day ? historyOn(market, day) : market).bars.at(-1)?.time ?? "";
+  return { ...index, ...indexFigures(bars, newest), epsChange: null, salesChange: null };
+}
+
 export async function row(symbol: string, day?: string): Promise<Row> {
   const all = await history(symbol), prices = day ? historyOn(all, day) : all;
   if (!prices.bars.length) throw new HttpError(404, `${symbol} wasn't traded yet`);
   const { name, receipt } = await infoOf(symbol);
+  if (INDEXES.some((i) => i.symbol === symbol)) return indexRow({ symbol, name }, prices.bars, day);
   // The price columns still show if SEC can't be reached.
-  const found = INDEXES.some((i) => i.symbol === symbol) ? null : await figures(symbol, prices, day).catch(() => null);
+  const found = await figures(symbol, prices, day).catch(() => null);
   const last = found?.quarters.at(-1);
   return {
     symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null,

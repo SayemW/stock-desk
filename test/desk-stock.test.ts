@@ -35,6 +35,8 @@ const files: Record<string, unknown> = {
   } }),
   market: { day: END, updated: `${END}T22:30:00.000Z`, market, indexes: { "^GSPC": shortBars(bars(730)) } } satisfies MarketFile,
   "index/^IXIC": shortBars(bars(700)),
+  // Yahoo lacked its newest day.
+  "index/^DJI": shortBars(bars(700).slice(0, -1)),
   "weeks/^GSPC": shortBars(bars(1500)),
   "stock/OLD": stock("OLD", 730, "1999-01-04", { company, older }),
   "stock/NEW": stock("NEW", 30, "2026-11-20"),
@@ -88,6 +90,8 @@ test("rows, the market and the indexes", async () => {
   const row = await ask<Row>("row/OLD"), index = await ask<Row>("row/^IXIC");
   assert.deepEqual([row.price, row.change, row.marketValue, row.description], [829, 1, 829_000, "Semiconductors"]);
   assert.deepEqual([index.name, index.price, index.epsChange], ["Nasdaq Composite", 799, null]);
+  const late = await ask<Row>("row/^DJI");
+  assert.deepEqual([late.price, late.change, late.volumeVsAverage, index.change !== null], [798, null, null, true]);
   assert.deepEqual(await ask("market"), market);
   assert.deepEqual((await ask<{ symbol: string }[]>("search?q=nasdaq")).map((s) => s.symbol), ["^IXIC"]);
 });

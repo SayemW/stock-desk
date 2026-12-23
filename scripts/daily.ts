@@ -69,6 +69,8 @@ console.log(`Building ${session}${WITH_PRICES ? ", prices included" : ", without
 // Yesterday's list may still be stored, without the day's new listings.
 const symbols = (await allSymbols(3_600_000)).map((s) => s.symbol);
 const wanted = new Set(symbols), before = lastKnown(db, wanted);
+// Kept from here on: an hour later Yahoo may have its latest day empty for a while.
+await history("^GSPC");
 await bringUpToDate(symbols, session);
 console.log(changesSince(before, lastKnown(db, wanted)));
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
