@@ -1,6 +1,6 @@
 // The price after the close, in the night and before the open. Only shown: whatever is worked out stays with regular trading.
 import { closesAt, isOpen, isSession, newYork, OPENS, sessionBefore } from "./calendar.ts";
-import { SPARK, yahooName } from "./spark.ts";
+import { anew, SPARK, yahooName } from "./spark.ts";
 
 export interface Outside {
   symbol: string;
@@ -42,7 +42,7 @@ export const outsideStale = (fetched: number, now: number) => now - fetched >= (
 export const outsideUrl = (host: string, name: string) => `${host}/chart/${encodeURIComponent(name)}?range=1d&interval=60m&includePrePost=true`;
 
 /** The same of up to 20 stocks at once, by Yahoo's own symbols. */
-export const outsidesUrl = (names: readonly string[]) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=60m&includePrePost=true`;
+export const outsidesUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=60m&includePrePost=true${anew(now, FRESH)}`;
 
 type Day = { meta: { regularMarketPrice?: number; regularMarketTime?: number; /** The latest of all, the night's too, but without its time. */ fulldayPrice?: number }; timestamp?: number[]; indicators: { quote: { close?: (number | null)[] }[] } };
 export interface OutsideAnswer { chart: { result?: Day[] } }

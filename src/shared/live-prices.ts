@@ -31,8 +31,8 @@ export function parseSpark(symbols: string[], answer: SparkAnswer, over: boolean
   }));
 }
 
-const withBar = (quote: LiveQuote, { bar: { close }, previousClose }: Today): LiveQuote =>
-  ({ ...quote, price: close, change: previousClose ? percentChange(close, previousClose) : quote.change });
+const withBar = (quote: LiveQuote, { bar: { close }, previousClose, at }: Today): LiveQuote =>
+  ({ ...quote, price: close, at: at || quote.at, change: previousClose ? percentChange(close, previousClose) : quote.change });
 
 /** What was asked for, checked: the page sends this, but anything on this computer could. */
 export function readRequest(body: unknown): { symbols: string[]; open: string | null } {
@@ -58,11 +58,11 @@ export const liveBudget = (clock = Date.now) => allowance(MOST, clock);
  * Asks for many stocks, as many in one request as Yahoo takes. A stock that is in a request already isn't asked for
  * in another one, with other rows in view. `keep` is told when an answer was asked for, too.
  */
-function inBatches({ ask }: Patient, clock: () => number, spare: () => boolean, urlOf: (names: string[]) => string, keep: (symbols: string[], answer: unknown, asked: number) => void) {
+function inBatches({ ask }: Patient, clock: () => number, spare: () => boolean, urlOf: (names: string[], now: number) => string, keep: (symbols: string[], answer: unknown, asked: number) => void) {
   const asking = new Map<string, Promise<void>>();
   function askOne(symbols: string[]) {
     const asked = clock();
-    const job = ask(urlOf(symbols.map(yahooName)), (answer) => keep(symbols, answer, asked)).finally(() => { for (const s of symbols) asking.delete(s); });
+    const job = ask(urlOf(symbols.map(yahooName), asked), (answer) => keep(symbols, answer, asked)).finally(() => { for (const s of symbols) asking.delete(s); });
     for (const s of symbols) asking.set(s, job);
     return job;
   }
