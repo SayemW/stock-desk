@@ -15,6 +15,7 @@
     "start": "node scripts/build.ts && node --disable-warning=ExperimentalWarning src/server/main.ts",
     "test": "node --disable-warning=ExperimentalWarning --import ./test/own-data.ts --test \"test/*.test.ts\"",
     "speed:page": "node --disable-warning=ExperimentalWarning --import ./test/own-data.ts test/page/switch.ts",
+    "speed:visit": "node --disable-warning=ExperimentalWarning --import ./test/own-data.ts test/page/visit.ts",
     "test:page": "node --disable-warning=ExperimentalWarning --import ./test/own-data.ts --test --test-concurrency=1 \"test/page/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0"

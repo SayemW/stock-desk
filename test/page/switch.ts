@@ -31,7 +31,7 @@ async function walk(symbols: string[]) {
       if (results.at(-1) !== row || performance.now() - due > 500) return;
       const current = location.hash === "#" + symbol;
       const chart = current && document.querySelector("#chartside:not(.waiting) #legend")?.textContent;
-      const figures = current && document.querySelector("#years tbody td");
+      const figures = current && document.querySelector("#years tbody td") && /RS Rating\s*\d/.test(document.querySelector("#ratings")?.textContent ?? "");
       // A task after the frame gives the browser a chance to paint.
       setTimeout(() => {
         if (results.at(-1) !== row) return;
@@ -68,8 +68,8 @@ try {
     await page.tab.waitForSelector("#chartside:not(.waiting) #legend span", { state: "attached" });
     const rows = await page.tab.evaluate(walk, stocks.slice(1).map(s => s.symbol));
     assert.deepEqual(rows.map(row => row.actual), rows.map(row => row.symbol), "one step per key in list order");
-    const chart = report(rows, "chart", 100);
-    const figures = report(rows, "figures", 150);
+    const chart = report(rows, "chart", 50);
+    const figures = report(rows, "figures", 50);
     assert.deepEqual(page.errors, []);
     assert.ok(chart && figures, "At least 48 of 50 switches must meet each deadline");
   } finally {

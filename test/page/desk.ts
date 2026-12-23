@@ -67,9 +67,9 @@ globalThis.fetch = async (input, init) => {
 };
 
 /** Fills the data folder, works out all ratings and starts the server. `asked` are the addresses outside it wanted. */
-export async function openDesk(extra: SymbolInfo[] = []): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
+export async function openDesk(extra: SymbolInfo[] = [], unlisted: SymbolInfo[] = []): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
   execFileSync(process.execPath, ["scripts/build.ts"], { stdio: ["ignore", "ignore", "inherit"] });
-  const stocks = [...STOCKS, ...extra];
+  const stocks = [...STOCKS, ...extra, ...unlisted];
   const symbols = stocks.map((s) => s.symbol), histories = new Map(symbols.map((s, i) => [s, historyOf(s, i)]));
   keep("symbols:3", stocks);
   const list = readLists(db, 0)[0]!;
