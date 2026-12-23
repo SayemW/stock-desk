@@ -2,7 +2,7 @@
 import { SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
-import { shareCounts, type CompanyFacts } from "./facts.ts";
+import { shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { factsIn, filesOf, ownFile, type OwnFile } from "./filing-facts.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
@@ -269,10 +269,10 @@ export async function filingState(symbol: string) {
 /** How many quarters and years every rating and screen reads. Those before them are kept apart. */
 const QUARTERS = 9, YEARS = 6;
 
-/** Everything kept about a company, worked out the same way as the panel's figures. */
-export async function companyRecord(symbol: string, cik: number, splits: Split[]) {
+/** Everything kept about a company, worked out the same way as the panel's figures. `since`: splits before that day aren't known. */
+export async function companyRecord(symbol: string, cik: number, splits: Split[], since?: string) {
   const { facts: own, announcements, reports } = await withPredecessor(cik, symbol, await fetchFacts(cik));
-  const facts = await withOwnFiles(await withJointReports(own, reports, fetchFacts), reports);
+  const all = await withOwnFiles(await withJointReports(own, reports, fetchFacts), reports), facts = since ? withoutShares(all, since) : all;
   const { quarters, years, currency, missing } = financials(facts, splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {

@@ -69,6 +69,7 @@ test("a company with a report missing is fetched again, one without isn't", asyn
   const period = (sales: number | null) => ({ start: "", end: q2, eps: null, sales, epsChange: null, salesChange: null, epsDerived: false, salesDerived: false, announced: null });
   const none = { eps: null, sales: null };
   const source = {
+    oldSplits: async () => [],
     state: async () => ({ cik: 1, sic: "", industry: "", latest: "b" }),
     record: async () => (records++, { quarters: [period(records > 1 ? 12 : null)], years: [], annual: {} as never, shares: 1, trailing: none, trailing5: none, annuals: [], counts: [] }),
   };
