@@ -11,6 +11,18 @@ import type { Company, Financials, History, Market, SymbolInfo } from "./types.t
 /** How the name of a set begins that one's own computer makes. */
 export const HOME = "home-";
 
+/**
+ * The number of the form that the files have, which a night carries in its name. It goes up when this code couldn't do
+ * with the files of the code before, or that one with these: page and night then change over together (docs/ready-made.md).
+ */
+export const FORM = 1;
+/** As in 2026-12-22-f1-2230. */
+export const nameOfNight = (day: string, time: string) => `${day}-f${FORM}-${time}`;
+/** At the end of a night's name: a price jumped that day and nothing explains it yet, so it's made once more the next morning. */
+export const AGAIN = "-again";
+/** The first nights had none in their names. */
+export const formOf = (night: string) => Number(/^(?:home-)?\d{4}-\d\d-\d\d-f(\d+)-/.exec(night)?.[1] ?? 1);
+
 export interface StockFile extends SymbolInfo {
   /** When the figures of the whole set were ready, as the tables say too. */
   updated: string | null;

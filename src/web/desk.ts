@@ -69,7 +69,7 @@ function scoresIn({ asOf, symbols, value }: Stocks): { day: string | null; score
 /** How far the downloads are: a night's set is made only when everything is there. */
 function whole({ symbols, updated }: Stocks) {
   const all = { expected: symbols.length, loaded: symbols.length, noData: 0, failed: 0, running: false, complete: true };
-  return { ...all, companies: all, ranking: false, lateSince: null, ratingsFrom: null, night: updated };
+  return { ...all, companies: all, ranking: false, looking: false, lateSince: null, ratingsFrom: null, night: updated };
 }
 
 const AVERAGES = ["vsAverage:50:d", "vsAverage:200:d"];

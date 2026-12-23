@@ -1,13 +1,22 @@
 // The market as a whole: heavy selling in an index, and how many stocks are going along.
+import { isHalfDay } from "./calendar.ts";
+import { priceFigures } from "./series.ts";
 import type { Bar, Breadth } from "./types.ts";
 
+/** `needed`: without its newest day there is no night. One that isn't may end a day earlier, and then says so. */
 export const INDEXES = [
-  { symbol: "^GSPC", name: "S&P 500", volume: true },
-  { symbol: "^IXIC", name: "Nasdaq Composite", volume: true },
+  { symbol: "^GSPC", name: "S&P 500", volume: true, needed: true },
+  { symbol: "^IXIC", name: "Nasdaq Composite", volume: true, needed: true },
   // Their volume isn't the trading in their members, so heavy selling isn't counted.
-  { symbol: "^DJI", name: "Dow Jones Industrial", volume: false },
-  { symbol: "^RUT", name: "Russell 2000", volume: false },
+  { symbol: "^DJI", name: "Dow Jones Industrial", volume: false, needed: false },
+  { symbol: "^RUT", name: "Russell 2000", volume: false, needed: false },
 ];
+
+/** An index's figures for a list. Where it has no price of `day` yet, its last change isn't that day's and is left out. */
+export function indexFigures(bars: Bar[], day: string) {
+  const figures = priceFigures(bars);
+  return bars.at(-1)!.time < day ? { ...figures, change: null, volumeVsAverage: null } : figures;
+}
 
 /** A day counts when the index falls at least this much on more volume than the day before. */
 const FALL = 0.002;
@@ -16,6 +25,8 @@ const SESSIONS = 25;
 /** or once the index has closed this far above that day's close. */
 const RALLY = 0.05;
 
+const isFall = (day: Bar, before: Bar) => day.close <= before.close * (1 - FALL);
+
 /** The days of heavy selling that still count at the last bar, oldest first. */
 export function sellingDays(bars: Bar[]): string[] {
   const out: string[] = [];
@@ -23,10 +34,24 @@ export function sellingDays(bars: Bar[]): string[] {
   for (let i = bars.length - 1; i >= Math.max(1, bars.length - SESSIONS); i--) {
     const day = bars[i]!;
     const before = bars[i - 1]!;
-    if (day.close <= before.close * (1 - FALL) && day.volume > before.volume && since < day.close * (1 + RALLY)) out.push(day.time);
+    if (isFall(day, before) && day.volume > before.volume && since < day.close * (1 + RALLY)) out.push(day.time);
     since = Math.max(since, day.close);
   }
   return out.reverse();
+}
+
+/** Sessions that say what volume is usual, and the share of it below which a day's isn't whole yet. */
+const USUAL = 20, WHOLE = 0.6;
+
+/**
+ * The newest day, if it fell enough but its volume can't tell yet whether that was heavy selling. In the evening
+ * Yahoo may give an index about half of the day's volume, and the rest by the next day. Else null.
+ */
+export function unknownDay(bars: Bar[]): string | null {
+  const day = bars.at(-1), before = bars.at(-2);
+  if (!day || !before || !isFall(day, before) || day.volume > before.volume || isHalfDay(day.time)) return null;
+  const usual = bars.slice(-1 - USUAL, -1).map((b) => b.volume).sort((a, b) => a - b);
+  return day.volume < WHOLE * usual[Math.floor(usual.length / 2)]! ? day.time : null;
 }
 
 /** About a year of sessions. */

@@ -25,6 +25,12 @@ export function countable(kind: keyof typeof COUNTED, table: string = kind): voi
 
 const running = new Map<string, Promise<unknown>>();
 
+/** What was cached last under a key, whatever its age; null without any. */
+export function lastCached<T>(key: string): T | null {
+  const row = db.prepare("SELECT value FROM cache WHERE key = ?").get(key);
+  return row ? JSON.parse(String(row.value)) as T : null;
+}
+
 /**
  * The cached value if younger than `maxAge` ms, else a fresh one. If fetching fails an old value
  * is used. Callers asking for the same key at once share one fetch.

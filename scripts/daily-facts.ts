@@ -1,8 +1,10 @@
 // Counts what a day's download brought, and refuses one that isn't whole.
 import type { DatabaseSync } from "node:sqlite";
-import { problems, type DayFacts } from "./daily-check.ts";
+import { problems, type DayFacts, type Newest } from "./daily-check.ts";
 import type { Rankings } from "../src/server/rankings.ts";
-import type { Bar } from "../src/shared/types.ts";
+import { hasFigures, isRecent } from "../src/shared/periods.ts";
+import { INDEXES } from "../src/shared/market.ts";
+import type { Bar, History, Period } from "../src/shared/types.ts";
 
 interface Input {
   session: string;
@@ -44,16 +46,76 @@ function lastDays(db: DatabaseSync, wanted: ReadonlySet<string>, session: string
   return { upToDate, partial };
 }
 
+/** Days since the end of a quarter within which the next report has come: a year's last takes longest. */
+const RECENT = 200;
+
+/** Each stored company's quarters. Its filings are named by SEC's numbers only where it files quarterly reports: foreign ones needn't. */
+function* quartersOf(db: DatabaseSync, wanted: ReadonlySet<string>) {
+  const rows = db.prepare("SELECT symbol, filed, json_extract(data, '$.quarters') AS quarters FROM companies WHERE data IS NOT NULL");
+  for (const { symbol, filed, quarters } of rows.iterate()) {
+    if (wanted.has(String(symbol))) yield { symbol: String(symbol), files: /^\d+ \d{10}-/.test(String(filed)), quarters: JSON.parse(String(quarters ?? "[]")) as Period[] };
+  }
+}
+
+/** A quarter that is announced and not yet in SEC's data has no figures, and says nothing here. */
+export function newestFigures(db: DatabaseSync, wanted: ReadonlySet<string>, session: string): Newest {
+  const count = { companies: 0, eps: 0, sales: 0, waiting: 0 };
+  for (const { files, quarters } of quartersOf(db, wanted)) {
+    const last = files ? quarters.findLast(hasFigures) : undefined;
+    if (!last) continue;
+    count.companies++;
+    if (!hasFigures(quarters.at(-1)!)) count.waiting++;
+    if (!isRecent(last.end, Date.parse(session), RECENT)) continue;
+    if (last.eps !== null) count.eps++;
+    if (last.sales !== null) count.sales++;
+  }
+  return count;
+}
+
+/** The last quarter for which each company has earnings, and sales; "" for none. */
+export type LastKnown = Map<string, { eps: string; sales: string }>;
+export function lastKnown(db: DatabaseSync, wanted: ReadonlySet<string>): LastKnown {
+  const last = (quarters: Period[], what: "eps" | "sales") => quarters.findLast((q) => q[what] !== null)?.end ?? "";
+  return new Map([...quartersOf(db, wanted)].map(({ symbol, quarters }) => [symbol, { eps: last(quarters, "eps"), sales: last(quarters, "sales") }]));
+}
+
+/** For the log: too few for a limit say nothing there, as when a rule of ours goes wrong for a dozen companies. */
+export function changesSince(before: LastKnown, now: LastKnown): string {
+  const lost = (what: "eps" | "sales") => [...before].filter(([symbol, was]) => (now.get(symbol)?.[what] ?? "") < was[what]).map(([symbol]) => symbol);
+  const said = (list: string[]) => `${list.length}${list.length ? ` (${list.slice(0, NAMED).join(", ")}${list.length > NAMED ? ", …" : ""})` : ""}`;
+  return `Companies that lost their newest earnings since the day before: ${said(lost("eps"))}; their newest sales: ${said(lost("sales"))}`;
+}
+const NAMED = 20;
+
+type Index = (typeof INDEXES)[number];
+type Get = (symbol: string) => Promise<History>;
+
+/** The indexes that Yahoo has no prices of a session for. An error where it doesn't answer at all. */
+export async function lateIndexes(session: string, get: Get, indexes = INDEXES): Promise<Index[]> {
+  const all = await Promise.all(indexes.map(async (index) => ({ index, bars: (await get(index.symbol)).bars })));
+  return all.filter(({ bars }) => !bars.some((b) => b.time === session)).map(({ index }) => index);
+}
+
+export const lacking = (session: string, indexes: Index[]) => `Yahoo has no prices of ${session} for ${indexes.map((i) => i.name).join(", ")} yet`;
+
+/** The needed indexes have to be there up to the session, so they come first: without them an hour of downloads is for nothing. */
+export async function takeIndexes(session: string, get: Get): Promise<void> {
+  const late = await lateIndexes(session, get), needed = late.filter((i) => i.needed);
+  if (needed.length) throw new Error(lacking(session, needed));
+  if (late.length) console.warn(`${lacking(session, late)}. The night goes up without them`);
+}
+
 export function checkDay(db: DatabaseSync, input: Input): Downloaded {
   const { session, symbols, index, rankings } = input;
   const wanted = new Set(symbols);
   const prices = outcomes(db, "prices", wanted), companies = outcomes(db, "companies", wanted);
   const facts: DayFacts = {
     session, indexDay: index.at(-1)?.time ?? null, symbols: wanted.size,
-    prices: prices.counts, companies: companies.counts, ...lastDays(db, wanted, session),
+    prices: prices.counts, companies: companies.counts, newest: newestFigures(db, wanted, session), ...lastDays(db, wanted, session),
     rated: rankings?.grades.strength?.count ?? 0,
   };
-  const found = problems(facts);
+  const { newest } = facts, found = problems(facts);
+  console.log(`Of ${newest.companies} companies with quarterly reports, ${newest.eps} have earnings and ${newest.sales} have sales for a recent one; ${newest.waiting} have filed a newer one without data`);
   if (found.length || !rankings) throw new Error(`${session} isn't whole, so nothing is published:\n- ${found.join("\n- ")}`);
   return { ...input, rankings, facts, failed: [...new Set([...prices.failed, ...companies.failed])].sort() };
 }

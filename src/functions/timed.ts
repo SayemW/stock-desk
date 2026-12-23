@@ -11,7 +11,7 @@ import { HOLDS } from "./sessions.ts";
 import { checkAlerts, turn, type Known, type Met, type Source } from "../shared/alert-check.ts";
 import { newYork } from "../shared/calendar.ts";
 import { phaseAt, settledAt } from "../shared/live.ts";
-import type { KnownFile } from "../shared/ready.ts";
+import { FORM, formOf, type KnownFile } from "../shared/ready.ts";
 
 /**
  * Stocks looked at in one minute; with more, they take turns. The host allows 50 requests a call, but
@@ -31,14 +31,19 @@ interface Memory { alerts?: { version: number; all: Waiting[] }; known?: { night
 /** Its text is ours, so it may be logged; that of any other error may quote a file, with its prices. */
 class NoFile extends Error {}
 
-async function fileAt({ ASSETS, ADDRESS }: Env, path: string): Promise<Response> {
-  const file = await ASSETS.fetch(new URL(path, ADDRESS).href);
+async function fileAt({ NIGHT, ADDRESS }: Env, path: string): Promise<Response> {
+  const file = await NIGHT.fetch(new URL(path, ADDRESS).href);
   if (!file.ok || !file.body) throw new NoFile(`No ${path.split("/").at(-1)}: ${file.status}`);
   return file;
 }
 
 /** What each night's set is called, and its file for this check, which lies there zipped. */
-const nightOf = async (env: Env) => (await (await fileAt(env, "/n/current")).text()).trim();
+async function nightOf(env: Env): Promise<string> {
+  const night = (await (await fileAt(env, "/n/current")).text()).trim();
+  // For some minutes after an upload the night may be there before the code that can read it, or after.
+  if (formOf(night) !== FORM) throw new NoFile("It's of another form than this code reads");
+  return night;
+}
 const knownFile = async (env: Env, night: string) =>
   new Response((await fileAt(env, `/n/${night}/known`)).body!.pipeThrough(new DecompressionStream("gzip"))).json() as Promise<KnownFile>;
 
@@ -91,7 +96,7 @@ export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, min
     return memory.alerts.all;
   }
 
-  /** Without the file only the averages can't be checked. */
+  /** Without the file only the averages can't be checked, and wait until it's there. */
   async function knownOf(env: Env): Promise<KnownFile | null> {
     try {
       const night = await nightOf(env);
@@ -114,8 +119,9 @@ export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, min
     const looked = new Set(stocks), alerts = all.filter((a) => looked.has(a.symbol)), file = await knownOf(env);
     const found = await checkAlerts(alerts, { ...source, known: (symbol) => file && readKnown(file, symbol) }, now);
     const met = inTurns(found.met), first = met.slice(0, MOST_MET), failed = await tell(env, first, now);
-    // Without any prices nothing was compared. In the evening it goes on until all that was met is told.
-    const isDone = phaseAt(now) === "open" || (first.length === met.length && !failed);
+    // Without any prices nothing was compared. In the evening it goes on until all is looked at and told.
+    const isWhole = file !== null || alerts.every((a) => a.kind === "price");
+    const isDone = phaseAt(now) === "open" || (first.length === met.length && !failed && isWhole);
     if (found.failed.length < alerts.length && isDone) await saveChecked(env.DB, now);
     return { stocks: stocks.length, met: first.length - failed, later: met.length - first.length, failed: found.failed.length + failed };
   }

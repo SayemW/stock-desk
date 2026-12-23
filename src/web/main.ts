@@ -9,6 +9,7 @@ import { areNear, fetchAhead } from "./files.ts";
 import { likely, makeAhead, onRest } from "./ahead.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api } from "./api.ts";
+import { loadAhead, mayBeginAnew } from "./build.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
@@ -73,7 +74,7 @@ async function step(by: number) {
 
 const player = makePlayer($("#play"), () => void step(1));
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
-const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") },
+const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), ruler: $("#ruler"), types: $("#type"), indicators: $("#indicators") },
   { box: $("#compare"), load: getWhole, search: findSymbols }, alerts.chart);
 alerts.watch(() => chart.refreshAlerts());
 const panels = makePanels($("#strip"), $("#panel"), [
@@ -217,6 +218,7 @@ function onKey(event: KeyboardEvent) {
 const lookUpRankings = followRankings(setRankings);
 
 document.addEventListener("new-night", () => {
+  void mayBeginAnew();
   // A past day stays as it is.
   if (pastDay()) return;
   forget();
@@ -284,7 +286,7 @@ async function onAddress() {
 const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => table.visible().filter((symbol) => !isGroup(symbol)), show: showLive });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
-  ofList: [$("#rename-list"), $("#delete-list")], newScreen: () => $("#screens").click(),
+  actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
 });
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
 makeMenu("#more-button", "#more");
@@ -318,3 +320,4 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
+loadAhead();

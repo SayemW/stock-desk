@@ -1,10 +1,9 @@
 # The online version: ready-made files
 
-What the online version is made of, and who builds what. Nothing is published before the user says so.
-
-**The idea:** a nightly run works everything out and writes files. A free host (Cloudflare Workers) gives them out, and the
-browser does the rest: screens, sorting, lists, reports. Only sign-in, one's own things, live prices, news and alerts are
-functions. **One app, not two:** at home the same page reads the same files, made by the home server from its database when asked for. The
+The hosted version is by invitation. People sign in with Google. A nightly run builds
+files and Cloudflare Workers serve them. The browser can screen and sort the results.
+The host also handles accounts, saved data, live prices, news and alerts. At home the
+same page can read files prepared from the local database. The
 home server's sets are named `home-…`: how far the data is, the page then asks the server, and looks for a new
 set each time. There is none while a session is missing between the set and the live price.
 
@@ -63,32 +62,77 @@ large and the app doesn't need it.
 
 ```sh
 npm run build && DATA_DIR=... node scripts/ready.ts /some/new/folder      # holds prices: keep it to yourself
-node scripts/host-files.ts /some/new/folder 2026-12-22-2230               # into host/files
+node scripts/host-files.ts /some/new/folder 2026-12-22-f1-2230            # into host/files and host/night/files
 node test/google.ts 4700 &                                                # stands in for Google
 cd host && npm ci
 printf 'GOOGLE_CLIENT_ID=trial\nGOOGLE_CLIENT_SECRET=trial\nADDRESS=http://localhost:4600\nWHO=anyone\nGOOGLE_STAND_IN=http://localhost:4700\n' > .dev.vars
 npm run tables && npm run dev
 ```
 
-The settings are in `host/wrangler.jsonc`. Every address goes through the functions except the page's own files, which are named there. Of a
+**There are two Workers.** `stock-desk` (`host/wrangler.jsonc`) has the code and the page. `stock-desk-night` (`host/night/wrangler.jsonc`) has one
+night's files and no code. It has no address: only `stock-desk` reaches it, by the binding `NIGHT`, after asking who wants to know. So new code needs no
+night's files, and a night needs no new code. The night's Worker has to be there before the code that asks it. Table changes are additive so
+the code from before still runs, and one can go back to it. A test holds both.
+
+Every address of `stock-desk` goes through the functions except the page's own files, which are named there. Of a
 night's files only the kinds named in `src/functions/files.ts` are given out: `known` holds the last close of every stock and is for the check
 of the alerts alone. **Only tonight's set is sent,** not last night's too: keeping that would mean storing prices somewhere between two nights.
 A page that is open meanwhile begins anew with the new set.
 
+## When the page and the night don't fit each other
+
+Page, functions and night change at different times, and pages stay open for days. So:
+
+- **The form of the files has a number,** `FORM` in `src/shared/ready.ts`, and each night carries it in its name: `2026-12-22-f1-2230`. A page doesn't
+  take a night of another form. It stays with the one it has, and begins anew as soon as its newer build is there.
+- **`test/form.txt` holds the form,** read from the types. If a change alters it, `test/form.test.ts` fails and says what to do: raise `FORM` where
+  an open page couldn't read the new files, or only take over the new text where it could (a field that may be missing).
+- **With a new `FORM` the night goes first and the code right after it,** never the code alone: it would find no night that it can read.
+- **Past days are never made anew,** so `pastOf` has to go on reading every form that a kept day may have, whatever `FORM` says.
+- **An open page finds a newer build by `build.json`** (`src/web/build.ts`). It takes it with a new night, once a day, when nobody is looking at it. It
+  doesn't while somebody is typing or a window is open in it. What a click opens is fetched a few seconds after the page has opened, so an upload can't take it away.
+
 ## Sending it
 
-The workflow "Upload to the host" does it, by hand only: `scripts/night.ts` makes the night's files, `scripts/upload.ts` sends the tables, then the
-code and the files together. **Its key is in the GitHub environment `host`,** which only `main` may use.
-Everything else that's secret is typed in at the host itself and stays there. The two databases are found by their names, `stock-desk` and
+[Put main online](../.github/workflows/online.yml) checks and deploys the page and code.
+The [daily build](../.github/workflows/daily.yml) separately prepares and sends the night’s
+data. [Send a night to the host](../.github/workflows/upload.yml) is the manual route
+for resending a night or filling the past-day database. The deployment key lives in the
+GitHub environment `host`, restricted to `main`.
+Everything else that's secret is typed in at the host itself and stays there. One of these is `GITHUB_START`, with which the host's clock
+starts the daily build (`src/functions/build-start.ts`); GitHub's own timers are the second way. The two databases are found by their names, `stock-desk` and
 `stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
 
-**If an upload went wrong,** the workflow "Put the version before back online" changes code, page and files back together, in a minute or two. The
-databases stay as they are. **The settings typed in at the host go back as well,** so look at `INVITED` afterwards if it was changed since.
+**If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
+the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the
+code put back, the other one has to go back too.
+
+**With the code, the settings typed in at the host go back as well.** Before putting back an older version, look at the host whether it already had:
+- **`GITHUB_START`,** the key with which the host's timer starts the daily build. It's there since 23 December 2026, 04:12 UTC. Without it only GitHub's own timers are left.
+- **Today's `INVITED`.** Otherwise somebody taken out since is let in again.
+
+What's missing is typed in again afterwards, which makes a new version.
 
 **All that a night sends is made by `scripts/night.ts NEW_FOLDER [PAST_DAYS]`:** the files, the night's name and the past days, from the day's release and
 Yahoo's prices. It takes about an hour, needs no key and asks SEC nothing. If the release isn't out, or the day isn't whole, it ends with an error.
+Of the indexes only the S&P 500 and the Nasdaq have to have the day (`needed` in `src/shared/market.ts`). The Dow and the Russell may end a day earlier; the page then gives that day and no change.
+The workflows look first whether Yahoo has the day for those two (`scripts/day-there.ts`). Where only that is lacking, they end well, with a notice in the run, and the next start tries again.
+A file larger than its goal in `scripts/goals.ts` is named in the log and sent all the same; from twice the goal on it ends the night.
 
-## What isn't known until the user's account tries it
+**A price that about doubled or halved in a day** is asked for again at the end of `night.ts`, as Yahoo lists some splits only late in the evening. On
+that day alone Yahoo also gives the close before it on the new share count (`src/server/found-splits.ts`):
+
+- **The same close as ours:** the move is real and keeps its numbers. The one exception is a rise without more trades than usual. That looks like a split
+  Yahoo hasn't heard of, and is taken as real only after a week.
+- **A close that fits a split,** in any ratio: the days before are put on the new count.
+- **Neither, or no answer:** the days before are left out, so the stock has no change and no ratings. Without an answer that ends after a
+  week, as Yahoo has listed a late split by then. The night's name then ends in `-again`, and the
+  build's start in the morning makes that night once more, if it can be over before trading begins.
+
+What was found goes with the day's release, inside `ratings`: symbol, day and ratios, no price; real moves too. So a night made
+after trading has begun, when Yahoo no longer has an answer, still knows them. Once Yahoo has put its older prices right, it's no longer used.
+
+## What to measure on the host
 
 How long 6,000 files take to upload, whether Yahoo answers from the host's network, and the real processor time of a function.
 If Yahoo doesn't answer, the page shows the last close and says so.

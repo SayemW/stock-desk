@@ -13,7 +13,7 @@ import { inLine, isPushService, MOST_SENT, MOST_TOLD } from "../src/functions/pu
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { ruleOf } from "../src/server/online.ts";
 import { makeTimed, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
-import type { KnownFile } from "../src/shared/ready.ts";
+import { FORM, type KnownFile } from "../src/shared/ready.ts";
 import type { SparkDay } from "../src/shared/spark.ts";
 import { testD1 } from "./d1.ts";
 
@@ -46,7 +46,8 @@ function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked }), files: string[] = [];
   const env: Env = {
     DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, WHO: "anyone",
-    ASSETS: { async fetch(address) {
+    ASSETS: { fetch: async () => new Response(null, { status: 404 }) },
+    NIGHT: { async fetch(address) {
       const { pathname } = new URL(address);
       files.push(pathname);
       if (pathname === "/n/current") return new Response("2026-12-21-2230\n");
@@ -114,6 +115,24 @@ test("without the night's file prices are still checked", async () => {
   await ann.watch("NVDA", null, { kind: "sma50" });
   price("NVDA", 106);
   assert.equal((await timed.minute(env, NOW))!.sent, 1);
+});
+
+test("a night of another form isn't read, and what was met meanwhile is found once it fits", async (t) => {
+  const { env, timed, price, person, files, d1 } = open({ day: "2026-12-21", stocks: { NVDA: [100, 105, 90] } }), ann = await person("ann");
+  const log = t.mock.method(console, "error", () => {}), { NIGHT } = env, settled = clock("16:30");
+  await ann.allow();
+  await ann.watch("NVDA", null, { kind: "sma50" });
+  await ann.watch("NVDA", 104);
+  env.NIGHT = { fetch: async (address) => (address.endsWith("current") ? new Response(`2026-12-21-f${FORM + 1}-2230`) : NIGHT.fetch(address)) };
+  price("NVDA", 106, settled);
+  await timed.minute(env, settled);
+  assert.deepEqual(pushed.map((p) => ann.read(p.body).title), ["NVDA above 104.00"], "prices are checked all the same");
+  assert.deepEqual([files, log.mock.calls[0]!.arguments[1]], [[], "It's of another form than this code reads"]);
+  assert.ok((await alertChecks(d1)).checked < settled, "the evening's last look isn't over");
+  env.NIGHT = NIGHT;
+  await timed.minute(env, settled + MINUTE);
+  assert.equal(ann.read(pushed[1]!.body).title, "NVDA above its 50-day average, 105.00");
+  assert.equal(await timed.minute(env, settled + 2 * MINUTE).then((m) => m!.stocks), 0, "now it is");
 });
 
 test("one that fails stops no other, and is tried again; a browser that withdrew is forgotten", async () => {
@@ -217,7 +236,7 @@ test("a browser where somebody else signs in gets the messages of that person on
 
 test("a broken file of the night is told in the log without a piece of it", async (t) => {
   const { env, timed, price, person } = open(), ann = await person("ann"), log = t.mock.method(console, "error", () => {});
-  env.ASSETS = { fetch: async (address) => new Response(address.endsWith("current") ? "n" : gzipSync('{"day": 123.45 x')) };
+  env.NIGHT = { fetch: async (address) => new Response(address.endsWith("current") ? "n" : gzipSync('{"day": 123.45 x')) };
   await ann.watch("NVDA", null, { kind: "sma50" });
   price("NVDA", 101);
   await timed.minute(env, NOW);

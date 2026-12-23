@@ -1,15 +1,15 @@
 // What the page asks about one stock or an index, read out of its ready-made file.
 import { readBars, type ShortBars } from "../shared/files.ts";
-import { INDEXES } from "../shared/market.ts";
+import { INDEXES, indexFigures } from "../shared/market.ts";
 import type { StockValues, Value } from "../shared/measure-types.ts";
 import { quote, type Quote } from "../shared/alerts.ts";
 import { MEASURES } from "../shared/measures.ts";
 import { daysBetween } from "../shared/periods.ts";
 import { historyOf, recentFinancials, type MarketFile } from "../shared/ready.ts";
-import { priceFigures } from "../shared/series.ts";
 import type { Rated } from "../shared/strength.ts";
 import type { Bar, History, Row } from "../shared/types.ts";
 import type { Nightly } from "./night.ts";
+import { loadLater } from "./build.ts";
 
 const INDEX = "^GSPC";
 const BLANK: Record<string, Value> = Object.fromEntries(MEASURES.map(({ id }) => [id, null]));
@@ -19,11 +19,12 @@ const isIndex = (symbol: string) => INDEXES.some((index) => index.symbol === sym
 const GAP = 14;
 /** A file goes back two years, less a few days. */
 const FULL = 2 * 365 - GAP;
-/** Where the first day isn't known, a file that isn't full has all there is. */
+/** A file that isn't full has all there is, or days were left out of it that can't be compared: Yahoo would bring those back. */
 function hasOlder({ bars, firstTradeDate, fetchedAt }: History): boolean {
   const first = bars[0]?.time;
   if (first === undefined) return false;
-  return firstTradeDate === null ? daysBetween(first, fetchedAt.slice(0, 10) || bars.at(-1)!.time) > FULL : daysBetween(firstTradeDate, first) > GAP;
+  const isFull = daysBetween(first, fetchedAt.slice(0, 10) || bars.at(-1)!.time) > FULL;
+  return isFull && (firstTradeDate === null || daysBetween(firstTradeDate, first) > GAP);
 }
 
 async function indexBars(night: Nightly, symbol: string): Promise<Bar[]> {
@@ -50,7 +51,7 @@ async function measures(night: Nightly, symbol: string): Promise<StockValues> {
 async function numbers(night: Nightly, symbol: string) {
   const [file, index] = await Promise.all([night.stock(symbol), indexBars(night, INDEX)]);
   // Only the Numbers panel asks for it, whose script this is part of.
-  const { companyNumbers } = await import("./later.ts");
+  const { companyNumbers } = await loadLater();
   // Its prices and the S&P 500's end on the same day, as both are of one night.
   return file.company && companyNumbers(file.company, historyOf(file, ""), index, file.receipt ?? false, night.day === null ? undefined : Date.parse(night.day));
 }
@@ -79,7 +80,10 @@ export function makeAbout(ask: Ask) {
     },
     indexQuote: (symbol: string): Promise<Quote> => ask(async (night) => quote(await indexBars(night, symbol))),
     indexRow: ({ symbol, name }: { symbol: string; name: string }): Promise<Row> =>
-      ask(async (night) => ({ symbol, name, ...priceFigures(await indexBars(night, symbol)), epsChange: null, salesChange: null })),
+      ask(async (night) => {
+        const [bars, { day }] = await Promise.all([indexBars(night, symbol), night.file<MarketFile>("market")]);
+        return { symbol, name, ...indexFigures(bars, day), epsChange: null, salesChange: null };
+      }),
     /** All of an index's prices, by the week; null for a stock, whose older prices no file has. */
     whole(symbol: string): Promise<History> | null {
       if (!isIndex(symbol)) return null;

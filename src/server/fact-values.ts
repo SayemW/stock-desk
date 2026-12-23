@@ -1,5 +1,7 @@
 // The figures filed under some tags, one for each period, and the quarters that only show as a difference.
 import { credible, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
+import { atScale } from "./thousandfold.ts";
+import { withoutUnsplit } from "./unsplit.ts";
 import type { Split } from "../shared/types.ts";
 
 export interface Value {
@@ -7,6 +9,8 @@ export interface Value {
   end: string;
   val: number;
   derived: boolean;
+  /** Not on the same footing as the shorter periods within it, so that no quarter comes from it. */
+  apart?: true;
 }
 
 const DAY = 86_400_000;
@@ -16,16 +20,24 @@ export const days = (from: string, to: string) => (Date.parse(to) - Date.parse(f
 const isQuarter = (v: Value) => days(v.start, v.end) >= 75 && days(v.start, v.end) <= 120;
 export const isYear = (v: Value) => days(v.start, v.end) >= 350 && days(v.start, v.end) <= 380;
 
-/** One value per period, the latest filed (so restatements win), on today's share count. */
+/** A quarter's report has no reason to give a whole year: where it does, it's often last year's first quarter under the wrong dates. */
+const isAside = (f: Fact) => !!f.start && days(f.start, f.end) >= 350 && /^10-Q/.test(f.form ?? "");
+
+/** Whether `f` goes before what was seen for the same period: the latest filed does, so that restatements win. */
+const goesBefore = (f: Fact, seen: Fact) => (isAside(f) === isAside(seen) ? f.filed >= seen.filed : isAside(seen));
+
+/** One value per period, on today's share count. */
 export function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split[] | null): Value[] {
   const periods = new Map<string, Value>();
-  for (const facts of credible(data, tags, unit)) {
+  const currency = unit.endsWith("/shares") ? unit.slice(0, 3) : null;
+  const scaled = credible(data, tags, unit).map((list) => (currency ? atScale(data, list, currency, splits ?? []) : list));
+  for (const facts of scaled.map((list) => withoutUnsplit(list, splits ?? []))) {
     const latest = new Map<string, Fact>();
     for (const f of facts) {
       if (!f.start) continue;
       const key = `${f.start} ${f.end}`;
       const seen = latest.get(key);
-      if (!seen || f.filed >= seen.filed) latest.set(key, f);
+      if (!seen || goesBefore(f, seen)) latest.set(key, f);
     }
     for (const [key, f] of latest) {
       if (periods.has(key)) continue;
@@ -40,7 +52,7 @@ export function collect(data: CompanyFacts, tags: string[], unit: string, splits
 /** Adds the quarters that only show as the difference of two running totals from the same start. */
 export function withDerivedQuarters(values: Value[]): Value[] {
   const quarters = new Map(values.filter(isQuarter).map((v) => [v.end, v]));
-  const byStart = Map.groupBy(values, (v) => v.start);
+  const byStart = Map.groupBy(values.filter((v) => !v.apart), (v) => v.start);
   for (const totals of byStart.values()) {
     totals.sort((a, b) => a.end.localeCompare(b.end));
     for (let i = 1; i < totals.length; i++) {

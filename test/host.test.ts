@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 import { Hono } from "hono";
 import { fileRoutes } from "../src/functions/files.ts";
 import * as entry from "../src/functions/main.ts";
+import { BUILD_START } from "../src/functions/build-start.ts";
 import { DAILY, EVERY_MINUTE } from "../src/functions/timed.ts";
 import { MOST_AT_ONCE, readFiles } from "../src/shared/several.ts";
 import { isServed } from "../scripts/host-files.ts";
@@ -25,12 +26,15 @@ function open(isIn: boolean) {
     },
   } as unknown as Parameters<typeof fileRoutes>[1];
   const limits = { stocks: async (person: string, symbols: string[]) => void counted.push(`${person} ${symbols}, ${opened.length} opened`) } as unknown as Parameters<typeof fileRoutes>[2];
-  const ASSETS = { fetch: async (address: string) => {
+  // Each has only its own files, as the two Workers do.
+  const files = (has: (path: string) => boolean) => ({ fetch: async (address: string) => {
     const { pathname } = new URL(address);
     opened.push(pathname);
+    if (!has(pathname)) return new Response(null, { status: 404 });
     return pathname.includes("GONE") ? new Response(null, { status: 404 }) : new Response(pathname === "/n/current" ? `${NIGHT}\n` : pathname.includes("ZIP") ? gzipSync(pathname) : pathname, { status: pathname.includes("FAULT") ? 500 : 200 });
-  } };
-  const app = new Hono().route("/", fileRoutes({ ASSETS, ADDRESS }, checks, limits));
+  } });
+  const isNight = (path: string) => path.startsWith("/n/");
+  const app = new Hono().route("/", fileRoutes({ ASSETS: files((path) => !isNight(path)), NIGHT: files(isNight), ADDRESS }, checks, limits));
   return { opened, counted, ask: (path: string) => app.request(ADDRESS + path) };
 }
 
@@ -78,15 +82,17 @@ test("the last closes of all stocks, and whatever isn't named, are given to nobo
   assert.deepEqual(opened, []);
 });
 
-const settings = JSON.parse(readFileSync("host/wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "")) as {
+const read = (file: string) => JSON.parse(readFileSync(file, "utf8").replace(/^\s*\/\/.*$/gm, "")) as unknown;
+const settings = read("host/wrangler.jsonc") as {
   assets: { run_worker_first: string[]; html_handling: string }; triggers: { crons: string[] }; preview_urls: boolean;
+  services: { binding: string; service: string }[]; compatibility_date: string;
 };
 
 test("the host's settings open the page's own files and nothing else", () => {
   const [all, ...open] = settings.assets.run_worker_first;
   assert.equal(all, "/*");
   const isOpen = (path: string) => open.some((rule) => new RegExp(`^${rule.slice(1).replace(/[.]/g, "\\.").replace("*", ".*")}$`).test(path));
-  const page = ["main.js", "part-A1B2C3D4.js", "sign-in.js", "push.js", "page.css", ...readdirSync("src/web").filter(isServed)];
+  const page = ["main.js", "part-A1B2C3D4.js", "sign-in.js", "push.js", "page.css", "build.json", ...readdirSync("src/web").filter(isServed)];
   assert.deepEqual(page.filter((f) => !isOpen(`/${f}`)), ["index.html"], "the page itself is only for those signed in");
   assert.deepEqual(["/n/current", `/n/${NIGHT}/first`, "/auth/me", "/api/own", "/", "/main.js.map", "/part-A.js/x", "/_headers"].filter(isOpen), []);
   assert.deepEqual([settings.preview_urls, settings.assets.html_handling], [false, "none"]);
@@ -94,6 +100,32 @@ test("the host's settings open the page's own files and nothing else", () => {
 });
 
 test("the host's clock is the code's, and the entry has nothing but what the host takes", () => {
-  assert.deepEqual(settings.triggers.crons, [EVERY_MINUTE, DAILY]);
+  assert.deepEqual(settings.triggers.crons, [EVERY_MINUTE, DAILY, BUILD_START]);
   assert.deepEqual(Object.keys(entry), ["default"]);
+});
+
+test("the Worker with the night's files has no address and no code, and only the app's Worker is bound to it", () => {
+  const { $schema, ...night } = read("host/night/wrangler.jsonc") as Record<string, unknown>;
+  assert.ok($schema);
+  // All of it: a route, a domain or an address added here would show every price to anybody.
+  assert.deepEqual(night, {
+    name: "stock-desk-night", compatibility_date: settings.compatibility_date, workers_dev: false, preview_urls: false,
+    assets: { directory: "files", html_handling: "none", not_found_handling: "none" }, observability: { enabled: false },
+  });
+  assert.deepEqual(settings.services, [{ binding: "NIGHT", service: "stock-desk-night" }]);
+  // The host lets one call start 32 Workers at most: itself, and maybe one for each file. The host's runtime here doesn't count them.
+  assert.ok(1 + MOST_AT_ONCE <= 32, "so many stocks at once may fail on the host alone");
+});
+
+test("the tables only gain: the code from before still runs on them, so it can come back", () => {
+  for (const folder of ["migrations", "migrations-past"]) {
+    for (const file of readdirSync(folder)) {
+      const statements = readFileSync(`${folder}/${file}`, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim().replace(/\s+/g, " ")).filter(Boolean);
+      for (const one of statements) {
+        assert.match(one, /^(CREATE (TABLE|(UNIQUE )?INDEX) |ALTER TABLE \w+ ADD COLUMN |INSERT INTO )/i, `${file}: ${one}`);
+        // Code from before leaves a new column out when it writes a row.
+        if (/^ALTER/i.test(one) && /NOT NULL/i.test(one)) assert.match(one, /DEFAULT/i, `${file}: ${one}`);
+      }
+    }
+  }
 });

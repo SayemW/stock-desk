@@ -16,11 +16,12 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 /** Comments may say what they like: only what can show counts. */
 const shown = (path: string) => (path.endsWith(".ts") ? read(path).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "") : read(path));
 
-test("nothing on the page, in the help or in the README goes by an old name", () => {
+test("nothing on the page, in the help or in the guides goes by an old name", () => {
   const files = ["src/web", "src/shared", "src/server"].flatMap((folder) =>
     readdirSync(new URL(`../${folder}`, import.meta.url)).filter((f) => /\.(ts|html)$/.test(f)).map((f) => `${folder}/${f}`));
   assert.ok(files.length > 100);
-  for (const file of [...files, "README.md"]) {
+  const guides = readdirSync(new URL("../docs/", import.meta.url)).filter(f => f.endsWith(".md")).map(f => `docs/${f}`);
+  for (const file of [...files, "README.md", ...guides]) {
     for (const old of OLD) assert.equal(old.exec(shown(file))?.[0], undefined, `${file}: ${String(old)}`);
   }
 });

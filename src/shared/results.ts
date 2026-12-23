@@ -1,7 +1,7 @@
 // When a company last announced its results, and whether SEC's data has that quarter's figures yet.
 import { RESULTS_TIME } from "./as-of.ts";
-import { daysAfter, daysBetween } from "./periods.ts";
-import type { Period } from "./types.ts";
+import { daysAfter, daysBetween, hasFigures } from "./periods.ts";
+import type { Period, ShownPeriod } from "./types.ts";
 
 /** Later than this after a quarter's end, an announcement is about the quarter after it. */
 const NEXT = 90;
@@ -82,6 +82,23 @@ export function expectedResults(quarters: readonly Period[], latest: Results | n
   if (!then?.announced || daysBetween(then.end, then.announced) < RESULTS_TIME) return null;
   const day = daysAfter(then.announced, YEAR);
   return daysBetween(day, today) <= LATE ? day : null;
+}
+
+/**
+ * With the quarter whose results came on `day` and aren't in SEC's data yet, as `latestResults` found: the last
+ * one, where it has no figures, or the one after it. Further on it would be a guess which quarter it was, so then
+ * none; and none half a year later, by `asOf`, as nothing follows any more.
+ */
+export function withAwaited(quarters: readonly Period[], day: string | null, asOf: string): readonly ShownPeriod[] {
+  const last = quarters.at(-1);
+  if (!day || !last || daysBetween(day, asOf) > 2 * QUARTER) return quarters;
+  const since = daysBetween(last.end, day);
+  if (since <= NEXT) return hasFigures(last) || since < 0 ? quarters : [...quarters.slice(0, -1), { ...last, announced: day, awaited: true }];
+  if (since > 2 * QUARTER) return quarters;
+  // The day of a year before is nearer than one counted on from the last, which can fall into another month.
+  const about = daysAfter(last.end, QUARTER - 2), then = quarters.find(({ end }) => Math.abs(daysBetween(end, about) - YEAR) <= SAME);
+  const none = { eps: null, sales: null, epsChange: null, salesChange: null, epsDerived: false, salesDerived: false };
+  return [...quarters, { ...none, start: daysAfter(last.end, 1), end: then ? daysAfter(then.end, YEAR) : about, announced: day, awaited: true }];
 }
 
 export const isComing = (day: string, asOf: string) => daysBetween(asOf, day) <= AHEAD;

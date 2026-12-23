@@ -32,13 +32,16 @@ export function filed(data: CompanyFacts, tag: string, unit: string): Fact[] {
 /** Long enough for a company that reports once a year, with the time it takes to file. */
 const LATELY = 550 * 86_400_000;
 
+/** The names for what stands in a company's accounts. Others say what it pays SEC for the notes it sells, always in dollars. */
+const ACCOUNTS = ["us-gaap", "ifrs-full"];
+
 /**
  * The currency a company reports in, like "EUR": the one most of its amounts of late are in. Some also
  * give the latest year in dollars, so where as many are in two, it's the one with more in all years.
  */
 export function currencyOf(data: CompanyFacts, today = Date.now()): string {
   const since = new Date(today - LATELY).toISOString().slice(0, 10), amounts = new Map<string, { late: number; all: number }>();
-  for (const { units } of Object.values(data.facts ?? {}).flatMap((tags) => Object.values(tags))) {
+  for (const { units } of ACCOUNTS.flatMap((names) => Object.values(data.facts?.[names] ?? {}))) {
     for (const [unit, list] of Object.entries(units)) {
       if (!CURRENCY.test(unit)) continue;
       const { late, all } = amounts.get(unit) ?? { late: 0, all: 0 };
@@ -73,6 +76,13 @@ export function credible(data: CompanyFacts, tags: readonly string[], unit: stri
   for (const f of lists.flat()) if (!amended(f)) largest.set(period(f), Math.max(Math.abs(f.val), largest.get(period(f)) ?? 0));
   const misscaled = (f: Fact) => amended(f) && f.val !== 0 && (largest.get(period(f)) ?? 0) > MISSCALED * Math.abs(f.val);
   return lists.map((list) => list.filter((f) => !misscaled(f)));
+}
+
+/** Without what was filed before a day per share, or as a number of shares: for when the splits before that day aren't known. */
+export function withoutShares(data: CompanyFacts, since: string): CompanyFacts {
+  const facts = Object.entries(data.facts ?? {}).map(([taxonomy, tags]) => [taxonomy, Object.fromEntries(Object.entries(tags).map(([tag, { units }]) =>
+    [tag, { units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, unit.endsWith("shares") ? list.filter((f) => f.filed >= since) : list])) }]))]);
+  return { facts: Object.fromEntries(facts) as CompanyFacts["facts"] };
 }
 
 /** How many of today's shares one share was when something was filed. */
