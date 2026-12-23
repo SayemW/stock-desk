@@ -15,7 +15,7 @@ const files = ["main.js", BUILD, ...[SIGN_IN, STREAM, PUSH, STYLES].map(item => 
 files.push(...(await readdir("src/web")).filter(isCopied));
 files.push(...(await readdir("dist")).filter(name => isPart(name) && name.endsWith(".js")));
 for (const name of files) await cp(join("dist", name), join(out, "dist", name));
-for (const file of ["main.mjs", "package.json"]) await cp(join("desktop", file), join(out, file));
+for (const file of ["main.mjs", "package.json", "icon.png"]) await cp(join("desktop", file), join(out, file));
 await build({
   entryPoints: ["desktop/start.mjs"], bundle: true, platform: "node", format: "esm",
   outfile: join(out, "src/server/start.mjs"),
