@@ -176,10 +176,10 @@ function withoutPrices(stock: Stock): Stock {
 
 /** What came from a price or volume that isn't known is NaN, and null from here on. */
 const known = (value: Value): Value => (Number.isNaN(value) ? null : value);
-
+const allKnown = (values: Stock["values"]): Stock["values"] => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, known(value)]));
 /** A stock measured by its closes alone. They begin some days later than what beta goes by, so it would come out a little different. */
 function ofCloses(stock: Stock): Stock {
-  const values: Stock["values"] = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null, ...Object.fromEntries(ON_SHARES.map((key) => [key, null])) };
+  const values: Stock["values"] = { ...allKnown(stock.values), beta: null, ...Object.fromEntries(ON_SHARES.map((key) => [key, null])) };
   delete values[officialKey("priceEarnings")];
   return { ...stock, closesOnly: true, values };
 }
@@ -226,14 +226,16 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
   const common = commonFrom(index, allAdjustedShown(), day);
   const next = new Map<string, Stock>(), old = new Map<string, Stock>();
 
-  function add(symbol: string, bars: Bar[]) {
+  /** `lacking`: of some day only the close is known. What needs its high or low is still on its way. */
+  function add(symbol: string, bars: Bar[], lacking = false) {
     if (!bars.length) return;
     const own: Extras = { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) };
     if (day) {
       own.dividends = own.dividends?.filter((d) => d.date <= day);
       own.announced = announcedBy(own.announced, day);
     }
-    next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), own, common));
+    const stock = measure(infos.get(symbol)!, bars, companies.get(symbol), own, common);
+    next.set(symbol, lacking ? { ...stock, closesOnly: true, values: allKnown(stock.values) } : stock);
   }
 
   /**

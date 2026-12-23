@@ -34,6 +34,13 @@ test("each close sits on its session, and a day that most stocks lack is lost", 
   assert.equal(onSessions({ ...late, firstTrade: DAYS[5]! }, DAYS[0]!).days[0], DAYS[5]);
 });
 
+test("the last day is under way by the clock, not by the stock's last trade", () => {
+  const early = answer(all), end = closedAt("2026-12-23"), partial = (now: number) => readCloses(early, now).get("AAA")!.partial;
+  for (const { response } of early.spark.result) response[0]!.meta.regularMarketTime = end / 1000 - 600;
+  assert.equal(partial(end - 1000), true);
+  assert.equal(partial(end), false);
+});
+
 test("where a close isn't known, nothing that rests on it is a number", () => {
   const { days, close, ...rest } = read(all), index = new Map(all);
   const values = (gap: number) => priceValues(pack(barsFrom({ ...rest, days, close: close.map((c, i) => (i === gap ? null : c)) })), index);
@@ -127,4 +134,18 @@ test("whole days come first for the most looked at, then for stocks with a day m
   assert.deepEqual(order.slice(0, 500), likely.slice(0, 500));
   assert.deepEqual(order.slice(500, 503), ["W510", "W500", "W501"], "a gap older than the averages go back doesn't hurry");
   assert.equal(order.length, likely.length);
+});
+
+test("with a day of which only the close is known, changes, averages and volume are right, and what needs its range waits", () => {
+  const whole = all.map(([time, close]): Bar => ({ time, close, open: close, high: close + 1, low: close - 1, volume: 1e6 }));
+  const by = (bars: Bar[], lacking: boolean) => {
+    const builder = measuresBuilder([{ symbol: "AAA", name: "A", exchange: "NYSE" }], new Map(), whole);
+    builder.add("AAA", bars, lacking);
+    return stocksOf({ grades: null, prices: null, groups: new Map() }, builder.result());
+  };
+  const days = by(whole, false), known = by(whole.with(-2, { ...whole.at(-2)!, open: 0, high: NaN, low: NaN, volume: 0 }), true);
+  for (const id of ["price", "change", "changeOver", "vsAverage", "shortAverages", "average200Rising", "volume", "closingRange", "beta"]) assert.equal(known.value(0, id), days.value(0, id), id);
+  assert.equal(known.value(0, "avgVolume"), 1e6, "the mean of the other 49 days");
+  for (const id of ["offHigh", "aboveLow", "range"]) assert.equal(known.value(0, id), null, id);
+  assert.equal(known.value(0, "closesOnly"), true);
 });

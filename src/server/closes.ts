@@ -83,6 +83,14 @@ export function* closesOnly(from: string): Generator<Found> {
 
 export const closesCount = () => Number(db.prepare(`SELECT count(*) AS n FROM closes WHERE ${WITHOUT_DAYS}`).get()!.n);
 
+/** One stock's known closes by day; none without a row. */
+export function knownCloses(symbol: string): Map<string, number> {
+  const row = db.prepare("SELECT found FROM closes WHERE symbol = ?").get(symbol);
+  if (!row) return new Map();
+  const { days, close } = JSON.parse(String(row.found)) as Closes;
+  return new Map(days.flatMap((day, i) => (close[i] ? [[day, close[i]] as const] : [])));
+}
+
 /** Whether there are any that reach the session `from`: then stored days that end before it are on their way out. */
 export const hasCloses = (from: string) => !!db.prepare("SELECT 1 FROM closes WHERE json_extract(found, '$.days[#-1]') >= ? LIMIT 1").get(from);
 

@@ -3,6 +3,7 @@
 import { isSession, lastClosedSession, newYork, OPENS, sessionBefore } from "./calendar.ts";
 import type { SparkDay } from "./spark.ts";
 import type { Bar } from "./types.ts";
+import { daysAfter, daysBetween } from "./periods.ts";
 import { hasVolume } from "./volume.ts";
 import { isSame } from "./yahoo-chart.ts";
 
@@ -55,7 +56,7 @@ export interface Plan {
 }
 
 /** Days that more than half of `count` stocks lack though they have a later one: the source has lost them. */
-function lostDays(lacks: Iterable<Lack>, count: number): Set<string> {
+export function lostDays(lacks: Iterable<Lack>, count: number): Set<string> {
   const days = new Map<string, number>();
   for (const { gaps } of lacks) for (const day of gaps) days.set(day, (days.get(day) ?? 0) + 1);
   return new Set([...days].flatMap(([day, n]) => (n > count / 2 ? [day] : [])));
@@ -96,6 +97,16 @@ export function firstDifference(stored: readonly Bar[], closes: ReadonlyMap<stri
   return stored.find((b) => !b.partial && closes.has(b.time) && !isSame(closes.get(b.time)!, b.close))?.time ?? null;
 }
 
+/**
+ * `bars` with the days that are missing among `sessions` and whose close is known: high and low NaN and volume 0, for "not
+ * known". Null where nothing is to be added. For measuring only, and not to be stored.
+ */
+export function withKnownCloses(bars: readonly Bar[], sessions: readonly string[], closes: ReadonlyMap<string, number>): Bar[] | null {
+  const had = new Set(bars.slice(-2 * sessions.length).map((b) => b.time)), first = bars[0]?.time ?? "", last = bars.at(-1)?.time ?? "";
+  const more = sessions.filter((day) => day > first && day < last && !had.has(day) && closes.has(day));
+  return more.length ? [...bars, ...more.map((time): Bar => ({ time, open: 0, high: NaN, low: NaN, close: closes.get(time)!, volume: 0 }))].sort((a, b) => a.time.localeCompare(b.time)) : null;
+}
+
 /** `bars` as they came, but a stored day stays where it has the same close and a volume, and the new one has none. */
 export function keepWhole(bars: readonly Bar[], stored: readonly Bar[]): Bar[] {
   const had = new Map(stored.map((b) => [b.time, b]));
@@ -114,4 +125,19 @@ export function onTurn(symbols: readonly string[], whole: ReadonlyMap<string, st
   // Those of today count, so that a second look on the same day doesn't take the next twentieth.
   const most = Math.max(0, Math.ceil(symbols.length / ROUND) - (symbols.length - left.length));
   return left.sort((a, b) => of(a).localeCompare(of(b)) || a.localeCompare(b)).slice(0, most);
+}
+
+/** A payment may come some days sooner than by the rhythm so far; after so many days without it, it isn't waited for. */
+const SOONER = 3, WAITED = 21;
+
+/**
+ * Whether a dividend may have come that isn't known yet, by the rhythm of the last ones. The short form names none, so
+ * such a stock is asked for by itself each evening until it's there. `known`: up to which day its dividends are known.
+ */
+export function mayHavePaid(dividends: readonly { date: string }[], known: string, due: string): boolean {
+  const days = [...new Set(dividends.map((d) => d.date))].filter((d) => d > daysAfter(due, -800)).sort(), last = days.at(-1);
+  if (!last || days.length < 2 || known >= due) return false;
+  const between = days.slice(1).map((day, i) => daysBetween(days[i]!, day)).slice(-4).sort((a, b) => a - b), rhythm = between[between.length >> 1]!;
+  const next = daysAfter(last, rhythm);
+  return due >= daysAfter(next, -SOONER) && due <= daysAfter(next, WAITED);
 }

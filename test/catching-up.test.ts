@@ -1,8 +1,8 @@
 // The app at home after days off: which prices it asks for, and what it stores.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { catchUp } from "../src/server/catch-up.ts";
-import { hasCloses } from "../src/server/closes.ts";
+import { catchUp, fillLost } from "../src/server/catch-up.ts";
+import { hasCloses, knownCloses } from "../src/server/closes.ts";
 import { barsOf, saveBars, storedExtras } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { HttpError } from "../src/server/fetch.ts";
@@ -124,8 +124,8 @@ test("in trading hours the day before isn't taken from the short form, which is 
 
 test("a dividend that the short form doesn't tell of leaves the yield as it was, and not a quarter lower", async () => {
   store("2026-12-22");
-  // Four a year. The next one was yesterday's, and the one of a year before drops out.
-  const dividends = ["2025-12-23", "2026-03-24", "2026-06-23", "2026-09-22"].map((date) => ({ date, amount: 1 }));
+  // Four a year. The one of a year before drops out, and by their rhythm the next isn't due yet, though it came yesterday.
+  const dividends = ["2025-12-23", "2026-04-20", "2026-07-20", "2026-10-19"].map((date) => ({ date, amount: 1 }));
   db.prepare("UPDATE prices SET dividends = ?").run(JSON.stringify(dividends));
   db.exec("INSERT INTO fetched SELECT symbol, '2026-12-22', '2026-12-22' FROM prices");
   const paid = () => {
@@ -138,4 +138,29 @@ test("a dividend that the short form doesn't tell of leaves the yield as it was,
   assert.equal(paid(), 4);
   db.exec("DELETE FROM fetched WHERE symbol = 'C39'");
   assert.equal(paid(), 3, "which is what it would say without knowing the day");
+});
+
+test("a lost day goes in by its hours, one request a stock, and only where nothing is there of it", async () => {
+  store(DUE);
+  for (const symbol of NAMES.slice(0, 30)) saveBars(symbol, barsOf(symbol).filter((b) => b.time !== "2026-12-22"));
+  db.prepare("INSERT INTO closes VALUES ('C3', ?, 1)").run(JSON.stringify({ days: ["2026-12-22"], close: [77], firstTrade: null, partial: false }));
+  const got: string[] = [];
+  const hours = async (symbol: string, bars: Bar[], missing: readonly string[], closes: ReadonlyMap<string, number>) => {
+    got.push(`${symbol} ${missing.join()} ${closes.get("2026-12-22") ?? "-"}`);
+    return [...bars, { time: "2026-12-22", open: 1, high: 80, low: 1, close: closes.get("2026-12-22") ?? 60, volume: 0 }].sort((a, b) => a.time.localeCompare(b.time));
+  };
+  assert.equal(await fillLost(NAMES, { now: NOW, hours }), 30);
+  assert.equal(got.length, 30);
+  assert.equal(got[3], "C3 2026-12-22 77");
+  assert.equal(barsOf("C3").at(-2)!.close, 77);
+  got.length = 0;
+  assert.equal(await fillLost(NAMES, { now: NOW, hours }), 0, "what is there isn't asked for again");
+  assert.deepEqual([...knownCloses("C4")], []);
+});
+
+test("a payer near its next dividend is asked for by itself", async () => {
+  store("2026-12-22");
+  db.prepare("UPDATE prices SET dividends = ? WHERE symbol = 'C39'").run(JSON.stringify(["2026-03-24", "2026-06-23", "2026-09-22"].map((date) => ({ date, amount: 1 }))));
+  await catchUp(NAMES, steps);
+  assert.deepEqual(asked.filter((a) => a.startsWith("month")), ["month C39"]);
 });

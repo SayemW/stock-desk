@@ -22,7 +22,7 @@ const LARGE = Math.log(1.8);
 
 const isLarge = (close: readonly number[], i: number) => i > 0 && Math.abs(Math.log(close[i]! / close[i - 1]!)) >= LARGE;
 
-function closesOf({ meta, timestamp = [], indicators }: SparkEntry): Closes | null {
+function closesOf({ meta, timestamp = [], indicators }: SparkEntry, now: number): Closes | null {
   const list = indicators?.quote?.[0]?.close ?? [], end = meta.currentTradingPeriod?.regular?.end;
   const byDay = new Map(timestamp.flatMap((at, i) => (list[i] ? [[newYork(at * 1000).day, Math.round(list[i] * 10_000) / 10_000] as const] : [])));
   const days = [...byDay.keys()], close = [...byDay.values()], jump = close.findLastIndex((_, i) => isLarge(close, i));
@@ -30,13 +30,14 @@ function closesOf({ meta, timestamp = [], indicators }: SparkEntry): Closes | nu
   return {
     days, close: close.map((c, i) => (i < jump ? null : c)),
     firstTrade: meta.firstTradeDate ? newYork(meta.firstTradeDate * 1000).day : null,
-    partial: !!end && newYork(end * 1000).day === days.at(-1) && (meta.regularMarketTime ?? 0) < end,
+    // By the clock: a stock that hardly trades had its last trade before the bell.
+    partial: !!end && newYork(end * 1000).day === days.at(-1) && now < end * 1000,
   };
 }
 
 /** By Yahoo's symbol; a stock without closes is left out. */
-export const readCloses = ({ spark }: SparkAnswer): Map<string, Closes> => new Map((spark.result ?? []).flatMap(({ symbol, response }) => {
-  const closes = response?.[0] && closesOf(response[0]);
+export const readCloses = ({ spark }: SparkAnswer, now = Date.now()): Map<string, Closes> => new Map((spark.result ?? []).flatMap(({ symbol, response }) => {
+  const closes = response?.[0] && closesOf(response[0], now);
   return closes ? [[symbol, closes] as const] : [];
 }));
 
