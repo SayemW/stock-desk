@@ -17,7 +17,7 @@ const answer = (times: number[], closes: (number | null)[], volume = 1000, previ
   indicators: { quote: [{ open: closes, high: closes.map((c) => c && c + 1), low: closes.map((c) => c && c - 1), close: closes, volume: closes.map((c) => c && volume) }] },
 }] } });
 const long = answer(DAYS.map(opens), [10, 11, 12, 13, null, 15]), all = parseChart("AAA", long);
-/** Two hours of each day, the second at the day's close or, on the lost day, two cents off it. Half of the volume is by the hour. */
+/** Two hours of each day, the second at the day's close or, on the lost day, two cents off it. */
 const HOURS = DAYS.flatMap((day) => [opens(day), opens(day) + 3600]), BY_HOUR = [10, 10, 11, 11, 12, 12, 13, 13, 13.5, 14.02, 15, 15];
 const hours = HOURS.map((at, i): IntradayBar => ({ at, open: BY_HOUR[i]!, high: BY_HOUR[i]! + 1, low: BY_HOUR[i]! - 1, close: BY_HOUR[i]!, volume: 250 }));
 const none = new Map<string, number>();
@@ -32,20 +32,18 @@ test("a day counts as lost where it's listed without a price, but not the latest
   assert.deepEqual(lostDays({ chart: { result: [] } }, all), []);
 });
 
-test("its hours make the day, with the close that Yahoo names, and the volume by what other days show", () => {
+test("its hours make the day, with the close that Yahoo names, and no volume", () => {
   const made = (named?: number, symbol = "AAA") => line(fromHours({ ...all, symbol }, [LOST], hours, named === undefined ? none : new Map([[LOST, named]]))[0]);
-  assert.deepEqual(made(14), ["22", 13.5, 15.02, 12.5, 14, 1000]);
-  assert.deepEqual(made(), ["22", 13.5, 15.02, 12.5, 14.02, 1000], "Yahoo names none");
+  assert.deepEqual(made(14), ["22", 13.5, 15.02, 12.5, 14, 0]);
+  assert.deepEqual(made(), ["22", 13.5, 15.02, 12.5, 14.02, 0], "Yahoo names none");
   assert.deepEqual(made(140)?.[4], 14.02, "another day's, or on other shares");
-  assert.deepEqual(made(15.3), ["22", 13.5, 15.3, 12.5, 15.3, 1000], "the closing auction can go beyond the hours");
+  assert.deepEqual(made(15.3), ["22", 13.5, 15.3, 12.5, 15.3, 0], "the closing auction can go beyond the hours");
   assert.deepEqual([made(14.01, "^X")?.[4], made(13, "^X")?.[4]], [14.01, 14.02], "an index's has to be near");
   assert.deepEqual(withDays(all, fromHours(all, [LOST], hours, none)).bars.map((b) => b.time), DAYS);
 });
 
-test("where the hours have no volume the day gets a usual one, and an index gets none", () => {
-  assert.equal(fromHours(all, [LOST], hours.map((h) => ({ ...h, volume: 0 })), none)[0]!.volume, 1000);
+test("a stored day of an index loses its volume, which may have been half of it", () => {
   const index = { ...all, symbol: "^X" }, day = { ...all.bars[3]!, time: LOST };
-  assert.equal(fromHours(index, [LOST], hours, none)[0]!.volume, 0);
   assert.equal(storedDays(index, [LOST], [...all.bars.slice(0, 4), day])[0]!.volume, 0);
 });
 
@@ -86,7 +84,7 @@ test("a download has the day of every stock, with the closes of 20 in one reques
   t.mock.method(console, "log", (text: string) => said.push(text));
   await download(symbols, (symbol) => recentHistory(symbol, keptPrices(symbol)));
   assert.deepEqual(state.asked.splice(0), ["5y", "hours", "spark 3", "5y", "hours", "5y", "hours"]);
-  for (const symbol of symbols) assert.deepEqual(line(keptPrices(symbol)!.bars.at(-2)), ["22", 13.5, 15.02, 12.5, 14, 1000]);
+  for (const symbol of symbols) assert.deepEqual(line(keptPrices(symbol)!.bars.at(-2)), ["22", 13.5, 15.02, 12.5, 14, 0]);
   await download(symbols, (symbol) => recentHistory(symbol, keptPrices(symbol)), { since: Date.now() });
   assert.deepEqual(state.asked.splice(0), ["5y", "5y", "5y"], "it's stored by now");
   state.long = answer(DAYS.map(opens), [10, 11, 12, 13, 14.1, 15]);
@@ -101,6 +99,6 @@ test("where the closes of many can't be had, and for a single stock, each is ask
   await download(["LOSTD", "LOSTE"], (symbol) => recentHistory(symbol));
   assert.deepEqual(state.asked.splice(0), ["5y", "hours", "spark 2", "close", "5y", "hours", "close"]);
   assert.equal(keptPrices("LOSTE")!.bars.at(-2)!.close, 14);
-  assert.deepEqual(line((await history("LOSTF")).bars.at(-2)), ["22", 13.5, 15.02, 12.5, 14, 1000]);
+  assert.deepEqual(line((await history("LOSTF")).bars.at(-2)), ["22", 13.5, 15.02, 12.5, 14, 0]);
   assert.deepEqual(state.asked, ["all", "hours", "close"]);
 });

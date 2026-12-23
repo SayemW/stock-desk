@@ -3,12 +3,16 @@
 import type { Value } from "./measure-types.ts";
 import type { Series } from "./measures.ts";
 import { percentChange, RANGE_DAYS, trueRange } from "./series.ts";
+import { hasVolume } from "./volume.ts";
 
 /** What the days up to `day` bring to the figures of the next one. */
 export interface Before {
   day: string;
   close: number;
-  /** The mean volume of 50 days, and of the last 49 the volume, the dollars traded and the volume of rising and falling days; null with fewer days. */
+  /**
+   * The mean volume of 50 days, and of the last 49 the volume, the dollars traded and the volume of rising and falling days; null with fewer days.
+   * A day whose volume isn't known stays out: the mean is that of the others, and the sums are as much more as if it had been like them.
+   */
   fifty: { average: number; volume: number; dollars: number; up: number; down: number } | null;
   /** The sum of the last 20 days' true ranges, in percent; null with fewer. */
   ranges: number | null;
@@ -25,16 +29,20 @@ export function daysBefore(s: Series, last: number): Before | null {
 }
 
 function fiftyDays(s: Series, last: number): Before["fifty"] {
-  if (last < AVERAGED - 1) return null;
-  let total = 0, dollars = 0, up = 0, down = 0;
-  for (let i = last - AVERAGED + 2; i <= last; i++) {
+  const from = last - AVERAGED + 1;
+  if (from < 0) return null;
+  let days = 0, total = 0, dollars = 0, up = 0, down = 0;
+  for (let i = from + 1; i <= last; i++) {
     const close = s.close[i]!, before = s.close[i - 1]!, volume = s.volume[i]!;
+    if (!hasVolume({ volume, high: s.high[i]!, low: s.low[i]! })) continue;
+    days++;
     total += volume;
     dollars += close * volume;
     if (close > before) up += volume;
     else if (close < before) down += volume;
   }
-  return { average: (s.volume[last - AVERAGED + 1]! + total) / AVERAGED, volume: total, dollars, up, down };
+  const oldest = s.volume[from]!, isKnown = hasVolume({ volume: oldest, high: s.high[from]!, low: s.low[from]! }), more = (AVERAGED - 1) / days;
+  return days ? { average: (oldest + total) / (days + Number(isKnown)), volume: total * more, dollars: dollars * more, up: up * more, down: down * more } : null;
 }
 
 function ranges(s: Series, last: number): number | null {
@@ -51,22 +59,22 @@ export function fullDayValues(before: Before | null, day: WholeDay, split = 1): 
   const closeBefore = before ? before.close * split : null;
   const range = before?.ranges == null ? null : before.ranges + trueRange(high, low, closeBefore!);
   return {
-    volume,
+    volume: hasVolume(day) ? volume : null,
     ...overFifty(before?.fifty ?? null, day, closeBefore, split),
     closingRange: high > low ? (100 * (close - low)) / (high - low) : null,
     range: range !== null && Number.isFinite(range) ? range / RANGE_DAYS : null,
   };
 }
 
-function overFifty(fifty: Before["fifty"], { close, volume }: WholeDay, before: number | null, split: number): Record<string, Value> {
+function overFifty(fifty: Before["fifty"], day: WholeDay, before: number | null, split: number): Record<string, Value> {
   if (!fifty || before === null) return { volumeVsAverage: null, avgVolume: null, dollarVolume: null, upDownVolume: null };
-  const average = fifty.average / split;
+  const { close, volume } = day, average = fifty.average / split, isKnown = hasVolume(day), days = isKnown ? AVERAGED : AVERAGED - 1;
   const up = fifty.up / split + (close > before ? volume : 0), down = fifty.down / split + (close < before ? volume : 0);
   return {
     // Against the days before it, so that a day of heavy trading isn't in what it is compared with.
-    volumeVsAverage: average ? percentChange(volume, average) : null,
-    avgVolume: (fifty.volume / split + volume) / AVERAGED,
-    dollarVolume: (fifty.dollars + close * volume) / AVERAGED,
+    volumeVsAverage: average && isKnown ? percentChange(volume, average) : null,
+    avgVolume: (fifty.volume / split + volume) / days,
+    dollarVolume: (fifty.dollars + close * volume) / days,
     upDownVolume: down ? up / down : null,
   };
 }
