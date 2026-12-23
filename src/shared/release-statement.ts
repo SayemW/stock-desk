@@ -20,10 +20,13 @@ const hasRow = ({ rows }: Table, label: RegExp) => rows.some((row) => {
   return first !== undefined && label.test(first.text) && row.filter((c) => c !== first && FIGURE.test(c.text)).length > 1;
 });
 
+/** Without the names, addresses and numbers for the press, which often stand right before the first table. */
+const withoutContacts = (text: string) => text.replace(/^.*(?:\S@\S+|\(?\b\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b)/s, "").trimStart();
+
 export function statementsOf(html: string): Short[] {
   const found = readTables(html).filter((table) => hasRow(table, SALES) && hasRow(table, PROFIT));
   return found.slice(0, MOST_TABLES).map(({ before, rows }) => ({
-    before,
+    before: withoutContacts(before),
     rows: rows.map((row) => row.flatMap((c): Short["rows"][number] => (c.text ? [[c.from, c.to, c.text]] : []))).filter((row) => row.length).slice(0, MOST_ROWS),
   }));
 }

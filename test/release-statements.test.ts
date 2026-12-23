@@ -20,6 +20,13 @@ test("only tables with sales and profit are taken, and only their filled cells",
   assert.deepEqual(statementsOf(table([["Net sales", "1,000", "900"], ["Income before taxes", "10", "9"]])), []);
 });
 
+test("who to call isn't kept", () => {
+  const before = (text: string) => statementsOf(`<p>${text}</p>${income}`)[0]!.before.trim();
+  assert.equal(before("Investors: Ann Bell, ann@example.com Media: Ben Cole, press@example.com Statements of Income (in thousands)"), "Statements of Income (in thousands)");
+  assert.equal(before("Ann Bell (212) 555-0123 or 212-555-0124 For the quarter ended September 30, 2026"), "For the quarter ended September 30, 2026");
+  assert.equal(before("In millions, 2026 and 2025"), "In millions, 2026 and 2025");
+});
+
 test("a recent exhibit's tables are kept beside the reading, by its filing", async () => {
   const text = keepingStatements(async () => release, now);
   for (const url of [`${FOLDER}/ex99.htm`, `${FOLDER}/0000000001-26-000007-index.htm`, `${FOLDER.replace("26000007", "24000007")}/ex99.htm`]) assert.equal(await text(url), release);
