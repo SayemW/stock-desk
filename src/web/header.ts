@@ -2,13 +2,14 @@
 import { pack, priceValues } from "../shared/measures.ts";
 import type { Value } from "../shared/measure-types.ts";
 import { isGroup } from "../shared/industry.ts";
-import { clockTime } from "../shared/live.ts";
 import { NAMES } from "../shared/names.ts";
 import type { Outside } from "../shared/outside-hours.ts";
-import { newYork } from "../shared/calendar.ts";
+import { closesAt, isOpen, newYork } from "../shared/calendar.ts";
 import { percentChange } from "../shared/series.ts";
-import type { History } from "../shared/types.ts";
-import { amount, dayText, direction, el, price, signed } from "./format.ts";
+import type { Bar, History } from "../shared/types.ts";
+import { amount, dayText, direction, el, moved, price, shortDay, signed } from "./format.ts";
+import { keepOutside, outsideNow } from "./outside.ts";
+import { pastDay } from "./past.ts";
 
 export interface Fact { label: string; text: string; hint: string }
 export interface Named { name?: string; exchange?: string; firstTrade: string | null }
@@ -54,26 +55,42 @@ export function groupText(values: Values): string {
 export const aboutText = ({ name, exchange, firstTrade }: Named) =>
   [name, exchange, firstTrade && `first traded ${firstTrade}`].filter(Boolean).join(" · ");
 
-/** A price after the close or before the open, against the close: when, and what it is. The day is said where it isn't today's. */
-export function outsideText({ when, price: now, close, at }: Outside, today: string) {
-  const { day } = newYork(at), change = now - close;
-  return {
-    when: `${when === "after" ? "After hours" : "Before the open"}, ${day === today ? "" : `${dayText(day).slice(0, -5)} `}${clockTime(at)}`,
-    price: price(now),
-    change: `${change > 0 ? "+" : ""}${change.toFixed(now < 1 ? 4 : 2)} (${signed(percentChange(now, close))})`,
-  };
+const NAMED = { after: "After hours", night: "Overnight", before: "Pre-market" };
+const clock = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+/** The day where it isn't today's, with its year where that is another. */
+const dayBefore = (day: string, today: string) => (day === today ? [] : [day.slice(0, 4) === today.slice(0, 4) ? shortDay(day) : dayText(day)]);
+
+/** When a price outside regular trading is from. */
+export const outsideText = ({ when, at, untimed }: Outside, now: number) =>
+  (untimed ? NAMED[when] : [NAMED[when], ...dayBefore(newYork(at).day, newYork(now).day), clock.format(at)].join(", "));
+
+/** What the last price of regular trading is: today's so far, or the close of a day. */
+export function closeText({ time, partial }: Pick<Bar, "time" | "partial">, now: number): string {
+  if (partial) return "Today so far";
+  return ["At the close", ...dayBefore(time, newYork(now).day), `${closesAt(time) / 60 - 12} PM`.replace(/^(\d+)/, "$1:00")].join(", ");
 }
 
-/** The last price of regular trading and, under it, the one outside it; that line is there without one, too. */
-function lastPrice(now: number | null, change: number | null, outside: Outside | null): HTMLElement[] {
-  const regular = el("div"), beside = el("div", "", { title: "Outside regular trading, against the last close, in New York's time. Ratings, screens, the chart and alerts stay with regular trading." });
-  if (now !== null) regular.append(el("b", price(now)));
-  if (change !== null) regular.append(el("span", signed(change), { class: direction(change) }));
-  if (now !== null && outside) {
-    const text = outsideText(outside, newYork(Date.now()).day);
-    beside.append(text.when, el("strong", text.price), el("span", text.change, { class: direction(outside.price - outside.close) }));
-  }
-  return [regular, beside];
+interface Priced { price: number; /** In the price's own unit; null where that says nothing. */ change: number | null; percent: number | null; when: string }
+
+/** One of the two blocks at the end of the band: price and change, and under them when that was. */
+function priceBlock(tag: "b" | "strong", { price: now, change, percent, when }: Priced, title: string): HTMLElement {
+  const block = el("div", "", { title }), line = el("div"), way = percent ?? change;
+  line.append(el(tag, price(now)));
+  if (way !== null) line.append(el("span", [change === null ? "" : moved(change, now), percent === null ? "" : change === null ? signed(percent) : `(${signed(percent)})`].filter(Boolean).join(" "), { class: direction(way) }));
+  block.append(line, el("small", when));
+  return block;
+}
+
+const BESIDE = "Outside regular trading, against the last close, in New York's time. Ratings, screens, the chart, the table and alerts stay with regular trading.";
+
+/** The price outside regular trading, and beside it the last one of it. While there can be one of the first, it has its room, so that nothing moves from stock to stock. */
+function lastPrices(history: History | null, percent: number | null, symbol: string): HTMLElement[] {
+  const now = Date.now(), outside = pastDay() || !history ? null : outsideNow(symbol, now), bar = history?.bars.at(-1), before = history?.bars.at(-2);
+  const beside = outside ? priceBlock("strong", { ...outside, change: outside.price - outside.close, percent: percentChange(outside.price, outside.close), when: outsideText(outside, now) }, BESIDE) : el("div");
+  beside.hidden = !!pastDay() || isOpen(now);
+  // A group's index is a mean, so only its percentages say something.
+  const last = bar ? priceBlock("b", { price: bar.close, change: before && !isGroup(symbol) ? bar.close - before.close : null, percent, when: closeText(bar, now) }, "The last price of regular trading, and its change against the close before") : el("div");
+  return [beside, last];
 }
 
 function column(list: Fact[]) {
@@ -97,7 +114,6 @@ export function makeHeader(box: HTMLElement) {
   box.replaceChildren(company, figures, last);
   let wanted = "";
   let history: History | null = null;
-  let outside: Outside | null = null;
   let stored: Values = {}, own: Values = {}, called = "";
 
   function draw() {
@@ -106,17 +122,14 @@ export function makeHeader(box: HTMLElement) {
     group.textContent = groupText(stored);
     figures.replaceChildren(...facts(values, { index: wanted.startsWith("^"), group: isGroup(wanted), partial: history?.bars.at(-1)?.partial }).map(column));
     const now = number(values, "price"), change = number(values, "change");
-    last.replaceChildren(...lastPrice(now, change, outside));
+    last.replaceChildren(...lastPrices(history, change, wanted));
     document.title = tabTitle(isGroup(wanted) ? called : wanted, now);
   }
 
   return {
     /** The stock on the chart and its prices, or null while they're on the way. */
     show(symbol: string, next: History | null) {
-      if (symbol !== wanted) {
-        stored = {};
-        outside = null;
-      }
+      if (symbol !== wanted) stored = {};
       if (!next) {
         title.replaceChildren(isGroup(symbol) ? "…" : el("b", symbol), " …");
         title.title = "";
@@ -131,11 +144,10 @@ export function makeHeader(box: HTMLElement) {
       title.replaceChildren(...(isGroup(wanted) ? [el("b", info.name ?? "")] : [el("b", wanted), ` ${info.name ?? ""}`]));
       title.title = aboutText(info);
     },
-    /** The price outside regular trading; null where there is none, or no longer. */
-    outside(next: Outside | null) {
-      if (!next && !outside) return;
-      outside = next?.symbol === wanted ? next : null;
-      draw();
+    /** A price outside regular trading, or none: then those there are may have run out. */
+    outside(next?: Outside) {
+      if (next) keepOutside(next);
+      if (!next || next.symbol === wanted) draw();
     },
     /** What the server measured, for what bars alone don't give. */
     measured(values: Values) {

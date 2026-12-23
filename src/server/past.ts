@@ -9,7 +9,7 @@ import { HttpError } from "./fetch.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay } from "./give-way.ts";
 import { readPrices, type Collector } from "./pass.ts";
-import { rankingsDone, storedIndex } from "./refresh.ts";
+import { rankingsDone, storedDays, storedIndex } from "./refresh.ts";
 import { pastReport } from "./reports.ts";
 import { allSymbols } from "./symbols.ts";
 
@@ -23,14 +23,16 @@ export function sessionBy(asked: string, sessions: readonly string[]): PastDay {
   return found;
 }
 
+const sessionDays = async () => (await storedDays(await storedIndex(false))).map((d) => d.time);
+
 export async function pastDay(asked: string): Promise<PastDay> {
   if (!isDay(asked)) throw new HttpError(400, "Not a day");
-  return sessionBy(asked, (await storedIndex(false)).map((b) => b.time));
+  return sessionBy(asked, await sessionDays());
 }
 
 /** The first and the last past day that can be shown, and all between them. */
 export async function pastDays() {
-  const sessions = (await storedIndex(false)).map((b) => b.time), { first, last } = sessionBy(sessions.at(-1)!, sessions);
+  const sessions = await sessionDays(), { first, last } = sessionBy(sessions.at(-1)!, sessions);
   return { first, last, days: sessions.filter((day) => day >= first && day <= last) };
 }
 
@@ -56,7 +58,8 @@ function withEnoughBefore(report: RatingReport, first: string): RatingReport {
 
 async function workOut(day: string) {
   const stocks = await allSymbols(), symbols = stocks.map((s) => s.symbol);
-  const sessions = await storedIndex(false), index = sessions.filter((b) => b.time <= day);
+  const upToDay = (b: { time: string }) => b.time <= day;
+  const whole = await storedIndex(false), index = whole.filter(upToDay), sessions = await storedDays(whole);
   const companies = new Map<string, Company>(), pause = giveWay();
   for (const company of allCompanies(symbols, day)) {
     companies.set(company.symbol, company);
@@ -64,7 +67,7 @@ async function workOut(day: string) {
     await pause();
   }
   const names = new Map(stocks.map((s) => [s.symbol, s.name]));
-  const strength = strengthBuilder(index, await listed(companies.values(), day));
+  const strength = strengthBuilder(sessions.filter(upToDay), await listed(companies.values(), day));
   const measures = measuresBuilder(stocks, companies, index, day), reports = reportBuilder();
   await readPrices(symbols, [upTo(day, [strength, measures, { add: (symbol, bars) => reports.add(symbol, names.get(symbol)!, bars) }])]);
   // The ratings of companies and groups are only stored as of now.

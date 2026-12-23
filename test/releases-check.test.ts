@@ -49,7 +49,7 @@ test("the address goes to one step of each workflow, which no pull request can s
   }
 });
 
-test("the long run and the daily build wait for each other, and the daily build reads no releases", () => {
+test("the long run and the daily build wait for each other, and the daily build only takes over what the other has read", () => {
   const group = (text: string) => /^concurrency:\n((?: {2}.*\n)+)/m.exec(text)?.[1]?.replace(/^ {2}#.*\n/gm, "");
   assert.equal(group(workflow("releases-all")), "  group: daily-data\n  queue: max\n");
   // Only the build's job, as the upload after it has a queue of its own.
@@ -58,6 +58,7 @@ test("the long run and the daily build wait for each other, and the daily build 
   for (const name of ["daily", "releases-all"]) {
     assert.match(workflow(name), /- id: keep\n.*\n {8}run: .* scripts\/daily-keep\.ts\n(?: {6}#.*\n)?.*steps\.keep\.outcome == 'success'\n {8}uses: actions\/cache\/save@v4\n/);
   }
-  assert.doesNotMatch(workflow("daily"), /releases-all/);
-  assert.doesNotMatch(readFileSync(new URL("../scripts/daily.ts", import.meta.url), "utf8"), /adjusted/);
+  // Moved away before the build's own store comes to the same folder.
+  assert.match(workflow("daily"), /restore-keys: releases-all-\n.*\n {8}run: if \[ -d data \]; then mv data read-before; fi\n(?: {6}#.*\n)?.*\n {8}uses: actions\/cache\/restore@v4\n/);
+  assert.match(workflow("daily"), /READ_BEFORE: read-before\/stock-desk\.sqlite\n/);
 });
