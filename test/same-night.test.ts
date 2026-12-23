@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { compareNights, report } from "../scripts/same-night.ts";
 import { daySql } from "../src/server/past-sql.ts";
 import { zip } from "../src/server/ready-set.ts";
@@ -58,4 +59,14 @@ test("a stock that only one night has moves no other, and a second dividend of o
   assert.match(lines.find((l) => l.startsWith("first columns price:"))!, /: 1 only in the second; 1 of: AA$/);
   assert.match(lines.find((l) => l.startsWith("table columns price:"))!, /: 1 only in the second; 1 of: AA$/);
   assert.match(lines.find((l) => l.startsWith("stock dividends amount:"))!, /: 1 only in the second; 1 of: AAA$/);
+});
+
+test("a damaged file is named, and nothing of its text is", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "nights-"));
+  t.after(() => rmSync(folder, { recursive: true }));
+  for (const name of ["a", "b"]) night(join(folder, name), made);
+  for (const body of [gzipSync('{"price": 12.34,, }'), Buffer.from("12.34")]) {
+    writeFileSync(join(folder, "b", "files", "stock/AAA"), body);
+    assert.throws(() => compareNights(join(folder, "a"), join(folder, "b")), { message: "stock/AAA can't be read" });
+  }
 });
