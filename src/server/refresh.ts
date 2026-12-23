@@ -106,9 +106,11 @@ async function fillFirst(stocks: readonly SymbolInfo[]) {
 async function refreshAll() {
   if (downloading) return;
   downloading = true;
-  let isNew = true;
-  const stocks = await allSymbols(), symbols = stocks.map((s) => s.symbol), from = await storedDay(symbols);
+  let isNew = true, from: string | null = null;
   try {
+    // Without a connection there may be no list of stocks either.
+    const stocks = await allSymbols(), symbols = stocks.map((s) => s.symbol);
+    from = await storedDay(symbols);
     if (isFirst(symbols)) {
       ratings = null;
       await fillFirst(stocks);
