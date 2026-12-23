@@ -25,7 +25,10 @@ export function lastSessions(due: string, count = MONTH): string[] {
   return days;
 }
 
-/** What `bars` lack up to the last of `sessions`; null for nothing. A day without its open isn't a gap: the round brings that. */
+/**
+ * What `bars` lack up to the last of `sessions`; null for nothing. A day without its open isn't a gap: the round brings that.
+ * One by its hours has no volume and stays a gap, so a lost day still counts as lost (`lostDays`) once half of the stocks have it filled in.
+ */
 export function lackOf(bars: readonly Bar[], sessions: readonly string[]): Lack | null {
   const due = sessions.at(-1)!, last = bars.findLast((b) => !b.partial && b.time <= due);
   if (!last || last.time < sessions[0]!) return { behind: Infinity, gaps: [] };
