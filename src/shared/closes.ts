@@ -1,5 +1,5 @@
 // Two years of closes for 20 stocks in one answer of Yahoo's. It has no open, high, low, volume, splits or dividends.
-import { newYork, sessionBefore } from "./calendar.ts";
+import { isSession, newYork, sessionBefore } from "./calendar.ts";
 import { SPARK, type SparkAnswer, type SparkEntry } from "./spark.ts";
 import type { Bar } from "./types.ts";
 
@@ -62,6 +62,15 @@ export function onSessions(closes: Closes, start: string, closeOn: (day: string)
   const { days, close, firstTrade } = closes, had = new Map(days.map((day, i) => [day, close[i]!]));
   const all = sessions(firstTrade && firstTrade < days[0]! ? start : days[0]!, days.at(-1)!);
   return { ...closes, days: all, close: all.map((day) => (had.has(day) ? had.get(day)! : closeOn(day))) };
+}
+
+/**
+ * Whether closes fetched `at` are on the same shares as figures of the session `day`. This answer doesn't list splits,
+ * and one can come with each session, on whose day Yahoo puts all prices on the new shares before the opening.
+ */
+export function onSameShares(day: string | null, at: number): boolean {
+  const today = newYork(at).day;
+  return day === (isSession(today) ? today : sessionBefore(today));
 }
 
 /** For measuring only: all but the close is NaN, for "not known", and so is a lost close. Nothing worked out from it is a number. */

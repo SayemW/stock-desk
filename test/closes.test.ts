@@ -7,9 +7,9 @@ import { db } from "../src/server/db.ts";
 import "../src/server/owners.ts";
 import { measuresBuilder, stocksOf } from "../src/server/measures.ts";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
-import { barsFrom, isLost, onSessions, readCloses } from "../src/shared/closes.ts";
+import { barsFrom, isLost, onSameShares, onSessions, readCloses } from "../src/shared/closes.ts";
 import { MEASURES, overPeriod, pack, priceValues } from "../src/shared/measures.ts";
-import type { Bar } from "../src/shared/types.ts";
+import type { Bar, Company } from "../src/shared/types.ts";
 
 const DAYS = ["2026-12-23"];
 while (DAYS.length < 400) DAYS.unshift(sessionBefore(DAYS[0]!));
@@ -71,7 +71,7 @@ test("closes are fetched 20 at a time, a lost day's by the short answer, and the
   asked.length = 0;
   assert.equal(await downloadCloses(symbols, { client: client(0) }), "all");
   assert.equal(asked.length, 4, "the first 20 are there already");
-  const [, bars, firstTrade] = [...closesOnly()].find(([symbol]) => symbol === "S0")!;
+  const { bars, firstTrade } = [...closesOnly()].find(({ symbol }) => symbol === "S0")!;
   assert.deepEqual([bars.length, bars.at(-2)!.close, firstTrade], [400, price(398), "1990-01-02"]);
   db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at) VALUES ('S0', 'ok', '[]', 1)").run();
   assert.equal([...closesOnly()].length, 44, "whole days take the closes' place");
@@ -85,7 +85,7 @@ test("from closes comes what whole days give, or nothing", () => {
     add(builder);
     return stocksOf(ranks, builder.result());
   };
-  const days = by((b) => b.add("AAA", whole)), closes = by((b) => b.addCloses("AAA", barsFrom(read(all)), null));
+  const days = by((b) => b.add("AAA", whole)), closes = by((b) => b.addCloses("AAA", barsFrom(read(all)), { firstTrade: null, sameShares: true }));
   assert.equal(closes.value(0, "closesOnly"), true);
   assert.equal(days.value(0, "closesOnly"), null);
   const filled = MEASURES.filter(({ id }) => {
@@ -95,4 +95,30 @@ test("from closes comes what whole days give, or nothing", () => {
   }).map((m) => m.id);
   for (const id of ["price", "change", "changeOver", "vsAverage", "average200Rising", "lineOffHigh"]) assert.ok(filled.includes(id), id);
   for (const id of ["volume", "avgVolume", "dollarVolume", "offHigh", "aboveLow", "range", "closingRange", "beta", "upDownVolume", "volumeVsAverage"]) assert.equal(closes.value(0, id), null, id);
+});
+
+test("closes are on the shares of the figures only while no session has begun since, either way", () => {
+  const newYork = (time: string) => Date.parse(`${time}-05:00`);
+  assert.equal(onSameShares("2026-12-22", newYork("2026-12-22T23:59:00")), true);
+  assert.equal(onSameShares("2026-12-22", newYork("2026-12-23T00:00:00")), false);
+  assert.equal(onSameShares("2026-12-24", newYork("2026-12-27T12:00:00")), true, "a weekend after a holiday has no session");
+  assert.equal(onSameShares("2026-12-23", newYork("2026-12-22T20:00:00")), false, "figures newer than the closes");
+  assert.equal(onSameShares(null, newYork("2026-12-22T20:00:00")), false);
+});
+
+test("while a split may have come between closes and figures, nothing that rests on both is a number", () => {
+  const period = (end: string) => ({ end, eps: 1, sales: 1e9, epsChange: 20, salesChange: 10 });
+  const company = { symbol: "AAA", shares: 1e8, currency: null, years: [], quarters: ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map(period) } as unknown as Company;
+  const index = all.map(([time, close]): Bar => ({ time, close, open: close, high: close, low: close, volume: 1 }));
+  const of = (sameShares: boolean) => {
+    const builder = measuresBuilder([{ symbol: "AAA", name: "A", exchange: "NYSE" }], new Map([["AAA", company]]), index);
+    builder.addCloses("AAA", barsFrom(read(all)), { firstTrade: null, sameShares });
+    return stocksOf({ grades: null, prices: null, groups: new Map() }, builder.result());
+  };
+  const same = of(true), other = of(false);
+  for (const id of ["marketValue", "shares", "priceEarnings", "priceSales"]) {
+    assert.equal(typeof same.value(0, id), "number", id);
+    assert.equal(other.value(0, id), null, id);
+  }
+  for (const id of ["price", "change", "epsChange0"]) assert.equal(other.value(0, id), same.value(0, id), id);
 });

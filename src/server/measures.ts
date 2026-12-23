@@ -162,6 +162,9 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
   return { ...stock, earned: { shown: yearsEarnings(shown, n.shares, today), official: yearsEarnings(company, n.shares, today) } };
 }
 
+/** What rests on the number of shares, or on both the price and the earnings of one. */
+const ON_SHARES = ["shares", "marketValue", "priceEarnings", "priceSales"];
+
 /** What came from a price or volume that isn't known is NaN, and null from here on. */
 const known = (value: Value): Value => (Number.isNaN(value) ? null : value);
 
@@ -220,13 +223,20 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
     if (!asOf || last > asOf) asOf = last;
   }
 
-  /** For a stock without whole days yet: `bars` have only closes, and NaN for the rest and for closes that aren't known. */
-  function addCloses(symbol: string, bars: Bar[], firstTradeDate: string | null) {
+  /**
+   * For a stock without whole days yet: `bars` have only closes, and NaN for the rest and for closes that aren't known.
+   * Without `sameShares` the price may be on other shares than the figures, after a split that only the whole days tell of.
+   */
+  function addCloses(symbol: string, bars: Bar[], { firstTrade, sameShares }: { firstTrade: string | null; sameShares: boolean }) {
     const info = infos.get(symbol);
     if (!info || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
-    const stock = measure(info, bars, companies.get(symbol), { firstTradeDate, announced: announced.get(symbol) }, common);
+    const stock = measure(info, bars, companies.get(symbol), { firstTradeDate: firstTrade, announced: announced.get(symbol) }, common);
     // The closes begin some days later than what beta goes by, so it would come out a little different.
-    const values = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null };
+    const values: Stock["values"] = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null };
+    if (!sameShares) {
+      Object.assign(values, Object.fromEntries(ON_SHARES.map((key) => [key, null])));
+      delete values[officialKey("priceEarnings")];
+    }
     next.set(symbol, { ...stock, closesOnly: true, values });
     const last = bars.at(-1)!.time;
     if (!asOf || last > asOf) asOf = last;

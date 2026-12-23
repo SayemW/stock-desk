@@ -13,13 +13,14 @@ import { giveWay } from "./give-way.ts";
 import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
-import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
+import { covered, lateSince, publishedRanks, publishedState, updatePublished } from "./published.ts";
 import { closesCount, closesOnly, downloadCloses, forgetCloses, needsDays } from "./closes.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { downloadShareCounts } from "./share-counts.ts";
 import { repairStored } from "./stored-repair.ts";
 import { allSymbols } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
+import { onSameShares } from "../shared/closes.ts";
 import { firstWords, type Filling } from "../shared/first-words.ts";
 import type { Company } from "../shared/types.ts";
 
@@ -155,8 +156,9 @@ async function rankStored() {
   const groups = groupsBuilder(companies, days, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index, undefined, whole);
   await readPrices(symbols, [reports, strength, others, groups, measures]);
   // The other collectors go by whole days, and are left without.
-  for (const [symbol, bars, firstTrade] of closesOnly()) {
-    measures.addCloses(symbol, bars, firstTrade);
+  const figuresOf = covered("companies") ? publishedState()!.day : null;
+  for (const { symbol, bars, firstTrade, at } of closesOnly()) {
+    measures.addCloses(symbol, bars, { firstTrade, sameShares: onSameShares(figuresOf, at) });
     await pause();
   }
   reports.finish();
