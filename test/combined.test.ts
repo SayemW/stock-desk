@@ -45,7 +45,7 @@ test("the distance from the high is over 252 days, and a day still trading gives
   add("Y", [...bars.slice(0, 50), { ...bars[50]!, close: 10, partial: true }]);
   add("Z", []);
   assert.equal(parts.get("X")!.offHigh, 9 / 20 - 1);
-  assert.equal(parts.get("X")!.buying, "C-");
+  assert.equal(parts.get("X")!.buying, "C");
   assert.deepEqual(parts.get("Y"), { buying: null, offHigh: 10 / 100 - 1 });
   assert.equal(parts.has("Z"), false);
 });
