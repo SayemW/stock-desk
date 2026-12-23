@@ -225,6 +225,11 @@ function* all(): Generator<[symbol: string, kept: Kept]> {
   }
 }
 
+/** What the releases of each company said of its quarters. */
+export function* quartersSaid(): Generator<[symbol: string, said: Said[]]> {
+  for (const [symbol, { said }] of all()) yield [symbol, Object.entries(said).flatMap(([key, one]) => (key.endsWith(" 3") ? [one] : []))];
+}
+
 /** The companies that needn't be read again, and how each ended. */
 export const outcomes = (): Map<string, Outcome> => new Map([...all()].flatMap(([symbol, kept]) => (kept.older ? [[symbol, outcomeOf(kept)] as const] : [])));
 

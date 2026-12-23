@@ -86,6 +86,12 @@ export function yearlyRate(then: number, now: number, span: number): number {
 export const ADJUSTED = false;
 
 /**
+ * Whether a company's newest quarter is taken from its own results release until SEC's data has it. Off until
+ * the releases of all companies have been compared with the filings after them.
+ */
+export const RELEASED = false;
+
+/**
  * What a company's place on each figure counts: the changes from a year before of the latest three
  * quarters, the growth a year over three and five years, and how steady its earnings are.
  */

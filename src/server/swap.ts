@@ -20,7 +20,7 @@ const BATCH = 100;
 const ENOUGH = 0.9;
 
 /** Not in files made before these were kept. They stay empty until the next ones. */
-const NEWER = new Set(["older"]);
+const NEWER = new Set(["older", "released"]);
 
 const staged = (table: SwapTable) => `${table}_incoming`;
 const replaced = (table: SwapTable) => `${table}_outgoing`;

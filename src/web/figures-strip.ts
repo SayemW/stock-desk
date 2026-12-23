@@ -134,7 +134,7 @@ export function stripOf(periods: readonly Period[], times: readonly string[], un
       const before = yearBefore(periods, period), ended = month(period.end);
       return {
         from, to, end: period.end, after: found[i - 1]?.period.end ?? null,
-        headings: [`${unit} ended ${ended}`, ...(unit === "Quarter" ? [`Qtr ended ${ended}`] : []), ended, ended.replace(" 20", " ’")],
+        headings: [...(period.fromRelease ? [`${unit} ended ${ended}, from the press release`] : []), `${unit} ended ${ended}`, ...(unit === "Quarter" ? [`Qtr ended ${ended}`] : []), ended, ended.replace(" 20", " ’")],
         cells: cellsOf(period, before),
         ...(isMarked(period) && { official: cellsOf(officialPeriod(period), before).map((c, row) => (row ? c : { ...c, mark: "official ", now: `official ${c.now}` })) }),
       };
