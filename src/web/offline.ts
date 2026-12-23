@@ -22,7 +22,10 @@ async function load(path: string, checksum: string): Promise<[string, Response]>
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
   const body = await response.arrayBuffer();
   if (await sum(body) !== checksum) throw new Error(`${path} is of another build`);
-  return [path, new Response(body, { headers: { "content-type": response.headers.get("content-type") ?? "" } })];
+  // The rules for what the page may load and do hold without the network as well. It's kept unpacked.
+  const headers = new Headers(response.headers);
+  for (const name of ["content-encoding", "content-length"]) headers.delete(name);
+  return [path, new Response(body, { headers })];
 }
 
 /** All files or none: a page put together from two builds may not work. */

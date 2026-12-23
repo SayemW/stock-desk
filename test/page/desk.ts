@@ -10,6 +10,7 @@ const { download } = await import("../../src/server/bulk.ts");
 const { downloadCompanies } = await import("../../src/server/companies.ts");
 const { rank } = await import("../../src/server/refresh.ts");
 const { companyRecord, filingState } = await import("../../src/server/sec.ts");
+const { SAFE } = await import("../../src/server/gate.ts");
 const { makeServer } = await import("../../src/server/server.ts");
 const { STARTER, readLists, setMember } = await import("../../src/server/watchlists.ts");
 
@@ -70,7 +71,7 @@ globalThis.fetch = async (input, init) => {
   throw new Error(`No ${hostname} in the tests`);
 };
 
-/** Fills the data folder, works out all ratings and starts the server. `asked` are the addresses outside it wanted. With `files` it has all that a night's set of ready-made files needs. */
+/** Fills the data folder, works out all ratings and starts the server. `asked` are the addresses outside it wanted. With `files` it has all that a night's set of ready-made files needs, and sends the headers it has online. */
 export async function openDesk(extra: SymbolInfo[] = [], { files = false } = {}): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
   execFileSync(process.execPath, ["scripts/build.ts"], { stdio: ["ignore", "ignore", "inherit"] });
   const stocks = [...STOCKS, ...extra];
@@ -93,6 +94,8 @@ export async function openDesk(extra: SymbolInfo[] = [], { files = false } = {})
   globalThis.fetch = blocked;
   await rank();
   const server: Server = makeServer(null, "127.0.0.1");
+  // As where people sign in.
+  if (files) server.prependListener("request", (_, res) => { for (const [name, value] of Object.entries(SAFE)) res.setHeader(name, value); });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   return {
     site: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, asked: outside,
