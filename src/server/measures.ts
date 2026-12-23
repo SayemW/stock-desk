@@ -16,6 +16,7 @@ import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { daysBefore } from "../shared/full-day.ts";
 import { fullDay, growthValues, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
+import type { Standing } from "../shared/published-groups.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
@@ -41,14 +42,12 @@ interface Stock {
   closesOnly?: true;
 }
 
-type Standing = ReturnType<ReturnType<typeof standings>["get"]>;
-
 /** The ratings as they stand, which are ranked elsewhere. */
 export interface Ranks {
   grades: Grades | null;
   prices: RatingReport;
   /** Each stock's industry group; the current ones where this is left out. */
-  groups?: ReadonlyMap<string, NonNullable<Standing>>;
+  groups?: ReadonlyMap<string, Standing>;
 }
 
 /** What one pass over all stocks gave. */
@@ -267,7 +266,7 @@ export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promis
 }
 
 /** The stock's industry group. */
-function groupValues(standing: Standing): Record<string, Value> {
+function groupValues(standing: Standing | undefined): Record<string, Value> {
   const group = standing?.group;
   if (!group) {
     return {
@@ -280,8 +279,8 @@ function groupValues(standing: Standing): Record<string, Value> {
     groupRank: group.rank,
     groupCount: group.of,
     groupRankGain: standing.rankBefore === null ? null : standing.rankBefore - group.rank,
-    groupReturn: 100 * group.score,
-    groupStocks: group.members.length,
+    groupReturn: group.score === null ? null : 100 * group.score,
+    groupStocks: group.stocks,
   };
 }
 
