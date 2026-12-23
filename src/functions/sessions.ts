@@ -18,9 +18,9 @@ export interface Sessions {
   forget(person: string): Promise<void>;
 }
 
-/** What another part adds for a person, in the same batch: when the account is made, or deleted. */
+/** What another part adds for a person, in the same batch: when the account is made, at each sign-in, or when it is deleted. */
 export type Part = (db: Database, person: string) => Statement[];
-export interface Parts { starting?: readonly Part[]; forgetting?: readonly Part[] }
+export interface Parts { starting?: readonly Part[]; arriving?: readonly Part[]; forgetting?: readonly Part[] }
 
 /** A session's length in days, whether it is used or not. */
 export const SESSION_DAYS = 60;
@@ -30,7 +30,7 @@ const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).rep
 export const hashOf = async (token: string) => base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))));
 
 /** `rule` stands for who may come in: sessions that began under another one don't count. */
-export function sessionsIn(db: Database, rule: string, { starting = [], forgetting = [] }: Parts = {}, now = Date.now): Sessions {
+export function sessionsIn(db: Database, rule: string, { starting = [], arriving = [], forgetting = [] }: Parts = {}, now = Date.now): Sessions {
   const known = async (google: string) => (await rows(db, "SELECT id FROM people WHERE google = ?", google))[0]?.id;
 
   /** The id of who came; someone new gets one. */
@@ -58,6 +58,7 @@ export function sessionsIn(db: Database, rule: string, { starting = [], forgetti
         db.prepare("DELETE FROM sessions WHERE hash = ?").bind(await hashOf(old)),
         // Not for an account that was deleted just now.
         db.prepare("INSERT INTO sessions (hash, person, rule, ends) SELECT ?, id, ?, ? FROM people WHERE id = ?").bind(await hashOf(token), rule, now() + SESSION_DAYS * DAY, id),
+        ...arriving.flatMap((part) => part(db, id)),
       ]);
       return token;
     },

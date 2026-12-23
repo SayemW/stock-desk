@@ -87,7 +87,7 @@ export function makeAlertStore(changed: () => void) {
   }
 
   const { check, unchecked } = makeChecker({
-    read: () => read(own.getItem(KEY))?.filter((a) => !rests(a)) ?? null, all: () => alerts, hold: (next) => { alerts = next; }, keep, changed,
+    read: () => read(own.getItem(KEY))?.filter((a) => !rests(a)) ?? null, all: () => alerts, hold: (next) => { alerts = next; }, keep, changed, checking: () => own.checking,
   });
 
   // Changed in another tab, or on another device.
