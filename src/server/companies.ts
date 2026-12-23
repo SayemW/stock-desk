@@ -1,6 +1,6 @@
 // Every company's figures and industry, for ratings, screens and industry groups.
 import { bulkSplits, covers } from "./bulk.ts";
-import { countable, db } from "./db.ts";
+import { countable, db, lastCached } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
 import { everySplit } from "./old-splits.ts";
 import { yahooShares } from "./share-counts.ts";
@@ -119,6 +119,14 @@ export function announcedDays(symbol?: string): Map<string, string> {
   }));
 }
 
+/** What `filingState` said when a company's figures were read; null where that's no use any more. */
+export function knownState(symbol: string): Awaited<ReturnType<typeof filingState>> {
+  const row = db.prepare("SELECT filed, json_extract(data, '$.sic') AS sic, json_extract(data, '$.industry') AS industry FROM companies WHERE symbol = ? AND outcome = 'ok'").get(symbol);
+  const cik = lastCached<number>(`cik:2:${symbol}`), [reading, report, announced] = String(row?.filed).split(" ");
+  if (!row || !cik || reading !== String(READING) || report === undefined || announced === undefined) return null;
+  return { cik, sic: String(row.sic ?? ""), industry: String(row.industry ?? ""), latest: `${report} ${announced}` };
+}
+
 type CompanyRecord = Awaited<ReturnType<typeof companyRecord>>;
 
 export interface Source {
@@ -126,6 +134,8 @@ export interface Source {
   oldSplits: typeof oldSplits;
   record: (...asked: Parameters<typeof companyRecord>) => Promise<Omit<CompanyRecord, "older"> & { older?: OlderFigures }>;
 }
+
+export const FROM_SEC: Source = { state: filingState, record: companyRecord, oldSplits };
 
 interface Options {
   source?: Source;
@@ -207,7 +217,7 @@ function due(symbols: string[], before: ReadonlyMap<string, Stored>, since: numb
 /** Brings each company up to date. Figures are fetched again after a new filing or a split. */
 export async function downloadCompanies(
   symbols: string[],
-  { source = { state: filingState, record: companyRecord, oldSplits }, workers = 2, each = EACH, pause = PAUSE, since = Date.now() - FRESH, progress }: Options = {},
+  { source = FROM_SEC, workers = 2, each = EACH, pause = PAUSE, since = Date.now() - FRESH, progress }: Options = {},
 ): Promise<void> {
   const before = new Map(
     db.prepare("SELECT symbol, outcome, filed, checked_at FROM companies").all().map((r) => [String(r.symbol), r]),
