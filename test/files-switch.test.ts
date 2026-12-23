@@ -149,3 +149,20 @@ test("nor is one that the page of another build left in the browser", async () =
   const { state, combined } = host("two", "2026-12-23-f99-2230");
   assert.deepEqual([await combined(), state.held], [75, "two"]);
 });
+
+test("where a night's files are gone before the next one is there, it's looked for again after a minute", async () => {
+  const { files, state, combined, asked } = host("one", "one");
+  const gone = state.nights.one;
+  delete state.nights.one;
+  assert.ok(gone);
+  await assert.rejects(files("values/AAA"), (error) => error instanceof Refused && error.status === 404);
+  state.current = "two";
+  const looks = () => asked.filter((name) => name === "current").length, before = looks();
+  state.time = 59_000;
+  await files("status").catch(() => null);
+  state.time = 61_000;
+  await files("status").catch(() => null);
+  await settled();
+  assert.deepEqual([await combined(), state.held, state.changes], [75, "two", 1]);
+  assert.ok(looks() > before);
+});
