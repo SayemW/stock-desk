@@ -11,6 +11,7 @@ export { saveCsv } from "./csv.ts";
 export { startTrades } from "./live-trades.ts";
 export { makeLegendRoom } from "./legend-room.ts";
 export { industryPanel } from "./industry-panel.ts";
+export { makeLayouts } from "./layouts.ts";
 export { marketPanel } from "./market-panel.ts";
 export { paintMeasured } from "./measure-box.ts";
 export { showMessages } from "./messages.ts";

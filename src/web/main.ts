@@ -20,7 +20,7 @@ import { setIcon } from "./icons.ts";
 import { hearOtherTabs, own } from "./keep.ts";
 import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
 import { newestOf, startLive } from "./live.ts";
-import { makeLayouts, type Arrangement } from "./layouts.ts";
+import type { Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { makeMenu } from "./menu.ts";
 import { later, makePanels } from "./panels.ts";
@@ -308,12 +308,6 @@ $("#bug").onclick = $("#report-bug").onclick = () => {
 };
 makeMenu("#more-button", "#more");
 makeMenu("#table-button", "#table-menu");
-document.addEventListener("arrangement-changed", makeLayouts($("#table-menu"), {
-  known: {
-    panel: ["", ...panels.ids], timeframe: FRAMES.map(String), type: NAMES,
-  },
-  now: arrangement, arrange,
-}));
 $("#export-csv").onclick = () => void loadLater().then(({ saveCsv }) => saveCsv(table.rows(), table.fields, pastDay()), () => alert("The server didn't answer. Please try again."));
 setIcon($("#print-chart"), "print", "Print the chart as it stands, with its header, on one page");
 document.addEventListener("keydown", onKey);
@@ -337,7 +331,13 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
-loadAhead(({ makeLegendRoom, setupPrinting, startTrades }) => {
+loadAhead(({ makeLayouts, makeLegendRoom, setupPrinting, startTrades }) => {
+  document.addEventListener("arrangement-changed", makeLayouts($("#table-menu"), {
+    known: {
+      panel: ["", ...panels.ids], timeframe: FRAMES.map(String), type: NAMES,
+    },
+    now: arrangement, arrange,
+  }));
   makeLegendRoom();
   setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
   streamOther = startTrades({
