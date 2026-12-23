@@ -5,9 +5,12 @@ import { downloadCloses, knownCloses } from "./closes.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { giveWay } from "./give-way.ts";
-import { bulk, PRICE_READING, recentHistory, updatedHistory, withHours } from "./yahoo.ts";
+import { hoursOfSome } from "./lost-day.ts";
+import { bulk, PRICE_READING, recentHistory, updatedHistory } from "./yahoo.ts";
+import { BESIDE } from "../shared/beside.ts";
 import { closedAt, lastClosedSession, newYork } from "../shared/calendar.ts";
 import { currentSession, keepWhole, lackOf, lastSessions, lostDays, mayHavePaid, onTurn, planOf, withShortDay, type Lack } from "../shared/catch-up.ts";
+import { fromHours, withDays } from "../shared/lost-day.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
 import type { Bar, History } from "../shared/types.ts";
@@ -78,8 +81,6 @@ export interface Steps {
   /** The latest prices of all are there, and what follows takes long or changes little. */
   ready?(): void;
   now?: number;
-  /** One stock's days with lost ones by their hours. */
-  hours?: typeof withHours;
   client?: Client;
   whole?(symbol: string): Promise<History>;
   month?(symbol: string): Promise<History>;
@@ -141,36 +142,40 @@ async function withoutLostDays(symbols: readonly string[], due: string): Promise
   return found;
 }
 
-/** One stock's `missing` days by their hours; what those don't have isn't asked for again. Says whether any went in. */
-async function fillOne(symbol: string, missing: readonly string[], hours: typeof withHours): Promise<boolean> {
-  // Read now: it may have been fetched meanwhile.
-  const bars = barsOf(symbol);
-  const all = await hours(symbol, bars, missing, knownCloses(symbol)).catch((error: unknown) => {
-    if (isNone(error)) return bars;
-    throw error;
-  });
-  const isMore = all.length > bars.length, has = new Set(all.map((b) => b.time));
-  if (isMore) saveBars(symbol, all.slice(-KEPT));
-  for (const day of missing) if (!has.has(day)) NO_HOURS.run(symbol, day);
-  return isMore;
+/** Puts in what the hours of up to five stocks give of their missing days; what those don't have isn't asked for again. Gives how many stocks got any. */
+async function fillSome(some: readonly [string, string[]][], client: Client): Promise<number> {
+  const found = await hoursOfSome(client, some.map(([symbol, missing]) => ({ symbol, missing, closes: knownCloses(symbol) })));
+  let filled = 0;
+  for (const [symbol, missing] of some) {
+    // Read only now, as it may have been fetched meanwhile.
+    const { hours, closes } = found.get(symbol)!, all: History = { symbol, bars: barsOf(symbol), splits: [], firstTradeDate: null, fetchedAt: "" }, had = new Set(all.bars.map((b) => b.time));
+    const lost = missing.filter((day) => !had.has(day)), made = fromHours(all, lost, hours, closes), has = new Set(made.map((b) => b.time));
+    if (made.length) {
+      saveBars(symbol, withDays(all, made).bars.slice(-KEPT));
+      filled++;
+    }
+    for (const day of lost) if (!has.has(day)) NO_HOURS.run(symbol, day);
+  }
+  return filled;
 }
 
 /**
- * The days that most stocks lack, by their hours: one request a stock, for those that have no such day at all. They come
- * after everything else, and until then such a stock is measured by the day's close.
+ * The days that most stocks lack, by their hours: a request or two for five stocks, for those that have no such day at
+ * all. They come after everything else, and until then such a stock is measured by the day's close.
  */
-export async function fillLost(symbols: readonly string[], { progress, now = Date.now(), hours = withHours }: Pick<Steps, "progress" | "now" | "hours"> = {}): Promise<number> {
+export async function fillLost(symbols: readonly string[], { progress, now = Date.now(), client = bulk }: Pick<Steps, "progress" | "now" | "client"> = {}): Promise<number> {
   const queue = await withoutLostDays(symbols, dueSession(now));
-  let done = 0, filled = 0, failed = 0;
-  for (const [symbol, missing] of queue) {
+  let filled = 0, failed = 0;
+  for (let at = 0; at < queue.length; at += BESIDE) {
+    const some = queue.slice(at, at + BESIDE);
     try {
-      if (await fillOne(symbol, missing, hours)) filled++;
+      filled += await fillSome(some, client);
       failed = 0;
     } catch (error) {
-      // As in a download: one that fails is its own matter.
-      if (++failed >= 25 || (error instanceof HttpError && error.status === 429)) throw error;
+      // As in a download: some that fail are their own matter.
+      if (++failed >= 5 || (error instanceof HttpError && error.status === 429)) throw error;
     }
-    progress?.("days", ++done, queue.length);
+    progress?.("days", at + some.length, queue.length);
   }
   if (queue.length) console.log(`Days that Yahoo has lost, by their hours: filled in for ${filled} of ${queue.length} stocks.`);
   return filled;
@@ -180,7 +185,7 @@ export async function fillLost(symbols: readonly string[], { progress, now = Dat
  * Fetches what the stored prices of `symbols`, the most looked at first, lack up to the last closed session. A refusal
  * ends it with an error, and the next look goes on from what is there then. Says whether there was anything to fetch.
  */
-export async function catchUp(symbols: readonly string[], { progress, ready, hours, now = Date.now(), ...given }: Steps = {}): Promise<boolean> {
+export async function catchUp(symbols: readonly string[], { progress, ready, now = Date.now(), ...given }: Steps = {}): Promise<boolean> {
   const { client, ...single } = { ...fromYahoo, ...given }, due = dueSession(now), lacks = await lacksOf(due);
   const known = new Set(db.prepare("SELECT symbol FROM prices").all().map((r) => String(r.symbol)));
   for (const symbol of symbols) if (!known.has(symbol)) lacks.set(symbol, { behind: Infinity, gaps: [] });
@@ -197,6 +202,6 @@ export async function catchUp(symbols: readonly string[], { progress, ready, hou
   console.log(`Prices up to ${due}: the latest day alone for ${plan.latest.length - others.length} stocks, ${alone.size} by themselves, ${turn.length} in their turn, ${plan.waiting.length} wait for a day that is lost.`);
   await ask([...symbols.filter((s) => alone.has(s)), ...turn.filter((s) => !alone.has(s))]);
   // Who still has nothing of a lost day, as after a first start that was stopped before its end: also on a later day.
-  const filled = await fillLost(symbols, { progress, now, hours });
+  const filled = await fillLost(symbols, { progress, now, client });
   return !!(plan.latest.length || alone.size || turn.length || filled);
 }
