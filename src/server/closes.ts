@@ -73,9 +73,9 @@ export async function downloadCloses(symbols: readonly string[], { client = bulk
 
 interface Found { symbol: string; bars: Bar[]; firstTrade: string | null }
 
-/** Of those without whole days yet, the closes as bars, one stock at a time. */
+/** The closes as bars, one stock at a time: also of those whose whole days came meanwhile, as whoever read the days may have passed their place before. */
 export function* closesOnly(): Generator<Found> {
-  for (const row of db.prepare(`SELECT symbol, found FROM closes WHERE ${WITHOUT_DAYS} ORDER BY symbol`).iterate()) {
+  for (const row of db.prepare("SELECT symbol, found FROM closes ORDER BY symbol").iterate()) {
     const closes = JSON.parse(String(row.found)) as Closes;
     yield { symbol: String(row.symbol), bars: barsFrom(closes), firstTrade: closes.firstTrade };
   }
