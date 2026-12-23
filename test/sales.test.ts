@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CompanyFacts } from "../src/server/facts.ts";
+import { withDerivedQuarters } from "../src/server/fact-values.ts";
 import { salesOf } from "../src/server/sales.ts";
 
 const QUARTERS = [["2026-01-01", "2026-03-31"], ["2026-04-01", "2026-06-30"], ["2026-07-01", "2026-09-30"]] as const;
@@ -51,6 +52,15 @@ test("one quarter with a large loss on hedges is still the total", () => {
   assert.deepEqual(sales({ Revenues: [100, 20, 110], [FEES]: [105, 100, 105] }), [100, 20, 110]);
 });
 
+test("a single slip in another line, or rent on the side, doesn't cut off a company's sales", () => {
+  const usual = [950, 960, 970];
+  assert.deepEqual(sales({ [FEES]: usual, RevenueFromContractWithCustomerIncludingAssessedTax: [107000, null, null] }), usual);
+  assert.deepEqual(sales({ [FEES]: usual, RevenueFromContractWithCustomerIncludingAssessedTax: [null, null, 107000] }), usual, "nor one in the newest quarter");
+  // The slip itself still stands where its line goes first.
+  assert.deepEqual(sales({ [FEES]: usual, Revenues: [107000, null, null] }).slice(1), [960, 970]);
+  assert.deepEqual(sales({ [FEES]: [0.1, 4, 0.1], OperatingLeaseLeaseIncome: [0.8, 0.8, 0.8], OperatingExpenses: [46, 51, 55] }), [0.1, 4, 0.1]);
+});
+
 test("utilities and lending funds have a line of their own", () => {
   assert.deepEqual(sales({ RegulatedOperatingRevenue: [7, 8, 9] }), [7, 8, 9]);
   assert.deepEqual(sales({ GrossInvestmentIncomeOperating: [4, 5, 6] }), [4, 5, 6]);
@@ -75,4 +85,55 @@ test("a company that no longer reports like a bank isn't read as one", () => {
 
 test("a company without any sales has none", () => {
   assert.deepEqual(sales({ NoninterestIncome: [1, 2, 3], ProfitLoss: [1, 2, 3] }), []);
+});
+
+/** Sales by their first and last day, as filed under the usual line; where a period is given twice, both were filed. */
+const filedSales = (...list: [start: string, end: string, val: number, filed?: string][]) =>
+  salesOf({ facts: { "us-gaap": { Revenues: { units: { USD: list.map(([start, end, val, filed = "2026-02-20"]) => ({ start, end, val, filed })) } } } } } as unknown as CompanyFacts, "USD")
+    .sort((a, b) => a.end.localeCompare(b.end) || b.start.localeCompare(a.start)).map((v) => v.val);
+const FIRST = ["2025-01-01", "2025-03-31"] as const, HALF = ["2025-01-01", "2025-06-30"] as const, NINE = ["2025-01-01", "2025-09-30"] as const, YEAR = ["2025-01-01", "2025-12-31"] as const;
+
+test("a year with less sales than three of its quarters takes the other value filed for it, or none", () => {
+  const parts = [[...FIRST, 1831], [...HALF, 4004], [...NINE, 6455]] as [string, string, number][];
+  assert.deepEqual(filedSales(...parts, [...YEAR, 9102], [...YEAR, 1831]), [1831, 4004, 6455, 9102]);
+  assert.deepEqual(filedSales(...parts, [...YEAR, 1831]), [1831, 4004, 6455]);
+  assert.deepEqual(filedSales(...parts, [...YEAR, 6500]), [1831, 4004, 6455, 6500], "a weak fourth quarter is none");
+  assert.deepEqual(filedSales(...parts, [...YEAR, 9102], [...YEAR, 1831, "2027-02-20"]), [1831, 4004, 6455, 9102], "one of its quarters again is no year filed anew");
+  assert.deepEqual(filedSales(...parts, [...YEAR, 9102, "2027-02-20"], [...YEAR, 1831]), [1831, 4004, 6455, 9102], "put right a year later");
+  assert.deepEqual(filedSales([...FIRST, 1831], [...HALF, 4004], [...YEAR, 1831]), [1831, 4004, 1831], "two quarters don't tell");
+  assert.deepEqual(filedSales([...FIRST, 100], [...HALF, 80], [...NINE, 200], [...YEAR, 120]), [100, 80, 200, 120], "with a negative quarter anything can be");
+});
+
+test("quarters filed in thousands beside a year in dollars are left out, small ones of a company that grew stay", () => {
+  const parts = [[...FIRST, 0.98], [...HALF, 2], [...NINE, 3.02], ["2026-01-01", "2026-03-31", 1.1]] as [string, string, number][];
+  assert.deepEqual(filedSales(...parts, [...YEAR, 4033]), [4033]);
+  assert.deepEqual(filedSales(...parts, [...YEAR, 900]), [0.98, 2, 3.02, 900, 1.1]);
+});
+
+test("a year filed anew without a business that was split off stays, and gives no fourth quarter", () => {
+  const lines = { facts: { "us-gaap": { Revenues: { units: { USD: [[...FIRST, 4469, "2025-05-01"], [...HALF, 9059, "2025-08-01"], [...NINE, 13392, "2025-11-01"], [...YEAR, 18045, "2026-02-19"], [...YEAR, 11465, "2027-02-27"]]
+    .map(([start, end, val, filed]) => ({ start, end, val, filed })) } } } } } as unknown as CompanyFacts;
+  const values = salesOf(lines, "USD");
+  assert.equal(values.find((v) => v.end === YEAR[1])!.val, 11465);
+  assert.deepEqual(withDerivedQuarters(values).map((v) => v.val), [4469, 4590, 4333]);
+});
+
+/** What was filed for some lines, each figure as [first day, last day, value, form, day of filing]. */
+const reports = (lines: Record<string, [string, string, number, string, string][]>) =>
+  ({ facts: { "us-gaap": Object.fromEntries(Object.entries(lines).map(([tag, list]) => [tag, { units: { USD: list.map(([start, end, val, form, filed]) => ({ start, end, val, form, filed })) } }])) } }) as unknown as CompanyFacts;
+
+test("a first quarter that the next year's report gives with the dates of the whole year isn't the year", () => {
+  const lines = (year: number, quarter: number): [string, string, number, string, string][] => [[...YEAR, quarter, "10-Q", "2026-04-23"], [...YEAR, year, "10-K", "2026-02-19"]];
+  assert.deepEqual(salesOf(reports({ Revenues: lines(9_101_641_000, 1_831_286_000) }), "USD").map((v) => v.val), [9_101_641_000]);
+  // A lender's too, and either way round.
+  assert.deepEqual(salesOf(reports({ InterestIncomeExpenseNet: lines(91_901_000, 20_952_000), NoninterestIncome: lines(40_280_000, 9_044_000).reverse() }), "USD").map((v) => v.val), [132_181_000]);
+});
+
+test("quarters in thousands are read from the line that has them in full", () => {
+  const quarter = ["2025-09-28", "2026-01-03"] as const, year = ["2025-09-28", "2026-10-03"] as const;
+  const data = reports({
+    [FEES]: [[...quarter, 1_069_852, "10-Q", "2026-02-05"], [...year, 4_964_957_000, "10-K", "2026-11-19"]],
+    RevenueFromContractWithCustomerIncludingAssessedTax: [[...quarter, 1_069_852_000, "10-Q", "2026-02-05"], [...year, 4_964_957_000, "10-K", "2026-11-19"]],
+  });
+  assert.deepEqual(salesOf(data, "USD").map((v) => v.val), [1_069_852_000, 4_964_957_000]);
 });

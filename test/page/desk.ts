@@ -86,7 +86,7 @@ export async function openDesk(extra: SymbolInfo[] = [], { files = false } = {})
     keep(`cik:2:${symbol}`, cik);
     keep(`facts:${cik}`, facts);
     keep(`news:${symbol}`, []);
-    keep(`submissions:3:${cik}`, { tickers: [symbol], sic: String(3570 + (i % 2)), industry: "Computers", announcements, reports: [], succeeded: null });
+    keep(`submissions:4:${cik}`, { tickers: [symbol], sic: String(3570 + (i % 2)), industry: "Computers", announcements, reports: [], succeeded: null });
   }
   await download(symbols, async (symbol) => histories.get(symbol)!);
   globalThis.fetch = async (input) => new Response(JSON.stringify(factsOf(Number(/CIK0*(\d+)/.exec(String(input))?.[1]) - 1).facts));
