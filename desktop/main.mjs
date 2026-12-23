@@ -42,7 +42,8 @@ function start() {
   const file = join(data, "server-port");
   const saved = existsSync(file) ? readFileSync(file, "utf8") : "0";
   const env = { ELECTRON_RUN_AS_NODE: "1", HOST: "127.0.0.1", PORT: saved, SEC: "0", DATA_DIR: join(data, "data") };
-  for (const key of ["SystemRoot", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LOCALAPPDATA"]) {
+  for (const key of ["SystemRoot", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LOCALAPPDATA",
+    "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY", "NODE_EXTRA_CA_CERTS"]) {
     if (process.env[key]) env[key] = process.env[key];
   }
   child = spawn(process.execPath, [join(import.meta.dirname, "src/server/start.mjs")], {
