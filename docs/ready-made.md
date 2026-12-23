@@ -1,10 +1,9 @@
 # The online version: ready-made files
 
-What the online version is made of, and who builds what. Nothing is published before the user says so.
-
-**The idea:** a nightly run works everything out and writes files. A free host (Cloudflare Workers) gives them out, and the
-browser does the rest: screens, sorting, lists, reports. Only sign-in, one's own things, live prices, news and alerts are
-functions. **One app, not two:** at home the same page reads the same files, made by the home server from its database when asked for. The
+The hosted version is by invitation. People sign in with Google. A nightly run builds
+files and Cloudflare Workers serve them. The browser can screen and sort the results.
+The host also handles accounts, saved data, live prices, news and alerts. At home the
+same page can read files prepared from the local database. The
 home server's sets are named `home-…`: how far the data is, the page then asks the server, and looks for a new
 set each time. There is none while a session is missing between the set and the live price.
 
@@ -72,7 +71,7 @@ npm run tables && npm run dev
 
 **There are two Workers.** `stock-desk` (`host/wrangler.jsonc`) has the code and the page. `stock-desk-night` (`host/night/wrangler.jsonc`) has one
 night's files and no code. It has no address: only `stock-desk` reaches it, by the binding `NIGHT`, after asking who wants to know. So new code needs no
-night's files, and a night needs no new code. The night's Worker has to be there before the code that asks it. **A tables' change only adds:** then
+night's files, and a night needs no new code. The night's Worker has to be there before the code that asks it. Table changes are additive so
 the code from before still runs, and one can go back to it. A test holds both.
 
 Every address of `stock-desk` goes through the functions except the page's own files, which are named there. Of a
@@ -95,8 +94,11 @@ Page, functions and night change at different times, and pages stay open for day
 
 ## Sending it
 
-The workflow "Upload to the host" does it, by hand only: `scripts/night.ts` makes the night's files, `scripts/upload.ts` sends the tables, then the
-code and the files together. **Its key is in the GitHub environment `host`,** which only `main` may use.
+[Put main online](../.github/workflows/online.yml) checks and deploys the page and code.
+The [daily build](../.github/workflows/daily.yml) separately prepares and sends the night’s
+data. [Send a night to the host](../.github/workflows/upload.yml) is the manual route
+for resending a night or filling the past-day database. The deployment key lives in the
+GitHub environment `host`, restricted to `main`.
 Everything else that's secret is typed in at the host itself and stays there. The two databases are found by their names, `stock-desk` and
 `stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
 
@@ -106,7 +108,7 @@ databases stay as they are. **The settings typed in at the host go back as well,
 **All that a night sends is made by `scripts/night.ts NEW_FOLDER [PAST_DAYS]`:** the files, the night's name and the past days, from the day's release and
 Yahoo's prices. It takes about an hour, needs no key and asks SEC nothing. If the release isn't out, or the day isn't whole, it ends with an error.
 
-## What isn't known until the user's account tries it
+## What to measure on the host
 
 How long 6,000 files take to upload, whether Yahoo answers from the host's network, and the real processor time of a function.
 If Yahoo doesn't answer, the page shows the last close and says so.
