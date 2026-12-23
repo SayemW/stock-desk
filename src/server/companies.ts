@@ -1,6 +1,6 @@
 // Every company's figures and industry, for ratings, screens and industry groups.
 import { bulkSplits, covers } from "./bulk.ts";
-import { db } from "./db.ts";
+import { countable, db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
 import { yahooShares } from "./share-counts.ts";
 import { companyRecord, filingState } from "./sec.ts";
@@ -17,6 +17,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS companies (
   symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT
 )`);
 if (!db.prepare("PRAGMA table_info(companies)").all().some((c) => c.name === "older")) db.exec("ALTER TABLE companies ADD COLUMN older TEXT");
+countable("companies");
 
 /** SEC refused after about 1,800 companies at four a second. */
 const EACH = 1000;
