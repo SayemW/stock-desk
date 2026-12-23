@@ -1,25 +1,21 @@
 // Downloads one session's data for all stocks, works out the ratings and writes the files to publish:
 //   DATA_DIR=... node scripts/daily.ts OUT_DIR
 // What DATA_DIR holds from the day before is added to. Ends with an error unless the day is whole.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { readNewReleases } from "./daily-adjusted.ts";
-import { changesSince, checkDay, lastKnown, type Downloaded } from "./daily-facts.ts";
-import { jsonFile, tableFile } from "./daily-files.ts";
+import { changesSince, checkDay, lastKnown } from "./daily-facts.ts";
+import { writePublic } from "./public-files.ts";
 import { modeOf, whomToAsk } from "./sec-due.ts";
 import * as adjusted from "../src/server/adjusted.ts";
-import { adjustedToPublish } from "../src/server/adjusted-release.ts";
 import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
 import { downloadCompanies, FROM_SEC } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
-import { allFound, foundOn, openOn } from "../src/server/found-splits.ts";
+import { foundOn, openOn } from "../src/server/found-splits.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { rankAll } from "../src/server/rankings.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { ownFiles } from "../src/server/sec.ts";
 import { history, updatedHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
-import { MANIFEST_FORMAT, type Manifest } from "../src/shared/manifest.ts";
 import type { History } from "../src/shared/types.ts";
 
 /** Minutes after the close by which late trades are in the day's bar. */
@@ -57,21 +53,6 @@ async function bringUpToDate(symbols: string[], session: string) {
   await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });
 }
 
-async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
-  const files = await Promise.all([
-    tableFile(db, "companies", day.symbols, out),
-    jsonFile("ratings", { day: day.session, ...day.rankings, found: allFound(), adjusted: adjustedToPublish(day.symbols) }, out).then((file) => ({ kind: "ratings" as const, ...file })),
-    ...(WITH_PRICES ? [tableFile(db, "prices", day.symbols, out)] : []),
-  ]);
-  const { prices, companies } = day.facts;
-  return {
-    format: MANIFEST_FORMAT, day: day.session, built: new Date().toISOString(),
-    counts: { symbols: day.symbols.length, prices: prices.ok, companies: companies.ok }, failed: day.failed, files,
-  };
-}
-
 const out = process.argv[2];
 if (!out) throw new Error("Say where to write the files");
 const session = lastClosedSession(Date.now(), SETTLED);
@@ -85,7 +66,5 @@ await bringUpToDate(symbols, session);
 console.log(changesSince(before, lastKnown(db, wanted)));
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
 const day = checkDay(db, { session, symbols, index, rankings: await rankAll(symbols, index) });
-// Last, so that a folder with a manifest is a whole day.
-const manifest = await writeFiles(day, out);
-writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 2));
+const manifest = await writePublic(day, out, WITH_PRICES);
 console.log(JSON.stringify({ ...manifest, failed: manifest.failed.length }, null, 2));

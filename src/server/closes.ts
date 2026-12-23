@@ -47,11 +47,11 @@ export function wholeFirst(likely: readonly string[]): string[] {
 }
 
 /**
- * The closes of all `symbols` that have neither days nor fresh closes yet. The first refusal or failure ends it, and
+ * The closes of all `symbols` that have no fresh ones yet: for those without days, or whose days end too early. The first refusal or failure ends it, and
  * says so: the whole days come all the same.
  */
-export async function downloadCloses(symbols: readonly string[], { client = bulk, progress }: { client?: Client; progress?(done: number): void } = {}): Promise<"all" | "stopped"> {
-  const have = new Set(db.prepare(`SELECT symbol FROM closes WHERE fetched_at > ? UNION SELECT symbol FROM prices WHERE bars IS NOT NULL OR outcome = 'none'`).all(freshSince(Date.now())).map((r) => String(r.symbol)));
+export async function downloadCloses(symbols: readonly string[], { client = bulk, progress }: { client?: Client; progress?(done: number, of: number): void } = {}): Promise<"all" | "stopped"> {
+  const have = new Set(db.prepare("SELECT symbol FROM closes WHERE fetched_at > ? UNION SELECT symbol FROM prices WHERE outcome = 'none'").all(freshSince(Date.now())).map((r) => String(r.symbol)));
   const queue = symbols.filter((s) => !have.has(s) && !needsDays(s));
   const save = db.prepare("INSERT OR REPLACE INTO closes VALUES (?, ?, ?)");
   for (let at = 0; at < queue.length; at += SPARK_MOST) {
@@ -62,7 +62,7 @@ export async function downloadCloses(symbols: readonly string[], { client = bulk
         const closes = found.get(yahooName(symbol));
         if (closes) save.run(symbol, JSON.stringify(closes), Date.now());
       }
-      progress?.(at + some.length);
+      progress?.(at + some.length, queue.length);
     } catch (error) {
       console.error(`Closes stopped after ${at} of ${queue.length} stocks:`, (error as Error).message);
       return "stopped";
@@ -73,15 +73,18 @@ export async function downloadCloses(symbols: readonly string[], { client = bulk
 
 interface Found { symbol: string; bars: Bar[]; firstTrade: string | null }
 
-/** Of those without whole days yet, the closes as bars, one stock at a time. */
-export function* closesOnly(): Generator<Found> {
-  for (const row of db.prepare(`SELECT symbol, found FROM closes WHERE ${WITHOUT_DAYS} ORDER BY symbol`).iterate()) {
+/** The closes that reach the session `from`, as bars, one stock at a time: also of those whose whole days came meanwhile, as whoever read the days may have passed their place before. */
+export function* closesOnly(from: string): Generator<Found> {
+  for (const row of db.prepare("SELECT symbol, found FROM closes WHERE json_extract(found, '$.days[#-1]') >= ? ORDER BY symbol").iterate(from)) {
     const closes = JSON.parse(String(row.found)) as Closes;
     yield { symbol: String(row.symbol), bars: barsFrom(closes), firstTrade: closes.firstTrade };
   }
 }
 
 export const closesCount = () => Number(db.prepare(`SELECT count(*) AS n FROM closes WHERE ${WITHOUT_DAYS}`).get()!.n);
+
+/** Whether there are any that reach the session `from`: then stored days that end before it are on their way out. */
+export const hasCloses = (from: string) => !!db.prepare("SELECT 1 FROM closes WHERE json_extract(found, '$.days[#-1]') >= ? LIMIT 1").get(from);
 
 /** Once the whole days are there. */
 export const forgetCloses = () => { db.exec("DELETE FROM closes"); };

@@ -114,9 +114,11 @@ function yearFigures(company: Company, year: Period | null) {
   };
 }
 
-function dividendYield(dividends: History["dividends"], price: number | null, today: number): number | null {
+/** The year ends where the dividends are known to: after it one could be missing while the one of a year before has gone. */
+function dividendYield({ dividends, eventsUntil }: History, price: number | null, today: number): number | null {
   if (!dividends || !price) return null;
-  const paid = dividends.filter((d) => isRecent(d.date, today, 365)).reduce((total, d) => total + d.amount, 0);
+  const until = eventsUntil ? Math.min(today, Date.parse(eventsUntil)) : today;
+  const paid = dividends.filter((d) => isRecent(d.date, until, 365)).reduce((total, d) => total + d.amount, 0);
   return (100 * paid) / price;
 }
 
@@ -167,6 +169,6 @@ export function companyNumbers(company: Company, history: History, index: readon
     byYear: { eps: eps.byYear, sales: sales.byYear },
     ...yearFigures(company, year),
     beta: beta(history.bars, index),
-    dividendYield: dividendYield(history.dividends, price, today),
+    dividendYield: dividendYield(history, price, today),
   };
 }

@@ -19,6 +19,7 @@ import type { Ranks } from "./measures.ts";
 import { swapTables, type Incoming } from "./swap.ts";
 import { lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { missingDay } from "../shared/due.ts";
+import { readPublished } from "../shared/published-groups.ts";
 import { readManifest, releaseTag, type FileKind, type Manifest, type Packed } from "../shared/manifest.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS published (
@@ -40,9 +41,11 @@ export function publishedState(): PublishedState | null {
 
 /** Null unless both kinds of rating are there, for the same day: one without the other can't be combined. */
 function readRanks(input: unknown): Ranks | null {
-  const { prices, grades } = (input ?? {}) as Partial<Ranks>;
+  const { prices, grades, groups: published } = (input ?? {}) as Partial<Omit<Ranks, "groups">> & { groups?: unknown };
   const whole = prices?.ratings && prices.prior && grades?.ranks && grades.unrated && grades.strength?.combined;
-  return whole && grades.strength!.date === prices.date ? { prices, grades } : null;
+  if (!whole || grades.strength!.date !== prices.date) return null;
+  const groups = readPublished(published);
+  return { prices, grades, ...(groups && { groups }) };
 }
 
 /** How long after the close a day's build may take before it counts as missed, in minutes. */
