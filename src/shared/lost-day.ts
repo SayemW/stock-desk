@@ -27,12 +27,13 @@ export function withDays(all: History, days: readonly Bar[]): History {
 
 const middle = (found: number[]) => found.toSorted((a, b) => a - b)[found.length >> 1]!;
 
-/** How many of today's shares one was when `day` was stored, by the close that both have before it: 1, or a split's since. Null where neither fits. */
+/** How many of today's shares one was when `day` was stored, by the close that both have before it: 1, or by the splits since that aren't in it yet, the latest first. Null where none fits. */
 function sharesSince(day: string, had: ReadonlyMap<string, Bar>, { bars, splits }: History): number | null {
   const before = bars.findLast((b) => b.time < day), known = before && had.get(before.time);
   if (!known || known.partial) return null;
-  const since = splits.reduce((by, s) => (s.date > day ? by * s.ratio : by), 1);
-  return [1, since].find((by) => Math.abs((before.close * by) / known.close - 1) <= 1e-3) ?? null;
+  const since = [1];
+  for (const { ratio } of splits.filter((s) => s.date > day).toSorted((a, b) => b.date.localeCompare(a.date))) since.push(since.at(-1)! * ratio);
+  return since.find((by) => Math.abs((before.close * by) / known.close - 1) <= 1e-3) ?? null;
 }
 
 const round = (x: number) => Math.round(x * 10_000) / 10_000;
