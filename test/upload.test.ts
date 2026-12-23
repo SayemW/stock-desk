@@ -163,7 +163,7 @@ function holding(file: string) {
 
 test("the host's key: on main only, behind the environment, and only for our own scripts", () => {
   const having = readdirSync(".github/workflows").filter((file) => /CLOUDFLARE|environment: host/.test(workflow(file)));
-  assert.deepEqual(having, ["daily.yml", "history.yml", "online.yml", "put-back.yml", "upload.yml"]);
+  assert.deepEqual(having, ["daily.yml", "evening.yml", "history.yml", "online.yml", "put-back.yml", "upload.yml"]);
   for (const file of having) {
     const { text, head, steps: its, all } = holding(file);
     assert.doesNotMatch(text, /pull_request|workflow_run/, file);

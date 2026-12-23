@@ -6,7 +6,7 @@ import { bulk, putRight, rawRecent, repaired } from "./yahoo.ts";
 import { isLarge, openOn } from "./found-splits.ts";
 import { firstDifference, keepWhole, onTurn } from "../shared/catch-up.ts";
 import { readCloses } from "../shared/closes.ts";
-import type { RawBar, RawStock } from "../shared/kept.ts";
+import { canBe, type RawBar, type RawStock } from "../shared/kept.ts";
 import { newYork } from "../shared/calendar.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { monthUrl, readSpark, SPARK_MOST, yahooName, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
@@ -49,20 +49,23 @@ function look(kept: RawStock, answer: { closes: ReadonlyMap<string, number>; day
   return !day && answer.isListed ? "behind" : { add: day };
 }
 
-/** Whether a day can be: its price is within its range, but for Yahoo's rounding, and it has a volume. */
-const canBe = ({ price, high, low, volume }: SparkDay): boolean =>
+/** Whether the short answer has all of a day: its price is within its range, but for Yahoo's rounding, and it has a volume. */
+const isAll = ({ price, high, low, volume }: SparkDay): boolean =>
   !!high && !!low && price > 0 && price <= high * 1.01 && price >= low * 0.99 && volume !== null && volume >= 0 && hasVolume({ volume, high, low });
 
-/** The month of each stock: its closes, the session's day where the answer has all of it, and whether it lists that day. */
+/**
+ * The month of each stock: its closes, the session's day where the answer has all of it, and whether it lists that day. The
+ * session is over, so its day is whole also where a stock last traded hours before the bell (`partial` goes by that last trade).
+ */
 function readMonth(answer: SparkAnswer, session: string) {
   const days = readSpark(answer), latest = new Map(answer.spark.result?.map(({ symbol, response }) => [symbol, response?.[0]?.timestamp?.at(-1)]));
-  return new Map([...readCloses(answer)].map(([name, { days: times, close, partial }]) => {
-    const now = days.get(name), known = times.flatMap((time, i) => (close[i] == null || (partial && i === times.length - 1) ? [] : [[time, close[i]] as const]));
-    const isWhole = !partial && now && newYork(now.at).day === session && canBe(now);
+  return new Map([...readCloses(answer)].map(([name, { days: times, close }]) => {
+    const now = days.get(name), known = times.flatMap((time, i) => (close[i] == null ? [] : [[time, close[i]] as const]));
+    const isWhole = now && newYork(now.at).day === session && isAll(now);
     const day = isWhole ? { time: session, open: null, high: Math.max(now.high!, now.price), low: Math.min(now.low!, now.price), close: now.price, volume: now.volume! } : null;
     // Listed without a price that can be, it isn't known. One that isn't listed didn't trade.
     const at = latest.get(name), isListed = at !== undefined && newYork(at * 1000).day === session;
-    return [name, { closes: new Map(known.filter(([time]) => time <= session)), day, isListed }];
+    return [name, { closes: new Map(known.filter(([time]) => time <= session)), day: day && canBe(day) ? day : null, isListed }];
   }));
 }
 
@@ -129,7 +132,8 @@ async function lookAtAll(asked: readonly string[], session: string, kept: Readon
 async function takeWhole(some: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, source: Source, whole: Prices["whole"]): Promise<void> {
   await download([...some], async (symbol) => {
     const before = kept.get(symbol), got = await source.whole(symbol, before?.bars.map(shown) ?? []);
-    const all = { ...got, bars: keepWhole(got.bars.filter((b) => b.time <= session), sinceSplit(before, got.splits)) };
+    const all = { ...got, bars: keepWhole(got.bars.filter((b) => b.time <= session && canBe(raw(b))), sinceSplit(before, got.splits)) };
+    if (!all.bars.length) throw new Error("No day of it can be used");
     const right = await source.putRight(all);
     whole.set(symbol, { bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: session });
     return { ...right, bars: right.bars.slice(-KEPT) };

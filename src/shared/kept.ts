@@ -12,3 +12,7 @@ export interface RawStock {
   /** The session up to which it was last fetched whole. Its dividends are known up to then. */
   whole: string;
 }
+
+/** Whether a stock can have had such a day. What is kept stays, so no other gets in. Prices are kept to 0.0001. */
+export const canBe = ({ open, high, low, close, volume }: RawBar): boolean =>
+  [open ?? close, high, low, close, volume].every(Number.isFinite) && Math.min(open ?? close, low) >= 0.0001 && low <= close && close <= high && volume >= 0;

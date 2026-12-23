@@ -16,13 +16,16 @@ export function told(line: string): string | null {
   return TOLD.map((one) => one.exec(plain)?.[0]).find(Boolean) ?? null;
 }
 
+/** Without a log of its own on the disk: it would hold the statements. */
+const ENV = { ...process.env, CI: "1", WRANGLER_WRITE_LOGS: "false" };
+
 /** `must`: what the tool has to have said, where it ends without an error though it did nothing. */
 export interface Step { what: string; args: string[]; must?: string }
 
 export function run({ what, args, must }: Step): Promise<void> {
   console.log(what);
   let isDone = !must;
-  const tool = spawn("node_modules/.bin/wrangler", args, { cwd: "host", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1" } });
+  const tool = spawn("node_modules/.bin/wrangler", args, { cwd: "host", stdio: ["ignore", "pipe", "pipe"], env: ENV });
   for (const stream of [tool.stdout, tool.stderr]) {
     createInterface(stream).on("line", (line) => {
       const say = told(line);
@@ -44,7 +47,7 @@ const errorIn = (said: string) => /\bcode"?: ?"?(\d+)/.exec(said)?.[1];
  * only its number does, as its text can quote the question.
  */
 export async function ask(args: readonly string[]): Promise<unknown> {
-  const tool = spawn("node_modules/.bin/wrangler", [...args, "--json"], { cwd: "host", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: "1" } });
+  const tool = spawn("node_modules/.bin/wrangler", [...args, "--json"], { cwd: "host", stdio: ["ignore", "pipe", "pipe"], env: ENV });
   const said: Buffer[] = [], wrong: Buffer[] = [];
   tool.stdout.on("data", (part: Buffer) => said.push(part));
   tool.stderr.on("data", (part: Buffer) => wrong.push(part));

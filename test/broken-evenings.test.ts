@@ -37,6 +37,16 @@ afterEach(() => {
 const read = (): Kept | null =>
   together(store.prepare("SELECT made, day FROM evenings").all() as unknown as Kept[], store.prepare("SELECT * FROM pieces").all() as unknown as Piece[]);
 
+/** Null also where it can't be used, and the log says why. */
+function readable(): Kept | null {
+  try {
+    return read();
+  } catch (error) {
+    console.log(`The kept history can't be used: ${(error as Error).message}`);
+    return null;
+  }
+}
+
 /** One evening as history.ts and night.ts make it, on a machine that is empty before. Gives what is to be written. */
 async function make(day: string): Promise<Evening> {
   yahoo.now = day;
@@ -44,19 +54,14 @@ async function make(day: string): Promise<Evening> {
   log = [];
   mock.timers.setTime(eveningOf(day));
   db.exec("DELETE FROM prices; DELETE FROM found_splits; DELETE FROM open_jumps");
-  let kept: Kept | null = null;
-  try {
-    kept = read();
-  } catch (error) {
-    console.log(`The kept history can't be used: ${(error as Error).message}`);
-  }
+  const kept = readable();
   if (kept) takeFound(kept.beside.found as Partial<Found>);
   const prices = await takeEvening(yahoo.names, day, kept?.stocks ?? new Map());
   return { made: `${day}T22:30`, day, ...prices, beside: { found: allFound() }, symbols: yahoo.names.filter((s) => prices.whole.has(s) || kept?.stocks.has(s)) };
 }
 async function evening(day: string) {
   const made = await make(day);
-  store.exec(eveningSql(made));
+  store.exec(eveningSql(made, readable()));
   return made;
 }
 /** Evenings in a row, up to the last of DAYS less `left`. */
@@ -110,10 +115,10 @@ test("a wrong old close comes right the same evening, and within the round where
   const kept = read()!, [near, far] = yahoo.names as [string, string];
   for (const [symbol, at] of [[near, -5], [far, -40]] as const) {
     const { bars, ...rest } = kept.stocks.get(symbol)!;
-    kept.stocks.set(symbol, { ...rest, bars: bars.with(at, { ...bars.at(at)!, close: bars.at(at)!.close * 1.1 }) });
+    kept.stocks.set(symbol, { ...rest, bars: bars.with(at, { ...bars.at(at)!, close: bars.at(at)!.close * 1.01 }) });
   }
   store.exec("DELETE FROM pieces; DELETE FROM evenings");
-  store.exec(eveningSql({ ...kept, whole: kept.stocks, changed: new Map(), symbols: yahoo.names }));
+  store.exec(eveningSql({ ...kept, whole: kept.stocks, changed: new Map(), symbols: yahoo.names }, null));
   await evening(day(21));
   says(/1 with another close/);
   assert.deepEqual(wrong(), [far]);
@@ -147,7 +152,7 @@ test("an evening left out, or stopped halfway, is made up for by the next", asyn
   await evening(day(2));
   assert.deepEqual(wrong(), []);
   says(/60 days behind/);
-  const text = eveningSql(await make(day(1))), before = read()!.day;
+  const text = eveningSql(await make(day(1)), read()), before = read()!.day;
   store.exec(text.slice(0, text.indexOf("INSERT INTO evenings")));
   assert.equal(read()!.day, before);
   await evening(day(0));
@@ -172,7 +177,7 @@ test("an evening's new days gone from the store are noticed", async () => {
   store.exec(`DELETE FROM pieces WHERE kind = 'changes' AND made LIKE '${day(3)}%'`);
   await evening(day(0));
   assert.deepEqual(wrong(), []);
-  says(/days behind/);
+  says(/can't be used: The history isn't what/);
 });
 
 test("a refused question for 20 stocks doesn't end the evening: they come one by one", async () => {
