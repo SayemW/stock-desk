@@ -233,7 +233,7 @@ jobs:
         id: lean
         if: steps.yahoo.outputs.there == 'true'
         continue-on-error: true
-        timeout-minutes: ${{ steps.history.outputs.there == 'true' && 60 || 165 }}
+        timeout-minutes: ${{ steps.history.outputs.there == 'true' && 120 || 165 }}
         run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/lean" 10 "$RUNNER_TEMP/history"
         env:
           DATA_DIR: ${{ github.workspace }}/data
