@@ -8,7 +8,7 @@ import { BACK, backSql, eveningSql, together, type Evening, type Piece, type Raw
 
 const DAYS = Array.from({ length: 28 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
 const bar = (time: string, close: number, open: number | null = close): RawBar => ({ time, open, high: close + 0.5, low: close - 0.5, close, volume: 1000 });
-const stock = (upTo: number, close = 10): RawStock => ({ bars: DAYS.slice(0, upTo).map((d) => bar(d, close)), splits: [], dividends: [{ date: DAYS[0]!, amount: 0.25 }], firstTrade: "1990-01-02" });
+const stock = (upTo: number, close = 10): RawStock => ({ bars: DAYS.slice(0, upTo).map((d) => bar(d, close)), splits: [], dividends: [{ date: DAYS[0]!, amount: 0.25 }], firstTrade: "1990-01-02", whole: DAYS[upTo - 1]! });
 /** The evening of the day with this number, with these stocks whole and a new day for the others. */
 function evening(n: number, whole: Record<string, RawStock>, others: Record<string, RawBar[]> = {}, more: Partial<Evening> = {}): Evening {
   const day = DAYS[n - 1]!;
@@ -66,8 +66,17 @@ test("an evening that stopped halfway doesn't count, and one that isn't whole is
   assert.ok(pieces().every((p) => p.made !== `${DAYS[3]}T22:31`), "cleared away by the next");
   db.exec("DELETE FROM pieces WHERE name = 'AAA'");
   assert.throws(read, /lacks 1 of 2 stocks/);
-  const [one] = pieces();
-  assert.throws(() => together([{ made: one!.made, day: DAYS[2]! }], [{ ...one!, parts: 2 }]), /isn't whole/);
+});
+
+test("a broken piece throws, without its text, until a later evening has replaced it", () => {
+  const { db, write, read } = open(), stocks = { AAA: stock(3), "BRK.B": stock(3) };
+  write(evening(3, stocks));
+  db.exec("UPDATE pieces SET parts = 2 WHERE name = 'BRK.B'");
+  assert.throws(read, /isn't whole/);
+  db.exec("UPDATE pieces SET parts = 1, text = 'secret' WHERE name = 'BRK.B'");
+  assert.throws(read, (error: Error) => /can't be read/.test(error.message) && !error.message.includes("secret"));
+  write(evening(4, { AAA: stock(4), "BRK.B": stock(4) }));
+  assert.equal(read()!.stocks.get("BRK.B")!.bars.length, 4);
 });
 
 test("what no evening needs any more is cleared away, and the last seven can still be taken back", () => {

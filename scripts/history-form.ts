@@ -7,7 +7,14 @@ import type { Bar, Split } from "../src/shared/types.ts";
 /** A day as Yahoo gives it. `open` is null where it came by the short answer, which lacks it. */
 export type RawBar = Omit<Bar, "open" | "partial"> & { open: number | null };
 /** What is kept of a stock, without anything that we put right ourselves. */
-export interface RawStock { bars: RawBar[]; splits: Split[]; dividends: { date: string; amount: number }[]; firstTrade: string | null }
+export interface RawStock {
+  bars: RawBar[];
+  splits: Split[];
+  dividends: { date: string; amount: number }[];
+  firstTrade: string | null;
+  /** The session up to which it was last fetched whole. Its dividends are known up to then. */
+  whole: string;
+}
 
 /** What one evening adds. */
 export interface Evening {
@@ -62,7 +69,7 @@ function piecesOf(made: string, kind: string, name: string, content: unknown): P
 
 function check({ made, day, whole, changed, beside, symbols }: Evening): void {
   safe(made, "made");
-  safe(day, "day");
+  for (const one of [day, ...[...whole.values()].map((s) => s.whole)]) safe(one, "day");
   if (!symbols.length) throw new Error("An evening without stocks");
   if (Object.hasOwn(beside, SYMBOLS)) throw new Error("That name is taken");
   const all = new Set(symbols);
@@ -113,13 +120,22 @@ export const backSql = (made: string) => ["evenings", "pieces"].map((table) => `
 
 // ---- Reading ----
 
-/** The contents of whole pieces, by kind and name, oldest evening first. */
-function* contents(rows: readonly Piece[]): Generator<{ kind: string; name: string; made: string; content: unknown }> {
-  for (const all of Map.groupBy(rows, (p) => `${p.made} ${p.kind} ${p.name}`).values()) {
-    const [{ kind, name, made, parts }] = all as [Piece], sorted = all.toSorted((a, b) => a.part - b.part);
-    if (sorted.length !== parts || sorted.some((p, i) => p.part !== i)) throw new Error("A piece of the history isn't whole");
-    yield { kind, name, made, content: JSON.parse(gunzipSync(Buffer.from(sorted.map((p) => p.text).join(""), "base64")).toString()) };
-  }
+interface Content { kind: string; name: string; made: string; read(): unknown }
+
+/** What the rows hold, oldest evening first. A piece that isn't whole throws only once it's read: what a later one has replaced does no harm. */
+function contents(rows: readonly Piece[]): Content[] {
+  return [...Map.groupBy(rows, (p) => `${p.made} ${p.kind} ${p.name}`).values()].map((all) => {
+    const [{ kind, name, made, parts }] = all as [Piece], sorted = all.toSorted((x, y) => x.part - y.part);
+    return { kind, name, made, read() {
+      if (sorted.length !== parts || sorted.some((p, i) => p.part !== i)) throw new Error("A piece of the history isn't whole");
+      try {
+        return JSON.parse(gunzipSync(Buffer.from(sorted.map((p) => p.text).join(""), "base64")).toString()) as unknown;
+      } catch {
+        // The parser's own message quotes the text.
+        throw new Error("A piece of the history can't be read");
+      }
+    } };
+  }).sort((x, y) => x.made.localeCompare(y.made));
 }
 
 function longStock({ bars, noOpen, ...rest }: ShortStock): RawStock {
@@ -149,12 +165,16 @@ function change(stocks: ReadonlyMap<string, { made: string; stock: RawStock }>, 
 export function together(evenings: readonly { made: string; day: string }[], rows: readonly Piece[]): Kept | null {
   const last = evenings.toSorted((a, b) => a.made.localeCompare(b.made)).at(-1);
   if (!last) return null;
-  const stored = [...contents(rows.filter((p) => p.made <= last.made))].sort((a, b) => a.made.localeCompare(b.made));
-  const stocks = new Map(stored.filter((p) => p.kind === "stock").map(({ name, made, content }) => [name, { made, stock: longStock(content as ShortStock) }]));
-  for (const { kind, made, content } of stored) if (kind === "changes") change(stocks, made, content as Record<string, ShortDay[]>);
+  const stored = contents(rows.filter((p) => p.made <= last.made));
   // An evening brings all of these, so only the last one's count.
-  const { [SYMBOLS]: symbols, ...beside } = Object.fromEntries(stored.filter((p) => p.kind === "beside" && p.made === last.made).map((p) => [p.name, p.content]));
-  const listed = (symbols ?? []) as string[], missing = listed.filter((s) => !stocks.has(s));
+  const { [SYMBOLS]: symbols, ...beside } = Object.fromEntries(stored.filter((p) => p.kind === "beside" && p.made === last.made).map((p) => [p.name, p.read()]));
+  const listed = (symbols ?? []) as string[], newest = new Map(stored.filter((p) => p.kind === "stock").map((p) => [p.name, p])), missing = listed.filter((s) => !newest.has(s));
   if (!listed.length || missing.length) throw new Error(`The history lacks ${missing.length} of ${listed.length} stocks`);
-  return { ...last, stocks: new Map(listed.map((s) => [s, stocks.get(s)!.stock])), beside };
+  const stocks = new Map(listed.map((symbol) => {
+    const { made, read } = newest.get(symbol)!;
+    return [symbol, { made, stock: longStock(read() as ShortStock) }];
+  }));
+  const oldest = [...stocks.values()].map((s) => s.made).sort()[0]!;
+  for (const { kind, made, read } of stored) if (kind === "changes" && made > oldest) change(stocks, made, read() as Record<string, ShortDay[]>);
+  return { ...last, stocks: new Map([...stocks].map(([symbol, { stock }]) => [symbol, stock])), beside };
 }
