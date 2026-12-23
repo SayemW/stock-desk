@@ -151,7 +151,7 @@ test("a close outside the day's range, as Yahoo gives some on the evening itself
   // This far off it isn't that day's price.
   change("SBB", (all) => all.with(-1, { ...all.at(-1)!, low: all.at(-1)!.close * 1.2, high: all.at(-1)!.close * 1.3 }));
   const { whole } = await takeEvening(names, SESSION, kept, false, source);
-  assert.deepEqual(whole.get("SBA")!.bars.at(-1), { ...last, low: last.close });
+  assert.deepEqual(whole.get("SBA")!.bars.at(-1), { ...last, low: Math.min(last.open, last.close) });
   assert.ok(whole.get("SBA")!.whole < DAYS[0]!);
   assert.equal(whole.get("SBB")!.bars.at(-1)!.time, before);
 });
