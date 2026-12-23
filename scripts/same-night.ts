@@ -8,7 +8,9 @@ import { gunzipSync } from "node:zlib";
 import { readBars, readTable, type ShortBars, type ShortTable } from "../src/shared/files.ts";
 
 type Leaf = string | number | boolean | null;
-export interface Kind { close: number; differ: number; onlyFirst: number; onlySecond: number; most: number; who: Set<string> }
+/** How far apart a stock's numbers are: as a share of the larger, and in points where all are ratings or ranks. */
+interface Far { share: number; points: number }
+export interface Kind { close: number; differ: number; onlyFirst: number; onlySecond: number; most: number; who: Map<string, Far> }
 export type Kinds = Map<string, Kind>;
 interface Place { kind: string; at: string }
 
@@ -20,8 +22,10 @@ const NAMES = ["symbol", "time", "date", "end", "day"];
 const isEntry = (key: string) => /^\d{4}-\d\d-\d\d/.test(key) || /^[\^A-Z][A-Z0-9.=-]*$/.test(key);
 /** Two numbers this near each other, as a share of the larger, differ by rounding. */
 const ROUNDING = 1e-4;
-/** So many stocks are named for each kind. */
-const NAMED = 8;
+/** So many stocks are named for each kind, those furthest apart first. What Yahoo gives at another moment can differ for nearly all. */
+const NAMED = 200;
+/** Ratings and ranks are whole and no higher. */
+const HIGHEST = 99;
 
 const isBars = (value: object): value is ShortBars => "later" in value && "close" in value;
 const isTable = (value: object): value is ShortTable => "columns" in value && "symbols" in value;
@@ -55,23 +59,34 @@ function leaves(value: unknown, order: readonly string[], { kind, at }: Place = 
 }
 
 function kindOf(kinds: Kinds, name: string): Kind {
-  const known = kinds.get(name) ?? { close: 0, differ: 0, onlyFirst: 0, onlySecond: 0, most: 0, who: new Set<string>() };
+  const known = kinds.get(name) ?? { close: 0, differ: 0, onlyFirst: 0, onlySecond: 0, most: 0, who: new Map<string, Far>() };
   kinds.set(name, known);
   return known;
 }
 
-function hold(kind: Kind, a: Leaf | undefined, b: Leaf | undefined, who: string) {
-  if (a === b || (a ?? null) === (b ?? null)) return;
+const isRating = (x: number) => Number.isInteger(x) && x >= 0 && x <= HIGHEST;
+const apart = (a: number, b: number): Far =>
+  ({ share: Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b)), points: isRating(a) && isRating(b) ? Math.abs(a - b) : Infinity });
+
+function put(kind: Kind, who: string, { share, points }: Far) {
+  const before = kind.who.get(who) ?? { share: 0, points: 0 };
+  kind.who.set(who, { share: Math.max(share, before.share), points: Math.max(points, before.points) });
+}
+
+function hold(kind: Kind, a: Leaf, b: Leaf, who: string) {
+  if (a === b) return;
   if (typeof a === "number" && typeof b === "number") {
-    const apart = Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b));
-    kind.most = Math.max(kind.most, apart);
-    if (apart <= ROUNDING) return void kind.close++;
+    const far = apart(a, b);
+    kind.most = Math.max(kind.most, far.share);
+    if (far.share <= ROUNDING) return void kind.close++;
+    kind.differ++;
+    return put(kind, who, far);
   }
-  // A dash in one and a number in the other is told apart from two numbers.
-  if ((a ?? null) === null) kind.onlySecond++;
-  else if ((b ?? null) === null) kind.onlyFirst++;
+  // A dash in one and a number in the other is told apart from two numbers. It comes first and has no points.
+  if (a === null) kind.onlySecond++;
+  else if (b === null) kind.onlyFirst++;
   else kind.differ++;
-  kind.who.add(who);
+  put(kind, who, { share: Infinity, points: 0 });
 }
 
 /** Both without the parts that are the same, as going through every price of every stock takes minutes. */
@@ -86,8 +101,8 @@ export function compareFile(kinds: Kinds, path: string, [a, b]: readonly [unknow
   const [sort, own] = path.split("/") as [string, string | undefined];
   const [left, right] = unlike(a, b), first = leaves(left, order[0]), second = leaves(right, order[1]);
   const who = (at: string) => (sort === "stock" ? own! : at.split("/").find((part) => part !== "columns" && isEntry(part) && !/^\d{4}-/.test(part)) ?? path);
-  for (const [at, [kind, value]] of first) hold(kindOf(kinds, sort + kind), value, second.get(at)?.[1], who(at));
-  for (const [at, [kind, value]] of second) if (!first.has(at)) hold(kindOf(kinds, sort + kind), undefined, value, who(at));
+  for (const [at, [kind, value]] of first) hold(kindOf(kinds, sort + kind), value, second.get(at)?.[1] ?? null, who(at));
+  for (const [at, [kind, value]] of second) if (!first.has(at)) hold(kindOf(kinds, sort + kind), null, value, who(at));
 }
 
 /** The past days as the host's database gets them, by day. */
@@ -106,12 +121,20 @@ function unzipped(body: Buffer, path: string): unknown {
   }
 }
 
+/** The stocks of a kind, those furthest apart first; of ratings with their points where it's more than one. */
+function named(who: Kind["who"], areRatings: boolean): string {
+  const by = areRatings ? (f: Far) => (f.share === Infinity ? Infinity : f.points) : (f: Far) => f.share;
+  const all = [...who].sort(([, a], [, b]) => (by(a) === by(b) ? 0 : by(b) - by(a)));
+  return all.slice(0, NAMED).map(([symbol, { points }]) => (areRatings && points > 1 ? `${symbol}(${points})` : symbol)).join(" ") + (all.length > NAMED ? " …" : "");
+}
+
 export function report(kinds: Kinds): string[] {
   const all = [...kinds].sort(([, a], [, b]) => b.who.size - a.who.size), sum = (of: (k: Kind) => number) => all.reduce((total, [, k]) => total + of(k), 0);
   const lines = all.filter(([, k]) => k.who.size).map(([name, k]) => {
+    const points = Math.max(...[...k.who.values()].map((f) => f.points)), areRatings = points > 0 && points < Infinity;
     const parts = [[k.differ, "differ"], [k.onlyFirst, "only in the first"], [k.onlySecond, "only in the second"], [k.close, "by rounding"]] as const;
     const said = parts.filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ");
-    return `${name}: ${said}${k.differ ? `, at most ${(100 * k.most).toPrecision(2)}%` : ""}; ${k.who.size} of: ${[...k.who].slice(0, NAMED).join(" ")}`;
+    return `${name}: ${said}${k.differ ? `, at most ${(100 * k.most).toPrecision(2)}%${areRatings ? ` or ${points} points` : ""}` : ""}; ${k.who.size} of: ${named(k.who, areRatings)}`;
   });
   return [`${sum((k) => k.differ + k.onlyFirst + k.onlySecond)} not the same, in ${lines.length} kinds; ${sum((k) => k.close)} differ by rounding`, ...lines];
 }

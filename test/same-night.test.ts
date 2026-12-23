@@ -54,6 +54,14 @@ test("each kind of number that isn't the same is named with its stocks, and no p
   assert.ok(!lines.join().includes("12.3"));
 });
 
+test("ratings are held against each other in points, and those furthest apart are named first", (t) => {
+  // The made-up table's column may be a rating as well as a price: these are whole and below 100.
+  const line = (price: (number | null)[]) => said(t, { price }).find((l) => l.startsWith("first columns price:"))!;
+  assert.match(line([11, 23]), /, at most 13% or 3 points; 2 of: BBB\(3\) AAA$/);
+  assert.match(line([11, null]), /, at most 9\.1% or 1 points; 2 of: BBB AAA$/);
+  assert.match(line([10.5, 23]), /, at most 13%; 2 of: BBB AAA$/, "not all of these are ratings");
+});
+
 test("a stock that only one night has moves no other, and a second dividend of one day is seen", (t) => {
   const lines = said(t, { symbols: ["AA", "AAA", "BBB"], price: [5, 10, 20], dividends: [...made.dividends, { date: "2026-09-01", amount: 0.2 }] });
   assert.match(lines.find((l) => l.startsWith("first columns price:"))!, /: 1 only in the second; 1 of: AA$/);
