@@ -1,6 +1,6 @@
 # Desktop comparison
 
-This retry runs only the Windows pair. The original Mac pair is still in run 51299568420.
+Each completed launch saves a checkpoint. Check that the JSON has three launches and a final memory sample before treating it as complete.
 
 Use **Desktop trial → Run workflow → misty/desktop-trial** once the registration file is on main. Check the branch tip before dispatch. Running on main only prints guidance. Nothing here belongs on the releases page. The trial branch is separate from the registration PR.
 

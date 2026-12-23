@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [macos-latest, windows-latest]
         shell: [electron, tauri]
     runs-on: ${{ matrix.os }}
     steps:
@@ -59,7 +59,8 @@ jobs:
         with:
           name: build-${{ matrix.os }}-${{ matrix.shell }}
       - run: python trial/package.py measure ${{ matrix.shell }}
-      - uses: actions/upload-artifact@v4
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: measurements-${{ matrix.os }}-${{ matrix.shell }}
           path: results/${{ matrix.shell }}.json

@@ -74,12 +74,15 @@ try {
       await promise;
       clearTimeout(timeout);
       if (!result.launchToChartMs || result.switchMs.every(v=>v===null)) throw Error('Chart or switches missing');
-      if (!smoke && i===runs) {
-        await wait(Math.max(0,600000-(performance.now()-launched)));
-        result.memory = JSON.parse(execFileSync('python',['trial/memory.py',shell.pid,server.pid],'utf8'));
-      }
       trials.push(result);
+      saveResults();
       console.log(kind,i,result.launchToChartMs,'ms to chart, steps shown',result.switchMs.filter(x=>x!==null).length);
+      if (i===runs) {
+        if (!smoke) await wait(Math.max(0,600000-(performance.now()-launched)));
+        result.memory = JSON.parse(execFileSync('python',['trial/memory.py',String(shell.pid),String(server.pid)],{encoding:'utf8'}));
+        result.memory.sampleAfterMs = Math.round(performance.now()-launched);
+        saveResults();
+      }
     } finally {
       clearTimeout(timeout);
       if(shell?.pid && shell.exitCode===null) {
@@ -93,10 +96,13 @@ try {
   sink.close();
   writeFileSync(page,original);
 }
-const times = trials.flatMap(t=>t.switchMs).map(t=>t??Infinity).sort((a,b)=>a-b);
-const pct = p => times[Math.ceil(times.length*p)-1];
-const summary = {kind, platform:process.platform, arch:process.arch,
-  archiveBytes:smoke?null:statSync(kind+'.zip').size, signedPageAccepted:true, corruptPageRejected:true,
-  medianMs:pct(.5),p95Ms:pct(.95),misses:times.filter(t=>!isFinite(t)).length,trials};
-mkdirSync('results',{recursive:true});
-writeFileSync('results/'+kind+'.json',JSON.stringify(summary,null,2));
+
+function saveResults() {
+  const times = trials.flatMap(t=>t.switchMs).map(t=>t??Infinity).sort((a,b)=>a-b);
+  const pct = p => times[Math.ceil(times.length*p)-1];
+  const summary = {kind, platform:process.platform, arch:process.arch,
+    archiveBytes:smoke?null:statSync(kind+'.zip').size, signedPageAccepted:true, corruptPageRejected:true,
+    medianMs:pct(.5),p95Ms:pct(.95),misses:times.filter(t=>!isFinite(t)).length,trials};
+  mkdirSync('results',{recursive:true});
+  writeFileSync('results/'+kind+'.json',JSON.stringify(summary,null,2));
+}
