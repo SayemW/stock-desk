@@ -42,7 +42,7 @@ by price and filtering to flagged stocks each have 50 ms. The fixture has 13 sto
 
 For 12 seconds a simulated open market gives a fresh price every time the app asks.
 The test checks the displayed price every 100 ms. Its age should stay under 10 seconds.
-Real trades can be older. For the offline check a separate browser uses a simulated signed-in account and waits for the page to be cached. The fixture stops the server, checks that an uncached
+A reading near 12 seconds is a lower bound. With one request per minute the displayed quote can age for about a minute between requests, and real trades can be older. For the offline check a separate browser uses a simulated signed-in account and waits for the page to be cached. The fixture stops the server, checks that an uncached
 request fails and gives the page 500 ms to reopen offline. The command exits with a
 failure if any target in `scripts/goals.ts` is missed. A failed offline visit is reported as unavailable.
 
