@@ -1,9 +1,25 @@
+# On this branch only, and never for main: the button "Desktop trial" is the one that GitHub has for workflows of a branch.
 name: Desktop trial
-# Register the Run workflow button. Choose misty/desktop-trial in the branch menu.
 on: workflow_dispatch
-permissions: {}
+permissions:
+  contents: read
 jobs:
-  select-branch:
+  # A new app with an empty folder, on a machine with an address of its own: how long until what is there.
+  first-start:
+    if: github.ref == 'refs/heads/clever-mint/first-start-trial'
     runs-on: ubuntu-latest
+    timeout-minutes: 200
     steps:
-      - run: echo "Select misty/desktop-trial from the branch menu to run the comparison."
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev --omit=optional --ignore-scripts
+      # Times and counts only: no price, no artifact and no cache.
+      - run: node --disable-warning=ExperimentalWarning scripts/first-start.ts
+        env:
+          DATA_DIR: ${{ runner.temp }}/first-start
+          # SEC is asked for nothing: the companies' figures are the published ones.
+          SEC: "0"
