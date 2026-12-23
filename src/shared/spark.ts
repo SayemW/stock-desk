@@ -24,8 +24,18 @@ export interface SparkDay {
   volume: number | null;
 }
 
+/**
+ * Yahoo's own store hands out the same address again for five minutes, seven at the worst, whatever a header
+ * says. With the time in the address, cut to `every` ms, an answer is never older than that, and those who ask
+ * within it still share one.
+ */
+export const anew = (now: number, every: number) => `&_=${Math.floor(now / every)}`;
+
+/** Less than the rows' pace, so that each time they ask is a new one. */
+const EVERY = 15_000;
+
 /** By Yahoo's own symbols, which have a dash for a dot. */
-export const sparkUrl = (names: readonly string[]) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=1d`;
+export const sparkUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=1d${anew(now, EVERY)}`;
 
 function dayOf({ meta, timestamp, indicators }: Entry): SparkDay | null {
   const price = indicators?.quote?.[0]?.close?.at(-1), seconds = timestamp?.at(-1);
