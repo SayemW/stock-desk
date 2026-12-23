@@ -43,19 +43,19 @@ const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 /** The day the stored prices reached when they were last compared; undefined before that. */
 let indexDay: string | null | undefined;
 
+/** Reads every stock's prices for it. Null while closes reach further than most stocks' days. */
+async function lookForDay(catching = false) {
+  indexDay = catching ? null : await storedDay(await stockSymbols());
+  return indexDay;
+}
+
 /**
  * The S&P 500 up to the day the stored prices reach: later days would leave every stock without one.
- * Finding that day reads every stock's prices, so one stock's page uses the day found for the rankings.
+ * Finding that day takes a while, so one stock's page uses the day found for the rankings.
  */
-export async function storedIndex(look = true, catching = false) {
+export async function storedIndex(look = true) {
   const { bars } = await history(INDEX);
-  // The closes reach further than most stocks' days.
-  if (catching) {
-    indexDay = null;
-    return bars;
-  }
-  if (look || indexDay === undefined) indexDay = await storedDay(await stockSymbols());
-  const day = indexDay;
+  const day = look || indexDay === undefined ? await lookForDay() : indexDay;
   return day ? bars.filter((b) => b.time <= day) : bars;
 }
 
@@ -171,12 +171,14 @@ async function rankStored() {
   const stocks = await allSymbols();
   const symbols = stocks.map((s) => s.symbol);
   const companies = await readCompanies(symbols);
-  // The company ratings need no prices, so a missing S&P 500 mustn't cost them.
-  const next: Grades | null = companyStatus(symbols, false).complete ? companyGrades(companies.values()) : null;
-  grades = next;
   // The day before the current one is the base of today's change. Once closes reach it, days that end earlier are left out.
   const from = sessionBefore(currentSession(Date.now())), catching = hasCloses(from);
-  const index = await storedIndex(true, catching).catch(async (error: unknown) => {
+  // The company ratings are of the prices' day too, or the same figures would give others the next morning. They need
+  // no prices, so a missing S&P 500 mustn't cost them.
+  const day = await lookForDay(catching);
+  const next: Grades | null = companyStatus(symbols, false).complete ? companyGrades(companies.values(), day ?? undefined) : null;
+  grades = next;
+  const index = await storedIndex(false).catch(async (error: unknown) => {
     // Nor the reports, which don't need it either.
     await buildReports(stocks);
     throw error;
@@ -277,8 +279,13 @@ export function keepLooking() {
   setInterval(look, 60_000).unref();
 }
 
+export interface Rankings { prices: NonNullable<RatingReport>; grades: Grades }
+
+/** The ratings worked out here; null until all of them are. What is published is made from these alone. */
+export const ownRanks = (): Rankings | null => (ratings && grades?.strength ? { prices: ratings, grades } : null);
+
 /** The published ratings, while our own aren't all worked out. */
-const standIns = () => (ratings && grades?.strength ? null : publishedRanks());
+const standIns = () => (ownRanks() ? null : publishedRanks());
 
 /** The ratings as they stand; null where there are none. The published are used whole, never mixed with ours. */
 export const ranks = (): Ranks => standIns() ?? { grades, prices: ratings };

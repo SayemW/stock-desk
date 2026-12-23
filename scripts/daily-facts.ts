@@ -1,7 +1,7 @@
 // Counts what a day's download brought, and refuses one that isn't whole.
 import type { DatabaseSync } from "node:sqlite";
 import { problems, type DayFacts, type Newest } from "./daily-check.ts";
-import type { Rankings } from "../src/server/rankings.ts";
+import type { Rankings } from "../src/server/refresh.ts";
 import { hasFigures, isRecent } from "../src/shared/periods.ts";
 import { INDEXES } from "../src/shared/market.ts";
 import type { Bar, History, Period } from "../src/shared/types.ts";
