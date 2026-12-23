@@ -46,11 +46,12 @@ test("it goes in only where the history lacks the day and both are on the same s
   const stocks = new Map(Object.entries({
     MISSING: kept(without), HOURS: kept(days().with(1, { ...bar(DAY, 10.45), volume: 0 })), THERE: kept(days(10, 1200)), OTHER: kept(without.map((b) => ({ ...b, close: b.close * 1.01 }))),
     FAR: kept(days().with(1, { ...bar(DAY, 12), volume: 0 })),
-    SPLIT: kept(without.map((b) => bar(b.time, b.close / 2)), [{ date: "2026-12-23", ratio: 2 }]), LATE: kept(without, [{ date: "2026-12-23", ratio: 2 }]), LAST: kept(without.slice(0, 1)), UNGIVEN: kept(without),
+    SPLIT: kept(without.map((b) => bar(b.time, b.close / 2)), [{ date: "2026-12-23", ratio: 2 }]), LATE: kept(without, [{ date: "2026-12-23", ratio: 2 }]), TWICE: kept(without.map((b) => bar(b.time, b.close / 3)), [{ date: "2026-12-23", ratio: 2 }, { date: "2026-12-30", ratio: 3 }]), LAST: kept(without.slice(0, 1)), UNGIVEN: kept(without),
   }));
   const found = lacking(stocks, [{ day: DAY, stocks: Object.fromEntries([...stocks.keys()].filter((s) => s !== "UNGIVEN").map((s) => [s, one])) }]);
-  assert.deepEqual([...found.keys()], ["MISSING", "HOURS", "SPLIT", "LATE"]);
+  assert.deepEqual([...found.keys()], ["MISSING", "HOURS", "SPLIT", "LATE", "TWICE"]);
   assert.deepEqual(found.get("SPLIT"), [{ time: DAY, open: 5.25, high: 5.75, low: 4.75, close: 5.25, volume: 2000 }]);
+  assert.equal(found.get("TWICE")![0]!.close, 3.5, "it was given with the first of the two splits in it");
   assert.deepEqual(withGiven(stocks.get("HOURS")!, found.get("HOURS")!).bars, days());
   assert.equal(lacking(stocks, []).size, 0);
 });

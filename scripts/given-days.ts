@@ -64,16 +64,17 @@ export function readGiven(rows: readonly GivenPiece[]): GivenDay[] {
   });
 }
 
-/** What of the days before is a split since: they are kept on the shares of today, the given day on its own. */
-const since = (splits: readonly Split[], day: string) => splits.reduce((by, s) => (s.date > day ? by * s.ratio : by), 1);
+/** How many of today's shares one can have been when the day was given: 1, or by the splits since, the latest first. One may be in the given day already. */
+const since = (splits: readonly Split[], day: string) =>
+  splits.filter((s) => s.date > day).sort((a, b) => b.date.localeCompare(a.date)).reduce((all, s) => [...all, all.at(-1)! * s.ratio], [1]);
 
 /** The given day of a stock on the shares it's kept on; null where the history has the day, or where the two don't fit. */
 export function fitting({ bars, splits }: RawStock, day: string, [open, high, low, close, volume, before]: GivenStock): RawBar | null {
-  const had = bars.find((b) => b.time === day), last = bars.findLast((b) => b.time < day), by = since(splits, day);
+  const had = bars.find((b) => b.time === day), last = bars.findLast((b) => b.time < day);
   if (!last || !bars.some((b) => b.time > day) || (had && hasVolume(had))) return null;
-  const isSame = [1, by].find((ratio) => Math.abs(before / ratio / last.close - 1) <= SAME);
-  if (isSame === undefined || (had && Math.abs(close / isSame / had.close - 1) > BY_HOURS)) return null;
-  return { time: day, open: open / isSame, high: high / isSame, low: low / isSame, close: close / isSame, volume: Math.round(volume * isSame) };
+  const by = since(splits, day).find((ratio) => Math.abs(before / ratio / last.close - 1) <= SAME);
+  if (by === undefined || (had && Math.abs(close / by / had.close - 1) > BY_HOURS)) return null;
+  return { time: day, open: open / by, high: high / by, low: low / by, close: close / by, volume: Math.round(volume * by) };
 }
 
 /** The given days that the history lacks, by stock: missing, or put together from the hours and so without a volume. */
