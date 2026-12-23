@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [windows-latest]
         shell: [electron, tauri]
     runs-on: ${{ matrix.os }}
     steps:
@@ -46,7 +46,16 @@ jobs:
           compression-level: 0
           retention-days: 2
       - run: node -e "require('fs').unlinkSync('${{ matrix.shell }}.zip')"
+      - run: node -e "setTimeout(()=>{},15000)"
       - uses: actions/download-artifact@v4
+        id: download
+        continue-on-error: true
+        with:
+          name: build-${{ matrix.os }}-${{ matrix.shell }}
+      - if: steps.download.outcome == 'failure'
+        run: node -e "setTimeout(()=>{},30000)"
+      - if: steps.download.outcome == 'failure'
+        uses: actions/download-artifact@v4
         with:
           name: build-${{ matrix.os }}-${{ matrix.shell }}
       - run: python trial/package.py measure ${{ matrix.shell }}

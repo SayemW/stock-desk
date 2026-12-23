@@ -44,11 +44,24 @@ try {
       const lines = createInterface({input:server.stdout});
       const site = await Promise.race([once(lines,'line').then(([url])=>url),promise]);
       if (!/^http:\/\/127\.0\.0\.1:\d+\/#\w+$/.test(site)) throw Error('No trial page');
+      // Probe only on a stalled launch, keeping HTTP caches cold for the timing run.
+      const diagnostic = setTimeout(() => checkPage().catch(reject),30000);
+      async function checkPage() {
+        if (result.launchToChartMs) return;
+        for (const path of ['/', '/main.js']) {
+          const response = await fetch(new URL(path,site),{method:'HEAD',signal:AbortSignal.timeout(5000)});
+          console.log('Delayed launch',path,response.status);
+          if (!response.ok) throw Error('Page unavailable: '+path+' '+response.status);
+        }
+      }
+      diagnostic.unref();
+      promise.then(()=>clearTimeout(diagnostic),()=>clearTimeout(diagnostic));
       const launched = performance.now();
       receive = msg => {
         if(msg.ready) {
           result.launchToChartMs = Math.round(performance.now()-started);
           result.shellToChartMs = Math.round(performance.now()-launched);
+          console.log(kind,i,'first chart ready');
         } else if (msg.rows?.length === 50 && msg.rows.every(x=>x===null || Number.isFinite(x))) {
           result.switchMs = msg.rows;
           done();

@@ -1,5 +1,7 @@
 # Desktop comparison
 
+This retry runs only the Windows pair. The original Mac pair is still in run 51299568420.
+
 Use **Desktop trial → Run workflow → misty/desktop-trial** once the registration file is on main. Check the branch tip before dispatch. Running on main only prints guidance. Nothing here belongs on the releases page. The trial branch is separate from the registration PR.
 
 Each of four jobs builds on a standard macOS or Windows runner and uploads one ZIP before starting the test server. It removes the local ZIP, downloads the artifact, checks the ad-hoc Mac signature, and runs the extracted programs. The archive contains executables, the built desk page, the bundled fixture generator and launch scripts. Fixtures are made in temporary storage only. The only other upload is a JSON measurement file. No artifacts include a user profile, database, runtime logs or saved prices.
