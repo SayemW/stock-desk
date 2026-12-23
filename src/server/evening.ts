@@ -3,6 +3,7 @@
 import { download, saveHistory } from "./bulk.ts";
 import { HttpError } from "./fetch.ts";
 import { bulk, putRight, rawRecent, repaired } from "./yahoo.ts";
+import { pack, unpack } from "./packed.ts";
 import { isLarge, openOn } from "./found-splits.ts";
 import { firstDifference, keepWhole, onTurn } from "../shared/catch-up.ts";
 import { readCloses } from "../shared/closes.ts";
@@ -135,7 +136,7 @@ async function takeWhole(some: readonly string[], session: string, kept: Readonl
     const all = { ...got, bars: keepWhole(got.bars.filter((b) => b.time <= session && canBe(raw(b))), sinceSplit(before, got.splits)) };
     if (!all.bars.length) throw new Error("No day of it can be used");
     const right = await source.putRight(all);
-    whole.set(symbol, { bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: session });
+    whole.set(symbol, unpack(pack({ bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: session })));
     return { ...right, bars: right.bars.slice(-KEPT) };
   }, { since: Infinity, progress: (done, of) => { if (done % 500 === 0 || done === of) console.log(`Whole: ${done} of ${of}`); } });
 }

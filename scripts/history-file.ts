@@ -2,25 +2,37 @@
 // the checkout, for this run alone. They hold prices.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
 import type { Evening, Kept } from "./history-form.ts";
+import { pack, unpack, type Packed } from "../src/server/packed.ts";
+import type { RawStock } from "../src/shared/kept.ts";
 
 /** What was there before the evening, and what the evening adds. */
-const FILES = { kept: "kept.gz", evening: "evening.gz" };
+const FILES = { kept: "kept", evening: "evening" };
 
-/** JSON knows no maps: they go as lists of pairs, marked. */
-const marked = (_: string, value: unknown) => (value instanceof Map ? { map: [...value] as unknown[] } : value);
-const unmarked = (_: string, value: unknown) =>
-  (value && typeof value === "object" && Object.keys(value).length === 1 && Array.isArray((value as { map?: unknown }).map) ? new Map((value as { map: [unknown, unknown][] }).map) : value);
-
-function save(folder: string, file: string, content: unknown): void {
+/** A line for each stock, as all in one would be longer than a text may be, and before them one for the rest. */
+function save(folder: string, file: string, rest: object, stocks: ReadonlyMap<string, RawStock>): void {
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, file), gzipSync(JSON.stringify(content, marked), { level: 1 }), { mode: 0o600 });
+  writeFileSync(join(folder, file), [rest, ...[...stocks].map(([symbol, stock]) => [symbol, pack(stock)])].map((line) => JSON.stringify(line)).join("\n"), { mode: 0o600 });
 }
-const load = (folder: string, file: string): unknown =>
-  existsSync(join(folder, file)) ? JSON.parse(gunzipSync(readFileSync(join(folder, file))).toString(), unmarked) : null;
 
-export const saveKept = (folder: string, kept: Kept): void => save(folder, FILES.kept, kept);
-export const loadKept = (folder: string) => load(folder, FILES.kept) as Kept | null;
-export const saveEvening = (folder: string, evening: Evening): void => save(folder, FILES.evening, evening);
-export const loadEvening = (folder: string) => load(folder, FILES.evening) as Evening | null;
+function load<Rest>(folder: string, file: string): { rest: Rest; stocks: Map<string, RawStock> } | null {
+  if (!existsSync(join(folder, file))) return null;
+  const [first, ...lines] = readFileSync(join(folder, file), "utf8").split("\n");
+  return { rest: JSON.parse(first!) as Rest, stocks: new Map(lines.map((line) => {
+    const [symbol, stock] = JSON.parse(line) as [string, Packed];
+    return [symbol, unpack(stock)];
+  })) };
+}
+
+export const saveKept = (folder: string, { stocks, ...rest }: Kept): void => save(folder, FILES.kept, rest, stocks);
+export function loadKept(folder: string): Kept | null {
+  const all = load<Omit<Kept, "stocks">>(folder, FILES.kept);
+  return all && { ...all.rest, stocks: all.stocks };
+}
+
+type Rest = Omit<Evening, "whole" | "changed"> & { changed: [string, Evening["changed"] extends ReadonlyMap<string, infer Days> ? Days : never][] };
+export const saveEvening = (folder: string, { whole, changed, ...rest }: Evening): void => save(folder, FILES.evening, { ...rest, changed: [...changed] } satisfies Rest, whole);
+export function loadEvening(folder: string): Evening | null {
+  const all = load<Rest>(folder, FILES.evening);
+  return all && { ...all.rest, whole: all.stocks, changed: new Map(all.rest.changed) };
+}
