@@ -117,8 +117,8 @@ test("an alert on an industry group doesn't keep the others from being checked",
   assert.deepEqual(state.asked[0]!.map((a) => a.symbol), ["A"]);
 });
 
-test("the page checks once a minute, six seconds after one has ended, and never twice for the same", () => {
+test("the page checks once a minute, 20 seconds after one has ended, and never twice for the same", () => {
   const at = (seconds: number) => untilCheck(Date.UTC(2026, 11, 23, 18, 0) + seconds * 1000) / 1000;
-  assert.deepEqual([0, 4, 6, 6.2, 50].map(at), [6, 2, 60, 59.8, 16]);
-  assert.equal(at(5.998), 60.002, "a timer that came early");
+  assert.deepEqual([0, 4, 20, 20.2, 50].map(at), [20, 16, 60, 59.8, 30]);
+  assert.equal(at(19.998), 60.002, "a timer that came early");
 });

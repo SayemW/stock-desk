@@ -7,8 +7,8 @@ import { post } from "./api.ts";
 import type { Own } from "./own.ts";
 
 const OPENED = Date.now(), MINUTE = 60_000;
-/** So long after its end Yahoo has a minute with its high and low; a price that only touched a level shows by those. */
-const SETTLED = 6000;
+/** So long after its end Yahoo has a minute with its high and low (39 of 40 on 23 December 2026, but only 29 after 6 s); a price that only touched a level shows by those. */
+const SETTLED = 20_000;
 
 /** How long until the next check, in ms: once a minute, when the one before is known. Never two for the same minute, as a timer can come a little early. */
 export const untilCheck = (now: number) => {
