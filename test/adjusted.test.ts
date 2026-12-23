@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import type { Company, Period, Split } from "../src/shared/types.ts";
 
-const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows, READER } = await import("../src/server/adjusted.ts");
+const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows } = await import("../src/server/adjusted.ts");
 const { db } = await import("../src/server/db.ts");
 beforeEach(() => { db.exec("DELETE FROM adjusted; DELETE FROM prices"); });
 
@@ -152,7 +152,7 @@ test("a split puts what is kept on today's shares, once", async () => {
 test("a better reader reads everything again; until then a company counts as not read", async () => {
   await bringUpToDate("ONE", company(17).source);
   assert.deepEqual([...outcomes()], [["ONE", "read"]]);
-  db.prepare("UPDATE adjusted SET reader = ?").run(READER - 2);
+  db.prepare("UPDATE adjusted SET reader = ?").run(0);
   assert.equal(outcomes().size, 0);
   const again = company(17);
   await bringUpToDate("ONE", again.source);
@@ -173,7 +173,7 @@ test("what the reader before this one kept is still good, but for readings in do
   Object.values(sum.said)[0]!.pair.now = 55.2;
   db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'TWO'").run(JSON.stringify(sum));
   assert.equal(outcomes().size, 2);
-  db.prepare("UPDATE adjusted SET reader = ?").run(READER - 1);
+  db.prepare("UPDATE adjusted SET reader = ?").run(1);
   assert.deepEqual([...outcomes().keys()], ["ONE"]);
   const good = company(17), misread = company(17);
   await bringUpToDate("ONE", good.source);
@@ -200,6 +200,18 @@ test("a quarter that a release a year later gives with the other sign isn't take
   assert.equal(growthRows()[0]!.growth.how, "not sure: a year later it has the other sign");
   await bringUpToDate("TWO", one.source);
   assert.notEqual(adjustedOf("TWO")!.growth, null);
+});
+
+test("what was read in a text gives way where the release a year apart is far from it", async () => {
+  const one = company(17), words = (before: number) => `<p>Diluted earnings per share $${two(official(17))} $${two(official(13))} Adjusted diluted earnings per share $${two(adjusted(17))} $${two(before)} Revenue rose.</p>`;
+  const withText = (before: number) => async (url: string) => { const html = await one.source.text(url); return url.includes("000017/") && html !== INDEX ? words(before) : html; };
+  await bringUpToDate("ONE", { ...one.source, text: withText(adjusted(13) + 0.4) });
+  const { quarters, older, growth } = adjustedOf("ONE")!, row = quarterRows().find((r) => r.quarter === ends[17])!;
+  assert.deepEqual([quarters[0]!.end, older.some((q) => q.end === ends[13])], [ends[16], true]);
+  assert.match(row.how, /^not sure: read in a text, and far from/);
+  assert.equal(growth, null);
+  await bringUpToDate("TWO", { ...one.source, text: withText(adjusted(13) + 0.02) });
+  assert.equal(adjustedOf("TWO")!.quarters[0]!.end, ends[17]);
 });
 
 test("a company without releases is remembered with the reason, and a failure leaves what was there", async () => {

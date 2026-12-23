@@ -12,9 +12,9 @@ import type { Pair } from "../shared/release-eps.ts";
 import type { AdjustedEps, Period, Split } from "../shared/types.ts";
 
 /** Raised when releases are read better, so that each company's are read once more. */
-export const READER = 2;
-/** What this reader kept is still good, but for the companies with a reading that `isDoubtful`. */
-const STILL_GOOD = 1;
+export const READER = 3;
+/** What these kept is still good, but for the companies with a reading that `isDoubtful`. */
+const STILL_GOOD: readonly unknown[] = [1, 2];
 
 /** The latest quarters, for the rating. */
 const QUARTERS = 4;
@@ -166,14 +166,29 @@ function empty(none: string, today: string, splits: readonly Split[] = []): Kept
 const NOT_PER_SHARE = "not sure: its adjusted figures are many times the official ones";
 const without = (rows: readonly Row[]) => ({ rows: rows.map((r): Row => ({ ...r, adjusted: { now: null, before: null }, how: NOT_PER_SHARE })), growth: noGrowth(NOT_PER_SHARE) });
 
-const OPPOSITE = "not sure: a year later it has the other sign";
-/** Where a release gives a quarter and the one a year later gives it with the other sign, one of them is misread, and nobody knows which. */
-function withoutOpposites(rows: readonly Row[]): Row[] {
-  const opposite = new Set(rows.flatMap((r) => rows.filter((later) => {
-    const isYearLater = Math.abs(daysBetween(r.quarter!, later.quarter!) - YEAR) <= NEAR, { now } = r.adjusted, { before } = later.adjusted;
-    return isYearLater && now !== null && before !== null && Math.abs(now) >= 0.05 && Math.abs(now + before) < 0.0051;
-  }).flatMap((later) => [r, later])));
-  return rows.map((r) => (opposite.has(r) ? { ...r, adjusted: { now: null, before: null }, how: OPPOSITE } : r));
+/** Texts without tables were read worse by all readers before this one: it took a running total, or didn't know a row by its name. */
+const isFromText = ({ how }: Pick<Row, "how">) => how.includes("In the text") || how.endsWith("no row was found");
+
+const OPPOSITE = "not sure: a year later it has the other sign", FAR = "not sure: read in a text, and far from what the release a year apart says";
+const isOpposite = (now: number, before: number) => Math.abs(now) >= 0.05 && Math.abs(now + before) < 0.0051;
+const isFar = (now: number, before: number) => Math.abs(now - before) > Math.max(0.03, 0.1 * Math.abs(before)) + 1e-9;
+
+/** What is doubted of a release `r` of a quarter and the one of a year `later`, and why. */
+function doubtedOf(r: Row, later: Row): [Row, string][] {
+  const { now } = r.adjusted, { before } = later.adjusted;
+  if (now === null || before === null) return [];
+  if (isOpposite(now, before)) return [[r, OPPOSITE], [later, OPPOSITE]];
+  return isFar(now, before) ? [r, later].filter(isFromText).map((one) => [one, FAR]) : [];
+}
+
+/**
+ * A quarter stands in its own release and in the one a year later. With the other sign there, one of them is misread,
+ * and nobody knows which. Where they are far apart, what was read in a text gives way: a table is surer.
+ */
+function withoutDoubted(rows: readonly Row[]): Row[] {
+  const isYearLater = (r: Row, later: Row) => Math.abs(daysBetween(r.quarter!, later.quarter!) - YEAR) <= NEAR;
+  const why = new Map(rows.flatMap((r) => rows.filter((later) => isYearLater(r, later)).flatMap((later) => doubtedOf(r, later))));
+  return rows.map((r) => (why.has(r) ? { ...r, adjusted: { now: null, before: null }, how: why.get(r)! } : r));
 }
 
 /** What there is to keep of a company after its latest filings, and how many times a release was read for it. */
@@ -200,10 +215,10 @@ export async function readAdjusted(symbol: string, cik: number, before: Kept | n
     const yearEnd = number ? yearsBefore(newest, (number % 4) / 4) : years.at(-1)?.end;
     if (isNeverPerShare([...rows, ...older])) return { ...without(rows), older: [], years: [] };
     const full = yearEnd ? await rowsOf(symbol, ask, YEARS_BACK.map((n) => yearsBefore(yearEnd, n)), 12) : [];
-    const signed = withoutOpposites([...rows, ...older]), growth = await growthOf(newest, number);
+    const sure = withoutDoubted([...rows, ...older]), growth = await growthOf(newest, number);
     // The growth adds up what the same releases say, so it goes with them.
-    const isOpposite = signed.some((r) => r.how === OPPOSITE && r.filing && growth.filings.includes(r.filing));
-    return { growth: isOpposite ? noGrowth(OPPOSITE) : growth, rows: signed.slice(0, rows.length), older: signed.slice(rows.length).filter((r) => r.adjusted.now !== null), years: full };
+    const doubted = sure.find((r) => (r.how === OPPOSITE || r.how === FAR) && r.filing && growth.filings.includes(r.filing));
+    return { growth: doubted ? noGrowth(doubted.how) : growth, rows: sure.slice(0, rows.length), older: sure.slice(rows.length).filter((r) => r.adjusted.now !== null), years: full };
   }
 
   async function growthOf(newest: string, number: number | null): Promise<Growth> {
@@ -218,19 +233,20 @@ const isTooLarge = (adjusted: Pair, official: Pair) =>
   adjusted.now !== null && official.now !== null && Math.abs(adjusted.now) >= Math.max(LARGE, TIMES * Math.abs(official.now));
 
 /**
- * What the reader before this one often got wrong: a text without tables, where it took an outlook or a running total;
- * a loss whose bracket stands in a cell of its own; the official figure that an adjusting begins with; and sums of money,
- * also as an official figure that then differed from SEC's.
+ * What only the first reader often got wrong: a loss whose bracket stands in a cell of its own; the official figure that
+ * an adjusting begins with; and sums of money, also as an official figure that then differed from SEC's.
  */
-const isDoubtful = ({ pair, official, how }: Said) => how.startsWith("not sure: its official EPS") || (pair.now !== null && (
-  how.includes("In the text") || how.includes("calculation(") || isTooLarge(pair, official) ||
+const isOfFirst = ({ pair, official, how }: Said) => how.startsWith("not sure: its official EPS") || (pair.now !== null && (
+  how.includes("calculation(") || isTooLarge(pair, official) ||
   (/\bloss\b/i.test(how) && !/\bincome\b|\bearnings\b|\(loss/i.test(how) && Math.max(pair.now, pair.before ?? 0) > 0)));
+
+const isDoubtful = (reader: unknown) => (one: Said) => reader !== READER && (isFromText(one) || (reader === 1 && isOfFirst(one)));
 
 /** What is kept in a row of the table; null if it's to be read again. */
 function keptIn(row: Record<string, unknown> | undefined): Kept | null {
-  if (row?.reader !== READER && row?.reader !== STILL_GOOD) return null;
+  if (!row || (row.reader !== READER && !STILL_GOOD.includes(row.reader))) return null;
   const kept = JSON.parse(String(row.data)) as Kept;
-  return row.reader === STILL_GOOD && Object.values(kept.said).some(isDoubtful) ? null : kept;
+  return Object.values(kept.said).some(isDoubtful(row.reader)) ? null : kept;
 }
 
 /** Where every quarter's adjusted figure is that large beside the official one, none is per share. A single one can be: after a write-off. */
