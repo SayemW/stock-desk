@@ -1,11 +1,11 @@
 // What a person has is there again as it was after a new version that didn't come up, and never overwritten after one that did.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { cameUp, setAside, settle } from "../desktop/set-aside.ts";
+import { cameUp, drop, setAside, settle } from "../desktop/set-aside.ts";
 
 async function person() {
   const profile = await mkdtemp(join(tmpdir(), "stock-desk-aside-")), folder = join(profile, "versions");
@@ -52,7 +52,7 @@ test("putting back that was cut off goes on, and a copy that isn't whole is neve
   const { profile, folder, files, write, read, slot } = await person();
   await setAside(profile, folder, slot);
   await write("changed");
-  // Cut off after the first thing, and within the second.
+  // Cut off after the first thing, and within the second: what was changed is away, and the older state not yet there.
   await rm(join(profile, "data"), { recursive: true });
   await rename(join(folder, "before-update", "data"), join(profile, "data"));
   await rm(join(profile, "Local Storage"), { recursive: true });
@@ -65,6 +65,30 @@ test("putting back that was cut off goes on, and a copy that isn't whole is neve
   await writeFile(files.port, "changed");
   await settle(profile, folder);
   assert.deepEqual(await read(), all("old"));
+});
+
+test("where it can't be put back, nothing is lost or half done, and it's put back the next time", { skip: process.platform === "win32" }, async () => {
+  const { profile, folder, write, read, slot } = await person();
+  await setAside(profile, folder, slot);
+  await write("changed");
+  await chmod(profile, 0o500);
+  await assert.rejects(settle(profile, folder, 1));
+  await chmod(profile, 0o700);
+  assert.deepEqual(await read(), all("changed"));
+  assert.equal(await settle(profile, folder), "put back");
+  assert.deepEqual(await read(), all("old"));
+});
+
+test("a copy that is dropped is never put back, also if only its name could be removed", async () => {
+  const { profile, folder, write, read, slot } = await person();
+  await setAside(profile, folder, slot);
+  await write("mine");
+  await rm(join(folder, "before-update", "for"));
+  assert.equal(await settle(profile, folder), "nothing");
+  await setAside(profile, folder, slot);
+  await drop(folder);
+  assert.equal(await settle(profile, folder), "nothing");
+  assert.deepEqual(await read(), all("mine"));
 });
 
 test("a first start has nothing to set aside, and that is no fault", async () => {
