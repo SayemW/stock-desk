@@ -8,7 +8,7 @@ import { Refused } from "../src/web/own.ts";
 const MINUTE = 60_000;
 const table = (day: string, columns: Record<string, unknown[]>) => shortTable({ asOf: day, updated: `${day}T22:30:00.000Z`, symbols: ["AAA"], names: ["A Inc."], columns: columns as Record<string, number[]> });
 const night = (day: string, combined: number) => ({
-  first: table(day, { priceDay: [day], combined: [combined], strength12: [90], earnings: [80], industryRating: [null], price: [1] }),
+  first: table(day, { priceDay: [day], combined: [combined], strength12: [90], earnings: [80], price: [1] }),
   "stock/AAA": { measured: { priceDay: day, name: "A Inc.", values: { netMargin: combined } } },
   table: table(day, { beforeDay: [null], netMargin: [combined] }),
 });

@@ -116,7 +116,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - The table sorts, lets you choose, save and lock columns, and exports as CSV. Keys 1 to 5 put
   coloured flags on stocks, which it filters and sorts by. Many rows can be selected and flagged,
   listed or copied at once.
-  Every table shows each stock's Composite, RS, EPS and Group RS Ratings
+  Every table shows each stock's Composite, RS and EPS Ratings
   once all figures are in.
   Print table, in the table's menu, puts all its rows on paper, and the printer among the chart's tools puts the chart with the
   stock's header on one page. The browser's own Print takes the table where it fills the window, and
@@ -156,9 +156,9 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 ### The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
 - Ratings from 1 to 99 against US-listed companies: RS Rating (12 months, and one each for 6 and 3),
-  EPS Rating, Group RS Rating, and the Composite Rating, which combines these (the 12-month RS Rating
-  only) with the letter below, buying and selling pressure from price and volume, and the distance
-  from the 52-week high. The EPS Rating uses the official figures filed with SEC, one-off items included.
+  EPS Rating, and the Composite Rating, which combines these (the 12-month RS Rating only) with the
+  letter below, the rank of the industry group, buying and selling pressure from price and volume, and
+  the distance from the 52-week high. The EPS Rating uses the official figures filed with SEC, one-off items included.
   Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
   profit for common shares and share count, and marked ~.
 - A letter from A to E, a fifth of the companies each, for sales, margins and return on equity. The help page says how each rating is worked out.
@@ -202,6 +202,12 @@ The panel shows how many funds hold a stock, how much of the company they have, 
 hold most, from [SEC's files of Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets).
 There is nothing to start: a run of its own counts a quarter once SEC has published it, and the app
 takes the result along with the day's data.
+
+That run (`.github/workflows/owners.yml`) looks on Sundays whether SEC has a new quarter, and ends at
+once if not. It publishes only what `scripts/owner-gate.ts` finds nothing against: a usual change from
+the quarter before, and hardly a stock of which funds would have more than all shares. Otherwise it
+fails, and the app keeps the last count. It also fails when SEC's page lists no files or nothing new
+for months. The very first count is published by hand: start it with `publish`.
 
 - **Counted** is each fund's latest report within a month of the quarter's end, as funds report by
   their own fiscal quarters, and of that the shares it owns. Funds are told apart by their series
