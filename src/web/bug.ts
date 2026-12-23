@@ -62,6 +62,17 @@ function field(parent: HTMLElement, label: string, rows: number) {
 
 function makeDialog() {
   const dialog = el("dialog", "", { id: "bug-dialog", "aria-labelledby": "bug-heading" });
+  // Load the dialog styles only when the reporter is first opened.
+  document.head.append(el("style", `
+#bug-dialog { width: min(430px, 96vw); border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+#bug-dialog::backdrop { background: #151d243d; }
+#bug-dialog h2 { margin: 0; font-size: 17px; }
+#bug-dialog label { display: block; font-weight: 600; margin-top: 12px; }
+#bug-dialog textarea { display: block; width: 100%; margin-top: 4px; padding: 6px; resize: vertical; font: inherit; font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); }
+#bug-dialog small { display: block; white-space: pre-line; color: var(--dim); margin-top: 12px; font-size: 12px; }
+#bug-dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
+#bug-dialog .review { padding: 4px 10px; border-radius: 4px; color: white; background: var(--accent); text-decoration: none; }
+`));
   dialog.append(el("h2", "Report a bug", { id: "bug-heading" }),
     el("p", "Reports are public. Omit names, addresses, links and private data. GitHub receives the text when you open the form. Review it there before submitting."));
   const observed = field(dialog, "What went wrong?", 3);

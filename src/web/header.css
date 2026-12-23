@@ -82,11 +82,3 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 .report-actions { display: flex; align-items: center; gap: 4px; }
 #bug { display: grid; place-items: center; padding: 5px; background: transparent; border-color: transparent; }
 #bug:hover { color: var(--accent); background: var(--panel); }
-#bug-dialog { width: min(430px, 96vw); border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
-#bug-dialog::backdrop { background: #151d243d; }
-#bug-dialog h2 { margin: 0; font-size: 17px; }
-#bug-dialog label { display: block; font-weight: 600; margin-top: 12px; }
-#bug-dialog textarea { display: block; width: 100%; margin-top: 4px; padding: 6px; resize: vertical; font: inherit; font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--line); }
-#bug-dialog small { display: block; white-space: pre-line; color: var(--dim); margin-top: 12px; font-size: 12px; }
-#bug-dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
-#bug-dialog .review { padding: 4px 10px; border-radius: 4px; color: white; background: var(--accent); text-decoration: none; }
