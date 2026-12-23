@@ -1,9 +1,42 @@
 name: Desktop trial
-# Register the Run workflow button. Choose misty/desktop-trial in the branch menu.
 on: workflow_dispatch
-permissions: {}
+permissions:
+  contents: read
 jobs:
-  select-branch:
-    runs-on: ubuntu-latest
+  build:
+    if: github.ref == 'refs/heads/misty/desktop-build'
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            arch: arm64
+          - os: macos-latest
+            arch: x64
+          - os: windows-latest
+            arch: x64
+    runs-on: ${{ matrix.os }}
     steps:
-      - run: echo "Select misty/desktop-trial from the branch menu to run the comparison."
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm ci --prefix packaging
+      - run: node desktop/build.mjs
+      - run: node packaging/build.mjs ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stock-Desk-${{ matrix.os }}-${{ matrix.arch }}
+          path: packaging/dist/Stock-Desk-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+      # A cross-compiled Intel app cannot be timed as a native Apple Silicon process.
+      - if: runner.arch == matrix.arch
+        run: node packaging/measure.mjs --window-only
+      - if: runner.arch == matrix.arch
+        run: node packaging/measure.mjs
