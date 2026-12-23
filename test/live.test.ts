@@ -55,7 +55,7 @@ test("reads a price and its change, and leaves out what has none", () => {
   const empty = { symbol: "EMPTY", response: [{ meta: {}, timestamp: [1], indicators: { quote: [{ close: [null] }] } }] };
   const answer = { spark: { result: [spark("BRK-B", 110, TRADING), empty] } };
   const quote = { price: 110, change: 10, at: TRADING };
-  assert.deepEqual([...parseSpark(["BRK.B", "GONE", "EMPTY"], answer, false)], [["BRK.B", quote]]);
+  assert.deepEqual([...parseSpark(["BRK.B", "GONE", "EMPTY"], answer, false)], [["BRK.B", { ...quote, soFar: { high: 112, low: 99, volume: 7000 } }]]);
   assert.deepEqual([...parseSpark(["BRK.B"], answer, true)], [["BRK.B", { ...quote, whole: { close: 110, high: 112, low: 99, volume: 7000 } }]]);
   assert.equal(parseSpark(["A"], { spark: { result: null } }, true).size, 0);
 });
@@ -92,6 +92,28 @@ test("an arrow key held down asks for no more than thirty at once and one a seco
     state.now += 300;
   }
   assert.ok(state.urls.length > 80 && state.urls.length <= 91, `${state.urls.length} in a minute`);
+});
+
+test("a step to the next stock takes one request, and its row has the same price", async () => {
+  const { state, live } = fake();
+  const { quotes } = await live({ symbols: ["NVDA"], open: "NVDA" });
+  assert.equal(state.urls.length, 1);
+  assert.deepEqual(quotes.NVDA, { price: 103, change: 3, at: TRADING, soFar: { high: 104, low: 99, volume: 5000 } });
+  // Left again, it's a row like the others, with a price that is still fresh.
+  assert.equal((await live({ symbols: ["NVDA"], open: null })).quotes.NVDA?.price, 103);
+  assert.equal(state.urls.length, 1);
+});
+
+test("when little is left the open stock comes before the rows", async () => {
+  const { state, live } = fake();
+  for (let i = 0; i < 25; i++) await live({ symbols: [`R${i}`], open: null });
+  assert.equal(state.urls.length, 20, "the last ten aren't for rows");
+  for (let i = 0; i < 12; i++) await live({ symbols: [], open: `S${i}` });
+  assert.equal(state.urls.length, 30);
+  state.now += 1000;
+  await live({ symbols: ["R30"], open: "S20" });
+  assert.equal(state.urls.length, 31);
+  assert.ok(state.urls.at(-1)!.includes("/chart/S20"));
 });
 
 test("a stock without a bar is asked for no more often than others", async () => {

@@ -13,6 +13,8 @@ export interface LiveQuote {
   at: number;
   /** Today from open to close; only once it's over. */
   whole?: WholeDay;
+  /** Today so far, until then. */
+  soFar?: Omit<WholeDay, "close">;
 }
 
 /** "after" is the evening of a trading day, once closing prices are final. */
