@@ -74,7 +74,7 @@ async function step(by: number) {
 
 const player = makePlayer($("#play"), () => void step(1));
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
-const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") },
+const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), ruler: $("#ruler"), types: $("#type"), indicators: $("#indicators") },
   { box: $("#compare"), load: getWhole, search: findSymbols }, alerts.chart);
 alerts.watch(() => chart.refreshAlerts());
 const panels = makePanels($("#strip"), $("#panel"), [
