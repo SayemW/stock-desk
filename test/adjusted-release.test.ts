@@ -1,0 +1,53 @@
+// The adjusted earnings on their way through the published release: out of the build's store and into the app's.
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+const { adjustedOf, allAdjusted, READER } = await import("../src/server/adjusted.ts");
+const { adjustedToPublish, takeAdjusted } = await import("../src/server/adjusted-release.ts");
+const { db } = await import("../src/server/db.ts");
+beforeEach(() => { db.exec("DELETE FROM adjusted; DELETE FROM prices"); });
+
+const FILING = "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/ex99-1.htm", NONE = { now: null, before: null };
+const row = (quarter: string, now: number | null, before: number | null = null) => ({ symbol: "ONE", quarter, filed: "2026-11-01", adjusted: { now, before }, official: { now: 1, before: 1 }, filing: FILING, how: "Adjusted EPS, call Jane" });
+const nothing = { end: null, now: null, then: null };
+function store(symbol: string, more: object = {}) {
+  const kept = {
+    asOf: "2026-12-20", splits: ["2025-01-02"], said: { x: { text: "words" } }, none: "", rows: [row("2026-09-30", 1.5, 1.25), row("2026-06-30", null), row("2026-03-31", 1.1)],
+    older: [row("2025-12-31", 1, 0.9)], years: [row("2025-12-31", 4, 3.5)], growth: { quarters: { end: "2026-09-30", now: 5, then: 3 }, year: nothing, filings: [FILING], how: "words" }, ...more,
+  };
+  db.prepare("INSERT INTO adjusted VALUES (?, ?, 'x', ?, 1)").run(symbol, READER, JSON.stringify(kept));
+}
+const sent = (symbols: string[]) => JSON.parse(JSON.stringify(adjustedToPublish(symbols))) as Record<string, unknown>;
+/** As it's shown, without the words. */
+const wordless = (symbol: string) => JSON.parse(JSON.stringify(adjustedOf(symbol)), (key, value: unknown) => (key === "how" ? "" : value)) as unknown;
+
+test("what the app shows is the same after the release, and no words of a company's go into it", () => {
+  store("ONE");
+  store("NOTHING", { rows: [{ ...row("2026-09-30", null), adjusted: NONE }], older: [], years: [] });
+  store("GONE");
+  const before = wordless("ONE"), release = sent(["ONE", "NOTHING"]);
+  assert.deepEqual(Object.keys(release), ["ONE"]);
+  assert.doesNotMatch(JSON.stringify(release), /Jane|words|how|EPS/);
+  takeAdjusted(release);
+  assert.deepEqual(adjustedOf("ONE"), before);
+  assert.deepEqual([...allAdjusted().keys()], ["ONE"], "the release's take the place of all that were here");
+});
+
+test("a split that became known after the build is counted once, and one the build knew not again", () => {
+  store("ONE");
+  takeAdjusted(sent(["ONE"]));
+  db.prepare("INSERT INTO prices (symbol, outcome, fetched_at, splits) VALUES ('ONE', 'ok', 1, ?)").run(JSON.stringify([{ date: "2025-01-02", ratio: 4 }, { date: "2026-12-22", ratio: 2 }]));
+  assert.deepEqual([adjustedOf("ONE")!.quarters[0]!.now, adjustedOf("ONE")!.growth!.then], [0.75, 1.5]);
+});
+
+test("a release without any, or with something else there, leaves alone what is here", () => {
+  store("ONE");
+  const before = adjustedOf("ONE"), [good] = Object.values(sent(["ONE"])) as [Record<string, unknown>];
+  const bad = [{ ...good, asOf: "today" }, { ...good, quarters: [["2026-09-30", "2026-11-01", "1.5", null, FILING]] }, { ...good, years: [["2026-09-30", "2026-11-01", 1, null, "https://example.com/"]] }, { ...good, growth: [1] }, { ...good, splits: undefined }, null];
+  for (const input of [undefined, null, {}, "x", ...bad.map((one) => ({ ONE: one }))]) {
+    takeAdjusted(input);
+    assert.deepEqual(adjustedOf("ONE"), before, JSON.stringify(input));
+  }
+  takeAdjusted({ BAD: bad[0], TWO: good });
+  assert.deepEqual([...allAdjusted().keys()], ["TWO"], "a broken one doesn't cost the others theirs");
+});

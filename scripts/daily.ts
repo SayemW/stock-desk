@@ -5,6 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { changesSince, checkDay, lastKnown, type Downloaded } from "./daily-facts.ts";
 import { jsonFile, tableFile } from "./daily-files.ts";
+import { adjustedToPublish } from "../src/server/adjusted-release.ts";
 import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
 import { downloadCompanies } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
@@ -52,7 +53,7 @@ async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
   mkdirSync(out, { recursive: true });
   const files = await Promise.all([
     tableFile(db, "companies", day.symbols, out),
-    jsonFile("ratings", { day: day.session, ...day.rankings, found: allFound() }, out).then((file) => ({ kind: "ratings" as const, ...file })),
+    jsonFile("ratings", { day: day.session, ...day.rankings, found: allFound(), adjusted: adjustedToPublish(day.symbols) }, out).then((file) => ({ kind: "ratings" as const, ...file })),
     ...(WITH_PRICES ? [tableFile(db, "prices", day.symbols, out)] : []),
   ]);
   const { prices, companies } = day.facts;
