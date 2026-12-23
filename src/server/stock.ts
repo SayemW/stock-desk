@@ -4,13 +4,16 @@ import { companyOn, historyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
 import { INDEXES, indexFigures } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
+import { financialsOf, recentFinancials } from "../shared/ready.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import { ratedBefore, type Rated } from "../shared/strength.ts";
 import type { Bar, Company, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
-import { storedCompany } from "./companies.ts";
+import { olderFigures, storedCompany } from "./companies.ts";
+import { SEC } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { stockValues, type Ranks } from "./measures.ts";
+import { publishedState } from "./published.ts";
 import { INDEX, ranks, storedIndex } from "./refresh.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { adjustedShown } from "./shown.ts";
@@ -33,9 +36,16 @@ function figuresOn(found: Financials, stored: Company | undefined, day: string):
   return { ...found, quarters, years, missing: found.missing?.filter((m) => m.filed <= day) };
 }
 
+/** What the published data has of a company, for an app that doesn't ask SEC. */
+function publishedFigures(symbol: string): Financials {
+  if (!publishedState()) return { quarters: [], years: [], note: "The companies' figures haven't been downloaded yet." };
+  const file = { company: storedCompany(symbol) ?? null, older: olderFigures(symbol) };
+  return financialsOf(file) ?? recentFinancials(file) ?? { quarters: [], years: [], note: "The published data has no earnings or sales for this company." };
+}
+
 /** The company's quarters and years as they are shown, with the same estimates as its stored figures; with a past `day`, as they were known then. */
 export async function figures(symbol: string, prices: History, day?: string): Promise<Financials> {
-  const latest = await companyFinancials(symbol, prices.splits);
+  const latest = SEC ? await companyFinancials(symbol, prices.splits) : publishedFigures(symbol);
   const stored = storedCompany(symbol, day);
   const found = day ? figuresOn(latest, stored, day) : latest;
   return withAdjusted(stored ? estimated(found, stored) : found, adjustedShown(symbol), day);
@@ -76,7 +86,7 @@ export async function row(symbol: string, day?: string): Promise<Row> {
 /** The stored company, or its figures fetched now if the pass hasn't reached it. Null if SEC has none. */
 async function companyOf(symbol: string, prices: History): Promise<Company | null> {
   const stored = storedCompany(symbol);
-  if (stored) return stored;
+  if (stored || !SEC) return stored ?? null;
   const state = await filingState(symbol);
   if (!state) return null;
   const record = await cached(`record:5:${symbol}`, 24 * 3_600_000, async () => ({ ...await companyRecord(symbol, state.cik, prices.splits), older: undefined }));

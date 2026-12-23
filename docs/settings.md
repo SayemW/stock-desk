@@ -36,6 +36,9 @@ takes an hour or two and a few GB of download, little of it kept. Later only new
 Two settings turn downloads off: `PUBLISHED=0` the published data, and `BULK=0` everything for all stocks.
 With `BULK=0` reports and rankings come from what is already stored, as of its latest day.
 
+`SEC=0` keeps the app from asking SEC for anything. The companies' figures are then the published ones, also
+where those are late, and the top bar says so. What they lack stays blank. Prices still come from Yahoo.
+
 SEC asks automated clients to say who to contact. Most company figures come through without it, but
 if some are missing, start with your own address, which is sent to SEC and nowhere else:
 
