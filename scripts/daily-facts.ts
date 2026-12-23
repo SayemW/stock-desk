@@ -48,19 +48,43 @@ function lastDays(db: DatabaseSync, wanted: ReadonlySet<string>, session: string
 /** Days since the end of a quarter within which the next report has come: a year's last takes longest. */
 const RECENT = 200;
 
+/** Each stored company's quarters. Its filings are named by SEC's numbers only where it files quarterly reports: foreign ones needn't. */
+function* quartersOf(db: DatabaseSync, wanted: ReadonlySet<string>) {
+  const rows = db.prepare("SELECT symbol, filed, json_extract(data, '$.quarters') AS quarters FROM companies WHERE data IS NOT NULL");
+  for (const { symbol, filed, quarters } of rows.iterate()) {
+    if (wanted.has(String(symbol))) yield { symbol: String(symbol), files: /^\d+ \d{10}-/.test(String(filed)), quarters: JSON.parse(String(quarters ?? "[]")) as Period[] };
+  }
+}
+
 /** A quarter that is announced and not yet in SEC's data has no figures, and says nothing here. */
 export function newestFigures(db: DatabaseSync, wanted: ReadonlySet<string>, session: string): Newest {
-  const count = { companies: 0, eps: 0, sales: 0 };
-  for (const row of db.prepare("SELECT symbol, json_extract(data, '$.quarters') AS quarters FROM companies WHERE data IS NOT NULL").iterate()) {
-    const last = wanted.has(String(row.symbol)) ? (JSON.parse(String(row.quarters ?? "[]")) as Period[]).findLast(hasFigures) : undefined;
+  const count = { companies: 0, eps: 0, sales: 0, waiting: 0 };
+  for (const { files, quarters } of quartersOf(db, wanted)) {
+    const last = files ? quarters.findLast(hasFigures) : undefined;
     if (!last) continue;
     count.companies++;
+    if (!hasFigures(quarters.at(-1)!)) count.waiting++;
     if (!isRecent(last.end, Date.parse(session), RECENT)) continue;
     if (last.eps !== null) count.eps++;
     if (last.sales !== null) count.sales++;
   }
   return count;
 }
+
+/** The last quarter for which each company has earnings, and sales; "" for none. */
+export type LastKnown = Map<string, { eps: string; sales: string }>;
+export function lastKnown(db: DatabaseSync, wanted: ReadonlySet<string>): LastKnown {
+  const last = (quarters: Period[], what: "eps" | "sales") => quarters.findLast((q) => q[what] !== null)?.end ?? "";
+  return new Map([...quartersOf(db, wanted)].map(({ symbol, quarters }) => [symbol, { eps: last(quarters, "eps"), sales: last(quarters, "sales") }]));
+}
+
+/** For the log: too few for a limit say nothing there, as when a rule of ours goes wrong for a dozen companies. */
+export function changesSince(before: LastKnown, now: LastKnown): string {
+  const lost = (what: "eps" | "sales") => [...before].filter(([symbol, was]) => (now.get(symbol)?.[what] ?? "") < was[what]).map(([symbol]) => symbol);
+  const said = (list: string[]) => `${list.length}${list.length ? ` (${list.slice(0, NAMED).join(", ")}${list.length > NAMED ? ", …" : ""})` : ""}`;
+  return `Companies that lost their newest earnings since the day before: ${said(lost("eps"))}; their newest sales: ${said(lost("sales"))}`;
+}
+const NAMED = 20;
 
 export function checkDay(db: DatabaseSync, input: Input): Downloaded {
   const { session, symbols, index, rankings } = input;
@@ -72,7 +96,7 @@ export function checkDay(db: DatabaseSync, input: Input): Downloaded {
     rated: rankings?.grades.strength?.count ?? 0,
   };
   const { newest } = facts, found = problems(facts);
-  console.log(`Of ${newest.companies} companies with quarters, ${newest.eps} have earnings and ${newest.sales} have sales for a recent one`);
+  console.log(`Of ${newest.companies} companies with quarterly reports, ${newest.eps} have earnings and ${newest.sales} have sales for a recent one; ${newest.waiting} have filed a newer one without data`);
   if (found.length || !rankings) throw new Error(`${session} isn't whole, so nothing is published:\n- ${found.join("\n- ")}`);
   return { ...input, rankings, facts, failed: [...new Set([...prices.failed, ...companies.failed])].sort() };
 }

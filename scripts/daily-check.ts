@@ -6,7 +6,7 @@ export interface DayFacts {
   symbols: number;
   prices: Counts;
   companies: Counts;
-  /** Of the companies with quarters: how many have each figure for a recent one, the newest they have. */
+  /** Of the companies that file quarterly reports: how many have each figure for a recent quarter, the newest they have. */
   newest: Newest;
   /** Of the stocks with prices: how many reach the session, and how many hold a day still trading. */
   upToDate: number;
@@ -15,7 +15,13 @@ export interface DayFacts {
   rated: number;
 }
 interface Counts { ok: number; none: number; failed: number }
-export interface Newest { companies: number; eps: number; sales: number }
+export interface Newest {
+  companies: number;
+  eps: number;
+  sales: number;
+  /** Those with a newer report that SEC's data doesn't have yet: such a quarter is there, and empty. */
+  waiting: number;
+}
 
 /** A few stocks fail on any day, and a few don't trade; more than this and something is wrong. */
 const MAX_FAILED = 0.005;
@@ -24,10 +30,10 @@ const MIN_PRICED = 0.95;
 const MIN_COMPANIES = 0.7;
 const MIN_RATED = 0.5;
 /**
- * It's 92 to 94% and 80 to 82% all year round. Far fewer, and companies or SEC give a line of the reports another
+ * It's 94 to 95% and 87 to 89% all year round. Far fewer, and companies or SEC give a line of the reports another
  * name, which nothing else would tell: such a company still has figures, only no new ones.
  */
-const MIN_NEWEST = { eps: 0.87, sales: 0.75 };
+const MIN_NEWEST = { eps: 0.9, sales: 0.82 };
 
 function coverage(what: string, { ok, none, failed }: Counts, symbols: number, least: number): string[] {
   const problems = [];
