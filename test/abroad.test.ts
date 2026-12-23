@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { abroad, foundOver, HEAD, linesOf, summary, type Row } from "../scripts/abroad.ts";
-import { documents, likely, releasesOf, sixKs } from "../src/server/abroad.ts";
+import { documents, foundIn, likely, readRelease, releasesOf, sixKs } from "../src/server/abroad.ts";
 import { fiscalQuarters, quarterAfter } from "../src/shared/fiscal-quarters.ts";
 
 test("quarters end with a month, or after 13 weeks", () => {
@@ -26,7 +26,7 @@ const index = (...files: [file: string, type: string, size: number][]) => `<tabl
 
 test("a filing's documents are its release and the 6-K itself, without covers, pictures and books", () => {
   const list = index(["six.htm", "6-K", 20_000], ["a.htm", "EX-99.1", 90_000], ["cover.htm", "EX-99.2", 5_000], ["deal.htm", "EX-4.1", 200_000], ["p.jpg", "GRAPHIC", 300_000], ["all.htm", "EX-99.3", 9_000_000]);
-  assert.deepEqual(documents(list, "https://f"), ["https://f/a.htm", "https://f/six.htm"]);
+  assert.deepEqual(documents(list, "https://f"), [{ url: "https://f/a.htm", size: 90_000 }, { url: "https://f/six.htm", size: 20_000 }]);
 });
 
 test("the quarters of two years are read from the filings and proven by both years", async () => {
@@ -51,8 +51,54 @@ test("the quarters of two years are read from the filings and proven by both yea
   assert.match(summary([one, { ...one, found: [], how: "failed" }]), /^sales: failed 1, proven by the year 1; quarters 7, companies with six or more 1\nprofit: failed 1, no total 1; quarters 0/);
 });
 
-test("asked for are companies with a recent year and no quarters", () => {
-  const data = (quarters: object[], end: string, more = {}) => JSON.stringify({ quarters, years: [{ end: "2023-12-31", sales: 4, eps: 1 }, { end, sales: 200, margin: 10, eps: 2 }, { end: "2026-12-31", sales: null, eps: null }], ...more });
-  const all = abroad([{ symbol: "A", data: data([{}], "2025-12-31") }, { symbol: "OLD", data: data([], "2024-12-31") }, { symbol: "TSM", data: data([], "2025-12-31", { currency: "TWD" }) }], "2026-12-23");
-  assert.deepEqual([...all], [["TSM", { currency: "TWD", years: [{ end: "2025-12-31", sales: 200, profit: 20, eps: 2 }, { end: "2023-12-31", sales: 4, profit: null, eps: 1 }] }]]);
+test("a release is found behind larger filings that only have pictures", async () => {
+  const notices = Array.from({ length: 6 }, (_, i): [string, string, string, number] => ["6-K", `2026-10-1${i}`, "", 7e6 + i]), asked: string[] = [];
+  const text = async (url: string) => {
+    asked.push(url);
+    if (url.endsWith("0-26-6-index.htm")) return index(["r.htm", "EX-99.1", 500_000]);
+    if (url.endsWith("-index.htm")) return index(["notice.htm", "EX-99.1", 20_000], ["p.jpg", "GRAPHIC", 7e6]);
+    return url.endsWith("/r.htm") ? `<table>${row("", "Q3 2026", "Q3 2025")}${row("Revenue", "220,000", "160,000")}</table>` : "<p>Bought back</p>";
+  };
+  const read = await readRelease(7, sixKs(page([...notices, ["6-K", "2026-11-05", "", 600_000]])), "2026-09-30", text);
+  assert.deepEqual([read.pairs.sales.map((p) => p.now), read.filing], [[220_000], "https://www.sec.gov/Archives/edgar/data/7/0266/0-26-6-index.htm"]);
+  assert.equal(asked.filter((url) => url.endsWith("/r.htm")).length, 1);
+  assert.equal(asked.length, new Set(asked).size, "no page is asked for twice");
+});
+
+test("whoever has no figures in the latest two quarters isn't asked about the others", async () => {
+  const filings = sixKs(page([["6-K", "2026-08-20", "2026-06-30", 500], ["6-K", "2026-05-20", "2026-03-31", 500], ["6-K", "2026-11-05", "2026-09-30", 500]]));
+  const half = `<table>${row("", "Six months ended June 30, 2026", "Six months ended June 30, 2025")}${row("Revenue", "9,000", "8,000")}</table>`;
+  const releases = await releasesOf({ cik: 7, years: [{ end: "2025-12-31", sales: 1, profit: null, eps: null }] }, filings, async (url) => (url.endsWith("-index.htm") ? index(["r.htm", "EX-99.1", 50_000]) : half), "2026-12-23");
+  assert.deepEqual(releases.map((r) => [r.end, r.filing]), [["2026-09-30", null], ["2026-06-30", null]]);
+});
+
+test("a profit that belongs to another number of shares isn't the company's, even if it adds up", () => {
+  const ends = ["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31"], pair = (label: string, now: number, before: number) => [{ label, now, before, step: 1 }];
+  const releases = (profits: number[]) => ends.map((end, i) => ({ end, nine: { sales: [], profit: [], eps: [] },
+    pairs: { sales: pair("revenue", i === 3 ? 5000 : 9000, 5000), profit: pair("net income", profits[i]!, 500), eps: [{ label: "diluted", now: i === 3 ? 1 : 1.1, before: 1, step: 0.01 }] } }));
+  const year = { end: "2025-12-31", sales: 20e6, profit: 2e6, eps: 4 };
+  const found = foundIn(releases([550, 560, 540, 500]), year), other = foundIn(releases([550, 200, 540, 500]), year);
+  assert.equal(typeof found.profit === "object" && found.profit.quarters.length, 3);
+  assert.equal(other.profit, "doesn't fit the shares");
+  assert.equal(typeof other.eps, "object");
+});
+
+test("earnings per share that don't add up are proven by the profit and the year's number of shares", () => {
+  const none = { sales: [], profit: [], eps: [] }, ends = ["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31"];
+  const releases = (label: string) => ends.map((end, i) => ({ end, nine: none, pairs: {
+    sales: [{ label: "revenue", now: i === 3 ? 5000 : 9000, before: 5000, step: 1 }], profit: [{ label: "net income", now: i === 3 ? 500 : 550, before: 500, step: 1 }],
+    // The last quarter isn't given, as with many.
+    eps: i === 3 ? [] : [{ label, now: 1.07, before: 1.02, step: 0.01 }, { label: "diluted", now: 510_000, before: 495_000, step: 1 }],
+  } }));
+  const year = { end: "2025-12-31", sales: 20e6, profit: 2e6, eps: 4 }, { eps } = foundIn(releases("diluted"), year);
+  assert.deepEqual(eps, { by: "shares", scale: 1, quarters: ends.slice(0, 3).map((end) => ({ end, now: 1.07, before: 1.02 })) });
+  assert.equal(foundIn(releases("adjusted diluted"), year).eps, "a quarter is missing");
+  assert.equal(foundIn(releases("diluted"), { ...year, eps: 1 }).eps, "a quarter is missing", "per ordinary share, where the release has it per ADS of four");
+});
+
+test("asked for are companies with a recent year and no quarters of late", () => {
+  const data = (quarters: { end: string }[], end: string, more = {}) => JSON.stringify({ quarters, years: [{ end: "2023-12-31", sales: 4, eps: 1 }, { end, sales: 200, margin: 10, eps: 2 }, { end: "2026-12-31", sales: null, eps: null }], ...more });
+  const all = abroad([{ symbol: "A", data: data([{ end: "2026-09-30" }], "2025-12-31") }, { symbol: "AZN", data: data([{ end: "2025-06-30" }], "2025-12-31") }, { symbol: "OLD", data: data([], "2024-12-31") }, { symbol: "TSM", data: data([], "2025-12-31", { currency: "TWD" }) }], "2026-12-23");
+  assert.deepEqual([...all.keys()], ["AZN", "TSM"]);
+  assert.deepEqual([...all].slice(1), [["TSM", { currency: "TWD", years: [{ end: "2025-12-31", sales: 200, profit: 20, eps: 2 }, { end: "2023-12-31", sales: 4, profit: null, eps: 1 }] }]]);
 });
