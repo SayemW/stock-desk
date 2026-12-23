@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compared, linesOf, summary } from "../scripts/release-quarters-share.ts";
+import { againLines, againSummary, compared, givenAgain, linesOf, summary } from "../scripts/release-quarters-share.ts";
 import { readTables } from "../src/shared/html-tables.ts";
 import { figuresIn, type YearBefore } from "../src/shared/release-figures.ts";
 import { fullTables, statementsOf } from "../src/shared/release-statement.ts";
@@ -55,6 +55,26 @@ test("EPS from elsewhere in the release counts by the same rule", () => {
   assert.equal(figuresIn(statement(ROWS), { ...known, official: { now: 0.41, before: -0.27 } }).why.eps, "several");
 });
 
+test("a small figure of the year before proves nothing by itself", () => {
+  const inMillions = (rows: string[][], figures: Partial<YearBefore["figures"]>, official?: YearBefore["official"]) => figuresIn(statement(rows, "(in millions)"), { end: known.end, figures: { sales: null, profit: null, eps: null, ...figures }, ...(official && { official }) });
+  assert.equal(inMillions([["Profit from the sale of a plant", "9", "1", "1", "2"]], { profit: 1_200_000 }).profit, null);
+  assert.equal(inMillions([["Net income", "90", "20", "1", "2"]], { profit: 20_100_000 }).profit, 90_000_000);
+  assert.equal(inMillions([["Other income", "90", "20", "1", "2"]], { profit: 20_100_000 }).profit, null);
+  const eps = [["Restructuring, per diluted share", "0.11", "0.02", "1.0", "2.0"]];
+  assert.equal(inMillions(eps, { eps: 0.02 }).eps, null);
+  // With the other reader's word for it; and if the two disagree there's none.
+  assert.equal(inMillions([["Diluted", "0.05", "0.02", "1.0", "2.0"]], { eps: 0.02 }, { now: 0.05, before: 0.02 }).eps, 0.05);
+  assert.equal(inMillions(eps, { eps: 0.02 }, { now: 0.05, before: 0.02 }).why.eps, "several");
+});
+
+test("a part that was all of last year's isn't taken for the total", () => {
+  const sales = (rows: string[][]) => { const found = figuresIn(statement(rows, "(in thousands)"), { end: known.end, figures: { sales: 80_000_000, profit: null, eps: null } }); return found.sales ?? found.why.sales; };
+  assert.equal(sales([["Product revenue", "100,000", "80,000", "1", "2"], ["Collaboration revenue", "20,000", "—", "1", "—"], ["Total", "120,000", "80,000", "1", "2"]]), "several");
+  assert.equal(sales([["Product revenue", "100,000", "80,000", "1", "2"], ["Total revenue", "120,000", "80,000", "1", "2"]]), "several");
+  assert.equal(sales([["Total", "120,000", "80,000", "1", "2"]]), "no row");
+  assert.equal(sales([["Net sales", "120,000", "80,000", "1", "2"], ["Total", "120,000", "80,000", "1", "2"], ["Adjusted sales", "121,000", "80,000", "1", "2"]]), 120_000_000);
+});
+
 test("the share counts what is the same as in the filing, rounded, different or left out", () => {
   const quarter = (end: string, sales: number, eps: number) => ({ end, sales, eps, margin: null, epsDerived: false }) as unknown as Period;
   const over = (sales: number, eps: number) => ({ symbol: "A", ...compared(statement(ROWS), { end: "2026-09-30", official: { now: null, before: null } }, [quarter("2025-09-30", 725_106_000, -0.27), quarter("2026-09-30", sales, eps)]) });
@@ -62,4 +82,14 @@ test("the share counts what is the same as in the filing, rounded, different or 
   assert.deepEqual(all.map((c) => c.results), [{ sales: "the same", eps: "the same", profit: "nothing to compare" }, { sales: "rounded", eps: "differs", profit: "nothing to compare" }, { sales: "differs", eps: "the same", profit: "nothing to compare" }]);
   assert.match(summary(all), /^Newest quarter filed: 3 releases of 1 companies\n {2}sales: 3 compared; the same 1 \(33\.3%\), rounded 1 \(33\.3%\), differs 1/);
   assert.deepEqual(linesOf(all), ["symbol,quarter,figure,result,release,filing", "A,2026-09-30,sales,rounded,847228000,847228400", "A,2026-09-30,eps,differs,0.39,0.4", "A,2026-09-30,sales,differs,847228000,840000000"]);
+});
+
+test("a quarter's own release is held against the one a year later", () => {
+  const said = (end: string, now: number | null, before: number | null, official: [number | null, number | null]) => ({ end, pair: { now, before }, official: { now: official[0], before: official[1] } });
+  // Intuit's: the company has changed what it leaves out, and the official figure says that it's the same quarter.
+  const again = givenAgain([said("2026-10-31", 2.91, 1.87, [2.59, 1.59]), said("2025-10-31", 3.34, 2.5, [1.59, 0.7]), said("2026-07-31", 3, 2.75, [1.4, 1.36]), said("2025-07-31", 2.75, 2, [1.35, 1])]);
+  assert.deepEqual(again, [{ end: "2025-10-31", own: 3.34, later: 1.87, official: true }, { end: "2025-07-31", own: 2.75, later: 2.75, official: false }]);
+  assert.equal(againSummary(again), "Adjusted EPS given again a year later: 2; the same 1, another 1 (official EPS the same in 1, another too in 0, not in both in 0)");
+  assert.deepEqual(againLines("INTU", again), ["INTU,2025-10-31,adjusted,another a year later; official the same,3.34,1.87"]);
+  assert.deepEqual(givenAgain([said("2026-10-31", 2.91, null, [2.59, 1.59]), said("2025-10-31", 3.34, 2.5, [1.59, 0.7])]), []);
 });

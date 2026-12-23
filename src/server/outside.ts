@@ -106,7 +106,7 @@ export async function sendJson(req: IncomingMessage, res: ServerResponse, value:
   res.writeHead(status, { ...all, ...says, "content-type": "application/json", "content-length": sent.length }).end(sent);
 }
 
-const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".map": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".map": "application/json", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 
 interface Kept { stamp: string; body: Buffer; tag: string; made: Partial<Record<Encoding, Promise<Buffer>>> }
 

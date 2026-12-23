@@ -3,7 +3,7 @@
 // What DATA_DIR holds from the day before is added to. Ends with an error unless the day is whole.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkDay, type Downloaded } from "./daily-facts.ts";
+import { changesSince, checkDay, lastKnown, type Downloaded } from "./daily-facts.ts";
 import { jsonFile, tableFile } from "./daily-files.ts";
 import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
 import { downloadCompanies, keepReleased } from "../src/server/companies.ts";
@@ -73,7 +73,9 @@ const session = lastClosedSession(Date.now(), SETTLED);
 console.log(`Building ${session}${WITH_PRICES ? ", prices included" : ", without the prices"}.`);
 // Yesterday's list may still be stored, without the day's new listings.
 const symbols = (await allSymbols(3_600_000)).map((s) => s.symbol);
+const wanted = new Set(symbols), before = lastKnown(db, wanted);
 await bringUpToDate(symbols, session);
+console.log(changesSince(before, lastKnown(db, wanted)));
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
 const day = checkDay(db, { session, symbols, index, rankings: await rankAll(symbols, index) });
 // Last, so that a folder with a manifest is a whole day.

@@ -51,8 +51,8 @@ export function groupText(values: Values): string {
 }
 
 /** What only someone who asks for it sees: it shows while the pointer rests on the name. */
-export const aboutText = ({ exchange, firstTrade }: Named) =>
-  [exchange, firstTrade && `first traded ${firstTrade}`].filter(Boolean).join(" · ");
+export const aboutText = ({ name, exchange, firstTrade }: Named) =>
+  [name, exchange, firstTrade && `first traded ${firstTrade}`].filter(Boolean).join(" · ");
 
 /** A price after the close or before the open, against the close: when, and what it is. The day is said where it isn't today's. */
 export function outsideText({ when, price: now, close, at }: Outside, today: string) {

@@ -30,7 +30,7 @@ test("the group has its rank where that is known", () => {
 });
 
 test("the exchange and the first day of trading stand in the name's hint", () => {
-  assert.equal(aboutText({ name: "Broadcom Inc.", exchange: "NASDAQ", firstTrade: "2009-08-06" }), "NASDAQ · first traded 2009-08-06");
+  assert.equal(aboutText({ name: "Broadcom Inc.", exchange: "NASDAQ", firstTrade: "2009-08-06" }), "Broadcom Inc. · NASDAQ · first traded 2009-08-06");
   assert.equal(aboutText({ exchange: "index", firstTrade: null }), "index");
 });
 

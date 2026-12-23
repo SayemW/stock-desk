@@ -17,6 +17,7 @@ import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { recentHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
+import { nameOfNight } from "../src/shared/ready.ts";
 
 /** Minutes after the close by which late trades are in the day's bar. */
 const SETTLED = 60;
@@ -42,8 +43,8 @@ async function takePrices(symbols: string[], session: string) {
   for (const name of ["Prices", "Prices, again"]) await download(symbols, upTo, { since, progress: progress(name) });
 }
 
-/** As in 2026-12-22-2230: the day, and the time in UTC at which the set was made. */
-const nameOf = (session: string, now = new Date()) => `${session}-${now.toISOString().slice(11, 16).replace(":", "")}`;
+/** With the time in UTC at which the set was made. */
+const nameOf = (session: string, now = new Date()) => nameOfNight(session, now.toISOString().slice(11, 16).replace(":", ""));
 
 const [folder, pastDays = "0"] = process.argv.slice(2);
 if (!folder) throw new Error("Say where to put the night");

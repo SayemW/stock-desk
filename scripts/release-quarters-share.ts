@@ -48,3 +48,26 @@ export function summary(all: readonly Compared[]): string {
 /** Those that aren't the same, to look at. */
 export const linesOf = (all: readonly Compared[]): string[] => ["symbol,quarter,figure,result,release,filing", ...all.flatMap((c) =>
   WHAT.flatMap((w) => (["the same", "nothing to compare"].includes(c.results[w]) ? [] : [[c.symbol, c.end, w, c.results[w], c.release[w] ?? "", c.filing[w] ?? ""].join(",")])))];
+
+/** What a release says of a quarter: its adjusted and official earnings, each beside those of the year before. */
+interface Said { end: string; pair: Pair; official: Pair }
+/** A quarter whose adjusted earnings another release gives again, a year later. */
+export interface Again { end: string; own: number; later: number; /** Whether the official ones are the same in both; null where one lacks them. */ official: boolean | null }
+
+/** Holds each quarter's own release against the one a year later. */
+export const givenAgain = (said: readonly Said[]): Again[] => said.flatMap(({ end, pair, official }) => {
+  const own = said.find((s) => Math.abs(daysBetween(s.end, end) - YEAR) <= NEAR);
+  if (!own || own.pair.now === null || pair.before === null) return [];
+  const [then, now] = [own.official.now, official.before];
+  return [{ end: own.end, own: own.pair.now, later: pair.before, official: then === null || now === null ? null : isSame(then, now) }];
+});
+/** To the cent. */
+const isSame = (a: number, b: number) => Math.abs(a - b) < 0.00501;
+
+/** With the same official figure it's the right quarter, and the company has changed what it leaves out. */
+export function againSummary(all: readonly Again[]): string {
+  const other = all.filter((a) => !isSame(a.own, a.later)), of = (official: boolean | null) => other.filter((a) => a.official === official).length;
+  return `Adjusted EPS given again a year later: ${all.length}; the same ${all.length - other.length}, another ${other.length} (official EPS the same in ${of(true)}, another too in ${of(false)}, not in both in ${of(null)})`;
+}
+export const againLines = (symbol: string, all: readonly Again[]): string[] =>
+  all.filter((a) => !isSame(a.own, a.later)).map((a) => [symbol, a.end, "adjusted", `another a year later; official ${a.official === null ? "not in both" : a.official ? "the same" : "another too"}`, a.own, a.later].join(","));

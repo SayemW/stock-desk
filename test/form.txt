@@ -1,0 +1,238 @@
+form 1
+first, table, period.asOf: string
+first, table, period.columns.*.at[]: null | number
+first, table, period.columns.*.but[][0]: number
+first, table, period.columns.*.but[][1]: boolean | null | number | string
+first, table, period.columns.*.flags[]: null | number
+first, table, period.columns.*.like: string
+first, table, period.columns.*.texts[]: string
+first, table, period.columns.*[]: null | number
+first, table, period.names[]: string
+first, table, period.symbols[]: string
+first, table, period.updated: string
+groups.asOf: null | string
+groups.complete: boolean
+groups.groups[].change: null | number
+groups.groups[].halfYearChange: null | number
+groups.groups[].marketValue: null | number
+groups.groups[].name: string
+groups.groups[].newHighs: number
+groups.groups[].newLows: number
+groups.groups[].quarterAgo: null | number
+groups.groups[].rank: null | number
+groups.groups[].sector: string
+groups.groups[].stocks: number
+groups.groups[].symbol: string
+groups.groups[].weekAgo: null | number
+groups.groups[].yearChange: null | number
+index, weeks, group.close[]: number
+index, weeks, group.first: string
+index, weeks, group.high[]: number
+index, weeks, group.later[]: number
+index, weeks, group.low[]: number
+index, weeks, group.open[]: number
+index, weeks, group.partial?: boolean
+index, weeks, group.volume[]: number
+known.day: string
+known.stocks.*[0]: number
+known.stocks.*[1]: null | number
+known.stocks.*[2]: null | number
+known.stocks.*[3][][0]: string
+known.stocks.*[3][][1]: number
+market.day: string
+market.indexes.*.close[]: number
+market.indexes.*.first: string
+market.indexes.*.high[]: number
+market.indexes.*.later[]: number
+market.indexes.*.low[]: number
+market.indexes.*.open[]: number
+market.indexes.*.partial?: boolean
+market.indexes.*.volume[]: number
+market.market.complete: boolean
+market.market.days[].above200: null | number
+market.market.days[].above50: null | number
+market.market.days[].date: string
+market.market.days[].down: number
+market.market.days[].highs: null | number
+market.market.days[].lows: null | number
+market.market.days[].stocks: number
+market.market.days[].up: number
+market.market.expected: number
+market.updated: null | string
+past.reports.new-highs[]: string
+past.reports.volume-leaders[]: string
+past.splits.*[][0]: string
+past.splits.*[][1]: number
+past.table.asOf: string
+past.table.columns.*.at[]: null | number
+past.table.columns.*.but[][0]: number
+past.table.columns.*.but[][1]: boolean | null | number | string
+past.table.columns.*.flags[]: null | number
+past.table.columns.*.like: string
+past.table.columns.*.texts[]: string
+past.table.columns.*[]: null | number
+past.table.names[]: string
+past.table.symbols[]: string
+past.table.updated: string
+reports.new-highs[]: string
+reports.volume-leaders[]: string
+splits.*[][0]: string
+splits.*[][1]: number
+stock.announced: null | string
+stock.bars.close[]: number
+stock.bars.first: string
+stock.bars.high[]: number
+stock.bars.later[]: number
+stock.bars.low[]: number
+stock.bars.open[]: number
+stock.bars.partial?: boolean
+stock.bars.volume[]: number
+stock.company.adjusted?.growth.end: string
+stock.company.adjusted?.growth.now: number
+stock.company.adjusted?.growth.then: number
+stock.company.adjusted?.growth: null
+stock.company.adjusted?.quarters[].before: number
+stock.company.adjusted?.quarters[].end: string
+stock.company.adjusted?.quarters[].now: number
+stock.company.annual.equity: null | number
+stock.company.annual.grossProfit: null | number
+stock.company.annual.longTermDebt: null | number
+stock.company.annual.netIncome: null | number
+stock.company.annual.operatingCashFlow: null | number
+stock.company.annual.operatingIncome: null | number
+stock.company.annuals?[].end: string
+stock.company.annuals?[].equity: null | number
+stock.company.annuals?[].netIncome: null | number
+stock.company.counts?[].from: string
+stock.company.counts?[].shares: number
+stock.company.currency?: string
+stock.company.industry: string
+stock.company.quarters[].adjusted?.before: number
+stock.company.quarters[].adjusted?.eps: null | number
+stock.company.quarters[].adjusted?.epsChange: null | number
+stock.company.quarters[].adjusted?.epsEstimated?: boolean
+stock.company.quarters[].adjusted?.epsFromLoss?: boolean
+stock.company.quarters[].announced: null | string
+stock.company.quarters[].common?: number
+stock.company.quarters[].end: string
+stock.company.quarters[].eps: null | number
+stock.company.quarters[].epsChange: null | number
+stock.company.quarters[].epsDerived: boolean
+stock.company.quarters[].epsEstimated?: boolean
+stock.company.quarters[].epsFromLoss?: boolean
+stock.company.quarters[].fromRelease?: boolean
+stock.company.quarters[].margin?: null | number
+stock.company.quarters[].sales: null | number
+stock.company.quarters[].salesChange: null | number
+stock.company.quarters[].salesDerived: boolean
+stock.company.quarters[].start: string
+stock.company.shares: null | number
+stock.company.sic: string
+stock.company.symbol: string
+stock.company.trailing5?.eps.end: string
+stock.company.trailing5?.eps.now: number
+stock.company.trailing5?.eps.official?: as above
+stock.company.trailing5?.eps.official?: null
+stock.company.trailing5?.eps.then: number
+stock.company.trailing5?.eps.years: number
+stock.company.trailing5?.eps: null
+stock.company.trailing5?.sales.end: string
+stock.company.trailing5?.sales.now: number
+stock.company.trailing5?.sales.official?: as above
+stock.company.trailing5?.sales.official?: null
+stock.company.trailing5?.sales.then: number
+stock.company.trailing5?.sales.years: number
+stock.company.trailing5?.sales: null
+stock.company.trailing?.eps.end: string
+stock.company.trailing?.eps.now: number
+stock.company.trailing?.eps.official?: as above
+stock.company.trailing?.eps.official?: null
+stock.company.trailing?.eps.then: number
+stock.company.trailing?.eps.years: number
+stock.company.trailing?.eps: null
+stock.company.trailing?.sales.end: string
+stock.company.trailing?.sales.now: number
+stock.company.trailing?.sales.official?: as above
+stock.company.trailing?.sales.official?: null
+stock.company.trailing?.sales.then: number
+stock.company.trailing?.sales.years: number
+stock.company.trailing?.sales: null
+stock.company.years[].adjusted?.before: number
+stock.company.years[].adjusted?.eps: null | number
+stock.company.years[].adjusted?.epsChange: null | number
+stock.company.years[].adjusted?.epsEstimated?: boolean
+stock.company.years[].adjusted?.epsFromLoss?: boolean
+stock.company.years[].announced: null | string
+stock.company.years[].common?: number
+stock.company.years[].end: string
+stock.company.years[].eps: null | number
+stock.company.years[].epsChange: null | number
+stock.company.years[].epsDerived: boolean
+stock.company.years[].epsEstimated?: boolean
+stock.company.years[].epsFromLoss?: boolean
+stock.company.years[].fromRelease?: boolean
+stock.company.years[].margin?: null | number
+stock.company.years[].sales: null | number
+stock.company.years[].salesChange: null | number
+stock.company.years[].salesDerived: boolean
+stock.company.years[].start: string
+stock.company: null
+stock.dividends: null
+stock.dividends[].amount: number
+stock.dividends[].date: string
+stock.exchange: string
+stock.firstTrade: null | string
+stock.measured.before.close: number
+stock.measured.before.day: string
+stock.measured.before.fifty.average: number
+stock.measured.before.fifty.dollars: number
+stock.measured.before.fifty.down: number
+stock.measured.before.fifty.up: number
+stock.measured.before.fifty.volume: number
+stock.measured.before.fifty: null
+stock.measured.before.ranges: null | number
+stock.measured.before: null
+stock.measured.name: string
+stock.measured.partial: boolean
+stock.measured.priceDay: string
+stock.measured.symbol: string
+stock.measured.values.*: boolean | null | number | string
+stock.name: string
+stock.older.missing?[].end: string
+stock.older.missing?[].filed: string
+stock.older.missing?[].form: string
+stock.older.quarters.announced[]: null | number
+stock.older.quarters.days[]: null | number
+stock.older.quarters.end[]: string
+stock.older.quarters.epsChange[]: null | number
+stock.older.quarters.eps[]: null | number
+stock.older.quarters.margin[]: null | number
+stock.older.quarters.marks[]: number
+stock.older.quarters.salesChange[]: null | number
+stock.older.quarters.sales[]: null | number
+stock.older.years.announced[]: null | number
+stock.older.years.days[]: null | number
+stock.older.years.end[]: string
+stock.older.years.epsChange[]: null | number
+stock.older.years.eps[]: null | number
+stock.older.years.margin[]: null | number
+stock.older.years.marks[]: number
+stock.older.years.salesChange[]: null | number
+stock.older.years.sales[]: null | number
+stock.older: null
+stock.ordinary?: boolean
+stock.owners.largest[].name: string
+stock.owners.largest[].percent: number
+stock.owners.largest[].shares[]: number
+stock.owners.quarters[].all: number
+stock.owners.quarters[].day: string
+stock.owners.quarters[].funds: null | number
+stock.owners.quarters[].held: null | number
+stock.receipt?: boolean
+stock.splits[].date: string
+stock.splits[].ratio: number
+stock.strengthBefore[].date: string
+stock.strengthBefore[].rank: null | number
+stock.symbol: string
+stock.unrated?: string
+stock.updated: null | string

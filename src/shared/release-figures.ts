@@ -34,7 +34,7 @@ const LABEL: Record<keyof Figures, RegExp> = {
 /** Sums between or beside those that are meant, and figures of the company's own making. */
 const NOT: Record<keyof Figures, RegExp> = {
   sales: /\bcosts?\b|\bexpenses?\b|\bmarketing\b|\bper\b[^.;]*\bshare|\bnet income\b|\btax(?:es)?\b|\bdeferred\b/i,
-  profit: /\bper\b[^.;]*\bshare|\bbefore\b|\boperati(?:ng|ons)\b|\bcomprehensive\b|\btax(?:es)?\b|\bmargin\b|\binterest income\b|\bgross\b/i,
+  profit: /\bper\b[^.;]*\bshare|\bbefore\b|\boperati(?:ng|ons)\b|\bcomprehensive\b|\btax(?:es)?\b|\bmargin\b|\b(?:interest|other) income\b|\bgross\b/i,
   eps: /\bbasic(?! and| &|\/)|\bdividend|\bweighted\b|\boutstanding\b/i,
 };
 const OWN = /\badjusted\b|\bnon-?\s?gaap\b|\bcore\b|\bnormali[sz]ed\b|\bpro forma\b|\bexcluding\b|\bcurrenc/i;
@@ -126,18 +126,28 @@ function officialMatch({ official, figures: { eps }, derived }: YearBefore): Mat
   return Math.abs(official.before - eps) <= (derived ? 0.0151 : 0.00501) ? [{ value: official.now, step: 0.01, end: null }] : [];
 }
 
+/**
+ * A small figure of the year before proves little: a profit of 1.2M fits any row with a 1 in a table in millions.
+ * So it has to be at least this many of the steps that the row is given in.
+ */
+const TELLING = 20;
+
 interface Match { value: number; step: number; end: string | null }
+
+/** Whether a row is named as the figure is. */
+const isNamed = (row: Row, what: keyof Figures) => LABEL[what].test(what === "eps" ? `${row.above} ${row.label}` : row.label) && !NOT[what].test(row.label);
 
 /** What a row says of the quarter, if its figure of the year before is the known one. */
 function matchOf(row: Row, what: keyof Figures, { end, figures, derived }: YearBefore, latest: number): Match | null {
-  const known = figures[what], text = what === "eps" ? `${row.above} ${row.label}` : row.label;
-  if (known === null || !LABEL[what].test(text) || NOT[what].test(row.label) || OWN.test(`${row.above} ${row.label}`)) return null;
+  const known = figures[what];
+  if (known === null || OWN.test(`${row.above} ${row.label}`)) return null;
   const unit = what === "eps" ? 1 : row.unit, sides = row.cells.map((c) => ({ ...c, side: sideOf(c.heading, end, latest) }));
   const [now, ...others] = sides.filter((c) => c.side === "now"), before = sides.filter((c) => c.side === "before");
   if (!now || others.some((c) => c.amount.value !== now.amount.value)) return null;
   if (what === "eps" && now.amount.step === 1) return null;
   const room = (c: typeof now) => (what === "eps" && derived ? 0.0151 : 0.501 * c.amount.step * unit);
-  if (!before.length || !before.every((c) => Math.abs(c.amount.value * unit - known) <= room(c))) return null;
+  const isTelling = (c: typeof now) => what === "eps" || Math.abs(known) >= TELLING * c.amount.step * unit;
+  if (!before.length || !before.every((c) => isTelling(c) && Math.abs(c.amount.value * unit - known) <= room(c))) return null;
   const { day, year } = now.heading;
   return { value: now.amount.value * unit, step: now.amount.step * unit, end: day && year ? `${year}-${day}` : null };
 }
@@ -149,12 +159,24 @@ function agreed(matches: readonly Match[]): Match | "no row" | "several" {
   return others.every((m) => Math.abs(m.value - best.value) <= 0.501 * m.step) ? best : "several";
 }
 
+/**
+ * What was all of last year's may be a part of this year's: product sales, once there are others too. Its row fits,
+ * and that of the total does as well, but may be named just "Total". So a row of any name may speak against.
+ */
+const isAgainst = (best: Match, any: readonly Match[]) => any.some((m) => Math.abs(m.value - best.value) > 0.501 * Math.max(m.step, best.step));
+
 export function figuresIn(tables: readonly Table[], known: YearBefore): Found {
   const rows = tables.flatMap(rowsOf);
   const latest = Math.max(...rows.flatMap((r) => r.cells.flatMap(({ heading: h }) => (h.months === 3 && h.day === null && h.year !== null && h.number !== null ? [h.year * 4 + h.number] : []))));
   const found: Found = { end: null, sales: null, profit: null, eps: null, why: {}, steps: {} };
   for (const what of ["sales", "profit", "eps"] as const) {
-    const one = agreed([...rows.flatMap((row) => matchOf(row, what, known, latest) ?? []), ...(what === "eps" ? officialMatch(known) : [])]);
+    const fitting = rows.flatMap((row) => { const match = matchOf(row, what, known, latest); return match ? [{ row, match }] : []; });
+    const matches = fitting.flatMap(({ row, match }) => (isNamed(row, what) ? [match] : [])), others = what === "eps" ? officialMatch(known) : [];
+    // Earnings of some cents are common, so there the other reader has to have found them.
+    const isTelling = what !== "eps" || others.length > 0 || Math.abs(known.figures.eps ?? 0) >= TELLING * 0.01;
+    const best = agreed(isTelling ? [...matches, ...others] : []);
+    // Basic earnings, beside the diluted ones, are often the same in one year and not in the other.
+    const one = typeof best !== "string" && what !== "eps" && isAgainst(best, fitting.map((f) => f.match)) ? "several" : best;
     if (typeof one === "string") found.why[what] = one;
     else {
       found[what] = one.value;
