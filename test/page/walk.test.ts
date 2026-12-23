@@ -98,3 +98,21 @@ test("after refused calls another stock is asked for as if there had been none, 
   console.log(`${Date.now() - clicked} ms`);
   assert.ok(Date.now() - clicked < 2500);
 });
+
+test("back from a past day the rows have their prices of today again at once", async () => {
+  // The stock beside, as the open one is asked for by itself.
+  const { symbol } = stocks[56]!, cell = page.tab.locator(`#tablewrap tr[data-symbol="${symbol}"]`), now = price(symbol).toFixed(2);
+  await page.tab.waitForFunction(([name, text]) => document.querySelector(`#tablewrap tr[data-symbol="${name}"]`)?.textContent?.includes(text!), [symbol, now]);
+  const days = (await (await fetch(`${desk.site}api/history/${symbol}`)).json() as { bars: { time: string }[] }).bars;
+  const today = await page.tab.evaluate(() => location.hash);
+  await page.tab.evaluate((hash) => { location.hash = hash; }, `${today}@${days.at(-10)!.time}`);
+  await page.tab.waitForFunction(() => !document.querySelector<HTMLElement>("#past")!.hidden);
+  for (const end = Date.now() + 10_000; (await cell.textContent())?.includes(now) && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(!(await cell.textContent())?.includes(now));
+  await new Promise((r) => setTimeout(r, 4000));
+  const back = Date.now();
+  await page.tab.evaluate((hash) => { location.hash = hash; }, today);
+  await page.tab.waitForFunction(([name, text]) => document.querySelector(`#tablewrap tr[data-symbol="${name}"]`)?.textContent?.includes(text!), [symbol, now]);
+  console.log(`back after ${Date.now() - back} ms`);
+  assert.ok(Date.now() - back < 3000);
+});

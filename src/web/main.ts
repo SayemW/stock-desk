@@ -254,6 +254,8 @@ function onAnotherDay(stepped: boolean) {
   if (stock.symbol && !written) history[stepped && pastDay() ? "replaceState" : "pushState"](null, "", "#" + addressOf(stock.symbol));
   lookUpRankings();
   if (stock.symbol) void stock.again();
+  // While the page showed a past day nothing could be asked. The open stock is, as it's opened anew.
+  if (!pastDay()) live.refresh();
   panels.redraw();
   if (reports.showing()) void reports.run();
   else lists.open();
