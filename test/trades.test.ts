@@ -15,9 +15,17 @@ test("trades since the server's answer move the close and stretch the day, and i
   for (const [at, price] of [[61, 103], [62, 98.5], [63, 101.5]] as const) assert.ok(trades.add(trade(at, price), today));
   assert.deepEqual(trades.onto(today), { ...today, at: OPENED + 63_000, bar: { ...today.bar, high: 103, low: 98.5, close: 101.5 } });
   // An answer from between: what it has already goes, and what's later stays on top.
-  assert.deepEqual(trades.onto(said(62, 98.5)).bar, { ...today.bar, high: 102, low: 99, close: 101.5 });
+  assert.deepEqual(trades.onto(said(62.5, 98.5)).bar, { ...today.bar, high: 102, low: 99, close: 101.5 });
   const later = said(70, 101.7);
   assert.equal(trades.onto(later), later);
+});
+
+test("at the open many trades have the same second, and each moves the price", () => {
+  const trades = makeTrades(), today = said(0, 100);
+  for (const price of [100.5, 100.8, 100.3]) {
+    assert.ok(trades.add(trade(0, price), today));
+    assert.equal(trades.onto(today).bar.close, price);
+  }
 });
 
 test("one far off counts only once the next says about the same, and never makes a high alone", () => {
