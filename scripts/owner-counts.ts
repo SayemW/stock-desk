@@ -63,7 +63,7 @@ WITH held AS MATERIALIZED (
 ), agreed AS (
   -- After a new name funds still use the old one for months, so a ticker of today comes first: BNY, not BK. Then what
   -- those say who have it in dollars, as CCJ is CCO in Toronto; and if they say nothing, what all do.
-  SELECT cusip, symbol, funds FROM (
+  SELECT cusip, symbol, funds, choice FROM (
     SELECT cusip, symbol, here AS funds, 1 AS choice FROM named
     QUALIFY today AND here >= 2 AND here >= ${AGREE} * sum(here) FILTER (today) OVER (PARTITION BY cusip) AND here >= ${RENAMING} * sum(here) OVER (PARTITION BY cusip)
     UNION ALL
@@ -73,7 +73,9 @@ WITH held AS MATERIALIZED (
   ) QUALIFY row_number() OVER (PARTITION BY cusip ORDER BY choice) = 1
 ), stocks AS (
   -- A new CUSIP can stand beside the old one for a while; they are one stock, but a ticker used again isn't.
-  SELECT cusip, symbol FROM agreed QUALIFY funds >= 0.1 * max(funds) OVER (PARTITION BY symbol)
+  -- And a ticker that only holdings abroad tell gives way to one told in dollars.
+  SELECT cusip, symbol FROM (SELECT * FROM agreed QUALIFY choice < 3 OR min(choice) OVER (PARTITION BY symbol) = 3)
+  QUALIFY funds >= 0.1 * max(funds) OVER (PARTITION BY symbol)
 )
 SELECT symbol, cusip, fund, any_value(name) AS name, any_value(month) AS month, sum(shares) AS shares, sum(percent) AS percent, any_value(here.price) AS price
 FROM held JOIN stocks USING (cusip) JOIN here USING (cusip) GROUP BY symbol, cusip, fund ORDER BY symbol, cusip, fund`;
@@ -91,17 +93,17 @@ same AS (
 )`;
 
 /**
- * Tickers that have shares of two issuers (the first six signs of a CUSIP) at clearly different prices, in any quarter:
+ * Tickers that have shares of two issuers (the first six signs of a CUSIP) at clearly different prices, by quarter:
  * two companies, or one whose shares were exchanged in another ratio, as at a bank's second listing.
  */
 export const SHARED = `
-SELECT DISTINCT a.symbol FROM held a JOIN held b USING (day, symbol)
+SELECT DISTINCT strftime(day, '%Y-%m-%d') AS day, a.symbol FROM held a JOIN held b USING (day, symbol)
 WHERE left(a.cusip, 6) < left(b.cusip, 6) AND greatest(a.price, b.price) > 1.25 * least(a.price, b.price) ORDER BY ALL`;
 /** A few are right, and of 36 tickers it was wrong before funds' currencies told the companies apart. */
 const MOST_SHARED = 10;
-export function checkShared(symbols: readonly string[]): void {
-  if (symbols.length) console.log(`Tickers with shares of two issuers at different prices: ${symbols.join(", ")}`);
-  if (symbols.length > MOST_SHARED) throw new Error(`${symbols.length} tickers seem to have two companies' shares`);
+export function checkShared(day: string, symbols: readonly string[]): void {
+  if (symbols.length) console.log(`${day}: tickers with shares of two issuers at different prices: ${symbols.join(", ")}`);
+  if (symbols.length > MOST_SHARED) throw new Error(`${day}: ${symbols.length} tickers seem to have two companies' shares`);
 }
 
 export const REPORTING = "SELECT strftime(day, '%Y-%m-%d') AS day, count(DISTINCT fund)::INT AS funds FROM held GROUP BY day ORDER BY day DESC";

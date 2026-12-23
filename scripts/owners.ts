@@ -64,7 +64,7 @@ export async function together(dir: string): Promise<OwnerFile> {
     const all = counted(readdirSync(dir)).slice(0, QUARTERS).map((day) => `SELECT *, DATE '${day}' AS day FROM read_parquet(${quoted(join(dir, positionsOf(day)))})`);
     await conn.run(`CREATE TABLE held AS ${all.join(" UNION ALL ")}`);
     const rows = async <T>(sql: string) => (await conn.runAndReadAll(sql)).getRowObjectsJson() as T[];
-    checkShared((await rows<{ symbol: string }>(SHARED)).map((r) => r.symbol));
+    for (const [day, shared] of Map.groupBy(await rows<{ day: string; symbol: string }>(SHARED), (r) => r.day)) checkShared(day, shared.map((r) => r.symbol));
     return ownerFile(await rows<OwnerFile["quarters"][number]>(REPORTING), await rows<NumberRow>(NUMBERS), await rows<HolderRow>(HOLDERS));
   } finally {
     conn.closeSync();

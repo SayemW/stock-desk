@@ -184,13 +184,15 @@ test("counting: a company abroad with the same ticker is left out, and shares he
     ...funds(1, 5, [[A, 100, "KEY"], [B, 10, "RY"]]),
     // The other KEY; one fund reports all it has in dollars.
     ...funds(10, 40, [[C, 7, "KEY", toronto]]), ...funds(50, 1, [[C, 7, "KEY"]]),
+    // Another one, of which some have it in dollars and don't say its ticker, beside a small stock here.
+    ...funds(200, 5, [["666666666", 1, "SUN"]]), ...funds(210, 4, [["777777777", 9, ""]]), ...funds(220, 96, [["777777777", 9, "SUN", toronto]]),
     // The same shares of Royal Bank, bought in Toronto, and one that has another ticker there.
     ...funds(60, 20, [[B, 1, "RY", toronto], ["444444444", 2, "CCO", toronto]]), ...funds(80, 3, [["444444444", 3, "CCJ"]]),
     // Those who have it in dollars don't say its ticker, the others do.
     ...funds(90, 3, [["555555555", 1, ""]]), ...funds(95, 3, [["555555555", 1, "LSPD", toronto]]),
   ] });
   if (!all) return t.skip("DuckDB isn't there");
-  assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, [o.funds[0], o.shares[0]![1]]])), { CCJ: [23, 49], KEY: [5, 500], LSPD: [6, 6], RY: [25, 70] });
+  assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, [o.funds[0], o.shares[0]![1]]])), { CCJ: [23, 49], KEY: [5, 500], LSPD: [6, 6], RY: [25, 70], SUN: [5, 5] });
 });
 
 test("counting: under a new name a stock is found by today's ticker, though funds still use the old", async (t) => {
@@ -204,8 +206,8 @@ test("counting: under a new name a stock is found by today's ticker, though fund
 
 test("counting stops where many tickers have two issuers at different prices", async (t) => {
   t.mock.method(console, "log", () => {});
-  checkShared(["CLBK"]);
-  assert.throws(() => checkShared(Array.from({ length: 11 }, (_, i) => `S${i}`)), /11 tickers/);
+  checkShared("2026-06-30", ["CLBK"]);
+  assert.throws(() => checkShared("2026-06-30", Array.from({ length: 11 }, (_, i) => `S${i}`)), /11 tickers/);
   const pairs = (price: string): Report["holds"] => Array.from({ length: 11 }, (_, i) => [[`${100000 + i}AA1`, 1, `T${"ABCDEFGHIJK"[i]}`], [`${200000 + i}AA1`, 1, `T${"ABCDEFGHIJK"[i]}`, { price }]] as Report["holds"]).flat();
   if (!(await counting({ "2026-06-30": funds(1, 2, pairs("11")) }))) return t.skip("DuckDB isn't there");
   await assert.rejects(counting({ "2026-06-30": funds(1, 2, pairs("20")) }), /11 tickers/);
