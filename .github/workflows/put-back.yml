@@ -1,0 +1,48 @@
+name: Put the version before back online
+# By hand only, for when an upload went wrong. It waits for an upload of the same kind that is under way,
+# never for the other: a night takes hours. If the number after
+# the f in the night's name differs from FORM in the version put back, the other one has to go back too.
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: The code with the page, or the night's files
+        type: choice
+        options: [code, night]
+        default: code
+      version:
+        description: Leave empty for the one before; or a version as the host lists it under Deployments
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: upload-${{ inputs.what }}
+  queue: max
+jobs:
+  back:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: host
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      WRANGLER_SEND_ERROR_REPORTS: "false"
+    steps:
+      # By their commit: a version's name can be given to other code, and the key is used beside it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # The host's tool alone, and no package runs a script of its own.
+      - run: npm ci --ignore-scripts
+        working-directory: host
+      - name: Put back
+        run: node scripts/put-back.ts "$WHAT" "$VERSION"
+        env:
+          WHAT: ${{ inputs.what }}
+          VERSION: ${{ inputs.version }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

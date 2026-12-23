@@ -30,8 +30,8 @@ interface Memory { alerts?: { version: number; all: Waiting[] }; known?: { night
 /** Its text is ours, so it may be logged; that of any other error may quote a file, with its prices. */
 class NoFile extends Error {}
 
-async function fileAt({ ASSETS, ADDRESS }: Env, path: string): Promise<Response> {
-  const file = await ASSETS.fetch(new URL(path, ADDRESS).href);
+async function fileAt({ NIGHT, ADDRESS }: Env, path: string): Promise<Response> {
+  const file = await NIGHT.fetch(new URL(path, ADDRESS).href);
   if (!file.ok || !file.body) throw new NoFile(`No ${path.split("/").at(-1)}: ${file.status}`);
   return file;
 }

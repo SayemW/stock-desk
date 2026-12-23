@@ -129,7 +129,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   back as the data goes: about a week, two months and, by the hour, three years.
   The chart reopens on the timeframe last used, and another stock or timeframe shows with bars as wide
   and as far from the latest one as you left them.
-  Under the volume, each quarter's GAAP EPS and sales against the same quarter a year before,
+  Under the volume, a box for each quarter: its GAAP EPS and sales against the same quarter a year before,
   with the change and the after-tax margin (fiscal years on the monthly chart).
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
   the view.
@@ -138,7 +138,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   divided by the S&P 500, with the RS Rating at its end.
 - The line between prices and volume stays where you drag it. On a low chart the quarters' figures go
   first, then the volume, so that the price bars keep the room.
-- Highs and lows marked with their prices, and earnings dates with the change. Under Indicators you can
+- Highs and lows marked with their prices, and earnings dates with the change; pointing at one opens a card
+  with the quarter's EPS and sales. Under Indicators you can
   switch on splits, the first trading day, an index's days of heavy selling, and average volume.
 - Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see
   red and green apart, which a test measures.

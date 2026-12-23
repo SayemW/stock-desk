@@ -1,0 +1,60 @@
+// The figures in one report's own file, for a report that SEC's collected data doesn't have (yet). Every
+// report since about 2019 has this file beside its document, with the same names and the same sums.
+import type { CompanyFacts, Fact } from "./facts.ts";
+import type { Report } from "./financials.ts";
+import { HttpError } from "./fetch.ts";
+
+/** A report's own file, and the number of the company whose figures are to be taken from it. */
+export interface OwnFile { cik: number; url: string }
+
+/** Where the file is, by the name of the document it was made from. */
+export const ownFile = (cik: number, accn: string, document: string): OwnFile =>
+  ({ cik, url: `https://www.sec.gov/Archives/edgar/data/${cik}/${accn.replaceAll("-", "")}/${document.replace(/\.html?$/, "_htm.xml")}` });
+
+const inside = (text: string, name: string) => new RegExp(`<(?:\\w+:)?${name}\\b[^>]*>\\s*([^<]*?)\\s*</`).exec(text)?.[1];
+const blocks = (xml: string, name: string) => [...xml.matchAll(new RegExp(`<((?:\\w+:)?${name})\\s[^>]*?\\bid="([^"]+)"[^>]*>(.*?)</\\1>`, "gs"))].map(([, , id, text]) => [id!, text!] as const);
+
+type When = Pick<Fact, "start" | "end">;
+
+/** The periods and days for the company as a whole, by their name in the file: none of a segment, a share class or another company. */
+function periodsOf(xml: string, cik: number): Map<string, When> {
+  return new Map(blocks(xml, "context").flatMap(([id, text]) => {
+    if (Number(inside(text, "identifier")) !== cik || /<(?:\w+:)?(?:segment|scenario)\b/.test(text)) return [];
+    const start = inside(text, "startDate"), end = inside(text, "endDate") ?? inside(text, "instant");
+    return end ? [[id, { ...(start && { start }), end }] as const] : [];
+  }));
+}
+
+/** As the collected data has them: "USD", "shares", "USD/shares". */
+const unitsOf = (xml: string) => new Map(blocks(xml, "unit").map(([id, text]) =>
+  [id, [...text.matchAll(/<(?:\w+:)?measure>\s*(?:[\w-]+:)?([\w-]+)\s*</g)].map(([, name]) => name).join("/")]));
+
+/** The figures of one file, in the form of the collected data. */
+export function factsIn(xml: string, cik: number, { accn, form, filed }: Pick<Report, "accn" | "form" | "filed">): CompanyFacts {
+  const periods = periodsOf(xml, cik), units = unitsOf(xml), facts: NonNullable<CompanyFacts["facts"]> = {};
+  for (const [, names, tag, attributes, text] of xml.matchAll(/<(us-gaap|ifrs-full|dei):(\w+)\s([^>]*[^>/])>\s*(-?[\d.]+)\s*</g)) {
+    const when = periods.get(/\bcontextRef="([^"]+)"/.exec(attributes!)?.[1] ?? ""), unit = units.get(/\bunitRef="([^"]+)"/.exec(attributes!)?.[1] ?? "");
+    if (!when || !unit) continue;
+    (((facts[names!] ??= {})[tag!] ??= { units: {} }).units[unit] ??= []).push({ ...when, val: Number(text), accn, form, filed });
+  }
+  return { facts };
+}
+
+/** Older ones aren't worth it: a year's comparison and the ratings read nothing before. */
+const REACH = 400 * 86_400_000;
+/** Some megabytes each. */
+const MOST = 4;
+
+/** What `read` finds in the files of those missing reports that are recent. One that can't be had is left out, unless SEC refuses to answer at all. */
+export async function filesOf(missing: readonly Report[], read: (report: Report, file: OwnFile) => Promise<CompanyFacts>, now = Date.now()): Promise<CompanyFacts[]> {
+  const wanted = missing.filter((r) => now - Date.parse(r.end) < REACH).sort((a, b) => b.end.localeCompare(a.end)).slice(0, MOST), found: CompanyFacts[] = [];
+  for (const report of wanted) {
+    if (!report.file) continue;
+    try {
+      found.push(await read(report, report.file));
+    } catch (error) {
+      if (error instanceof HttpError && error.status !== 404) throw error;
+    }
+  }
+  return found;
+}
