@@ -31,7 +31,7 @@ function readSince(text = "0"): number {
 }
 
 /** What a request to /api/watch asks for: `symbol` is about stocks in a list, `name` about the list. */
-function changeOf(method: string, id: number, { symbol, name, first }: Record<string, string | undefined>): Change {
+function changeOf(method: string, id: number, { symbol, name, first, copy }: Record<string, string | undefined>): Change {
   if (symbol !== undefined) {
     const symbols = symbolsIn(symbol), included = method === "PUT";
     // Whether there is such a stock is for the page to know, which has them all.
@@ -39,7 +39,7 @@ function changeOf(method: string, id: number, { symbol, name, first }: Record<st
     return { id, symbols, included, first: included && first !== undefined };
   }
   if (method === "DELETE") return { id, remove: true };
-  return id ? { id, rename: name ?? "" } : { make: name ?? "" };
+  return id ? { id, rename: name ?? "" } : { make: name ?? "", copy: copy === undefined ? undefined : Number(copy) };
 }
 
 export function ownRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["bySession"], limits: Pick<Limits, "things">) {

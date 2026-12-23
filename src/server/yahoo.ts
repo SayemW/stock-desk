@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "../shared/corrections.ts";
 import { findSplit, foundSplits } from "./found-splits.ts";
-import { cached } from "./db.ts";
+import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
@@ -19,9 +19,9 @@ const getInBulk = politeClient(400);
 /** For anything else asked about all stocks: they share one pace. */
 export const bulk = getInBulk;
 
-async function fetchChart(client: typeof get, symbol: string, range: string): Promise<History> {
+async function fetchChart(client: typeof get, symbol: string, range: string, interval = "1d"): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=1d&events=div%7Csplit`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
   return parseChart(symbol, (await (await client(url)).json()) as ChartAnswer);
 }
 
@@ -56,11 +56,17 @@ async function looked(client: typeof get, raw: History): Promise<History> {
   return await findSplit(raw, () => closeBefore(client, raw.symbol, day)) ? repaired(raw) : after;
 }
 
+/** How far back the splits go that come with a stock's prices. */
+export const SPLIT_YEARS = 5;
+
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
 export async function recentHistory(symbol: string): Promise<History> {
-  const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, "range=5y"));
+  const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`));
   return { ...all, bars: all.bars.slice(-KEPT) };
 }
+
+/** All splits since its first day of trading, by a small answer: with a price for each quarter only. */
+export const oldSplits = async (symbol: string) => (await fetchChart(getInBulk, symbol, "range=max", "3mo")).splits;
 
 /** What is kept of a stock's prices from one day to the next. */
 export type Kept = Pick<History, "bars" | "splits" | "dividends">;
@@ -102,11 +108,22 @@ export async function updatedHistory(symbol: string, kept: Kept | null): Promise
   return extended ? looked(getInBulk, extended) : recentHistory(symbol);
 }
 
+/**
+ * For some hours of the night Yahoo has the latest day of some indexes empty, though it gave it before.
+ * A whole day that was there isn't given up for such an answer.
+ */
+export function keepingLastDay(before: History | null, now: History): History {
+  const had = before?.bars.at(-1), has = now.bars.at(-1);
+  return had && has && !had.partial && had.time > has.time ? before! : now;
+}
+
 export function history(symbol: string): Promise<History> {
+  const key = `history:2:${symbol}`;
   // period1 is before 1970 so that old stocks start at their first trading day.
-  return cached(`history:2:${symbol}`, 15 * 60_000, async () => {
+  return cached(key, 15 * 60_000, async () => {
     const raw = await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999");
     // The chart shows even if the look for a split fails.
-    return looked(get, raw).catch(unlessLimited(() => repaired(raw)));
+    const whole = await looked(get, raw).catch(unlessLimited(() => repaired(raw)));
+    return keepingLastDay(lastCached<History>(key), whole);
   });
 }
