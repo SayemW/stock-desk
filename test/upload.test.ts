@@ -163,14 +163,14 @@ function holding(file: string) {
 
 test("the host's key: on main only, behind the environment, and only for our own scripts", () => {
   const having = readdirSync(".github/workflows").filter((file) => /CLOUDFLARE|environment: host/.test(workflow(file)));
-  assert.deepEqual(having, ["daily.yml", "online.yml", "put-back.yml", "upload.yml"]);
+  assert.deepEqual(having, ["daily.yml", "history.yml", "online.yml", "put-back.yml", "upload.yml"]);
   for (const file of having) {
     const { text, head, steps: its, all } = holding(file);
     assert.doesNotMatch(text, /pull_request|workflow_run/, file);
     assert.match(head, /\n {4}if: github\.ref == 'refs\/heads\/main'\n/, file);
-    assert.match(`${text.slice(0, text.indexOf("\njobs:"))}\n${head}\n`, /concurrency:\n(?: +#.*\n)* +group: upload-(night|code|\$\{\{ inputs\.what \}\})\n +queue: max\n/, file);
+    assert.match(`${text.slice(0, text.indexOf("\njobs:"))}\n${head}\n`, /concurrency:\n(?: +#.*\n)* +group: (history|upload-(night|code|\$\{\{ inputs\.what \}\}))\n +queue: max\n/, file);
     assert.equal(text.split("secrets.CLOUDFLARE").length, all.split("secrets.CLOUDFLARE").length, "in no other job");
-    for (const step of its.filter((one) => one.includes("secrets."))) assert.match(step, /\n {8}run: node scripts\/(night-due|put-back|upload)\.ts\b/, file);
+    for (const step of its.filter((one) => one.includes("secrets."))) assert.match(step, /\n {8}run: node scripts\/(history|night-due|put-back|upload)\.ts\b/, file);
     assert.match(its.at(-1)!, /secrets\.CLOUDFLARE_API_TOKEN/, "nothing runs after it");
     assert.doesNotMatch(all, /artifact@|actions\/cache|cache:|SEC_CONTACT|contents: write/);
     assert.ok([...all.matchAll(/uses: (\S+)/g)].every(([, used]) => /@[\da-f]{40}$/.test(used!)), "a version's name can be given to other code");

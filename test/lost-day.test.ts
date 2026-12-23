@@ -62,6 +62,20 @@ test("a day that was stored comes back as it was, unless a split lies between or
   assert.deepEqual(had([day]), []);
 });
 
+test("a stored day comes back however long ago it was, and on the shares of today after a split", () => {
+  const later = [...DAYS, ...Array.from({ length: 20 }, (_, i) => new Date(Date.parse("2026-12-24") + i * 86_400_000).toISOString().slice(0, 10))];
+  const old = answer(later.map(opens), later.map((day) => (day === LOST ? null : 15))), now = parseChart("AAA", old);
+  assert.deepEqual([lostDays(old, now), lostDays(old, now, 10)], [[LOST], []]);
+  // Two for one since: what was stored is on the shares from before.
+  const halved = { ...all, splits: [{ date: "2026-12-23", ratio: 2 }] }, day: Bar = { time: LOST, open: 26, high: 30, low: 25, close: 28, volume: 77 };
+  const had = [...all.bars.filter((b) => b.time < LOST).map((b) => ({ ...b, close: b.close * 2 })), day];
+  assert.deepEqual(storedDays(halved, [LOST], had), [{ time: LOST, open: 13, high: 15, low: 12.5, close: 14, volume: 154 }]);
+  // The first of two splits is in what was stored already.
+  assert.equal(storedDays({ ...halved, splits: [{ date: "2026-12-23", ratio: 0.1 }, { date: "2026-12-24", ratio: 2 }] }, [LOST], had)[0]!.close, 14);
+  // Stored on today's shares already.
+  assert.deepEqual(storedDays(halved, [LOST], [...all.bars.filter((b) => b.time < LOST), day]), [day]);
+});
+
 /** Yahoo without the day, but for its hours and its close. Says what was asked for. */
 function yahoo(t: { mock: typeof import("node:test").mock }) {
   const state = { asked: [] as string[], long, spark: true };
