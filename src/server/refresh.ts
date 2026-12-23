@@ -26,7 +26,7 @@ export const INDEX = "^GSPC";
 let ratings: RatingReport = null;
 let downloading = false;
 /** How far the first download of all prices is, and since when; null during any other. */
-let first: { since: number; done: number; total: number } | null = null;
+let first: { since: number; done: number; total: number; before: number } | null = null;
 const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 
 /** The day the stored prices reached when they were last compared; undefined before that. */
@@ -66,10 +66,10 @@ async function refreshAll() {
   try {
     const stocks = await allSymbols();
     const symbols = stocks.map((s) => s.symbol);
-    first = isFirst(symbols) ? { since: Date.now(), done: 0, total: symbols.length } : null;
+    first = isFirst(symbols) ? { since: Date.now(), done: 0, total: symbols.length, before: 0 } : null;
     await download(likelyFirst(symbols), recentHistory, {
       progress: (done, total) => {
-        if (first) Object.assign(first, { done, total });
+        if (first) Object.assign(first, { done, total, before: symbols.length - total });
         if (done % 500 === 0 || done === total) console.log(`Prices: ${done} of ${total} stocks.`);
         // A first download is long: let screens and reports fill as it goes.
         if (first && isStep(done) && done < total) void rank().catch(sayUnranked);
@@ -208,5 +208,5 @@ export const priceStatus = async () => bulkStatus(await stockSymbols(), download
 export const figureStatus = async () => companyStatus(await stockSymbols(), fetchingCompanies);
 
 export async function status() {
-  return { ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), first: first && sayFirst(first.done, first.total, Date.now() - first.since), ratingsFrom: standIns()?.prices?.date ?? null };
+  return { ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), first: first && sayFirst(first.done, first.total, Date.now() - first.since, first.before), ratingsFrom: standIns()?.prices?.date ?? null };
 }
