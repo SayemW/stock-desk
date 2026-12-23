@@ -10,10 +10,13 @@ import { AGAIN, FORM, formOf } from "../src/shared/ready.ts";
 /** Minutes after the close, as in night.ts. */
 const SETTLED = 60;
 
-/** From three in New York until trading begins: Yahoo has had the night to list a split, and still tells the close before. */
+/** A night takes about an hour. */
+const TAKES = 90;
+
+/** From three in New York, and over before trading begins: Yahoo has had the night to list a split, and still tells the close before. */
 export function isMorning(now: number): boolean {
   const { minutes } = newYork(now);
-  return minutes >= 3 * 60 && minutes < OPENS;
+  return minutes >= 3 * 60 && minutes < OPENS - TAKES;
 }
 
 export const isDue = (online: string | null, now: number) =>

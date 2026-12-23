@@ -59,6 +59,17 @@ test("a real move keeps its prices, a jump that nothing explains leaves out the 
   assert.equal((await left(history("NONE", [...old, up]), 0.1)).length, 4, "the answer came later");
 });
 
+test("without an answer, as once trading has begun, what was found before holds", async () => {
+  const up = history("UP", [...old, bar("2026-12-22", 0.35, 9_000_000)]), fr = history("FR", [...old, bar("2026-12-22", 0.41, 5_000_000)]);
+  for (const raw of [up, fr]) assert.equal((await left(raw, null)).length, 4, raw.symbol);
+  assert.equal((await left(history("CALM", [...old, bar("2026-12-22", 0.35, 60_000)]), null)).length, 1);
+  assert.equal(allFound().open.find((o) => o.symbol === "CALM")!.until, "2026-12-29");
+  // On another computer too, by way of the release.
+  takeFound({ open: [{ symbol: "REAL", date: "2026-12-22", jump: 3.5, until: "" }] });
+  assert.equal((await left(history("REAL", [...old, bar("2026-12-22", 0.35, 9_000_000)]), null)).length, 4);
+  assert.ok(!openOn("2026-12-22").includes("REAL"));
+});
+
 test("an unexplained jump stays so until Yahoo has the split, or has kept to its price for a week", async () => {
   const jump = { ...bar("2026-12-22", 0.35, 60_000) }, later = (symbol: string, day: string) => repaired(history(symbol, [...old, jump, bar(day, 0.36, 60_000)])).bars.length;
   await look(history("WK", [...old, jump]), 0.1);

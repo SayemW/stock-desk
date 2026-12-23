@@ -54,13 +54,15 @@ async function takePrices(symbols: string[], session: string) {
 
 /** With the time in UTC at which the set was made. */
 const nameOf = (session: string, now = new Date()) =>
-  nameOfNight(session, now.toISOString().slice(11, 16).replace(":", "")) + (openOn(session).length && !isMorning(now.getTime()) ? AGAIN : "");
+  nameOfNight(session, now.toISOString().slice(11, 16).replace(":", "")) + (openOn(session).length && !inMorning ? AGAIN : "");
 
 const [folder, pastDays = "0"] = process.argv.slice(2);
 if (!folder) throw new Error("Say where to put the night");
 // Before an hour of downloads.
 const howMany = pastDays === "0" ? 0 : readCount(pastDays);
 mustBeNew(folder);
+// As it begins: one made in the morning is not made again.
+const inMorning = isMorning(Date.now());
 const session = lastClosedSession(Date.now(), SETTLED);
 await takeRelease(session);
 const all = await allSymbols(), symbols = all.map((s) => s.symbol);

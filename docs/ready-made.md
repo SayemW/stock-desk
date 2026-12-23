@@ -116,9 +116,10 @@ that day alone Yahoo also gives the close before it on the new share count (`src
   Yahoo hasn't heard of, and is taken as real only after a week.
 - **A close that fits a split,** in any ratio: the days before are put on the new count.
 - **Neither, or no answer:** the days before are left out, so the stock has no change and no ratings. The night's name then ends in `-again`, and the
-  build's start in the morning makes that night once more, before trading begins.
+  build's start in the morning makes that night once more, if it can be over before trading begins.
 
-What was found goes with the day's release, inside `ratings`: symbol, day and ratios, no price. Once Yahoo has put its older prices right, it's no longer used.
+What was found goes with the day's release, inside `ratings`: symbol, day and ratios, no price; real moves too. So a night made
+after trading has begun, when Yahoo no longer has an answer, still knows them. Once Yahoo has put its older prices right, it's no longer used.
 
 ## What to measure on the host
 

@@ -22,11 +22,11 @@ const SAME = Math.log(1.03);
 const WEEK = 5;
 /** Within so many days Yahoo has listed a split that came late. After that, a rise which it confirms is taken as one. */
 const LATE = 7;
-const EVER = "9999-12-31";
+const EVER = "9999-12-31", REAL = "";
 
 /** `jump` is the day's open over the close before it, as Yahoo has them: with another one, Yahoo has put its prices right. */
 interface Jump { symbol: string; date: string; jump: number }
-/** Unexplained up to the day `until`. */
+/** Unexplained up to the day `until`; REAL for a move that Yahoo confirmed. */
 interface OpenJump extends Jump { until: string }
 /** What goes with the release. No prices, only how many times one is another. */
 export interface Found { splits: (Jump & { ratio: number })[]; open: OpenJump[] }
@@ -36,11 +36,13 @@ export const foundSplits = (symbol: string) =>
   db.prepare("SELECT date, ratio, jump FROM found_splits WHERE symbol = ?").all(symbol)
     .map((row) => ({ symbol, date: String(row.date), ratio: Number(row.ratio), jump: Number(row.jump) }));
 
-const symbolsOn = (table: "found_splits" | "open_jumps") => (day: string) =>
-  db.prepare(`SELECT symbol FROM ${table} WHERE date = ? ORDER BY symbol`).all(day).map((row) => String(row.symbol));
+const symbolsOn = (from: string) => (day: string) =>
+  db.prepare(`SELECT symbol FROM ${from} AND date = ? ORDER BY symbol`).all(day).map((row) => String(row.symbol));
 /** The symbols with a split found on a day, and those with a jump that nothing explains. */
-export const foundOn = symbolsOn("found_splits"), openOn = symbolsOn("open_jumps");
+export const foundOn = symbolsOn("found_splits WHERE true"), openOn = symbolsOn("open_jumps WHERE until >= date");
 
+/** Two looks at the same jump: Yahoo corrects an opening price by a little. */
+const isSame = (a: number, b: number) => Math.abs(a / b - 1) < 0.02;
 const jumpInto = (bars: readonly Bar[], i: number) => bars[i]!.open / bars[i - 1]!.close;
 
 /** The first of the days that can be compared: after a jump that nothing explains there is no telling what the older prices are worth. */
@@ -48,7 +50,7 @@ export function openSince(symbol: string, bars: readonly Bar[]): string | null {
   const last = bars.at(-1)?.time ?? "";
   const rows = db.prepare("SELECT date, jump FROM open_jumps WHERE symbol = ? AND until >= ? ORDER BY date DESC").all(symbol, last);
   return rows.map((row) => ({ date: String(row.date), at: bars.findIndex((b) => b.time === row.date), jump: Number(row.jump) }))
-    .find(({ at, jump }) => at > 0 && Math.abs(jumpInto(bars, at) / jump - 1) < 0.02)?.date ?? null;
+    .find(({ at, jump }) => at > 0 && isSame(jumpInto(bars, at), jump))?.date ?? null;
 }
 
 /** Whether the latest day's price, at its open or its close, is far from the close before. */
@@ -72,29 +74,35 @@ function sharesBy(before: number, close: number, jump: number): number | null {
   return shares && Math.abs(Math.log(jump / shares)) <= FITS ? shares : null;
 }
 
+/** Whether an earlier look, here or by the build, had an answer about this jump. */
+const isKnown = (symbol: string, day: string, jump: number) =>
+  db.prepare("SELECT jump FROM open_jumps WHERE symbol = ?1 AND date = ?2 AND until <> date UNION ALL SELECT jump FROM found_splits WHERE symbol = ?1 AND date = ?2")
+    .all(symbol, day).some((row) => isSame(Number(row.jump), jump));
+
 const weekAfter = (day: string) => new Date(Date.parse(day) + LATE * 86_400_000).toISOString().slice(0, 10);
 
 /**
- * For prices as Yahoo gave them, with a large jump on their latest day: remembers whether it's a split or
- * unexplained, or forgets it where it's real. `previousClose` asks Yahoo for the close before that day.
+ * For prices as Yahoo gave them, with a large jump on their latest day: remembers whether it's a split,
+ * real or unexplained. `previousClose` asks Yahoo for the close before that day.
  * True if anything was found or is unexplained.
  */
 export async function judgeJump({ symbol, bars }: History, previousClose: () => Promise<number | null>, now = Date.now()): Promise<boolean> {
   const last = bars.at(-1), before = bars.at(-2);
   if (!last || !before || last.partial || last.time !== lastClosedSession(now)) return false;
   const close = await previousClose(), jump = jumpInto(bars, bars.length - 1);
-  db.prepare("DELETE FROM open_jumps WHERE symbol = ? AND date = ?").run(symbol, last.time);
+  const forget = () => db.prepare("DELETE FROM open_jumps WHERE symbol = ? AND date = ?").run(symbol, last.time);
   const open = (until: string) => {
-    db.prepare("INSERT INTO open_jumps VALUES (?, ?, ?, ?)").run(symbol, last.time, jump, until);
-    return true;
+    db.prepare("INSERT OR REPLACE INTO open_jumps VALUES (?, ?, ?, ?)").run(symbol, last.time, jump, until);
+    return until !== REAL;
   };
-  // Without an answer it's asked again while the day is the latest.
-  if (!close) return open(last.time);
-  if (Math.abs(Math.log(close / before.close)) < SAME) return isCalmRise(bars) && open(weekAfter(last.time));
+  // Without an answer, as once the next session has begun, what was found before holds. Otherwise it's asked again.
+  if (!close) return !isKnown(symbol, last.time, jump) && open(last.time);
+  if (Math.abs(Math.log(close / before.close)) < SAME) return open(isCalmRise(bars) ? weekAfter(last.time) : REAL);
   // With a day missing between, the two closes are of different days, and a ratio would be wrong.
   if (before.time !== sessionBefore(last.time)) return open(close > 1.9 * before.close ? EVER : weekAfter(last.time));
   const shares = sharesBy(before.close, close, jump);
   if (!shares) return open(EVER);
+  forget();
   // A later look the same evening may find a corrected opening price, and so another jump.
   db.prepare("INSERT OR REPLACE INTO found_splits VALUES (?, ?, ?, ?)").run(symbol, last.time, 1 / shares, jump);
   return true;
