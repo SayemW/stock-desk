@@ -90,6 +90,12 @@ test("rows, the market and the indexes", async () => {
   assert.deepEqual((await ask<{ symbol: string }[]>("search?q=nasdaq")).map((s) => s.symbol), ["^IXIC"]);
 });
 
+test("the owners are in the stock's file", async () => {
+  const { ask, fetched } = desk();
+  assert.deepEqual(await ask("owners/OLD"), { quarters: [], largest: [] });
+  assert.deepEqual(fetched, ["stock/OLD"]);
+});
+
 test("the ratings before, and why there is none", async () => {
   const { ask } = desk(), before = [{ date: "2026-12-14", rank: 80 }];
   files["stock/NEW"] = { ...stock("NEW", 30, "2026-11-20"), strengthBefore: before, unrated: "Too few quarters" };
@@ -114,8 +120,8 @@ test("a stock opened by a link is there without the table of all stocks", async 
   assert.deepEqual(fetched, ["stock/OLD", "market", "stock/NOPE", "first"]);
 });
 
-test("an industry group's index is the server's to work out", () => {
-  for (const path of ["history", "row", "values", "financials"]) assert.equal(desk().answer(`${path}/^G-Semiconductors`), null);
+test("of an industry group no stock's figures are asked for", () => {
+  for (const path of ["row", "values", "financials"]) assert.equal(desk().answer(`${path}/^G-Semiconductors`), null);
 });
 
 test("the same stock again needs no other fetch", async () => {

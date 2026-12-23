@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { corrected, CORRECTIONS } from "../src/server/corrections.ts";
+import { corrected, CORRECTIONS } from "../src/shared/corrections.ts";
 import type { Bar, History, Split } from "../src/shared/types.ts";
 
 const bar = (time: string, price: number, volume = 1000): Bar => ({ time, open: price, high: price, low: price, close: price, volume });

@@ -186,6 +186,19 @@ test("time and a changed list end a session", async () => {
   assert.equal(await sessionsIn(d1, "two", {}, () => at).find(token), null);
 });
 
+test("the app marks its owner while one address is invited, and the mark goes with the account", async () => {
+  const alone = open({ WHO: "invited", INVITED: "ann@example.com" }), ann = alone.browser();
+  const owners = ({ sqlite }: Pick<typeof alone, "sqlite">) => sqlite.prepare("SELECT person FROM owner").all().map((r) => r.person);
+  await ann.signIn("ann");
+  const { id } = await me(ann);
+  assert.deepEqual(owners(alone), [id]);
+  await change(ann, "/auth/forget", id!);
+  assert.deepEqual(owners(alone), []);
+  const all = open();
+  await all.browser().signIn("ann");
+  assert.deepEqual(owners(all), []);
+});
+
 test("deleting an account takes everything of that person, in all browsers, and nothing of others", async () => {
   const { browser, count, d1, sqlite } = open(), ann = browser(), phone = browser(), ben = browser();
   await ann.signIn("ann");

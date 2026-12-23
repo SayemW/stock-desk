@@ -1,11 +1,15 @@
 // Keeps the funds' counts in a release of their own, with the `gh` command:
-//   node scripts/owners-publish.ts fetch DIR      gets the positions of the quarters counted before
+//   node scripts/owners-publish.ts look           tells the workflow whether SEC has a quarter that isn't counted yet
+//   node scripts/owners-publish.ts fetch DIR      gets the positions of the quarters counted before, and the daily data's companies
 //   node scripts/owners-publish.ts publish DIR    publishes what owners.ts wrote, if it's anything new
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { missing, outdated } from "./owner-releases.ts";
+import { archives, PAGE } from "./owner-counts.ts";
+import { uncounted } from "./owner-gate.ts";
+import { counted, missing, outdated } from "./owner-releases.ts";
 import type { Asset } from "./daily-releases.ts";
+import { askSec } from "../src/server/sec.ts";
 import { isPacked, type Packed } from "../src/shared/manifest.ts";
 import { OWNERS_TAG } from "../src/shared/owners.ts";
 
@@ -23,10 +27,19 @@ function readPacked(text: string): Packed {
   return file;
 }
 
+/** For the timer: with nothing new, the run ends here. The first count is published by hand, once somebody has looked at it. */
+async function look() {
+  const names = assets()?.map((a) => a.name) ?? [], begun = names.includes("manifest.json");
+  const days = begun ? uncounted(archives(await (await askSec(PAGE)).text()), counted(names)) : [];
+  console.log(!begun ? "Nothing is published yet, and the first time is by hand." : days.length ? `Not counted yet: ${days.join(", ")}` : "Nothing new at SEC.");
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `needed=${days.length > 0}\n`);
+}
+
 function fetchPositions(dir: string) {
   mkdirSync(dir, { recursive: true });
   const there = assets()?.filter((a) => a.name.endsWith(".parquet")) ?? [];
   if (there.length) gh("release", "download", OWNERS_TAG, "--pattern", "*.parquet", "--dir", dir);
+  gh("release", "download", "--pattern", "companies.sqlite.gz", "--dir", dir);
   console.log(`${there.length} quarters were counted before.`);
 }
 
@@ -49,6 +62,7 @@ function publish(dir: string) {
 }
 
 const [what, dir] = process.argv.slice(2);
-if (!dir || (what !== "fetch" && what !== "publish")) throw new Error("Say `fetch` or `publish`, and the folder");
-if (what === "fetch") fetchPositions(dir);
-else publish(dir);
+if (what === "look") await look();
+else if (dir && what === "fetch") fetchPositions(dir);
+else if (dir && what === "publish") publish(dir);
+else throw new Error("Say `look`, or `fetch` or `publish` and the folder");

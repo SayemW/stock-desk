@@ -9,7 +9,7 @@ export interface Online {
   /** The public address, without a path. */
   address: string;
   who: "invited" | "anyone";
-  /** E-mail addresses in lower case. */
+  /** E-mail addresses in lower case. At the host, one alone also makes whoever signs in the app's owner (functions/owner.ts). */
   invited: ReadonlySet<string>;
   /** Who says who someone is. */
   issuer: string;
