@@ -14,7 +14,7 @@ const spark = (symbol: string, price: number, when: number) => ({ symbol, respon
   timestamp: [when / 1000], indicators: { quote: [{ close: [price] }] },
 }] });
 const chart = (when: number) => ({ chart: { result: [{
-  meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose: 100, currentTradingPeriod: { regular: { end: at("2026-12-22T21:00:00Z") / 1000 } } },
+  meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose: 100, regularMarketTime: when / 1000, currentTradingPeriod: { regular: { end: at("2026-12-22T21:00:00Z") / 1000 } } },
   timestamp: [when / 1000],
   indicators: { quote: [{ open: [101], high: [104], low: [99], close: [103], volume: [5000] }] },
 }] } });
@@ -71,7 +71,7 @@ test("asks in batches of 20, for the open stock again after five seconds and for
   const answer = await live({ symbols, open: "S0" });
   assert.equal(state.urls.length, 4, "three batches and the open stock");
   assert.equal(Object.keys(answer.quotes).length, 45);
-  assert.deepEqual(answer.today, { symbol: "S0", bar: { time: "2026-12-22", open: 101, high: 104, low: 99, close: 103, volume: 5000, partial: true }, previousClose: 100 });
+  assert.deepEqual(answer.today, { symbol: "S0", bar: { time: "2026-12-22", open: 101, high: 104, low: 99, close: 103, volume: 5000, partial: true }, previousClose: 100, at: TRADING });
   state.now += 4000;
   await live({ symbols, open: "S0" });
   assert.equal(state.urls.length, 4);

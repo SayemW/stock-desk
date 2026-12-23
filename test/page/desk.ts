@@ -2,6 +2,7 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { execFileSync } from "node:child_process";
+import { isSession } from "../../src/shared/calendar.ts";
 import { INDEXES } from "../../src/shared/market.ts";
 import type { Bar, History, SymbolInfo } from "../../src/shared/types.ts";
 
@@ -19,10 +20,10 @@ const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
 const NAMES = ["Short Co.", "A Company With a Name as Long as They Come Holdings Corporation", "Middle Industries Inc."];
 export const STOCKS: SymbolInfo[] = STARTER.map((symbol, i) => ({ symbol, name: `${symbol} ${NAMES[i % NAMES.length]}`, exchange: "NYSE" }));
 
-/** Weekdays up to yesterday, so that no day is still trading. */
+/** Sessions up to yesterday, so that no day is still trading. */
 function days(count: number): string[] {
   const found: string[] = [];
-  for (let time = Date.now() - DAY; found.length < count; time -= DAY) if (new Date(time).getUTCDay() % 6) found.unshift(iso(time));
+  for (let time = Date.now() - DAY; found.length < count; time -= DAY) if (isSession(iso(time))) found.unshift(iso(time));
   return found;
 }
 

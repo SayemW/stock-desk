@@ -83,5 +83,12 @@ export function makeTypeSeries(chart: IChartApi, bars: ISeriesApi<"Bar">, colors
       if (type === "closes") line.setData(shown.map((b) => ({ time: b.time, value: b.close })));
       drawn = type;
     },
+    /** The latest bar has moved. `before` is the close before it. */
+    move(bar: Candle, before: number | null) {
+      const [now] = coloured([bar], before ?? prior, colors);
+      bars.update(drawn === "bars" ? now! : { ...bar, color: "transparent" });
+      if (drawn === "candles") candles.update(bar);
+      if (drawn === "closes") line.update({ time: bar.time, value: bar.close });
+    },
   };
 }
