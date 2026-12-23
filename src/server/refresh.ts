@@ -3,7 +3,7 @@ import { combine, priceParts, type Grades } from "../shared/combined.ts";
 import { companyGrades } from "./company-grades.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import { SEC } from "./config.ts";
-import { bulkStatus, covers, download, keptPrices, storedDay, tradedDays } from "./bulk.ts";
+import { bulkStatus, covers, keptPrices, storedDay, tradedDays } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
@@ -11,7 +11,7 @@ import { measuresBuilder, type Ranks } from "./measures.ts";
 import { isFirst, isStep, likelyFirst, minutesLeft, settled, unsettled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
 import { arrived, arriving, coming, stopped } from "./arriving.ts";
-import { catchUp, dueSession } from "./catch-up.ts";
+import { catchUp, downloadAll, dueSession } from "./catch-up.ts";
 import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
@@ -91,7 +91,7 @@ async function fillFirst(stocks: readonly SymbolInfo[]) {
   console.log(`Closes of ${closesCount()} stocks${got === "stopped" ? ", and no more for now" : ""}.`);
   Object.assign(first, { phase: "days", since: Date.now() });
   rankSoon();
-  await download(wholeFirst(likelyFirst(symbols)), (symbol) => recentHistory(symbol, keptPrices(symbol)), {
+  await downloadAll(wholeFirst(likelyFirst(symbols)), (symbol) => recentHistory(symbol, keptPrices(symbol)), {
     progress: (done, of) => {
       Object.assign(first!, { done, total: of, before: symbols.length - of });
       coming("days", null, done, of);
