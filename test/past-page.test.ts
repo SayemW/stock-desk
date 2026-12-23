@@ -49,6 +49,8 @@ test("a past day the server gave up on is asked for again, unless the page has m
   const signals: AbortSignal[] = [];
   globalThis.fetch = (async (_: string, init: RequestInit) => { signals.push(init.signal!); return new Promise(() => {}); }) as typeof fetch;
   void api("ratings");
+  // Whether the files have it is looked up first.
+  await new Promise((done) => setImmediate(done));
   setPastDay("2026-03-12");
   assert.equal(signals[0]!.aborted, true);
 });

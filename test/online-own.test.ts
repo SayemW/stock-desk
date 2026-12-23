@@ -188,8 +188,8 @@ test("a deleted account leaves nothing, and nothing can be kept for it afterward
 
   assert.notEqual((await alertChecks(db)).version, version);
   const tables = db.sqlite.prepare("SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND c.name = 'person'").all().map((r) => String(r.name));
-  // Those of the limits, of the messages and of the owner have tests of their own.
-  const others = new Set(["days", "owner", "push_devices", "push_waiting"]), mine = tables.filter((t) => !others.has(t));
+  // Those of the limits, of the messages, the owner and the visits have tests of their own.
+  const others = new Set(["days", "owner", "seen", "push_devices", "push_waiting"]), mine = tables.filter((t) => !others.has(t));
   assert.deepEqual(mine.sort(), ["own", "own_people", "sessions"]);
   for (const table of mine) assert.deepEqual(db.sqlite.prepare(`SELECT DISTINCT person FROM ${table}`).all().map((r) => r.person), table === "sessions" ? [] : ["2"]);
   for (const late of [() => keep(db, "1", note("A")), () => drop(db, "1", "note", "A"), () => take(db, "1", [note("A")]), () => changes(db, "1"), () => changeLists(db, "1", { make: "A" })]) {
