@@ -166,9 +166,12 @@ type Fetch = (symbol: string) => Promise<History>;
 
 const tooMany = (error: unknown) => error instanceof HttpError && error.status === 429;
 
+/** Whether the source says that it has none, which is an answer and no failure. */
+export const isNone = (error: unknown) => (error instanceof HttpError && error.status === 404) || (error as Error).message.startsWith("No prices for");
+
 /** Stores that a stock's prices couldn't be had, and says how: "none" where the source has none. */
 function saveFailure(symbol: string, error: unknown): "none" | "refused" | "failed" {
-  const none = (error instanceof HttpError && error.status === 404) || (error as Error).message.startsWith("No prices for");
+  const none = isNone(error);
   save(symbol, none ? "none" : "failed", null);
   if (none) return "none";
   return tooMany(error) ? "refused" : "failed";
