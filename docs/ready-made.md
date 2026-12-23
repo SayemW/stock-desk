@@ -63,14 +63,19 @@ large and the app doesn't need it.
 
 ```sh
 npm run build && DATA_DIR=... node scripts/ready.ts /some/new/folder      # holds prices: keep it to yourself
-node scripts/host-files.ts /some/new/folder 2026-12-22-2230               # into host/files
+node scripts/host-files.ts /some/new/folder 2026-12-22-2230               # into host/files and host/night/files
 node test/google.ts 4700 &                                                # stands in for Google
 cd host && npm ci
 printf 'GOOGLE_CLIENT_ID=trial\nGOOGLE_CLIENT_SECRET=trial\nADDRESS=http://localhost:4600\nWHO=anyone\nGOOGLE_STAND_IN=http://localhost:4700\n' > .dev.vars
 npm run tables && npm run dev
 ```
 
-The settings are in `host/wrangler.jsonc`. Every address goes through the functions except the page's own files, which are named there. Of a
+**There are two Workers.** `stock-desk` (`host/wrangler.jsonc`) has the code and the page. `stock-desk-night` (`host/night/wrangler.jsonc`) has one
+night's files and no code. It has no address: only `stock-desk` reaches it, by the binding `NIGHT`, after asking who wants to know. So new code needs no
+night's files, and a night needs no new code. The night's Worker has to be there before the code that asks it. **A tables' change only adds:** then
+the code from before still runs, and one can go back to it. A test holds both.
+
+Every address of `stock-desk` goes through the functions except the page's own files, which are named there. Of a
 night's files only the kinds named in `src/functions/files.ts` are given out: `known` holds the last close of every stock and is for the check
 of the alerts alone. **Only tonight's set is sent,** not last night's too: keeping that would mean storing prices somewhere between two nights.
 A page that is open meanwhile begins anew with the new set.
