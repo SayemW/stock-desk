@@ -4,14 +4,14 @@ This is a test build. It has no verified publisher certificate. Only open it if 
 
 ## Get the right download
 
-1. Sign in to GitHub and open [the Stock Desk build](https://github.com/SayemW/stock-desk/actions/runs/51351064331). Scroll down to **Artifacts**. If the item has expired, ask for a fresh build.
+1. Sign in to GitHub and open [the Stock Desk build](https://github.com/SayemW/stock-desk/actions/runs/51386501267). Scroll down to **Artifacts**. This build is from 23 December 2026, and its items stay until 28 December. After that, ask for a fresh build.
 2. Click the item for your computer. On a Mac, the Apple menu → **About This Mac** shows the chip or processor.
 
    | Computer | Download |
    | --- | --- |
-   | Mac with Apple silicon (M1, M2 or later) | Stock-Desk-macos-latest-arm64 |
-   | Mac with Intel processor | Stock-Desk-macos-latest-x64 |
-   | Windows with 64-bit Intel or AMD processor | Stock-Desk-windows-latest-x64 |
+   | Mac with Apple silicon (M1, M2 or later) | Stock-Desk-mac-arm64 |
+   | Mac with Intel processor | Stock-Desk-mac-x64 |
+   | Windows with 64-bit Intel or AMD processor | Stock-Desk-windows-x64 |
 
 3. There are two ZIP files, one inside the other. If your browser already unpacked one, start with the next file. Keep any previous build in a separate folder.
 
@@ -34,6 +34,6 @@ This is the expected SmartScreen sequence, not a dialog we observed on the runne
 
 ## On first use
 
-Stock Desk opens without a Stock Desk account. Your computer fetches prices from Yahoo and downloads the project's published figures, ratings and fund ownership. Open a stock while prices load. The first download can take a while. Reopen a screen to include newly downloaded stocks.
+Stock Desk opens without a Stock Desk account. Your computer fetches prices from Yahoo and downloads the project's published figures, ratings and fund ownership. Open a stock while prices load. The first download took between 40 and 80 minutes on our test machine. The top bar says how far it is, and you can close the app: it carries on where it stopped. An earlier test build's screens and prices stay when you replace the app. Reopen a screen to include newly downloaded stocks.
 
 Try copying selected symbols and making a screen. Quit, reopen and check that your screen is still there. If something fails, tell us your operating system, the step and the wording of any warning. Leave personal details out. This build does not update itself.
