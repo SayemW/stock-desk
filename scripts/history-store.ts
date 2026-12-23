@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { backSql, eveningSql, safe, together, type Evening, type Kept, type Piece } from "./history-form.ts";
+import { givenSql, readGiven, type GivenDay, type GivenPiece } from "./given-days.ts";
 import { ask, run } from "./host-tool.ts";
 
 const CONFIG = ["--config", "history/wrangler.jsonc"];
@@ -53,6 +54,9 @@ export function historyAt(where: readonly string[]) {
       if (before && before.made !== last?.made) throw new Error("The history has changed since it was read");
       await send("The evening", eveningSql(evening, before));
     },
+    /** Days that Yahoo has lost, given from outside. */
+    given: async (): Promise<GivenDay[]> => readGiven(await rows<GivenPiece>("SELECT day, part, parts, given, text FROM given_days ORDER BY day, part")),
+    give: (day: GivenDay, when: string) => send("The given day", givenSql(day, when)),
     /** Takes away this evening and all after it. */
     async takeBack(made: string) {
       const known = await evenings();

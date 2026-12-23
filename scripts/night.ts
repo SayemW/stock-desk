@@ -9,7 +9,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { checkDay, takeIndexes } from "./daily-facts.ts";
-import { loadKept, saveEvening } from "./history-file.ts";
+import { lacking as lackingGiven, withGiven } from "./given-days.ts";
+import { loadGiven, loadKept, saveEvening } from "./history-file.ts";
 import { mustBeNew, writeSet } from "./ready.ts";
 import { readCount, writePast } from "./ready-past.ts";
 import { allBars, download } from "../src/server/bulk.ts";
@@ -24,6 +25,7 @@ import { allSymbols } from "../src/server/symbols.ts";
 import { history, recentHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession, sessionBefore } from "../src/shared/calendar.ts";
 import { isMorning, SETTLED } from "../src/shared/night-due.ts";
+import type { RawBar } from "../src/shared/kept.ts";
 import { AGAIN, EARLY, nameOfNight } from "../src/shared/ready.ts";
 
 const progress = (what: string) => (done: number, total: number) => {
@@ -76,7 +78,11 @@ async function takeLean(symbols: string[], session: string, historyFolder: strin
   const had = kept && kept.day <= session ? kept : null, isThere = had?.day === session;
   takeFound(had?.beside.found as Partial<Found> | undefined);
   takeCounts(had?.beside.counts as KeptCount[] | undefined);
-  const prices = await takeEvening(symbols, session, had?.stocks ?? new Map(), isThere);
+  // They go in like any other new day, and stay from then on.
+  const given = had ? lackingGiven(had.stocks, loadGiven(historyFolder)) : new Map<string, RawBar[]>();
+  if (given.size) console.log(`Days given from outside go in for ${given.size} stocks`);
+  const prices = await takeEvening(symbols, session, had ? new Map([...had.stocks].map(([s, stock]) => [s, given.has(s) ? withGiven(stock, given.get(s)!) : stock])) : new Map(), isThere);
+  for (const [symbol, days] of given) if (symbols.includes(symbol) && !prices.whole.has(symbol)) prices.changed.set(symbol, [...days, ...prices.changed.get(symbol) ?? []]);
   const there = symbols.filter((s) => prices.whole.has(s) || had?.stocks.has(s)), before = allCounts().length;
   return () => {
     const counts = allCounts();

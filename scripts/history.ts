@@ -5,7 +5,7 @@
 //                 back EVENING     takes away EVENING, as "look" writes it, and all after it
 // In an evening:  read FOLDER      puts the history there; without one, or if it can't be read, the evening goes the long way
 //                 write FOLDER     adds what the evening left there (night.ts)
-import { loadEvening, loadKept, saveKept } from "./history-file.ts";
+import { loadEvening, loadKept, saveGiven, saveKept } from "./history-file.ts";
 import { atHost, create } from "./history-store.ts";
 
 async function look() {
@@ -21,6 +21,10 @@ async function read(folder: string) {
   const kept = await atHost.read().catch((error: unknown) => void console.log(`::warning::The kept history can't be used: ${(error as Error).message}`));
   if (!kept) return void console.log("Without a history: every stock is fetched whole");
   saveKept(folder, kept);
+  // Without them the evening goes on: a lost day stays as it is.
+  const given = await atHost.given().catch((error: unknown) => void console.log(`::warning::No given day can be used: ${(error as Error).message}`)) ?? [];
+  saveGiven(folder, given);
+  if (given.length) console.log(`Given from outside: ${given.map(({ day, stocks }) => `${day} for ${Object.keys(stocks).length} stocks`).join(", ")}`);
   console.log(`The history of ${kept.day}, with ${kept.stocks.size} stocks`);
 }
 
