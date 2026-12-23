@@ -1,8 +1,8 @@
-// What the table's cells say: which value a column shows, how it is written, sorted and exported.
+// What the table's cells say: which value a column shows, how it is written and sorted.
 import { GRADES } from "../shared/measures.ts";
 import { lossKey, officialKey, type Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
-import { choices, GROUP_COLUMNS, layout } from "./columns.ts";
+import { choices, GROUP_COLUMNS } from "./columns.ts";
 import { ADJ, FROM_LOSS, LOSS, officially } from "./eps-mark.ts";
 import { amount, direction, price, signed } from "./format.ts";
 
@@ -38,20 +38,6 @@ export function read(row: Rated, key: string) {
   if (row.awaiting && (key === "epsChange0" || key === "salesChange0")) return null;
   if (row.values && key in row.values) return row.values[key];
   return row[fallback[key] ?? key as keyof Entry];
-}
-
-// Keep numbers at source precision and label percentages in the header.
-export function tableCsv(rows: Rated[], ids = layout(null).visible, COLUMNS: readonly Column[] = columns(ids)): string {
-  const header = COLUMNS.map(c => (c.title + (c.percent ? " (%)" : "")).replace(/.*,.*/, t => '"' + t + '"')).join(",");
-  const lines = rows.map(row => COLUMNS.map(c => {
-    const value = read(row, c.key);
-    if (value == null) return "";
-    if (typeof value !== "string") return String(value);
-    // Company names are external text. Keep formula-like strings literal in spreadsheets.
-    const text = /^\s*[=+@-]/.test(value) ? "'" + value : value;
-    return `"${text.replaceAll('"', '""')}"`;
-  }).join(","));
-  return [header, ...lines].join("\r\n") + "\r\n";
 }
 
 export type Column = ReturnType<typeof columns>[number];

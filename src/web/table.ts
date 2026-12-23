@@ -11,7 +11,7 @@ import type { Flags } from "./flags.ts";
 import { rowPicks } from "./picking.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
-import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
+import { columns, compare, earnedOf, fill, groupColumns, read, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
 import { BUFFER, HEIGHT, rowWindow, spacer } from "./table-window.ts";
 import { tint } from "./tint.ts";
 
@@ -178,10 +178,10 @@ class StockTable {
     return rowWindow(this.wrap.scrollTop, this.wrap.clientHeight - this.table.tHead!.offsetHeight, this.ordered.length);
   }
 
-  /** The rows in view, and so many more on each side. */
+  /** The rows in view, and after them so many more: those below, or above where it's less than 0. */
   visible = (more = 0) => {
-    const { start, end } = this.range();
-    return this.ordered.slice(Math.max(0, start - more), end + more).map(row => row.symbol);
+    const { start, end } = this.range(), beyond = more < 0 ? this.ordered.slice(Math.max(0, start + more), start) : this.ordered.slice(end, end + more);
+    return [...this.ordered.slice(start, end), ...beyond].map(row => row.symbol);
   };
 
   paint(force = false) {
@@ -280,10 +280,8 @@ class StockTable {
     }
   }
 
-  csv() {
-    const flagged = this.ordered.some(row => row.flag);
-    return tableCsv(this.ordered.map(this.priced), undefined, [...this.fields, ...(flagged ? columns(["flag"]) : [])]);
-  }
+  /** Every row with its latest price, for a file. */
+  rows = () => this.ordered.map(this.priced);
 
   /** Every row as it stands, in a plain table for paper. */
   whole() {
