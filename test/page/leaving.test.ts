@@ -32,15 +32,61 @@ test("the page before signing in clears away the night's files", async () => {
   await emptied();
 });
 
+/**
+ * What the page did from here on, for when a wait fails: this test has failed at GitHub now and then, and never
+ * here. Every text `#notice` had is kept across the page's own reloads, as another may have taken its place.
+ */
+async function witness() {
+  const began = Date.now(), seen: string[] = [], note = (what: string) => { seen.push(`${Date.now() - began} ms: ${what}`); };
+  const pathOf = (url: string) => new URL(url).pathname;
+  page.tab.on("framenavigated", (frame) => note(`opened ${frame.url()}`));
+  page.tab.on("response", (answer) => { if (!answer.ok() || pathOf(answer.url()).startsWith("/auth/")) note(`${answer.status()} for ${pathOf(answer.url())}`); });
+  page.tab.on("requestfailed", (request) => note(`no answer for ${pathOf(request.url())}: ${request.failure()?.errorText}`));
+  await page.tab.addInitScript(() => {
+    const keep = (text: string) => sessionStorage.setItem("test-seen", `${sessionStorage.getItem("test-seen") ?? ""}[${text}]`);
+    keep(`page begins, person ${localStorage.getItem("own-person")}`);
+    new MutationObserver((changes) => {
+      const box = document.querySelector("#notice");
+      if (changes.some(({ target }) => target === box)) keep(`notice: ${box?.textContent}`);
+    }).observe(document, { subtree: true, childList: true });
+  });
+  return async () => [
+    ...seen, ...page.errors,
+    `now: ${JSON.stringify(await page.tab.evaluate(() => ({ notice: document.querySelector("#notice")?.outerHTML, person: localStorage.getItem("own-person"), session: { ...sessionStorage } })))}`,
+  ].join("\n");
+}
+
 test("so does the app when the session has ended somewhere else", async () => {
   await page.open(`${desk.site}/privacy.html`);
   await leave();
   await page.tab.evaluate(() => { localStorage.setItem("own-person", "7"); });
+  const told = await witness();
   await page.tab.route("**/auth/me", (route) => route.fulfill({ json: { signIn: true, id: null, name: null } }));
   await page.open(desk.site);
-  await page.tab.locator("#notice", { hasText: "no longer signed in" }).waitFor();
+  await page.tab.locator("#notice", { hasText: "no longer signed in" }).waitFor()
+    .catch(async (error: unknown) => { throw new Error(`The page never said so.\n${await told()}`, { cause: error }); });
   assert.equal(await page.tab.evaluate(() => localStorage.getItem("own-person")), null);
   // Opened again it may make itself a store, with nothing in it.
   assert.equal(await page.tab.evaluate(async () => (await (await caches.open("nights")).keys()).length), 0);
   assert.equal(await page.tab.evaluate(() => caches.has("page")), false);
+});
+
+test("the app says so, too, when another answer tells it first", async () => {
+  await page.tab.unroute("**/auth/me");
+  await page.open(`${desk.site}/privacy.html`);
+  await page.tab.evaluate(() => { sessionStorage.clear(); localStorage.setItem("own-person", "7"); });
+  // Clearing away takes a while, and who is signed in is answered in the middle of it.
+  await page.tab.addInitScript(() => {
+    const clear = caches.delete.bind(caches);
+    caches.delete = (name) => new Promise((done) => { setTimeout(() => done(clear(name)), 400); });
+  });
+  const refused = page.tab.waitForResponse((answer) => answer.status() === 412);
+  await page.tab.route("**/auth/me", async (route) => {
+    await refused;
+    await new Promise((done) => { setTimeout(done, 100); });
+    await route.fulfill({ json: { signIn: true, id: null, name: null } });
+  });
+  await page.open(desk.site);
+  await page.tab.waitForFunction(() => sessionStorage.getItem("test-seen")?.includes("[page begins, person null]"));
+  await page.tab.locator("#notice", { hasText: "no longer signed in" }).waitFor({ timeout: 5000 });
 });

@@ -22,8 +22,13 @@ function notice(text: string, offer: boolean) {
   box.hidden = false;
 }
 
+/** The page is about to begin afresh: what else it hears until then is for the next one to say. */
+let over = false;
+
 /** The page starts afresh without the person's things, which come back when they sign in again. */
 function ended() {
+  if (over) return;
+  over = true;
   own.ended();
   sessionStorage.setItem(ENDED, "yes");
   void forgetFiles().finally(() => location.reload());
@@ -91,13 +96,14 @@ export async function startAccount() {
   // Signed in or out in another tab, or as someone else: this one shows the same.
   window.addEventListener("storage", ({ key, newValue }) => { if (key === "own-person" && newValue !== own.person) location.reload(); });
   document.addEventListener("sign-in-needed", () => {
-    if (own.person === null) notice("Please sign in for that.", true);
+    if (own.person === null && !over) notice("Please sign in for that.", true);
     else ended();
   });
   const usedUp = (why: string) => notice(`${why} Notes, drawings and settings changed until then stay in this browser and are sent later.`, false);
   document.addEventListener("used-up", (event) => usedUp((event as CustomEvent<string>).detail));
   const sync = makeSync(own, () => serverFor(own.person!), { ended, usedUp, problem: (why) => notice(`Not kept on the server: ${why}`, false) });
   const me = await fetch("/auth/me").then((answer) => answer.json() as Promise<Me>).catch(() => null);
+  if (over) return;
   if (!me) {
     // No connection just now. A copy that is here goes on being kept in step.
     if (own.person !== null) keepInStep(sync);
