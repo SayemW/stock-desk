@@ -178,9 +178,10 @@ class StockTable {
     return rowWindow(this.wrap.scrollTop, this.wrap.clientHeight - this.table.tHead!.offsetHeight, this.ordered.length);
   }
 
-  visible = () => {
+  /** The rows in view, and so many more on each side. */
+  visible = (more = 0) => {
     const { start, end } = this.range();
-    return this.ordered.slice(start, end).map(row => row.symbol);
+    return this.ordered.slice(Math.max(0, start - more), end + more).map(row => row.symbol);
   };
 
   paint(force = false) {
