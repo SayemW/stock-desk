@@ -2,6 +2,7 @@
 import { combine, priceParts, type Grades } from "../shared/combined.ts";
 import { companyGrades } from "./company-grades.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
+import { SEC } from "./config.ts";
 import { bulkStatus, download, storedDay, tradedDays } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
@@ -176,7 +177,7 @@ export async function refresh() {
     // Prices first: their splits are needed for the earnings.
     if (!covered("prices")) await refreshAll();
     else if (changed) await rank();
-    if (!covered("companies")) await refreshCompanies();
+    if (SEC && !covered("companies")) await refreshCompanies();
     looking = false;
     const funds = await updateOwners();
     // Last, as it takes some minutes the first time, and the ratings hardly need it.

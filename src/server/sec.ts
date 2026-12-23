@@ -1,5 +1,5 @@
 // Company figures from SEC filings.
-import { SEC_CONTACT, USER_AGENT } from "./config.ts";
+import { SEC, SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
@@ -12,9 +12,12 @@ import type { Financials, Split } from "../shared/types.ts";
 // SEC allows ten requests a second.
 const polite = politeClient(150, SEC_CONTACT ? `${USER_AGENT} ${SEC_CONTACT}` : USER_AGENT);
 /** Everything asked of SEC goes through here. Node's own errors can hold the contact address, so they stay here. */
-export const askSec = (url: string, timeout?: number) => polite(url, timeout).catch((error) => {
-  throw error instanceof HttpError ? error : new Error(`${new URL(url).host} couldn't be reached`);
-});
+export async function askSec(url: string, timeout?: number): Promise<Response> {
+  if (!SEC) throw new HttpError(503, "This app asks SEC for nothing");
+  return polite(url, timeout).catch((error) => {
+    throw error instanceof HttpError ? error : new Error(`${new URL(url).host} couldn't be reached`);
+  });
+}
 const HOUR = 3_600_000;
 const json = async <T>(url: string) => (await (await askSec(url)).json()) as T;
 const pad = (cik: number) => String(cik).padStart(10, "0");

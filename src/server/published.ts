@@ -9,7 +9,7 @@ import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createGunzip } from "node:zlib";
 import { takeAdjusted } from "./adjusted-release.ts";
-import { DATA_DIR, PUBLISHED, USER_AGENT } from "./config.ts";
+import { DATA_DIR, PUBLISHED, SEC, USER_AGENT } from "./config.ts";
 // Makes the tables this replaces, and through it those of the prices.
 import "./companies.ts";
 import { db } from "./db.ts";
@@ -69,8 +69,8 @@ export function covered(kind: FileKind, now = Date.now()): boolean {
 /** The day of the company figures in use where a newer one should be out; null when there's nothing to say. */
 export function lateSince(now = Date.now()): string | null {
   const state = publishedState();
-  // Older still, and our own download has taken over.
-  return state && covered("companies", now) && missingDay(state.day, now) ? state.day : null;
+  // Older still, and our own download has taken over, unless there is none.
+  return state && (!SEC || covered("companies", now)) && missingDay(state.day, now) ? state.day : null;
 }
 
 let parsed: { built: string; ranks: Ranks | null } | null = null;
