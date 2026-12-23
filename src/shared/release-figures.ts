@@ -116,8 +116,10 @@ export function rowsOf({ rows, before }: Table): Row[] {
 const YEAR = 364.5, NEAR = 11;
 
 /** Which of the two quarters a column is of. `latest` counts the quarters that only a number names. */
-export function sideOf({ months, day, year, number }: Heading, end: string, latest: number): "now" | "before" | null {
-  if (months !== 3 || year === null) return null;
+export function sideOf({ months, day, year, number }: Heading, end: string, latest: number, asked = 3): "now" | "before" | null {
+  if (months !== asked || year === null) return null;
+  // "Nine months 2026"
+  if (day === null && number === null && asked !== 3) return ({ 0: "now", 1: "before" } as const)[Number(end.slice(0, 4)) - year] ?? null;
   if (day === null) return number === null ? null : ({ 0: "now", 4: "before" } as const)[latest - (year * 4 + number)] ?? null;
   const off = daysBetween(`${year}-${day.replace("02-29", "02-28")}`, end);
   return Math.abs(off) <= NEAR ? "now" : Math.abs(off - YEAR) <= NEAR ? "before" : null;
