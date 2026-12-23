@@ -1,7 +1,6 @@
 import { PATTERN_MEASURE } from "../shared/bases.ts";
 import type { Measure } from "../shared/measure-types.ts";
 import { MEASURES } from "../shared/measures.ts";
-import { NAMES } from "../shared/names.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
 
@@ -11,7 +10,7 @@ export interface Layout {
   /** Columns that are switched off now, to come back with what they show. */
   resting?: string[];
 }
-const defaults = ["symbol", "name", "combined", "strength12", "earnings", "industryRating", "price", "change", "volumeVsAverage", "marketValue", "description", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0"];
+const defaults = ["symbol", "name", "combined", "strength12", "earnings", "price", "change", "volumeVsAverage", "marketValue", "description", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0"];
 export const choices = new Map(MEASURES.map(m => [m.period ? m.id + ":" + m.period.n + ":" + m.period.unit : m.id, m]));
 choices.set("changeOver:12:m", { ...choices.get("changeOver:4:w")!, name: "Price change over 12 months", short: "1 year" });
 /** The columns while the table's rows are industry groups. These can't be chosen. */
@@ -19,7 +18,6 @@ export const GROUP_COLUMNS: ReadonlyMap<string, Pick<Measure, "name" | "short" |
   ["rank", { name: "Rank by strength over 6 months: 1 is the strongest", short: "Rank", kind: "number" }],
   ["group", { name: "Industry group", short: "Group", kind: "text" }],
   ["sector", { name: "Sector", short: "Sector", kind: "text" }],
-  ["rating", { name: NAMES.industryRating.name, short: NAMES.industryRating.short, kind: "number" }],
   ["change", { name: "Change of the group's index on the day", short: "Change", kind: "number", unit: "%" }],
   ["yearChange", { name: "Its change since the year began", short: "This year", kind: "number", unit: "%" }],
   ["halfYearChange", { name: "Its change over 6 months", short: "6 months", kind: "number", unit: "%" }],
