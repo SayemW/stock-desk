@@ -43,9 +43,14 @@ export function makeRunner(from: From) {
     return list.symbols;
   }
 
-  async function run(rules: Rule[], columns: string[], active: Active, within: string[] = []): Promise<ScreenResult> {
+  /** The stocks of each list, report and screen that the rules name. */
+  async function setsOf(rules: Rule[], active: Active, within: string[] = []): Promise<Record<string, string[]>> {
     const named = [...new Set(rules.flatMap((rule) => (rule.measure === IN ? [rule.of!] : [])))];
-    const sets = Object.fromEntries(await Promise.all(named.map(async (of) => [of, await symbolsIn(of, active, within)] as const)));
+    return Object.fromEntries(await Promise.all(named.map(async (of) => [of, await symbolsIn(of, active, within)] as const)));
+  }
+
+  async function run(rules: Rule[], columns: string[], active: Active, within: string[] = []): Promise<ScreenResult> {
+    const sets = await setsOf(rules, active, within);
     // While the app starts, the measures can come after the page.
     for (let attempt = 0; ; attempt++) {
       const result = await from.run({ rules, columns, sets });
@@ -55,13 +60,13 @@ export function makeRunner(from: From) {
       if (!active()) return result;
     }
   }
-  return run;
+  return { run, setsOf };
 }
 
 /** The places of rules on something that is known of hardly any stock. */
 export const scarce = ({ known, total }: Pick<ScreenResult, "known" | "total">) => new Set(known.flatMap((n, i) => (total && n < total / 50 ? [i] : [])));
 
-export const evaluateScreen = makeRunner({
+export const { run: evaluateScreen, setsOf } = makeRunner({
   run: (asked) => post<ScreenResult>("screen", asked),
   ranking: async () => (await api<{ ranking: boolean }>("status")).ranking,
   lists: () => api<Watchlist[]>("watch"),
