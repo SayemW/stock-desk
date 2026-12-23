@@ -169,3 +169,16 @@ test("a day without an index between two others has everybody asked if it matter
   assert.deepEqual(["2026-11-26", "2026-12-25", "2027-07-05", "2027-06-18", "2026-10-12", "2027-01-18", "2026-12-26"].map(isWorkday), Array(7).fill(false));
   assert.deepEqual(["2026-11-27", "2026-12-24", "2027-03-26", "2027-01-04", "2026-11-19", "2027-01-11"].map(isWorkday), Array(6).fill(true));
 });
+
+test("a job that has the splits and no prices asks Yahoo for nothing", async (t) => {
+  const { FROM_SEC } = await import("../src/server/adjusted.ts");
+  const asked = t.mock.method(globalThis, "fetch", async () => { throw new Error("refused"); });
+  const splits = [{ date: "2026-12-23", ratio: 2 }], keep = db.prepare("INSERT INTO prices (symbol, outcome, fetched_at, splits, first_trade) VALUES (?, 'ok', 0, ?, '2026-01-02')");
+  keep.run("AAA", JSON.stringify(splits));
+  keep.run("BBB", "[]");
+  assert.deepEqual([await FROM_SEC.splits("AAA"), await FROM_SEC.splits("BBB")], [splits, []]);
+  assert.equal(asked.mock.callCount(), 0);
+  await assert.rejects(FROM_SEC.splits("NEW"));
+  assert.ok(asked.mock.callCount() > 0, "one that isn't known has to be asked for");
+  db.exec("DELETE FROM prices");
+});
