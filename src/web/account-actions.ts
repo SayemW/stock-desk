@@ -1,6 +1,6 @@
 // What the account's menu does, and what it says of things without room. Fetched later, as hardly a visit needs it.
 import { own } from "./keep.ts";
-import { forgetFiles } from "./place.ts";
+import { ENDED, forgetFiles } from "./place.ts";
 import { endSession, type makeSync } from "./sync.ts";
 
 /** `person` is who the session is for: where their things couldn't be fetched, the copy here is nobody's, or another's. */
@@ -9,6 +9,8 @@ async function leave(path: string, person: string, ended: () => void) {
   if (left === "someone else") return ended();
   if (left === "no answer") return alert("The server didn't answer. Please try again.");
   if (own.person === person) own.signedOut();
+  // It may still be there from a session that ended before this one, and would be said now.
+  sessionStorage.removeItem(ENDED);
   await forgetFiles();
   location.reload();
 }
