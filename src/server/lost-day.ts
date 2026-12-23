@@ -17,10 +17,20 @@ let together: readonly string[] = [];
 /** The close before each one's latest day, and of which session it is; null where Yahoo didn't say. */
 const before = new Map<string, { day: string; close: number } | null>();
 
+/** How many stocks of the download had a lost day stored, put together, or go without one. */
+const found = { stored: 0, made: 0, without: 0 };
+
 /** Told by a download which stocks it goes through, so that their closes come 20 to a request and not one by one. */
-export function closesTogether(symbols: readonly string[]) {
+export function lookTogether(symbols: readonly string[]) {
   together = symbols;
   before.clear();
+  Object.assign(found, { stored: 0, made: 0, without: 0 });
+}
+
+/** For the log at the end of it. */
+export function sayLost() {
+  const { stored, made, without } = found;
+  if (stored + made + without) console.log(`Days that Yahoo lists without a price: kept as stored for ${stored} stocks, put together from their hours for ${made}, missing for ${without}`);
 }
 
 /** The close before the latest day of this stock and the next ones of the download. */
@@ -62,7 +72,12 @@ export async function withLostDays(client: Client, answer: ChartAnswer, all: His
   const lost = lostDays(answer, all);
   if (!lost.length) return all;
   const known = withDays(all, storedDays(all, lost, stored)), had = new Set(known.bars.map((b) => b.time)), left = lost.filter((day) => !had.has(day));
-  if (!left.length) return known;
+  if (!left.length) {
+    found.stored++;
+    return known;
+  }
   // The rest of its prices count without the day, too.
-  return withDays(known, await byHours(client, known, left).catch(unlessLimited(() => [])));
+  const made = await byHours(client, known, left).catch(unlessLimited(() => []));
+  found[made.length === left.length ? "made" : "without"]++;
+  return withDays(known, made);
 }

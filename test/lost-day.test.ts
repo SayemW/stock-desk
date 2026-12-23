@@ -41,8 +41,11 @@ test("its hours make the day, with the close that Yahoo names, and the volume by
   assert.deepEqual(withDays(all, fromHours(all, [LOST], hours, none)).bars.map((b) => b.time), DAYS);
 });
 
-test("where the hours have no volume, as for the Russell 2000, the day gets a usual one", () => {
+test("where the hours have no volume the day gets a usual one, and an index gets none", () => {
   assert.equal(fromHours(all, [LOST], hours.map((h) => ({ ...h, volume: 0 })), none)[0]!.volume, 1000);
+  const index = { ...all, symbol: "^X" }, day = { ...all.bars[3]!, time: LOST };
+  assert.equal(fromHours(index, [LOST], hours, none)[0]!.volume, 0);
+  assert.equal(storedDays(index, [LOST], [...all.bars.slice(0, 4), day])[0]!.volume, 0);
 });
 
 test("hours on other shares than the days make none, nor do too few days to tell", () => {
@@ -78,7 +81,8 @@ function yahoo(t: { mock: typeof import("node:test").mock }) {
 }
 
 test("a download has the day of every stock, with the closes of 20 in one request, and keeps what it has", async (t) => {
-  const state = yahoo(t), symbols = ["LOSTA", "LOSTB", "LOSTC"];
+  const state = yahoo(t), symbols = ["LOSTA", "LOSTB", "LOSTC"], said: string[] = [];
+  t.mock.method(console, "log", (text: string) => said.push(text));
   await download(symbols, (symbol) => recentHistory(symbol, keptPrices(symbol)));
   assert.deepEqual(state.asked.splice(0), ["5y", "hours", "spark 3", "5y", "hours", "5y", "hours"]);
   for (const symbol of symbols) assert.deepEqual(line(keptPrices(symbol)!.bars.at(-2)), ["22", 13.5, 15.02, 12.5, 14, 1000]);
@@ -87,6 +91,7 @@ test("a download has the day of every stock, with the closes of 20 in one reques
   state.long = answer(DAYS.map(opens), [10, 11, 12, 13, 14.1, 15]);
   await download(["LOSTA"], (symbol) => recentHistory(symbol, keptPrices(symbol)), { since: Date.now() });
   assert.equal(keptPrices("LOSTA")!.bars.at(-2)!.close, 14.1, "once Yahoo has it again, Yahoo's counts");
+  assert.deepEqual(said.map((text) => text.match(/\d+/g)!.map(Number)), [[0, 3, 0], [3, 0, 0]]);
 });
 
 test("where the closes of many can't be had, and for a single stock, each is asked for by itself", async (t) => {

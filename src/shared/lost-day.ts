@@ -27,6 +27,12 @@ export function withDays(all: History, days: readonly Bar[]): History {
 
 const middle = (found: number[]) => found.toSorted((a, b) => a - b)[found.length >> 1]!;
 
+/**
+ * An index has no volume on such a day, which is 0 for "not known": whether it fell on more than the day before is
+ * what counts there, and that an estimate can't tell. What was stored for one can be half of it, too.
+ */
+const volumeOf = (symbol: string, volume: number) => (symbol.startsWith("^") ? 0 : volume);
+
 /** Whether both have the same close on the last day before this one. */
 function sameBefore(day: string, had: ReadonlyMap<string, Bar>, now: readonly Bar[]): boolean {
   const before = now.findLast((b) => b.time < day), known = before && had.get(before.time);
@@ -38,7 +44,7 @@ export function storedDays(all: History, lost: readonly string[], stored: readon
   const had = new Map(stored.map((b) => [b.time, b]));
   return lost.flatMap((day) => {
     const bar = had.get(day);
-    return bar && !bar.partial && sameBefore(day, had, all.bars) ? [bar] : [];
+    return bar && !bar.partial && sameBefore(day, had, all.bars) ? [{ ...bar, volume: volumeOf(all.symbol, bar.volume) }] : [];
   });
 }
 
@@ -73,6 +79,8 @@ export function fromHours(all: History, lost: readonly string[], hours: readonly
   const usual = middle(both.map((b) => b.volume)), more = middle(both.map((b) => b.more));
   return lost.flatMap((day) => {
     const bar = made.get(day);
-    return bar ? [{ ...bar, close: closeOf(all.symbol, bar, closes.get(day)), volume: bar.volume > 0 && Number.isFinite(more) ? Math.round(bar.volume * more) : usual }] : [];
+    if (!bar) return [];
+    const volume = bar.volume > 0 && Number.isFinite(more) ? Math.round(bar.volume * more) : usual;
+    return [{ ...bar, close: closeOf(all.symbol, bar, closes.get(day)), volume: volumeOf(all.symbol, volume) }];
   });
 }
