@@ -94,10 +94,17 @@ export function compareFile(kinds: Kinds, path: string, [a, b]: readonly [unknow
 export function pastFiles(sql: string): Map<string, unknown> {
   const parts = new Map<string, string>();
   for (const [, day, text] of sql.matchAll(/VALUES \('([\d-]+)', \d+, \d+, '([^']*)'\)/g)) parts.set(day!, (parts.get(day!) ?? "") + text!);
-  return new Map([...parts].map(([day, text]) => [day, unzipped(Buffer.from(text, "base64"))]));
+  return new Map([...parts].map(([day, text]) => [day, unzipped(Buffer.from(text, "base64"), `past/${day}`)]));
 }
 
-const unzipped = (body: Buffer): unknown => JSON.parse(gunzipSync(body).toString());
+/** Node's own error would quote a piece of the text, and with it perhaps a price. */
+function unzipped(body: Buffer, path: string): unknown {
+  try {
+    return JSON.parse(gunzipSync(body).toString());
+  } catch {
+    throw new Error(`${path} can't be read`);
+  }
+}
 
 export function report(kinds: Kinds): string[] {
   const all = [...kinds].sort(([, a], [, b]) => b.who.size - a.who.size), sum = (of: (k: Kind) => number) => all.reduce((total, [, k]) => total + of(k), 0);
@@ -113,7 +120,7 @@ export function report(kinds: Kinds): string[] {
 export function compareNights(first: string, second: string): Kinds {
   const kinds: Kinds = new Map(), folders = [join(first, "files"), join(second, "files")] as const;
   const [paths, others] = folders.map((f) => new Set(readdirSync(f, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(f.length + 1)))) as [Set<string>, Set<string>];
-  const read = (folder: string, path: string) => unzipped(readFileSync(join(folder, path)));
+  const read = (folder: string, path: string) => unzipped(readFileSync(join(folder, path)), path);
   const order = folders.map((f) => (read(f, "first") as ShortTable).symbols) as [string[], string[]];
   for (const path of new Set([...paths, ...others])) {
     const isHere = paths.has(path), isThere = others.has(path);
