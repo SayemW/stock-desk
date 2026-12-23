@@ -41,13 +41,15 @@ export function factsIn(xml: string, cik: number, { accn, form, filed }: Pick<Re
 }
 
 /** Older ones aren't worth it: a year's comparison and the ratings read nothing before. */
-const REACH = 400 * 86_400_000;
+const DAY = 86_400_000, REACH = 400 * DAY;
+/** A company abroad may take four months for its yearly report, and until then the last one is its newest. */
+const REACH_ABROAD = 500 * DAY;
 /** Some megabytes each. */
 const MOST = 4;
 
 /** What `read` finds in the files of those missing reports that are recent. One that can't be had is left out, unless SEC refuses to answer at all. */
 export async function filesOf(missing: readonly Report[], read: (report: Report, file: OwnFile) => Promise<CompanyFacts>, now = Date.now()): Promise<CompanyFacts[]> {
-  const wanted = missing.filter((r) => now - Date.parse(r.end) < REACH).sort((a, b) => b.end.localeCompare(a.end)).slice(0, MOST), found: CompanyFacts[] = [];
+  const wanted = missing.filter((r) => now - Date.parse(r.end) < (r.form.startsWith("10-") ? REACH : REACH_ABROAD)).sort((a, b) => b.end.localeCompare(a.end)).slice(0, MOST), found: CompanyFacts[] = [];
   for (const report of wanted) {
     if (!report.file) continue;
     try {

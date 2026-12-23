@@ -33,7 +33,7 @@ export function filed(data: CompanyFacts, tag: string, unit: string): Fact[] {
 const LATELY = 550 * 86_400_000;
 
 /** The names for what stands in a company's accounts. Others say what it pays SEC for the notes it sells, always in dollars. */
-const ACCOUNTS = ["us-gaap", "ifrs-full"];
+export const ACCOUNTS = ["us-gaap", "ifrs-full"];
 
 /**
  * The currency a company reports in, like "EUR": the one most of its amounts of late are in. Some also

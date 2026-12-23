@@ -35,15 +35,18 @@ interface Submissions {
   filings: { recent: Filings };
 }
 
+/** Of a quarter or a year; companies abroad file only yearly ones, by names of their own. */
+const REPORTS = new Set(["10-Q", "10-K", "20-F", "40-F"]);
+
 const submissions = (cik: number) =>
-  cached(`submissions:4:${cik}`, 6 * HOUR, async () => {
+  cached(`submissions:5:${cik}`, 6 * HOUR, async () => {
     const all = await json<Submissions>(`https://data.sec.gov/submissions/CIK${pad(cik)}.json`);
     const { form, filingDate, reportDate, accessionNumber, items, primaryDocument, isInlineXBRL } = all.filings.recent;
     const announcements = form.flatMap((f, i) => (f === "8-K" && items[i]!.includes("2.02") ? [filingDate[i]!] : []));
     // SEC's data can trail its index by some days, so the newest reports aren't called missing.
     const settled = new Date(Date.now() - 7 * 24 * HOUR).toISOString().slice(0, 10);
     const reports: Report[] = form.flatMap((f, i) =>
-      (f === "10-Q" || f === "10-K") && filingDate[i]! < settled
+      REPORTS.has(f) && filingDate[i]! < settled
         ? [{ form: f, accn: accessionNumber[i]!, end: reportDate[i]!, filed: filingDate[i]!, ...(isInlineXBRL[i] && { file: ownFile(cik, accessionNumber[i]!, primaryDocument[i]!) }) }]
         : [],
     );
@@ -219,7 +222,8 @@ const JOINT_REACH = 1000 * 24 * HOUR;
  * and what the data holds from it is the parent's: figures of one subsidiary alone are left out there.
  */
 async function withJointReports(facts: CompanyFacts, reports: Report[], factsOf: typeof fetchFacts): Promise<CompanyFacts> {
-  const missing = missingReports(facts, reports).filter((r) => Date.now() - Date.parse(r.end) < JOINT_REACH);
+  // Companies abroad file for themselves.
+  const missing = missingReports(facts, reports).filter((r) => r.form.startsWith("10-") && Date.now() - Date.parse(r.end) < JOINT_REACH);
   const accns = new Set(missing.map((r) => r.accn));
   const numbers = new Set<number>();
   // A quarter can end some days into the next calendar quarter.

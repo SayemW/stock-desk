@@ -2,7 +2,7 @@
 import { epsChangeFrom, percentChange } from "../shared/series.ts";
 import { commonProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
-import { credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
+import { ACCOUNTS, credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { OwnFile } from "./filing-facts.ts";
 import { SALES_TAGS, salesOf } from "./sales.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
@@ -198,12 +198,10 @@ function only(data: CompanyFacts, wanted: (f: Fact) => boolean): CompanyFacts {
 
 /** Reports in the index from which the facts hold nothing at all. */
 export function missingReports(data: CompanyFacts, reports: Report[]): Report[] {
-  const held = new Set<string>();
-  for (const tags of Object.values(data.facts ?? {})) {
-    for (const { units } of Object.values(tags)) for (const list of Object.values(units)) for (const f of list) held.add(f.accn ?? "");
-  }
+  // Of some reports from abroad it has the number of shares alone, and nothing of the accounts.
+  const held = new Set(ACCOUNTS.flatMap((names) => Object.values(data.facts?.[names] ?? {})).flatMap(({ units }) => Object.values(units).flatMap((list) => list.map((f) => f.accn))));
   // With no facts at all the company doesn't file them this way: nothing in particular is missing.
-  return held.size === 0 ? [] : reports.filter((r) => !held.has(r.accn));
+  return Object.keys(data.facts ?? {}).length === 0 ? [] : reports.filter((r) => !held.has(r.accn));
 }
 
 /** An empty period where a report is missing, so that the gap shows. */
@@ -255,11 +253,11 @@ export function financials(
   const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear), common.years);
   const none = quarters.length === 0 && years.length === 0;
   const missing = none ? [] : missingReports(data, reports);
-  const annual = (r: Report) => r.form === "10-K";
+  const annual = (r: Report) => r.form !== "10-Q";
   const dated = (list: Period[]) => list.map((p) => ({ ...p, announced: resultsDay(p.end, announcements, reports) }));
   return {
     // A year's report is also where the fourth quarter comes from.
-    quarters: dated(withGaps(quarters, missing.map((r) => r.end))),
+    quarters: dated(withGaps(quarters, missing.filter((r) => r.form.startsWith("10-")).map((r) => r.end))),
     years: dated(withGaps(years, missing.filter(annual).map((r) => r.end))),
     missing: missing.map((r) => ({ end: r.end, filed: r.filed, form: r.form })),
     note: none ? "SEC's filings give no earnings or sales for this company." : null,
