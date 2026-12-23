@@ -11,7 +11,7 @@ import { overlay } from "./overlay.ts";
 /** A bar's time as the chart has it: a day, or within the day New York's clock in seconds, as if it were UTC. */
 export type When = string | number;
 export interface Point { time: When; price: number }
-export interface Measurable { time: When; volume: number }
+export interface Measurable { time: When; volume: number; high?: number; low?: number }
 
 /** A chart that can be measured on. */
 interface Face {

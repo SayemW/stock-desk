@@ -1,6 +1,7 @@
 // Finds bases (consolidations after an advance) in daily bars, and the breakouts from them.
 // Each day is judged from the days before it, so the answer for a past day never depends on what
 // came later. The thresholds are a first choice, not a standard.
+import { hasVolume } from "./series.ts";
 import type { Bar } from "./types.ts";
 
 /** Whether the page has the patterns at all. Off until they are found by the well-known rules; everything that shows one asks here. */
@@ -148,7 +149,7 @@ function describe(bars: Bar[], [start, end]: [number, number], s: Shape, status:
 
 /** Volume only grows through a day: heavy so far is heavy, but light so far says nothing. */
 function breakoutVolume(bar: Bar, average: number | null): number | null {
-  const ratio = average ? bar.volume / average : null;
+  const ratio = average && hasVolume(bar) ? bar.volume / average : null;
   return bar.partial && ratio !== null && isLight(ratio) ? null : ratio;
 }
 
@@ -173,11 +174,12 @@ export function findBases(bars: Bar[]): Base[] {
   const found: Base[] = [];
   let start = 0; // the high the current base would hang from
   let stage = 0;
-  let volume = 0; // of the 50 days before the current one
+  let volume = 0; // of the 50 days before the current one whose volume is known
+  const volumes: number[] = [];
 
   for (const [i, bar] of bars.entries()) {
-    const average = i >= 50 ? volume / 50 : null;
-    volume += bar.volume - (bars[i - 50]?.volume ?? 0);
+    const average = volumes.length >= 50 ? volume / 50 : null;
+    if (hasVolume(bar)) volume += bar.volume - (volumes.at(-50) ?? 0), volumes.push(bar.volume);
 
     const last = found.at(-1);
     if (last && test(last, bar)) stage = 0;

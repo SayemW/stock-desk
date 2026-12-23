@@ -2,12 +2,13 @@
 import { countBelow, RANKED, ratingAmong, SHOWN, STRENGTH, type Weighted } from "./formulas.ts";
 import type { Listed } from "./company-shares.ts";
 import { countRated } from "./ratings.ts";
+import { hasVolume } from "./series.ts";
 import type { Bar } from "./types.ts";
 
 const PERIODS = ["months3", "months6", "months12"] as const;
 export type Rating = Record<(typeof PERIODS)[number], number | null>;
 
-type PriceBar = Pick<Bar, "time" | "close" | "volume">;
+type PriceBar = Pick<Bar, "time" | "close" | "volume"> & Partial<Pick<Bar, "high" | "low">>;
 
 /** One of the things rated against each other: its change over each period, in the order of the weights. */
 export interface Changes {
@@ -44,7 +45,7 @@ export const priorSessions = [5, 20, 126, 252] as const;
 /** All the days that any of the ratings looks at. */
 const REACH = priorSessions.at(-1)! + RANKED.sessions + 1;
 
-/** A stock's closes and volumes on the benchmark's days: a day it missed has the last close and no volume. */
+/** A stock's closes and volumes on the benchmark's days: a day it missed has the last close and no volume, and NaN is a volume that isn't known. */
 export function onDays(bars: readonly PriceBar[], days: ReadonlyMap<string, number>) {
   const close = new Float64Array(days.size), volume = new Float64Array(days.size);
   let first = -1;
@@ -53,7 +54,7 @@ export function onDays(bars: readonly PriceBar[], days: ReadonlyMap<string, numb
     if (at === undefined || !Number.isFinite(bar.close) || bar.close <= 0) continue;
     if (first < 0 || at < first) first = at;
     close[at] = bar.close;
-    volume[at] = bar.volume;
+    volume[at] = hasVolume(bar) ? bar.volume : NaN;
   }
   if (first < 0) return null;
   for (let i = first + 1; i < close.length; i++) close[i] ||= close[i - 1]!;
@@ -74,9 +75,13 @@ export function changesOver({ close, first }: Pick<Days, "close" | "first">, las
 export function ranksOn({ close, volume, first }: Days, last: number, shares: number | undefined): boolean {
   if (shares) return shares * close[Math.max(first, last - RANKED.before)]! >= RANKED.marketValue;
   const from = Math.max(first, last - 49);
-  let dollars = 0;
-  for (let i = from; i <= last; i++) dollars += close[i]! * volume[i]!;
-  return dollars / (last - from + 1) >= RANKED.dollarsADay;
+  let dollars = 0, days = 0;
+  for (let i = from; i <= last; i++) {
+    if (Number.isNaN(volume[i])) continue;
+    dollars += close[i]! * volume[i]!;
+    days++;
+  }
+  return dollars / days >= RANKED.dollarsADay;
 }
 
 /** Whether it has traded for long enough on a day for others to be placed against it. */

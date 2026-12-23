@@ -10,7 +10,7 @@ import { assignGroups } from "../shared/groupings.ts";
 import { listingShares, rankGroups, type Group } from "../shared/groups.ts";
 import { groupSymbol, type GroupRow } from "../shared/industry.ts";
 import { sectorOf } from "../shared/sectors.ts";
-import { yearExtremes } from "../shared/series.ts";
+import { hasVolume, yearExtremes } from "../shared/series.ts";
 import { onDays } from "../shared/strength.ts";
 import type { Bar, Company, SymbolInfo } from "../shared/types.ts";
 
@@ -33,7 +33,7 @@ let parts: ReadonlyMap<string, number> = new Map();
 
 /** The stock's size, and what is traded of it a day, in US dollars. */
 function sizeOf(bars: readonly Bar[], shares: number | null) {
-  const last = bars.at(-1), recent = bars.slice(-50);
+  const last = bars.at(-1), recent = bars.slice(-51).filter(hasVolume).slice(-50);
   const traded = recent.reduce((sum, b) => sum + b.close * b.volume, 0) / (recent.length || 1);
   return { marketValue: shares && last ? shares * last.close : null, traded };
 }

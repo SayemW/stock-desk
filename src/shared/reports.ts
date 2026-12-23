@@ -2,7 +2,7 @@
 import { findBases, PATTERNS } from "./bases.ts";
 import { NAMES } from "./names.ts";
 import { TREND_REPORTS } from "./trend-reports.ts";
-import { priceFigures, yearExtremes } from "./series.ts";
+import { hasVolume, priceFigures, yearExtremes } from "./series.ts";
 import type { Bar, Report, ReportName, Row } from "./types.ts";
 
 /** What a stock needs for the top ratings: the combined rating, and each of strength and earnings. */
@@ -39,7 +39,7 @@ interface Hit {
 
 function eligible(bars: Bar[]) {
   return bars.length >= 51 && bars.at(-1)!.close >= MIN_PRICE &&
-    bars.slice(-51, -1).reduce((sum, b) => sum + b.volume, 0) / 50 >= MIN_VOLUME;
+    bars.slice(0, -1).filter(hasVolume).slice(-50).reduce((sum, b) => sum + b.volume, 0) / 50 >= MIN_VOLUME;
 }
 
 export function judge(symbol: string, name: string, bars: Bar[]): Hit | null {

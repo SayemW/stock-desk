@@ -22,11 +22,11 @@ export function aggregate(daily: Bar[], timeframe: Timeframe): Bar[] {
       out.push({ ...bar });
       key = k;
     } else {
+      last.volume = hasVolume(last) && hasVolume(bar) ? last.volume + bar.volume : 0;
       last.time = bar.time;
       last.high = Math.max(last.high, bar.high);
       last.low = Math.min(last.low, bar.low);
       last.close = bar.close;
-      last.volume += bar.volume;
       if (bar.partial) last.partial = true;
     }
   }
@@ -61,6 +61,9 @@ export function epsChangeFrom(now: number | null | undefined, before: number | n
   if (now == null || !before) return { epsChange: null };
   return { epsChange: percentChange(now, before), ...(before < 0 && { epsFromLoss: true }) };
 }
+
+/** Whether a bar's volume is known. Prices that moved were traded, so 0 there is a day whose volume Yahoo has lost (see lost-day.ts). */
+export const hasVolume = ({ volume, high, low }: { volume: number; high?: number; low?: number }) => volume > 0 || !(high! > low!);
 
 /** The latest bar whose day has finished trading, for what needs the whole day's volume. */
 export function lastFullDay(daily: Bar[]): Bar {
@@ -109,7 +112,7 @@ export function priceFigures(daily: Bar[]) {
   const last = daily.at(-1)!;
   const previous = daily.at(-2);
   const day = lastFullDay(daily);
-  const earlier = daily.slice(0, daily.lastIndexOf(day)).slice(-50);
+  const earlier = daily.slice(0, daily.lastIndexOf(day)).filter(hasVolume).slice(-50);
   const average = earlier.length === 50 ? earlier.reduce((s, b) => s + b.volume, 0) / 50 : null;
   const cutoff = monthsBefore(last.time, 12);
   const yearAgo = daily.findLast((b) => b.time <= cutoff);
@@ -117,7 +120,7 @@ export function priceFigures(daily: Bar[]) {
   return {
     price: last.close,
     change: previous ? percentChange(last.close, previous.close) : null,
-    volumeVsAverage: average ? percentChange(day.volume, average) : null,
+    volumeVsAverage: average && hasVolume(day) ? percentChange(day.volume, average) : null,
     offHigh: percentChange(last.close, high),
     yearChange: yearAgo ? percentChange(last.close, yearAgo.close) : null,
   };

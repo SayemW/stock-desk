@@ -5,7 +5,7 @@ import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
 import type { Trade } from "../shared/trades.ts";
 import { withAwaited } from "../shared/results.ts";
-import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
+import { aggregate, hasVolume, percentChange, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, ShownFinancials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
@@ -68,7 +68,7 @@ function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLEl
   const change = previous ? percentChange(bar.close, previous.close) : null;
   const prices = `O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
   return [
-    el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${amount(bar.volume)}${bar.partial ? " so far today" : ""}   `),
+    el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${hasVolume(bar) ? amount(bar.volume) : "–"}${bar.partial ? " so far today" : ""}   `),
     ...averages,
   ];
 }
