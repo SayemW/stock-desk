@@ -24,7 +24,9 @@ const source: Source = {
     return Promise.resolve({ spark: { result: symbols.flatMap((symbol) => {
       const { bars } = yahoo.get(symbol) ?? { bars: [] }, some = bars.slice(-22), last = bars.at(-1);
       return last ? [{ symbol, response: [{
-        meta: { regularMarketVolume: last.volume, regularMarketDayHigh: last.high, regularMarketDayLow: last.low, regularMarketTime: seconds(last.time) },
+        meta: { regularMarketVolume: last.volume, regularMarketDayHigh: last.high, regularMarketDayLow: last.low, regularMarketTime: seconds(last.time),
+          // It last traded hours before the bell, as many small ones do.
+          currentTradingPeriod: { regular: { end: seconds(last.time) + 6.5 * 3600 } } },
         timestamp: some.map((b) => seconds(b.time)), indicators: { quote: [{ close: some.map((b) => b.close) }] },
       }] }] : [];
     }) } } satisfies SparkAnswer);

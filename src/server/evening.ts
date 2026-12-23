@@ -45,12 +45,15 @@ function look(kept: RawStock, answer: { closes: ReadonlyMap<string, number>; day
   return isLarge([...bars.filter((b) => b.time < session), { ...shown(answer.day), open: answer.day.close }]) ? "jumped" : { add: answer.day };
 }
 
-/** The month of each stock: its closes, and the session's day where the answer has all of it. */
+/**
+ * The month of each stock: its closes, and the session's day where the answer has all of it. The session is over, so its
+ * day is whole also where a stock last traded hours before the bell (`partial` goes by that last trade).
+ */
 function readMonth(answer: SparkAnswer, session: string) {
   const days = readSpark(answer);
-  return new Map([...readCloses(answer)].map(([name, { days: times, close, partial }]) => {
-    const now = days.get(name), known = times.flatMap((time, i) => (close[i] == null || (partial && i === times.length - 1) ? [] : [[time, close[i]] as const]));
-    const isWhole = !partial && now && newYork(now.at).day === session && now.high && now.low && now.volume !== null;
+  return new Map([...readCloses(answer)].map(([name, { days: times, close }]) => {
+    const now = days.get(name), known = times.flatMap((time, i) => (close[i] == null ? [] : [[time, close[i]] as const]));
+    const isWhole = now && newYork(now.at).day === session && now.high && now.low && now.volume !== null;
     const day = isWhole ? { time: session, open: null, high: Math.max(now.high!, now.price), low: Math.min(now.low!, now.price), close: now.price, volume: now.volume! } : null;
     return [name, { closes: new Map(known.filter(([time]) => time <= session)), day: day && canBe(day) ? day : null }];
   }));
