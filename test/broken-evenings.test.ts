@@ -48,7 +48,7 @@ function readable(): Kept | null {
 }
 
 /** One evening as history.ts and night.ts make it, on a machine that is empty before. Gives what is to be written. */
-async function make(day: string): Promise<Evening> {
+async function make(day: string, minute = 30): Promise<Evening> {
   yahoo.now = day;
   Object.assign(yahoo.asked, { month: 0, whole: [], other: 0 });
   log = [];
@@ -56,11 +56,11 @@ async function make(day: string): Promise<Evening> {
   db.exec("DELETE FROM prices; DELETE FROM found_splits; DELETE FROM open_jumps");
   const kept = readable();
   if (kept) takeFound(kept.beside.found as Partial<Found>);
-  const prices = await takeEvening(yahoo.names, day, kept?.stocks ?? new Map());
-  return { made: `${day}T22:30`, day, ...prices, beside: { found: allFound() }, symbols: yahoo.names.filter((s) => prices.whole.has(s) || kept?.stocks.has(s)) };
+  const prices = await takeEvening(yahoo.names, day, kept?.stocks ?? new Map(), kept?.day === day);
+  return { made: `${day}T22:${minute}`, day, ...prices, beside: { found: allFound() }, symbols: yahoo.names.filter((s) => prices.whole.has(s) || kept?.stocks.has(s)) };
 }
-async function evening(day: string) {
-  const made = await make(day);
+async function evening(day: string, minute?: number) {
+  const made = await make(day, minute);
   store.exec(eveningSql(made, readable()));
   return made;
 }
@@ -213,6 +213,16 @@ test("a stock that can't be had goes on as it was, and is whole again the next e
   yahoo.instead = undefined;
   await evening(day(0));
   assert.deepEqual(wrong(), []);
+});
+
+test("a stock that the first stage couldn't have is asked for in the second, and nothing else is", async () => {
+  await evenings(2, 1);
+  yahoo.instead = (kind, symbols) => (kind === "month" ? Response.json({ spark: { result: [] } }) : symbols[0] === "MAB" ? new Response("", { status: 500 }) : undefined);
+  await evening(day(0));
+  assert.deepEqual(wrong(), ["MAB"]);
+  yahoo.instead = undefined;
+  await evening(day(0), 50);
+  assert.deepEqual([wrong(), yahoo.asked.month, yahoo.asked.whole, yahoo.asked.other], [[], 1, [], 0]);
 });
 
 test("a day that can't be is not kept", async () => {

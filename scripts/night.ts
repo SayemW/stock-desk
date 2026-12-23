@@ -81,7 +81,7 @@ async function takeLean(symbols: string[], session: string, historyFolder: strin
   return () => {
     const counts = allCounts();
     // Nothing to add where the history had all of it already.
-    if ((kept && !had) || (isThere && !prices.whole.size && counts.length === before)) return;
+    if ((kept && !had) || (isThere && !prices.whole.size && ![...prices.changed.values()].some((days) => days.length) && counts.length === before)) return;
     saveEvening(historyFolder, { made, day: session, ...prices, beside: { found: allFound(), counts }, symbols: there });
   };
 }

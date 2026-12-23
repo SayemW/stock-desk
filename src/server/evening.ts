@@ -156,11 +156,11 @@ async function openAgain(session: string, kept: ReadonlyMap<string, RawStock>, s
 /**
  * Brings the prices of `symbols` up to `session`: into the store of this machine, put right, and gives what the kept
  * history takes, as Yahoo has it. `kept` is what there was before, empty for none. Where the history has the session
- * already (`isThere`), as in the evening's second stage, only what it lacks is asked for.
+ * already (`isThere`), as in the evening's second stage, only stocks without that day are asked for: some didn't trade, and some couldn't be had before.
  */
 export async function takeEvening(symbols: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, isThere = false, source: Source = YAHOO): Promise<Prices> {
   const asked = symbols.filter((s) => kept.has(s)), whole: Prices["whole"] = new Map();
-  const { alone, changed } = await lookAtAll(isThere ? [] : asked, session, kept, patient(source.month));
+  const { alone, changed } = await lookAtAll(isThere ? asked.filter((s) => kept.get(s)!.bars.at(-1)?.time !== session) : asked, session, kept, patient(source.month));
   for (const symbol of symbols) if (!kept.has(symbol)) alone.set(symbol, "new");
   const turn = isThere ? [] : onTurn(asked.filter((s) => !alone.has(s)), new Map([...kept].map(([s, k]) => [s, k.whole])), session);
   for (const symbol of turn) alone.set(symbol, "turn");
