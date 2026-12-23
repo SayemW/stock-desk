@@ -17,7 +17,7 @@ import { dayText } from "./format.ts";
 import { $ } from "./dom.ts";
 import { makeHeader } from "./header.ts";
 import { fromFiles } from "./files.ts";
-import { enc, get, getGroups, getHistory, getIndex, getWhole } from "./kept.ts";
+import { enc, forgetValues, get, getGroups, getHistory, getIndex, getValues, getWhole } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
@@ -288,6 +288,7 @@ export class StockView {
 
   setRankings(next: Rankings) {
     this.#rankings = next;
+    forgetValues();
     this.#showRanks();
     if (this.#current?.history.symbol === this.symbol) void this.#loadRanks();
   }
@@ -344,7 +345,7 @@ export class StockView {
     const asked = this.symbol;
     const found = isIndex(asked)
       ? "An index has no ratings."
-      : await api<StockValues>(`values/${enc(asked)}`).catch((error: Error) => error.message);
+      : await getValues(asked).catch((error: Error) => error.message);
     if (this.symbol !== asked) return;
     this.#values = found;
     this.#unrated = null;
