@@ -15,7 +15,7 @@ import { listingShares } from "../shared/groups.ts";
 import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { daysBefore } from "../shared/full-day.ts";
-import { fullDay, growthValues, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
+import { fullDay, growthValues, isOnItsWay, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
@@ -85,7 +85,7 @@ function fundCounts() {
 }
 
 /** What is known of a stock besides its bars and figures. `announced` is its latest results day. */
-type Extras = Pick<History, "firstTradeDate" | "dividends"> & { announced?: string | null };
+type Extras = Pick<History, "firstTradeDate" | "dividends" | "eventsUntil"> & { announced?: string | null };
 
 /** A company that SEC's data doesn't have can still be worth something. */
 function valueWithoutFigures(info: SymbolInfo, company: Company | undefined, price: number, day: string | undefined) {
@@ -165,8 +165,24 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
 /** What rests on the number of shares, or on both the price and the earnings of one. */
 const ON_SHARES = ["shares", "marketValue", "priceEarnings", "priceSales"];
 
+const blank = ({ time }: Bar): Bar => ({ time, open: NaN, high: NaN, low: NaN, close: NaN, volume: NaN });
+
+/** A stock without a price that can stand beside the others': what rests on one is still on its way. */
+function withoutPrices(stock: Stock): Stock {
+  const values = { ...stock.values, ...Object.fromEntries(MEASURES.filter((m) => isOnItsWay(m, null)).map((m) => [m.id, null])) };
+  delete values[officialKey("priceEarnings")];
+  return { ...stock, closesOnly: true, values };
+}
+
 /** What came from a price or volume that isn't known is NaN, and null from here on. */
 const known = (value: Value): Value => (Number.isNaN(value) ? null : value);
+
+/** A stock measured by its closes alone. They begin some days later than what beta goes by, so it would come out a little different. */
+function ofCloses(stock: Stock): Stock {
+  const values: Stock["values"] = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null, ...Object.fromEntries(ON_SHARES.map((key) => [key, null])) };
+  delete values[officialKey("priceEarnings")];
+  return { ...stock, closesOnly: true, values };
+}
 
 /** The latest four quarters' earnings in dollars; null when one is missing, they're old or in another currency. */
 function yearsEarnings({ quarters, currency }: Company, shares: number | null, today: number): number | null {
@@ -208,8 +224,7 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
   const extras = storedExtras();
   const announced = announcedDays();
   const common = commonFrom(index, allAdjustedShown(), day);
-  const next = new Map<string, Stock>();
-  let asOf: string | null = null;
+  const next = new Map<string, Stock>(), old = new Map<string, Stock>();
 
   function add(symbol: string, bars: Bar[]) {
     if (!bars.length) return;
@@ -219,27 +234,31 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
       own.announced = announcedBy(own.announced, day);
     }
     next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), own, common));
-    const last = bars.at(-1)!.time;
-    if (!asOf || last > asOf) asOf = last;
   }
 
   /**
-   * For a stock without whole days yet: `bars` have only closes, and NaN for the rest and for closes that aren't known.
+   * For a stock whose whole days weren't there when they were read; where they were, these change nothing: `bars` have only closes, and NaN for the rest and for closes that aren't known.
    * They don't tell of splits, and after one the price is on other shares than the figures: what rests on both waits.
    */
   function addCloses(symbol: string, bars: Bar[], firstTradeDate: string | null) {
     const info = infos.get(symbol);
-    if (!info || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
-    const stock = measure(info, bars, companies.get(symbol), { firstTradeDate, announced: announced.get(symbol) }, common);
-    // The closes begin some days later than what beta goes by, so it would come out a little different.
-    const values: Stock["values"] = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null, ...Object.fromEntries(ON_SHARES.map((key) => [key, null])) };
-    delete values[officialKey("priceEarnings")];
-    next.set(symbol, { ...stock, closesOnly: true, values });
-    const last = bars.at(-1)!.time;
-    if (!asOf || last > asOf) asOf = last;
+    if (!info || next.has(symbol) || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
+    next.set(symbol, ofCloses(measure(info, bars, companies.get(symbol), { firstTradeDate, announced: announced.get(symbol) }, common)));
+  }
+
+  /**
+   * For a stock whose days end too early to stand beside the others: until newer ones or its closes come it keeps its
+   * place, and all that rests on a price waits.
+   */
+  function addOld(symbol: string, bars: Bar[]) {
+    const info = infos.get(symbol);
+    if (!info || !bars.length) return;
+    old.set(symbol, withoutPrices(measure(info, bars.map(blank), companies.get(symbol), { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) }, common)));
   }
 
   function result(): Measured {
+    const asOf = [...next.values()].reduce<string | null>((day, { series }) => (day && day > series.time.at(-1)! ? day : series.time.at(-1)!), null);
+    for (const [symbol, stock] of old) if (!next.has(symbol)) next.set(symbol, stock);
     // Which quarter's were known on a past day isn't stored.
     const funds: ReturnType<typeof fundCounts> = day ? new Map() : fundCounts();
     // On a past day, only those that were traded by then.
@@ -256,7 +275,7 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
     return { stocks: next, snapshot: { asOf, updated: new Date().toISOString() }, marketMultiple: multiple, steadiness };
   }
 
-  return { add, addCloses, result, finish: () => { latest = result(); } };
+  return { add, addCloses, addOld, result, finish: () => { latest = result(); } };
 }
 
 export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promise<void> {

@@ -1,42 +1,20 @@
+// What the sign in the top bar goes by.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Arriving } from "../src/shared/arriving.ts";
-import { doneAfter, signOf } from "../src/web/arriving.ts";
+import { arrived, arriving, coming, stopped } from "../src/server/arriving.ts";
+import { HttpError } from "../src/server/fetch.ts";
 
-const NOW = Date.parse("2026-12-23T19:00:00Z"), day = "2026-12-22";
-const arriving = (what: Arriving["what"], more: Partial<Arriving> = {}): Arriving => ({ what, from: null, minutes: null, again: null, done: 2400, of: 5913, ...more });
-const said = (known: Parameters<typeof signOf>[0], isOnline = true) => signOf(known, isOnline, NOW)?.text ?? null;
-
-test("each case has its words, and the time only where it's measured", () => {
-  assert.equal(said({ arriving: arriving("first", { minutes: 3 }), day }), "Getting prices, about 3 min left");
-  assert.equal(said({ arriving: arriving("first"), day }), "Getting prices");
-  assert.equal(said({ arriving: arriving("behind", { from: "2026-12-15", minutes: 2 }), day }), "Catching up from 15 Dec, about 2 min left");
-  assert.equal(said({ arriving: arriving("offline", { from: day }), day }), "Offline, prices from 22 Dec");
-  assert.match(said({ arriving: arriving("refused", { from: day, again: "2026-12-23T19:15:00Z" }), day })!, /^Prices from 22 Dec, trying again at \d+:15 [AP]M$/);
-  assert.equal(said({ arriving: arriving("refused"), day: null }), "No prices yet");
-});
-
-test("nothing is said where there's nothing to know", () => {
-  assert.equal(said({ day }), null);
-  assert.equal(said({ arriving: arriving("days", { minutes: 33 }), day: "2026-12-10" }), null);
-  assert.equal(said({ day: "2026-12-10", busy: true }), null);
-  assert.equal(said({ day: null }), null);
-});
-
-test("without a connection that comes first, and without a day no day is named", () => {
-  assert.equal(said({ arriving: arriving("behind"), day }, false), "Offline, prices from 22 Dec");
-  assert.equal(said({ day: null }, false), "Offline");
-});
-
-test("late data says of which day it is", () => {
-  const late = signOf({ day: "2026-12-21" }, true, NOW)!;
-  assert.deepEqual([late.text, late.title], ["Prices from 21 Dec", "Prices and ratings are of 21 Dec 2026. Those of 22 Dec 2026 are due."]);
-  assert.equal(said({ day, companies: "2026-12-18" }), "Company figures from 18 Dec");
-});
-
-test("the end is told once, and only where it ended well", () => {
-  assert.equal(doneAfter("first", null)?.text, "Prices ready");
-  assert.equal(doneAfter("behind", null)?.text, "Up to date");
-  for (const before of ["offline", "refused", "late", "done", undefined] as const) assert.equal(doneAfter(before, null), null);
-  assert.equal(doneAfter("behind", signOf({ day }, false, NOW)), null);
+test("the sign comes after two seconds, gives each step its own pace, and says why nothing comes", () => {
+  coming("behind", "2026-12-15", 20, 1000, 0);
+  assert.equal(arriving(1000), null, "a short run needs no sign");
+  coming("behind", "2026-12-15", 500, 1000, 60_000);
+  assert.deepEqual(arriving(60_000), { what: "behind", from: "2026-12-15", minutes: 1, again: null, done: 500, of: 1000 });
+  coming("days", "2026-12-15", 100, 5900, 100_000);
+  assert.deepEqual(arriving(140_000), { what: "days", from: "2026-12-15", minutes: 39, again: null, done: 100, of: 5900 });
+  stopped(new HttpError(429, "no"), "2026-12-15", 200_000);
+  assert.deepEqual(arriving(), { what: "refused", from: "2026-12-15", minutes: null, again: new Date(200_000).toISOString(), done: 0, of: 0 });
+  stopped(new TypeError("fetch failed"), null, 200_000);
+  assert.equal(arriving()!.what, "offline");
+  arrived();
+  assert.equal(arriving(), null);
 });

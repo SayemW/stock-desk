@@ -30,7 +30,10 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
   that still takes; how far the full prices are stands in the menu (⋯). You can close the app. It carries on where it stopped.
 - **From then on:** the app works out its own ratings from those prices. While it runs, it looks every
   hour for new prices and published data. A trading day's own prices come from an hour and a quarter after
-  its close. Until then, what was fetched during the day counts, and the live prices on the page are newer.
+  its close, 20 stocks at a time, in some minutes. A twentieth of the stocks is fetched whole each day.
+- **After days off:** the closing prices of all stocks come first, in a few minutes, as on the first start,
+  and then the missing days in full. Until a stock has its new close, what rests on a price is a dash
+  and not an old number. A day that Yahoo has lost is asked for again each day, with a few stocks first.
 
 The local database in `data/` holds downloaded data and watchlists. Downloads leave lists alone.
 Screens, alerts, notes and preferences stay in this browser. Clearing site data removes them.
