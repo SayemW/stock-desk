@@ -11,7 +11,7 @@ let desk: Awaited<ReturnType<typeof openDesk>>, page: Page;
 const TUE = "2026-12-22", WED = "2026-12-23", FIRST = STOCKS[0]!.symbol;
 const at = (time: string, day = WED) => Date.parse(`${day}T${time}:00-05:00`);
 /** What the server knows, and the page's own clock. */
-let now = at("11:00"), day = TUE, trades = true, times: DataTimes = { ratings: 86, figures: 93 };
+let now = at("11:00"), day = TUE, figures: string | null = null, trades = true, times: DataTimes = { ratings: 86, figures: 93 };
 
 before(async () => {
   desk = await openDesk();
@@ -22,7 +22,7 @@ before(async () => {
   await page.tab.route("**/api/ratings", async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()) as RatingReport, date: day } }));
   // The page asks for the ratings again where this answer is another.
   await page.tab.route("**/api/status", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json(), day } }));
-  await page.tab.route("**/api/market", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json(), times, figuresDay: day } }));
+  await page.tab.route("**/api/market", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json(), times, figuresDay: figures ?? day } }));
   await page.tab.route("**/api/live", async (route) => {
     const answer = await (await route.fetch()).json() as LiveAnswer;
     await route.fulfill({ json: { ...answer, phase: trades ? "open" : "closed", quotes: trades ? { [FIRST]: { price: 100, change: 1, at: now - 5000 } } : {} } });
@@ -90,6 +90,20 @@ test("a click opens the card, and Escape closes it", async () => {
   await card.waitFor();
   await page.tab.waitForFunction(() => { const { left, right } = document.querySelector("#data-card")!.getBoundingClientRect(); return left >= 0 && right <= 400; });
   await picture("status-card-narrow", 400);
+  await page.tab.keyboard.press("Escape");
+});
+
+test("company figures that come after the ratings are in the card the next time it's opened", async () => {
+  figures = TUE;
+  await opens(ROWS[2][1]);
+  await says("Up to date");
+  const figuresAre = (text: string) => page.tab.waitForFunction((wanted) => document.querySelectorAll("#data-card dd")[2]?.textContent!.startsWith(wanted), text);
+  await line().click();
+  await figuresAre("Tue, 22 Dec");
+  await page.tab.keyboard.press("Escape");
+  figures = null;
+  await line().click();
+  await figuresAre("Wed, 23 Dec");
   await page.tab.keyboard.press("Escape");
 });
 
