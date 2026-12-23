@@ -16,7 +16,7 @@ const issuer = await listen(google);
 
 function open(settings: Partial<Env> = {}, db = testD1()) {
   const env: Env = {
-    DB: db.d1, PAST: testD1({ folder: "migrations-past" }).d1, ASSETS: { fetch: async () => new Response(null, { status: 404 }) },
+    DB: db.d1, PAST: testD1({ folder: "migrations-past" }).d1, ASSETS: { fetch: async () => new Response(null, { status: 404 }) }, NIGHT: { fetch: async () => new Response("prices") },
     GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, INVITED: "ann@example.com", ...settings,
   };
   const { app, bySession, byTicket } = makeApp(env);
