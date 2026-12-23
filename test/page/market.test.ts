@@ -15,10 +15,10 @@ test("an index without the newest day says of when it is, and shows no change", 
     await page.open(`${desk.site}#^GSPC`);
     await page.tab.locator('#strip [data-panel="market"]').click();
     const details = page.tab.locator("#panel .detail");
-    await details.filter({ hasText: "As of" }).waitFor();
+    await details.filter({ hasText: "no price of" }).waitFor();
     const texts = await details.allInnerTexts();
     assert.deepEqual(texts.map((text) => text.includes("%")), [true, true, false, true]);
-    assert.ok(texts[2]!.includes(`As of ${before}; no price of ${newest} yet`), texts[2]);
+    assert.ok(texts[2]!.includes(`${before}; no price of ${newest} yet`), texts[2]);
     assert.deepEqual(page.errors, []);
     if (process.env.SHOT) await page.tab.screenshot({ path: process.env.SHOT });
   } finally {

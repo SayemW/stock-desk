@@ -94,7 +94,7 @@ function ofIndex(bars: Bar[], volume: boolean, newest: string): HTMLElement[] {
   return [
     el("span", `${price(close)} `),
     // The change of the day before would be taken for the newest day's.
-    ...(time < newest ? [el("div", `As of ${time}; no price of ${newest} yet`)] : [el("span", signed(change), { class: direction(change) })]),
+    ...(time < newest ? [el("div", `${time}; no price of ${newest} yet`)] : [el("span", signed(change), { class: direction(change) })]),
     el("div", `${side(50)}, ${side(200)}`),
     ...(volume ? [el("div", `Heavy-selling days in the last 25: ${sellingDays(bars).length}`)] : []),
   ];
