@@ -32,6 +32,10 @@ hours, overnight or pre-market, and its change from the regular close. The open 
 trades come straight from Yahoo's stream to the browser. It does not change the table, screens,
 ratings or alert levels.
 
+While the market is open, the open stock follows its trades as they come from the same stream: its price and
+change, its row in the table and the last bar of the chart, a few times a second at most. A trade far from the
+last price counts only once the next one is near it.
+
 - Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
   back as the data goes: about a week, two months and, by the hour, three years.
   The chart reopens on the timeframe last used, and another stock or timeframe shows with bars as wide
