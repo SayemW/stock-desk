@@ -1,5 +1,5 @@
 // The Market panel: the indexes, their days of heavy selling, and how much of the market is rising.
-import { INDEXES, sellingDays } from "../shared/market.ts";
+import { INDEXES, sellingDays, unknownDay } from "../shared/market.ts";
 import { percentChange, sma } from "../shared/series.ts";
 import type { Bar, Breadth, History, Market } from "../shared/types.ts";
 import { direction, el, price, signed } from "./format.ts";
@@ -87,6 +87,14 @@ function breadth(market: Market): HTMLElement[] {
   ];
 }
 
+function selling(bars: Bar[]): HTMLElement[] {
+  const unknown = unknownDay(bars);
+  return [
+    el("div", `Heavy-selling days in the last 25: ${sellingDays(bars).length}`),
+    ...(unknown ? [el("div", `${unknown}: not known yet, its volume isn’t complete`)] : []),
+  ];
+}
+
 /** `newest` is the last day that any of the indexes has. */
 function ofIndex(bars: Bar[], volume: boolean, newest: string): HTMLElement[] {
   const { close, time } = bars.at(-1)!, change = percentChange(close, bars.at(-2)!.close), closes = bars.map((b) => b.close);
@@ -96,7 +104,7 @@ function ofIndex(bars: Bar[], volume: boolean, newest: string): HTMLElement[] {
     // The change of the day before would be taken for the newest day's.
     ...(time < newest ? [el("div", `${time}; no price of ${newest} yet`)] : [el("span", signed(change), { class: direction(change) })]),
     el("div", `${side(50)}, ${side(200)}`),
-    ...(volume ? [el("div", `Heavy-selling days in the last 25: ${sellingDays(bars).length}`)] : []),
+    ...(volume ? selling(bars) : []),
   ];
 }
 
