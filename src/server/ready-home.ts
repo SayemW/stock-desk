@@ -16,7 +16,7 @@ import { lastClosedSession, newYork, sessionBefore } from "../shared/calendar.ts
 import { phaseAt } from "../shared/live.ts";
 import { INDEXES } from "../shared/market.ts";
 import { splitsFile, type SplitsFile } from "../shared/ready-past.ts";
-import { HOME } from "../shared/ready.ts";
+import { HOME, nameOfNight } from "../shared/ready.ts";
 import { joinFiles, MOST_AT_ONCE, readSeveral } from "../shared/several.ts";
 import type { SymbolInfo } from "../shared/types.ts";
 
@@ -33,7 +33,7 @@ let lastName = "";
 
 /** Never given twice, also not after a new start: a browser keeps the files of a set for good. */
 function newName(day: string): string {
-  const at = new Date().toISOString().replaceAll(":", "").replace(".", ""), name = `${HOME}${day}-${at}`;
+  const at = new Date().toISOString().replaceAll(":", "").replace(".", ""), name = HOME + nameOfNight(day, at);
   lastName = name === lastName ? `${name}-2` : name;
   return lastName;
 }

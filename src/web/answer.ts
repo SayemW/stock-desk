@@ -1,5 +1,6 @@
 // What every answer from our address goes through, whether it is worked out for the question or a file.
 import { refusal, UsedUp } from "./own.ts";
+import { loadLater } from "./build.ts";
 
 /** `fetch`, which says in every browser's own words that there was no answer, in ours. */
 export const reach = (address: string, init?: RequestInit) => fetch(address, init).catch((error: unknown) => {
@@ -26,7 +27,7 @@ export async function answered<T>(response: Response): Promise<T> {
   // 412: the session is someone else's by now.
   if (response.status === 401 || response.status === 412) document.dispatchEvent(new Event("sign-in-needed"));
   // The page reads what a function only hands on, as that would take it too long.
-  if (response.ok && response.headers.get("x-form") === "yahoo") return await (await import("./later.ts")).readYahoo(new URL(response.url), body) as T;
+  if (response.ok && response.headers.get("x-form") === "yahoo") return await (await loadLater()).readYahoo(new URL(response.url), body) as T;
   if (!response.ok) {
     const why = refusal(response, body.error);
     if (why instanceof UsedUp) document.dispatchEvent(new CustomEvent("used-up", { detail: why.message }));

@@ -43,12 +43,16 @@ test("the page opens without the network, with the stocks it has", async () => {
   await page.tab.unrouteAll();
   const rules = () => page.tab.evaluate(async () => (await fetch("/")).headers.get("content-security-policy"));
   const before = await rules();
+  const mark = () => page.tab.evaluate(async () => /<meta name="build" content="(\w+)">/.exec(await (await fetch("/")).text())?.[1]);
+  const build = await mark();
+  assert.ok(build);
   assert.match(before!, /default-src 'self'/);
   desk.close();
   await page.tab.reload();
   await drawn(first);
   await page.tab.waitForFunction(() => document.querySelectorAll("#tablewrap tbody tr").length > 5 && /RS Rating\s*\d/.test(document.querySelector("#ratings")!.textContent));
   assert.equal(await rules(), before);
+  assert.equal(await mark(), build);
   await page.tab.evaluate((symbol) => { location.hash = symbol; }, second);
   await drawn(second);
   assert.deepEqual(page.errors, []);
