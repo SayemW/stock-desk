@@ -33,7 +33,7 @@ function rhythm(every: number, wanted: () => Wanted, show: LiveOptions["show"]) 
     clearTimeout(timer);
     if (document.hidden) return;
     const mine = ++request, what = wanted();
-    let wait = untilNext(Date.now());
+    let wait = 0;
     if (what.open || what.symbols.length) {
       const answer = await post<LiveAnswer>("live", what).catch(() => null);
       // A newer request has its own answer and its own timer.
@@ -42,7 +42,7 @@ function rhythm(every: number, wanted: () => Wanted, show: LiveOptions["show"]) 
       if (answer) show(answer, what.open);
       if (!answer || answer.phase === "open") wait = Math.min(PACE.quiet, every * (answer?.slower ?? 1) * 2 ** failures);
     }
-    timer = window.setTimeout(() => void ask(), wait);
+    timer = window.setTimeout(() => void ask(), wait || untilNext(Date.now()));
   }
   return ask;
 }
