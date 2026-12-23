@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { closedAt } from "../src/shared/calendar.ts";
-import { currentSession, firstDifference, keepWhole, lackOf, lastSessions, onTurn, planOf, withShortDay, type Lack } from "../src/shared/catch-up.ts";
+import { currentSession, firstDifference, keepWhole, lackOf, lastSessions, mayHavePaid, onTurn, planOf, withKnownCloses, withShortDay, type Lack } from "../src/shared/catch-up.ts";
 import type { Bar } from "../src/shared/types.ts";
 
 const DUE = "2026-12-23", DAYS = lastSessions(DUE, 60), SESSIONS = lastSessions(DUE);
@@ -85,4 +85,27 @@ test("the session under way is today's from the opening on", () => {
   assert.equal(currentSession(close - 7 * hour), "2026-12-22");
   assert.equal(currentSession(close - 6 * hour), DUE);
   assert.equal(currentSession(close + 5 * hour), DUE);
+});
+
+test("a day of which only the close is known goes in its place, and says that the rest isn't", () => {
+  const stored = without("2026-12-22"), bars = withKnownCloses(stored, SESSIONS, new Map([["2026-12-22", 160], [DUE, 1]]))!;
+  assert.deepEqual(bars.at(-2), { time: "2026-12-22", open: 0, high: NaN, low: NaN, close: 160, volume: 0 });
+  assert.equal(bars.length, BARS.length);
+  assert.equal(withKnownCloses(BARS, SESSIONS, new Map([["2026-12-22", 160]])), null);
+  assert.equal(withKnownCloses(stored, SESSIONS, new Map()), null, "a close that isn't known can't be put in");
+  assert.deepEqual(withKnownCloses(stored, SESSIONS, new Map(), ["2026-12-22"])!.at(-2), { time: "2026-12-22", open: 0, high: NaN, low: NaN, close: NaN, volume: 0 }, "but the place of a day still to come is kept");
+  assert.equal(withKnownCloses(BARS, SESSIONS, new Map(), ["2026-12-22"]), null);
+});
+
+test("a payer is asked for from three days before its next dividend by its rhythm, until that is there", () => {
+  const quarterly = ["2025-12-22", "2026-03-23", "2026-06-22", "2026-09-21"].map((date) => ({ date }));
+  assert.equal(mayHavePaid(quarterly, "2026-12-16", "2026-12-17"), false);
+  assert.equal(mayHavePaid(quarterly, "2026-12-17", "2026-12-18"), true);
+  assert.equal(mayHavePaid([...quarterly, { date: "2026-12-18" }], "2026-12-18", "2026-12-21"), false);
+  assert.equal(mayHavePaid(quarterly, "2027-01-11", "2027-01-12"), false, "one that stopped paying isn't waited for");
+  assert.equal(mayHavePaid(quarterly, "2026-12-21", "2026-12-21"), false, "known up to today");
+  assert.equal(mayHavePaid([{ date: "2026-09-21" }], "2026-12-17", "2026-12-18"), false, "one payment has no rhythm");
+  const uneven = ["2025-03-20", "2025-08-14", "2026-03-19"].map((date) => ({ date }));
+  assert.equal(mayHavePaid(uneven, "2026-08-12", "2026-08-13"), true, "one in March and one in August");
+  assert.equal(mayHavePaid(uneven, "2026-06-01", "2026-06-02"), false);
 });
