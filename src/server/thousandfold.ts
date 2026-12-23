@@ -2,7 +2,7 @@
 import { filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { Split } from "../shared/types.ts";
 
-const PROFIT_TAGS = ["us-gaap:NetIncomeLoss", "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic", "us-gaap:ProfitLoss",
+const PROFIT_TAGS = ["us-gaap:NetIncomeLossAvailableToCommonStockholdersDiluted", "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic", "us-gaap:NetIncomeLoss", "us-gaap:ProfitLoss",
   "ifrs-full:ProfitLossAttributableToOwnersOfParent", "ifrs-full:ProfitLoss"];
 const AVERAGE_TAGS = ["us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding", "us-gaap:WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
   "us-gaap:WeightedAverageNumberOfSharesOutstandingBasic", "ifrs-full:AdjustedWeightedAverageShares", "ifrs-full:WeightedAverageShares"];
@@ -32,17 +32,27 @@ function byOthers(facts: Fact[], f: Fact, splits: readonly Split[]): Times {
   return other && !isAbout(sharesSince(splits, f.filed) / sharesSince(splits, other.filed), 1000) ? 1000 : null;
 }
 
+/** Whether a figure divided so lies nearer to the company's others than as it was filed. The profit or the number of shares can be the one that's wrong. */
+function fits(f: Fact, times: number, others: readonly number[]): boolean {
+  const usual = others[Math.floor(others.length / 2)];
+  const off = (x: number) => Math.abs(Math.log(Math.abs(x) / usual!));
+  return usual !== undefined && off(f.val / times) < off(f.val);
+}
+
 /** With such figures put right. Where nothing tells, what the rest of the same report shows counts, if that's the same all through. */
 export function atScale(data: CompanyFacts, facts: Fact[], currency: string, splits: readonly Split[]): Fact[] {
   const suspects = facts.filter(isSuspect);
   if (!suspects.length) return facts;
-  const known = new Map(suspects.map((f) => [f, byProfit(data, f, currency) ?? byOthers(facts, f, splits)]));
-  const ofReport = (accn?: string) => {
-    const all = new Set(suspects.filter((f) => f.accn === accn).map((f) => known.get(f)).filter((x) => x != null));
-    return all.size === 1 ? [...all][0]! : 1;
-  };
-  return facts.map((f) => {
-    const times = known.has(f) ? known.get(f) ?? ofReport(f.accn) : 1;
-    return times === 1 ? f : { ...f, val: f.val / times };
+  const others = facts.filter((f) => !isSuspect(f) && f.val !== 0).map((f) => Math.abs(f.val)).sort((a, b) => a - b);
+  const known = suspects.map((f) => {
+    const shown = byOthers(facts, f, splits), times = byProfit(data, f, currency) ?? shown;
+    return { f, times, isSure: times !== null && times !== 1 && (shown !== null || fits(f, times, others)) };
   });
+  const divisors = new Map(known.map(({ f, times, isSure }) => {
+    const report = known.filter((k) => k.f.accn === f.accn && k.times !== null), first = report.find((k) => k.isSure)?.times;
+    // A cent filed as 10 can lie as near to the others as 10 does: then the report's other slips tell.
+    const isLikeRest = first && report.every((k) => k.times === first);
+    return [f, isSure ? times! : isLikeRest ? first : 1];
+  }));
+  return facts.map((f) => ((divisors.get(f) ?? 1) === 1 ? f : { ...f, val: f.val / divisors.get(f)! }));
 }
