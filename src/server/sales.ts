@@ -29,6 +29,8 @@ const COSTS_AT_MOST = 2;
 const PARTS = [...SALES_TAGS.slice(0, 3), "us-gaap:OperatingLeaseLeaseIncome"];
 /** A line that is mostly below this part of another one is of a part of the company. Losses on hedges are in the total, but take less, and not always. */
 const SMALL_PART = 0.25;
+/** In so many periods at least: a single figure far too large, filed by mistake, says nothing about the line beside it. */
+const SEVERAL = 3;
 
 const periodOf = (v: Value) => `${v.start} ${v.end}`;
 const byPeriod = (list: readonly Value[]) => new Map(list.map((v) => [periodOf(v), v]));
@@ -69,9 +71,16 @@ function smallBeside(line: readonly Value[], other: ReadonlyMap<string, Value>):
   return small.length > both.length / 2 ? small : [];
 }
 
+/** The end of the first period from which on a line is mostly small beside another one, if that lasts; else undefined. */
+function smallSince(line: readonly Value[], other: ReadonlyMap<string, Value>): string | undefined {
+  const small = smallBeside(line, other), since = small.map((v) => v.end).sort()[0];
+  const after = line.filter((v) => since !== undefined && v.end >= since);
+  return small.length >= SEVERAL && small.length > after.length / 2 ? since : undefined;
+}
+
 /** A line without what is only of a part of the company: from the first period on in which it's small beside another one. */
 function whole(line: readonly Value[], others: readonly ReadonlyMap<string, Value>[]): Value[] {
-  const since = others.flatMap((other) => smallBeside(line, other)).map((v) => v.end).sort()[0];
+  const since = others.map((other) => smallSince(line, other)).filter((end) => end !== undefined).sort()[0];
   return since === undefined ? [...line] : line.filter((v) => v.end < since);
 }
 

@@ -47,6 +47,10 @@ test("a line of a small part of the company gives way to the whole", () => {
   assert.deepEqual(sales({ OperatingLeaseLeaseIncome: [390, 391, 392], [FEES]: [3, 4, 5] }), [390, 391, 392]);
 });
 
+test("one figure far too large in another line doesn't take a company's sales away, be it an old one or the newest", () => {
+  for (const odd of [[90_000, null, null], [null, null, 90_000]]) assert.deepEqual(sales({ [FEES]: [100, 110, 120], OperatingLeaseLeaseIncome: odd }), [100, 110, 120]);
+});
+
 test("one quarter with a large loss on hedges is still the total", () => {
   assert.deepEqual(sales({ Revenues: [100, 20, 110], [FEES]: [105, 100, 105] }), [100, 20, 110]);
 });
