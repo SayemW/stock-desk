@@ -1,13 +1,21 @@
-// The open stock trade by trade: Yahoo's stream, and what the page does with it. Fetched once the page has opened.
+// The open stock and the rows in view trade by trade: Yahoo's stream, and what the page does with it. Fetched once the page has opened.
+import { isGroup } from "../shared/industry.ts";
 import type { LiveQuote, Today } from "../shared/live.ts";
 import type { Outside } from "../shared/outside-hours.ts";
-import { makeTrades, type Trade } from "../shared/trades.ts";
+import { percentChange } from "../shared/series.ts";
+import { makeDoubts, makeTrades, type Trade } from "../shared/trades.ts";
+import { isSameDay, latestOf, newestOf } from "./live.ts";
+import { pastDay } from "./past.ts";
 import { startStream } from "./stream.ts";
 
-/** Trades are drawn this many ms apart at the least. */
-const DRAWN = 300;
+/** The open stock's trades are drawn this many ms apart at the least, those of the rows all together. */
+const DRAWN = 300, ROWS_DRAWN = 1000;
+/** After a step to another stock the rows wait so long, in ms: going fast through a list, each step has the page's time to itself. */
+const STEPPED = 500;
 /** How often the server is asked at most because a stock has traded for which there is no day yet. */
 const ASKED = 15_000;
+/** Rows above and below those in view that are followed too, so that one coming into view has its price. */
+const BESIDE = 5;
 
 /** What of `StockView` this needs. */
 interface Shown {
@@ -17,24 +25,69 @@ interface Shown {
   /** Draws them; false where there is no day of the stock that they could go with. */
   traded(trades: readonly Trade[]): boolean;
   quote(): Record<string, LiveQuote>;
+  /** Keeps other stocks' prices for when one of them is opened. */
+  hear(quotes: Record<string, LiveQuote>): void;
 }
 
 export interface TradesOptions {
   /** The stock whose trades are wanted, or "" for none. */
   open: () => string;
+  /** The symbols of the rows in view, and after them of so many more below, or above where it's less than 0. */
+  rows: (more: number) => string[];
+  live: {
+    /** Has the server asked about the open stock. */
+    opened: () => void;
+    /** Whether trades come by themselves, so that the server needn't be asked about the rows so often. */
+    heard: (isOn: boolean) => void;
+  };
   stock: Shown;
   outside: (trade?: Outside) => void;
-  /** Has the server asked. */
-  ask: () => void;
-  /** The open stock's latest price, for the table and the time over it. */
+  /** The latest prices, for the table and the time over it. */
   show: (quotes: Record<string, LiveQuote>) => void;
 }
 
+/** The close that a price is compared with, as the server has it. */
+const closeBefore = ({ price, change }: LiveQuote) => (change === null ? undefined : price / (1 + change / 100));
+
+/** The rows' prices from their trades, handed on now and then. */
+export function makeRowTrades(latest: (symbol: string) => LiveQuote | undefined, show: (quotes: Record<string, LiveQuote>) => void) {
+  const isLikely = makeDoubts();
+  let fresh = new Map<string, LiveQuote>(), drawing: number | undefined;
+  function draw() {
+    const quotes = Object.fromEntries(fresh);
+    drawing = undefined;
+    fresh = new Map();
+    show(quotes);
+  }
+  /** Another stock is open. */
+  function stepped() {
+    if (drawing === undefined) return;
+    clearTimeout(drawing);
+    drawing = window.setTimeout(draw, STEPPED);
+  }
+  function add({ symbol, price, at, before }: Trade) {
+    const known = fresh.get(symbol) ?? latest(symbol), had = known && isSameDay(known, { at }) ? known : null;
+    // A day that's over is final.
+    if (had?.whole || (had && at < had.at) || !isLikely(symbol, price, had?.price ?? null)) return;
+    const close = (had && closeBefore(had)) ?? before;
+    fresh.set(symbol, { price, change: close ? percentChange(price, close) : null, at });
+    drawing ??= window.setTimeout(draw, ROWS_DRAWN);
+  }
+  return { add, stepped };
+}
+
 /** Gives back what is to be called when another stock is open. */
-export function startTrades({ open, stock, outside, ask, show }: TradesOptions) {
+export function startTrades({ open, rows, live, stock, outside, show }: TradesOptions) {
   const trades = makeTrades();
   let fresh: Trade[] = [], drawing: number | undefined, asked = -Infinity;
   stock.onto = trades.onto;
+  const others = makeRowTrades(latestOf, (quotes) => {
+    // One opened since then has a price of its own.
+    delete quotes[open()];
+    const now = newestOf(quotes);
+    stock.hear(now);
+    show(now);
+  });
 
   function draw() {
     drawing = undefined;
@@ -44,14 +97,22 @@ export function startTrades({ open, stock, outside, ask, show }: TradesOptions) 
     if (stock.traded(mine)) return show(stock.quote());
     if (Date.now() - asked < ASKED) return;
     asked = Date.now();
-    ask();
+    live.opened();
   }
-  return startStream({
-    open, heard: outside, look: outside,
+  const { opened, scrolled } = startStream({
+    open, heard: outside, look: outside, ended: () => live.heard(false),
+    rows: () => (pastDay() ? [] : [...rows(BESIDE), ...rows(-BESIDE)].filter((symbol) => !isGroup(symbol) && !symbol.startsWith("^"))),
     traded(trade) {
+      live.heard(true);
+      if (trade.symbol !== open()) return others.add(trade);
       if (!trades.add(trade, stock.today)) return;
       fresh.push(trade);
       drawing ??= window.setTimeout(draw, DRAWN);
     },
   });
+  document.addEventListener("visible-rows-changed", scrolled);
+  return () => {
+    opened();
+    others.stepped();
+  };
 }

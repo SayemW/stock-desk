@@ -339,6 +339,6 @@ loadAhead(({ setupPrinting, startTrades }) => {
   setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
   streamOther = startTrades({
     open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),
-    stock, outside: stock.outside, ask: live.opened, show: (quotes) => showQuotes({ phase: "open", quotes }),
+    rows: table.visible, live, stock, outside: stock.outside, show: (quotes) => showQuotes({ phase: "open", quotes }),
   });
 });

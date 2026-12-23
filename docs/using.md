@@ -33,7 +33,8 @@ trades come straight from Yahoo's stream to the browser. It does not change the 
 ratings or alert levels.
 
 While the market is open, the open stock follows its trades as they come from the same stream: its price and
-change, its row in the table and the last bar of the chart, a few times a second at most. A trade far from the
+change, its row in the table and the last bar of the chart, a few times a second at most. The other rows in view
+follow theirs about once a second, in the order they stand in. A trade far from the
 last price counts only once the next one is near it. A stock opened from the table has its row's
 price over the chart at once; today's bar follows with the stock's own answer, as a row has no opening price.
 

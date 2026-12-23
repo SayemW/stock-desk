@@ -66,7 +66,9 @@ const has = (found: string, ...parts: string[]) => { for (const part of parts) a
 
 test("each trade moves the price, the chart's last bar and the row, and stretches the day", async () => {
   await until(() => asked.length > 0);
-  assert.deepEqual(asked, [JSON.stringify({ subscribe: [first] })]);
+  // The open stock first, then the rows.
+  const { subscribe } = JSON.parse(asked[0]!) as { subscribe: string[] };
+  assert.deepEqual([asked.length, subscribe[0], [...subscribe].sort()], [1, first, STOCKS.map((s) => s.symbol).sort()]);
   await until(async () => (await legend()).includes(`C ${text(20)}`));
   trades(1, 20.5, 19.6, 20.3);
   await until(async () => (await legend()).includes(`C ${text(20.3)}`));
@@ -112,6 +114,16 @@ test("a row keeps its price where the next answer has an older one", async () =>
   await answered(78.53, NOW + 1000);
   has(await cell(), "78.53");
   beside = {};
+});
+
+test("the other rows move with their trades too, over the same connection", async () => {
+  const cell = (symbol: string) => textOf(`#tablewrap tr[data-symbol="${symbol}"]`), shown = await textOf("#last"), others = [second, third];
+  for (const [i, name] of others.entries()) for (const [j, price] of [40, 41.25 + i].entries()) stream!.send(message({ name, price, change: 1, at: NOW + 2000 + j, hours: 1 }));
+  // Both stocks have a price of their own already, or none of today.
+  for (const [i, name] of others.entries()) for (const [j, price] of [41.25 + i, 41.5 + i].entries()) stream!.send(message({ name, price, change: 1, at: NOW + 3000 + j, hours: 1 }));
+  await until(async () => (await cell(second)).includes("41.50") && (await cell(third)).includes("42.50"));
+  assert.equal(await textOf("#last"), shown);
+  assert.equal(asked.length, 1);
 });
 
 test("the legend stays with the day under the pointer", async () => {
@@ -170,8 +182,8 @@ test("within the day the last bar moves too, without asking for minutes each tim
 
 test("a stock without a day yet has the server asked, and no bar made up", async () => {
   await page.tab.locator(`#tablewrap tr[data-symbol="${second}"]`).click();
-  await until(() => asked.at(-1) === JSON.stringify({ subscribe: [second] }));
   await page.tab.clock.runFor(1000);
+  assert.equal(asked.length, 1, "it was followed already, as a row");
   const before = questions.length, shown = await textOf("#last");
   stream!.send(message({ name: second, price: 31, change: 1, at: NOW + 100_000, hours: 1 }));
   await until(() => questions.length > before);

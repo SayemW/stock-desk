@@ -204,7 +204,9 @@ export class StockView {
     if (asked) this.#header.outside(outside);
     const index = quotes[INDEX], indexMoved = !!index && index.price !== this.#index?.price;
     this.#index = index ?? this.#index;
-    this.#days.hear({ today: next, quotes });
+    // Where the open stock has traded since, the row's price is that trade: taken for the server's, the highs and lows before it would be lost.
+    const { [this.symbol]: mine, ...others } = quotes;
+    this.#days.hear({ today: next, quotes: mine && !this.quote()[this.symbol] ? quotes : others });
     const { today } = this;
     if (this.#current?.history.symbol !== this.symbol) return;
     // The row's price may have come after the stock was opened.
@@ -212,6 +214,10 @@ export class StockView {
     if (next?.symbol === this.symbol) this.#join(this.#current, this.onto(today), indexMoved);
     // Only beside today's bar: the strength line would else end on the index's price of now over the stock's of before.
     else if (indexMoved) void this.#moveChart(this.#index);
+  }
+
+  hear(quotes: Record<string, LiveQuote>) {
+    this.#days.hear({ today: null, quotes });
   }
 
   /** Puts the trades heard since on top of what the server said. There are none until the page is connected to the stream. */
