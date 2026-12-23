@@ -2,7 +2,6 @@ import { backToPlace } from "./place.ts";
 import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import { clockTime, newestAt, type LiveAnswer } from "../shared/live.ts";
-import { isOpen } from "../shared/calendar.ts";
 import { isGroup } from "../shared/industry.ts";
 import type { Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
@@ -16,7 +15,7 @@ import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
 import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
-import { dayText, el } from "./format.ts";
+import { dayText } from "./format.ts";
 import { setIcon } from "./icons.ts";
 import { hearOtherTabs, own } from "./keep.ts";
 import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
@@ -278,13 +277,6 @@ function arrange({ parts, panel, timeframe, type, indicators, columns }: Arrange
   table.configure(columns);
 }
 
-function exportCsv() {
-  const file = new Blob(["\uFEFF", table.csv()], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(file);
-  el("a", "", { href: url, download: `stock-desk${pastDay() ? `-${pastDay()}` : ""}.csv` }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
-
 // Choosing a stock writes the address too, so only one typed or followed there is new.
 async function onAddress() {
   const { symbol, day } = readAddress(location.hash);
@@ -295,9 +287,7 @@ async function onAddress() {
   if (symbol !== stock.symbol) void stock.select(symbol);
 }
 
-/** Outside trading hours the next rows are asked for as well: one opened from there then has its price at once. Those in view come first, as only so many are asked for. */
-const NEXT = 10;
-const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => [...table.visible(), ...(isOpen(Date.now()) ? [] : table.visible(NEXT))].filter((symbol) => !isGroup(symbol)), show: showLive });
+const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: (more) => table.visible(more * going).filter((symbol) => !isGroup(symbol)), show: showLive });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
   actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
@@ -320,10 +310,10 @@ document.addEventListener("arrangement-changed", makeLayouts($("#table-menu"), {
   },
   now: arrangement, arrange,
 }));
-$("#export-csv").onclick = exportCsv;
+$("#export-csv").onclick = () => void loadLater().then(({ saveCsv }) => saveCsv(table.rows(), table.fields, pastDay()), () => alert("The server didn't answer. Please try again."));
 setIcon($("#print-chart"), "print", "Print the chart as it stands, with its header, on one page");
 document.addEventListener("keydown", onKey);
-document.addEventListener("visible-rows-changed", live.refresh);
+document.addEventListener("visible-rows-changed", live.scrolled);
 document.addEventListener("visible-rows-changed", lookAhead);
 onRest($("#tablewrap"), (on) => on.closest("tr")?.dataset.symbol, (symbol) => { if (!pastDay() && !symbol.startsWith("^")) ahead.now([symbol]); });
 onRest($("#tree"), (on) => on.closest<HTMLElement>("[data-opens]")?.dataset.opens, (opens) => {

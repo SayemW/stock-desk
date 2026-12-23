@@ -45,3 +45,34 @@ test("the page asks right after the opening and often from then on, also where a
   }
   assert.deepEqual(asked, ["27:46", "28:48", "29:50", "30:00", "30:07"]);
 });
+
+test("a refused call is tried again soon, and once the calls of the day are used up only once a minute, whatever is opened", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-23T15:00:00Z") });
+  Object.assign(globalThis, { window: globalThis, localStorage: { getItem: () => null, removeItem() {} }, document: Object.assign(new EventTarget(), { hidden: false }) });
+  let asked: number[] = [], retry = "60";
+  const began = Date.now(), since = () => (Date.now() - began) / 1000;
+  t.mock.method(globalThis, "fetch", async (address: string, { body }: { body: string }) => {
+    if (address !== "/api/live") return new Response("{}", { status: 404 });
+    if ((JSON.parse(body) as { open: string | null }).open) asked.push(since());
+    return Response.json({ error: "Too many" }, { status: 429, headers: { "retry-after": retry } });
+  });
+  const run = async (seconds: number) => {
+    for (let i = 0; i < seconds * 4; i++) {
+      for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate);
+      t.mock.timers.tick(250);
+    }
+  };
+  const live = startLive({ open: () => "AAPL", rows: () => [], show: () => {} });
+  await run(12);
+  assert.deepEqual(asked, [0, 1.5, 4.5, 10.5]);
+  live.opened();
+  await run(3);
+  assert.deepEqual(asked.slice(4), [12.25, 13.75], "another stock begins anew");
+  asked = [];
+  retry = "20000";
+  await run(4);
+  const first = asked[0]!;
+  for (let i = 0; i < 5; i++) { live.opened(); await run(2); }
+  await run(60);
+  assert.deepEqual(asked, [first, first + 60]);
+});

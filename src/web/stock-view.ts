@@ -206,7 +206,9 @@ export class StockView {
     this.#index = index ?? this.#index;
     this.#days.hear({ today: next, quotes });
     const { today } = this;
-    if (this.#current?.history.symbol !== this.symbol || !today) return;
+    if (this.#current?.history.symbol !== this.symbol) return;
+    // The row's price may have come after the stock was opened.
+    if (!today) return this.#showLatest(this.#current.history);
     if (next?.symbol === this.symbol) this.#join(this.#current, this.onto(today), indexMoved);
     // Only beside today's bar: the strength line would else end on the index's price of now over the stock's of before.
     else if (indexMoved) void this.#moveChart(this.#index);

@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { superseded, withQuote } from "../src/web/table.ts";
 import { rowWindow } from "../src/web/table-window.ts";
-import { compare, percentText, tableCsv, type Rated } from "../src/web/table-cells.ts";
+import { compare, percentText, type Rated } from "../src/web/table-cells.ts";
+import { tableCsv } from "../src/web/csv.ts";
 
 test("CSV preserves row order, precision, zero and empty fields", () => {
   const header = tableCsv([]);

@@ -10,6 +10,8 @@ export interface Answer { now: number; whole: boolean; items: ServerItem[]; unch
 /** An answer that isn't the one asked for, with its HTTP status. */
 export class Refused extends Error {
   status: number;
+  /** There is nothing more to be had today, however often one asks. */
+  forToday = false;
   constructor(status: number, message: string) {
     super(message);
     this.status = status;
@@ -18,6 +20,7 @@ export class Refused extends Error {
 
 /** The host answers nobody any more today. It begins again at midnight UTC. */
 export class UsedUp extends Refused {
+  forToday = true;
   constructor() {
     const from = new Date(new Date().setUTCHours(24, 0, 0, 0)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     super(429, `Today's free visits are used up for everybody. It goes on at ${from}.`);
@@ -27,7 +30,10 @@ export class UsedUp extends Refused {
 /** Why a request was turned away. Our own limits say when to come back; the host's doesn't. */
 export function refusal(response: Response, why?: string): Refused {
   if (response.status !== 429) return new Refused(response.status, why ?? `The server answered ${response.status}`);
-  return why === undefined && !response.headers.has("retry-after") ? new UsedUp() : new Refused(429, why ?? "That was a lot at once. Please wait a moment.");
+  const seconds = response.headers.get("retry-after");
+  if (why === undefined && !seconds) return new UsedUp();
+  // Of a minute's calls, a minute at the most; of a day's, until midnight.
+  return Object.assign(new Refused(429, why ?? "That was a lot at once. Please wait a moment."), { forToday: Number(seconds) > 60 });
 }
 
 /** The server's side; the test has its own. */
