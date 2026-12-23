@@ -16,7 +16,7 @@ cd stock-desk
 ./start
 ```
 
-Open [localhost:4600](http://localhost:4600). The first start installs dependencies. Search for a stock straight away. Reports can show **Partial** while price histories download, typically about 40 minutes. [Settings and startup details](docs/settings.md) cover Windows, storage and updates.
+Open [localhost:4600](http://localhost:4600). The first start installs dependencies. Search for a stock straight away. Reports and screens fill from the first minutes, the most widely held stocks first, and say **Partial** until all price histories are there: typically about 40 minutes, and only the first time. [Settings and startup details](docs/settings.md) cover Windows, storage and updates.
 
 ## What you can do
 

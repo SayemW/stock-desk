@@ -170,8 +170,7 @@ function setRankings(next: Rankings, progress: string, late?: Late | null) {
   const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
   $("#download").textContent = progress;
-  $("#late").textContent = late ? `Data of ${dayText(late.day)}` : "";
-  $("#late").title = late?.text ?? "";
+  Object.assign($("#late"), { textContent: "", title: "", className: "" }, late);
   sayAsOf();
   panels.refresh("technical");
   // The groups are worked out along with the ratings: just after the start there are none yet.

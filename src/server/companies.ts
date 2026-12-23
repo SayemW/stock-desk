@@ -1,5 +1,5 @@
 // Every company's figures and industry, for ratings, screens and industry groups.
-import { covers } from "./bulk.ts";
+import { bulkSplits, covers } from "./bulk.ts";
 import { countable, db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
 import { everySplit } from "./old-splits.ts";
@@ -8,12 +8,13 @@ import { companyRecord, filingState } from "./sec.ts";
 import { oldSplits } from "./yahoo.ts";
 import { companyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
+import { basisOf, companyOnShares, newShares, olderOnShares } from "../shared/later-splits.ts";
 import { shortFigures, type OlderFigures, type ShortFigures } from "../shared/older-figures.ts";
 import { hasFigures, isRecent } from "../shared/periods.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import { inSingleShares } from "../shared/share-units.ts";
 import type { Growth } from "../shared/screens.ts";
-import type { AdjustedEps, Company, Period } from "../shared/types.ts";
+import type { AdjustedEps, Company, Period, Split } from "../shared/types.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS companies (
   symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT
@@ -63,9 +64,15 @@ export function companyStatus(symbols: string[], running: boolean): CompanyStatu
   };
 }
 
+/** How many of today's shares a share of a row's figures has become, by the splits that its prices know. */
+function sharesSince({ filed, checked_at }: Record<string, unknown>, splits: readonly Split[]): number {
+  const basis = splits.length ? basisOf(String(filed)) : null;
+  return basis ? newShares(basis, new Date(Number(checked_at)).toISOString().slice(0, 10), splits) : 1;
+}
+
 /** SEC's share count comes before Yahoo's, and earnings per share are estimated where none are filed. */
-function fromStored(symbol: string, data: string, day: string | undefined): Company {
-  const stored = JSON.parse(data) as Company;
+function fromStored(row: Record<string, unknown>, splits: readonly Split[], day: string | undefined): Company {
+  const symbol = String(row.symbol), stored = companyOnShares(JSON.parse(String(row.data)) as Company, sharesSince(row, splits));
   const company = inSingleShares(day ? companyOn(stored, day) : stored);
   const counted = { ...company, shares: company.shares ?? yahooShares(symbol, day) };
   return estimated(counted, counted);
@@ -74,22 +81,22 @@ function fromStored(symbol: string, data: string, day: string | undefined): Comp
 /** Each of `symbols` whose figures are here, one at a time; with a past `day`, as they were known then. */
 export function* allCompanies(symbols: Iterable<string>, day?: string): Generator<Company> {
   const wanted = new Set(symbols);
-  for (const row of db.prepare("SELECT symbol, data FROM companies WHERE data IS NOT NULL ORDER BY symbol").iterate()) {
+  for (const row of db.prepare("SELECT symbol, filed, checked_at, data FROM companies WHERE data IS NOT NULL ORDER BY symbol").iterate()) {
     const symbol = String(row.symbol);
-    if (wanted.has(symbol)) yield fromStored(symbol, String(row.data), day);
+    if (wanted.has(symbol)) yield fromStored(row, bulkSplits(symbol), day);
   }
 }
 
-/** One company's figures, without going through all of them. */
-export function storedCompany(symbol: string, day?: string): Company | undefined {
-  const row = db.prepare("SELECT data FROM companies WHERE symbol = ? AND data IS NOT NULL").get(symbol);
-  return row && fromStored(symbol, String(row.data), day);
+/** One company's figures, without going through all of them. `splits`: those of the prices they're shown with. */
+export function storedCompany(symbol: string, day?: string, splits: readonly Split[] = bulkSplits(symbol)): Company | undefined {
+  const row = db.prepare("SELECT symbol, filed, checked_at, data FROM companies WHERE symbol = ? AND data IS NOT NULL").get(symbol);
+  return row && fromStored(row, splits, day);
 }
 
 /** The quarters and years from before those in `storedCompany`. */
-export function olderFigures(symbol: string): ShortFigures | null {
-  const data = db.prepare("SELECT older FROM companies WHERE symbol = ?").get(symbol)?.older;
-  return data ? JSON.parse(String(data)) as ShortFigures : null;
+export function olderFigures(symbol: string, splits: readonly Split[] = bulkSplits(symbol)): ShortFigures | null {
+  const row = db.prepare("SELECT filed, checked_at, older FROM companies WHERE symbol = ?").get(symbol);
+  return row?.older ? olderOnShares(JSON.parse(String(row.older)) as ShortFigures, sharesSince(row, splits)) : null;
 }
 
 /** A failure keeps the figures there already. */

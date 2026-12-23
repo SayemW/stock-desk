@@ -318,10 +318,10 @@ function shown({ rows, older = [], years = [], growth: { quarters: { end, now, t
   return quarters.length ? { quarters, older: some(older), years: some(years), growth: end !== null && now !== null && then !== null ? { end, now, then, how } : null } : null;
 }
 
-/** What is kept of a company; null where nothing has been read, or it calls nothing adjusted. */
-export function adjustedOf(symbol: string): AdjustedEps | null {
+/** What is kept of a company; null where nothing has been read, or it calls nothing adjusted. `splits`: those of the prices it's shown with. */
+export function adjustedOf(symbol: string, splits: readonly Split[] = bulkSplits(symbol)): AdjustedEps | null {
   const kept = keptIn(db.prepare("SELECT reader, data FROM adjusted WHERE symbol = ?").get(symbol));
-  return kept && shown(onShares(kept, bulkSplits(symbol)));
+  return kept && shown(onShares(kept, splits));
 }
 
 /** The same for every company that has any. */
