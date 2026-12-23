@@ -64,6 +64,8 @@ jobs:
           READ_BEFORE: read-before/stock-desk.sqlite
           # Optional: the address SEC asks for. Sent to SEC only.
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+          # Everybody is asked as before, and the log says whom SEC's lists of filings would have missed (docs/data.md).
+          SEC_LISTS: compare
       # Kept after a failure too: the next run carries on from there.
       - id: keep
         if: always() && steps.yahoo.outputs.there == 'true'

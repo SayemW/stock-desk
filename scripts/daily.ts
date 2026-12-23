@@ -4,12 +4,14 @@
 import { readNewReleases } from "./daily-adjusted.ts";
 import { changesSince, checkDay, lastKnown } from "./daily-facts.ts";
 import { writePublic } from "./public-files.ts";
+import { modeOf, whomToAsk } from "./sec-due.ts";
+import * as adjusted from "../src/server/adjusted.ts";
 import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
-import { downloadCompanies } from "../src/server/companies.ts";
+import { downloadCompanies, FROM_SEC } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
 import { foundOn, openOn } from "../src/server/found-splits.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
-import { rankAll } from "../src/server/rankings.ts";
+import { ownRanks, rank } from "../src/server/refresh.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { ownFiles } from "../src/server/sec.ts";
 import { history, updatedHistory } from "../src/server/yahoo.ts";
@@ -41,11 +43,13 @@ async function bringUpToDate(symbols: string[], session: string) {
   console.log(`First trading day known for ${known} of ${days.length} stocks with prices`);
   const said = (list: string[]) => `${list.length}${list.length ? ` (${list.join(", ")})` : ""}`;
   console.log(`Unlisted splits found on their first day: ${said(foundOn(session))}; jumps that nothing explains yet: ${said(openOn(session))}`);
+  const { state, report } = await whomToAsk(symbols, modeOf(process.env.SEC_LISTS)), source = { ...FROM_SEC, state };
   // After the prices: earnings per share depend on the splits.
-  for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { since, progress: progress(name) });
+  for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { source, since, progress: progress(name) });
   console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}`);
+  report();
   // After the figures, which have just asked who filed something new.
-  await readNewReleases(symbols);
+  await readNewReleases(symbols, { read: (symbol) => adjusted.bringUpToDate(symbol, { ...adjusted.FROM_SEC, state }) });
   await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });
 }
 
@@ -61,6 +65,8 @@ await history("^GSPC");
 await bringUpToDate(symbols, session);
 console.log(changesSince(before, lastKnown(db, wanted)));
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
-const day = checkDay(db, { session, symbols, index, rankings: await rankAll(symbols, index) });
+// As the website and the app do it, so that the same data gives the same ratings.
+await rank();
+const day = checkDay(db, { session, symbols, index, rankings: ownRanks() });
 const manifest = await writePublic(day, out, WITH_PRICES);
 console.log(JSON.stringify({ ...manifest, failed: manifest.failed.length }, null, 2));
