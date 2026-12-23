@@ -1,6 +1,7 @@
 // One evening's prices with few requests: what is kept, a month of closes for 20 stocks at once to hold it against,
 // and whole only those that need it. Without a history all are fetched whole, by the same way.
 import { download, saveHistory } from "./bulk.ts";
+import { HttpError } from "./fetch.ts";
 import { bulk, putRight, rawRecent, repaired } from "./yahoo.ts";
 import { isLarge, openOn } from "./found-splits.ts";
 import { firstDifference, keepWhole, onTurn } from "../shared/catch-up.ts";
@@ -8,8 +9,9 @@ import { readCloses } from "../shared/closes.ts";
 import { canBe, type RawBar, type RawStock } from "../shared/kept.ts";
 import { newYork } from "../shared/calendar.ts";
 import { KEPT } from "../shared/past-day.ts";
-import { monthUrl, readSpark, SPARK_MOST, yahooName, type SparkAnswer } from "../shared/spark.ts";
+import { monthUrl, readSpark, SPARK_MOST, yahooName, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
+import { hasVolume } from "../shared/volume.ts";
 
 /** Where prices come from; the tests have their own. */
 export interface Source {
@@ -35,27 +37,35 @@ const raw = ({ time, open, high, low, close, volume }: Bar): RawBar => ({ time, 
 const COMMON = 5;
 
 /** What a month of closes says of a stock that is kept: the day to add, null for none, or why it has to be fetched whole. */
-function look(kept: RawStock, answer: { closes: ReadonlyMap<string, number>; day: RawBar | null }, session: string): { add: RawBar | null } | Reason {
+function look(kept: RawStock, answer: { closes: ReadonlyMap<string, number>; day: RawBar | null; isListed: boolean }, session: string): { add: RawBar | null } | Reason {
   const bars = kept.bars.map(shown), had = new Set(bars.map((b) => b.time)), last = bars.at(-1);
   const common = bars.filter((b) => b.time < session && answer.closes.has(b.time));
+  // Before the closes: those from before such a jump aren't read at all, as it may be a split.
+  const { day } = answer, isJump = day && isLarge([...bars.filter((b) => b.time < session), { ...shown(day), open: day.close }]);
+  if (isJump) return "jumped";
   if (!last || common.length < COMMON || firstDifference(common, answer.closes)) return "differs";
   // A day that nobody has is lost: that is no reason to ask for this stock alone.
   if ([...answer.closes.keys()].some((day) => day > common[0]!.time && day < session && !had.has(day))) return "behind";
-  if (!answer.day) return answer.closes.has(session) ? "behind" : { add: null };
-  return isLarge([...bars.filter((b) => b.time < session), { ...shown(answer.day), open: answer.day.close }]) ? "jumped" : { add: answer.day };
+  return !day && answer.isListed ? "behind" : { add: day };
 }
 
+/** Whether the short answer has all of a day: its price is within its range, but for Yahoo's rounding, and it has a volume. */
+const isAll = ({ price, high, low, volume }: SparkDay): boolean =>
+  !!high && !!low && price > 0 && price <= high * 1.01 && price >= low * 0.99 && volume !== null && volume >= 0 && hasVolume({ volume, high, low });
+
 /**
- * The month of each stock: its closes, and the session's day where the answer has all of it. The session is over, so its
- * day is whole also where a stock last traded hours before the bell (`partial` goes by that last trade).
+ * The month of each stock: its closes, the session's day where the answer has all of it, and whether it lists that day. The
+ * session is over, so its day is whole also where a stock last traded hours before the bell (`partial` goes by that last trade).
  */
 function readMonth(answer: SparkAnswer, session: string) {
-  const days = readSpark(answer);
+  const days = readSpark(answer), latest = new Map(answer.spark.result?.map(({ symbol, response }) => [symbol, response?.[0]?.timestamp?.at(-1)]));
   return new Map([...readCloses(answer)].map(([name, { days: times, close }]) => {
     const now = days.get(name), known = times.flatMap((time, i) => (close[i] == null ? [] : [[time, close[i]] as const]));
-    const isWhole = now && newYork(now.at).day === session && now.high && now.low && now.volume !== null;
+    const isWhole = now && newYork(now.at).day === session && isAll(now);
     const day = isWhole ? { time: session, open: null, high: Math.max(now.high!, now.price), low: Math.min(now.low!, now.price), close: now.price, volume: now.volume! } : null;
-    return [name, { closes: new Map(known.filter(([time]) => time <= session)), day: day && canBe(day) ? day : null }];
+    // Listed without a price that can be, it isn't known. One that isn't listed didn't trade.
+    const at = latest.get(name), isListed = at !== undefined && newYork(at * 1000).day === session;
+    return [name, { closes: new Map(known.filter(([time]) => time <= session)), day: day && canBe(day) ? day : null, isListed }];
   }));
 }
 
@@ -87,6 +97,22 @@ export interface Prices { whole: Map<string, RawStock>; changed: Map<string, Raw
 const MANY = 0.1;
 /** Fewer than this can be chance. */
 const SOME = 5;
+
+/** So many questions may stay without an answer. With more of them Yahoo is out of reach, and the evening is for later. */
+const UNANSWERED = 3;
+
+/** Asks for a month, and once more in a minute. After that these stocks are asked for one by one, but not where Yahoo wants fewer questions. */
+function patient(month: Source["month"]): Source["month"] {
+  let unanswered = 0;
+  return async (symbols) => {
+    try {
+      return await month(symbols).catch(() => new Promise((again) => setTimeout(again, 60_000)).then(() => month(symbols)));
+    } catch (error) {
+      if ((error instanceof HttpError && error.status === 429) || ++unanswered > UNANSWERED) throw error;
+      return { spark: { result: [] } };
+    }
+  };
+}
 
 /** What the month says of each stock that is kept: its new day, or why it has to be fetched whole. */
 async function lookAtAll(asked: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, month: Source["month"]) {
@@ -134,7 +160,7 @@ async function openAgain(session: string, kept: ReadonlyMap<string, RawStock>, s
  */
 export async function takeEvening(symbols: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, isThere = false, source: Source = YAHOO): Promise<Prices> {
   const asked = symbols.filter((s) => kept.has(s)), whole: Prices["whole"] = new Map();
-  const { alone, changed } = await lookAtAll(isThere ? [] : asked, session, kept, source.month);
+  const { alone, changed } = await lookAtAll(isThere ? [] : asked, session, kept, patient(source.month));
   for (const symbol of symbols) if (!kept.has(symbol)) alone.set(symbol, "new");
   const turn = isThere ? [] : onTurn(asked.filter((s) => !alone.has(s)), new Map([...kept].map(([s, k]) => [s, k.whole])), session);
   for (const symbol of turn) alone.set(symbol, "turn");
