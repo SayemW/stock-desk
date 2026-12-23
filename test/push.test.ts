@@ -12,7 +12,7 @@ import { keep } from "../src/functions/own.ts";
 import { inLine, isPushService, MOST_SENT, MOST_TOLD } from "../src/functions/push.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { ruleOf } from "../src/server/online.ts";
-import { makeTimed, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
+import { makeTimed, untilSettled, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
 import { FORM, type KnownFile } from "../src/shared/ready.ts";
 import type { SparkDay } from "../src/shared/spark.ts";
 import { testD1 } from "./d1.ts";
@@ -328,4 +328,9 @@ test("there is one key for good, also when two ask first at once, and no answer 
   const kept = sqlite.prepare("SELECT * FROM push_key").all();
   assert.equal(kept.length, 1);
   assert.ok(texts[0]!.includes(String(kept[0]!.public)) && !texts[0]!.includes(String(kept[0]!.private)));
+});
+
+test("a check waits until Yahoo has the minute that has just ended", () => {
+  const at = Date.UTC(2026, 11, 23, 18, 0);
+  assert.deepEqual([at, at + 400, at + 6000, at + 59_999].map(untilSettled), [6000, 5600, 0, 0]);
 });

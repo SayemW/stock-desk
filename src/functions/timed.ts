@@ -87,6 +87,12 @@ async function tell(env: Env, met: readonly Met<Waiting>[], now: number): Promis
 /** What a minute did, for the log: numbers only, never who or what. */
 export interface Minute extends Sent { stocks: number; met: number; later: number; failed: number }
 
+/** So long after a minute's end Yahoo has it with its high and low: 24 of 25 within 5 seconds, five stocks on 23 December 2026. */
+const SETTLED = 6000;
+
+/** How long to wait before a check, in ms. Right on the minute, a price that only touched a level would show at the next check. */
+export const untilSettled = (now: number) => Math.max(0, SETTLED - (now % 60_000));
+
 export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, minutes }) {
   const memory: Memory = {};
 
