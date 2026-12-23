@@ -1,6 +1,6 @@
 // What an open page does when a newer build of it, or a night of another form, is there: `npm run test:page`.
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { after, before, beforeEach, test } from "node:test";
 import { openBrowser, type Page } from "../../scripts/browser.ts";
 import { openDesk, STOCKS } from "./desk.ts";
@@ -73,10 +73,10 @@ test("the same build isn't begun anew, however many nights come", async () => {
 test("where the newest night has another form and the newer build is there, the page begins anew at once", async () => {
   await page.tab.evaluate(() => sessionStorage.clear());
   night = "2099-01-01-f99-2230";
-  build = "a third";
+  build = "third";
   await page.open("about:blank");
   await page.open(`${desk.site}#${symbol}`);
-  await page.tab.waitForFunction(() => sessionStorage.getItem("begun-for")?.startsWith("a third"));
+  await page.tab.waitForFunction(() => sessionStorage.getItem("begun-for")?.startsWith("third"));
   // It gets this same build again, and then still works without the night.
   await page.tab.waitForFunction(() => document.querySelector("#legend")?.textContent);
 });
@@ -94,9 +94,14 @@ test("what a click opens is fetched beforehand, so an upload can't take it away"
 });
 
 test("and where it's gone all the same, the page begins anew", async () => {
-  // The route from before still takes the parts away.
-  build = "a fourth";
+  await page.tab.unroute("**/part-*.js");
+  await page.tab.evaluate(() => sessionStorage.clear());
+  build = "fourth";
+  // Only what's fetched later: without the others the page wouldn't start.
+  const later = new Set(readdirSync("dist").filter((f) => f.endsWith(".js")).flatMap((f) => [...readFileSync(`dist/${f}`, "utf8").matchAll(/import\("\.\/(part-\w+\.js)"\)/g)].map((m) => m[1]!)));
+  assert.ok(later.size);
+  await page.tab.route((url) => later.has(url.pathname.slice(1)), (route) => route.fulfill({ status: 404 }));
   await page.open("about:blank");
-  await page.open(`${desk.site}#${symbol}`).catch(() => {});
-  await page.tab.waitForFunction(() => sessionStorage.getItem("begun-for")?.startsWith("a fourth"));
+  await page.open(`${desk.site}#${symbol}`);
+  await page.tab.waitForFunction(() => sessionStorage.getItem("begun-for")?.startsWith("fourth"));
 });
