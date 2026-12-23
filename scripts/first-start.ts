@@ -44,6 +44,9 @@ function end(why: string, code: number): never {
   process.exit(code);
 }
 
+// Node would print the error's own text.
+for (const what of ["uncaughtException", "unhandledRejection"]) process.on(what, () => end("It ended with an error that nothing caught", 1));
+
 const { status, ranks } = await import("../src/server/refresh.ts"), { stocksOf } = await import("../src/server/measures.ts");
 const { db } = await import("../src/server/db.ts");
 await import("../src/server/main.ts");
