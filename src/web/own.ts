@@ -124,6 +124,17 @@ export class Own {
     this.onChange();
   }
 
+  /** The server's latest answer to a question, for when it can't be reached. Kept only for a person, with the rest of their copy; it's never sent. */
+  noteAnswer(question: string, answer: unknown) {
+    if (this.#person === null) return;
+    // Without room for it the page works all the same.
+    try { this.#store.setItem(`${this.#start()}answer:${question}`, JSON.stringify(answer)); } catch { /* as above */ }
+  }
+
+  lastAnswer<T>(question: string): T | null {
+    return this.#person === null ? null : JSON.parse(this.#store.getItem(`${this.#start()}answer:${question}`) ?? "null") as T | null;
+  }
+
   /** What the server doesn't have yet, also after a reload. */
   unsent = (person = this.#person) => this.#ids("unsent", person);
   /** What the account has no room for, or doesn't take: it stays in this browser. */
