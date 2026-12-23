@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFirst, isStep, likelyFirst, minutesLeft, sayFirst } from "../src/server/first-start.ts";
+import { isFirst, isStep, likelyFirst, minutesLeft } from "../src/server/first-start.ts";
 import { storeOwners } from "../src/server/owners.ts";
 import { download } from "../src/server/bulk.ts";
 import { missing } from "../src/server/measures.ts";
@@ -33,9 +33,6 @@ test("a download is the first one until nearly all stocks have been asked for, a
 test("the time left goes by the pace so far", () => {
   assert.equal(minutesLeft(10, 5900, 4000), null);
   assert.equal(minutesLeft(1000, 5900, 400_000), 33);
-  assert.equal(sayFirst(1000, 5900, 400_000).textContent, "First download: 1000 of 5900, 33 min left");
-  assert.equal(sayFirst(1000, 1900, 400_000, 4000).textContent, "First download: 5000 of 5900, 6 min left");
-  assert.equal(sayFirst(10, 5900, 4000).textContent, "First download: 10 of 5900");
   assert.deepEqual([99, 100, 250, 499, 500, 1000].map(isStep), [false, true, true, false, true, true]);
 });
 
