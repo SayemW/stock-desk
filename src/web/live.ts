@@ -3,7 +3,7 @@
 import { MOST_LIVE, type LiveAnswer, type LiveQuote } from "../shared/live.ts";
 import { post } from "./api.ts";
 
-export const PACE = { open: 5000, rows: 20_000, quiet: 60_000 };
+export const PACE = { open: 5000, quiet: 60_000, rows: 20_000 };
 /** Always asked for: every stock's strength line is measured against it. */
 export const INDEX = "^GSPC";
 
