@@ -29,20 +29,22 @@ export function daysBefore(s: Series, last: number): Before | null {
 }
 
 function fiftyDays(s: Series, last: number): Before["fifty"] {
-  const from = last - AVERAGED + 1;
-  if (from < 0) return null;
-  let days = 0, total = 0, dollars = 0, up = 0, down = 0;
-  for (let i = from + 1; i <= last; i++) {
-    const close = s.close[i]!, before = s.close[i - 1]!, volume = s.volume[i]!;
-    if (!hasVolume({ volume, high: s.high[i]!, low: s.low[i]! })) continue;
-    days++;
-    total += volume;
-    dollars += close * volume;
-    if (close > before) up += volume;
-    else if (close < before) down += volume;
+  const oldest = last - AVERAGED + 1;
+  if (oldest < 0) return null;
+  let days = 0, total = 0, dollars = 0, up = 0, down = 0, average = 0;
+  for (let i = last; i >= oldest; i--) {
+    const close = s.close[i]!, before = s.close[i - 1]!, volume = s.volume[i]!, isKnown = Number(hasVolume({ volume, high: s.high[i]!, low: s.low[i]! }));
+    if (i === oldest) average = (total + volume) / (days + isKnown);
+    else {
+      days += isKnown;
+      total += volume;
+      dollars += close * volume;
+      if (close > before) up += volume;
+      else if (close < before) down += volume;
+    }
   }
-  const oldest = s.volume[from]!, isKnown = hasVolume({ volume: oldest, high: s.high[from]!, low: s.low[from]! }), more = (AVERAGED - 1) / days;
-  return days ? { average: (oldest + total) / (days + Number(isKnown)), volume: total * more, dollars: dollars * more, up: up * more, down: down * more } : null;
+  const more = (AVERAGED - 1) / days;
+  return days ? { average, volume: total * more, dollars: dollars * more, up: up * more, down: down * more } : null;
 }
 
 function ranges(s: Series, last: number): number | null {

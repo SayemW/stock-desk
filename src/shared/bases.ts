@@ -1,13 +1,8 @@
 // Finds bases (consolidations after an advance) in daily bars, and the breakouts from them.
 // Each day is judged from the days before it, so the answer for a past day never depends on what
 // came later. The thresholds are a first choice, not a standard.
-import { averageVolume } from "./series.ts";
 import type { Bar } from "./types.ts";
-
-/** Whether the page has the patterns at all. Off until they are found by the well-known rules; everything that shows one asks here. */
-export const PATTERNS: boolean = false;
-/** The measure that goes by them. While they're off, what someone saved with it is passed over and kept. */
-export const PATTERN_MEASURE = "toPivot";
+import { hasVolume } from "./volume.ts";
 
 export type BaseType = "flat base" | "cup with handle" | "cup" | "double bottom";
 
@@ -170,14 +165,21 @@ function test(base: Base, bar: Bar): boolean {
   return bar.low < base.low;
 }
 
+/** 1 for a day whose volume is known, else 0. */
+const countOf = (bar: Bar | undefined) => Number(!!bar && hasVolume(bar));
+
 /** All bases broken out of, oldest first, then the one forming now if there is one. */
 export function findBases(bars: Bar[]): Base[] {
   const found: Base[] = [];
   let start = 0; // the high the current base would hang from
   let stage = 0;
-  const averages = averageVolume(bars, 50);
+  let volume = 0, known = 0; // of the 50 days before the current one, and how many of them have a volume that is known
 
   for (const [i, bar] of bars.entries()) {
+    const average = i >= 50 ? volume / known : null, gone = bars[i - 50];
+    volume += bar.volume - (gone?.volume ?? 0);
+    known += countOf(bar) - countOf(gone);
+
     const last = found.at(-1);
     if (last && test(last, bar)) stage = 0;
     if (i === 0) continue;
@@ -185,7 +187,7 @@ export function findBases(bars: Bar[]): Base[] {
     const s = shape(bars, start, i - 1);
     if (s && bar.close > buyPoint(s) && advanced(bars, start)) {
       stage++;
-      found.push({ ...describe(bars, [start, i], s, "broken out", stage), volumeRatio: breakoutVolume(bar, averages[i - 1]!) });
+      found.push({ ...describe(bars, [start, i], s, "broken out", stage), volumeRatio: breakoutVolume(bar, average) });
       start = i;
     } else start = nextStart(bars, start, i, s);
   }

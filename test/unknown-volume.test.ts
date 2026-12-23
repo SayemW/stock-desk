@@ -5,7 +5,7 @@ import { findBases } from "../src/shared/bases.ts";
 import { fullDayValues, daysBefore } from "../src/shared/full-day.ts";
 import { fullDay, pack } from "../src/shared/measures.ts";
 import { volumePressure } from "../src/shared/pressure.ts";
-import { judge } from "../src/shared/reports.ts";
+import { judge } from "../src/shared/report-builder.ts";
 import { onDays, ranksOn } from "../src/shared/strength.ts";
 import type { Bar } from "../src/shared/types.ts";
 import { hasVolume } from "../src/shared/volume.ts";
@@ -56,9 +56,9 @@ test("a stock that didn't trade for a day keeps that 0 in its average", () => {
   near(figures(flat).avgVolume, whole.slice(-50).reduce((sum, b, i) => sum + (i === 40 ? 0 : b.volume), 0) / 50, 1e-9, "average");
 });
 
-test("buying and selling pressure leaves the day out", () => {
+test("buying and selling pressure takes the day by its prices, as on a usual volume", () => {
   const right = volumePressure(whole)!.score;
-  for (const back of [0, 1, 5]) assert.ok(Math.abs(volumePressure(lacking(back))!.score - right) < 0.4, `${back} back`);
+  for (const back of [0, 1, 5]) assert.ok(Math.abs(volumePressure(lacking(back))!.score - right) < 0.1, `${back} back`);
   assert.equal(volumePressure(whole.map((b) => ({ ...b, volume: 0 }))), null);
 });
 

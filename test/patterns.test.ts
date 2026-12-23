@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { StockAlert } from "../src/shared/alerts.ts";
-import { PATTERNS } from "../src/shared/bases.ts";
+import { currentBase, findBases } from "../src/shared/bases.ts";
+import { PATTERNS } from "../src/shared/patterns.ts";
 import { MEASURES, validRule } from "../src/shared/measures.ts";
-import { isReport, REPORTS, reportBuilder } from "../src/shared/reports.ts";
+import { reportBuilder } from "../src/shared/report-builder.ts";
+import { isReport, REPORTS } from "../src/shared/reports.ts";
 import type { Bar } from "../src/shared/types.ts";
 import { makeAlertStore } from "../src/web/alert-store.ts";
 import { makeBases } from "../src/web/bases.ts";
@@ -36,7 +38,7 @@ function storage(entries: Record<string, unknown>) {
 test("the chart draws a base only with the patterns on", () => {
   const { chart, series } = fakeChart({}, 40), bars = breakout(), titles: unknown[] = [];
   Object.assign(series, { createPriceLine: ({ title }: { title: string }) => titles.push(title), removePriceLine() {} });
-  const drawn = (on: boolean) => makeBases(chart, series, "olive", on).show(bars, bars, "D");
+  const drawn = (on: boolean) => makeBases(chart, series, "olive", () => (on ? { currentBase, findBases } : null)).show(bars, bars, "D");
   assert.deepEqual(drawn(false), { markers: [], levels: [] });
   assert.deepEqual(titles, []);
   assert.ok(drawn(true).markers.length);
