@@ -21,7 +21,7 @@ const hasRow = ({ rows }: Table, label: RegExp) => rows.some((row) => {
 });
 
 /** Without the names, addresses and numbers for the press, which often stand right before the first table. */
-const withoutContacts = (text: string) => text.replace(/^.*(?:\S@\S+|\(?\b\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b)/s, "").trimStart();
+const withoutContacts = (text: string) => text.replace(/^.*(?:\S@\S+|\+\d{1,3}[ .(-]*\d[\d ().-]{5,}\d|\(?\b\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b)/s, "").trimStart();
 const hasContact = (text: string) => withoutContacts(text) !== text.trimStart();
 
 export function statementsOf(html: string): Short[] {
