@@ -48,4 +48,6 @@ test("only recent reports are asked for, the newest first and four at most", asy
   const found = await filesOf([without, ...ends.map(report)], async (_, { url }) => (asked.push(url), {}), Date.parse("2026-12-23"));
   assert.deepEqual(asked.map((url) => url.split("/").at(-2)), ["0262610", "0262609", "0262606"]);
   assert.equal(found.length, 3);
+  // The newest of a company abroad may be of more than a year ago.
+  assert.equal((await filesOf([{ ...report("2025-09-30"), form: "20-F" }, report("2025-09-30")], async () => ({}), Date.parse("2026-12-23"))).length, 1);
 });

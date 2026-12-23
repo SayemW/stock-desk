@@ -86,6 +86,25 @@ export async function storedDay(symbols: Iterable<string>): Promise<string | nul
   return most?.[0] ?? null;
 }
 
+/** So many stocks say which days there were; all of them would take too long. */
+const ASKED = 200;
+
+/**
+ * The days up to `last` on which most stocks have a price, oldest first. Goes by some of those that
+ * reach that day: the few that hardly trade miss days, but not most.
+ */
+export function tradedDays(symbols: Iterable<string>, last: string): string[] {
+  const wanted = new Set(symbols), days = new Map<string, number>();
+  const rows = db.prepare(`SELECT symbol, bars FROM prices WHERE outcome = 'ok' AND json_extract(bars, '$[#-1].time') = ? ORDER BY symbol`).iterate(last);
+  let asked = 0;
+  for (const { symbol, bars } of rows) {
+    if (!wanted.has(String(symbol))) continue;
+    for (const { time } of JSON.parse(String(bars)) as Bar[]) days.set(time, (days.get(time) ?? 0) + 1);
+    if (++asked === ASKED) break;
+  }
+  return [...days].flatMap(([day, n]) => (n > asked / 2 ? [day] : [])).sort();
+}
+
 /**
  * The daily bars of each of `symbols` that has them, one at a time so that they needn't all be in
  * memory. After a failed refresh these are the older bars, and `bulkStatus` isn't complete.

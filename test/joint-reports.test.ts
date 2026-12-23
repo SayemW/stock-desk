@@ -84,11 +84,38 @@ test("a company with a report missing is fetched again, one without isn't", asyn
 test("the panel shows a company's own figures when SEC's lists fail, and the stored record waits for them", async (t) => {
   const put = db.prepare("INSERT INTO cache (key, value, fetched_at) VALUES (?, ?, ?)");
   put.run("cik:2:OWN", "5", Date.now());
-  put.run("submissions:4:5", JSON.stringify({ tickers: ["OWN"], sic: "", industry: "", announcements: [], succeeded: null,
+  put.run("submissions:5:5", JSON.stringify({ tickers: ["OWN"], sic: "", industry: "", announcements: [], succeeded: null,
     reports: [{ form: "10-Q", accn: "b", end: day(400), filed: day(360) }, { form: "10-Q", accn: "a", end: q1, filed: day(110) }] }), Date.now());
   put.run("facts:5", JSON.stringify(facts(sales("a", q1, 10))), Date.now());
   t.mock.method(globalThis, "fetch", async (url: string) =>
     (url.includes("/companyfacts/") ? new Response(JSON.stringify(facts(sales("a", q1, 10)))) : new Response("", { status: 500 })));
   assert.deepEqual((await companyFinancials("OWN", [])).quarters.map((q) => q.sales), [10]);
   await assert.rejects(companyRecord("OWN", 5, []), /500/);
+});
+
+test("of a yearly report from abroad SEC's data may have the shares alone, and the rest comes from its own file", async (t) => {
+  const [last, before] = [day(300), day(665)], year = (end: string, val: number) => ({ accn: "y1", start: day(665 + 364), end, val, filed: day(560), form: "20-F" });
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    asked.push(url);
+    if (url.includes("/submissions/")) {
+      return new Response(JSON.stringify({ tickers: ["TAI"], sic: "3674", sicDescription: "Semiconductors", filings: { recent: {
+        form: ["6-K", "20-F", "20-F"], filingDate: [day(20), day(190), day(560)], reportDate: [day(50), last, before], accessionNumber: ["k", "y2", "y1"], items: ["", "", ""], primaryDocument: ["k.htm", "y2.htm", "y1.htm"], isInlineXBRL: [0, 1, 1],
+      } } }));
+    }
+    if (url.endsWith("/CIK0000000009.json")) {
+      return new Response(JSON.stringify({ facts: { "ifrs-full": { Revenue: { units: { TWD: [year(before, 2894)] } } }, dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ accn: "y2", end: last, val: 25, filed: day(190), form: "20-F" }] } } }, srt: { StockRepurchased: { units: { shares: [{ accn: "y2", end: last, val: 3, filed: day(190), form: "20-F" }] } } } } }));
+    }
+    // As in a 40-F, whose figures are in an attachment.
+    if (url.endsWith("/y2/index.json")) return new Response(JSON.stringify({ directory: { item: [{ name: "y2.htm" }, { name: "accounts_htm.xml" }] } }));
+    if (url.endsWith("/y2/accounts_htm.xml")) {
+      return new Response(`<xbrl><context id="c"><entity><identifier scheme="x">0000000009</identifier></entity><period><startDate>${day(664)}</startDate><endDate>${last}</endDate></period></context>
+        <unit id="t"><measure>iso4217:TWD</measure></unit><ifrs-full:Revenue contextRef="c" unitRef="t">3809</ifrs-full:Revenue></xbrl>`);
+    }
+    return new Response("", { status: 404 });
+  });
+  const { years, quarters, missing, currency } = await companyRecord("TAI", 9, []).then((r) => ({ ...r, missing: r.older.missing }));
+  assert.deepEqual([years.map((y) => [y.end, y.sales]), quarters, missing, currency], [[[before, 2894], [last, 3809]], [], [], "TWD"]);
+  assert.equal(asked.some((url) => url.includes("/frames/")), false, "no other company has it");
+  assert.deepEqual(asked.filter((url) => url.includes("/y2/")).map((url) => url.split("/").at(-1)), ["y2_htm.xml", "index.json", "accounts_htm.xml"]);
 });

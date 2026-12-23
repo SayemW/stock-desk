@@ -80,9 +80,9 @@ function headingOf(cell: Cell, heads: readonly Cell[][], before: string): Headin
   return completed(heading, ...titles, ...corner, before.slice(-250));
 }
 
-/** The figures of a row, without its label. */
+/** The figures of a row, without its label. A total often has none, and then its first figure stands under a heading. */
 const amountsOf = (cells: readonly Cell[]) => cells.flatMap((cell, i) => {
-  const amount = i === 0 || isYear(cell.text) ? null : amountOf(cell, cells[i + 1]);
+  const amount = (i === 0 && cell.from === 0) || isYear(cell.text) ? null : amountOf(cell, cells[i + 1]);
   return amount ? [{ cell, amount }] : [];
 });
 
@@ -96,7 +96,7 @@ function isOfPeriod(cells: readonly Cell[]): boolean {
 function rowsOf({ rows, before }: Table): Row[] {
   let heads: Cell[][] = [], above = "", reading = false;
   return rows.map((row) => row.filter((c) => c.text)).filter((cells) => cells.length).flatMap((cells): Row[] => {
-    const amounts = amountsOf(cells), label = cells[0]!.text;
+    const amounts = amountsOf(cells), label = cells[0] === amounts[0]?.cell ? "" : cells[0]!.text;
     if (amounts.length) {
       reading = true;
       const unit = unitOf([...heads.flat().map((c) => c.text).reverse(), before.slice(-250)]);
@@ -168,6 +168,17 @@ function agreed(matches: readonly Match[]): Match | "no row" | "several" {
  */
 const isAgainst = (best: Match, any: readonly Match[]) => any.some((m) => Math.abs(m.value - best.value) > 0.501 * Math.max(m.step, best.step));
 
+const OUTSIDE = /(?=.*\b(?:income|earnings|loss|profit)(?![a-z]))(?=.*(?:\bnon-?\s?controlling|\bminority))/i;
+
+/**
+ * Whether others than the shareholders have a part of this profit that they didn't have a year before, as after a
+ * listing of the "Up-C" kind. The profit of the whole and the shareholders' were the same then, so nothing tells which row is meant.
+ */
+const hasNewOwners = (rows: readonly Row[], { end }: YearBefore, latest: number, profit: number) => rows.some((row) => {
+  const part = (side: "now" | "before") => Math.max(0, ...row.cells.filter((c) => sideOf(c.heading, end, latest) === side).map((c) => Math.abs(c.amount.value * row.unit)));
+  return OUTSIDE.test(row.label) && part("now") >= 0.01 * Math.abs(profit) && part("before") === 0;
+});
+
 export function figuresIn(tables: readonly Table[], known: YearBefore): Found {
   const rows = tables.flatMap(rowsOf);
   const latest = Math.max(...rows.flatMap((r) => r.cells.flatMap(({ heading: h }) => (h.months === 3 && h.day === null && h.year !== null && h.number !== null ? [h.year * 4 + h.number] : []))));
@@ -179,7 +190,8 @@ export function figuresIn(tables: readonly Table[], known: YearBefore): Found {
     const isTelling = what !== "eps" || others.length > 0 || Math.abs(known.figures.eps ?? 0) >= TELLING * 0.01;
     const best = agreed(isTelling ? [...matches, ...others] : []);
     // Basic earnings, beside the diluted ones, are often the same in one year and not in the other.
-    const one = typeof best !== "string" && what !== "eps" && isAgainst(best, fitting.map((f) => f.match)) ? "several" : best;
+    const isOpen = typeof best !== "string" && what !== "eps" && (isAgainst(best, fitting.map((f) => f.match)) || (what === "profit" && hasNewOwners(rows, known, latest, best.value)));
+    const one = isOpen ? "several" : best;
     if (typeof one === "string") found.why[what] = one;
     else {
       found[what] = one.value;
