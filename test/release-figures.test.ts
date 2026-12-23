@@ -81,6 +81,22 @@ test("a part that was all of last year's isn't taken for the total", () => {
   assert.equal(sales([["Net sales", "120,000", "80,000", "1", "2"], ["Total", "120,000", "80,000", "1", "2"], ["Adjusted sales", "121,000", "80,000", "1", "2"]]), 120_000_000);
 });
 
+test("a total without a label speaks against a part that was all of last year's", () => {
+  const rows = [["Consumer finance revenues", "$ 448,757", "$ 443,296", "1", "2"], ["Lease revenues", "229,593", "—", "1", "—"], ["", "678,350", "443,296", "1", "2"]];
+  const before = { ...known, figures: { ...known.figures, sales: 443_296_000 } };
+  assert.equal(figuresIn(statement(rows), before).why.sales, "several");
+  assert.equal(figuresIn(statement(rows.slice(0, 2)), before).sales, 448_757_000);
+});
+
+test("profit is left out where others have a part of it that they didn't have a year before", () => {
+  const before = { ...known, figures: { ...known.figures, profit: 111_111_000 } };
+  const profit = (part: string[], label = "Net income") => figuresIn(statement([[label, "67,968", "111,111", "1", "2"], ["Less: net income attributable to noncontrolling interest", ...part]]), before).profit;
+  assert.equal(profit(["76,949", "—", "85,107", "—"]), null);
+  assert.equal(profit(["76,949", "N/A", "85,107", "N/A"], "Net income attributable to common units"), null);
+  assert.equal(profit(["28,198", "1,903", "1", "2"], "Net income available to common stockholders"), 67_968_000, "it was so a year before");
+  assert.equal(profit(["12", "—", "1", "2"]), 67_968_000, "next to nothing");
+});
+
 test("the share counts what is the same as in the filing, rounded, different or left out", () => {
   const quarter = (end: string, sales: number, eps: number) => ({ end, sales, eps, margin: null, epsDerived: false }) as unknown as Period;
   const over = (sales: number, eps: number) => ({ symbol: "A", ...compared(statement(ROWS), { end: "2026-09-30", official: { now: null, before: null } }, [quarter("2025-09-30", 725_106_000, -0.27), quarter("2026-09-30", sales, eps)]) });
