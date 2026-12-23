@@ -337,7 +337,9 @@ test("a test message goes at once, to the device that asks, and leaves the day t
     const answer = await who.ask("POST", "/api/push/test");
     return { status: answer.status, error: answer.ok ? "" : ((await answer.json()) as { error: string }).error };
   };
-  assert.deepEqual([(await send(ann)).status, pushed.length, count("days")], [409, 0, 0]);
+  // Not by its rows: one call in twenty, by chance, is counted there too.
+  const tests = () => sqlite.prepare("SELECT coalesce(sum(tests), 0) n FROM days").get()!.n;
+  assert.deepEqual([(await send(ann)).status, pushed.length, tests()], [409, 0, 0]);
   await ann.allow();
   await ben.allow();
   assert.equal((await send(ann)).status, 204);
