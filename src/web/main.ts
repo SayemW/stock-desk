@@ -28,7 +28,7 @@ import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
 import { setupPrinting } from "./print.ts";
-import { followRankings, NONE, type Rankings } from "./rankings.ts";
+import { followRankings, NONE, type Late, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
 import { makeRowActions } from "./row-actions.ts";
 import { makeRowLoader } from "./row-loader.ts";
@@ -154,10 +154,14 @@ const rowActions = makeRowActions($("#tablewrap"), {
 });
 table.picks.changed = rowActions.show;
 
-function setRankings(next: Rankings, progress: string) {
+function setRankings(next: Rankings, progress: string, late?: Late | null) {
   const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
   $("#download").textContent = progress;
+  $("#late").textContent = late ? `Data of ${dayText(late.day)}` : "";
+  $("#late").title = late?.text ?? "";
+  // Until a price has moved, and all weekend, this is the only word on how old the data is.
+  $("#asof").textContent ||= next.day ? `Ratings ${dayText(next.day)}` : "";
   panels.refresh("technical");
   // The groups are worked out along with the ratings: just after the start there are none yet.
   if (newer) panels.refresh("industry");
@@ -171,7 +175,7 @@ function showLive(answer: LiveAnswer) {
   table.setLive(answer.quotes);
   const prices = pricesAsOf(answer);
   const day = rankings.day;
-  $("#asof").textContent = prices && `Prices ${prices}${day ? ` · ratings ${dayText(day)}` : ""}`;
+  $("#asof").textContent = [prices && `Prices ${prices}`, day && `${prices ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");
 }
 
 const typing = (target: EventTarget | null) =>
