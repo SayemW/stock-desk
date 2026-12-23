@@ -28,3 +28,12 @@ export function atOnce({ outputs }: Metafile): string[] {
 
 /** What isn't made but copied from src/web. */
 export const isCopied = (file: string) => /\.(html|svg|png|webmanifest)$/.test(file) || file === "style.css";
+
+/** The file that says which build of the page is there. */
+export const BUILD = "build.json";
+/** The page with the mark of its build. */
+export function marked(page: string, mark: string): string {
+  const empty = '<meta name="build" content="">';
+  if (!page.includes(empty)) throw new Error("The page has no place for the mark of its build");
+  return page.replace(empty, empty.replace('""', `"${mark}"`));
+}

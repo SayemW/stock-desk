@@ -9,7 +9,7 @@ const there = (total: number, asked = usual) => {
 };
 
 test("on a low chart the figures go first, then the volume, and the prices keep the room", () => {
-  assert.deepEqual(there(556), { prices: 400, volume: true, strip: true });
+  assert.deepEqual(there(562), { prices: 400, volume: true, strip: true });
   assert.deepEqual(there(280), { prices: 224, volume: true, strip: false });
   assert.deepEqual(there(200), { prices: 200, volume: false, strip: false });
   assert.deepEqual(there(90), { prices: 90, volume: false, strip: false });

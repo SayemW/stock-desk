@@ -1,7 +1,9 @@
 // Before DATA_DIR is kept for the next run: anyone who can open a pull request could read it there,
 // so it holds prices only if they're published anyway. Fetching them whole takes as many requests.
 import { withoutPrices } from "./daily-files.ts";
+// They make the tables it empties, in a run that has used none of them too.
 import "../src/server/bulk.ts";
+import "../src/server/share-counts.ts";
 import { db } from "../src/server/db.ts";
 
 if (process.env.PUBLISH_PRICES !== "yes") withoutPrices(db);

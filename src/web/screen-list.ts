@@ -3,6 +3,7 @@ import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import type { ScreenEditor } from "./screens.ts";
 import { key, readScreens, type SavedScreen } from "./stored-screens.ts";
+import { loadLater } from "./build.ts";
 
 // Remember the actual response date. A later bulk refresh can change the available session.
 export const lastScreenDates = new Map<string, string>();
@@ -36,7 +37,7 @@ export function setupScreens(picker: HTMLSelectElement) {
     return screens;
   }
   async function edit(id: string) {
-    editor ??= import("./later.ts").then(all => new all.ScreenEditor(picker, refresh));
+    editor ??= loadLater().then(all => new all.ScreenEditor(picker, refresh));
     try {
       await (await editor).open(id);
     } catch {

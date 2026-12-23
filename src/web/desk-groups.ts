@@ -5,7 +5,7 @@ import type { MarketFile } from "../shared/ready.ts";
 import { reportRow, ROW_MEASURES } from "../shared/report-rows.ts";
 import { values, type Stocks } from "../shared/stocks.ts";
 import type { History, Report } from "../shared/types.ts";
-import type { Night } from "./night.ts";
+import type { Nightly } from "./night.ts";
 import { Refused } from "./own.ts";
 
 /** A stock's group is the measure of this name. */
@@ -14,11 +14,11 @@ const REPORT = [...new Set([...PLACES, ...ROW_MEASURES])];
 /** What of the table is needed. */
 export const IN_GROUPS = [GROUP, ...REPORT];
 
-const groupsOf = (night: Night) => night.file<Groups>("groups");
+const groupsOf = (night: Nightly) => night.file<Groups>("groups");
 const stocksIn = (stocks: Stocks, names: ReadonlySet<unknown>) => stocks.symbols.filter((_, i) => names.has(stocks.value(i, GROUP)));
 
 /** A group's index, two years of it. */
-export async function groupHistory(night: Night, symbol: string): Promise<History> {
+export async function groupHistory(night: Nightly, symbol: string): Promise<History> {
   if (!(await groupsOf(night)).groups.some((group) => group.symbol === symbol)) throw new Refused(404, "There is no such group");
   const [short, { updated }] = await Promise.all([night.file<ShortBars>(`group/${symbol}`), night.file<MarketFile>("market")]);
   return { symbol, bars: readBars(short), splits: [], firstTradeDate: null, fetchedAt: updated ?? "" };

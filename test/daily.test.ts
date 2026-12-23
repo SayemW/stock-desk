@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { problems, type DayFacts } from "../scripts/daily-check.ts";
-import { checkDay } from "../scripts/daily-facts.ts";
+import { changesSince, checkDay, lastKnown, newestFigures } from "../scripts/daily-facts.ts";
 import { jsonFile, tableFile, withoutPrices } from "../scripts/daily-files.ts";
 import { replaceable, surplus, unlike } from "../scripts/daily-releases.ts";
 
 const whole: DayFacts = {
   session: "2026-12-22", indexDay: "2026-12-22", symbols: 5900, prices: { ok: 5890, none: 5, failed: 5 },
-  companies: { ok: 4700, none: 1190, failed: 10 }, upToDate: 5880, partial: 0, rated: 3500,
+  companies: { ok: 4700, none: 1190, failed: 10 }, newest: { companies: 4200, eps: 3980, sales: 3700, waiting: 20 }, upToDate: 5880, partial: 0, rated: 3500,
 };
 
 test("a whole day passes, and each thing that can be wrong is named", () => {
@@ -23,6 +24,8 @@ test("a whole day passes, and each thing that can be wrong is named", () => {
     [{ prices: { ok: 5000, none: 5, failed: 0 } }, /Prices: 895 of 5900 stocks weren't reached/],
     [{ prices: { ok: 5800, none: 5, failed: 95 } }, /Prices: 95 of 5900 stocks failed/],
     [{ companies: { ok: 100, none: 5800, failed: 0 } }, /Company figures: only 100/],
+    [{ newest: { ...whole.newest, eps: 3000 } }, /Only 3000 of 4200 companies have earnings for a recent quarter/],
+    [{ newest: { ...whole.newest, sales: 0 } }, /Only 0 of 4200 companies have sales/],
     [{ upToDate: 3000 }, /Only 3000 of 5890 stocks have prices for 2026-12-22/],
     [{ partial: 1 }, /still trading/],
     [{ rated: 0 }, /combined rating/],
@@ -32,9 +35,38 @@ test("a whole day passes, and each thing that can be wrong is named", () => {
 
 test("a day that isn't whole stops the run", () => {
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE prices (symbol, outcome, bars); CREATE TABLE companies (symbol, outcome)");
+  db.exec("CREATE TABLE prices (symbol, outcome, bars); CREATE TABLE companies (symbol, outcome, filed, data)");
   const day = { session: "2026-12-22", symbols: ["A"], index: [], rankings: null };
   assert.throws(() => checkDay(db, day), /nothing is published:\n- Prices: 1 of 1 stocks weren't reached/);
+});
+
+/** Stored companies by symbol, each with its quarters. */
+function stored(all: Record<string, object[] | null>, filed = "7 0000000001-26-000001 2026-11-05 []") {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE companies (symbol, filed, data)");
+  for (const [symbol, quarters] of Object.entries(all)) db.prepare("INSERT INTO companies VALUES (?, ?, ?)").run(symbol, filed, quarters && JSON.stringify({ quarters }));
+  return db;
+}
+const quarter = (end: string, eps: number | null, sales: number | null) => ({ start: "", end, eps, sales });
+
+test("of each company with quarterly reports the newest quarter with figures counts, if it's recent", () => {
+  const all = {
+    WHOLE: [quarter("2026-09-30", 1, 2)], RENAMED: [quarter("2026-06-30", 1, 2), quarter("2026-09-30", 1, null)],
+    WAITING: [quarter("2026-09-30", 1, 2), quarter("2026-12-15", null, null)], STOPPED: [quarter("2024-06-30", 1, 2)], YEARLY: [], NONE: null,
+  };
+  const db = stored({ ...all, GONE: [quarter("2026-09-30", 1, 2)] }), wanted = new Set(Object.keys(all));
+  assert.deepEqual(newestFigures(db, wanted, "2026-12-22"), { companies: 4, eps: 3, sales: 2, waiting: 1 });
+  assert.equal(newestFigures(stored(all, "7   []"), wanted, "2026-12-22").companies, 0, "foreign ones report less often");
+});
+
+test("the log names who lost the newest earnings or sales since the day before", () => {
+  const known = (all: Record<string, object[] | null>) => lastKnown(stored(all), new Set(["A", "B", "C", "NEW"]));
+  const before = known({ A: [quarter("2026-06-30", 1, 2), quarter("2026-09-30", 1, 2)], B: [quarter("2026-09-30", 1, null)], C: [quarter("2026-09-30", 1, 2)] });
+  const now = known({ A: [quarter("2026-06-30", 1, 2), quarter("2026-09-30", 1, null)], B: [quarter("2026-09-30", 1, null)], C: null, NEW: [quarter("2026-09-30", 1, 2)] });
+  assert.equal(changesSince(before, now), "Companies that lost their newest earnings since the day before: 1 (C); their newest sales: 2 (A, C)");
+  assert.equal(changesSince(before, before), "Companies that lost their newest earnings since the day before: 0; their newest sales: 0");
+  const many = new Map(Array.from({ length: 30 }, (_, i) => [`S${i}`, { eps: "2026-09-30", sales: "" }]));
+  assert.match(changesSince(many, new Map()), /before: 30 \(S0, .*S19, …\)/);
 });
 
 test("a table goes into a file of its own, with checksums that hold", async () => {
@@ -89,4 +121,13 @@ test("prices that aren't to be published leave nothing behind in the file that i
   assert.deepEqual({ ...db.prepare("SELECT * FROM prices").get() }, { bars: null, dividends: null, splits: "[2]", fetched_at: 0 });
   assert.equal(db.prepare("SELECT count(*) AS n FROM share_counts").get()!.n, 0);
   assert.deepEqual(db.prepare("SELECT value FROM cache").all().map((r) => r.value), ["kept"]);
+});
+
+test("what is kept is emptied of prices also after a run that has fetched none", () => {
+  const folder = mkdtempSync(join(tmpdir(), "keep-"));
+  try {
+    execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "scripts/daily-keep.ts"], { env: { ...process.env, DATA_DIR: folder, PUBLISH_PRICES: "" }, stdio: "pipe" });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

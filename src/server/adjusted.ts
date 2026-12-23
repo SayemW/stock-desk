@@ -5,6 +5,7 @@ import { db } from "./db.ts";
 import { growthFrom, type Growth, type Reading } from "./release-growth.ts";
 import { announcements, fetchText, fiscalNumber, quarterOf, readQuarter, sinceSplit, times, type Filing, type Known, type ReleaseRow } from "./releases.ts";
 import { companyFinancials, fetchFacts, filingState } from "./sec.ts";
+import { keepingStatements } from "./release-statements.ts";
 import { recentHistory } from "./yahoo.ts";
 import { daysAfter, daysBetween } from "../shared/periods.ts";
 import type { Pair } from "../shared/release-eps.ts";
@@ -81,7 +82,7 @@ async function splitsOf(symbol: string): Promise<Split[]> {
 
 const FROM_SEC: Source = {
   state: filingState, splits: splitsOf, filings: (cik) => announcements(cik, Date.now(), REACH),
-  figures: (symbol, splits) => companyFinancials(symbol, splits, fetchFacts), text: fetchText,
+  figures: (symbol, splits) => companyFinancials(symbol, splits, fetchFacts), text: keepingStatements(fetchText),
 };
 
 /** A split may be known only some days after it. */

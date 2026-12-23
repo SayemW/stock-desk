@@ -1,5 +1,6 @@
-name: Upload to the host
-# By hand only. The environment gives its key to main alone, and the owner lets each run through by a click.
+name: Send a night to the host
+# By hand only, to send one again or to fill the database of past days; else daily.yml does it. The code goes by
+# online.yml, and the environment gives its key to main alone.
 on:
   workflow_dispatch:
     inputs:
@@ -10,14 +11,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  # Its own, and not the daily build's: a run that waits for the click would hold that up.
-  group: upload
+  # Its own, and not the daily build's, which an upload would hold up. One after the other, and none is dropped.
+  group: upload-night
+  queue: max
 jobs:
   upload:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     environment: host
+    outputs:
+      turn: ${{ steps.send.outputs.turn }}
     env:
       DATA_DIR: ${{ github.workspace }}/data
       WRANGLER_SEND_METRICS: "false"
@@ -34,7 +38,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts
         working-directory: host
-      - run: npm run build
       # Outside the checkout. The files hold prices: never an artifact, never in a cache. It fails unless the
       # night is whole, and then nothing is sent.
       - name: Make the night's files
@@ -42,7 +45,22 @@ jobs:
         env:
           PAST: ${{ inputs.past }}
       - name: Send
-        run: node scripts/upload.ts "$RUNNER_TEMP/night"
+        id: send
+        run: node scripts/upload.ts night "$RUNNER_TEMP/night"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # The code that waited for this night goes online now, with its own checks before it.
+  code-next:
+    needs: upload
+    if: needs.upload.outputs.turn == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run online.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -1,21 +1,24 @@
 // The one place that knows in which ready-made file a figure is, and works out from the files what the
 // home server would answer. The rest of the page asks by the same addresses, wherever it runs.
 import type { Quote } from "../shared/alerts.ts";
+import { readBars } from "../shared/files.ts";
 import { INDEXES } from "../shared/market.ts";
 import { isGroup, readStocksOf, type Groups } from "../shared/industry.ts";
 import type { Rule } from "../shared/measure-types.ts";
 import { AVERAGE_RISING, IN, MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
-import { lengthName } from "../shared/ready.ts";
+import { lengthName, type MarketFile } from "../shared/ready.ts";
 import { LISTED, type ListedReports } from "../shared/ready-past.ts";
 import { REPORTS as TITLES } from "../shared/reports.ts";
 import { search } from "../shared/search.ts";
 import { fromTable, justReported, listedReport, readAsked, readScreen, resultsExpected, rowOf, screen, topRated, trendReport, values, type Stocks } from "../shared/stocks.ts";
 import { isTrend, TREND_REPORTS } from "../shared/trend-reports.ts";
+import { isDay, sessionBy, type PastDay } from "../shared/past-day.ts";
 import type { SymbolInfo } from "../shared/types.ts";
 import { groupHistory, IN_GROUPS, inGroup, stocksReport } from "./desk-groups.ts";
-import { makeAbout } from "./desk-stock.ts";
-import { byNight, type GetFile, type Night } from "./night.ts";
+import { makeAbout, type Ask } from "./desk-stock.ts";
+import { byNight, type GetFile, type Night, type Nightly } from "./night.ts";
 import { Refused } from "./own.ts";
+import { PastNight, type PastFiles } from "./past-night.ts";
 
 const UNITS = { d: "days", w: "weeks", m: "months" };
 
@@ -26,7 +29,7 @@ interface Wanted {
   needed?: readonly string[];
 }
 
-async function stocksOf(night: Night, { keys, needed = [] }: Wanted): Promise<Stocks> {
+async function stocksOf(night: Nightly, { keys, needed = [] }: Wanted): Promise<Stocks> {
   const table = await night.table();
   // The usual length of a period may be named or left out.
   const missing = (of: readonly string[]) => {
@@ -37,11 +40,12 @@ async function stocksOf(night: Night, { keys, needed = [] }: Wanted): Promise<St
   if (missing(all).length) Object.assign(table.columns, await night.columns("table"));
   await Promise.all(missing(all).map(async (key) => {
     const name = lengthName(key);
-    if (name) table.columns[key] = Object.values(await night.columns(`period/${name}`))[0]!;
+    const [column] = name ? Object.values(await night.columns(`period/${name}`)) : [];
+    if (column) table.columns[key] = column;
   }));
   for (const key of missing(needed)) {
     const asked = parseKey(key);
-    if (asked?.measure.period) throw new Error(`“${asked.measure.name}” isn't worked out for ${asked.n} ${UNITS[asked.unit]}. Please choose another length.`);
+    if (asked?.measure.period) throw new Error(`“${asked.measure.name}” isn't worked out for ${asked.n} ${UNITS[asked.unit]}${night.day === null ? "" : " on past days"}. Please choose another length.`);
   }
   return fromTable(table);
 }
@@ -82,7 +86,15 @@ const isListed = (name: string): name is keyof ListedReports => (LISTED as reado
 /** Whether the files answer this report. */
 const isHere = (name: string) => Object.hasOwn(REPORTS, name) || isTrend(name) || isListed(name) || readStocksOf(name) !== null;
 
-async function reportOf(night: Night, name: string) {
+/** Which session a day stands for, and those beside it. */
+async function pastDayOf(night: Nightly, asked: string) {
+  if (!isDay(asked)) throw new Refused(400, "Not a day");
+  const found = sessionBy(asked, readBars((await night.file<MarketFile>("market")).indexes["^GSPC"]!).map((b) => b.time));
+  if (typeof found === "string") throw new Refused(404, found);
+  return found;
+}
+
+async function reportOf(night: Nightly, name: string) {
   const stocks = (wanted: Wanted) => stocksOf(night, wanted);
   if (readStocksOf(name)) return stocksReport(...await Promise.all([stocks({ keys: IN_GROUPS }), night.file<Groups>("groups")]), name);
   const whole = (found: ReturnType<typeof topRated>) => ({ ...found, expected: found.covered, complete: true });
@@ -94,6 +106,7 @@ async function reportOf(night: Night, name: string) {
     const [found, listed] = await Promise.all([stocks({ keys: PICKED }), night.file<ListedReports>("reports")]);
     return { ...whole(listedReport(found, listed[name])), title: TITLES[name] };
   }
+  if (night.day !== null && name === "top-rated") throw new Refused(400, "The Composite and EPS Ratings aren't known for past days, so there are no top ratings");
   const { keys, of, column } = REPORTS[name as keyof typeof REPORTS];
   return { ...whole(of(await stocks({ keys: [...PICKED, ...keys] }))), ...(column && { column }), title: TITLES[name as keyof typeof REPORTS] };
 }
@@ -110,7 +123,7 @@ function listOf({ symbols, names, value }: Stocks): SymbolInfo[] {
 }
 
 /** The last close and the averages that an alert may wait for. A price against its average says what that is. */
-async function quotesIn(night: Night, symbols: readonly string[], indexQuote: (symbol: string) => Promise<Quote>): Promise<Record<string, Quote>> {
+async function quotesIn(night: Nightly, symbols: readonly string[], indexQuote: (symbol: string) => Promise<Quote>): Promise<Record<string, Quote>> {
   const found = await stocksOf(night, { keys: ["priceDay", "price", ...AVERAGES] }), places = new Map(found.symbols.map((symbol, i) => [symbol, i]));
   return Object.fromEntries(await Promise.all([...new Set(symbols)].map(async (symbol) => {
     if (INDEXES.some((index) => index.symbol === symbol)) return [symbol, await indexQuote(symbol)] as const;
@@ -124,8 +137,8 @@ async function quotesIn(night: Night, symbols: readonly string[], indexQuote: (s
   })));
 }
 
-export function makeDesk(get: GetFile) {
-  const ask = byNight(get), stocks = (wanted: Wanted) => ask((night) => stocksOf(night, wanted)), about = makeAbout(ask);
+function answersBy(ask: Ask) {
+  const stocks = (wanted: Wanted) => ask((night) => stocksOf(night, wanted)), about = makeAbout(ask);
 
   async function runScreen(payload: unknown) {
     const asked = readScreen(payload);
@@ -159,6 +172,7 @@ export function makeDesk(get: GetFile) {
     industry: (symbol) => stocks({ keys: IN_GROUPS }).then((found) => inGroup(found, symbol)),
     reports: (name) => (isHere(name) ? ask((night) => reportOf(night, name)) : null),
     values: (symbol, payload) => (symbol ? about.measures(symbol) : some(payload)),
+    past: (_, _payload, query) => ask((night) => pastDayOf(night, query.get("day") ?? "")),
     screen: (_, payload) => runScreen(payload),
     search: (_, _payload, query) => stocks({ keys: [] }).then((found) => search(listOf(found), query.get("q") ?? "")),
     measures: () => Promise.resolve(MEASURES),
@@ -174,4 +188,39 @@ export function makeDesk(get: GetFile) {
     if (isGroup(about)) return name === "history" ? ask((night) => groupHistory(night, about)) : null;
     return Object.hasOwn(answers, name) ? answers[name]!(rest.join("/"), payload, new URLSearchParams(query)) : null;
   };
+}
+
+/** Past days whose answers are at hand, for stepping there and back. */
+const DAYS = 3;
+
+/** Without `past` nothing is answered for a past day. */
+export function makeDesk(get: GetFile, past?: PastFiles) {
+  const ask = byNight(get), latest = answersBy(ask), days = new Map<string, ReturnType<typeof answersBy>>();
+
+  function onDay(day: string, files: PastFiles) {
+    let made: { from: Night; cut: PastNight } | null = null;
+    return answersBy((question) => ask((night) => {
+      // Another night knows of other splits.
+      if (made?.from !== night) made = { from: night, cut: new PastNight(night, day, files) };
+      return question(made.cut);
+    }));
+  }
+
+  /** The page goes to a day only once that is there. At home it takes a while to make, and the page says so meanwhile. */
+  async function dayFor(path: string) {
+    const found = await latest(path) as PastDay;
+    if (!past?.near) await answer("scores", undefined, found.day);
+    return found;
+  }
+
+  function answer(path: string, payload?: unknown, day: string | null = null): Promise<unknown> | null {
+    if (day === null) return path.startsWith("past?") ? dayFor(path) : latest(path, payload);
+    if (!past) return null;
+    const found = days.get(day) ?? onDay(day, past);
+    days.delete(day);
+    days.set(day, found);
+    if (days.size > DAYS) days.delete(days.keys().next().value!);
+    return found(path, payload);
+  }
+  return answer;
 }
