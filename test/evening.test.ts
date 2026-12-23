@@ -57,7 +57,7 @@ beforeEach((t) => {
 });
 
 test("an ordinary evening: a day for each stock by a few questions, and a twentieth whole", async () => {
-  const { whole, changed } = await takeEvening(names, SESSION, keptOf(), source);
+  const { whole, changed } = await takeEvening(names, SESSION, keptOf(), false, source);
   assert.deepEqual([asked.months, asked.whole.length, whole.size, changed.size], [5, 5, 5, 95]);
   const one = [...changed.keys()][0]!, { open, ...day } = yahoo.get(one)!.bars.at(-1)!;
   assert.ok(open);
@@ -70,7 +70,7 @@ test("an ordinary evening: a day for each stock by a few questions, and a twenti
 });
 
 test("without a history every stock is fetched whole, the long way", async () => {
-  const { whole, changed } = await takeEvening(names, SESSION, new Map(), source);
+  const { whole, changed } = await takeEvening(names, SESSION, new Map(), false, source);
   assert.deepEqual([asked.months, whole.size, changed.size], [0, 100, 0]);
   assert.deepEqual(barsOf("SAA"), yahoo.get("SAA")!.bars);
   assert.equal(whole.get("SAA")!.whole, SESSION);
@@ -79,7 +79,7 @@ test("without a history every stock is fetched whole, the long way", async () =>
 test("a day that Yahoo has lost stays, for a stock whole too, and nobody is asked for it", async () => {
   const kept = keptOf();
   for (const s of names) change(s, (all) => all.filter((b) => b.time !== lost));
-  const { whole, changed } = await takeEvening(names, SESSION, kept, { ...source, whole: async (symbol, stored) => {
+  const { whole, changed } = await takeEvening(names, SESSION, kept, false, { ...source, whole: async (symbol, stored) => {
     // As withLostDays does it.
     const got = await source.whole(symbol, stored), day = stored.find((b) => b.time === lost)!;
     return { ...got, bars: [...got.bars, day].sort((a, b) => a.time.localeCompare(b.time)) };
@@ -99,7 +99,7 @@ test("a wrong old close, a split, a left out day, a new stock and one without an
   kept.delete("SBD");
   const gone = yahoo.get("SBE")!;
   yahoo.delete("SBE");
-  const { whole, changed } = await takeEvening(names, SESSION, kept, source);
+  const { whole, changed } = await takeEvening(names, SESSION, kept, false, source);
   for (const s of ["SBA", "SBB", "SBC", "SBD"]) assert.ok(whole.has(s) && !changed.has(s), s);
   assert.equal(day("SBA", DAYS.at(-5)!)!.close, yahoo.get("SBA")!.bars.at(-5)!.close);
   assert.deepEqual([day("SBB", lost)!.volume, day("SBB", lost)!.close], [2 * keptOf(["SBC"]).get("SBC")!.bars.at(-2)!.volume, yahoo.get("SBB")!.bars.at(-3)!.close], "the kept volume, on the new shares");
@@ -115,7 +115,7 @@ test("a stock that didn't trade gets no day, and one that jumped is asked for wh
   change("SBB", (all) => all.with(-1, { ...all.at(-1)!, high: 200, close: 190 }));
   // No stock can have had such a day: it isn't kept, and the stock is looked at whole.
   change("SBC", (all) => all.with(-1, { ...all.at(-1)!, low: 0 }));
-  const { whole, changed } = await takeEvening(names, SESSION, kept, source);
+  const { whole, changed } = await takeEvening(names, SESSION, kept, false, source);
   assert.deepEqual([whole.get("SBC")!.bars.at(-1)!.time, barsOf("SBC").at(-1)!.time], [before, before]);
   assert.deepEqual(changed.get("SBA"), []);
   assert.equal(barsOf("SBA").at(-1)!.time, before);
@@ -128,7 +128,19 @@ test("where many of the round had other closes, all are fetched whole the same e
   const kept = keptOf(more);
   // Older than the month that is compared each evening.
   for (const s of more) change(s, (all) => all.with(5, { ...all[5]!, low: 39, close: 40 }));
-  const { whole, changed } = await takeEvening(more, SESSION, kept, source);
+  const { whole, changed } = await takeEvening(more, SESSION, kept, false, source);
   assert.deepEqual([whole.size, changed.size], [200, 0]);
   assert.ok(more.every((s) => barsOf(s)[5]!.close === 40));
+});
+
+test("the second stage takes the evening's prices out of the history, and asks only for what it lacks", async () => {
+  await takeEvening(names, SESSION, keptOf(), false, source);
+  const first = names.map((s) => barsOf(s)), kept = new Map([...keptOf()].map(([s, k]) => [s, { ...k, bars: yahoo.get(s)!.bars }]));
+  kept.delete("SAA");
+  db.exec("DELETE FROM prices");
+  asked = { months: 0, whole: [] };
+  const { whole, changed } = await takeEvening(names, SESSION, kept, true, source);
+  assert.deepEqual([asked, [...whole.keys()], changed.size], [{ months: 0, whole: ["SAA"] }, ["SAA"], 0]);
+  // The opens are known where a stock was fetched whole.
+  assert.deepEqual(names.map((s) => barsOf(s).map((b) => ({ ...b, open: 0 }))), first.map((all) => all.map((b) => ({ ...b, open: 0 }))));
 });

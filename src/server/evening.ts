@@ -121,26 +121,32 @@ function judgeRound(turn: readonly string[], kept: ReadonlyMap<string, RawStock>
   return closes > SOME && closes > MANY * found.length;
 }
 
+/** Yahoo lists some splits only late in the evening, so those that jumped are asked for once more. */
+async function openAgain(session: string, kept: ReadonlyMap<string, RawStock>, source: Source, whole: Prices["whole"]): Promise<void> {
+  const open = openOn(session);
+  if (open.length) await takeWhole(open, session, kept, source, whole);
+}
+
 /**
  * Brings the prices of `symbols` up to `session`: into the store of this machine, put right, and gives what the kept
- * history takes, as Yahoo has it. `kept` is what there was before, empty for none.
+ * history takes, as Yahoo has it. `kept` is what there was before, empty for none. Where the history has the session
+ * already (`isThere`), as in the evening's second stage, only what it lacks is asked for.
  */
-export async function takeEvening(symbols: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, source: Source = YAHOO): Promise<Prices> {
-  const asked = symbols.filter((s) => kept.has(s)), whole: Prices["whole"] = new Map(), { alone, changed } = await lookAtAll(asked, session, kept, source.month);
+export async function takeEvening(symbols: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, isThere = false, source: Source = YAHOO): Promise<Prices> {
+  const asked = symbols.filter((s) => kept.has(s)), whole: Prices["whole"] = new Map();
+  const { alone, changed } = await lookAtAll(isThere ? [] : asked, session, kept, source.month);
   for (const symbol of symbols) if (!kept.has(symbol)) alone.set(symbol, "new");
-  const turn = onTurn(asked.filter((s) => !alone.has(s)), new Map([...kept].map(([s, k]) => [s, k.whole])), session);
+  const turn = isThere ? [] : onTurn(asked.filter((s) => !alone.has(s)), new Map([...kept].map(([s, k]) => [s, k.whole])), session);
   for (const symbol of turn) alone.set(symbol, "turn");
   await takeWhole([...alone.keys()], session, kept, source, whole);
-  if (judgeRound(turn, kept, whole)) {
+  if (turn.length && judgeRound(turn, kept, whole)) {
     const rest = symbols.filter((s) => !alone.has(s));
     for (const symbol of rest) alone.set(symbol, "all");
     await takeWhole(rest, session, kept, source, whole);
   }
   // One that couldn't be had goes on with what there was of it.
   for (const symbol of asked.filter((s) => !whole.has(s))) keep(symbol, kept.get(symbol)!, changed.get(symbol) ?? []);
-  // Yahoo lists some splits only late in the evening.
-  const open = openOn(session);
-  if (open.length) await takeWhole(open, session, kept, source, whole);
+  await openAgain(session, kept, source, whole);
   for (const symbol of whole.keys()) changed.delete(symbol);
   const counts = Map.groupBy(alone.values(), (why) => why), added = [...changed.values()].filter((days) => days.length).length;
   console.log(`Prices up to ${session}: the day added to ${added} stocks; ${whole.size} fetched whole: ${[...counts].map(([why, all]) => `${all.length} ${REASONS[why]}`).join(", ") || "none"}`);

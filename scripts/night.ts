@@ -1,7 +1,8 @@
 // Makes all that a night sends to the host, from the day's release and from Yahoo's prices:
-//   DATA_DIR=... node scripts/night.ts NEW_FOLDER [PAST_DAYS] [HISTORY_FOLDER]
+//   DATA_DIR=... node scripts/night.ts NEW_FOLDER [PAST_DAYS] [HISTORY_FOLDER] [early]
 // It leaves there `files/`, the night's `name`, and `past.sql` with the latest PAST_DAYS (see ready-past.ts).
 // With HISTORY_FOLDER it goes on from the kept history there, and leaves there what the evening adds (history.ts).
+// With `early` the figures may be those of the release before, as SEC's part takes longer: the night's name says so then.
 // It asks SEC nothing and needs no key. All of it holds prices: it goes to the host and nowhere else.
 // Ends with an error unless the night is whole, and then nothing is to be sent.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -18,22 +19,27 @@ import { allFound, isLarge, openOn, takeFound, type Found } from "../src/server/
 import { takeOwners } from "../src/server/owners.ts";
 import { publishedState, updatePublished } from "../src/server/published.ts";
 import { rank, ranks, storedIndex } from "../src/server/refresh.ts";
-import { downloadShareCounts } from "../src/server/share-counts.ts";
+import { allCounts, downloadShareCounts, takeCounts, type KeptCount } from "../src/server/share-counts.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history, recentHistory } from "../src/server/yahoo.ts";
-import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
+import { closedAt, lastClosedSession, sessionBefore } from "../src/shared/calendar.ts";
 import { isMorning, SETTLED } from "../src/shared/night-due.ts";
-import { AGAIN, nameOfNight } from "../src/shared/ready.ts";
+import { AGAIN, EARLY, nameOfNight } from "../src/shared/ready.ts";
 
 const progress = (what: string) => (done: number, total: number) => {
   if (done % 500 === 0 || done === total) console.log(`${what}: ${done} of ${total}`);
 };
 
-/** The prices of one day and the figures of another don't go together. */
-async function takeRelease(session: string) {
+/**
+ * The release of the session, as the prices of one day and the figures of another don't go together. Only an early
+ * night may take the one before: its ratings are worked out here from the new prices and those figures. True if it did.
+ */
+async function takeRelease(session: string, mayBeBefore: boolean): Promise<boolean> {
   await updatePublished();
-  const day = publishedState()?.day ?? "none";
-  if (day !== session) throw new Error(`The release of ${session} isn't out; the newest is ${day}`);
+  const day = publishedState()?.day ?? "none", isBefore = mayBeBefore && day === sessionBefore(session);
+  if (day !== session && !isBefore) throw new Error(`The release of ${session} isn't out; the newest is ${day}`);
+  if (isBefore) console.log(`An early night: its figures are those of ${day}`);
+  return isBefore;
 }
 
 /** On an empty machine there are none from before to go on with: a file that is there and can't be had ends the night. */
@@ -63,34 +69,40 @@ async function takePrices(symbols: string[], session: string) {
   console.log(`${jumped.size} stocks jumped and were asked for again; nothing explains it for ${openOn(session).length}: ${openOn(session).join(", ")}`);
 }
 
-/** The lean way: from the history that is kept, or the long way by itself where there is none. */
-async function takeLean(symbols: string[], session: string, historyFolder: string) {
+/** The lean way: from the history that is kept, or the long way by itself where there is none. Gives what leaves there what it adds. */
+async function takeLean(symbols: string[], session: string, historyFolder: string): Promise<() => void> {
   const made = new Date().toISOString().slice(0, 16), kept = loadKept(historyFolder);
   // One that is ahead, as when an older night is made again, can't be gone on from.
-  const isUsed = kept !== null && kept.day <= session;
-  if (isUsed) takeFound(kept.beside.found as Partial<Found>);
-  const prices = await takeEvening(symbols, session, isUsed ? kept.stocks : new Map());
-  const there = symbols.filter((s) => prices.whole.has(s) || (isUsed && kept.stocks.has(s)));
-  if (!kept || isUsed) saveEvening(historyFolder, { made, day: session, ...prices, beside: { found: allFound() }, symbols: there });
+  const had = kept && kept.day <= session ? kept : null, isThere = had?.day === session;
+  takeFound(had?.beside.found as Partial<Found> | undefined);
+  takeCounts(had?.beside.counts as KeptCount[] | undefined);
+  const prices = await takeEvening(symbols, session, had?.stocks ?? new Map(), isThere);
+  const there = symbols.filter((s) => prices.whole.has(s) || had?.stocks.has(s)), before = allCounts().length;
+  return () => {
+    const counts = allCounts();
+    // Nothing to add where the history had all of it already.
+    if ((kept && !had) || (isThere && !prices.whole.size && counts.length === before)) return;
+    saveEvening(historyFolder, { made, day: session, ...prices, beside: { found: allFound(), counts }, symbols: there });
+  };
 }
 
 /** With the time in UTC at which the set was made. */
 const nameOf = (session: string, now = new Date()) =>
-  nameOfNight(session, now.toISOString().slice(11, 16).replace(":", "")) + (openOn(session).length && !inMorning ? AGAIN : "");
+  nameOfNight(session, now.toISOString().slice(11, 16).replace(":", "")) + (isEarly ? EARLY : openOn(session).length && !inMorning ? AGAIN : "");
 
-const [folder, pastDays = "0", historyFolder] = process.argv.slice(2);
-if (!folder) throw new Error("Say where to put the night");
+const [folder, pastDays = "0", historyFolder, stage] = process.argv.slice(2);
+if (!folder || (stage && stage !== "early")) throw new Error("Say where to put the night, and of its stage only `early`");
 // Before an hour of downloads.
 const howMany = pastDays === "0" ? 0 : readCount(pastDays);
 mustBeNew(folder);
 // As it begins: one made in the morning is not made again.
 const inMorning = isMorning(Date.now());
 const session = lastClosedSession(Date.now(), SETTLED);
-await takeRelease(session);
+const isEarly = await takeRelease(session, stage === "early");
 await takeIndexes(session, history);
 await takePublishedOwners();
 const all = await allSymbols(), symbols = all.map((s) => s.symbol);
-await (historyFolder ? takeLean(symbols, session, historyFolder) : takePrices(symbols, session));
+const saveLean = historyFolder ? await takeLean(symbols, session, historyFolder) : await takePrices(symbols, session);
 await downloadShareCounts(all, { progress: progress("Share counts") });
 await rank();
 const { prices, grades } = ranks();
@@ -99,6 +111,7 @@ console.log(`${session} is whole; ${failed.length} stocks keep older prices or f
 mkdirSync(folder, { recursive: true });
 await writeSet(join(folder, "files"));
 if (howMany) await writePast(join(folder, "past.sql"), howMany);
+saveLean?.();
 // Last, so that a folder with a name is a whole night.
 writeFileSync(join(folder, "name"), nameOf(session));
 process.exit(0);

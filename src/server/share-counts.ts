@@ -102,6 +102,14 @@ function save(symbol: string, count: Count | null, why: string | null): void {
     .run(symbol, why ? null : (count?.shares ?? null), count?.day ?? null, why, Date.now());
 }
 
+export interface KeptCount { symbol: string; shares: number | null; day: string | null; why: string | null; checked: number }
+/** For a machine that begins empty each evening: with these it asks only for those that are due. */
+export const allCounts = () => db.prepare("SELECT symbol, shares, day, why, checked_at AS checked FROM share_counts ORDER BY symbol").all() as unknown as KeptCount[];
+export function takeCounts(counts: readonly KeptCount[] = []): void {
+  const put = db.prepare("INSERT OR IGNORE INTO share_counts VALUES (?, ?, ?, ?, ?)");
+  for (const { symbol, shares, day, why, checked } of counts) put.run(symbol, shares, day, why, checked);
+}
+
 interface Options {
   fetch?: typeof fetchCount;
   /** Answers from after this moment aren't asked for again. */
