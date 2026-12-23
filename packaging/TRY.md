@@ -34,6 +34,6 @@ This is the expected SmartScreen sequence, not a dialog we observed on the runne
 
 ## On first use
 
-Stock Desk opens without a Stock Desk account. Your computer fetches prices from Yahoo and downloads the project's published figures, ratings and fund ownership. Open a stock while prices load. The first download took between 40 and 80 minutes on our test machine. The top bar says how far it is, and you can close the app: it carries on where it stopped. An earlier test build's screens and prices stay when you replace the app. Reopen a screen to include newly downloaded stocks.
+Stock Desk opens without a Stock Desk account. Your computer fetches prices from Yahoo and downloads the project's published figures, ratings and fund ownership. Open a stock while prices load. The first download took between 40 and 80 minutes on our test machine. The top bar says how far it is, and you can close the app: it carries on where it stopped. The screens and prices of an earlier test build should stay when you replace the app; we haven't tried that yet. Reopen a screen to include newly downloaded stocks.
 
 Try copying selected symbols and making a screen. Quit, reopen and check that your screen is still there. If something fails, tell us your operating system, the step and the wording of any warning. Leave personal details out. This build does not update itself.
