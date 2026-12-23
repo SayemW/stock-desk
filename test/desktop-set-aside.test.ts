@@ -79,6 +79,21 @@ test("where it can't be put back, nothing is lost or half done, and it's put bac
   assert.deepEqual(await read(), all("old"));
 });
 
+test("a name that can't be read just now isn't taken for a missing one", { skip: process.platform === "win32" }, async () => {
+  const { profile, folder, write, read, slot } = await person();
+  await setAside(profile, folder, slot);
+  await write("mine");
+  for (const file of [join(folder, "before-update", "for"), join(folder, "came-up")]) {
+    if (file.endsWith("came-up")) await cameUp(folder, "version-b");
+    await chmod(file, 0o000);
+    await assert.rejects(settle(profile, folder), { code: "EACCES" });
+    await chmod(file, 0o600);
+    assert.deepEqual(await read(), all("mine"));
+  }
+  assert.equal(await settle(profile, folder), "nothing", "it had come up");
+  assert.deepEqual(await read(), all("mine"));
+});
+
 test("a copy that is dropped is never put back, also if only its name could be removed", async () => {
   const { profile, folder, write, read, slot } = await person();
   await setAside(profile, folder, slot);
