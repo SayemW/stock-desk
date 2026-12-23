@@ -88,3 +88,21 @@ test("an alert at the price of now leaves the latest bars to be seen", async () 
   assert.ok(seen[0]! > 20, `the bars are where the test looks: ${seen[0]} pixels`);
   assert.equal(seen[1], seen[0]);
 });
+
+test("with a panel open the line over the chart has two rows, and neither the block nor the tools lie over it", async () => {
+  await page.open(`${desk.site}#${STOCKS[5]!.symbol}`);
+  await page.tab.waitForFunction(() => /Composite\s*\d/.test(document.querySelector("#ratings")?.textContent ?? "") && /200 avg/.test(document.querySelector("#legend")?.textContent ?? ""));
+  if (await page.tab.locator("#panel").isHidden()) await page.tab.locator('#strip [data-panel="alerts"]').click();
+  const { x, y, width, height } = (await page.tab.locator("#chart").boundingBox())!;
+  await page.tab.mouse.move(x + width * 0.7, y + height * 0.6);
+  await page.tab.locator("#legend").waitFor();
+  const { rows, under } = await page.tab.evaluate(() => {
+    const over = ["#block", "#charttools"].map((id) => document.querySelector(id)!.getBoundingClientRect());
+    const pieces = [...document.querySelectorAll("#legend > *")].flatMap((part) => [...part.getClientRects()]);
+    return {
+      rows: new Set(pieces.map((piece) => Math.round((piece.top + piece.bottom) / 2 / 8))).size,
+      under: pieces.filter((piece) => over.some((box) => piece.left < box.right && piece.right > box.left && piece.top < box.bottom && piece.bottom > box.top)).length,
+    };
+  });
+  assert.deepEqual({ rows, under }, { rows: 2, under: 0 });
+});

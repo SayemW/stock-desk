@@ -67,7 +67,7 @@ function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: Retur
 /** The line over the chart: a bar's prices, and what each line is. */
 function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLElement[]): HTMLElement[] {
   const change = previous ? percentChange(bar.close, previous.close) : null;
-  const prices = `O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
+  const prices = `O\u00a0${price(bar.open)}  H\u00a0${price(bar.high)}  L\u00a0${price(bar.low)}  C\u00a0${price(bar.close)}`;
   return [
     el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${hasVolume(bar) ? amount(bar.volume) : "not known"}${bar.partial ? " so far today" : ""}   `),
     ...averages,

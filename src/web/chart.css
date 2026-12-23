@@ -8,10 +8,14 @@
 /* On a phone the row is full: what to do next stands under it. */
 @media (max-width: 760px) { :is(#draw, #ruler) span:not(:empty) { position: absolute; top: 100%; right: 0; margin: 0; padding: 2px 6px; background: var(--bg); } }
 .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
-/* The figures of the bar under the pointer: in one line between the block and the tools. */
-#legend { top: 7px; bottom: auto; left: 420px; right: 340px; width: fit-content; padding: 2px 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
+/* The figures of the bar under the pointer: in one line between the block and the tools, or going on in a second one under the tools. Only the text itself covers the chart. */
+#legend { top: 6px; bottom: auto; left: 434px; right: 80px; padding: 2px 6px; background: none; font-size: 11px; line-height: 23px; font-variant-numeric: tabular-nums; }
+#legend > * { padding: 1px 0; background: var(--bg); }
+#legend > span + span { display: inline-block; margin-right: 8px; line-height: 15px; }
+#legend::before { content: ""; float: right; width: 286px; height: 22px; }
 .block-away #legend { left: 34px; }
 .charttools-away #legend { right: 100px; }
+:is(.charttools-away, #paper) #legend::before { display: none; }
 #paper #legend { display: block; position: static; }
 .indicator { display: inline-block; margin-right: 12px; }
 .indicators { position: fixed; margin: 0; width: 340px; padding: 8px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
