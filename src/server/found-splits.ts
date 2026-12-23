@@ -1,38 +1,114 @@
-// Reverse splits that Yahoo doesn't list, found on their first day and remembered: only then does Yahoo
-// give the close before on the new share count. Later it can't be told how large the split was.
-import { newYork, sessionBefore } from "../shared/calendar.ts";
+// Days on which a price more or less doubled or halved: whether that was a split that Yahoo doesn't list yet, a
+// real move, or neither can be told. Only until the next session does Yahoo give the close before such a day on
+// the new share count, so what was found then is remembered, and goes with the day's release.
+import { lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { splitSince } from "../shared/live.ts";
-import type { History } from "../shared/types.ts";
+import { median } from "../shared/split-repair.ts";
+import type { Bar, History } from "../shared/types.ts";
 import { db } from "./db.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS found_splits
-  (symbol TEXT NOT NULL, date TEXT NOT NULL, ratio REAL NOT NULL, jump REAL NOT NULL, PRIMARY KEY (symbol, date))`);
+  (symbol TEXT NOT NULL, date TEXT NOT NULL, ratio REAL NOT NULL, jump REAL NOT NULL, PRIMARY KEY (symbol, date));
+CREATE TABLE IF NOT EXISTS open_jumps
+  (symbol TEXT NOT NULL, date TEXT NOT NULL, jump REAL NOT NULL, until TEXT NOT NULL, PRIMARY KEY (symbol, date))`);
 
-/** How far, as a logarithm, the jump in the prices may be from the ratio: a stock moves on such a day too. */
-const FITS = 0.5;
+/** A little less than double: on the day of a 2:1 split the stock moves too. */
+const LARGE = Math.log(1.8);
+/** How far, as a logarithm, the jump in the prices may be from the ratio: a stock can double or halve on such a day, and more. */
+const FITS = Math.log(4);
+/** The two closes are the same within this: Yahoo rounds low prices. */
+const SAME = Math.log(1.03);
+/** Sessions of volume before the day. */
+const WEEK = 5;
+/** Within so many days Yahoo has listed a split that came late. After that, a rise which it confirms is taken as one. */
+const LATE = 7;
+const EVER = "9999-12-31";
+
+/** `jump` is the day's open over the close before it, as Yahoo has them: with another one, Yahoo has put its prices right. */
+interface Jump { symbol: string; date: string; jump: number }
+/** Unexplained up to the day `until`. */
+interface OpenJump extends Jump { until: string }
+/** What goes with the release. No prices, only how many times one is another. */
+export interface Found { splits: (Jump & { ratio: number })[]; open: OpenJump[] }
 
 /** Those of a stock, as rows for `corrected`. */
 export const foundSplits = (symbol: string) =>
   db.prepare("SELECT date, ratio, jump FROM found_splits WHERE symbol = ?").all(symbol)
     .map((row) => ({ symbol, date: String(row.date), ratio: Number(row.ratio), jump: Number(row.jump) }));
 
-/** The symbols with one on a day. */
-export const foundOn = (day: string) =>
-  db.prepare("SELECT symbol FROM found_splits WHERE date = ? ORDER BY symbol").all(day).map((row) => String(row.symbol));
+const symbolsOn = (table: "found_splits" | "open_jumps") => (day: string) =>
+  db.prepare(`SELECT symbol FROM ${table} WHERE date = ? ORDER BY symbol`).all(day).map((row) => String(row.symbol));
+/** The symbols with a split found on a day, and those with a jump that nothing explains. */
+export const foundOn = symbolsOn("found_splits"), openOn = symbolsOn("open_jumps");
+
+const jumpInto = (bars: readonly Bar[], i: number) => bars[i]!.open / bars[i - 1]!.close;
+
+/** The first of the days that can be compared: after a jump that nothing explains there is no telling what the older prices are worth. */
+export function openSince(symbol: string, bars: readonly Bar[]): string | null {
+  const last = bars.at(-1)?.time ?? "";
+  const rows = db.prepare("SELECT date, jump FROM open_jumps WHERE symbol = ? AND until >= ? ORDER BY date DESC").all(symbol, last);
+  return rows.map((row) => ({ date: String(row.date), at: bars.findIndex((b) => b.time === row.date), jump: Number(row.jump) }))
+    .find(({ at, jump }) => at > 0 && Math.abs(jumpInto(bars, at) / jump - 1) < 0.02)?.date ?? null;
+}
+
+/** Whether the latest day's price, at its open or its close, is far from the close before. */
+export function isLarge(bars: readonly Bar[]): boolean {
+  const last = bars.at(-1), before = bars.at(-2);
+  return !!last && !!before && [last.open, last.close].some((x) => Math.abs(Math.log(x / before.close)) >= LARGE);
+}
+
+/** A real rise of that size comes with more trades than usual. One that doesn't looks like a split that Yahoo hasn't heard of. */
+function isCalmRise(bars: readonly Bar[]): boolean {
+  const last = bars.at(-1)!, rise = Math.log(Math.max(last.open, last.close) / bars.at(-2)!.close);
+  const usual = median(bars.slice(-1 - WEEK, -1).map((b) => b.volume).filter((v) => v > 0));
+  return rise >= LARGE && (!usual || last.volume <= usual * Math.exp(rise / 2));
+}
+
+/** How many of the days' prices before make one of the new, by the close before that Yahoo gives; null where that's no split. */
+function sharesBy(before: number, close: number, jump: number): number | null {
+  const whole = splitSince(before, close), times = close / before;
+  // Only a reverse split raises the close before, so there any ratio will do, such as 1000 for 266.
+  const shares = whole >= 1.9 || whole <= 1 / 1.9 ? whole : times >= 1.9 ? times : null;
+  return shares && Math.abs(Math.log(jump / shares)) <= FITS ? shares : null;
+}
+
+const weekAfter = (day: string) => new Date(Date.parse(day) + LATE * 86_400_000).toISOString().slice(0, 10);
 
 /**
- * For prices as Yahoo gave them, whose latest day the repair can't explain: remembers the split that
- * day began with, and says whether there was one. `previousClose` asks Yahoo for the close before that day.
+ * For prices as Yahoo gave them, with a large jump on their latest day: remembers whether it's a split or
+ * unexplained, or forgets it where it's real. `previousClose` asks Yahoo for the close before that day.
+ * True if anything was found or is unexplained.
  */
-export async function findSplit({ symbol, bars }: History, previousClose: () => Promise<number | null>, now = Date.now()): Promise<boolean> {
+export async function judgeJump({ symbol, bars }: History, previousClose: () => Promise<number | null>, now = Date.now()): Promise<boolean> {
   const last = bars.at(-1), before = bars.at(-2);
-  if (!last || !before || last.partial || last.time !== newYork(now).day) return false;
-  // With a day missing between, the two closes are of different days, and the ratio would be wrong.
-  if (before.time !== sessionBefore(last.time)) return false;
-  const close = await previousClose();
-  const shares = close ? splitSince(before.close, close) : 1, jump = last.open / before.close;
-  if (shares < 2 || !Number.isInteger(shares) || Math.abs(Math.log(jump / shares)) > FITS) return false;
+  if (!last || !before || last.partial || last.time !== lastClosedSession(now)) return false;
+  const close = await previousClose(), jump = jumpInto(bars, bars.length - 1);
+  db.prepare("DELETE FROM open_jumps WHERE symbol = ? AND date = ?").run(symbol, last.time);
+  const open = (until: string) => {
+    db.prepare("INSERT INTO open_jumps VALUES (?, ?, ?, ?)").run(symbol, last.time, jump, until);
+    return true;
+  };
+  // Without an answer it's asked again while the day is the latest.
+  if (!close) return open(last.time);
+  if (Math.abs(Math.log(close / before.close)) < SAME) return isCalmRise(bars) && open(weekAfter(last.time));
+  // With a day missing between, the two closes are of different days, and a ratio would be wrong.
+  if (before.time !== sessionBefore(last.time)) return open(close > 1.9 * before.close ? EVER : weekAfter(last.time));
+  const shares = sharesBy(before.close, close, jump);
+  if (!shares) return open(EVER);
   // A later look the same evening may find a corrected opening price, and so another jump.
   db.prepare("INSERT OR REPLACE INTO found_splits VALUES (?, ?, ?, ?)").run(symbol, last.time, 1 / shares, jump);
   return true;
+}
+
+export const allFound = (): Found => ({
+  splits: db.prepare("SELECT symbol, date, ratio, jump FROM found_splits ORDER BY symbol, date").all() as unknown as Found["splits"],
+  open: db.prepare("SELECT symbol, date, jump, until FROM open_jumps ORDER BY symbol, date").all() as unknown as OpenJump[],
+});
+
+/** Adds what a release has found: a computer that wasn't on that evening can't find it any more. */
+export function takeFound(found: Partial<Found> | undefined): void {
+  const isJump = (x: Jump) => typeof x.symbol === "string" && /^\d{4}-\d\d-\d\d$/.test(x.date) && x.jump > 0;
+  const split = db.prepare("INSERT OR IGNORE INTO found_splits VALUES (?, ?, ?, ?)"), open = db.prepare("INSERT OR IGNORE INTO open_jumps VALUES (?, ?, ?, ?)");
+  for (const s of found?.splits ?? []) if (isJump(s) && s.ratio > 0) split.run(s.symbol, s.date, s.ratio, s.jump);
+  for (const o of found?.open ?? []) if (isJump(o) && typeof o.until === "string") open.run(o.symbol, o.date, o.jump, o.until);
 }

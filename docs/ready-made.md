@@ -109,6 +109,17 @@ databases stay as they are. **The settings typed in at the host go back as well,
 Yahoo's prices. It takes about an hour, needs no key and asks SEC nothing. If the release isn't out, or the day isn't whole, it ends with an error.
 A file larger than its goal in `scripts/goals.ts` is named in the log and sent all the same; from twice the goal on it ends the night.
 
+**A price that about doubled or halved in a day** is asked for again at the end of `night.ts`, as Yahoo lists some splits only late in the evening. On
+that day alone Yahoo also gives the close before it on the new share count (`src/server/found-splits.ts`):
+
+- **The same close as ours:** the move is real and keeps its numbers. The one exception is a rise without more trades than usual. That looks like a split
+  Yahoo hasn't heard of, and is taken as real only after a week.
+- **A close that fits a split,** in any ratio: the days before are put on the new count.
+- **Neither, or no answer:** the days before are left out, so the stock has no change and no ratings. The night's name then ends in `-again`, and the
+  build's start in the morning makes that night once more, before trading begins.
+
+What was found goes with the day's release, inside `ratings`: symbol, day and ratios, no price. Once Yahoo has put its older prices right, it's no longer used.
+
 ## What to measure on the host
 
 How long 6,000 files take to upload, whether Yahoo answers from the host's network, and the real processor time of a function.

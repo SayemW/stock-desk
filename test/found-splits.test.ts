@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Bar, History, Split } from "../src/shared/types.ts";
 
 const { download, keptPrices } = await import("../src/server/bulk.ts");
-const { findSplit, foundOn, foundSplits } = await import("../src/server/found-splits.ts");
+const { allFound, foundSplits, judgeJump, openOn, takeFound } = await import("../src/server/found-splits.ts");
 const { recentHistory, repaired } = await import("../src/server/yahoo.ts");
 
 const EVENING = Date.parse("2026-12-22T22:17:00Z");
@@ -14,7 +14,7 @@ const old = [bar("2026-12-17", 0.1, 90_000), bar("2026-12-18", 0.1, 90_000), bar
 /** Looks once, and says how often Yahoo was asked. */
 async function look(raw: History, close: number | null, now = EVENING) {
   let asked = 0;
-  await findSplit(raw, async () => (asked++, close), now);
+  await judgeJump(raw, async () => (asked++, close), now);
   return asked;
 }
 
@@ -31,30 +31,63 @@ test("a split found on its first day keeps the days before it, also on later day
   assert.deepEqual(repaired(history("ZB", right)).bars, right);
 });
 
-test("without a whole ratio that fits the jump, nothing is remembered", async () => {
-  const rise = history("UP", [...old, bar("2026-12-22", 0.8, 900)]);
-  // A real rise, a ratio that isn't whole, one far from the jump, and no answer.
-  for (const close of [0.1, 0.74, 2, null]) assert.equal(await look(rise, close), 1);
-  assert.deepEqual(foundSplits("UP"), []);
-  await look(rise, 0.8);
-  // The opening price was put right later in the evening.
-  await look(history("UP", [...old, { ...bar("2026-12-22", 0.8, 900), open: 0.9 }]), 0.8);
-  assert.equal(Math.round(foundSplits("UP")[0]!.jump * 10) / 10, 9);
-  assert.deepEqual([foundSplits("UP").length, foundOn("2026-12-22")], [1, ["UP", "ZB"]]);
+/** The closes that are left of a stock's prices after Yahoo said `close` of the day before. */
+async function left(raw: History, close: number | null, now = EVENING) {
+  await look(raw, close, now);
+  return repaired(raw).bars.map((b) => b.close);
+}
+
+test("any ratio of a reverse split will do, on whatever the stock does that day", async () => {
+  // As FRGT, 1000 for 266, and as AATD, 1 for 30 with more than twice the price at the open. Neither with little volume.
+  assert.deepEqual((await left(history("FR", [...old, bar("2026-12-22", 0.41, 5_000_000)]), 0.3759)).map((x) => Math.round(x * 1000) / 1000), [0.376, 0.376, 0.376, 0.41]);
+  assert.equal((await left(history("AT", [...old, { ...bar("2026-12-22", 3.3, 80_000), open: 7 }]), 3)).length, 4);
+  assert.deepEqual([foundSplits("AT")[0]!.jump, Math.round(1 / foundSplits("AT")[0]!.ratio)], [70, 30]);
+  // A split the other way, which Yahoo hasn't listed.
+  assert.deepEqual(await left(history("TW", [...old, bar("2026-12-22", 0.051, 200_000)]), 0.05), [0.05, 0.05, 0.05, 0.051]);
+});
+
+test("a real move keeps its prices, a jump that nothing explains leaves out the days before it", async () => {
+  const up = bar("2026-12-22", 0.35, 9_000_000), down = bar("2026-12-22", 0.03, 9_000_000);
+  assert.equal((await left(history("UP", [...old, up]), 0.1002)).length, 4, "a takeover");
+  assert.equal((await left(history("DN", [...old, down]), 0.1)).length, 4, "a trial that failed");
+  assert.deepEqual([openOn("2026-12-22"), foundSplits("UP"), foundSplits("DN")], [[], [], []]);
+  assert.deepEqual(await left(history("CALM", [...old, { ...up, volume: 60_000 }]), 0.1), [0.35], "confirmed, but without trades to match");
+  assert.deepEqual(await left(history("NONE", [...old, up]), null), [0.35], "no answer");
+  assert.deepEqual(await left(history("ODD", [...old, down]), 0.041), [0.03], "neither the close nor a split");
+  assert.deepEqual(await left(history("GAP", [...old.slice(0, -1), up]), 0.3), [0.35], "a day is missing before it");
+  assert.deepEqual(openOn("2026-12-22"), ["CALM", "GAP", "NONE", "ODD"]);
+  assert.equal((await left(history("NONE", [...old, up]), 0.1)).length, 4, "the answer came later");
+});
+
+test("an unexplained jump stays so until Yahoo has the split, or has kept to its price for a week", async () => {
+  const jump = { ...bar("2026-12-22", 0.35, 60_000) }, later = (symbol: string, day: string) => repaired(history(symbol, [...old, jump, bar(day, 0.36, 60_000)])).bars.length;
+  await look(history("WK", [...old, jump]), 0.1);
+  await look(history("EV", [...old, jump]), 0.17);
+  assert.deepEqual([later("WK", "2026-12-23"), later("EV", "2026-12-23")], [2, 2]);
+  assert.deepEqual([later("WK", "2026-12-30"), later("EV", "2026-12-30")], [5, 2], "0.17 is neither the close nor a split");
+  // Yahoo has put the older prices on the new count.
+  assert.equal(repaired(history("WK", [...old.map((b) => ({ ...b, open: 0.3, high: 0.3, low: 0.3, close: 0.3 })), jump])).bars.length, 4);
+});
+
+test("what one computer found goes to another with the release", async () => {
+  const found = allFound(), row = found.open.find((o) => o.symbol === "CALM")!;
+  takeFound({ splits: [{ symbol: "SENT", date: "2026-12-22", ratio: 1 / 30, jump: 28 }], open: [{ ...row, symbol: "SENTO" }, { ...row, symbol: "BAD", date: "yesterday" }] });
+  assert.equal(repaired(history("SENT", [...old, bar("2026-12-22", 2.8, 3000)])).bars.length, 4);
+  assert.deepEqual(repaired(history("SENTO", [...old, bar("2026-12-22", 0.35, 60_000)])).bars.length, 1);
+  assert.ok(!openOn("yesterday").length);
+  takeFound(undefined);
 });
 
 test("nobody is asked where the answer would be of no use", async () => {
   const last = bar("2026-12-22", 2.8, 3000), raw = history("NO", [...old, last]);
-  const asked = [
-    // A day still trading, a missing day, and the next morning.
-    await look(history("NO", [...old, { ...last, partial: true }]), 3),
-    await look(history("NO", [...old.slice(0, -1), last]), 3),
-    await look(raw, 3, Date.parse("2026-12-23T13:00:00Z")),
-  ];
-  assert.deepEqual([asked, foundSplits("NO")], [[0, 0, 0], []]);
+  // A day still trading, and the evening of the day after. Before trading begins again the answer is still there.
+  assert.equal(await look(history("NO", [...old, { ...last, partial: true }]), 3), 0);
+  assert.equal(await look(raw, 3, EVENING + 86_400_000), 0);
+  assert.deepEqual(foundSplits("NO"), []);
+  assert.equal(await look(raw, 3, Date.parse("2026-12-23T10:00:00Z")), 1);
 });
 
-test("a download asks for the close before only when it would leave the older days out", async (t) => {
+test("a download asks for the close before only where the price jumped", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: EVENING });
   const urls: string[] = [];
   const chart = (bars: Bar[], chartPreviousClose: number) => {

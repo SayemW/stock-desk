@@ -6,10 +6,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkDay } from "./daily-facts.ts";
+import { isMorning } from "./night-due.ts";
 import { mustBeNew, writeSet } from "./ready.ts";
 import { readCount, writePast } from "./ready-past.ts";
-import { download } from "../src/server/bulk.ts";
+import { allBars, download } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
+import { isLarge, openOn } from "../src/server/found-splits.ts";
 import { updateOwners } from "../src/server/owners.ts";
 import { publishedState, updatePublished } from "../src/server/published.ts";
 import { rank, ranks, storedIndex } from "../src/server/refresh.ts";
@@ -17,7 +19,7 @@ import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { recentHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
-import { nameOfNight } from "../src/shared/ready.ts";
+import { AGAIN, nameOfNight } from "../src/shared/ready.ts";
 
 /** Minutes after the close by which late trades are in the day's bar. */
 const SETTLED = 60;
@@ -33,7 +35,10 @@ async function takeRelease(session: string) {
   if (day !== session) throw new Error(`The release of ${session} isn't out; the newest is ${day}`);
 }
 
-/** Up to `session`, also while the next one is under way. Those that failed are tried once more. */
+/**
+ * Up to `session`, also while the next one is under way. Those that failed are tried once more, and at the
+ * end those that jumped are asked for again: Yahoo lists some splits only late in the evening.
+ */
 async function takePrices(symbols: string[], session: string) {
   const since = closedAt(session) + SETTLED * 60_000;
   const upTo = async (symbol: string) => {
@@ -41,10 +46,15 @@ async function takePrices(symbols: string[], session: string) {
     return { ...all, bars: all.bars.filter((b) => b.time <= session) };
   };
   for (const name of ["Prices", "Prices, again"]) await download(symbols, upTo, { since, progress: progress(name) });
+  const jumped = new Set(openOn(session));
+  for (const [symbol, bars] of allBars(symbols)) if (bars.at(-1)?.time === session && isLarge(bars)) jumped.add(symbol);
+  await download([...jumped], upTo, { since: Date.now() });
+  console.log(`${jumped.size} stocks jumped and were asked for again; nothing explains it for ${openOn(session).length}: ${openOn(session).join(", ")}`);
 }
 
 /** With the time in UTC at which the set was made. */
-const nameOf = (session: string, now = new Date()) => nameOfNight(session, now.toISOString().slice(11, 16).replace(":", ""));
+const nameOf = (session: string, now = new Date()) =>
+  nameOfNight(session, now.toISOString().slice(11, 16).replace(":", "")) + (openOn(session).length && !isMorning(now.getTime()) ? AGAIN : "");
 
 const [folder, pastDays = "0"] = process.argv.slice(2);
 if (!folder) throw new Error("Say where to put the night");
