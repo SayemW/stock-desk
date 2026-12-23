@@ -41,7 +41,7 @@ const made = new WeakMap<readonly GroupRow[], Map<string, History>>();
  * A group's index as a chart shows a stock. There are only closes: the highs of stocks that
  * come at different times of the day don't add up to the group's. Volume is its stocks' shares together.
  */
-export function groupHistory(symbol: string, index: readonly Bar[]): History {
+export function groupHistory(symbol: string, index: readonly { time: string }[]): History {
   const groups = groupRows(), group = groups.find((g) => g.symbol === symbol);
   if (!group) throw new HttpError(404, "There is no such group");
   const calendar = index.slice(-SESSIONS).map((b) => b.time), key = `${symbol} ${calendar.at(-1)}`;
