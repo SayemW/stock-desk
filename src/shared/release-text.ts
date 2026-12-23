@@ -15,7 +15,7 @@ interface Known {
 
 const AMOUNT = /^\$?(\()?\$?(\d{1,3}\.\d\d)\)?$/;
 /** What stands between the figures of a row: whole numbers, percentages, dashes and marks. */
-const BETWEEN = /^(?:[$%*()—–-]+|n\/?m|\(?\d[\d,.]*\)?%?\)?|\(?\d+\)?(?:bps|x))$/i;
+const BETWEEN = /^(?:[$%*()—–-]+|n\/?[am]|\(?\d[\d,.]*\)?%?\)?|\(?\d+\)?(?:bps|x))$/i;
 /** Of those, the ones that belong to a label and don't end it: a dash, and the mark of a footnote. */
 const IN_LABEL = /^(?:[()*—–-]+|\(\d\))$/;
 /** Between two figures: "$5.25 - $5.75" is what the company hopes for, not what it earned. */
@@ -26,6 +26,10 @@ const WORDS = 18;
 const AHEAD = 100;
 
 const wordsIn = (text: string) => text.replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").split(/\s+/);
+
+const DASH = /^[—–-]$/;
+/** What stood before a row's own name: headings over the columns, or what the whole table is about. */
+const HEADING = /^(?:.*% )?change\s+(?!in\b|of\b)|^.*\breconciliations? of\b.*?\bper (?:diluted )?share (?=.*\bper\b.*\bshare\b)/i;
 
 /** The values, and whether they are the ends of ranges. */
 function figuresIn(words: readonly string[]): { values: number[]; isRange: boolean } {
@@ -41,6 +45,8 @@ function rowsOf(text: string): Row[] {
   const rows: Row[] = [], all = [...wordsIn(text), "end"];
   let words: string[] = [], figures: string[] = [], ended = false;
   for (const [i, word] of all.entries()) {
+    // A row of dashes alone is a row too; a single one belongs to a name.
+    ended ||= DASH.test(word) && DASH.test(all[i + 1]!);
     if (AMOUNT.test(word) || BETWEEN.test(word) || (ended && RANGE.test(word) && AMOUNT.test(all[i + 1]!))) {
       ended ||= !IN_LABEL.test(word);
       figures.push(word);
@@ -48,7 +54,7 @@ function rowsOf(text: string): Row[] {
     }
     if (ended) {
       const { values, isRange } = figuresIn(figures), from = i - figures.length;
-      if (values.length && !isRange) rows.push({ label: words.slice(-WORDS).join(" "), values, before: all.slice(Math.max(0, from - AHEAD), from).join(" ") });
+      if (values.length && !isRange) rows.push({ label: words.slice(-WORDS).join(" ").replace(HEADING, ""), values, before: all.slice(Math.max(0, from - AHEAD), from).join(" ") });
       words = [];
       figures = [];
       ended = false;
@@ -71,13 +77,16 @@ const isHoped = (before: string) => lastOf(before, HOPED) > lastOf(before, EARNE
 type Kind = NonNullable<ReturnType<typeof rowKind>>;
 type Meant = Row & { kind: Kind; at: number };
 
+/** The most rows between the two: what lies between them are the items that lead from one to the other. */
+const FURTHEST = 25;
+
 /**
  * Whether an official row next to `row` has both known figures, and where. One further away doesn't count: the
  * nearest is of the same table, and has others if that is of the year so far, or of what the company hopes for.
  */
 function placesBeside(row: Meant, officials: readonly Meant[], now: number, before: number): { at: number; then: number }[] {
   const off = (r: Meant) => Math.abs(r.at - row.at), nearest = Math.min(...officials.map(off));
-  return officials.filter((r) => off(r) === nearest && r.values.length === row.values.length).flatMap(({ values }) => {
+  return officials.filter((r) => off(r) === nearest && nearest <= FURTHEST && r.values.length === row.values.length).flatMap(({ values }) => {
     const at = placeOf(values, now), then = placeOf(values, before);
     return at >= 0 && then >= 0 ? [{ at, then }] : [];
   });

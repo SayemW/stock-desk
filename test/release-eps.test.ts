@@ -381,3 +381,13 @@ test("a figure over 20 dollars and over 20 times the official one is left open, 
   // The year before shows that losses have one here.
   assert.deepEqual(one("Adjusted net loss per share", "0.05", "(0.07)").adjusted, { now: 0.05, before: -0.07 });
 });
+
+test("in a text a row's name begins after the headings and the empty rows before it", () => {
+  const known = { now: 0.34, before: -0.15 }, of = (basis: string, ...eps: string[]) => `${basis} EPS - Fully Diluted from Net Income (Loss) ${eps.join(" ")}`;
+  const quarter = `Q2 2026 Q1 2026 Q/Q % Change Q2 2025 Y/Y % Change ${of("Reported", "$0.34 $0.48 (29.2) % $(0.15) n/a")} Restructuring 0.26 0.12 0.63 Dilutive Shares (2) — — n/a — n/a ${of("Adjusted", "$0.60 $0.60 — $0.48 25.0 %")} Storage 1.10 1.05 Service 0.70 0.66 Other 0.20 0.10`;
+  const year = `YTD 2026 YTD 2025 % Change ${of("Reported", "$0.82 $(0.10) n/a")} Restructuring 0.38 1.02 ${of("Adjusted", "$1.20 $0.92 30.4 %")}`;
+  assert.deepEqual(read(`<p>${quarter} ${year} Revenue</p>`, known).adjusted, { now: 0.6, before: 0.48 });
+  assert.deepEqual(read(`<p>Diluted earnings per share $0.34 $(0.15) ${year} Revenue</p>`, known).adjusted, UNKNOWN);
+  const items = "Reconciliation of Non-GAAP net income per share Net loss per share attributable to common shareholders, diluted $ (0.05) $ (0.21) Stock-based compensation 0.31 0.39 Acquisition-related expenses — — Non-GAAP net income per share $ 0.26 $ 0.18";
+  assert.deepEqual(read(`<p>${items} Revenue</p>`, { now: -0.05, before: -0.21 }).adjusted, { now: 0.26, before: 0.18 });
+});
