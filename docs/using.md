@@ -34,7 +34,8 @@ ratings or alert levels.
 
 While the market is open, the open stock follows its trades as they come from the same stream: its price and
 change, its row in the table and the last bar of the chart, a few times a second at most. A trade far from the
-last price counts only once the next one is near it.
+last price counts only once the next one is near it. A stock opened from the table has its row's
+price over the chart at once; today's bar follows with the stock's own answer, as a row has no opening price.
 
 - Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
   back as the data goes: about a week, two months and, by the hour, three years.

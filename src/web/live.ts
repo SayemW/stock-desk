@@ -72,19 +72,25 @@ export function startLive({ open, rows, show }: LiveOptions) {
   }, (answer) => { show(answer, null); also?.act(answer.quotes); });
   const ask = () => { void askOpen(); void askRows(); };
 
-  let soon: number | undefined;
-  /** For when the stock or the rows in view change; several calls close together make one request. */
-  function refresh() {
-    clearTimeout(soon);
-    soon = window.setTimeout(ask, 250);
+  /** Several calls close together make one request. */
+  function soon(act: () => unknown) {
+    let timer: number | undefined;
+    return () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(act, 250);
+    };
   }
+  const refresh = soon(askRows);
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) ask();
   });
   ask();
   return {
+    /** Other rows are in view. */
     refresh,
+    /** Another stock is open. */
+    opened: soon(askOpen),
     /** One panel at a time; null when it's closed. */
     also(next: Also | null) {
       also = next;

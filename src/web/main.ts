@@ -102,7 +102,7 @@ const stock = new StockView({
   chosen(symbol) {
     table.select(symbol);
     lists.showKeep();
-    live.refresh();
+    live.opened();
     streamOther();
   },
   moved: ({ symbol, bars }) => { if (!pastDay()) alerts.moved(symbol, bars); },
@@ -238,7 +238,7 @@ document.addEventListener("new-night", () => {
   lookUpRankings(true);
   void table.refresh();
   // The live price goes on top of the new prices.
-  void stock.renew().then(live.refresh);
+  void stock.renew().then(live.opened).then(live.refresh);
   panels.refresh(panels.opened());
 });
 
@@ -347,6 +347,6 @@ loadAhead(({ setupPrinting, startTrades }) => {
   setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
   streamOther = startTrades({
     open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),
-    stock, outside: stock.outside, ask: live.refresh, show: (quotes) => showQuotes({ phase: "open", quotes }),
+    stock, outside: stock.outside, ask: live.opened, show: (quotes) => showQuotes({ phase: "open", quotes }),
   });
 });
