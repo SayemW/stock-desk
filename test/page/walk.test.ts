@@ -17,6 +17,7 @@ const stocks = [...STOCKS, ...Array.from({ length: 80 }, (_, i) => ({ symbol: `T
 /** No stock's own, so that it can only be from an answer. */
 const price = (symbol: string) => 700 + stocks.findIndex((s) => s.symbol === symbol) + 0.25;
 /** What was asked and when, and how often that was too much. */
+/** Calls for anything else, which the host counts by themselves. */
 let files = 0;
 const calls: { at: number; open: string | null; symbols: string[] }[] = [];
 let refused = 0, failing = false;
@@ -41,7 +42,7 @@ before(async () => {
     const bar = open && { time: DAY, open: price(open), high: price(open) + 1, low: price(open) - 1, close: price(open), volume: 5000, partial: true };
     return route.fulfill({ json: { phase: "open", quotes, today: open && { symbol: open, bar, previousClose: price(open) / 1.01, at: NOW } } });
   });
-  page.tab.on("request", (request) => { if (!request.url().includes("/api/live")) files++; });
+  page.tab.on("request", (request) => { if (/\/(api|n)\/(?!live)/.test(request.url())) files++; });
   await page.tab.routeWebSocket(/yahoo/, () => {});
   await page.open(`${desk.site}#${STOCKS[0]!.symbol}`);
   await page.tab.waitForFunction(() => /Composite\s*\d/.test(document.querySelector("#ratings")?.textContent ?? ""));
