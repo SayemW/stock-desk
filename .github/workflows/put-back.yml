@@ -1,5 +1,6 @@
 name: Put the version before back online
-# By hand only, for when an upload went wrong. It waits for an upload that is under way.
+# By hand only, for when an upload went wrong. It waits for an upload of the same kind that is under way,
+# never for the other: a night takes hours.
 on:
   workflow_dispatch:
     inputs:
@@ -15,7 +16,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: upload
+  group: upload-${{ inputs.what }}
   queue: max
 jobs:
   back:

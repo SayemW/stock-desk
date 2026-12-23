@@ -7,27 +7,51 @@ export const WORKERS = { code: { name: "stock-desk", config: "wrangler.jsonc" },
 const API = process.env.CLOUDFLARE_API_BASE_URL ?? "https://api.cloudflare.com/client/v4";
 const WAIT = 5_000, TRIES = 24;
 
-async function ask<T>(path: string): Promise<T | null> {
+/** The host's numbers for a Worker that isn't there. Any other 404, as for a wrong account, is an error. */
+const NO_WORKER = /"code":\s*(10007|10090)\b/;
+
+/** Null where there's no such Worker. */
+async function ask<T>(path: string, send?: object): Promise<T | null> {
   const answer = await fetch(`${API}/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/workers/${path}`, {
-    headers: { authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` }, signal: AbortSignal.timeout(20_000),
+    ...(send && { method: "POST", body: JSON.stringify(send) }),
+    headers: { authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`, ...(send && { "content-type": "application/json" }) }, signal: AbortSignal.timeout(20_000),
   }).catch(() => null);
-  if (answer?.status === 404) return null;
+  if (answer?.status === 404 && NO_WORKER.test(await answer.text())) return null;
   if (!answer?.ok) throw new Error(`The host's interface answered ${answer?.status ?? "nothing"}`);
   return ((await answer.json()) as { result: T }).result;
 }
 
-/** The version that is online; null where there is none yet. */
-export async function versionOf(worker: string): Promise<string | null> {
+/** The versions that were online, the present one first; an empty name where two shared the visitors. */
+export async function versionsOf(worker: string): Promise<string[]> {
   const found = await ask<{ deployments: { created_on: string; versions: { version_id: string; percentage: number }[] }[] }>(`scripts/${worker}/deployments`);
-  const latest = [...found?.deployments ?? []].sort((a, b) => b.created_on.localeCompare(a.created_on))[0];
-  return latest?.versions.find((v) => v.percentage === 100)?.version_id ?? null;
+  const all = [...found?.deployments ?? []].sort((a, b) => b.created_on.localeCompare(a.created_on));
+  return all.map(({ versions }) => versions.find((v) => v.percentage === 100)?.version_id ?? "");
+}
+
+/** What the upload of a version was given to carry. */
+export async function messageOf(worker: string, version: string): Promise<string | null> {
+  const found = await ask<{ annotations?: Record<string, string> }>(`scripts/${worker}/versions/${version}`);
+  return found?.annotations?.["workers/message"] || null;
 }
 
 /** The name of the night that is online: its upload carries it as a message. Null where there is none. */
-export async function nightOnline(worker: string): Promise<string | null> {
-  const version = await versionOf(worker);
-  const found = version && await ask<{ annotations?: Record<string, string> }>(`scripts/${worker}/versions/${version}`);
-  return (found && found.annotations?.["workers/message"]) || null;
+export async function nightOnline(): Promise<string | null> {
+  const [version] = await versionsOf(WORKERS.night.name);
+  return version ? messageOf(WORKERS.night.name, version) : null;
+}
+
+/**
+ * Asks the host itself whether a Worker has an address that it mustn't have, and takes it away. It's a setting of the
+ * Worker and not of a version, so going back wouldn't. Says what was wrong; null where nothing was.
+ */
+export async function shut(what: What): Promise<string | null> {
+  const path = `scripts/${WORKERS[what].name}/subdomain`, set = await ask<{ enabled: boolean; previews_enabled: boolean }>(path);
+  // Without the Worker there's nothing to reach.
+  if (!set) return null;
+  const mayHave = what === "code";
+  if (set.previews_enabled === false && (mayHave || set.enabled === false)) return null;
+  await ask(path, { enabled: mayHave && set.enabled, previews_enabled: false });
+  return mayHave ? "each version had an address of its own; that's off now" : "the night's files had an address; it's off now";
 }
 
 export interface Addresses { app: string; night: string }
