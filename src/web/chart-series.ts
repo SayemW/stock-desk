@@ -84,10 +84,15 @@ function averageAt(chart: IChartApi, averages: readonly ISeriesApi<"Line">[], { 
   return (["sma50", "sma200"] as const)[nearest(heights, y)] ?? null;
 }
 
+/** For when the latest bar has moved. What is worked out from all bars waits until they're shown again. */
+const moveLast = (typed: ReturnType<typeof makeTypeSeries>, volume: ISeriesApi<"Histogram">, colors: ChartColors) => (bar: Bar, before: Bar | undefined) => {
+  typed.move(bar, before?.close ?? null);
+  volume.update({ time: bar.time, value: bar.volume, color: paler(rose(bar.close, before?.close, bar.open) ? colors.up : colors.down) });
+};
+
 export function makeSeries(chart: IChartApi, colors: ChartColors) {
   const { bars, typed, index, relative, volume, volumeAverage, averages } = addSeries(chart, colors);
-  let average = false;
-  let room: Fitted = { prices: 0, volume: true };
+  let average = false, room: Fitted = { prices: 0, volume: true };
 
   return {
     bars,
@@ -119,6 +124,7 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
       typed.clear();
       index.setData([]);
     },
+    move: moveLast(typed, volume, colors),
     /**
      * Draws the bars but the first `hidden`, and what is worked out from all of them, with the
      * index's bars (none for no index).

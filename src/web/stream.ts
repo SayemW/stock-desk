@@ -1,9 +1,11 @@
-// Yahoo's own stream of prices, which the browser is connected to itself: the open stock's trades outside regular hours
-// as they happen. It only adds to the ordinary answers, as a quiet stock has nothing to say here for minutes.
+// Yahoo's own stream of prices, which the browser is connected to itself: the open stock's trades as they happen, in regular
+// hours and outside them. It only adds to the ordinary answers, as a quiet stock has nothing to say here for minutes.
 // The connection is in a frame of its own (stream-frame.ts), so that Yahoo isn't told the address of the site.
+import { isOpen } from "../shared/calendar.ts";
 import { sideOf, type Outside } from "../shared/outside-hours.ts";
 import { STREAM_PAGE } from "../shared/page-rules.ts";
 import { yahooName } from "../shared/spark.ts";
+import { regularTrade, type Trade } from "../shared/trades.ts";
 import { toCent } from "./alert-set.ts";
 import type { Said } from "./stream-message.ts";
 
@@ -13,7 +15,7 @@ const FIRST = 2000, MOST = 300_000;
 const HELD = 60_000;
 /** Without a connection by then there won't be one, as where the frame's file couldn't be fetched. */
 const OPENS_WITHIN = 20_000;
-/** How often it's looked whether trading outside regular hours has begun or ended. */
+/** How often it's looked whether trading has begun or ended. */
 const LOOK = 30_000;
 /** Prices are shown this many ms apart at the least. */
 const DRAWN = 300;
@@ -29,10 +31,20 @@ export function tradeOf(symbol: string, said: unknown): Outside | null {
   return when && trade.price > 0 && trade.close > 0 ? { ...trade, when } : null;
 }
 
+/** The same for a trade of today's regular hours. */
+export function regularOf(symbol: string, said: unknown, now: number): Trade | null {
+  const { name, price, at, isRegular } = (said ?? {}) as Partial<Said>;
+  if (name !== yahooName(symbol) || isRegular !== true || ![price, at].every(Number.isFinite)) return null;
+  return regularTrade(symbol, toCent(price!), at!, now);
+}
+
 export interface StreamOptions {
   /** The stock whose trades are wanted, or "" for none. */
   open: () => string;
+  /** The latest trade outside regular hours, a few times a second at most. */
   heard: (trade: Outside) => void;
+  /** Each trade in regular hours. */
+  traded: (trade: Trade) => void;
   /** Called now and then: trading outside regular hours may have begun or ended. */
   look: () => void;
 }
@@ -74,17 +86,19 @@ function makeWaits() {
   };
 }
 
-/** At each half minute of the clock, as trading begins and ends on a whole one: looked at later, the connection would last into regular trading. */
+/** At each half minute of the clock, as trading begins and ends on a whole one: looked at later, the connection would begin or end late. */
 function lookOnTime(look: () => void) {
   setTimeout(() => { look(); lookOnTime(look); }, LOOK - (Date.now() % LOOK));
 }
 
-/** One connection for the page, while someone can see it and there is trading outside regular hours. */
-export function startStream({ open, heard, look }: StreamOptions) {
-  let frame: HTMLIFrameElement | null = null, isConnected = false, begun = 0, on = "", timer: number | undefined;
+const isTrading = (now: number) => isOpen(now) || !!sideOf(now);
+
+/** One connection for the page, while someone can see it and there is trading. */
+export function startStream({ open, heard, traded, look }: StreamOptions) {
+  let frame: HTMLIFrameElement | null = null, isConnected = false, begun = 0, on = "", timer: number | undefined, soon: number | undefined;
   const trades = fewerOf(heard), waits = makeWaits();
 
-  const wanted = () => (document.hidden || !sideOf(Date.now()) ? "" : open());
+  const wanted = () => (document.hidden || !isTrading(Date.now()) ? "" : open());
 
   /** With the frame its connection ends. */
   function close() {
@@ -126,11 +140,11 @@ export function startStream({ open, heard, look }: StreamOptions) {
       isConnected = true;
       return follow();
     }
-    const trade = on && tradeOf(on, data);
+    const trade = on && tradeOf(on, data), regular = on && regularOf(on, data, Date.now());
     if (trade) trades.add(trade);
+    if (regular) traded(regular);
   });
 
-  let soon: number | undefined;
   document.addEventListener("visibilitychange", follow);
   lookOnTime(() => { follow(); look(); });
   follow();

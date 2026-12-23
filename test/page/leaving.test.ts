@@ -90,3 +90,22 @@ test("the app says so, too, when another answer tells it first", async () => {
   await page.tab.waitForFunction(() => sessionStorage.getItem("test-seen")?.includes("[page begins, person null]"));
   await page.tab.locator("#notice", { hasText: "no longer signed in" }).waitFor({ timeout: 5000 });
 });
+
+test("who signs out themselves isn't told that their session ended, also where one had before", async () => {
+  await page.tab.unroute("**/auth/me");
+  let id: number | null = 7;
+  await page.tab.route("**/auth/me", (route) => route.fulfill({ json: { signIn: true, id, name: id && "Ann" } }));
+  await page.tab.route("**/auth/out", (route) => { id = null; return route.fulfill({ json: {} }); });
+  // The server here knows nobody, and would end the session at once.
+  await page.tab.route("**/api/**", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.open(`${desk.site}/privacy.html`);
+  await page.tab.evaluate(() => { sessionStorage.setItem("own-ended", "yes"); localStorage.setItem("own-person", "7"); });
+  await page.open(desk.site);
+  await page.tab.waitForFunction(() => document.querySelector("#account")?.textContent?.includes("Sign out"));
+  await page.tab.evaluate(() => { sessionStorage.removeItem("test-seen"); [...document.querySelectorAll<HTMLElement>("#account button")].find((b) => b.textContent === "Sign out")!.click(); });
+  await page.tab.waitForFunction(() => document.querySelector("#account")?.textContent === "Sign in");
+  await page.tab.waitForTimeout(500);
+  const seen = await page.tab.evaluate(() => sessionStorage.getItem("test-seen") ?? "");
+  assert.match(seen, /page begins, person null/);
+  assert.doesNotMatch(seen, /no longer signed in/);
+});
