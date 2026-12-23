@@ -1,5 +1,5 @@
 // The Market panel: the indexes, their days of heavy selling, and how much of the market is rising.
-import { INDEXES, sellingDays, unknownDay } from "../shared/market.ts";
+import { INDEXES, sellingDays, unknownDays } from "../shared/market.ts";
 import { withPrice, type LiveQuote } from "../shared/live.ts";
 import { percentChange, sma } from "../shared/series.ts";
 import type { Bar, Breadth, History, Market } from "../shared/types.ts";
@@ -91,10 +91,9 @@ function breadth(market: Market): HTMLElement[] {
 }
 
 function selling(bars: Bar[]): HTMLElement[] {
-  const unknown = unknownDay(bars);
   return [
     el("div", `Heavy-selling days in the last 25: ${sellingDays(bars).length}`),
-    ...(unknown ? [el("div", `${unknown}: not known yet, its volume isn’t complete`)] : []),
+    ...unknownDays(bars).map((day) => el("div", `${day}: not known, Yahoo’s volume isn’t complete`)),
   ];
 }
 
