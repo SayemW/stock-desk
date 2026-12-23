@@ -6,6 +6,8 @@ import { makeGoogle } from "../server/google.ts";
 import { readOnline, ruleOf } from "../server/online.ts";
 import type { Database } from "./d1.ts";
 import { fileRoutes } from "./files.ts";
+import { invitedRoutes } from "./invited-page.ts";
+import { invitedIn } from "./invited.ts";
 import { forgetDays, makeLimits, type Limiter } from "./limits.ts";
 import { starterList } from "./lists.ts";
 import { ownRoutes } from "./own-routes.ts";
@@ -50,8 +52,8 @@ export function onlineOf({ GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ADDRESS, WHO,
 
 /** Without the right settings it throws, and nothing is answered at all. */
 export function makeApp(env: Env) {
-  const { DB, PAST, LIMITER } = env, online = onlineOf(env);
-  const sessions = sessionsIn(DB, ruleOf(online), { ...PARTS, arriving: [markOwner(online)] }), limits = makeLimits(DB, LIMITER);
+  const { DB, PAST, LIMITER } = env, online = onlineOf(env), rule = ruleOf(online), invited = invitedIn(DB, online, rule);
+  const sessions = sessionsIn(DB, rule, { ...PARTS, arriving: [markOwner(online)] }), limits = makeLimits(DB, LIMITER);
   const checks = whoAsks(sessions, makeTickets(online.secret), limits, makeVisits(DB));
 
   const app = new Hono();
@@ -59,8 +61,9 @@ export function makeApp(env: Env) {
     defaultSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", "data:", "blob:"], objectSrc: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"],
   } }));
   app.use(fromOwnPage(online.address));
-  app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online), sessions, checks }));
+  app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online, invited.entryOf), sessions, checks }));
   app.route("/", numbersRoutes(DB, sessions, checks));
+  app.route("/", invitedRoutes(invited, sessions, checks));
   app.route("/api/push", pushRoutes(DB, checks.bySession));
   // Before the person's own things, which are never kept: these are, for some minutes.
   app.route("/api", yahooRoutes(checks, limits));

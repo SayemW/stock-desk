@@ -64,7 +64,7 @@ function showMenu({ id, name, isOwner }: Me, sync: ReturnType<typeof makeSync>) 
   const person = String(id);
   box.replaceChildren(
     el("span", name ?? ""),
-    ...(isOwner ? [button("Numbers", () => location.assign("/numbers"))] : []),
+    ...(isOwner ? [button("Numbers", () => location.assign("/numbers")), button("Invited people", () => location.assign("/invited"))] : []),
     button("Sign out", () => void (async () => {
       const here = own.person === person;
       if (here) await sync.now();
