@@ -47,7 +47,7 @@ export function setupScreens(select: HTMLSelectElement) {
   return (id: string) => screens.find(s => s.id === id);
 }
 
-export function changeScreen(id: string, item?: SavedScreen) {
+export function changeScreen(id: string, item?: SavedScreen, open = false) {
   const active = picker.value;
   try {
     const all = storedScreens(own.getItem(key));
@@ -67,7 +67,7 @@ export function changeScreen(id: string, item?: SavedScreen) {
   }
   refresh();
   lastScreenDates.delete(item?.id ?? id);
-  if (item || active === id) {
+  if (open || active === id || (item && item.id !== id)) {
     picker.value = item?.id ?? "";
     picker.dispatchEvent(new Event("change"));
   }
