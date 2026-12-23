@@ -129,11 +129,8 @@ export interface Box {
 export interface Strip { boxes: Box[]; names: string[]; /** In place of boxes: why there are none, the longest first. */ why?: string[] }
 
 /** Why a company has no quarters under the chart, though it has years; nothing where it has them, or nothing at all. */
-export function whyNone({ quarters, years, byHalves }: Pick<Financials, "quarters" | "years" | "byHalves">): string[] {
-  if (quarters.length || !years.length) return [];
-  const why = byHalves ? "This company reports by half-years, not by quarters." : "SEC's data has only fiscal years of this company, no quarters.";
-  return [`${why} The monthly chart shows its years.`, why, byHalves ? "Reports by half-years" : "No quarters at SEC"];
-}
+export const whyNone = ({ quarters, years }: Pick<Financials, "quarters" | "years">): string[] =>
+  (quarters.length || !years.length ? [] : ["SEC's data has only full years for this company. The monthly chart shows them.", "Only full years at SEC"]);
 
 const awaitedText = (day: string) => [[`reported ${day}`, "figures to follow"], [day, "to follow"], [day, "…"]];
 

@@ -52,10 +52,10 @@ export const shortFigures = ({ quarters, years, missing }: OlderFigures): ShortF
   ({ quarters: short(quarters), years: short(years), ...(missing?.length && { missing }) });
 
 /** All that is known of a company's quarters and years: the older ones, then those it is stored with. */
-export function allFigures({ quarters, years, currency, byHalves }: Pick<Company, "quarters" | "years" | "currency" | "byHalves">, older: ShortFigures | null): Financials {
+export function allFigures({ quarters, years, currency }: Pick<Company, "quarters" | "years" | "currency">, older: ShortFigures | null): Financials {
   return {
     quarters: [...(older ? read(older.quarters) : []), ...quarters], years: [...(older ? read(older.years) : []), ...years],
-    missing: older?.missing ?? [], ...(currency && { currency }), ...(byHalves && { byHalves }),
+    missing: older?.missing ?? [], ...(currency && { currency }),
     note: quarters.length + years.length ? null : "SEC's filings give no earnings or sales for this company.",
   };
 }

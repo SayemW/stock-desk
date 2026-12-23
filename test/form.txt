@@ -105,7 +105,6 @@ stock.company.annuals?[].equity: null | number
 stock.company.annuals?[].netIncome: null | number
 stock.company.counts?[].from: string
 stock.company.counts?[].shares: number
-stock.company.byHalves?: boolean
 stock.company.currency?: string
 stock.company.industry: string
 stock.company.quarters[].adjusted?.before: number

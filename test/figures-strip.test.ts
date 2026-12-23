@@ -59,7 +59,6 @@ test("rows never run over each other: a low strip has fewer", () => {
 
 test("a company without quarters says why, if it has years", () => {
   const years = [{ end: "2025-06-30" } as Period];
-  assert.match(whyNone({ quarters: [], years })[0]!, /^SEC's data has only fiscal years of this company, no quarters\. The monthly/);
-  assert.match(whyNone({ quarters: [], years, byHalves: true })[0]!, /^This company reports by half-years/);
+  assert.match(whyNone({ quarters: [], years })[0]!, /^SEC's data has only full years/);
   assert.deepEqual([whyNone({ quarters: years, years }), whyNone({ quarters: [], years: [] })], [[], []]);
 });
