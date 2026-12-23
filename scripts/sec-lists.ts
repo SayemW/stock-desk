@@ -50,6 +50,28 @@ export function inFeed(text: string, now: number): Filing[] {
   });
 }
 
+/** SEC's own days off, by month and weekday: a third Monday, a fourth Thursday. The others are on a date. */
+const DATES = ["01-01", "06-19", "07-04", "11-11", "12-25"];
+const isNth = (day: string, month: string, from: number) => day.slice(5, 7) === month && Number(day.slice(8)) >= from && Number(day.slice(8)) < from + 7;
+const shift = (day: string, days: number) => new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Whether SEC works on a day. Those the president gives off once aren't known here. */
+export function isWorkday(day: string): boolean {
+  const weekday = new Date(day).getUTCDay(), isDate = (d: string) => DATES.includes(d.slice(5));
+  if (weekday === 0 || weekday === 6 || isDate(day)) return false;
+  // One on a Saturday is kept on the Friday, one on a Sunday on the Monday.
+  if ((weekday === 5 && isDate(shift(day, 1))) || (weekday === 1 && isDate(shift(day, -1)))) return false;
+  const mondays: [string, number][] = [["01", 15], ["02", 15], ["05", 25], ["09", 1], ["10", 8]];
+  return !(weekday === 1 && mondays.some(([month, from]) => isNth(day, month, from))) && !(weekday === 4 && isNth(day, "11", 22));
+}
+
+/** The feed goes back to the newest index only. A day without one before that is in neither. */
+function noneLacking(from: string, days: readonly string[], matters: (day: string) => boolean): void {
+  for (let day = from; day < days.at(-1)!; day = shift(day, 1)) {
+    if (isWorkday(day) && matters(day) && !days.includes(day)) throw new Unusable(`there is no index of ${day}`);
+  }
+}
+
 const DAILY = "https://www.sec.gov/Archives/edgar/daily-index";
 const folderOf = (day: string) => `${DAILY}/${day.slice(0, 4)}/QTR${Math.ceil(Number(day.slice(5, 7)) / 3)}`;
 
@@ -83,12 +105,13 @@ async function fedSince(type: string, last: string, known: readonly Filing[], { 
   return all.filter((f) => WANTED.has(f.form));
 }
 
-interface Options { get: Get; now: number }
+interface Options { get: Get; now: number; /** Whether it matters what was filed on a day. */ matters?: (day: string) => boolean }
 
 /** All that was filed from the day `from` until now. Throws where that can't be said for certain. */
 export async function filedSince(from: string, today: string, options: Options): Promise<Filing[]> {
   const days = await indexedDays(from, today, options.get), last = days.at(-1);
   if (!last) throw new Unusable(`there is no index since ${from}`);
+  noneLacking(from, days, options.matters ?? (() => true));
   const filings: Filing[] = [];
   for (const day of days) filings.push(...await indexOf(day, options.get));
   const known = [...filings];

@@ -58,8 +58,9 @@ async function choose(symbols: readonly string[], { get, tickers, now }: Sources
   const since = known.reduce((least, s) => Math.min(least, checked.get(s)!), now) - SLACK;
   const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const from = newYork(since).day, settledFrom = day(since - SETTLED * DAY), settled = day(now - SETTLED * DAY);
-  const filings = await filedSince(settledFrom, newYork(now).day, { get, now });
-  const filers = new Set(filings.filter((f) => f.filed >= from || (isReport(f) && f.filed >= settledFrom && f.filed < settled)).map((f) => f.cik));
+  const settles = (filed: string) => filed >= settledFrom && filed < settled;
+  const filings = await filedSince(settledFrom, newYork(now).day, { get, now, matters: (filed) => filed >= from || settles(filed) });
+  const filers = new Set(filings.filter((f) => f.filed >= from || (isReport(f) && settles(f.filed))).map((f) => f.cik));
   const quiet = new Set(known.filter((s) => !filers.has(numberOf(s)!)));
   return { named: new Set(symbols.filter((s) => !quiet.has(s))), round: turnOf(symbols, [...quiet]), from };
 }

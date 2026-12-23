@@ -9,7 +9,7 @@ process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "sec-lists-"));
 const { db } = await import("../src/server/db.ts");
 const { downloadCompanies, knownState } = await import("../src/server/companies.ts");
 const { annualFigures } = await import("../src/server/financials.ts");
-const { filedSince, inFeed, inIndex } = await import("../scripts/sec-lists.ts");
+const { filedSince, inFeed, inIndex, isWorkday } = await import("../scripts/sec-lists.ts");
 const { modeOf, whomToAsk } = await import("../scripts/sec-due.ts");
 
 // Wednesday evening in New York; the index of the Tuesday is the newest.
@@ -36,7 +36,7 @@ function sec({ indexes, feeds }: Lists) {
   } };
 }
 
-const QUIET: Lists = { indexes: { "2026-12-15": [], "2026-12-21": [], [LAST]: [[50, "8-K", LAST]] }, feeds: { "8-K": [[50, "8-K", LAST]] } };
+const QUIET: Lists = { indexes: { "2026-12-15": [], "2026-12-16": [], "2026-12-21": [], [LAST]: [[50, "8-K", LAST]] }, feeds: { "8-K": [[50, "8-K", LAST]] } };
 const names = ["AAA", "BBB", "CCC", "DDD"], numbers: Record<string, number> = { AAA: 1, BBB: 2, CCC: 3, DDD: 4 };
 const none = { eps: null, sales: null };
 const record = async () => ({ quarters: [], years: [], annual: annualFigures({}, undefined), shares: 1, trailing: none, trailing5: none, annuals: [], counts: [] });
@@ -131,11 +131,25 @@ test("a list that can't be had or looks wrong has everybody asked, and an error'
 
 test("the lists are read in full: pages of a busy day, names with signs in them, a day without an index", async () => {
   const busy: Row[] = Array.from({ length: 230 }, (_, i) => [1000 + i, i % 2 ? "8-K" : "8-K/A", "2026-12-23"]);
-  const from = sec({ indexes: { "2026-12-18": [[7, "10-K", "2026-12-18"]], [LAST]: [] }, feeds: { "8-K": [...busy, [50, "8-K", LAST]] } });
+  const from = sec({ indexes: { "2026-12-21": [], "2026-12-18": [[7, "10-K", "2026-12-18"]], [LAST]: [] }, feeds: { "8-K": [...busy, [50, "8-K", LAST]] } });
   const found = await filedSince("2026-12-18", "2026-12-23", { get: from.get, now: NOW });
   assert.equal(found.length, 116);
   assert.equal(from.asked.filter((u) => u.includes("type=8-K")).length, 3);
   assert.throws(() => inIndex("<html>busy</html>", LAST), /only 0 filings/);
   assert.throws(() => inFeed(feed([]).replace("</feed>", "<entry>else</entry></feed>"), NOW), /entry of another form/);
   assert.deepEqual([undefined, "", "yes", "on", "compare"].map(modeOf), ["off", "off", "off", "on", "compare"]);
+});
+
+test("a day without an index between two others has everybody asked if it matters, and a holiday doesn't", async () => {
+  const lacking = async (indexes: Record<string, Row[]>) => {
+    store(names, Date.parse("2026-12-21T22:30:00Z"));
+    db.exec("DELETE FROM cache WHERE key LIKE 'sec:index:%'");
+    return (await evening({ indexes, feeds: QUIET.feeds })).said;
+  };
+  const whole = { ...QUIET.indexes, "2026-12-14": [] };
+  assert.match(await lacking(Object.fromEntries(Object.entries(whole).filter(([day]) => day !== "2026-12-21"))), /every company is asked about: there is no index of 2026-12-21/);
+  assert.match(await lacking({ "2026-12-14": [], "2026-12-21": [], [LAST]: [] }), /no index of 2026-12-15/);
+  assert.match(await lacking(whole), /0 of 4 companies/, "the 17th and 18th were read before, and settle later");
+  assert.deepEqual(["2026-11-26", "2026-12-25", "2027-07-05", "2027-06-18", "2026-10-12", "2027-01-18", "2026-12-26"].map(isWorkday), Array(7).fill(false));
+  assert.deepEqual(["2026-11-27", "2026-12-24", "2027-03-26", "2027-01-04", "2026-11-19", "2027-01-11"].map(isWorkday), Array(6).fill(true));
 });
