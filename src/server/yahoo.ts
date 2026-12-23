@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "../shared/corrections.ts";
 import { findSplit, foundSplits } from "./found-splits.ts";
-import { cached } from "./db.ts";
+import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
@@ -108,11 +108,22 @@ export async function updatedHistory(symbol: string, kept: Kept | null): Promise
   return extended ? looked(getInBulk, extended) : recentHistory(symbol);
 }
 
+/**
+ * For some hours of the night Yahoo has the latest day of some indexes empty, though it gave it before.
+ * A whole day that was there isn't given up for such an answer.
+ */
+export function keepingLastDay(before: History | null, now: History): History {
+  const had = before?.bars.at(-1), has = now.bars.at(-1);
+  return had && has && !had.partial && had.time > has.time ? before! : now;
+}
+
 export function history(symbol: string): Promise<History> {
+  const key = `history:2:${symbol}`;
   // period1 is before 1970 so that old stocks start at their first trading day.
-  return cached(`history:2:${symbol}`, 15 * 60_000, async () => {
+  return cached(key, 15 * 60_000, async () => {
     const raw = await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999");
     // The chart shows even if the look for a split fails.
-    return looked(get, raw).catch(unlessLimited(() => repaired(raw)));
+    const whole = await looked(get, raw).catch(unlessLimited(() => repaired(raw)));
+    return keepingLastDay(lastCached<History>(key), whole);
   });
 }
