@@ -1,7 +1,7 @@
 // What fills the table, under three tabs: screens, lists and reports. The two pickers load and select;
 // this shows what is in them, also when the editor changes a folder.
 import { addList, editable } from "./tree-actions.ts";
-import { openScreen, readScreens } from "./screens.ts";
+import { openScreen, readScreens } from "./screen-list.ts";
 import { describe } from "./screen-rules.ts";
 import type { makeLists } from "./lists.ts";
 import { el } from "./format.ts";
@@ -106,7 +106,7 @@ function makeFolders() {
 }
 
 function rowOf({ option, picker, tab }: Entry, open: boolean, content: HTMLElement, actions: Places["actions"]) {
-  const button = el("button", option.text, { title: option.text, "data-entry": option.value });
+  const button = el("button", option.text, { title: option.text, "data-entry": option.value, "data-opens": `${picker.id} ${option.value}` });
   if (open) button.setAttribute("aria-current", "true");
   button.disabled = picker.disabled;
   button.onclick = e => {

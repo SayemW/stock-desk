@@ -33,3 +33,10 @@
 #titlebar .indicators:not(:popover-open) { display: none; }
 #titlebar .indicators:popover-open { display: block; }
 .colours input[type="color"] { width: 34px; height: 22px; margin: 0; padding: 1px; }
+/* What a mark on the chart says, just above it. */
+#earnings-card { position: absolute; z-index: 4; width: max-content; max-width: 270px; padding: 6px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 4px 14px #0002; font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; pointer-events: none; }
+#earnings-card[hidden], .within #earnings-card, .within #earnings-keys { display: none; }
+#earnings-card b { font-weight: 600; }
+#earnings-card .faint { color: var(--dim); font-size: 11px; line-height: 15px; }
+/* Only for the keyboard: the pointer goes to the chart beneath. */
+#earnings-keys { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; pointer-events: none; }

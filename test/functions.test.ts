@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 import { after, test } from "node:test";
 import { SignJWT } from "jose";
 import { makeApp, type Env } from "../src/functions/app.ts";
-import { DAY_CALLS, DAY_STOCKS, makeLimits, pastDays } from "../src/functions/limits.ts";
+import { DAY_CALLS, DAY_STOCKS, DAY_THINGS, makeLimits, MOST_STOCKS, pastDays } from "../src/functions/limits.ts";
 import { sessionsIn, SESSION_DAYS } from "../src/functions/sessions.ts";
 import { makeTickets, TICKET_SECONDS } from "../src/functions/ticket.ts";
 import { testD1, wholeTables } from "./d1.ts";
@@ -20,12 +20,13 @@ const issuer = await listen(google);
 const DESK = "http://localhost:4600";
 const OWN = { origin: DESK };
 
+const PAGES: Record<string, string> = { "/index.html": "the app", "/sign-in.html": "please sign in" };
+
 /** The app with a file, `/file`, and something of one's own, `/mine`. */
 function open(settings: Partial<Env> = {}) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked });
-  const { app, bySession, byTicket, isIn } = makeApp({ DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
+  const { app, bySession, byTicket } = makeApp({ DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, ASSETS: { fetch: async (address) => new Response(PAGES[new URL(address).pathname] ?? null, { status: new URL(address).pathname in PAGES ? 200 : 404 }) }, NIGHT: { fetch: async () => new Response("prices") }, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
-  app.get("/", async (c) => c.text(await isIn(c) ? "the app" : "please sign in"));
   app.get("/careless", byTicket, () => new Response("prices", { headers: { "cache-control": "public, max-age=60" } }));
   app.on(["GET", "PUT"], "/mine", bySession, (c) => c.text(c.get("person")));
 
@@ -185,6 +186,37 @@ test("time and a changed list end a session", async () => {
   assert.equal(await sessionsIn(d1, "two", {}, () => at).find(token), null);
 });
 
+test("the app marks its owner while one address is invited, and the mark goes with the account", async () => {
+  const alone = open({ WHO: "invited", INVITED: "ann@example.com" }), ann = alone.browser();
+  const owners = ({ sqlite }: Pick<typeof alone, "sqlite">) => sqlite.prepare("SELECT person FROM owner").all().map((r) => r.person);
+  await ann.signIn("ann");
+  const { id } = await me(ann);
+  assert.deepEqual(owners(alone), [id]);
+  await change(ann, "/auth/forget", id!);
+  assert.deepEqual(owners(alone), []);
+  const all = open();
+  await all.browser().signIn("ann");
+  assert.deepEqual(owners(all), []);
+});
+
+test("the owner alone opens the numbers; for others the page doesn't exist", async () => {
+  const alone = open({ WHO: "invited", INVITED: "ann@example.com" }), ann = alone.browser();
+  await ann.signIn("ann");
+  await ann.ask("/file");
+  const page = await ann.ask("/numbers");
+  assert.deepEqual([page.status, page.headers.get("cache-control")], [200, "no-store"]);
+  assert.match(await page.text(), /Signed up in total<\/td><td>1<[^]*Active today<\/td><td>1</);
+  assert.equal((await (await ann.ask("/auth/me")).json() as { isOwner?: boolean }).isOwner, true);
+
+  const later = open({ DB: alone.d1 }), ben = later.browser(), visitor = later.browser();
+  await ben.signIn("ben");
+  const answer = async (res: Response) => [res.status, await res.text(), [...res.headers]];
+  const none = await answer(await visitor.ask("/no-such-page"));
+  assert.equal(none[0], 404);
+  for (const one of [ben, visitor]) assert.deepEqual(await answer(await one.ask("/numbers")), none);
+  assert.ok(!("isOwner" in await me(ben)));
+});
+
 test("deleting an account takes everything of that person, in all browsers, and nothing of others", async () => {
   const { browser, count, d1, sqlite } = open(), ann = browser(), phone = browser(), ben = browser();
   await ann.signIn("ann");
@@ -256,7 +288,8 @@ const addPeople = (sqlite: ReturnType<typeof testD1>["sqlite"], ...ids: string[]
 test("a ticket that outlives the account leaves nothing behind", async () => {
   const { d1, sqlite } = testD1(), limits = makeLimits(d1, undefined, { random: () => 0 });
   await limits.person("gone");
-  assert.equal((await thrown(limits.stock("gone", "AAPL"))).status, 401);
+  assert.equal((await thrown(limits.stocks("gone", ["AAPL"]))).status, 401);
+  assert.equal((await thrown(limits.things("gone", 3))).status, 401);
   assert.equal(sqlite.prepare("SELECT count(*) n FROM days").get()!.n, 0);
 });
 
@@ -273,17 +306,33 @@ test("a person opens so many different stocks a day, each as often as they like"
   const { d1, sqlite } = testD1(), evening = Date.parse("2026-12-22T23:00:00Z");
   addPeople(sqlite, "1", "2");
   const at = (now: number) => makeLimits(d1, undefined, { now: () => now }), limits = at(evening);
-  for (let i = 0; i < DAY_STOCKS; i++) await limits.stock("1", `S${i}`);
-  await limits.stock("1", "S7");
-  const refused = await thrown(limits.stock("1", "S"));
+  const all = Array.from({ length: DAY_STOCKS }, (_, i) => `S${i}`);
+  await limits.stocks("1", ["S0"]);
+  for (let i = 0; i < DAY_STOCKS; i += MOST_STOCKS) await limits.stocks("1", all.slice(i, i + MOST_STOCKS));
+  const written = () => Number(sqlite.prepare("SELECT total_changes() n").get()!.n), before = written();
+  await limits.stocks("1", ["S7", "S8", "S7"]);
+  assert.equal(written(), before, "what counts already is no write");
+  // One too many, and none of that request counts.
+  const refused = await thrown(limits.stocks("1", ["S7", "S"]));
   assert.deepEqual([refused.status, refused.retry], [429, 3600]);
-  assert.match(refused.error, /300 different stocks/);
-  for (const text of ["AAPL MSFT NVDA", " AAPL", "aapl", "", "A".repeat(16), "%"]) assert.equal((await thrown(limits.stock("2", text))).status, 400, text);
-  await limits.stock("2", "S");
+  assert.match(refused.error, /1000 different stocks/);
+  for (const text of ["AAPL MSFT NVDA", " AAPL", "aapl", "", "A".repeat(16), "%"]) assert.equal((await thrown(limits.stocks("2", ["A", text]))).status, 400, text);
+  for (const list of [[], all.slice(0, MOST_STOCKS + 1)]) assert.equal((await thrown(limits.stocks("2", list))).status, 400);
+  await limits.stocks("2", ["S"]);
   assert.equal(sqlite.prepare("SELECT stocks FROM days WHERE person = '1'").get()!.stocks, DAY_STOCKS);
-  await at(evening + 3_600_000).stock("1", "S");
+  await at(evening + 3_600_000).stocks("1", ["S"]);
   await d1.batch([pastDays(d1, evening + 3_600_000)]);
   assert.deepEqual(sqlite.prepare("SELECT day, person, symbols FROM days").all().map((r) => ({ ...r })), [{ day: "2026-12-23", person: "1", symbols: " S " }]);
+});
+
+test("a person changes so many things a day in requests that take many", async () => {
+  const { d1, sqlite } = testD1(), limits = makeLimits(d1, undefined);
+  addPeople(sqlite, "1", "2");
+  for (let i = 0; i < DAY_THINGS / 1000; i++) await limits.things("1", 1000);
+  assert.equal((await thrown(limits.things("1", 1))).status, 429);
+  assert.equal((await thrown(limits.things("2", DAY_THINGS + 1))).status, 429);
+  await limits.things("2", 1);
+  assert.deepEqual(sqlite.prepare("SELECT things FROM days ORDER BY person").all().map((r) => r.things), [DAY_THINGS, 1]);
 });
 
 test("two browsers that come first at the same time make one account, with its beginnings", async () => {
@@ -302,7 +351,7 @@ test("every statement goes by an index", async () => {
   const { browser, asked, sqlite, d1 } = open(), ann = browser(), limits = makeLimits(d1, undefined, { random: () => 0 });
   addPeople(sqlite, "1");
   await limits.person("1");
-  await limits.stock("1", "A");
+  await limits.stocks("1", ["A"]);
   await ann.signIn("ann");
   await ann.ask("/file");
   await change(ann, "/auth/forget", (await me(ann)).id!);

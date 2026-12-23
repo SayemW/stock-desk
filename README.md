@@ -1,4 +1,4 @@
-# Stock desk
+# <img src="src/web/logo.svg" alt="" width="32" height="32"> Stock Desk
 
 [![Daily data](https://github.com/SayemW/stock-desk/actions/workflows/daily.yml/badge.svg)](https://github.com/SayemW/stock-desk/actions/workflows/daily.yml)
 
@@ -6,8 +6,8 @@ A web app for people who pick US growth stocks: one screen with a chart, the com
 sales beside it, our own ratings, and screens and lists to flip through quickly. It runs on your own
 computer with one command, for your own use, and needs no account or key.
 
-"Stock desk" is a working title. The name, logo, colors, icons, styling and wording are ours to design:
-nothing is copied from another product, in looks, text or data.
+The name, logo, colors, icons, styling and wording are our own: nothing is copied from another
+product, in looks, text or data.
 
 Everything happens on one screen, so nothing has to be opened to compare stocks: the chart on top with
 the company's figures beside it, the table of stocks below, and panels that open at the side.
@@ -58,8 +58,9 @@ SEC_CONTACT=you@example.com ./start
 
 While the market is open, the open stock and the table rows in view follow the price about once a
 minute, from a few Yahoo requests that all tabs share; the top bar says when the newest price is
-from. Nothing is asked for while the page is hidden or the market is closed. Ratings stay as of the
-last download's close.
+from. After the close and before the open, only the open stock is asked for, for its price outside
+regular trading; once those hours are over, once an hour. Nothing is asked for while the page is
+hidden. Ratings stay as of the last download's close.
 
 Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISHED` (this project's releases).
 
@@ -67,6 +68,8 @@ Other settings: `PORT` (4600), `HOST` (127.0.0.1), `DATA_DIR` (`data`), `PUBLISH
 
 Earnings per share are GAAP diluted EPS as filed with SEC, not adjusted ("non-GAAP") EPS: SEC's data
 doesn't carry adjusted figures, and we haven't found a free source for them that needs no key.
+A company that reports in another currency has its figures in that one, per ordinary share, and no P/E or
+price to sales, as the price is in dollars.
 
 Reports above the table use stocks with prices on the latest stored session. New highs exceed every
 high in the preceding 252 sessions and are sorted by daily price change. Biggest volume rises lists
@@ -84,8 +87,9 @@ any warning. There are no exceptions: don't add one. `src/server` gets and serve
 
 Nearly all weights and limits of the ratings are in `src/shared/formulas.ts`. The steps are beside it:
 `strength.ts` (RS Rating), `group-index.ts` (industry groups), `earnings-rating.ts` (EPS Rating),
-`company-ratings.ts` (sales, margins and return on equity), `pressure.ts` (Accumulation/Distribution)
-and `combined.ts` (Composite Rating). What each is called on the page is in `src/shared/names.ts`.
+`company-ratings.ts` (sales, margins and return on equity), `pressure.ts` (pressure from price and
+volume, which isn't shown but counts in the Composite Rating) and `combined.ts` (Composite Rating).
+What each is called on the page is in `src/shared/names.ts`.
 `company-shares.ts` says which stocks the others are rated against. To see what a change does to all stocks,
 run `npm run ratings -- save before.json` first and `npm run ratings -- compare before.json NVDA` after
 it. Both read the stored data (`DATA_DIR`) and take about ten seconds.
@@ -112,7 +116,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - The table sorts, lets you choose, save and lock columns, and exports as CSV. Keys 1 to 5 put
   coloured flags on stocks, which it filters and sorts by. Many rows can be selected and flagged,
   listed or copied at once.
-  Every table shows each stock's Composite, RS, EPS and Group RS Ratings
+  Every table shows each stock's Composite, RS and EPS Ratings
   once all figures are in.
   Print table, in the table's menu, puts all its rows on paper, and the printer among the chart's tools puts the chart with the
   stock's header on one page. The browser's own Print takes the table where it fills the window, and
@@ -125,7 +129,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   back as the data goes: about a week, two months and, by the hour, three years.
   The chart reopens on the timeframe last used, and another stock or timeframe shows with bars as wide
   and as far from the latest one as you left them.
-  Under the volume, each quarter's GAAP EPS and sales against the same quarter a year before,
+  Under the volume, a box for each quarter: its GAAP EPS and sales against the same quarter a year before,
   with the change and the after-tax margin (fiscal years on the monthly chart).
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
   the view.
@@ -134,7 +138,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   divided by the S&P 500, with the RS Rating at its end.
 - The line between prices and volume stays where you drag it. On a low chart the quarters' figures go
   first, then the volume, so that the price bars keep the room.
-- Highs and lows marked with their prices, and earnings dates with the change. Under Indicators you can
+- Highs and lows marked with their prices, and earnings dates with the change; pointing at one opens a card
+  with the quarter's EPS and sales. Under Indicators you can
   switch on splits, the first trading day, an index's days of heavy selling, and average volume.
 - Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see
   red and green apart, which a test measures.
@@ -152,12 +157,12 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 ### The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
 - Ratings from 1 to 99 against US-listed companies: RS Rating (12 months, and one each for 6 and 3),
-  EPS Rating, Group RS Rating, and the Composite Rating, which combines these (the 12-month RS Rating
-  only) with the letters below and the distance from the 52-week high. The EPS Rating uses the official figures filed with SEC, one-off items included.
+  EPS Rating, and the Composite Rating, which combines these (the 12-month RS Rating only) with the
+  letter below, the rank of the industry group, buying and selling pressure from price and volume, and
+  the distance from the 52-week high. The EPS Rating uses the official figures filed with SEC, one-off items included.
   Where SEC's data has no earnings per share for a company, such as V, they are estimated from its
-  profit and share count, and marked ~.
-- Letters: A+ to E for Accumulation/Distribution over the last 50 sessions, and A to E, a fifth of the
-  companies each, for sales, margins and return on equity. The help page says how each rating is worked out.
+  profit for common shares and share count, and marked ~.
+- A letter from A to E, a fifth of the companies each, for sales, margins and return on equity. The help page says how each rating is worked out.
 - Growth over 3 years, Earnings Stability, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
 - Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
@@ -199,6 +204,12 @@ hold most, from [SEC's files of Form N-PORT](https://www.sec.gov/data-research/s
 There is nothing to start: a run of its own counts a quarter once SEC has published it, and the app
 takes the result along with the day's data.
 
+That run (`.github/workflows/owners.yml`) looks on Sundays whether SEC has a new quarter, and ends at
+once if not. It publishes only what `scripts/owner-gate.ts` finds nothing against: a usual change from
+the quarter before, and hardly a stock of which funds would have more than all shares. Otherwise it
+fails, and the app keeps the last count. It also fails when SEC's page lists no files or nothing new
+for months. The very first count is published by hand: start it with `publish`.
+
 - **Counted** is each fund's latest report within a month of the quarter's end, as funds report by
   their own fiscal quarters, and of that the shares it owns. Funds are told apart by their series
   number, and trusts without one, such as SPY, by the company's.
@@ -226,7 +237,9 @@ These answered without a key on 22 December 2026:
 The prices are for personal use, so downloaded data stays out of this repository. After each
 close the [daily build](.github/workflows/daily.yml) works out the company figures and ratings for all
 stocks and publishes them as a release. Yahoo's prices aren't part of it unless the repository's owner
-sets the variable `PUBLISH_PRICES` to `yes`, nor are they kept between runs; a secret `SEC_CONTACT` is sent to SEC as described above. Tests use small
+sets the variable `PUBLISH_PRICES` to `yes`, nor are they kept between runs. If a day is
+still missing the next morning, the page says so in its top bar, and the build opens an issue, of
+which GitHub sends the owner a mail. It closes by itself once the data is there. A secret `SEC_CONTACT` is sent to SEC as described above. Tests use small
 made-up data or a few recorded answers. Analysts' estimates aren't in any of these; where a number
 can't be had, the app says so instead of showing a made-up one.
 

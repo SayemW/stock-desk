@@ -7,12 +7,12 @@ import { compare, percentText, tableCsv, type Rated } from "../src/web/table-cel
 
 test("CSV preserves row order, precision, zero and empty fields", () => {
   const header = tableCsv([]);
-  assert.match(header, /^Symbol,Company,Composite,RS Rating,EPS Rating,Group RS,Price,Change \(%\),/);
+  assert.match(header, /^Symbol,Company,Composite,RS Rating,EPS Rating,Price,Change \(%\),/);
   const csv = tableCsv([
-    { symbol: "Z", name: 'A, "B"\nC', price: 0.12345, change: -2, offHigh: 0, yearChange: null, combined: 91, industry: null },
+    { symbol: "Z", name: 'A, "B"\nC', price: 0.12345, change: -2, offHigh: 0, yearChange: null, combined: 91 },
     { symbol: "A", loadFailed: true },
   ]);
-  assert.equal(csv, header + '"Z","A, ""B""\nC",91,,,,0.12345,-2,,,,0,,,\r\n"A",,,,,,,,,,,,,,\r\n');
+  assert.equal(csv, header + '"Z","A, ""B""\nC",91,,,0.12345,-2,,,,0,,,\r\n"A",,,,,,,,,,,,,\r\n');
 });
 
 test("spreadsheet formula prefixes in company names are escaped", () => {
@@ -64,8 +64,8 @@ test("growth from before the latest results stays blank until their figures are 
 });
 
 test("letters sort best first, with stocks that have none last either way", () => {
-  const rows = ["A", "E", null, "B+", "A+", "B-", "A-", "B"].map((pressure) => ({ symbol: String(pressure), values: { pressure } }));
-  const sorted = (down: boolean) => rows.toSorted((a, b) => compare(a, b, { key: "pressure", down })).map((r) => r.symbol).join(" ");
+  const rows = ["A", "E", null, "B+", "A+", "B-", "A-", "B"].map((business) => ({ symbol: String(business), values: { business } }));
+  const sorted = (down: boolean) => rows.toSorted((a, b) => compare(a, b, { key: "business", down })).map((r) => r.symbol).join(" ");
   assert.equal(sorted(false), "A+ A A- B+ B B- E null");
   assert.equal(sorted(true), "E B- B B+ A- A A+ null");
 });

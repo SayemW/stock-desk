@@ -1,7 +1,8 @@
 // Two years of daily bars for every stock, for ratings and screens. Resumes where it stopped.
 import { BULK } from "./config.ts";
-import { db } from "./db.ts";
+import { countable, db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
+import { giveWay } from "./give-way.ts";
 import { PRICE_READING, type Kept } from "./yahoo.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 
@@ -15,6 +16,7 @@ const columns = new Set(db.prepare("PRAGMA table_info(prices)").all().map((c) =>
 for (const column of ["splits", "first_trade", "dividends", "reading"]) {
   if (!columns.has(column)) db.exec(`ALTER TABLE prices ADD COLUMN ${column} TEXT`);
 }
+countable("prices");
 
 export function bulkSplits(symbol: string): Split[] {
   const row = db.prepare("SELECT splits FROM prices WHERE symbol = ?").get(symbol);
@@ -67,12 +69,14 @@ export function covers(have: number, wanted: number): boolean {
 }
 
 /** The latest day most of `symbols` with stored prices have them for; null with nothing stored. */
-export function storedDay(symbols: Iterable<string>): string | null {
+export async function storedDay(symbols: Iterable<string>): Promise<string | null> {
   const wanted = new Set(symbols);
   const stocks = new Map<string, number>();
   const query = db.prepare(`SELECT symbol, json_extract(bars, '$[#-1].time') AS day FROM prices
     WHERE outcome = 'ok' AND bars IS NOT NULL`);
+  const pause = giveWay();
   for (const row of query.iterate()) {
+    await pause();
     const day = String(row.day);
     if (wanted.has(String(row.symbol))) stocks.set(day, (stocks.get(day) ?? 0) + 1);
   }
@@ -184,6 +188,13 @@ export function keptPrices(symbol: string): Kept | null {
     splits: row.splits ? (JSON.parse(String(row.splits)) as Split[]) : [],
     dividends: row.dividends ? (JSON.parse(String(row.dividends)) as History["dividends"]) : undefined,
   };
+}
+
+/** All that is stored of one stock's prices; null without any. */
+export function storedHistory(symbol: string): History | null {
+  const row = db.prepare("SELECT bars, splits, dividends, first_trade FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+  return row ? { symbol, bars: JSON.parse(String(row.bars)) as Bar[], splits: row.splits ? JSON.parse(String(row.splits)) as Split[] : [], fetchedAt: "",
+    firstTradeDate: row.first_trade ? String(row.first_trade) : null, ...(row.dividends && { dividends: JSON.parse(String(row.dividends)) as History["dividends"] }) } : null;
 }
 
 /** What is kept of each history besides its bars: missing for prices stored before it was. */

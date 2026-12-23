@@ -6,7 +6,7 @@ export interface ReadyList { id: string; name: string; rules: Rule[] }
 export const READY_LISTS: readonly ReadyList[] = [
   { id: "ready:leader", name: "Leading growth stock", rules: [
     { measure: "combined", min: 90 }, { measure: "earnings", min: 80 }, { measure: "strength12", min: 80 },
-    { measure: "industryRating", min: 60 }, { measure: "pressure", grades: ["A", "B"] }, { measure: "epsChange0", min: 25 },
+    { measure: "epsChange0", min: 25 },
     { measure: "salesChange0", min: 20 }, { measure: "offHigh", min: -15 }, { measure: "vsAverage", n: 50, unit: "d", min: 0 },
   ] },
   { id: "ready:growth", name: "Strong growth", rules: [

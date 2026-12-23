@@ -2,7 +2,7 @@
 import type { IncomingMessage } from "node:http";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
-import { changes, drop, keep, take } from "./own.ts";
+import { change, changes, drop, keep, take } from "./own.ts";
 import { checkMeant, signInFirst } from "./meant-for.ts";
 import { isPerson, type Person } from "./sessions.ts";
 
@@ -23,12 +23,13 @@ async function sent(owner: number, body: Body): Promise<unknown> {
   return value;
 }
 
-/** GET what changed `since`; POST what a browser takes along when its person signs in. */
+/** GET what changed `since`; PUT many changes at once; POST what a browser takes along when its person signs in. */
 export async function own(req: IncomingMessage, person: Person | null, query: URLSearchParams, body: Body) {
   const owner = ownerOf(req, person);
-  if (req.method === "POST") {
+  if (req.method === "POST" || req.method === "PUT") {
     const items = ((await sent(owner, body)) as { items?: unknown } | null)?.items;
     if (!Array.isArray(items) || items.some((i) => typeof i !== "object" || i === null)) throw new HttpError(400, "Send the items");
+    if (req.method === "PUT") return change(db, owner, items as Parameters<typeof change>[2]);
     take(db, owner, items as Parameters<typeof take>[2]);
     return changes(db, owner);
   }

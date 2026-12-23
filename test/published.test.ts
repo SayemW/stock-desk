@@ -178,8 +178,8 @@ test("a missed build or two don't start our own download", () => {
   // At 13:00 in New York the newest build due is the day before's: on the 24th the 23rd's, two after ours.
   assert.equal(covered("companies", at("2026-12-24")), true);
   assert.equal(covered("companies", at("2026-12-28")), false);
-  // It says so after a second missed one, and no longer once our own download takes over.
-  assert.deepEqual(["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-28"].map((d) => lateSince(at(d))), [null, null, "2026-12-21", null]);
+  // It says so after the first missed one, and no longer once our own download takes over.
+  assert.deepEqual(["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-28"].map((d) => lateSince(at(d))), [null, "2026-12-21", "2026-12-21", null]);
   db.exec(`UPDATE published SET kinds = '["ratings"]'`);
   assert.equal(covered("companies", at("2026-12-22")), false);
 });
@@ -187,4 +187,10 @@ test("a missed build or two don't start our own download", () => {
 test("published ratings that are too old aren't used", () => {
   assert.equal(combined(), 1);
   assert.equal(publishedRanks(Date.parse("2026-12-29T18:00:00Z")), null);
+});
+
+test("the tables that took the others' place have what the stocks are counted by, too", () => {
+  for (const table of ["prices", "companies"]) {
+    assert.equal(db.prepare(`PRAGMA index_list(${table})`).all().filter((i) => String(i.name).startsWith(`${table}_counted`)).length, 1, table);
+  }
 });

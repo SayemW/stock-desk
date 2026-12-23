@@ -1,7 +1,7 @@
 import { choice, onMenu, openMenu, type Spot } from "./context-menu.ts";
 import { el } from "./format.ts";
 import type { makeLists } from "./lists.ts";
-import { changeScreen, openScreen, readScreens, type SavedScreen } from "./screens.ts";
+import { changeScreen, openScreen, readScreens, type SavedScreen } from "./screen-list.ts";
 import { say } from "./undo.ts";
 
 type Lists = ReturnType<typeof makeLists>;

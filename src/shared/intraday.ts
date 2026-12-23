@@ -1,9 +1,16 @@
 // Prices within the day: what the server answers, and the bars it puts together.
 import { closesAt, isSession, newYork } from "./calendar.ts";
+import { splitSince } from "./live.ts";
+import type { Bar } from "./types.ts";
 
 /** Minutes in a bar. */
 export const EVERY = [1, 5, 15, 30, 60] as const;
 export type Every = (typeof EVERY)[number];
+/**
+ * As far back as Yahoo goes for each. It counts 730 sessions, but for a stock first traded within
+ * them it starts at that day, and refuses if that's over 730 days ago: then two years are asked for.
+ */
+export const RANGES: Record<Every, string[]> = { 1: ["7d"], 5: ["60d"], 15: ["60d"], 30: ["60d"], 60: ["730d", "2y"] };
 
 export interface IntradayBar {
   /** When the bar starts, in UTC seconds. */
@@ -23,6 +30,28 @@ export interface Intraday {
   /** Regular hours only, oldest first. The last one may still be trading. */
   bars: IntradayBar[];
   fetchedAt: string;
+}
+
+/** Yahoo's answer about prices within the day. */
+export interface MinutesAnswer {
+  chart: { result?: {
+    meta: { chartPreviousClose?: number | null };
+    timestamp?: number[];
+    indicators: { quote: Partial<Record<"open" | "high" | "low" | "close" | "volume", (number | null)[]>>[] };
+  }[] };
+}
+
+const round = (x: number) => Math.round(x * 10_000) / 10_000;
+
+/** The entries Yahoo has prices for; a bar in which nothing traded comes as nulls. */
+export function parseEntries(answer: MinutesAnswer): IntradayBar[] {
+  const result = answer.chart.result?.[0];
+  const quote = result?.indicators.quote[0] ?? {};
+  return (result?.timestamp ?? []).flatMap((at, i) => {
+    const open = quote.open?.[i], high = quote.high?.[i], low = quote.low?.[i], close = quote.close?.[i];
+    if (open == null || high == null || low == null || close == null) return [];
+    return [{ at, open: round(open), high: round(high), low: round(low), close: round(close), volume: quote.volume?.[i] ?? 0 }];
+  });
 }
 
 const OPENS = 9 * 60 + 30;
@@ -60,4 +89,26 @@ export function onGrid(entries: readonly IntradayBar[], every: Every): IntradayB
 export function joined(older: readonly IntradayBar[], newer: readonly IntradayBar[]): IntradayBar[] {
   const from = newer[0]?.at ?? Infinity;
   return [...older.filter((b) => b.at < from), ...newer];
+}
+
+/** The day in New York on which it traded. */
+export const dayOf = (bar: IntradayBar) => newYork(bar.at * 1000).day;
+
+/** Prices with everything before `day` on that day's shares. */
+export function afterSplit(prices: Intraday, day: string, ratio: number): Intraday {
+  const { bars, previousClose } = prices;
+  return { ...prices, previousClose: previousClose && previousClose * ratio, bars: bars.map((b) => dayOf(b) >= day ? b : {
+    at: b.at, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: Math.round(b.volume / ratio),
+  }) };
+}
+
+/**
+ * On a split's first day Yahoo's bars before it are still on the old shares, where the daily ones are
+ * right already. So the close of the day before tells whether there was one.
+ */
+export function onDailyShares(prices: Intraday, daily: readonly Bar[]): Intraday {
+  const last = prices.bars.at(-1), day = last && dayOf(last), before = day && prices.bars.findLast((bar) => dayOf(bar) !== day);
+  const close = before && daily.findLast((bar) => bar.time === dayOf(before))?.close;
+  const by = close ? splitSince(before.close, close) : 1;
+  return by === 1 ? prices : afterSplit(prices, day!, by);
 }

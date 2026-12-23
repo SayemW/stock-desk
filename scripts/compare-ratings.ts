@@ -19,7 +19,7 @@ import { ratingChanges, type Saved } from "./rating-changes.ts";
 
 async function allRatings(): Promise<{ day: string; ratings: Saved }> {
   const symbols = (await allSymbols()).map((s) => s.symbol);
-  const day = storedDay(symbols);
+  const day = await storedDay(symbols);
   if (!day) throw new Error("No stored prices. Start the app first, or set DATA_DIR.");
   const index = (await history("^GSPC")).bars.filter((b) => b.time <= day);
   // As of the prices' day, so that running it later changes nothing.

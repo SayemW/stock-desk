@@ -5,6 +5,7 @@ import type { History } from "../shared/types.ts";
 import { el } from "./format.ts";
 import { drawn, type Icon } from "./icons.ts";
 import { rearranged } from "./parts.ts";
+import { loadLater } from "./build.ts";
 
 /** What a panel is told about: the stock on the chart, and its prices once they're here. */
 export interface Stock {
@@ -29,6 +30,27 @@ export interface Panel {
   render(root: HTMLElement, stock: Stock): void | Promise<void>;
   /** Called when the panel is closed or another takes its place. */
   closed?(): void;
+}
+
+type Later = typeof import("./later.ts");
+
+/** A panel whose script is fetched when it's first opened. */
+export function later(panel: Pick<Panel, "id" | "title" | "general" | "symbolOnly">, pick: (all: Later) => Panel): Panel {
+  let made: Panel | null = null;
+  return {
+    ...panel,
+    async render(root, stock) {
+      try {
+        made ??= pick(await loadLater());
+      } catch (error) {
+        // After an update of the app the file has another name.
+        root.replaceChildren(el("p", "This couldn't be loaded. Please reload the page."));
+        throw error;
+      }
+      await made.render(root, stock);
+    },
+    closed: () => made?.closed?.(),
+  };
 }
 
 /** How long the figures of the stock before may stay, pale, in ms: longer than an answer usually takes, as nothing jumps then. */

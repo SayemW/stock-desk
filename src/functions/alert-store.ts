@@ -1,8 +1,10 @@
 // What the check of the alerts reads and writes, once a minute for everybody. An alert is one of its
 // person's things; once met, it says so itself, and the page gets that as any other change.
-import { rows, type Database } from "./d1.ts";
+import { rows, type Database, type Statement } from "./d1.ts";
 import { keep, STALE } from "./own.ts";
 import { Refused } from "./refused.ts";
+import { newYork, OPENS } from "../shared/calendar.ts";
+import { phaseAt, settledAt } from "../shared/live.ts";
 
 /** What an alert waits for, as `shared/alert-check.ts` wants it. */
 interface Watched {
@@ -42,6 +44,17 @@ export async function saveChecked(db: Database, at: number): Promise<void> {
   await rows(db, "UPDATE alert_checks SET checked = max(checked, ?1) WHERE id = 1", at);
 }
 
+/** How long the check of each minute may be missing before the page says so, in ms. */
+const LATE = 5 * 60_000;
+
+/** Since when alerts should have been checked and haven't, in ms, by when they last were; null while all is well. */
+export function uncheckedSince(checked: number, now = Date.now()): number | null {
+  const by = now - LATE, phase = phaseAt(by);
+  if (phase === "closed" || checked >= (phase === "after" ? settledAt(by) : by)) return null;
+  // On an earlier day all was well: it's this one that is missing from its beginning.
+  return Math.max(checked, Math.floor(by / 60_000 - newYork(by).minutes + OPENS) * 60_000);
+}
+
 export async function waitingAlerts(db: Database): Promise<Waiting[]> {
   const found = await rows(db, `SELECT person, item, changed, value FROM own INDEXED BY own_alerts
     WHERE kind = 'alert' AND value IS NOT NULL AND json_extract(value, '$.met') IS NULL`);
@@ -53,11 +66,11 @@ export async function waitingAlerts(db: Database): Promise<Waiting[]> {
 
 /**
  * Marks an alert as met. False if it was changed or deleted since it was read, or is met already: then
- * nobody is to be told, so ask this before sending anything.
+ * nobody is to be told, so what tells them goes in `also`, into the same batch.
  */
-export async function markMet(db: Database, { person, item, value, changed }: Waiting, met: Met, now = Date.now()): Promise<boolean> {
+export async function markMet(db: Database, { person, item, value, changed }: Waiting, met: Met, now = Date.now(), also?: (stamp: string) => Statement[]): Promise<boolean> {
   try {
-    await keep(db, person, { kind: "alert", item, value: { ...value, met } }, { now, seen: changed, anyway: true });
+    await keep(db, person, { kind: "alert", item, value: { ...value, met } }, { now, seen: changed, anyway: true, also });
     return true;
   } catch (error) {
     if (error instanceof Refused && (error.message === STALE || error.status === 401)) return false;
