@@ -50,6 +50,23 @@ test("why nothing was taken comes as one of the cases, never as an error's words
   }
 });
 
+test("back on the network, 'Look again' doesn't wait for the minute to pass", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { look, asked, later, end } = made(), first = look.look();
+  end().fail(new NotTaken("offline"));
+  await first;
+  await look.look();
+  assert.equal(asked(), 1, "not at once either");
+  later(5_000);
+  const second = look.look();
+  assert.equal(asked(), 2);
+  end().fail(new Error("answered 500"));
+  await second;
+  later(5_000);
+  await look.look();
+  assert.equal(asked(), 2, "a server that answered isn't asked again so soon");
+});
+
 test("a package that doesn't look says its version and has no button", async () => {
   const { look, asked } = made(false);
   await look.look();
