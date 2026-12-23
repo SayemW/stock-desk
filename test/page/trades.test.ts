@@ -176,7 +176,12 @@ test("within the day the last bar moves too, without asking for minutes each tim
   await page.tab.locator("#minutes-button").click();
   await page.tab.locator('#minutes button[data-t="5"]').click();
   await until(async () => (await legend()).includes("in New York"));
-  const count = minutes;
+  const count = minutes, before = questions.length;
+  assert.equal(count, 1);
+  // The next answer about the stock comes within seconds, and doesn't fetch them once more.
+  await until(() => questions.slice(before).includes(first));
+  await page.tab.clock.runFor(500);
+  assert.equal(minutes, count);
   const now = Math.max(95, (await page.tab.evaluate(() => Date.now()) - NOW) / 1000);
   trades(now, 20.4, 20.8, 20.5);
   await until(async () => (await legend()).includes(`C ${text(20.5)}`));
