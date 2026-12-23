@@ -14,7 +14,7 @@ import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
-import { closesCount, closesOnly, downloadCloses, forgetCloses } from "./closes.ts";
+import { closesCount, closesOnly, downloadCloses, forgetCloses, needsDays } from "./closes.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { downloadShareCounts } from "./share-counts.ts";
 import { repairStored } from "./stored-repair.ts";
@@ -80,7 +80,8 @@ async function refreshAll() {
       Object.assign(first, { phase: "days", since: Date.now() });
       void rank().catch(sayUnranked);
     }
-    await download(likelyFirst(symbols), (symbol) => recentHistory(symbol, keptPrices(symbol)), {
+    const inOrder = likelyFirst(symbols), alone = first ? inOrder.filter(needsDays) : [];
+    await download([...new Set([...alone, ...inOrder])], (symbol) => recentHistory(symbol, keptPrices(symbol)), {
       progress: (done, total) => {
         if (first) Object.assign(first, { done, total, before: symbols.length - total });
         if (done % 500 === 0 || done === total) console.log(`Prices: ${done} of ${total} stocks.`);

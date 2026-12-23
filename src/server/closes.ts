@@ -30,13 +30,17 @@ async function fetchCloses(client: Client, names: readonly string[]): Promise<Ma
   }));
 }
 
+const corrected = new Set(CORRECTIONS.map((c) => c.symbol));
+/** Whether we put its prices right, which takes whole days: it gets no closes, so its days had better come first. */
+export const needsDays = (symbol: string): boolean => corrected.has(symbol) || foundSplits(symbol).length > 0;
+
 /**
  * The closes of all `symbols` that have neither days nor fresh closes yet. The first refusal or failure ends it, and
- * says so: the whole days come all the same. Left out are those whose prices we put right, which takes whole days.
+ * says so: the whole days come all the same.
  */
 export async function downloadCloses(symbols: readonly string[], { client = bulk, progress }: { client?: Client; progress?(done: number): void } = {}): Promise<"all" | "stopped"> {
   const have = new Set(db.prepare(`SELECT symbol FROM closes WHERE fetched_at > ? UNION SELECT symbol FROM prices WHERE bars IS NOT NULL OR outcome = 'none'`).all(freshSince(Date.now())).map((r) => String(r.symbol)));
-  const corrected = new Set(CORRECTIONS.map((c) => c.symbol)), queue = symbols.filter((s) => !have.has(s) && !corrected.has(s) && !foundSplits(s).length);
+  const queue = symbols.filter((s) => !have.has(s) && !needsDays(s));
   const save = db.prepare("INSERT OR REPLACE INTO closes VALUES (?, ?, ?)");
   for (let at = 0; at < queue.length; at += SPARK_MOST) {
     const some = queue.slice(at, at + SPARK_MOST);
