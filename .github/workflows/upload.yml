@@ -39,7 +39,6 @@ jobs:
         run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night" "$PAST"
         env:
           PAST: ${{ inputs.past }}
-          GH_TOKEN: ${{ github.token }}
       - name: Send
         run: node scripts/upload.ts "$RUNNER_TEMP/night"
         env:
