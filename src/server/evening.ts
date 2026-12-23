@@ -6,7 +6,7 @@ import { bulk, putRight, rawRecent, repaired } from "./yahoo.ts";
 import { pack, unpack } from "./packed.ts";
 import { isLarge, openOn } from "./found-splits.ts";
 import { takeOpens, type AskFive } from "./opens.ts";
-import { firstDifference, keepWhole, onTurn } from "../shared/catch-up.ts";
+import { firstDifference, keepWhole, mayHavePaid, onTurn } from "../shared/catch-up.ts";
 import { readCloses } from "../shared/closes.ts";
 import { besideUrl, type BesideAnswer } from "../shared/beside.ts";
 import { canBe, widened, type RawBar, type RawStock } from "../shared/kept.ts";
@@ -33,7 +33,7 @@ const YAHOO: Source = {
 };
 
 /** Why a stock is fetched whole. */
-const REASONS = { new: "new", silent: "without an answer", differs: "with another close", behind: "days behind", jumped: "far from the day before", turn: "in their turn", all: "as many of those differed" };
+const REASONS = { new: "new", silent: "without an answer", differs: "with another close", behind: "days behind", jumped: "far from the day before", paid: "with a dividend due", turn: "in their turn", all: "as many of those differed" };
 type Reason = keyof typeof REASONS;
 
 /** An unknown open is 0 where bars are shown and measured, as for a volume. */
@@ -52,7 +52,9 @@ function look(kept: RawStock, answer: { closes: ReadonlyMap<string, number>; day
   if (!last || common.length < COMMON || firstDifference(common, answer.closes)) return "differs";
   // A day that nobody has is lost: that is no reason to ask for this stock alone.
   if ([...answer.closes.keys()].some((day) => day > common[0]!.time && day < session && !had.has(day))) return "behind";
-  return !day && answer.isListed ? "behind" : { add: day };
+  if (!day && answer.isListed) return "behind";
+  // The short answer names no dividend.
+  return mayHavePaid(kept.dividends, kept.whole, session) ? "paid" : { add: day };
 }
 
 /** Whether the short answer has all of a day: its price is within its range, but for Yahoo's rounding, and it has a volume. */

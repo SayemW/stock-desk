@@ -21,6 +21,10 @@ for (const column of ["splits", "first_trade", "dividends", "reading"]) {
 }
 countable("prices");
 
+// When a stock was last fetched whole, and up to when its splits and dividends are known: a day by the short form brings
+// none (catch-up.ts). Without a row it's the day its prices were fetched.
+db.exec("CREATE TABLE IF NOT EXISTS fetched (symbol TEXT PRIMARY KEY, whole TEXT NOT NULL, events TEXT NOT NULL)");
+
 export function bulkSplits(symbol: string): Split[] {
   const row = db.prepare("SELECT splits FROM prices WHERE symbol = ?").get(symbol);
   // Those kept from before a split listed twice was counted once still have both.
@@ -165,9 +169,12 @@ type Fetch = (symbol: string) => Promise<History>;
 
 const tooMany = (error: unknown) => error instanceof HttpError && error.status === 429;
 
+/** Whether the source says that it has none, which is an answer and no failure. */
+export const isNone = (error: unknown) => (error instanceof HttpError && error.status === 404) || (error as Error).message.startsWith("No prices for");
+
 /** Stores that a stock's prices couldn't be had, and says how: "none" where the source has none. */
 function saveFailure(symbol: string, error: unknown): "none" | "refused" | "failed" {
-  const none = (error instanceof HttpError && error.status === 404) || (error as Error).message.startsWith("No prices for");
+  const none = isNone(error);
   save(symbol, none ? "none" : "failed", null);
   if (none) return "none";
   return tooMany(error) ? "refused" : "failed";
@@ -235,10 +242,11 @@ export function storedHistory(symbol: string): History | null {
 }
 
 /** What is kept of each history besides its bars: missing for prices stored before it was. */
-export function storedExtras(): Map<string, Pick<History, "firstTradeDate" | "dividends">> {
-  const rows = db.prepare("SELECT symbol, first_trade, dividends FROM prices WHERE bars IS NOT NULL").all();
+export function storedExtras(): Map<string, Pick<History, "firstTradeDate" | "dividends" | "eventsUntil">> {
+  const rows = db.prepare("SELECT symbol, first_trade, dividends, events FROM prices LEFT JOIN fetched USING (symbol) WHERE bars IS NOT NULL").all();
   return new Map(rows.map((r) => [String(r.symbol), {
     firstTradeDate: r.first_trade ? String(r.first_trade) : null,
     dividends: r.dividends ? (JSON.parse(String(r.dividends)) as History["dividends"]) : undefined,
+    ...(r.events && { eventsUntil: String(r.events) }),
   }]));
 }

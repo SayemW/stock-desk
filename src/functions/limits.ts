@@ -14,6 +14,8 @@ export const DAY_PAST = 40;
 export const MOST_STOCKS = 25;
 /** Things changed a day in requests that take many. Each is a row written, and a day has 100,000 for all of us. */
 export const DAY_THINGS = 5000;
+/** Test messages a day, to see that alerts reach a device. */
+export const DAY_TESTS = 10;
 /** One call in so many is counted, as that many: a write for each would use up the database's day. */
 const SAMPLE = 20;
 
@@ -43,6 +45,8 @@ export interface Limits {
   past(person: string, opened: string): Promise<void>;
   /** Counts the things that one request changes; refuses with 429 where they are too many. */
   things(person: string, n: number): Promise<void>;
+  /** Counts a test message; refuses with 429 where they are too many. */
+  test(person: string): Promise<void>;
 }
 
 /** With `Retry-After`, by which the page tells it from the host's own answer when everybody's day is used up. */
@@ -77,6 +81,13 @@ function liveCount(db: Database, { minute, dayIsOver, now, random }: { minute(ke
     return (found.slower = SLOWER.find(({ from }) => Number(all!.results[0]?.n ?? 0) >= from)?.times ?? 1);
   };
 }
+
+/** Counts the test messages. */
+const testCount = (db: Database, dayIsOver: (what: string) => never, now: () => number): Limits["test"] => async (person) => {
+  const [counted] = await rows(db, `INSERT INTO days (day, person, tests) SELECT ?, id, 1 FROM people WHERE id = ?
+    ON CONFLICT DO UPDATE SET tests = tests + 1 WHERE tests < ? RETURNING tests`, dayOf(now()), person, DAY_TESTS);
+  if (!counted) dayIsOver(`One person can send ${DAY_TESTS} test messages a day.`);
+};
 
 /** What is written is only for an account that's still there: a ticket on another device outlives it by some minutes. */
 export function makeLimits(db: Database, limiter: Limiter | undefined, { now = Date.now, random = Math.random } = {}): Limits {
@@ -133,6 +144,7 @@ export function makeLimits(db: Database, limiter: Limiter | undefined, { now = D
       if (!there!.results.length) refuse(401, "Please sign in.");
       if (!counted!.results.length) most();
     },
+    test: testCount(db, dayIsOver, now),
   };
 }
 

@@ -110,7 +110,7 @@ every stock, some stocks whole, and what isn't a price beside them (`scripts/his
 takes an evening back, one of the last seven. Each evening keeps a sum over all there is after it: where that doesn't fit, the history isn't used.
 
 **An evening made from it** (`src/server/evening.ts`) asks Yahoo for a month of closes, 20 stocks at a time. Where they are those that are kept, only the
-new day is added. The others are fetched whole: new stocks, those with another close, days behind or far from the day before, and a twentieth in
+new day is added. The others are fetched whole: new stocks, those with another close, a dividend due, days behind or far from the day before, and a twentieth in
 turn. If more than a tenth of those in turn had other closes further back, all are fetched whole the same evening. Without a history it does the same for all.
 The short answer lacks the day's open: that comes five stocks at a time (`src/server/opens.ts`), and where it can't be had it stays unknown until the stock is fetched whole.
 It's made by `scripts/night.ts` with a third argument, the folder where `scripts/history.ts read` has put the history, and with `early` before SEC's part is

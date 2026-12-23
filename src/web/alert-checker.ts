@@ -6,7 +6,15 @@ import { phaseAt, settledAt } from "../shared/live.ts";
 import { post } from "./api.ts";
 import type { Own } from "./own.ts";
 
-const OPENED = Date.now();
+const OPENED = Date.now(), MINUTE = 60_000;
+/** So long after its end Yahoo has a minute with its high and low (39 of 40 on 23 December 2026, but only 29 after 6 s); a price that only touched a level shows by those. */
+const SETTLED = 20_000;
+
+/** How long until the next check, in ms: once a minute, when the one before is known. Never two for the same minute, as a timer can come a little early. */
+export const untilCheck = (now: number) => {
+  const wait = MINUTE - ((now - SETTLED) % MINUTE);
+  return wait < 100 ? wait + MINUTE : wait;
+};
 
 /** Those from before it was kept when an alert was set count from when the page was opened: the same at each reading. */
 export const begun = (all: readonly StockAlert[]): StockAlert[] => all.map((a) => (a.since || a.met ? a : { ...a, since: OPENED }));

@@ -1,6 +1,7 @@
 // Yahoo's count of a company's shares, for those that SEC's data gives none for. Only where one listed
 // share is one of the shares counted: a missing market value is better than one ten times too large.
 import { companyKey } from "./sec.ts";
+import { covers } from "./bulk.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { bulk, yahooName } from "./yahoo.ts";
@@ -146,6 +147,16 @@ export async function downloadShareCounts(
     progress?.(i + 1, queue.length);
   }
   return stored;
+}
+
+/**
+ * Whether Yahoo has been asked for nearly all counts that SEC doesn't give; it needn't have one, and a refusal is made
+ * good later. A new app gets them last. Until then groups' ranks are up to 32 places off and the RS Rating a point.
+ */
+export function areCounted(symbols: readonly string[]): boolean {
+  const listed = new Set(symbols), without = db.prepare(`SELECT c.symbol, s.symbol IS NOT NULL AS asked FROM companies c LEFT JOIN share_counts s ON s.symbol = c.symbol
+    WHERE c.outcome != 'failed' AND json_extract(c.data, '$.shares') IS NULL`).all().filter((r) => listed.has(String(r.symbol)));
+  return !without.length || covers(without.filter((r) => r.asked).length, without.length);
 }
 
 /**

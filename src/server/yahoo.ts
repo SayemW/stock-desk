@@ -1,12 +1,13 @@
 // Daily prices, volume and splits.
 import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "../shared/corrections.ts";
-import { withLostDays } from "./lost-day.ts";
+import { fromItsHours, withLostDays } from "./lost-day.ts";
 import { foundSplits, isLarge, judgeJump, openSince } from "./found-splits.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { lastClosedSession } from "../shared/calendar.ts";
 import { yahooName } from "../shared/spark.ts";
+import { withDays } from "../shared/lost-day.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
 import type { Bar, History } from "../shared/types.ts";
@@ -22,12 +23,12 @@ const getInBulk = politeClient(400);
 export const bulk = getInBulk;
 
 /** `stored`: the prices kept from before, for days that Yahoo has lost since. */
-async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[] } = {}): Promise<History> {
+async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true } = {}): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
   const answer = (await (await client(url)).json()) as ChartAnswer, read = parseChart(symbol, answer), missing = emptyDay(answer);
   if (interval !== "1d") return read;
-  const all = await withLostDays(client, answer, read, stored);
+  const all = await withLostDays(client, answer, read, { stored, hours });
   // A session that isn't over has no close yet, and needn't be asked for.
   if (!missing || missing > lastClosedSession(Date.now())) return all;
   const one = await oneDay(client, symbol).catch(unlessLimited(() => null));
@@ -79,10 +80,16 @@ export const SPLIT_YEARS = 5;
 export const rawRecent = (symbol: string, stored: readonly Bar[]): Promise<History> => fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored });
 export const putRight = (raw: History): Promise<History> => looked(getInBulk, raw);
 
-/** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
-export async function recentHistory(symbol: string, kept: Pick<Kept, "bars"> | null = null): Promise<History> {
-  const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored: kept?.bars }));
+/** Two years of bars. Five are asked for, because older splits still matter to older earnings. Without `hours`, a day that Yahoo has lost is left out, for `withHours` to bring. */
+export async function recentHistory(symbol: string, kept: Pick<Kept, "bars"> | null = null, hours = true): Promise<History> {
+  const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored: kept?.bars, hours }));
   return { ...all, bars: all.bars.slice(-KEPT) };
+}
+
+/** `bars` with the days of `lost` by their hours, where Yahoo has those. */
+export async function withHours(symbol: string, bars: Bar[], lost: readonly string[], closes: ReadonlyMap<string, number>): Promise<Bar[]> {
+  const all: History = { symbol, bars, splits: [], firstTradeDate: null, fetchedAt: "" };
+  return withDays(all, await fromItsHours(getInBulk, all, lost, closes)).bars;
 }
 
 /** All splits since its first day of trading, by a small answer: with a price for each quarter only. */

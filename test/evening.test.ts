@@ -189,3 +189,11 @@ test("an old day with its close outside the range, which Yahoo leaves so, puts n
   const { whole } = await takeEvening(names, SESSION, kept, false, source);
   assert.equal(whole.get("SBA")!.whole, SESSION);
 });
+
+test("a stock whose next dividend is due is fetched whole, as the short answer names none", async () => {
+  const kept = keptOf(), paid = ["2026-03-23", "2026-06-23", "2026-09-22"].map((date) => ({ date, amount: 0.5 }));
+  kept.set("SBC", { ...kept.get("SBC")!, dividends: paid });
+  kept.set("SBD", { ...kept.get("SBD")!, dividends: paid.map(({ amount }, i) => ({ amount, date: ["2026-05-10", "2026-08-10", "2026-11-10"][i]! })) });
+  const { whole, changed } = await takeEvening(names, SESSION, kept, false, source);
+  assert.ok(whole.has("SBC") && !whole.has("SBD") && changed.has("SBD"));
+});
