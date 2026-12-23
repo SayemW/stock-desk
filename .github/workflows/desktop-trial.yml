@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.ref == 'refs/heads/misty/desktop-build'
+    if: github.ref == 'refs/heads/glad-sprout/desktop-build'
     timeout-minutes: 25
     strategy:
       fail-fast: false
