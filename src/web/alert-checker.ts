@@ -13,7 +13,7 @@ const SETTLED = 20_000;
 /** How long until the next check, in ms: once a minute, when the one before is known. Never two for the same minute, as a timer can come a little early. */
 export const untilCheck = (now: number) => {
   const wait = MINUTE - ((now - SETTLED) % MINUTE);
-  return wait < 1000 ? wait + MINUTE : wait;
+  return wait < 100 ? wait + MINUTE : wait;
 };
 
 /** Those from before it was kept when an alert was set count from when the page was opened: the same at each reading. */
