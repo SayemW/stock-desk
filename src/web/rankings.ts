@@ -10,7 +10,7 @@ import { fromFiles } from "./files.ts";
 import { dayText } from "./format.ts";
 import { pastDay } from "./past.ts";
 
-type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; lateSince: string | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
+type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; /** Newer data may still come from a look under way. */ looking: boolean; lateSince: string | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
 
 export interface Rankings {
   prices: BulkStatus | null;
@@ -39,7 +39,7 @@ function progress({ running, loaded, noData, expected, companies, ratingsFrom }:
 }
 
 /** Nothing is late while it's on its way. */
-const lateNow = (status: Status, day: string | null) => (progress(status) ? null : lateBy(day, status.lateSince));
+const lateNow = (status: Status, day: string | null) => (status.looking || progress(status) ? null : lateBy(day, status.lateSince));
 
 const askRatings = () => api<RatingReport>("ratings").catch(() => null);
 const askGrades = () => api<Grades>("company-ratings").catch(() => null);
@@ -103,7 +103,7 @@ export function followRankings(changed: (rankings: Rankings, progress: string, l
       const found = await (status.ratingsFrom ? fetchPublished(status.ratingsFrom) : fetchOwn(status));
       changed(withScores(status, found), progress(status), lateNow(status, found.ratings?.date ?? null));
     }
-    const settled = status && !status.running && !status.companies.running && !status.ranking;
+    const settled = status && !status.running && !status.companies.running && !status.ranking && !status.looking;
     clearTimeout(timer);
     timer = window.setTimeout(() => void look(), settled ? SETTLED : WORKING);
   }

@@ -26,3 +26,5 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", att
 
 export const dayText = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** The same without the year. */
+export const shortDay = (day: string) => dayText(day).slice(0, -5);
