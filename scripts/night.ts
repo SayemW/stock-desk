@@ -5,7 +5,7 @@
 // Ends with an error unless the night is whole, and then nothing is to be sent.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkDay } from "./daily-facts.ts";
+import { checkDay, takeIndexes } from "./daily-facts.ts";
 import { mustBeNew, writeSet } from "./ready.ts";
 import { readCount, writePast } from "./ready-past.ts";
 import { download } from "../src/server/bulk.ts";
@@ -15,7 +15,7 @@ import { publishedState, updatePublished } from "../src/server/published.ts";
 import { rank, ranks, storedIndex } from "../src/server/refresh.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { allSymbols } from "../src/server/symbols.ts";
-import { recentHistory } from "../src/server/yahoo.ts";
+import { history, recentHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
 import { nameOfNight } from "../src/shared/ready.ts";
 
@@ -53,6 +53,7 @@ const howMany = pastDays === "0" ? 0 : readCount(pastDays);
 mustBeNew(folder);
 const session = lastClosedSession(Date.now(), SETTLED);
 await takeRelease(session);
+await takeIndexes(session, history);
 const all = await allSymbols(), symbols = all.map((s) => s.symbol);
 await takePrices(symbols, session);
 await downloadShareCounts(all, { progress: progress("Share counts") });
