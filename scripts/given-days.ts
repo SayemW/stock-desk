@@ -4,7 +4,7 @@ import { isSession } from "../src/shared/calendar.ts";
 import { canBe, type RawBar, type RawStock } from "../src/shared/kept.ts";
 import type { Bar, Split } from "../src/shared/types.ts";
 import { hasVolume } from "../src/shared/volume.ts";
-import { safe } from "./history-form.ts";
+import { isName, safe } from "./history-form.ts";
 
 /** Of one stock: open, high, low, close, volume, and the close of the day before, to see that both are on the same shares. */
 export type GivenStock = [open: number, high: number, low: number, close: number, volume: number, before: number];
@@ -29,9 +29,9 @@ export function takeOut(day: string, stored: Iterable<Stored>): { given: GivenDa
   const given: GivenDay = { day, stocks: {} }, left = new Map<string, number>();
   for (const { symbol, bars, isOurs, isLate } of stored) {
     const at = bars.findIndex((b) => b.time === day), bar = bars[at], before = bars[at - 1];
-    const why = !bar || !before ? "without that day, or the one before" : isOurs ? "put right by us" : wrong(bar, isLate);
+    const why = !isName(symbol) ? "with a name that the history can't have" : !bar || !before ? "without that day, or the one before" : isOurs ? "put right by us" : wrong(bar, isLate);
     if (why) left.set(why, (left.get(why) ?? 0) + 1);
-    else given.stocks[safe(symbol, "name")] = [bar!.open, bar!.high, bar!.low, bar!.close, bar!.volume, before!.close];
+    else given.stocks[symbol] = [bar!.open, bar!.high, bar!.low, bar!.close, bar!.volume, before!.close];
   }
   return { given, left };
 }

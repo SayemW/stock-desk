@@ -35,6 +35,7 @@ const SYMBOLS = "symbols", SUM = "sum";
 
 const MADE = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/, DAY = /^\d{4}-\d\d-\d\d$/;
 const NAME = /^[\^A-Za-z][A-Za-z0-9.$-]{0,30}$/;
+export const isName = (text: string) => NAME.test(text);
 /** What goes into a statement is held against its form first, so that none can end the text early. */
 export function safe(text: string, form: "made" | "day" | "name"): string {
   if (!{ made: MADE, day: DAY, name: NAME }[form].test(text)) throw new Error(`Not written as a ${form}`);

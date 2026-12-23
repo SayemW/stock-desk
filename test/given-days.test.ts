@@ -17,11 +17,11 @@ const kept = (bars: RawBar[], splits: RawStock["splits"] = []): RawStock => ({ b
 
 test("only whole days as Yahoo gave them go out, and the rest is counted by its reason", () => {
   const { given, left } = takeOut(DAY, [
-    stored("AAA"), stored("OURS", days(), { isOurs: true }), stored("EARLY", days(), { isLate: false }), stored("PART", days().with(1, { ...bar(DAY, 10), partial: true })),
+    stored("AAA"), stored("O'DD"), stored("OURS", days(), { isOurs: true }), stored("EARLY", days(), { isLate: false }), stored("PART", days().with(1, { ...bar(DAY, 10), partial: true })),
     stored("HOURS", days(10, 0)), stored("NONE", days().toSpliced(1, 1)), stored("NEW", days().slice(1)), stored("ODD", days().with(1, { ...bar(DAY, 10), low: 0 })), stored("OUT", days().with(1, { ...bar(DAY, 10), open: 20 })),
   ]);
   assert.deepEqual(given, { day: DAY, stocks: { AAA: [10.5, 11.5, 9.5, 10.5, 1000, 10] } });
-  assert.deepEqual(Object.fromEntries(left), { "put right by us": 1, "from before the day was over": 2, "without a volume": 1, "without that day, or the one before": 2, "with a price that can't be": 2 });
+  assert.deepEqual(Object.fromEntries(left), { "with a name that the history can't have": 1, "put right by us": 1, "from before the day was over": 2, "without a volume": 1, "without that day, or the one before": 2, "with a price that can't be": 2 });
   assert.throws(() => takeOut("2026-12-25", []), /Nothing was traded/);
 });
 
