@@ -19,7 +19,7 @@ let close = 0;
 const as = (x: number) => Number(((close * x) / 20).toFixed(2)), text = (x: number) => as(x).toFixed(2);
 const asked: string[] = [], questions: (string | null)[] = [];
 /** What the server says of the first stock's day; it has nothing of the second's yet. */
-let said = { x: 20, at: NOW - 30_000 }, minutes = 0;
+let said = { x: 20, at: NOW - 30_000 }, minutes = 0, fetched = NOW;
 const answer = (open: string | null) => ({
   phase: "open", quotes: { [first]: { price: as(said.x), change: 0, at: said.at } },
   today: open === first ? { symbol: first, bar: { time: DAY, open: as(20), high: as(20.2), low: as(19.8), close: as(said.x), volume: 1000, partial: true }, previousClose: close, at: said.at } : null,
@@ -39,7 +39,7 @@ before(async () => {
   await page.tab.route("**/api/intraday/**", (route) => {
     minutes++;
     const start = Math.floor(NOW / 300_000) * 300, bars = [600, 300, 0].map((back) => ({ at: start - back, open: as(20), high: as(20.1), low: as(19.9), close: as(20), volume: 100 }));
-    return route.fulfill({ json: { symbol: first, every: 5, previousClose: close, bars, fetchedAt: new Date(NOW).toISOString() } });
+    return route.fulfill({ json: { symbol: first, every: 5, previousClose: close, bars, fetchedAt: new Date(fetched).toISOString() } });
   });
   await page.tab.routeWebSocket(/yahoo/, (socket) => {
     stream = socket;
@@ -110,6 +110,15 @@ test("a hundred trades drawn one by one take little of the page's time", async (
   assert.ok(each < 100, `${each} ms`);
 });
 
+/** Until the server was asked about the minutes again. It says the stock has moved, as only then they're asked for. */
+async function nextMinutes(x: number, after: number) {
+  const count = minutes;
+  said = { x, at: NOW + 1000 * after };
+  for (let i = 0; i < 700 && minutes === count; i++) { await page.tab.clock.runFor(100); await sleep(2); }
+  assert.ok(minutes > count);
+  await sleep(200);
+}
+
 test("within the day the last bar moves too, without asking for minutes each time", async () => {
   await page.tab.locator("#minutes-button").click();
   await page.tab.locator('#minutes button[data-t="5"]').click();
@@ -121,11 +130,12 @@ test("within the day the last bar moves too, without asking for minutes each tim
   has(await legend(), `H ${text(20.8)}`);
   assert.equal(minutes, count);
   // The next answer about the minutes knows nothing of these trades yet.
-  said = { x: 20.4, at: NOW + 1000 * now };
-  for (let i = 0; i < 700 && minutes === count; i++) { await page.tab.clock.runFor(100); await sleep(2); }
-  assert.ok(minutes > count);
-  await sleep(200);
+  await nextMinutes(20.4, now);
   has(await legend(), `H ${text(20.8)}`, `C ${text(20.5)}`);
+  // One fetched well after them, as after a gap in the stream, isn't taken back to them.
+  fetched = NOW + 1000 * (now + 30);
+  await nextMinutes(20.45, now + 1);
+  has(await legend(), `C ${text(20)}`);
 });
 
 test("a stock without a day yet has the server asked, and no bar made up", async () => {
@@ -146,4 +156,21 @@ test("the script fetched once the page has opened also prepares what's printed",
   await page.tab.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   assert.equal(await page.tab.locator("#paper").count(), 0);
   assert.ok(await page.tab.locator("#print-chart svg").count());
+});
+
+test("where that script can't be had at first, it's fetched again a minute later", async () => {
+  let refused = 0;
+  await page.tab.route("**/part-*.js", async (route) => {
+    const response = await route.fetch();
+    if (refused || !(await response.text()).includes(" as setupPrinting")) return route.fulfill({ response });
+    refused++;
+    return route.abort();
+  });
+  const before = asked.length;
+  await page.tab.reload({ waitUntil: "commit" });
+  await until(() => refused > 0);
+  await sleep(200);
+  assert.equal(asked.length, before);
+  await page.tab.clock.runFor(61_000);
+  await until(() => asked.length > before);
 });
