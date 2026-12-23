@@ -10,12 +10,12 @@ import { newsUrl, parseNews, type SearchAnswer } from "../shared/news.ts";
 import { yahooName } from "../shared/spark.ts";
 
 /** `unread`: zipped as it comes, for handing on. */
-type Ask = (url: string, seconds: number, unread?: boolean) => Promise<Response>;
+export type Ask = (url: string, seconds: number, unread?: boolean) => Promise<Response>;
 
 /** The host's word for keeping an answer for everybody near the same place. Node's `fetch` passes over it. */
 const keptFor = (seconds: number) => ({ cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": seconds, "300-599": 0 } } });
 const HEADERS = { "user-agent": "stock-desk/0.1", "accept-encoding": "gzip" };
-const askYahoo: Ask = (url, seconds, unread = false) =>
+export const askYahoo: Ask = (url, seconds, unread = false) =>
   fetch(url, { ...keptFor(seconds), ...(unread && { encodeResponseBody: "manual" }), headers: HEADERS, redirect: "manual", signal: AbortSignal.timeout(10_000) });
 
 const CHART = "https://query1.finance.yahoo.com/v8/finance/chart";

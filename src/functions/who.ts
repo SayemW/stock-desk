@@ -84,11 +84,11 @@ export function whoAsks(sessions: Sessions, tickets: Tickets, limits: Limits) {
   }
 
   /** For files: the database is asked only when the ticket has run out. There's a new one then, unless the day is used up. */
-  const byTicket: MiddlewareHandler<Asking> = async (c, next) => {
+  const ticket = (count: (id: string) => Promise<unknown>): MiddlewareHandler<Asking> => async (c, next) => {
     const found = await known(c);
     if (!found) refuse(401, "Please sign in.");
     if (found.by === "session") await limits.day(found.id);
-    await limits.person(found.id);
+    await count(found.id);
     c.set("person", found.id);
     await next();
     keepPrivate(c);
@@ -99,7 +99,9 @@ export function whoAsks(sessions: Sessions, tickets: Tickets, limits: Limits) {
   const isIn = async (c: Context): Promise<boolean> => (await known(c)) !== null;
   return {
     byAddress,
-    byTicket,
+    byTicket: ticket(limits.person),
+    /** For live prices, which have a count of their own: `count` is that. */
+    byTicketCounting: ticket,
     isIn,
     /** For a person's own things. */
     bySession: session(false),

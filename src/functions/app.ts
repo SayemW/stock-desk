@@ -7,6 +7,7 @@ import { readOnline, ruleOf } from "../server/online.ts";
 import type { Database } from "./d1.ts";
 import { fileRoutes } from "./files.ts";
 import { forgetDays, makeLimits, type Limiter } from "./limits.ts";
+import { liveRoutes } from "./live.ts";
 import { starterList } from "./lists.ts";
 import { ownRoutes } from "./own-routes.ts";
 import { forgetOwn, startOwn } from "./own.ts";
@@ -60,6 +61,7 @@ export function makeApp(env: Env) {
   app.route("/api/push", pushRoutes(DB, checks.bySession));
   // Before the person's own things, which are never kept: these are, for some minutes.
   app.route("/api", yahooRoutes(checks, limits));
+  app.route("/api", liveRoutes(checks, limits));
   app.route("/api", ownRoutes(DB, checks.bySession, limits));
   app.route("/", pastRoutes(PAST, checks, limits));
   app.route("/", fileRoutes(env, checks, limits));

@@ -17,6 +17,13 @@ export const DAY_THINGS = 5000;
 /** One call in so many is counted, as that many: a write for each would use up the database's day. */
 const SAMPLE = 20;
 
+/** Calls a day for live prices, about two tabs in view from morning to evening. */
+export const DAY_LIVE = 12_000;
+/** As `SAMPLE`, for these. */
+const LIVE_SAMPLE = 50;
+/** Of the 100,000 calls that the host gives all of us a day: from so many on, live prices are asked for less often, so many times. */
+const SLOWER = [{ from: 80_000, times: 12 }, { from: 60_000, times: 3 }];
+
 /** The host's own counter of calls a minute; how many is in its settings. */
 export interface Limiter {
   limit(what: { key: string }): Promise<{ success: boolean }>;
@@ -26,6 +33,8 @@ export interface Limits {
   /** Both refuse with 429 where there were too many within a minute. */
   person(id: string): Promise<void>;
   address(from: string | undefined): Promise<void>;
+  /** The same for a call for live prices; those of the day are counted, too. Says how many times slower the page should ask. */
+  live(id: string): Promise<number>;
   /** Refuses with 429 where the person's day is used up. */
   day(person: string): Promise<void>;
   /** Counts the stocks whose files a person asks for, in one write; refuses all of them with 429 where they are too many. */
@@ -50,6 +59,25 @@ const DAY = 86_400_000;
 /** The host's days begin at midnight UTC. */
 export const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 
+/** Counts the calls for live prices. */
+function liveCount(db: Database, { minute, dayIsOver, now, random }: { minute(key: string): Promise<void>; dayIsOver(what: string): never; now(): number; random(): number }): Limits["live"] {
+  /** What the last counted call for live prices found. In memory, so a person with too many is refused some calls late. */
+  const found = { day: "", over: new Set<string>(), slower: 1 };
+  return async (id) => {
+    await minute(`live ${id}`);
+    const day = dayOf(now());
+    if (found.day !== day) Object.assign(found, { day, over: new Set(), slower: 1 });
+    if (found.over.has(id)) dayIsOver("You have used up the live prices that one person can ask for in a day.");
+    if (random() * LIVE_SAMPLE >= 1) return found.slower;
+    const [counted, all] = await db.batch<Row>([
+      db.prepare("INSERT INTO days (day, person, live) SELECT ?, id, ? FROM people WHERE id = ? ON CONFLICT DO UPDATE SET live = live + excluded.live RETURNING live").bind(day, LIVE_SAMPLE, id),
+      db.prepare("SELECT sum(calls + live) n FROM days WHERE day = ?").bind(day),
+    ]);
+    if (Number(counted!.results[0]?.live ?? 0) >= DAY_LIVE) found.over.add(id);
+    return (found.slower = SLOWER.find(({ from }) => Number(all!.results[0]?.n ?? 0) >= from)?.times ?? 1);
+  };
+}
+
 /** What is written is only for an account that's still there: a ticket on another device outlives it by some minutes. */
 export function makeLimits(db: Database, limiter: Limiter | undefined, { now = Date.now, random = Math.random } = {}): Limits {
   async function minute(key: string) {
@@ -58,6 +86,7 @@ export function makeLimits(db: Database, limiter: Limiter | undefined, { now = D
   const dayIsOver = (what: string) => tooMuch(`${what} It goes on at midnight UTC.`, Math.ceil((DAY - (now() % DAY)) / 1000));
 
   return {
+    live: liveCount(db, { minute, dayIsOver, now, random }),
     async person(id) {
       await minute(`person ${id}`);
       if (random() * SAMPLE >= 1) return;

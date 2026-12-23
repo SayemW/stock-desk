@@ -2,7 +2,7 @@
 import { newYork } from "../shared/calendar.ts";
 import type { Intraday, IntradayBar } from "../shared/intraday.ts";
 import { splitSince } from "../shared/live.ts";
-import type { DayAnswer } from "./live.ts";
+import type { DayAnswer } from "../shared/live-prices.ts";
 import { HOST, type Patient } from "./patient.ts";
 import { parseChart, yahooName } from "./yahoo.ts";
 

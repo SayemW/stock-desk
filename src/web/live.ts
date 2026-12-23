@@ -36,7 +36,7 @@ function rhythm(every: number, wanted: () => Wanted, show: LiveOptions["show"]) 
       if (mine !== request) return;
       failures = answer ? 0 : failures + 1;
       if (answer) show(answer, what.open);
-      if (!answer || answer.phase === "open") wait = Math.min(PACE.quiet, every * 2 ** failures);
+      if (!answer || answer.phase === "open") wait = Math.min(PACE.quiet, every * (answer?.slower ?? 1) * 2 ** failures);
     }
     timer = window.setTimeout(() => void ask(), wait);
   }

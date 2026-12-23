@@ -19,6 +19,8 @@ export interface LiveQuote {
 export type Phase = "open" | "after" | "closed";
 
 export interface LiveAnswer {
+  /** Ask so many times less often: the calls of the day are running out. */
+  slower?: number;
   phase: Phase;
   /** Only stocks that have traded today. */
   quotes: Record<string, LiveQuote>;
