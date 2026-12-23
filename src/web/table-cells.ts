@@ -1,5 +1,5 @@
 // What the table's cells say: which value a column shows, how it is written and sorted.
-import { GRADES } from "../shared/measures.ts";
+import { GRADES, isOnItsWay } from "../shared/measures.ts";
 import { lossKey, officialKey, type Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { choices, GROUP_COLUMNS } from "./columns.ts";
@@ -77,14 +77,16 @@ export interface Earned {
   loading?: boolean;
 }
 
+function isLoading(key: Key, closesOnly: Rated["closesOnly"], values: Rated["values"]): boolean {
+  const about = choices.get(key);
+  return about?.needs === "all" ? first.on : !!closesOnly && !!about && isOnItsWay(about, values?.marketValue);
+}
+
 export function earnedOf({ values, epsEstimated, epsFromLoss, epsOfficial, closesOnly }: Rated, key: Key): Earned {
   const stored = values?.[officialKey(key)], official = stored === undefined && key === "epsChange0" ? epsOfficial : stored;
   // The values asked for go before the row's own.
   const fromLoss = values && key in values ? values[lossKey(key)] === true : key === "epsChange0" && !!epsFromLoss;
-  const { needs, group } = choices.get(key) ?? {};
-  // Closes have gaps too, and what needs such a day waits for the full ones.
-  const loading = needs === "all" ? first.on : !!closesOnly && (!!needs || group === "price");
-  return { estimated: !!(values?.epsEstimated ?? epsEstimated), fromLoss, ...(loading && { loading }), ...(official !== undefined && { official }) };
+  return { estimated: !!(values?.epsEstimated ?? epsEstimated), fromLoss, ...(isLoading(key, closesOnly, values) && { loading: true }), ...(official !== undefined && { official }) };
 }
 
 /** A cell's text, and what it says for the pointer. */

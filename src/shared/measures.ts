@@ -5,6 +5,7 @@ import { NAMES } from "./names.ts";
 import { lossKey, type GroupId, type Measure, type PeriodUnit, type Rule, type Value } from "./measure-types.ts";
 import { monthsBefore, percentChange, sma } from "./series.ts";
 import { daysBefore, fullDayValues } from "./full-day.ts";
+import { settled } from "./periods.ts";
 import type { Bar, Period } from "./types.ts";
 
 /** Every letter a grade can be, best first: the order to sort and list them in. */
@@ -30,6 +31,7 @@ const MOST_RISING = 8;
 const NEEDS: Record<string, Measure["needs"]> = {};
 for (const id of ["offHigh", "aboveLow", PATTERN_MEASURE, "volume", "volumeVsAverage", "avgVolume", "dollarVolume", "upDownVolume", "closingRange", "range", "beta", "dividendYield"]) NEEDS[id] = "days";
 for (const id of ["groupRank", "groupRankGain", "groupReturn", "groupStocks", "groupCount", "peVsMarket"]) NEEDS[id] = "all";
+for (const id of ["marketValue", "shares", "priceEarnings", "priceSales"]) NEEDS[id] = "shares";
 
 const ALL: Measure[] = [
   number("ratings", ...named("combined")),
@@ -102,6 +104,10 @@ const ALL: Measure[] = [
   text("general", "description", "Business, as SEC classes it", "Business"),
 ];
 export const MEASURES: Measure[] = ALL.map((m) => ({ ...m, needs: NEEDS[m.id] }));
+
+/** Whether a stock with only its closes so far, and no value here, gets one with its full days. Without its share count nothing that rests on it can be told; with it, a dash is a dash, as for a P/E on a loss. */
+export const isOnItsWay = ({ needs, group }: Pick<Measure, "needs" | "group">, marketValue: Value | undefined) =>
+  (needs === "shares" ? marketValue == null : needs === "days" || (!needs && group === "price"));
 
 const BY_ID = new Map(MEASURES.map((m) => [m.id, m]));
 const LIMIT = { d: 500, w: 100, m: 24 };
@@ -306,7 +312,7 @@ export function unsteadiness(quarters: readonly Period[]): number | null {
   for (let end = quarters.length; end >= 4; end--) {
     const four = quarters.slice(end - 4, end);
     if (four.some((q) => q.eps === null) || Date.parse(four[3]!.end) - Date.parse(four[0]!.end) > 300 * DAY) break;
-    totals.unshift(four.reduce((sum, q) => sum + q.eps!, 0));
+    totals.unshift(settled(four.reduce((sum, q) => sum + q.eps!, 0)));
   }
   return unsteadinessOf(totals);
 }

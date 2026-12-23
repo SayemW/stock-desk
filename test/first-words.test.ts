@@ -21,6 +21,7 @@ test("a screen says how many stocks have only closes, and each row says it of it
   assert.deepEqual([found.total, found.waiting, found.rows.map((r) => r.symbol)], [3, [1], ["A"]]);
   assert.equal(stillComing({ total: 5913, waiting: [2, 4673] }, [{ measure: "price", min: 5 }, { measure: "avgVolume", min: 1 }]), "Not complete yet: “Avg vol 50 days” is there for 1,240 of 5,913 stocks");
   assert.equal(stillComing({ total: 3, waiting: [0] }, [{ measure: "price", min: 5 }]), "");
+  assert.deepEqual(screen(stocks, { rules: [{ measure: "priceEarnings", max: 20 }, { measure: "epsGrowth", min: 1 }], columns: [] }).waiting, [1, 0]);
   assert.deepEqual(values(stocks, { symbols: ["A", "B"], ids: ["price"] }).rows.map((r) => r.closesOnly), [undefined, true]);
 });
 
@@ -35,6 +36,9 @@ test("a dash says that it's still loading only where the figure is on its way", 
   assert.deepEqual(said({}, volume), ["—", "—"]);
   assert.deepEqual(said({ closesOnly: true }, price), ["—", "Still loading"]);
   assert.deepEqual(said({}, rank), ["—", "—"]);
+  const [pe] = columns(["priceEarnings"]);
+  assert.deepEqual(said({ closesOnly: true, values: { marketValue: null } }, pe), ["—", "Still loading"]);
+  assert.deepEqual(said({ closesOnly: true, values: { marketValue: 5e9 } }, pe), ["—", "—"], "it makes a loss");
   first.on = true;
   assert.deepEqual(said({}, rank), ["—", "Still loading"]);
   first.on = false;

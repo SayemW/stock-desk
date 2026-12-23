@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { beta, companyNumbers } from "../src/shared/company-numbers.ts";
+import { unsteadiness } from "../src/shared/measures.ts";
+import { growthOver } from "../src/shared/periods.ts";
 import type { Bar, Company, History } from "../src/shared/types.ts";
 
 const today = Date.parse("2026-12-22");
@@ -72,4 +74,18 @@ test("three-year growth takes the last four quarters against the same four then"
   const n = companyNumbers({ ...company, trailing: { eps: null, sales: { end: "2026-09-30", now: 800, then: 100, years: 3 } } }, history, [], false, today);
   assert.ok(Math.abs(n.salesGrowth! - 100) < 1e-9);
   assert.deepEqual(n.byYear, { eps: true, sales: false });
+});
+
+test("quarters that add up to 0 give no P/E and no growth, whatever the computer's rounding leaves of them", () => {
+  const quarters = company.quarters.map((q, i) => ({ ...q, eps: [-0.12, 0.04, 0.03, 0.05][i]! })), left = quarters.reduce((sum, q) => sum + q.eps, 0);
+  assert.ok(left > 0 && left < 1e-9);
+  const grown = (then: number, now: number) => ({ eps: { end: "2026-09-30", then, now, years: 3 }, sales: null });
+  const n = (trailing: Company["trailing"]) => companyNumbers({ ...company, quarters, trailing }, history, [], false, today);
+  assert.deepEqual([n(grown(left, 1)).priceEarnings, n(grown(left, 1)).epsGrowth, n(grown(1, left)).epsGrowth], [null, null, null]);
+  assert.equal(growthOver({ ...company, trailing: grown(left, 1) }, "eps", 3, today), null);
+  assert.equal(growthOver({ ...company, trailing: grown(1, left) }, "eps", 3, today), -1, "all of it lost");
+  // Only losses until then: not a profit, so nothing says how steady earnings are.
+  const long = Array.from({ length: 24 }, (_, i) => period(new Date(Date.UTC(2020, 12 + 3 * i, 0)).toISOString().slice(0, 10), -1, 1)).concat(quarters);
+  assert.equal(long.length, 28);
+  assert.equal(unsteadiness(long), null);
 });
