@@ -5,6 +5,7 @@ import { holdOff, HttpError } from "./fetch.ts";
 import { giveWay } from "./give-way.ts";
 import { lookTogether, sayLost } from "./lost-day.ts";
 import { PRICE_READING, type Kept } from "./yahoo.ts";
+import { closedAt, lastClosedSession } from "../shared/calendar.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 import { eachOnce } from "../shared/yahoo-chart.ts";
 
@@ -26,8 +27,12 @@ export function bulkSplits(symbol: string): Split[] {
   return row?.splits ? eachOnce(JSON.parse(String(row.splits)) as Split[]) : [];
 }
 
-/** Prices this recent aren't fetched again. */
+/** Prices this recent aren't fetched again, unless a session's have become final since. */
 const FRESH = 12 * 3_600_000;
+/** So many minutes after the close a session's prices are taken for final, as by the daily build. */
+const SETTLED = 75;
+/** Prices fetched before this are fetched again: those from during a session have its day half done, and right after it the closing auction can be missing. */
+export const freshSince = (now: number): number => Math.max(now - FRESH, closedAt(lastClosedSession(now, SETTLED)) + SETTLED * 60_000);
 /** Older than this and they can't be compared with the rest. */
 const STALE = 24 * 3_600_000;
 
@@ -177,7 +182,7 @@ async function downloadOne(symbol: string, fetchHistory: Fetch, gate: ReturnType
 export async function download(
   symbols: string[],
   fetchHistory: Fetch,
-  { workers = 1, pause = 60_000, since = Date.now() - FRESH, progress }: Options = {},
+  { workers = 1, pause = 60_000, since = freshSince(Date.now()), progress }: Options = {},
 ): Promise<void> {
   const fresh = new Set(
     // Prices without dividends were stored by an older version, which didn't keep all that is needed now.
