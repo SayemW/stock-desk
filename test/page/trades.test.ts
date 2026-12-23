@@ -173,6 +173,7 @@ async function nextMinutes(x: number, after: number) {
 }
 
 test("within the day the last bar moves too, without asking for minutes each time", async () => {
+  fetched = await page.tab.evaluate(() => Date.now());
   await page.tab.locator("#minutes-button").click();
   await page.tab.locator('#minutes button[data-t="5"]').click();
   await until(async () => (await legend()).includes("in New York"));
@@ -194,6 +195,20 @@ test("within the day the last bar moves too, without asking for minutes each tim
   fetched = NOW + 1000 * (now + 30);
   await nextMinutes(20.45, now + 1);
   has(await legend(), `C ${text(20)}`);
+  // Another stock and back: the minutes kept from before are drawn at once, and newer ones come with the next answer.
+  const open = (symbol: string) => page.tab.locator(`#tablewrap tr[data-symbol="${symbol}"]`).click();
+  const drawn = async (symbol: string) => page.tab.waitForFunction((name) => document.querySelector("#title")?.textContent?.startsWith(name) && document.querySelector("#chartside:not(.waiting) #legend"), symbol);
+  await open(STOCKS[3]!.symbol);
+  await drawn(STOCKS[3]!.symbol);
+  await page.tab.clock.runFor(60_000);
+  await open(first);
+  await drawn(first);
+  const back = minutes, answers = questions.length;
+  await until(() => questions.slice(answers).includes(first));
+  await page.tab.clock.runFor(500);
+  // The page's clock stands still here: 20 seconds later they'd come in any case.
+  for (let i = 0; i < 100 && minutes === back; i++) await sleep(20);
+  assert.equal(minutes, back + 1);
 });
 
 test("a stock without a day yet has the server asked, and no bar made up", async () => {

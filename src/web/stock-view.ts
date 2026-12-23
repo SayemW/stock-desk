@@ -175,8 +175,8 @@ export class StockView {
     const none = { symbol, every, previousClose: null, bars: [], fetchedAt: "" };
     $("#status").textContent = typeof found === "string" ? found : "";
     asked.within = typeof found === "string" ? none : onDailyShares(found, asked.history.bars);
-    // Just fetched, they needn't be asked for again with the next price; where there are none, they are.
-    if (asked.within.bars.length) this.#minutesAsked = now;
+    // Just fetched, they needn't be asked for again with the next price. Those kept from an earlier look are, and where there are none.
+    if (asked.within.bars.length) this.#minutesAsked = Math.min(now, Date.parse(asked.within.fetchedAt));
     $("#chartside").classList.remove("waiting");
     this.#parts.chart.showIntraday(this.#withRecent(asked.within), asked.history.bars);
   }
