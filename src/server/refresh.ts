@@ -67,6 +67,8 @@ async function refreshAll() {
     const stocks = await allSymbols();
     const symbols = stocks.map((s) => s.symbol);
     first = isFirst(symbols) ? { since: Date.now(), done: 0, total: symbols.length, before: 0 } : null;
+    // What needs no other stock's prices is there from the start, also after a restart on the way.
+    if (first) void rank().catch(sayUnranked);
     await download(likelyFirst(symbols), (symbol) => recentHistory(symbol, keptPrices(symbol)), {
       progress: (done, total) => {
         if (first) Object.assign(first, { done, total, before: symbols.length - total });
@@ -135,12 +137,14 @@ async function rankStored() {
   });
   const days = await storedDays(index);
   const reports = reportsBuilder(stocks), strength = strengthBuilder(days, await listed(companies.values())), others = priceParts();
-  const groups = groupsBuilder(companies, days, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index);
+  // During the first download only what needs no other stock's prices is right.
+  const whole = { prices: !isFirst(symbols), companies: next !== null };
+  const groups = groupsBuilder(companies, days, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index, undefined, whole);
   await readPrices(symbols, [reports, strength, others, groups, measures]);
   reports.finish();
   const prices = bulkStatus(symbols, false).complete ? strength.finish() : null;
   ratings = prices;
-  groups.finish();
+  if (whole.prices) groups.finish();
   if (next && prices && prices.date === days.at(-1)?.time) next.strength = combine(currentGroups(), prices, next, others.parts);
   measures.finish();
 }
