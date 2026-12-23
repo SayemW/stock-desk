@@ -7,6 +7,7 @@ These answered without a key on 22 December 2026:
 | Daily prices and volume, full history, splits, dividends | `https://query1.finance.yahoo.com/v8/finance/chart/AAPL?period1=0&period2=9999999999&interval=1d` |
 | Closing prices of 20 stocks at once, for the first start: two years, no volume, highs, lows or splits, and some days missing | `https://query1.finance.yahoo.com/v7/finance/spark?symbols=AAPL,MSFT&range=2y&interval=1d` |
 | Company figures from filings | `https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json` |
+| Which companies filed something: a day's index, made overnight, and the latest filings since | `https://www.sec.gov/Archives/edgar/daily-index/2026/QTR4/master.20261222.idx`, `https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&count=100&output=atom` |
 | Every US stock and fund, with its exchange | `https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt` |
 
 The prices are for personal use, so downloaded data stays out of this repository. After each
@@ -22,6 +23,11 @@ The [daily workflow](../.github/workflows/daily.yml) also prepares the files for
 invitation-only version. The public release and the hosted files have different contents.
 See [how the hosted files are built and updated](ready-made.md).
 [Owners](owners.md) uses a separate quarterly dataset.
+
+The build asks SEC about every company, each evening. `SEC_LISTS` in the workflow is for asking only those that
+SEC's own lists of filings name. With `compare` everyone is still asked, and the log says which companies with
+something new the lists would have missed. With `on` the others are left alone, except for a twentieth of all,
+those not asked about for the longest. A list that is missing or looks wrong has everyone asked.
 
 ## Reading the numbers
 

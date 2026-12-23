@@ -16,6 +16,7 @@ import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { takeFound, type Found } from "./found-splits.ts";
 import type { Ranks } from "./measures.ts";
+import { noteReady } from "./ready-times.ts";
 import { swapTables, type Incoming } from "./swap.ts";
 import { lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { missingDay } from "../shared/due.ts";
@@ -182,6 +183,7 @@ async function update(waits: readonly number[]): Promise<boolean> {
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+  noteReady("figures", manifest.day);
   console.log(`Published data of ${manifest.day} is in use.`);
   return true;
 }

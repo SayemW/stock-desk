@@ -20,6 +20,8 @@ export const FORM = 1;
 export const nameOfNight = (day: string, time: string) => `${day}-f${FORM}-${time}`;
 /** At the end of a night's name: a price jumped that day and nothing explains it yet, so it's made once more the next morning. */
 export const AGAIN = "-again";
+/** At the end of a night's name: its prices are the session's and its figures those of the release before, so the whole one is still to come. */
+export const EARLY = "-early";
 /** The first nights had none in their names. */
 export const formOf = (night: string) => Number(/^(?:home-)?\d{4}-\d\d-\d\d-f(\d+)-/.exec(night)?.[1] ?? 1);
 

@@ -37,7 +37,7 @@ before(async () => {
   await page.open(`${desk.site}#${symbols[0]}`);
   await page.tab.waitForFunction(() => /Composite\s*\d/.test(document.querySelector("#ratings")?.textContent ?? ""));
   // The rows' first answer.
-  await page.tab.waitForFunction((text) => document.querySelector("#asof")?.textContent?.includes("New York") && document.querySelector("#legend")?.textContent?.startsWith(text), DAY);
+  await page.tab.waitForFunction((text) => document.querySelector("#legend")?.textContent?.startsWith(text), DAY);
 });
 after(async () => {
   letGo();

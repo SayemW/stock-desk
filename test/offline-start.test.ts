@@ -1,6 +1,8 @@
 // A new app that has no connection at its first look fetches everything at a later one.
 import assert from "node:assert/strict";
+import { syncBuiltinESMExports } from "node:module";
 import { test, type TestContext } from "node:test";
+import timers from "node:timers/promises";
 
 process.env.SEC = "0";
 const { cached, db } = await import("../src/server/db.ts");
@@ -11,7 +13,11 @@ function quick(t: TestContext) {
   t.mock.method(console, "error", () => {});
   t.mock.method(console, "log", () => {});
   t.mock.method(globalThis, "setTimeout", ((run: () => void) => { setImmediate(run); return { unref() {} }; }) as never);
+  // The look for published data waits by these: 50 seconds in all.
+  t.mock.method(timers, "setTimeout", async () => {});
+  syncBuiltinESMExports();
 }
+
 test("a first look without a connection doesn't keep the later ones from asking for prices", async (t) => {
   const asked: string[] = [];
   quick(t);
