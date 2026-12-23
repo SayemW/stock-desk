@@ -166,12 +166,14 @@ export class StockView {
   }
 
   async #drawIntraday(asked: Current, every: Every) {
-    const { symbol } = asked.history;
+    const { symbol } = asked.history, now = Date.now();
     const found = await get<Intraday>(intradayPath(symbol, every)).catch((error: Error) => error.message);
     if (asked !== this.#current || every !== this.#parts.timeframe()) return;
     const none = { symbol, every, previousClose: null, bars: [], fetchedAt: "" };
     $("#status").textContent = typeof found === "string" ? found : "";
     asked.within = typeof found === "string" ? none : onDailyShares(found, asked.history.bars);
+    // Just fetched, they needn't be asked for again with the next price; where there are none, they are.
+    if (asked.within.bars.length) this.#minutesAsked = now;
     $("#chartside").classList.remove("waiting");
     this.#parts.chart.showIntraday(this.#withRecent(asked.within), asked.history.bars);
   }
