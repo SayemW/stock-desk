@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { checkSent, knownFrom } from "../src/server/alert-check.ts";
 import type { CheckAnswer, StockAlert } from "../src/shared/alerts.ts";
 import type { Bar } from "../src/shared/types.ts";
-import { makeChecker } from "../src/web/alert-checker.ts";
+import { makeChecker, type Shelf } from "../src/web/alert-checker.ts";
 import { trouble } from "../src/web/alerts.ts";
 import { reachedText } from "../src/web/notify.ts";
 
@@ -13,10 +13,10 @@ const MET = { at: clock("12:11"), price: 111, level: 110 };
 
 /** A page with these alerts, and a server that answers what the test says. */
 function page(alerts: StockAlert[], answer: () => CheckAnswer | null) {
-  const state = { now: clock("12:30"), kept: alerts, writes: 0, asked: [] as StockAlert[][], during: () => {} };
+  const state = { now: clock("12:30"), kept: alerts, writes: 0, asked: [] as StockAlert[][], during: () => {}, checking: { page: true } as ReturnType<Shelf["checking"]> };
   let held = alerts;
   const keep = (next: StockAlert[]) => { held = state.kept = next; state.writes++; };
-  const checker = makeChecker({ read: () => state.kept, all: () => held, hold: (next) => { held = next; }, keep, changed: () => {} }, async (sent) => {
+  const checker = makeChecker({ read: () => state.kept, all: () => held, hold: (next) => { held = next; }, keep, changed: () => {}, checking: () => state.checking }, async (sent) => {
     state.asked.push(sent);
     state.during();
     const said = answer();
@@ -74,6 +74,18 @@ test("since when checks have failed is known, until one goes through", async () 
   assert.equal(checker.unchecked(), null);
 });
 
+test("where the server checks by itself, the page asks for nothing and says what it hears", async () => {
+  const { state, checker } = page([alert()], () => null);
+  for (const checking of [undefined, { page: false, unchecked: null }] as const) {
+    state.checking = checking;
+    await checker.check();
+    assert.equal(checker.unchecked(), null);
+  }
+  state.checking = { page: false, unchecked: clock("12:20") };
+  assert.equal(checker.unchecked(), clock("12:20"));
+  assert.deepEqual([state.asked, state.writes], [[], 0]);
+});
+
 test("a refused permission is said plainly", () => {
   assert.match(trouble(null, "denied", 0)[0]!, /switched off/);
   assert.deepEqual(trouble(null, "default", 0), []);
@@ -95,4 +107,12 @@ test("the server refuses what isn't a list of alerts", async () => {
   for (const alerts of [null, "x", [{ ...alert(), symbol: "a&b" }], [{ ...alert(), kind: "pivot" }], [{ ...alert(), target: null }], Array(101).fill(alert())]) {
     await assert.rejects(checkSent({ alerts }), /at most 100/);
   }
+});
+
+test("an alert on an industry group doesn't keep the others from being checked", async () => {
+  const group = alert({ symbol: "^G-CONSUMER-ELECTRONICS-AND-APPLIANCES" });
+  await assert.rejects(checkSent({ alerts: [alert(), group].map(({ symbol, kind, above, target, since }) => ({ symbol, kind, above, target, since })) }), /at most/);
+  const { state, checker } = page([group, alert()], all);
+  assert.deepEqual((await checker.check()).map((a) => a.symbol), ["A"]);
+  assert.deepEqual(state.asked[0]!.map((a) => a.symbol), ["A"]);
 });

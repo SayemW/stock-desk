@@ -16,6 +16,7 @@ import { HttpError } from "./fetch.ts";
 import type { Ranks } from "./measures.ts";
 import { swapTables, type Incoming } from "./swap.ts";
 import { lastClosedSession, sessionBefore } from "../shared/calendar.ts";
+import { missingDay } from "../shared/due.ts";
 import { readManifest, releaseTag, type FileKind, type Manifest, type Packed } from "../shared/manifest.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS published (
@@ -63,11 +64,11 @@ export function covered(kind: FileKind, now = Date.now()): boolean {
   return state !== null && state.kinds.includes(kind) && state.day >= due(now, MISSED);
 }
 
-/** The day of the company figures in use if they are over a session behind; null when there's nothing to say. */
+/** The day of the company figures in use where a newer one should be out; null when there's nothing to say. */
 export function lateSince(now = Date.now()): string | null {
   const state = publishedState();
   // Older still, and our own download has taken over.
-  return state && covered("companies", now) && state.day < due(now, 1) ? state.day : null;
+  return state && covered("companies", now) && missingDay(state.day, now) ? state.day : null;
 }
 
 let parsed: { built: string; ranks: Ranks | null } | null = null;

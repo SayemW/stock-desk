@@ -4,10 +4,10 @@ import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import { kindOf } from "./own-items.ts";
-import { ENDED, goSignIn } from "./place.ts";
+import { ENDED, forgetFiles, goSignIn } from "./place.ts";
 import { endSession, makeSync, serverFor } from "./sync.ts";
 
-interface Me { signIn: boolean; id: number | null; name: string | null }
+interface Me { signIn: boolean; id: number | null; name: string | null; /** Whether the app is theirs, at its public address. */ isOwner?: boolean }
 
 /** Also on coming back to the page. Each time is one of the calls that a day has for everybody. */
 const EVERY = 5 * 60_000;
@@ -25,7 +25,7 @@ function notice(text: string, offer: boolean) {
 function ended() {
   own.ended();
   sessionStorage.setItem(ENDED, "yes");
-  location.reload();
+  void forgetFiles().finally(() => location.reload());
 }
 
 /** A visitor may look at all there is; what they make is kept in the browser until they sign in. */
@@ -48,10 +48,11 @@ async function leave(path: string, person: string) {
   if (left === "someone else") return ended();
   if (left === "no answer") return alert("The server didn't answer. Please try again.");
   if (own.person === person) own.signedOut();
+  await forgetFiles();
   location.reload();
 }
 
-function showMenu({ id, name }: Me, sync: ReturnType<typeof makeSync>) {
+function showMenu({ id, name, isOwner }: Me, sync: ReturnType<typeof makeSync>) {
   const box = $("#account");
   box.hidden = false;
   const button = (text: string, act: () => void) => {
@@ -63,6 +64,7 @@ function showMenu({ id, name }: Me, sync: ReturnType<typeof makeSync>) {
   const person = String(id);
   box.replaceChildren(
     el("span", name ?? ""),
+    ...(isOwner ? [button("Numbers", () => location.assign("/numbers"))] : []),
     button("Sign out", () => void (async () => {
       const here = own.person === person;
       if (here) await sync.now();
@@ -116,6 +118,7 @@ export async function startAccount() {
   showMenu(me, sync);
   if (me.id === null) {
     if (own.person !== null) return ended();
+    void forgetFiles();
     visiting();
     if (sessionStorage.getItem(ENDED)) notice("You're no longer signed in. Your things are back when you sign in again.", true);
     sessionStorage.removeItem(ENDED);

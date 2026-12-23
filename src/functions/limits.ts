@@ -2,12 +2,18 @@
 // together, and nobody is to download the whole price store. A refused call still counts at the host:
 // this keeps out what is too much of one, not a flood.
 import { HTTPException } from "hono/http-exception";
-import { rows, type Database, type Statement } from "./d1.ts";
+import { rows, type Database, type Row, type Statement } from "./d1.ts";
 
 /** Calls a day. A heavy day, eight hours and a hundred stocks, takes about 770 (scripts/day-cost.ts). */
 export const DAY_CALLS = 2000;
 /** Different stocks a day. */
-export const DAY_STOCKS = 300;
+export const DAY_STOCKS = 1000;
+/** Different past days a day: each has a price of every stock. */
+export const DAY_PAST = 40;
+/** Stocks in one request. */
+export const MOST_STOCKS = 25;
+/** Things changed a day in requests that take many. Each is a row written, and a day has 100,000 for all of us. */
+export const DAY_THINGS = 5000;
 /** One call in so many is counted, as that many: a write for each would use up the database's day. */
 const SAMPLE = 20;
 
@@ -22,8 +28,12 @@ export interface Limits {
   address(from: string | undefined): Promise<void>;
   /** Refuses with 429 where the person's day is used up. */
   day(person: string): Promise<void>;
-  /** Counts a stock that a person opens; refuses with 429 when it is one too many. */
-  stock(person: string, symbol: string): Promise<void>;
+  /** Counts the stocks whose files a person asks for, in one write; refuses all of them with 429 where they are too many. */
+  stocks(person: string, symbols: readonly string[]): Promise<void>;
+  /** Counts a past day, written as 2026-12-01, that a person opens; refuses with 429 where they are too many. */
+  past(person: string, opened: string): Promise<void>;
+  /** Counts the things that one request changes; refuses with 429 where they are too many. */
+  things(person: string, n: number): Promise<void>;
 }
 
 /** With `Retry-After`, by which the page tells it from the host's own answer when everybody's day is used up. */
@@ -38,7 +48,7 @@ function refuse(status: 400 | 401, error: string): never {
 const SYMBOL = /^[\^A-Z][A-Z0-9.$-]{0,14}$/;
 const DAY = 86_400_000;
 /** The host's days begin at midnight UTC. */
-const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
+export const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 /** What is written is only for an account that's still there: a ticket on another device outlives it by some minutes. */
 export function makeLimits(db: Database, limiter: Limiter | undefined, { now = Date.now, random = Math.random } = {}): Limits {
@@ -58,18 +68,41 @@ export function makeLimits(db: Database, limiter: Limiter | undefined, { now = D
       const [used] = await rows(db, "SELECT calls FROM days WHERE day = ? AND person = ?", dayOf(now()), person);
       if (Number(used?.calls ?? 0) >= DAY_CALLS) dayIsOver("You have used up what one person can ask for in a day.");
     },
-    async stock(person, symbol) {
+    async stocks(person, asked) {
+      const symbols = [...new Set(asked)], day = dayOf(now()), list = JSON.stringify(symbols);
       // More than one in a text would count as one.
-      if (!SYMBOL.test(symbol)) refuse(400, "Choose a symbol.");
-      const day = dayOf(now()), one = ` ${symbol} `;
-      const [, found] = await db.batch<{ open: number }>([
-        db.prepare(`INSERT INTO days (day, person, stocks, symbols) SELECT ?, id, 1, ? FROM people WHERE id = ?
-          ON CONFLICT DO UPDATE SET stocks = stocks + 1, symbols = symbols || substr(excluded.symbols, 2)
-          WHERE stocks < ? AND instr(symbols, excluded.symbols) = 0`).bind(day, one, person, DAY_STOCKS),
-        db.prepare("SELECT instr(symbols, ?) > 0 open FROM days WHERE day = ? AND person = ?").bind(one, day, person),
+      if (!symbols.length || symbols.length > MOST_STOCKS || !symbols.every((s) => SYMBOL.test(s))) refuse(400, `Choose a symbol, or up to ${MOST_STOCKS}.`);
+      const [, , found] = await db.batch<{ all_in: number }>([
+        db.prepare("INSERT INTO days (day, person) SELECT ?, id FROM people WHERE id = ? ON CONFLICT DO NOTHING").bind(day, person),
+        db.prepare(`UPDATE days SET stocks = stocks + new.n, symbols = symbols || new.list
+          FROM (SELECT count(*) n, group_concat(j.value, ' ') || ' ' list FROM days d, json_each(?3) j WHERE d.day = ?1 AND d.person = ?2 AND instr(d.symbols, ' ' || j.value || ' ') = 0) new
+          WHERE day = ?1 AND person = ?2 AND new.n > 0 AND stocks + new.n <= ?4`).bind(day, person, list, DAY_STOCKS),
+        db.prepare("SELECT NOT EXISTS (SELECT 1 FROM json_each(?3) j WHERE instr(symbols, ' ' || j.value || ' ') = 0) all_in FROM days WHERE day = ?1 AND person = ?2").bind(day, person, list),
       ]);
       if (!found!.results[0]) refuse(401, "Please sign in.");
-      if (!found!.results[0].open) dayIsOver(`You have opened ${DAY_STOCKS} different stocks today, the most there is for one person.`);
+      if (!found!.results[0].all_in) dayIsOver(`One person can open ${DAY_STOCKS} different stocks a day, and that would be more.`);
+    },
+    async past(person, opened) {
+      const day = dayOf(now());
+      const [, , found] = await db.batch<{ is_in: number }>([
+        db.prepare("INSERT INTO days (day, person) SELECT ?, id FROM people WHERE id = ? ON CONFLICT DO NOTHING").bind(day, person),
+        // Each takes eleven characters, after the first space.
+        db.prepare("UPDATE days SET past = past || ?3 || ' ' WHERE day = ?1 AND person = ?2 AND instr(past, ' ' || ?3 || ' ') = 0 AND length(past) <= 11 * (?4 - 1) + 1").bind(day, person, opened, DAY_PAST),
+        db.prepare("SELECT instr(past, ' ' || ?3 || ' ') > 0 is_in FROM days WHERE day = ?1 AND person = ?2").bind(day, person, opened),
+      ]);
+      if (!found!.results[0]) refuse(401, "Please sign in.");
+      if (!found!.results[0].is_in) dayIsOver(`One person can open ${DAY_PAST} different past days a day, and that would be more.`);
+    },
+    async things(person, n) {
+      const most = () => dayIsOver(`One person can change ${DAY_THINGS} things a day, and that would be more.`);
+      if (n > DAY_THINGS) most();
+      const [counted, there] = await db.batch<Row>([
+        db.prepare(`INSERT INTO days (day, person, things) SELECT ?1, id, ?3 FROM people WHERE id = ?2
+          ON CONFLICT DO UPDATE SET things = things + excluded.things WHERE things + excluded.things <= ?4 RETURNING things`).bind(dayOf(now()), person, n, DAY_THINGS),
+        db.prepare("SELECT id FROM people WHERE id = ?").bind(person),
+      ]);
+      if (!there!.results.length) refuse(401, "Please sign in.");
+      if (!counted!.results.length) most();
     },
   };
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aboutText, barValues, facts, groupText } from "../src/web/header.ts";
+import { aboutText, barValues, facts, groupText, tabTitle } from "../src/web/header.ts";
 
 const words = (columns: ReturnType<typeof facts>) => columns.map((column) => column.map((f) => `${f.label} ${f.text}`));
 
@@ -30,7 +30,7 @@ test("the group has its rank where that is known", () => {
 });
 
 test("the exchange and the first day of trading stand in the name's hint", () => {
-  assert.equal(aboutText({ name: "Broadcom Inc.", exchange: "NASDAQ", firstTrade: "2009-08-06" }), "NASDAQ · first traded 2009-08-06");
+  assert.equal(aboutText({ name: "Broadcom Inc.", exchange: "NASDAQ", firstTrade: "2009-08-06" }), "Broadcom Inc. · NASDAQ · first traded 2009-08-06");
   assert.equal(aboutText({ exchange: "index", firstTrade: null }), "index");
 });
 
@@ -40,4 +40,8 @@ test("price figures come from the bars", () => {
   assert.equal(values.price, 102);
   assert.equal(values.change, 2);
   assert.deepEqual(barValues({ bars: [] } as never), {});
+});
+
+test("the browser's tab begins with what one looks at", () => {
+  assert.deepEqual([tabTitle("AVGO", 388.94), tabTitle("AVGO", null), tabTitle("", null)], ["AVGO 388.94 · Stock Desk", "AVGO · Stock Desk", "Stock Desk"]);
 });

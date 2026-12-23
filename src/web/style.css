@@ -33,11 +33,16 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 :is(#chart, .intraday):hover ~ #legend { display: block; }
 .block-away #figures, .charttools-away #titlebar, .strip-away #strip [data-panel] { display: none; }
 #fold, #charttools-fold, #strip-fold { padding: 0 2px; min-width: 14px; border-radius: 3px; background: var(--panel); color: var(--dim); }
-.menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 150px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
+.menu { position: fixed; inset: auto; margin: 0; padding: 4px; width: max-content; min-width: 150px; max-width: 100vw; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
 .menu > * { display: block; width: 100%; padding: 4px 10px; text-align: left; font-size: 13px; }
 .menu :is(button, a) { border: 0; border-radius: 3px; background: none; color: inherit; text-decoration: none; }
 .menu :is(button, a):is(:hover, :focus-visible), .menu [aria-pressed="true"] { background: var(--pick); color: var(--ink); outline: none; }
 .menu [hidden] { display: none; }
+.menu p { max-width: 260px; margin: 0; color: var(--dim); }
+.menu .at-price { display: flex; gap: 6px; align-items: center; padding: 0 6px 0 0; }
+.menu .at-price button { padding: 4px 0 4px 10px; font-size: inherit; white-space: nowrap; }
+.menu .at-price input { width: 74px; padding: 2px 5px; font-variant-numeric: tabular-nums; }
+.menu .at-price:hover { background: var(--pick); }
 /* What the screening workspace opens over. */
 /* Screening occupies the chart area, with the results under it even where the table was put away. */
 body:has(#editor[open]) #bottom { height: min(220px, 28vh); }
@@ -132,9 +137,21 @@ body.help dd { margin: 0; }
 #tablewrap th .flagging { color: var(--dim); }
 #tablewrap th .flagging[aria-pressed=true] { color: var(--bg); background: var(--accent); border-radius: 3px; padding: 0 3px; }
 #tablewrap .flagging:focus-visible { outline: 2px solid var(--accent); }
+/* Rows selected, beside the one whose chart is open. */
+.pick { width: 12px; height: 12px; margin: 0 5px 0 0; vertical-align: middle; accent-color: var(--accent); cursor: pointer; }
+#tablewrap tbody tr.picked, #tablewrap tr.picked .locked { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
+#tablewrap tr.picked[aria-selected=true], #tablewrap tr.picked[aria-selected=true] .locked { background: color-mix(in srgb, var(--accent) 16%, var(--pick)); }
+#selection { white-space: nowrap; }
+#said { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+#said span { overflow: hidden; text-overflow: ellipsis; }
+#said:empty { display: none; }
 .flag { display: inline-block; vertical-align: top; box-sizing: border-box; width: 14px; height: 14px; border-radius: 3px; color: #fff; font: 700 10px/14px system-ui, sans-serif; text-align: center; }
 .flag:empty { border: 1px solid var(--line); }
 #tablewrap tr:hover .flag:empty { border-color: var(--dim); }
 .flags { position: fixed; margin: 0; padding: 4px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
 .flags button { display: flex; gap: 6px; align-items: center; width: 100%; padding: 3px 8px; font-size: 12px; text-align: left; border: 0; background: none; }
 .flags button:hover, .flags button[aria-pressed=true] { background: var(--pick); color: var(--ink); }
+.menu .flag { margin-right: 7px; }
+.menu [aria-checked="true"]::after { content: "✓"; float: right; }
+/* The name over Help and the privacy page. */
+.brand { display: inline-flex; gap: 8px; align-items: center; margin-bottom: 14px; font-size: 16px; font-weight: 700; color: inherit; text-decoration: none; }

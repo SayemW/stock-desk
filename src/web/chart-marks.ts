@@ -2,7 +2,6 @@
 import type { ISeriesMarkersPluginApi, SeriesMarker, Time } from "lightweight-charts";
 import { turns, type Timeframe } from "../shared/series.ts";
 import type { Bar, History } from "../shared/types.ts";
-import type { Rating } from "../shared/strength.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { price } from "./format.ts";
 import { strengthText, type End, type makeEndLabel } from "./end-label.ts";
@@ -77,22 +76,20 @@ interface Marked {
   firstDay: string;
   markers: SeriesMarker<Time>[];
   levels: Level[];
-  /** The ends of the two lines. */
+  /** The end of the strength line. */
   strengthEnd: End | undefined;
-  indexEnd: End | undefined;
 }
 
 interface Writers {
   markers: ISeriesMarkersPluginApi<Time>;
   strength: ReturnType<typeof makeEndLabel>;
-  index: ReturnType<typeof makeEndLabel>;
   prices: ReturnType<typeof makePriceMarks>;
 }
 
 export function makeMarks(write: Writers, colors: ChartColors) {
-  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], strengthEnd: undefined, indexEnd: undefined };
+  let on: Marked = { symbol: "", bars: [], hidden: 0, timeframe: "D", firstDay: "", markers: [], levels: [], strengthEnd: undefined };
   let news = { symbol: "", days: [] as string[] };
-  let strength = { symbol: "", rating: null as Rating | null };
+  let strength = { symbol: "", rating: null as number | null };
 
   function mark() {
     const headlines = newsMarkers(news.symbol === on.symbol ? news.days : [], on.bars, colors.ink);
@@ -106,7 +103,7 @@ export function makeMarks(write: Writers, colors: ChartColors) {
   const rate = () => write.strength.show(strengthText(strength.symbol === on.symbol ? strength.rating : null), on.strengthEnd);
 
   return {
-    setStrength(symbol: string, rating: Rating | null) {
+    setStrength(symbol: string, rating: number | null) {
       strength = { symbol, rating };
       rate();
     },
@@ -119,7 +116,6 @@ export function makeMarks(write: Writers, colors: ChartColors) {
       on = next;
       mark();
       rate();
-      write.index.show("S&P 500", on.indexEnd);
     },
   };
 }

@@ -6,9 +6,17 @@ import { addressOf, dated, readAddress, setPastDay } from "../src/web/past.ts";
 const real = globalThis.fetch;
 afterEach(() => { globalThis.fetch = real; setPastDay(null); });
 
+// A browser that holds nothing yet.
+Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
+
 test("on a past day every question carries the day, and what can't be dated isn't asked", async () => {
   const asked: string[] = [];
-  globalThis.fetch = (async (path: string) => { asked.push(path); return new Response("{}"); }) as typeof fetch;
+  globalThis.fetch = (async (path: string) => {
+    // No ready-made files here: the server is asked.
+    if (path === "/n/current") return new Response("", { status: 404 });
+    asked.push(path);
+    return new Response("{}");
+  }) as typeof fetch;
   setPastDay("2026-03-13");
   await api("history/V");
   await post("values", {});
@@ -41,6 +49,8 @@ test("a past day the server gave up on is asked for again, unless the page has m
   const signals: AbortSignal[] = [];
   globalThis.fetch = (async (_: string, init: RequestInit) => { signals.push(init.signal!); return new Promise(() => {}); }) as typeof fetch;
   void api("ratings");
+  // Whether the files have it is looked up first.
+  await new Promise((done) => setImmediate(done));
   setPastDay("2026-03-12");
   assert.equal(signals[0]!.aborted, true);
 });

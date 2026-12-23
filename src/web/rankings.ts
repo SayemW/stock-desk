@@ -2,38 +2,61 @@
 import type { BulkStatus } from "../server/bulk.ts";
 import type { CompanyStatus } from "../server/companies.ts";
 import type { Grades } from "../shared/combined.ts";
+import { missingDay } from "../shared/due.ts";
 import type { RatingReport } from "../shared/strength.ts";
 import { api } from "./api.ts";
+import type { Scores } from "./desk.ts";
+import { fromFiles } from "./files.ts";
+import { dayText } from "./format.ts";
 import { pastDay } from "./past.ts";
 
-type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; lateSince: string | null; ratingsFrom: string | null };
+type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; lateSince: string | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
 
 export interface Rankings {
   prices: BulkStatus | null;
-  ratings: RatingReport;
-  grades: Grades | null;
+  /** The session the ratings are of; null while there are none. */
+  day: string | null;
+  scores: (symbol: string) => Scores;
 }
 
 const WORKING = 5000;
 const SETTLED = 300_000;
 
-/** How far the downloads are. */
-function downloads({ running, loaded, noData, expected, companies, lateSince }: Status): string {
-  if (running) return `Downloading all stocks: ${loaded + noData} of ${expected}`;
-  if (companies.running) return `Company figures: ${companies.loaded + companies.noData} of ${companies.expected}`;
-  return lateSince ? `Company figures are from ${lateSince}: the daily update is late` : "";
+/** Data of an older day than there should be by now: which day, and a sentence about it. */
+export interface Late { day: string; text: string }
+
+function lateBy(day: string | null, companies: string | null = null): Late | null {
+  const missing = day === null ? null : missingDay(day, Date.now());
+  if (missing) return { day: day!, text: `Prices and ratings are of ${dayText(day!)}. Those of ${dayText(missing)} should be here by now.` };
+  return companies === null ? null : { day: companies, text: `Company figures are of ${dayText(companies)}: the daily update is late.` };
 }
 
-function progress(status: Status): string {
-  const from = status.ratingsFrom && `Ratings from ${status.ratingsFrom} until new ones are ready`;
-  return [downloads(status), from].filter(Boolean).join(" · ");
+/** How far the downloads are. */
+function progress({ running, loaded, noData, expected, companies, ratingsFrom }: Status): string {
+  const now = running ? `Downloading all stocks: ${loaded + noData} of ${expected}`
+    : companies.running ? `Company figures: ${companies.loaded + companies.noData} of ${companies.expected}` : "";
+  return [now, ratingsFrom && `Ratings from ${ratingsFrom} until new ones are ready`].filter(Boolean).join(" · ");
 }
+
+/** Nothing is late while it's on its way. */
+const lateNow = (status: Status, day: string | null) => (progress(status) ? null : lateBy(day, status.lateSince));
 
 const askRatings = () => api<RatingReport>("ratings").catch(() => null);
 const askGrades = () => api<Grades>("company-ratings").catch(() => null);
 
+interface Reports { ratings: RatingReport; grades: Grades | null }
+
+const withScores = (prices: BulkStatus | null, { ratings, grades }: Reports): Rankings => ({
+  prices, day: ratings?.date ?? null,
+  scores: (symbol) => ({
+    combined: grades?.strength?.combined[symbol] ?? null,
+    strength: ratings?.ratings[symbol]?.months12 ?? null,
+    earnings: grades?.ranks[symbol]?.earnings ?? null,
+  }),
+});
+
 /** The published ratings on the page: the same all through a download, and a megabyte or more. */
-let published: Omit<Rankings, "prices"> | null = null;
+let published: Reports | null = null;
 
 async function fetchPublished(from: string) {
   if (published?.ratings?.date === from) return published;
@@ -51,17 +74,20 @@ async function fetchOwn(status: Status) {
   return { ratings, grades };
 }
 
-const NONE: Rankings = { prices: null, ratings: null, grades: null };
+export const NONE = withScores(null, { ratings: null, grades: null });
 
 /** Calls `changed` with each new set, more often while they're being worked out. Begins, or begins anew for another day, when what it returns is called. */
-export function followRankings(changed: (rankings: Rankings, progress: string) => void) {
+export function followRankings(changed: (rankings: Rankings, progress: string, late?: Late | null) => void) {
   let timer: number | undefined;
 
   /** A past day's ratings don't change, so they're asked for once. */
   async function lookBack() {
     changed(NONE, "Working out that day's ratings…");
+    const day = pastDay(), made = await fromFiles<Omit<Rankings, "prices">>("scores", undefined, day).catch(() => null);
+    if (day !== pastDay()) return;
+    if (made) return changed({ prices: null, ...made.answer }, "");
     const ratings = await askRatings();
-    changed({ ...NONE, ratings }, ratings ? "" : "That day's ratings couldn't be worked out");
+    changed(withScores(null, { ratings, grades: null }), ratings ? "" : "That day's ratings couldn't be worked out");
   }
 
   async function look() {
@@ -69,17 +95,22 @@ export function followRankings(changed: (rankings: Rankings, progress: string) =
     const status = await api<Status>("status").catch(() => null);
     // The page has gone to a past day meanwhile, which was looked up then.
     if (pastDay()) return;
-    if (status) {
+    if (status?.night) {
+      const found = await api<Omit<Rankings, "prices">>("scores");
+      changed({ prices: status, ...found }, "", lateBy(found.day));
+    }
+    else if (status) {
       const found = await (status.ratingsFrom ? fetchPublished(status.ratingsFrom) : fetchOwn(status));
-      changed({ prices: status, ...found }, progress(status));
+      changed(withScores(status, found), progress(status), lateNow(status, found.ratings?.date ?? null));
     }
     const settled = status && !status.running && !status.companies.running && !status.ranking;
     clearTimeout(timer);
     timer = window.setTimeout(() => void look(), settled ? SETTLED : WORKING);
   }
-  return () => {
+  /** `quiet` where only newer ratings are there: what is shown stays until then. */
+  return (quiet = false) => {
     clearTimeout(timer);
-    if (!pastDay()) changed(NONE, "");
+    if (!pastDay() && !quiet) changed(NONE, "");
     void look();
   };
 }

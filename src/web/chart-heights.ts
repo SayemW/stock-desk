@@ -3,8 +3,8 @@
 import type { IChartApi, IPaneApi, Time } from "lightweight-charts";
 import { own } from "./keep.ts";
 
-/** Three rows of figures. */
-export const STRIP = 56;
+/** A heading and three rows of figures. */
+export const STRIP = 62;
 /** The least the prices have before something else goes. */
 const LEAST = 190;
 /** Of prices and volume together: the volume's usual part, and an indicator's beside them. */
@@ -41,7 +41,7 @@ export function shareOf(text: string | null): number {
 
 /** A price written over a bar. */
 const LABEL = 14;
-/** The S&P 500's name over the end of its line. */
+/** The S&P 500's name over its line. */
 const NAME = 20;
 
 /** How far the row of tools reaches down over the chart, in pixels. */

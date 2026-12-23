@@ -4,6 +4,7 @@ import { testD1, wholeTables } from "./d1.ts";
 import { alertChecks, markMet, saveChecked, waitingAlerts } from "../src/functions/alert-store.ts";
 import type { Database } from "../src/functions/d1.ts";
 import { changeLists, readLists, starterList, STARTER } from "../src/functions/lists.ts";
+import { AT_ONCE, change, THERE } from "../src/functions/own-many.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { changes, drop, forgetOwn, keep, LIMITS, startOwn, take } from "../src/functions/own.ts";
 
@@ -28,6 +29,65 @@ function sumsHold(db: Awaited<ReturnType<typeof withPeople>>, person: string) {
   const real = db.sqlite.prepare("SELECT kind, count(value) AS n FROM own WHERE person = ? GROUP BY kind HAVING n > 0 ORDER BY kind").all(person);
   assert.deepEqual(counts, real.map((r) => [r.kind, r.n]));
 }
+
+const flag = (item: string, value: number | null = 1) => ({ kind: "flag", item, value });
+
+test("many changes at once: kept, replaced and deleted, with sums that hold, in one write of the sums", async () => {
+  const db = await withPeople("1", "2");
+  await keep(db, "1", flag("A"), { now: 10 });
+  await drop(db, "1", "flag", "A", 11);
+  await keep(db, "1", flag("B"), { now: 12 });
+  await keep(db, "2", flag("B"), { now: 12 });
+  asked.length = 0;
+  assert.deepEqual(await change(db, "1", [flag("A", 5), flag("B", null), flag("C", 1), flag("C", 3), flag("GONE", null)], 20), { left: [] });
+  assert.equal(asked.length, 4);
+  sumsHold(db, "1");
+  assert.deepEqual((await changes(db, "1", 12)).items.map(({ item, value, changed }) => [item, value, changed]).sort(), [["A", 5, 20], ["B", null, 20], ["C", 3, 20]]);
+  assert.equal((await changes(db, "2")).items.length, 2, "nobody else's things change");
+  await assert.rejects(change(db, "3", [flag("A")]), status(401));
+  for (const wrong of [alert("A"), { kind: "list", item: "1", value: null }, { kind: "flag", item: "", value: 1 }]) await assert.rejects(change(db, "1", [flag("X"), wrong]), status(400));
+  sumsHold(db, "1");
+});
+
+test("of many, those there's room for are kept, after what is deleted has made some", async () => {
+  const db = await withPeople("1"), all = Array.from({ length: LIMITS.items }, (_, i) => flag(`S${i}`));
+  assert.deepEqual((await change(db, "1", all)).left, []);
+  const { left } = await change(db, "1", [flag("NEW"), flag("MORE"), flag("S0", null), flag("S1", 4)]);
+  assert.deepEqual(left.map((l) => l.item), ["MORE"]);
+  assert.match(left[0]!.error, /No more than 500/);
+  sumsHold(db, "1");
+  assert.deepEqual((await change(db, "1", [...all.map(({ item }) => flag(item, null)), flag("NEW", null)])).left, []);
+  await change(db, "1", all);
+  await change(db, "1", all.map(({ item }) => flag(item, null)));
+  sumsHold(db, "1");
+  const big = "x".repeat(60_000);
+  assert.deepEqual((await change(db, "1", Array.from({ length: 10 }, (_, i) => note(`N${i}`, big)))).left.map((l) => l.item), ["N8", "N9"]);
+  sumsHold(db, "1");
+});
+
+test("of many, what is the same already isn't written again, and too many at once are refused", async () => {
+  const db = await withPeople("1"), all = [flag("A", 1), flag("B", 2), note("C", 'a "quoted" word, ü')];
+  await change(db, "1", all, 10);
+  asked.length = 0;
+  assert.deepEqual(await change(db, "1", all, 20), { left: [] });
+  assert.equal(asked.length, 2, "only looked up");
+  await change(db, "1", [flag("A", 1), flag("B", 3)], 30);
+  assert.deepEqual((await changes(db, "1", 10)).items.map(({ item, value }) => [item, value]), [["B", 3]]);
+  sumsHold(db, "1");
+  await assert.rejects(change(db, "1", Array.from({ length: AT_ONCE + 1 }, (_, i) => flag(`S${i}`, null))), status(400));
+});
+
+test("what is there of many is looked up one by one, not in all of a person's things", async () => {
+  const { sqlite } = await withPeople("1"), plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${THERE}`).all("1", "[]").map((r) => r.detail);
+  assert.ok(plan.includes("SEARCH o USING PRIMARY KEY (person=? AND kind=? AND item=?)"), plan.join("; "));
+});
+
+test("many changes at the same moment as another are worked out again", async () => {
+  const db = await withPeople("1");
+  await Promise.all([change(db, "1", [flag("A"), flag("B")]), change(db, "1", [flag("B", 2), flag("C")]), keep(db, "1", flag("D"))]);
+  sumsHold(db, "1");
+  assert.deepEqual((await changes(db, "1")).items.filter((i) => i.kind === "flag").map((i) => i.item).sort(), ["A", "B", "C", "D"]);
+});
 
 test("what one keeps comes back, only what changed, and never to another person", async () => {
   const db = await withPeople("1", "2");
@@ -128,8 +188,8 @@ test("a deleted account leaves nothing, and nothing can be kept for it afterward
 
   assert.notEqual((await alertChecks(db)).version, version);
   const tables = db.sqlite.prepare("SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND c.name = 'person'").all().map((r) => String(r.name));
-  // Those of the limits and of the messages have tests of their own.
-  const others = new Set(["days", "push_devices", "push_waiting"]), mine = tables.filter((t) => !others.has(t));
+  // Those of the limits, of the messages, the owner and the visits have tests of their own.
+  const others = new Set(["days", "owner", "seen", "push_devices", "push_waiting"]), mine = tables.filter((t) => !others.has(t));
   assert.deepEqual(mine.sort(), ["own", "own_people", "sessions"]);
   for (const table of mine) assert.deepEqual(db.sqlite.prepare(`SELECT DISTINCT person FROM ${table}`).all().map((r) => r.person), table === "sessions" ? [] : ["2"]);
   for (const late of [() => keep(db, "1", note("A")), () => drop(db, "1", "note", "A"), () => take(db, "1", [note("A")]), () => changes(db, "1"), () => changeLists(db, "1", { make: "A" })]) {
@@ -147,10 +207,10 @@ test("lists: made, renamed, filled, and deleted but for the last", async () => {
   await assert.rejects(changeLists(db, "1", { make: "growth" }), status(409));
   await assert.rejects(changeLists(db, "1", { make: " " }), status(400));
   // Two browsers at the same moment: both stocks are there.
-  await Promise.all(["AMD", "NVDA"].map((symbol) => changeLists(db, "1", { id: 50, symbol, included: true })));
+  await Promise.all(["AMD", "NVDA"].map((symbol) => changeLists(db, "1", { id: 50, symbols: [symbol], included: true })));
   const renamed = await changeLists(db, "1", { id: 50, rename: "GROWTH" });
   assert.deepEqual([renamed[1]!.name, renamed[1]!.symbols.sort()], ["GROWTH", ["AMD", "NVDA"]]);
-  assert.deepEqual((await changeLists(db, "1", { id: 50, symbol: "AMD", included: false }))[1]!.symbols, ["NVDA"]);
+  assert.deepEqual((await changeLists(db, "1", { id: 50, symbols: ["AMD"], included: false }))[1]!.symbols, ["NVDA"]);
   await assert.rejects(changeLists(db, "2", { id: 50, remove: true }), status(404));
   assert.equal((await changeLists(db, "1", { id: 50, remove: true })).length, 1);
   assert.equal((await changeLists(db, "1", { make: "Again" }, 50))[1]!.id, 51, "never a number that one had before");

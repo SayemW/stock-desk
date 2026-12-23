@@ -1,7 +1,7 @@
 // Puts whole tables from downloaded SQLite files in place of the app's own, all of them or none.
 import { DatabaseSync } from "node:sqlite";
 import { setImmediate as breathe, setTimeout as sleep } from "node:timers/promises";
-import { db } from "./db.ts";
+import { countable, db } from "./db.ts";
 
 /** The only tables ever replaced: lists and anything else of the user's stay out of reach. */
 export type SwapTable = "companies" | "prices";
@@ -18,6 +18,9 @@ export interface Incoming {
 const BATCH = 100;
 /** Fewer than this share of the stocks held now means something went wrong where the file was made. */
 const ENOUGH = 0.9;
+
+/** Not in files made before these were kept. They stay empty until the next ones. */
+const NEWER = new Set(["older"]);
 
 const staged = (table: SwapTable) => `${table}_incoming`;
 const replaced = (table: SwapTable) => `${table}_outgoing`;
@@ -39,16 +42,16 @@ function inTransaction(work: () => void): void {
 function makeStaged(table: SwapTable): void {
   const sql = String(db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)!.sql);
   db.exec(sql.replace(/^CREATE TABLE\s+"?\w+"?/i, `CREATE TABLE ${staged(table)}`));
+  countable(table, staged(table));
 }
 
 async function stage({ table, path, rows }: Incoming): Promise<void> {
   makeStaged(table);
-  const columns = columnsOf(db, table);
   let have = 0;
   const file = new DatabaseSync(path, { readOnly: true });
   try {
     const has = new Set(columnsOf(file, table));
-    const missing = columns.filter((c) => !has.has(c));
+    const columns = columnsOf(db, table).filter((c) => has.has(c) || !NEWER.has(c)), missing = columns.filter((c) => !has.has(c));
     if (missing.length) throw new Error(`The published ${table} have no ${missing.join(", ")}`);
     const insert = db.prepare(`INSERT INTO ${staged(table)} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`);
     const source = file.prepare(`SELECT ${columns.join(", ")} FROM ${table}`).iterate();

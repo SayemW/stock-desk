@@ -1,6 +1,9 @@
 /* The top bar, and the band with the stock's name and price. Both have a fixed height, so that the chart never moves. */
 body > header { flex: none; height: 38px; display: flex; gap: 12px; align-items: center; padding: 0 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-header h1 { font-size: 13px; font-weight: 600; margin: 0; color: var(--dim); }
+header h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0; }
+header h1 a { display: flex; gap: 8px; align-items: center; color: inherit; text-decoration: none; }
+/* The name is still read out. */
+@media (max-width: 900px) { header h1 span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 #search { position: relative; }
 #search input { width: 240px; }
 #search ul { position: absolute; z-index: 10; top: 100%; left: 0; width: 360px; margin: 2px 0 0; padding: 0; list-style: none; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
@@ -12,6 +15,9 @@ header h1 { font-size: 13px; font-weight: 600; margin: 0; color: var(--dim); }
 #timeframes > button:hover:not([aria-pressed="true"], :disabled), #today:hover, #more-button:hover { background: var(--panel); }
 #timeframes > button:disabled { opacity: 0.45; cursor: default; }
 #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--down); }
+/* Older data than there should be by now: in the bar itself, as nobody looks for that in a menu. */
+#late { padding: 2px 8px; border: 1px solid #b8952a; border-radius: 3px; background: #f3d774; color: var(--ink); font-variant-numeric: tabular-nums; }
+#late:empty { display: none; }
 #today { font-variant-numeric: tabular-nums; }
 #today:empty { visibility: hidden; }
 #more-button { position: relative; font-size: 16px; line-height: 1; padding: 4px 9px; }
@@ -40,10 +46,19 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 #facts dl > div { display: flex; justify-content: space-between; gap: 12px; }
 #facts dt { color: var(--dim); }
 #facts dd { margin: 0; font-weight: 600; }
-/* As wide as most prices need, so that the figures beside it stay where they are. */
-#last { flex: none; min-width: 200px; display: flex; gap: 10px; align-items: baseline; justify-content: flex-end; }
+/* As wide as most prices need, so that the figures beside it stay where they are. The line below is for the price outside regular trading, and keeps its place without one. */
+#last { flex: none; min-width: 262px; }
+#last div { display: flex; gap: 10px; align-items: baseline; justify-content: flex-end; }
+#last div + div { gap: 6px; height: 16px; font-size: 12px; line-height: 16px; color: var(--dim); }
+#last strong { color: var(--ink); }
 #last b { font-size: 26px; line-height: 30px; }
-#last span { font-size: 15px; font-weight: 600; }
+#last div:first-child span { font-size: 15px; font-weight: 600; }
+
+/* Less room: a long name takes two smaller lines, in the same height. */
+@media (max-width: 1300px) {
+  #masthead, #facts { gap: 16px; }
+  #title { font-size: 15px; line-height: 17px; max-height: 34px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}
 
 @media (max-width: 760px) {
   body > header, #masthead { height: auto; flex-wrap: wrap; padding: 6px 10px; }

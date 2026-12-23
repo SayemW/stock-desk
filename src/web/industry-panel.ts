@@ -2,12 +2,9 @@
 import { groupSymbol, isGroup, ofSector, stocksOfGroup, stocksOfSector, type GroupRow, type Groups, type InGroup, type Place } from "../shared/industry.ts";
 import { NAMES } from "../shared/names.ts";
 import { amount, direction, el, signed } from "./format.ts";
-import { enc, get } from "./kept.ts";
+import { ALL_GROUPS, enc, get, getGroups } from "./kept.ts";
 import { figures, section, wideButton, type Line } from "./panel-parts.ts";
 import type { Panel } from "./panels.ts";
-
-export const ALL_GROUPS = "all-groups";
-export const getGroups = () => get<Groups>("groups");
 
 interface Doing {
   /** Shows a stock, or a group's index, on the chart. */
@@ -23,7 +20,6 @@ const changeLine = (name: string, change: number | null): Line => [name, signed(
 export function summary(group: GroupRow, ranked: number): Line[] {
   return [
     ["Rank", group.rank === null ? "Too few stocks" : `${group.rank} of ${ranked}`],
-    [NAMES.industryRating.name, group.rating === null ? "—" : String(group.rating)],
     ["Market value", group.marketValue === null ? "—" : `$${amount(group.marketValue)}`],
     ["Stocks", String(group.stocks)],
     ["At a new high", String(group.newHighs)],
@@ -34,7 +30,7 @@ export function summary(group: GroupRow, ranked: number): Line[] {
 export const placeLines = (places: readonly Place[]): Line[] =>
   places.map(({ measure, place, of }) => [NAMES[measure].name, place === null ? "—" : `${place} of ${of}`]);
 
-/** The sector's groups, each with its rating; a click shows that group in the panel. */
+/** The sector's groups, each with its rank among all groups; a click shows that group in the panel. */
 function sectorTable(groups: readonly GroupRow[], shown: GroupRow, show: (group: GroupRow) => void) {
   const table = el("table", "", { class: "groups" }), body = table.createTBody();
   for (const group of groups) {
@@ -42,7 +38,7 @@ function sectorTable(groups: readonly GroupRow[], shown: GroupRow, show: (group:
     button.onclick = () => show(group);
     const name = el("td", "", { class: "text" });
     name.append(button);
-    body.insertRow().append(name, el("td", group.rating === null ? "—" : String(group.rating), { title: NAMES.industryRating.name }));
+    body.insertRow().append(name, el("td", group.rank === null ? "—" : String(group.rank), { title: "Rank among all groups" }));
   }
   return table;
 }

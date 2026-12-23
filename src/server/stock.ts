@@ -5,11 +5,12 @@ import { estimated } from "../shared/eps-estimate.ts";
 import { INDEXES } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
+import { ratedBefore, type Rated } from "../shared/strength.ts";
 import type { Company, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
 import { storedCompany } from "./companies.ts";
 import { cached } from "./db.ts";
 import { HttpError } from "./fetch.ts";
-import { stockValues } from "./measures.ts";
+import { stockValues, type Ranks } from "./measures.ts";
 import { INDEX, ranks, storedIndex } from "./refresh.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { adjustedShown } from "./shown.ts";
@@ -59,6 +60,7 @@ export async function row(symbol: string, day?: string): Promise<Row> {
   const last = found?.quarters.at(-1);
   return {
     symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null,
+    ...(last?.epsFromLoss && { epsFromLoss: true }),
     ...(last?.epsEstimated && { epsEstimated: true }),
     ...(last && isMarked(last) && { epsOfficial: last.adjusted!.epsChange }),
     ...aboutCompany(storedCompany(symbol, day), prices.bars.at(-1)!.close, receipt),
@@ -71,7 +73,7 @@ async function companyOf(symbol: string, prices: History): Promise<Company | nul
   if (stored) return stored;
   const state = await filingState(symbol);
   if (!state) return null;
-  const record = await cached(`record:3:${symbol}`, 24 * 3_600_000, () => companyRecord(symbol, state.cik, prices.splits));
+  const record = await cached(`record:5:${symbol}`, 24 * 3_600_000, async () => ({ ...await companyRecord(symbol, state.cik, prices.splits), older: undefined }));
   return estimated({ symbol, sic: state.sic, industry: state.industry, ...record }, record);
 }
 
@@ -84,6 +86,9 @@ export async function numbers(symbol: string, day?: string) {
   const index = await history(INDEX).then((h) => h.bars, () => []);
   return companyNumbers(withAdjusted(company, adjustedShown(symbol), day), prices, index, receipt, day ? Date.parse(day) : undefined);
 }
+
+export const ratedOf = (symbol: string, { prices, grades }: Ranks): Rated =>
+  ({ before: ratedBefore(prices?.prior ?? [], symbol), unrated: grades?.unrated[symbol] ?? null });
 
 export async function measured(symbol: string) {
   return stockValues(symbol, ranks(), async () => {

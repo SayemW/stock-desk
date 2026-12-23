@@ -55,6 +55,8 @@ test("with Ctrl or Alt, in an open menu and in another field, letters stay out o
   await page.tab.keyboard.press("Escape");
   // Wherever the button is just now: the editor counts here.
   await page.tab.locator("#screens").dispatchEvent("click");
+  // It opens once the measures are there, and empties its search then.
+  await page.tab.locator("#measure-search").waitFor();
   await page.tab.locator("#measure-search").pressSequentially("eps");
   assert.equal(await page.tab.locator("#measure-search").inputValue(), "eps");
   assert.equal(await inSearch(), "");

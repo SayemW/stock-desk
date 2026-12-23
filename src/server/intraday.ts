@@ -1,41 +1,15 @@
 // Prices within the day, from Yahoo: all it has the first time, and then only today's once a minute.
 import { newYork } from "../shared/calendar.ts";
-import { EVERY, joined, onGrid, type Every, type Intraday, type IntradayBar } from "../shared/intraday.ts";
+import { afterSplit, dayOf, EVERY, joined, onGrid, parseEntries, RANGES, type Every, type Intraday, type MinutesAnswer } from "../shared/intraday.ts";
 import { phaseAt } from "../shared/live.ts";
 import { HttpError } from "./fetch.ts";
-import { afterSplit, dayOf, missedSplit } from "./first-day.ts";
+import { missedSplit } from "./first-day.ts";
 import { HOST, stale, yahooNow, type Patient } from "./patient.ts";
 import { yahooName } from "./yahoo.ts";
 
-/**
- * As far back as Yahoo goes for each. It counts 730 sessions, but for a stock first traded within
- * them it starts at that day, and refuses if that's over 730 days ago: then two years are asked for.
- */
-const RANGES: Record<Every, string[]> = { 1: ["7d"], 5: ["60d"], 15: ["60d"], 30: ["60d"], 60: ["730d", "2y"] };
 /** Stocks and intervals kept in memory: a few MB. */
 const KEPT = 20;
 const CLOSED_FRESH = 60 * 60_000;
-
-interface Answer {
-  chart: { result?: {
-    meta: { chartPreviousClose?: number | null };
-    timestamp?: number[];
-    indicators: { quote: Partial<Record<"open" | "high" | "low" | "close" | "volume", (number | null)[]>>[] };
-  }[] };
-}
-
-const round = (x: number) => Math.round(x * 10_000) / 10_000;
-
-/** The entries Yahoo has prices for; a bar in which nothing traded comes as nulls. */
-export function parseEntries(answer: Answer): IntradayBar[] {
-  const result = answer.chart.result?.[0];
-  const quote = result?.indicators.quote[0] ?? {};
-  return (result?.timestamp ?? []).flatMap((at, i) => {
-    const open = quote.open?.[i], high = quote.high?.[i], low = quote.low?.[i], close = quote.close?.[i];
-    if (open == null || high == null || low == null || close == null) return [];
-    return [{ at, open: round(open), high: round(high), low: round(low), close: round(close), volume: quote.volume?.[i] ?? 0 }];
-  });
-}
 
 export function readEvery(text: string | null): Every {
   const every = EVERY.find((n) => String(n) === (text ?? "5"));
@@ -88,9 +62,9 @@ export function makeIntraday(client: Patient, clock = Date.now) {
       if (!ready() || kept.get(key) !== have) break;
       const url = `${HOST}/chart/${encodeURIComponent(yahooName(symbol))}?range=${range}&interval=${every}m&includePrePost=false`;
       await ask(url, (answer) => {
-        const bars = onGrid(parseEntries(answer as Answer), every);
+        const bars = onGrid(parseEntries(answer as MinutesAnswer), every);
         const all = range === "1d" && have;
-        const previousClose = all ? have.answer.previousClose : (answer as Answer).chart.result?.[0]?.meta.chartPreviousClose ?? null;
+        const previousClose = all ? have.answer.previousClose : (answer as MinutesAnswer).chart.result?.[0]?.meta.chartPreviousClose ?? null;
         kept.delete(key);
         const fetched = clock(), fetchedAt = new Date(fetched).toISOString();
         kept.set(key, { answer: { symbol, every, previousClose, bars: all ? joined(have.answer.bars, bars) : bars, fetchedAt }, fetched, ...(all && { look: have.look }) });

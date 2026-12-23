@@ -1,6 +1,7 @@
 // Question 1: which measure of buying and selling comes closest to the reference's letters.
-import { countBelow, pressureLetter } from "../../src/shared/formulas.ts";
+import { countBelow } from "../../src/shared/formulas.ts";
 import { positions } from "../../src/shared/ratings.ts";
+import { volumePressure } from "../../src/shared/pressure.ts";
 import type { Bar } from "../../src/shared/types.ts";
 import { fixed, furthest, GAP_HEAD, gapCells, isFitted, meanGap, stepOf, STEPS, table, within, type Pair } from "./text.ts";
 
@@ -8,7 +9,7 @@ import { fixed, furthest, GAP_HEAD, gapCells, isFitted, meanGap, stepOf, STEPS, 
 const DAYS = 130;
 const SIGNALS = {
   "close in the day's range": (d: DayFacts) => d.place,
-  "range + 5 x change (now)": (d: DayFacts) => d.place + 5 * d.held,
+  "range + 5 x change": (d: DayFacts) => d.place + 5 * d.held,
   "range + 10 x change": (d: DayFacts) => d.place + 10 * d.held,
   "range + 20 x change": (d: DayFacts) => d.place + 20 * d.held,
   "range without the close before": (d: DayFacts) => d.inner,
@@ -42,7 +43,8 @@ export interface Trading {
   dollars: number;
   /** How the price itself has gone. */
   trend: number[];
-  score: number;
+  /** The app's own letter. */
+  now: string;
 }
 
 const placeIn = (close: number, low: number, high: number) => (high > low ? (2 * close - low - high) / (high - low) : 0);
@@ -60,7 +62,8 @@ export function tradingOf(all: readonly Bar[]): Trading | null {
   const close = bars.at(-1)!.close, year = bars.slice(-252);
   const trend = [21, 63, 126, 252].map((back) => close / (bars.at(-1 - back) ?? bars[0]!).close);
   const trading = { signals: each(SIGNALS), volumes: each(VOLUMES), dollars: bars.slice(-50).reduce((sum, b) => sum + b.close * b.volume, 0) / 50, trend: [...trend, close / Math.max(...year.map((b) => b.high))] };
-  return { ...trading, score: scoreOf(trading, { signal: "range + 5 x change (now)", volume: "volume", age: "newest counts most", length: 50 }) };
+  const now = volumePressure(bars);
+  return now && { ...trading, now: now.grade };
 }
 
 export interface Measure { signal: Signal; volume: Volume; age: Age; length: number }
@@ -148,7 +151,7 @@ export function buyingReport(trading: ReadonlyMap<string, Trading>, letters: Rea
     return own ? [{ symbol, theirs: stepOf(letter), trading: own }] : [];
   });
   if (stocks.length < 200) return ["Too few stocks to say anything."];
-  const now = stocks.map((s): Pair => ({ symbol: s.symbol, theirs: s.theirs, ours: stepOf(pressureLetter(s.trading.score)) }));
+  const now = stocks.map((s): Pair => ({ symbol: s.symbol, theirs: s.theirs, ours: stepOf(s.trading.now) }));
   const dollars = new Map(stocks.map((s) => [s.symbol, s.trading.dollars]));
   const size = (from: number, to: number) => now.filter((p) => dollars.get(p.symbol)! >= from && dollars.get(p.symbol)! < to);
   const scored = (m: Measure): Scored => stocks.map((s) => ({ symbol: s.symbol, theirs: s.theirs, score: scoreOf(s.trading, m) }));
@@ -158,14 +161,14 @@ export function buyingReport(trading: ReadonlyMap<string, Trading>, letters: Rea
     const pairs = lettered(list);
     return [name, fixed(likeness(half(list, true)), 3), fixed(likeness(half(list, false)), 3), within(pairs, 0), within(pairs, 1), fixed(meanGap(pairs))];
   };
-  const current: Measure = { signal: "range + 5 x change (now)", volume: "volume", age: "newest counts most", length: 50 };
+  const former: Measure = { signal: "range + 5 x change", volume: "volume", age: "newest counts most", length: 50 };
   return [
     "A step is from one letter to the next, as from B to B+.",
     table([["", ...GAP_HEAD], ["as now", ...gapCells(now)], ["  under $1M traded a day", ...gapCells(size(0, 1e6))], ["  $1M to $20M", ...gapCells(size(1e6, 2e7))], ["  $20M or more", ...gapCells(size(2e7, Infinity))]]),
     spread(stocks, now),
     `Other measures, ${ranked.length} tried. The limits between letters are set on half 1 for each, and the letters judged on half 2.\nAlike: 1 is the same order of stocks, 0 no relation.`,
     table([["", "alike, half 1", "alike, half 2", "same", "within 1", "mean gap"],
-      judged("as now, with fitted limits", scored(current)), ...ranked.slice(0, 10).map(({ measure }) => judged(nameOf(measure), scored(measure))),
+      judged("the one before, with fitted limits", scored(former)), ...ranked.slice(0, 10).map(({ measure }) => judged(nameOf(measure), scored(measure))),
       judged("40 measures together", together(stocks, false)), judged("the same with the price's trend and dollars traded", together(stocks, true))]),
     furthest(now, (step) => STEPS[step]!),
   ];
