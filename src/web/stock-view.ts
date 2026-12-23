@@ -8,7 +8,7 @@ import { withOlder } from "../shared/older.ts";
 import type { Outside } from "../shared/outside-hours.ts";
 import { percentChange } from "../shared/series.ts";
 import type { Trade } from "../shared/trades.ts";
-import { joined, onDailyShares, type Every, type Intraday } from "../shared/intraday.ts";
+import { joined, onDailyShares, withTrades, type Every, type Intraday } from "../shared/intraday.ts";
 import type { Bar, Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import type { Frame } from "./arrangement.ts";
@@ -65,6 +65,9 @@ const MINUTES = 20_000;
 
 /** Two answers can come from two places, and the later one be from before. */
 const newerOf = (had: Today | null, next: Today | null) => (next && !(had?.symbol === next.symbol && next.at < had.at) ? next : had);
+
+/** How far back an answer about the minutes may miss trades, in ms. */
+const RECENT = 120_000;
 
 /** Whether nothing has traded since. */
 const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low && a.partial === b.partial;
@@ -168,7 +171,7 @@ export class StockView {
     $("#status").textContent = typeof found === "string" ? found : "";
     asked.within = typeof found === "string" ? none : onDailyShares(found, asked.history.bars);
     $("#chartside").classList.remove("waiting");
-    this.#parts.chart.showIntraday(asked.within, asked.history.bars);
+    this.#parts.chart.showIntraday(this.#withRecent(asked.within), asked.history.bars);
   }
 
   /** The bars since the last one held, which was still trading. On another day all of them, as a split may have come. */
@@ -184,8 +187,9 @@ export class StockView {
     if (whole) newer = await api<Intraday>(path).catch(() => null);
     if (!newer?.bars.length || asked !== this.#current || asked.within !== held || held.every !== this.#parts.timeframe()) return;
     asked.within = onDailyShares(whole ? newer : { ...held, bars: joined(held.bars, newer.bars) }, asked.history.bars);
-    if (whole) this.#parts.chart.showIntraday(asked.within, asked.history.bars);
-    else this.#parts.chart.updateIntraday(asked.within, asked.history.bars);
+    const shown = this.#withRecent(asked.within);
+    if (whole) this.#parts.chart.showIntraday(shown, asked.history.bars);
+    else this.#parts.chart.updateIntraday(shown, asked.history.bars);
   }
 
   /** A price outside regular trading, or none to have the band look again at those there are. */
@@ -211,9 +215,16 @@ export class StockView {
     return this.#today;
   }
 
+  /** The bars within the day with the trades of just now, which the server's answer may not have yet. */
+  #withRecent(prices: Intraday): Intraday {
+    this.#recent = this.#recent.filter(({ symbol, at }) => symbol === prices.symbol && at > Date.now() - RECENT);
+    return { ...prices, bars: withTrades(prices.bars, prices.every, this.#recent) };
+  }
+
   /** The open stock has traded: only its latest bar is drawn, as this comes a few times a second. False where there's no bar of today to put it on. */
   traded(trades: readonly Trade[]): boolean {
     const current = this.#current, day = trades.at(-1)?.day;
+    this.#recent.push(...trades);
     // Its prices are on their way, and get the trades with them.
     if (current?.history.symbol !== this.symbol) return true;
     if (this.#today?.symbol !== this.symbol || this.#today.bar.time !== day) return false;
@@ -279,6 +290,8 @@ export class StockView {
 
   /** The S&P 500's latest price: it comes with the rows' answers. */
   #index: LiveQuote | undefined;
+
+  #recent: Trade[] = [];
 
   /** When the bars within the day were last asked for. */
   #minutesAsked = 0;

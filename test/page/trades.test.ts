@@ -115,10 +115,17 @@ test("within the day the last bar moves too, without asking for minutes each tim
   await page.tab.locator('#minutes button[data-t="5"]').click();
   await until(async () => (await legend()).includes("in New York"));
   const count = minutes;
-  trades(95, 20.4, 20.8, 20.5);
+  const now = Math.max(95, (await page.tab.evaluate(() => Date.now()) - NOW) / 1000);
+  trades(now, 20.4, 20.8, 20.5);
   await until(async () => (await legend()).includes(`C ${text(20.5)}`));
   has(await legend(), `H ${text(20.8)}`);
   assert.equal(minutes, count);
+  // The next answer about the minutes knows nothing of these trades yet.
+  said = { x: 20.4, at: NOW + 1000 * now };
+  for (let i = 0; i < 700 && minutes === count; i++) { await page.tab.clock.runFor(100); await sleep(2); }
+  assert.ok(minutes > count);
+  await sleep(200);
+  has(await legend(), `H ${text(20.8)}`, `C ${text(20.5)}`);
 });
 
 test("a stock without a day yet has the server asked, and no bar made up", async () => {
