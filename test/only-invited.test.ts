@@ -15,7 +15,7 @@ const issuer = await listen(google);
 function open(settings: Partial<Env> = {}) {
   const { d1, sqlite } = testD1();
   const page = (address: string | URL) => new Response(new URL(address).pathname === "/index.html" ? "the app" : "please sign in");
-  const { app, bySession, byTicket } = makeApp({ DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, ASSETS: { fetch: async (address) => page(address) }, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, INVITED: "ann.lee@example.com", ...settings });
+  const { app, bySession, byTicket } = makeApp({ DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, ASSETS: { fetch: async (address) => page(address) }, NIGHT: { fetch: async () => new Response("prices") }, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, INVITED: "ann.lee@example.com", ...settings });
   app.get("/file", byTicket, (c) => c.text("prices"));
   app.get("/mine", bySession, (c) => c.text("lists"));
   const kept = () => ["people", "sessions"].map((t) => Number(sqlite.prepare(`SELECT count(*) n FROM ${t}`).get()!.n));

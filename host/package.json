@@ -4,7 +4,7 @@
   "description": "The host's own tool, apart from the app's packages: only who tries or sends the online version needs it",
   "scripts": {
     "tables": "wrangler d1 migrations apply DB --local && wrangler d1 migrations apply PAST --local",
-    "dev": "wrangler dev --port 4600"
+    "dev": "wrangler dev -c wrangler.jsonc -c night/wrangler.jsonc --port 4600"
   },
   "devDependencies": { "wrangler": "4.177.0" }
 }

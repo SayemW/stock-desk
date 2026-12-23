@@ -1,8 +1,8 @@
 name: CI
 on:
   pull_request:
-  push:
-    branches: [main]
+  # On main by online.yml, before the upload.
+  workflow_call:
 permissions:
   contents: read
 jobs:
