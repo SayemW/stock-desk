@@ -212,6 +212,13 @@ test("counting: where a fund gives no CUSIP, the ISIN tells the stock", async (t
   assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, [o.funds[0], o.shares[0]![1]]])), { AAPL: [3, 15], KEN: [3, 12], LIN: [13, 44] });
 });
 
+test("counting: shares at home aren't those in New York, though some funds mix up their numbers", async (t) => {
+  const home = { isin: "TW0002330008", price: "2" };
+  const all = await counting({ "2026-06-30": [...funds(1, 50, [[A, 10, "TSM"]]), ...funds(100, 200, [["N/A", 10, "", home]]), ...funds(400, 2, [[A, 10, "", home]])] });
+  if (!all) return t.skip("DuckDB isn't there");
+  assert.deepEqual([all.stocks.TSM!.funds[0], all.stocks.TSM!.shares[0]![1]], [52, 520]);
+});
+
 test("counting: what is worth next to nothing beside the stock's price isn't the stock", async (t) => {
   const written = { price: "0.0001" }, all = await counting({ "2026-06-30": [
     // Another company with the ticker, written down, and a fund's slip: a million shares for a few dollars.
