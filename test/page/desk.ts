@@ -2,6 +2,7 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { execFileSync } from "node:child_process";
+import { INDEXES } from "../../src/shared/market.ts";
 import type { Bar, History, SymbolInfo } from "../../src/shared/types.ts";
 
 const { db } = await import("../../src/server/db.ts");
@@ -69,15 +70,15 @@ globalThis.fetch = async (input, init) => {
   throw new Error(`No ${hostname} in the tests`);
 };
 
-/** Fills the data folder, works out all ratings and starts the server. `asked` are the addresses outside it wanted. */
-export async function openDesk(extra: SymbolInfo[] = []): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
+/** Fills the data folder, works out all ratings and starts the server. `asked` are the addresses outside it wanted. With `files` it has all that a night's set of ready-made files needs. */
+export async function openDesk(extra: SymbolInfo[] = [], { files = false } = {}): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
   execFileSync(process.execPath, ["scripts/build.ts"], { stdio: ["ignore", "ignore", "inherit"] });
   const stocks = [...STOCKS, ...extra];
   const symbols = stocks.map((s) => s.symbol), histories = new Map(symbols.map((s, i) => [s, historyOf(s, i)]));
   keep("symbols:3", stocks);
   const list = readLists(db, 0)[0]!;
   for (const { symbol } of extra) setMember(db, 0, list.id, symbol, true);
-  keep("history:2:^GSPC", historyOf("^GSPC", 5));
+  for (const { symbol } of files ? INDEXES : INDEXES.slice(0, 1)) keep(`history:2:${symbol}`, historyOf(symbol, 5));
   for (const [i, symbol] of symbols.entries()) {
     const { facts, announcements } = factsOf(i), cik = i + 1;
     keep(`history:2:${symbol}`, histories.get(symbol));

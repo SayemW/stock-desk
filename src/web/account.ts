@@ -4,7 +4,7 @@ import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import { kindOf } from "./own-items.ts";
-import { ENDED, forgetFiles, goSignIn } from "./place.ts";
+import { ENDED, forgetFiles, goSignIn, WORKER } from "./place.ts";
 import { endSession, makeSync, serverFor } from "./sync.ts";
 
 interface Me { signIn: boolean; id: number | null; name: string | null }
@@ -97,6 +97,12 @@ function keepInStep(sync: ReturnType<typeof makeSync>) {
   void sync.now().then(sayLeft);
 }
 
+/** The worker keeps the page for when there is no network. Told at each visit, as another build may be there. */
+async function keepForOffline() {
+  await navigator.serviceWorker?.register(WORKER);
+  (await navigator.serviceWorker?.ready)?.active?.postMessage("keep");
+}
+
 export async function startAccount() {
   // Signed in or out in another tab, or as someone else: this one shows the same.
   window.addEventListener("storage", ({ key, newValue }) => { if (key === "own-person" && newValue !== own.person) location.reload(); });
@@ -123,7 +129,10 @@ export async function startAccount() {
     sessionStorage.removeItem(ENDED);
     return;
   }
-  if (String(me.id) === own.person) return keepInStep(sync);
+  if (String(me.id) === own.person) {
+    void keepForOffline();
+    return keepInStep(sync);
+  }
   try {
     await own.signedIn(String(me.id), serverFor(String(me.id)));
     location.reload();
