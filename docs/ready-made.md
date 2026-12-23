@@ -99,7 +99,8 @@ The [daily build](../.github/workflows/daily.yml) separately prepares and sends 
 data. [Send a night to the host](../.github/workflows/upload.yml) is the manual route
 for resending a night or filling the past-day database. The deployment key lives in the
 GitHub environment `host`, restricted to `main`.
-Everything else that's secret is typed in at the host itself and stays there. The two databases are found by their names, `stock-desk` and
+Everything else that's secret is typed in at the host itself and stays there. One of these is `GITHUB_START`, with which the host's clock
+starts the daily build (`src/functions/build-start.ts`); GitHub's own timers are the second way. The two databases are found by their names, `stock-desk` and
 `stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
 
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for

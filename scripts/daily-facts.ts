@@ -3,7 +3,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { problems, type DayFacts, type Newest } from "./daily-check.ts";
 import type { Rankings } from "../src/server/rankings.ts";
 import { hasFigures, isRecent } from "../src/shared/periods.ts";
-import type { Bar, Period } from "../src/shared/types.ts";
+import { INDEXES } from "../src/shared/market.ts";
+import type { Bar, History, Period } from "../src/shared/types.ts";
 
 interface Input {
   session: string;
@@ -85,6 +86,13 @@ export function changesSince(before: LastKnown, now: LastKnown): string {
   return `Companies that lost their newest earnings since the day before: ${said(lost("eps"))}; their newest sales: ${said(lost("sales"))}`;
 }
 const NAMED = 20;
+
+/** The indexes have to be there up to the session, so they come first: without them an hour of downloads is for nothing. */
+export async function takeIndexes(session: string, get: (symbol: string) => Promise<History>): Promise<void> {
+  const all = await Promise.all(INDEXES.map(async ({ symbol, name }) => ({ name, bars: (await get(symbol)).bars })));
+  const late = all.filter(({ bars }) => !bars.some((b) => b.time === session)).map(({ name }) => name);
+  if (late.length) throw new Error(`Yahoo has no prices of ${session} for ${late.join(", ")} yet`);
+}
 
 export function checkDay(db: DatabaseSync, input: Input): Downloaded {
   const { session, symbols, index, rankings } = input;

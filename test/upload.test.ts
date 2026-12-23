@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { told } from "../scripts/host-tool.ts";
 import { faultOf, lookOnce, shut } from "../scripts/look.ts";
-import { isDue } from "../scripts/night-due.ts";
+import { isDue } from "../src/shared/night-due.ts";
 import { putBack } from "../scripts/put-back.ts";
 import { send, steps, waitsFor } from "../scripts/upload.ts";
 import { FORM } from "../src/shared/ready.ts";
