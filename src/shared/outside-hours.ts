@@ -1,25 +1,34 @@
-// The price after the close and before the open. Only shown: whatever is worked out stays with regular trading.
-import { closesAt, isOpen, isSession, newYork, sessionBefore } from "./calendar.ts";
+// The price after the close, in the night and before the open. Only shown: whatever is worked out stays with regular trading.
+import { closesAt, isOpen, isSession, newYork, OPENS, sessionBefore } from "./calendar.ts";
 
 export interface Outside {
   symbol: string;
-  when: "after" | "before";
+  when: "after" | "night" | "before";
   price: number;
   /** The last close of regular trading, which the price is compared with. */
   close: number;
   /** When it traded, in ms. */
   at: number;
+  /** Yahoo gave no time with it: `at` is when it was asked for. */
+  untimed?: true;
 }
 
-const FROM = 4 * 60, OPENS = 9 * 60 + 30;
+const FROM = 4 * 60, NIGHT = 20 * 60;
 /** Trading goes on for four hours after the close, also after an early one. */
 const AFTER = 4 * 60;
 
-/** Which of the two a moment is in; null in regular trading, at night and on days without any. */
-export function sideOf(at: number): Outside["when"] | null {
+/** The day whose trading a moment comes before, or is in or after: from 20:00 on that is the next one. */
+function dayOf(at: number) {
   const { day, minutes } = newYork(at);
+  return minutes < NIGHT ? { day, minutes, isNight: minutes < FROM } : { day: new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10), minutes: 0, isNight: true };
+}
+
+/** Which of the three a moment is in; null in regular trading, and where the day it belongs to has none: no night leads into a Saturday or a holiday. */
+export function sideOf(at: number): Outside["when"] | null {
+  const { day, minutes, isNight } = dayOf(at);
   if (!isSession(day)) return null;
-  if (minutes >= FROM && minutes < OPENS) return "before";
+  if (isNight) return "night";
+  if (minutes < OPENS) return "before";
   return minutes >= closesAt(day) && minutes < closesAt(day) + AFTER ? "after" : null;
 }
 
@@ -32,24 +41,48 @@ export const outsideStale = (fetched: number, now: number) => now - fetched >= (
 export const outsideUrl = (host: string, name: string) => `${host}/chart/${encodeURIComponent(name)}?range=1d&interval=60m&includePrePost=true`;
 
 export interface OutsideAnswer {
-  chart: { result?: { meta: { regularMarketPrice?: number; regularMarketTime?: number }; timestamp?: number[]; indicators: { quote: { close?: (number | null)[] }[] } }[] };
+  chart: { result?: { meta: { regularMarketPrice?: number; regularMarketTime?: number; /** The latest of all, the night's too, but without its time. */ fulldayPrice?: number }; timestamp?: number[]; indicators: { quote: { close?: (number | null)[] }[] } }[] };
 }
 
 /** Whether no regular trading has begun since: from then on the price says nothing any more. */
 export function stillOutside({ when, at }: Pick<Outside, "when" | "at">, now: number): boolean {
-  const { day, minutes } = newYork(now), of = newYork(at).day;
   if (isOpen(now)) return false;
-  if (when === "before") return of === day && minutes < OPENS;
+  const { day, minutes } = newYork(now), of = newYork(at).day;
+  // The same day still leads to its opening.
+  if (when !== "after") { const next = dayOf(now); return next.day === dayOf(at).day && next.minutes < OPENS; }
   return of === (isSession(day) && minutes >= closesAt(day) ? day : sessionBefore(day));
+}
+
+/** A stock that hasn't traded in the night still has its close there, or its last price of the evening. */
+function ofNight(symbol: string, { regularMarketPrice: close, fulldayPrice: latest }: { regularMarketPrice?: number; fulldayPrice?: number }, evening: Outside | null, now: number): Outside | null {
+  if (sideOf(now) !== "night" || !close || !latest || latest === close) return null;
+  const price = toPlaces(latest);
+  return price === evening?.price ? null : { symbol, when: "night", price, close, at: now, untimed: true };
 }
 
 /** Null where the last trade was in regular hours, as with many small stocks, and once regular trading is on again. */
 export function readOutside(symbol: string, answer: OutsideAnswer, now: number): Outside | null {
+  const evening = lastTimed(symbol, answer, now), meta = answer.chart.result?.[0]?.meta;
+  return (meta && ofNight(symbol, meta, evening, now)) ?? evening;
+}
+
+/** How much older than a price without a time one with its time may be, and still take its place. */
+const SLACK = 2 * 60_000;
+
+/** Whether a price takes the place of another of the same stock. One without its time does only where it is another price, and the other isn't of just now. */
+export function isLater(next: Outside, had: Outside): boolean {
+  if (next.untimed) return next.price !== had.price && next.at - had.at > SLACK;
+  return next.at >= had.at - (had.untimed && next.when === "night" ? SLACK : 0);
+}
+
+const toPlaces = (price: number) => Math.round(price * 10_000) / 10_000;
+
+function lastTimed(symbol: string, answer: OutsideAnswer, now: number): Outside | null {
   const result = answer.chart.result?.[0], close = result?.meta.regularMarketPrice;
   const prices = result?.indicators.quote[0]?.close ?? [], last = prices.findLastIndex((x) => x != null);
   if (!result?.timestamp || !close || last < 0) return null;
   const seconds = result.timestamp[last]!, at = seconds * 1000, when = sideOf(at);
   // The closing price itself can be dated some minutes after the close.
   if (!when || seconds <= (result.meta.regularMarketTime ?? 0) || !stillOutside({ when, at }, now)) return null;
-  return { symbol, when, price: Math.round(prices[last]! * 10_000) / 10_000, close, at };
+  return { symbol, when, price: toPlaces(prices[last]!), close, at };
 }

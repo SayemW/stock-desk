@@ -27,8 +27,9 @@
 
 ## The chart
 
-Before the open and after the close, a separate price shows the last extended-hours
-trade and its change from the regular close. It does not change the table, screens,
+Outside regular trading hours, a second price of the same size shows the last trade after
+hours, overnight or pre-market, and its change from the regular close. The open stock's new
+trades come straight from Yahoo's stream to the browser. It does not change the table, screens,
 ratings or alert levels.
 
 - Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
@@ -54,6 +55,8 @@ ratings or alert levels.
   50-day average, average volume in shares and dollars, distance from the 52-week high, average daily
   range, market value, and the industry group with its rank among all groups.
 - Drawing tools, comparing stocks, a crosshair.
+- Measuring between two points: Shift and a click, or the ruler. A box says the change, the bars and days, and the
+  volume.
 - Layouts kept under a name, in the table's menu: chart type, indicators, timeframe, columns,
   the open side panel, and what was made smaller or put away.
 - Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD

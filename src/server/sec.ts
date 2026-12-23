@@ -2,7 +2,7 @@
 import { SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
-import { shareCounts, type CompanyFacts } from "./facts.ts";
+import { shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { factsIn, filesOf, ownFile, type OwnFile } from "./filing-facts.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
@@ -35,15 +35,18 @@ interface Submissions {
   filings: { recent: Filings };
 }
 
+/** Of a quarter or a year; companies abroad file only yearly ones, by names of their own. */
+const REPORTS = new Set(["10-Q", "10-K", "20-F", "40-F"]);
+
 const submissions = (cik: number) =>
-  cached(`submissions:4:${cik}`, 6 * HOUR, async () => {
+  cached(`submissions:5:${cik}`, 6 * HOUR, async () => {
     const all = await json<Submissions>(`https://data.sec.gov/submissions/CIK${pad(cik)}.json`);
     const { form, filingDate, reportDate, accessionNumber, items, primaryDocument, isInlineXBRL } = all.filings.recent;
     const announcements = form.flatMap((f, i) => (f === "8-K" && items[i]!.includes("2.02") ? [filingDate[i]!] : []));
     // SEC's data can trail its index by some days, so the newest reports aren't called missing.
     const settled = new Date(Date.now() - 7 * 24 * HOUR).toISOString().slice(0, 10);
     const reports: Report[] = form.flatMap((f, i) =>
-      (f === "10-Q" || f === "10-K") && filingDate[i]! < settled
+      REPORTS.has(f) && filingDate[i]! < settled
         ? [{ form: f, accn: accessionNumber[i]!, end: reportDate[i]!, filed: filingDate[i]!, ...(isInlineXBRL[i] && { file: ownFile(cik, accessionNumber[i]!, primaryDocument[i]!) }) }]
         : [],
     );
@@ -219,7 +222,8 @@ const JOINT_REACH = 1000 * 24 * HOUR;
  * and what the data holds from it is the parent's: figures of one subsidiary alone are left out there.
  */
 async function withJointReports(facts: CompanyFacts, reports: Report[], factsOf: typeof fetchFacts): Promise<CompanyFacts> {
-  const missing = missingReports(facts, reports).filter((r) => Date.now() - Date.parse(r.end) < JOINT_REACH);
+  // Companies abroad file for themselves.
+  const missing = missingReports(facts, reports).filter((r) => r.form.startsWith("10-") && Date.now() - Date.parse(r.end) < JOINT_REACH);
   const accns = new Set(missing.map((r) => r.accn));
   const numbers = new Set<number>();
   // A quarter can end some days into the next calendar quarter.
@@ -231,9 +235,32 @@ async function withJointReports(facts: CompanyFacts, reports: Report[], factsOf:
   return facts;
 }
 
+/** How many reports' own files were asked for, for the log of a build, and how many of them couldn't be had. */
+export const ownFiles = { read: 0, absent: 0 };
+
+/** The file goes by the name of the document with the figures, which in a 40-F is an attachment. Then the filing's list has it. */
+async function textOfOwnFile(url: string): Promise<string> {
+  const text = async (from: string) => (await askSec(from, 120_000)).text();
+  try {
+    return await text(url).catch(async (error) => {
+      if (!(error instanceof HttpError) || error.status !== 404) throw error;
+      const folder = url.slice(0, url.lastIndexOf("/")), { directory } = await json<{ directory: { item: { name: string }[] } }>(`${folder}/index.json`);
+      const other = directory.item.find(({ name }) => /^[\w.-]+_htm\.xml$/.test(name));
+      if (!other) throw error;
+      return text(`${folder}/${other.name}`);
+    });
+  } catch (error) {
+    ownFiles.absent++;
+    throw error;
+  }
+}
+
 /** A file has some megabytes, what is taken from it far less; and it never changes. */
 const readOwnFile = (report: Report, { cik, url }: OwnFile) =>
-  cached(`report:1:${report.accn}`, 90 * 24 * HOUR, async () => factsIn(await (await askSec(url, 120_000)).text(), cik, report));
+  cached(`report:1:${report.accn}`, 90 * 24 * HOUR, async () => {
+    ownFiles.read++;
+    return factsIn(await textOfOwnFile(url), cik, report);
+  });
 
 /** Adds the reports that are filed and that SEC's data has under no number, from their own files. */
 async function withOwnFiles(facts: CompanyFacts, reports: Report[]): Promise<CompanyFacts> {
@@ -269,10 +296,10 @@ export async function filingState(symbol: string) {
 /** How many quarters and years every rating and screen reads. Those before them are kept apart. */
 const QUARTERS = 9, YEARS = 6;
 
-/** Everything kept about a company, worked out the same way as the panel's figures. */
-export async function companyRecord(symbol: string, cik: number, splits: Split[]) {
+/** Everything kept about a company, worked out the same way as the panel's figures. `since`: splits before that day aren't known. */
+export async function companyRecord(symbol: string, cik: number, splits: Split[], since?: string) {
   const { facts: own, announcements, reports } = await withPredecessor(cik, symbol, await fetchFacts(cik));
-  const facts = await withOwnFiles(await withJointReports(own, reports, fetchFacts), reports);
+  const all = await withOwnFiles(await withJointReports(own, reports, fetchFacts), reports), facts = since ? withoutShares(all, since) : all;
   const { quarters, years, currency, missing } = financials(facts, splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {

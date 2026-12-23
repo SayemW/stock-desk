@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { BUILD, isCopied, isPart, marked, PAGE, PUSH, SIGN_IN, STYLES } from "./page.ts";
+import { BUILD, isCopied, isPart, marked, PAGE, PUSH, SIGN_IN, STREAM, STYLES } from "./page.ts";
 
 /** What the page needs to open, by address. */
 function pageFiles() {
@@ -12,7 +12,7 @@ function pageFiles() {
 mkdirSync("dist", { recursive: true });
 // Those of the build before would stay for good.
 for (const f of readdirSync("dist")) if (isPart(f)) rmSync(`dist/${f}`);
-await Promise.all([build(PAGE), build(SIGN_IN), build(STYLES)]);
+await Promise.all([build(PAGE), build(SIGN_IN), build(STREAM), build(STYLES)]);
 for (const f of readdirSync("src/web")) if (isCopied(f)) copyFileSync(`src/web/${f}`, `dist/${f}`);
 
 // The page knows by this mark which build it is, and by the file which one is there now (src/web/build.ts).
