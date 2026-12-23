@@ -46,7 +46,12 @@ export function historyAt(where: readonly string[]) {
       const known = await evenings(), last = known.at(-1);
       return last ? together(known, await piecesUpTo(last.made)) : null;
     },
-    write: (evening: Evening) => send("The evening", eveningSql(evening)),
+    /** Onto `before`, as `read` gave it; null where it gave nothing, and then the evening has to bring every stock whole. */
+    async write(evening: Evening, before: Kept | null) {
+      const last = (await evenings()).at(-1)?.made ?? "";
+      if (evening.made <= last || (before && before.made !== last)) throw new Error("The history has changed since it was read");
+      await send("The evening", eveningSql(evening, before));
+    },
     /** Takes away this evening and all after it. */
     async takeBack(made: string) {
       const known = await evenings();
