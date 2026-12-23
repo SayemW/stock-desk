@@ -86,11 +86,12 @@ ratings or alert levels.
 
 ## The market
 - Index charts, days of heavy selling, and how much of the market is rising.
-- Industry groups as a report: their rating, changes, value, and rank now, a week and 3 months ago.
+- The Industry groups report shows changes, market value and rank now, a week ago and three months ago.
   A click puts a group's index on the chart, a line from its stocks' closes over two years.
 - Reports: new highs, biggest rises in volume, earnings just reported, top ratings, and earnings expected
-  within two weeks. No free source gives the days of coming results, so those are estimates from the
-  day each company reported a year before.
+  within two weeks. Expected dates are estimates based on when each company reported a year ago.
+- Two trend reports group stocks by how long they have been rising. Choose **In a rising trend for 5 months or more**
+  or **In a rising trend for 1 to 3 months**.
 
 ## Planned
 - Chart patterns found by the app (cup with handle, double bottom, flat base). The code is there but

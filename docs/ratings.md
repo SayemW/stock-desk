@@ -65,8 +65,8 @@ Stocks need both a 12-month RS Rating and an EPS Rating. The app ranks a
 weighted score. RS has weight 1, EPS 0.84, industry group 0.4, price and volume
 pressure 0.34 and the sales, margins and return on equity grade 0.275.
 A missing group or grade gets the midpoint. A price 10% below its 52-week
-high reduces the score by 0.0145. The group and buying/selling letters are
-inputs even where the desk hides them.
+high reduces the score by 0.0145. The group’s rank and buying and selling pressure from price and volume
+both count, even though the desk hides the pressure grade.
 
 See [the group indexes](using.md#the-company) and the
 [formula constants](../src/shared/formulas.ts) for details.

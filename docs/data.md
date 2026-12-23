@@ -13,7 +13,7 @@ close the [daily build](../.github/workflows/daily.yml) works out the company fi
 stocks and publishes them as a release. Yahoo's prices aren't part of it unless the repository's owner
 sets the variable `PUBLISH_PRICES` to `yes`, nor are they kept between runs. If a day is
 still missing the next morning, the page says so in its top bar, and the build opens an issue, of
-which GitHub sends the owner a mail. It closes by itself once the data is there. A secret `SEC_CONTACT` is sent to SEC as described in [Settings](settings.md). Tests use small
+which GitHub sends the owner a mail. It closes by itself once the data is there. The repository’s `SEC_CONTACT` secret goes only to SEC. Tests use small
 made-up data or a few recorded answers. Analysts' estimates aren't in any of these. Where a number
 can't be had, the app says so instead of showing a made-up one.
 
