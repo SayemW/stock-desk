@@ -26,6 +26,7 @@ import { own } from "./keep.ts";
 import { makeIndicators } from "./indicators.ts";
 import { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
+import { makeRuler } from "./measure.ts";
 import { makePriceMarks } from "./price-marks.ts";
 
 /** Bars drawn at first, ten years of days: the library takes as long as there are bars, seen or not. */
@@ -47,7 +48,7 @@ const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: nu
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
-function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, { toolbar, place }: { toolbar: HTMLElement; place: HTMLElement }) {
+function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, { toolbar, place, measuring }: { toolbar: HTMLElement; place: HTMLElement; measuring: () => boolean }) {
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
@@ -57,7 +58,7 @@ function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: Retur
   nameLine(chart, index, bars, () => ({ color: colors.text, background: colors.background }));
   const prices = makePriceMarks(chart, bars, colors.text);
   const strip = makeFiguresStrip(chart, colors, fitted);
-  const earnings = makeEarningsCard({ chart, place, strip, busy: drawings.inHand, marks: makeEarningsMarks(chart, bars, colors.text, colors.background) });
+  const earnings = makeEarningsCard({ chart, place, strip, busy: () => drawings.inHand() || measuring(), marks: makeEarningsMarks(chart, bars, colors.text, colors.background) });
   return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
 }
 
@@ -93,6 +94,7 @@ interface Request {
 interface Places {
   legend: HTMLElement;
   toolbar: HTMLElement;
+  ruler: HTMLElement;
   types: HTMLElement;
   indicators: HTMLElement;
 }
@@ -125,12 +127,13 @@ class StockChart {
 
   /** The chart within the day, made when it's first asked for, and whether it's the one on the screen. */
   #intraday: IntradayChart | null = null;
+  #ruler: ReturnType<typeof makeRuler>;
   #within = false;
   #place: HTMLElement;
   /** The controls that only go with days. */
   #daily: HTMLElement[];
 
-  constructor(container: HTMLElement, { legend, toolbar, types, indicators }: Places, comparing: CompareSource, alerts: ChartAlerts) {
+  constructor(container: HTMLElement, { legend, toolbar, ruler, types, indicators }: Places, comparing: CompareSource, alerts: ChartAlerts) {
     this.#asked = alerts;
     this.#legend = legend;
     this.#place = container;
@@ -138,9 +141,14 @@ class StockChart {
     this.#chart = openChart(container, this.#colors);
     this.#view = new ChartView(this.#chart, "scrolled");
     this.#series = makeSeries(this.#chart, this.#colors);
-    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, { toolbar, place: container });
+    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, { toolbar, place: container, measuring: () => this.#ruler.inHand() });
+    this.#ruler = makeRuler(ruler, this.#colors);
+    this.#ruler.over({ chart: this.#chart, series: this.#series.bars, bars: () => this.#shown, busy: this.#over.drawings.inHand });
+    // Only one of them has the pointer.
+    toolbar.addEventListener("click", this.#ruler.end);
+    ruler.addEventListener("click", this.#over.drawings.drop);
     this.#alerts = makeAlertLines(this.#chart, this.#series.bars, {
-      colors: this.#colors, alerts, busy: this.#over.drawings.inHand, averageAt: (at) => (this.#now?.timeframe === "D" ? this.#series.averageAt(at) : null),
+      colors: this.#colors, alerts, busy: () => this.#over.drawings.inHand() || this.#ruler.inHand(), averageAt: (at) => (this.#now?.timeframe === "D" ? this.#series.averageAt(at) : null),
     });
     this.#types = makeTypePicker(types, () => {
       rearranged();
@@ -200,8 +208,10 @@ class StockChart {
 
   /** Prices within the day, in place of the daily chart until `show` is called. */
   showIntraday(prices: Intraday, daily: readonly Bar[]) {
+    const wasWithin = this.#within;
     this.#setWithin(true);
-    this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors, this.#asked);
+    this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors, { alerts: this.#asked, ruler: this.#ruler });
+    if (!wasWithin || !this.#intraday.isOf(prices)) this.#ruler.end();
     this.#intraday.show({ prices, daily }, this.#type(), this.#chosen());
   }
 
@@ -241,6 +251,7 @@ class StockChart {
 
   /** The view keeps the width of its bars, and its distance from the latest one. */
   show(history: History, index: History | null, figures: Financials | null, timeframe: Timeframe) {
+    if (this.#within || this.#now?.history.symbol !== history.symbol || this.#now.timeframe !== timeframe) this.#ruler.end();
     this.#setWithin(false);
     const bars = aggregate(history.bars, timeframe);
     if (this.#now && this.#now.timeframe !== timeframe) this.#view.onto(this.#shown.map((b) => b.time), bars.map((b) => b.time));

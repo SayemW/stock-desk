@@ -1,13 +1,21 @@
 // The market as a whole: heavy selling in an index, and how many stocks are going along.
+import { priceFigures } from "./series.ts";
 import type { Bar, Breadth } from "./types.ts";
 
+/** `needed`: without its newest day there is no night. One that isn't may end a day earlier, and then says so. */
 export const INDEXES = [
-  { symbol: "^GSPC", name: "S&P 500", volume: true },
-  { symbol: "^IXIC", name: "Nasdaq Composite", volume: true },
+  { symbol: "^GSPC", name: "S&P 500", volume: true, needed: true },
+  { symbol: "^IXIC", name: "Nasdaq Composite", volume: true, needed: true },
   // Their volume isn't the trading in their members, so heavy selling isn't counted.
-  { symbol: "^DJI", name: "Dow Jones Industrial", volume: false },
-  { symbol: "^RUT", name: "Russell 2000", volume: false },
+  { symbol: "^DJI", name: "Dow Jones Industrial", volume: false, needed: false },
+  { symbol: "^RUT", name: "Russell 2000", volume: false, needed: false },
 ];
+
+/** An index's figures for a list. Where it has no price of `day` yet, its last change isn't that day's and is left out. */
+export function indexFigures(bars: Bar[], day: string) {
+  const figures = priceFigures(bars);
+  return bars.at(-1)!.time < day ? { ...figures, change: null, volumeVsAverage: null } : figures;
+}
 
 /** A day counts when the index falls at least this much on more volume than the day before. */
 const FALL = 0.002;
