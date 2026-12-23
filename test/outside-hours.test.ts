@@ -88,18 +88,63 @@ test("the live answer has it only outside regular trading, and one that can't be
   const client = patient(async (url) => {
     state.urls.push(url);
     if (state.fail) throw new Error("refused");
+    if (url.includes("/spark?")) return Response.json({ spark: { result: [] } });
     return Response.json(says(100, CLOSE, 103, "2026-12-23T13:00:00Z"));
   }, () => state.now);
   const live = makeLive(client, () => state.now), wanted = { symbols: ["AAPL", "NVDA"], open: "AAPL" };
   assert.deepEqual(await live(wanted), { phase: "closed", quotes: {}, today: null, outside: { symbol: "AAPL", when: "before", price: 103, close: 100, at: at("2026-12-23T13:00:00Z") } });
-  assert.equal(state.urls.length, 1, "only the stock on the chart");
-  await live({ symbols: [], open: "^GSPC" });
-  assert.equal(state.urls.length, 1, "an index has none");
+  assert.equal(state.urls.length, 2, "the stock on the chart, and the others in one");
+  await live({ symbols: ["^IXIC"], open: "^GSPC" });
+  assert.equal(state.urls.length, 2, "an index has none");
   state.fail = true;
   state.now = at("2026-12-23T14:29:59Z");
   assert.equal((await live(wanted)).outside?.price, 103);
   state.now = at("2026-12-23T14:30:00Z");
   assert.equal((await live(wanted)).outside, undefined);
+});
+
+/** Two rows with a price before the open, one without, and one that Yahoo doesn't know. */
+function rowsAt(start: string) {
+  const state = { now: at(start), urls: [] as string[] };
+  const day = (price: number | null) => [says(100, CLOSE, price, start).chart.result[0]!];
+  const known: Record<string, unknown> = { NVDA: day(103), "BRK-B": day(98), EEFT: [{ meta: { regularMarketPrice: 70 }, indicators: { quote: [{}] } }] };
+  const client = patient(async (url) => {
+    state.urls.push(url);
+    const { searchParams, pathname } = new URL(url), names = searchParams.get("symbols")?.split(",");
+    if (!names) return Response.json({ chart: { result: known[pathname.split("/").at(-1)!] } });
+    return Response.json({ spark: { result: names.flatMap((symbol) => (known[symbol] && searchParams.get("interval") === "60m" ? [{ symbol, response: known[symbol] }] : [])) } });
+  }, () => state.now);
+  return { state, live: makeLive(client, () => state.now), beyond: () => state.urls.filter((url) => url.includes("/spark?") && url.includes("interval=60m")).length };
+}
+
+test("the rows have theirs too, twenty in a request and once a minute at most", async () => {
+  const { state, live, beyond } = rowsAt("2026-12-23T13:00:20Z"), rows = { symbols: ["^GSPC", "NVDA", "BRK.B", "EEFT", "GONE"], open: null };
+  const before = (symbol: string, price: number) => ({ symbol, when: "before", price, close: 100, at: at("2026-12-23T13:00:20Z") });
+  assert.deepEqual(await live(rows), { phase: "closed", quotes: {}, today: null, outsides: [before("NVDA", 103), before("BRK.B", 98)] });
+  assert.deepEqual(new URL(state.urls[0]!).searchParams.get("symbols"), "NVDA,BRK-B,EEFT,GONE");
+  state.now += 50_000;
+  await live(rows);
+  assert.equal(state.urls.length, 1, "also not for those without one");
+  assert.equal((await live({ symbols: ["NVDA"], open: "NVDA" })).outside?.price, 103);
+  assert.equal(state.urls.length, 1, "opened from the list, it is there already");
+  state.now += 10_000;
+  await live({ symbols: [...rows.symbols, ...Array.from({ length: 41 }, (_, i) => `S${i}`)], open: null });
+  assert.equal(beyond(), 4);
+});
+
+test("the rows' prices come beside those of the day in the evening, and not while the market trades", async () => {
+  const { state, live, beyond } = rowsAt("2026-12-22T22:30:00Z");
+  assert.deepEqual((await live({ symbols: ["NVDA"], open: null })).outsides?.map((o) => o.when), ["after"]);
+  state.now = at("2026-12-23T14:30:00Z");
+  assert.ok(!("outsides" in await live({ symbols: ["NVDA"], open: null })));
+  assert.equal(beyond(), 1);
+});
+
+test("two lists asked for at once have a stock they share in one request", async () => {
+  const { state, live } = rowsAt("2026-12-23T13:00:20Z");
+  const both = await Promise.all([live({ symbols: ["NVDA", "EEFT"], open: null }), live({ symbols: ["NVDA", "BRK.B"], open: null })]);
+  assert.deepEqual(both.map(({ outsides }) => outsides?.map((o) => o.symbol)), [["NVDA"], ["NVDA", "BRK.B"]]);
+  assert.deepEqual(state.urls.map((url) => new URL(url).searchParams.get("symbols")), ["NVDA,EEFT", "BRK-B"]);
 });
 
 test("what the band says of when a price is from", () => {

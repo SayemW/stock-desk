@@ -42,6 +42,15 @@ test("the open stock and the rows are answered as at home, and what is fresh isn
   assert.deepEqual(counted, ["ann", "ann"]);
 });
 
+test("the rows' prices before the open are kept for the better part of a minute", async () => {
+  const { ask, asked, state } = open();
+  state.now = Date.parse("2026-12-23T13:00:00Z");
+  assert.equal((await ask({ symbols: ["AAPL", "NVDA"], open: null })).status, 200);
+  assert.deepEqual(asked.map(([url, seconds]) => [url.includes("/spark?"), url.includes("includePrePost=true"), seconds]), [[true, true, 50]]);
+  await ask({ symbols: ["NVDA"], open: null });
+  assert.equal(asked.length, 1);
+});
+
 test("a call never waits for another's request", async () => {
   const { ask, asked, hold } = open();
   let go = () => {};
