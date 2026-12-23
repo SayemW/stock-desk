@@ -11,7 +11,7 @@ import { shortBars, shortTable } from "../src/shared/files.ts";
 
 const bar = (time: string, close: number) => ({ time, open: close, high: close, low: close, close, volume: 1000 });
 const table = (symbols: string[], price: (number | null)[], updated: string, named = true) =>
-  shortTable({ asOf: "2026-12-23", updated, symbols: named ? symbols : [], names: named ? symbols : [], columns: { price, exchange: symbols.map(() => "NYSE") } });
+  shortTable({ asOf: "2026-12-23", updated, symbols: named ? symbols : [], names: named ? symbols : [], columns: { price, combined: price, exchange: symbols.map(() => "NYSE") } });
 
 interface Made { updated: string; symbols: string[]; price: (number | null)[]; bars: ReturnType<typeof bar>[]; dividends: { date: string; amount: number }[]; past: number }
 const made: Made = {
@@ -45,13 +45,23 @@ test("two nights with the same numbers are the same, whenever they were made", (
 
 test("each kind of number that isn't the same is named with its stocks, and no price is said", (t) => {
   const [head, ...lines] = said(t, { price: [10, null], bars: [bar("2026-12-22", 9.5), bar("2026-12-23", 12.34567)], past: 9.5004 });
-  assert.match(head!, /; 1 differ by rounding$/);
+  assert.match(head!, /; 2 differ by rounding$/);
   const line = (kind: string) => lines.find((l) => l.startsWith(`${kind}:`));
   assert.match(line("first columns price")!, /: 1 only in the first; 1 of: BBB$/);
   // The day that is missing at the start doesn't move the others.
   assert.match(line("stock bars close")!, /: 1 differ, 1 only in the first, at most 19%; 1 of: AAA$/);
   assert.equal(line("past table columns price"), undefined, "so little is rounding");
   assert.ok(!lines.join().includes("12.3"));
+});
+
+test("ratings are held against each other in points, those furthest apart first, and prices never are", (t) => {
+  // The made-up table has the same numbers as prices and as ratings.
+  const lines = (price: (number | null)[]) => said(t, { price }).filter((l) => l.startsWith("first columns "));
+  assert.deepEqual(lines([11, 23]), [
+    "first columns price: 2 differ, at most 13%; 2 of: BBB AAA",
+    "first columns combined: 2 differ, at most 13% or 3 points; 2 of: BBB(3) AAA",
+  ]);
+  assert.match(lines([11, null])[1]!, /, at most 9\.1% or 1 points; 2 of: BBB AAA$/);
 });
 
 test("a stock that only one night has moves no other, and a second dividend of one day is seen", (t) => {
