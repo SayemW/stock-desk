@@ -14,8 +14,25 @@ export function likely(order: readonly string[], open: string, by: number, { ahe
   return [...new Set(all)].filter((symbol) => symbol !== open);
 }
 
-/** While this many of the likeliest are there, nothing is asked for: else each step would be a request for one more. */
-const ENOUGH = 10;
+/** How far to look ahead online, where each stock counts for the person. While `enough` of the likeliest are asked for, nothing is: else each step would be a request for one more. */
+const CALM = { ahead: 20, enough: 10 };
+/** For someone who goes through a table fast: a request may take as long as thirty steps. */
+const FAST = { ahead: 50, enough: 30 };
+/** Steps that follow each other within so many ms, and so many of them in a row, are fast. */
+const QUICK = 400, IN_A_ROW = 2;
+
+/** Says how far to look from the stock that's open now. */
+export function makePace(now = () => performance.now()) {
+  let before = "", at = -Infinity, quick = 0;
+  return (open: string) => {
+    if (open !== before) {
+      quick = now() - at < QUICK ? quick + 1 : 0;
+      before = open;
+      at = now();
+    }
+    return quick >= IN_A_ROW ? FAST : CALM;
+  };
+}
 
 /** `load` fetches some stocks at once, no more than `MOST_AT_ONCE`. */
 export function makeAhead(load: (symbols: readonly string[]) => Promise<unknown>, atOnce = 2) {
@@ -40,8 +57,8 @@ export function makeAhead(load: (symbols: readonly string[]) => Promise<unknown>
 
   return {
     /** These from now on, the likeliest first: what still waited from before is dropped. */
-    want(symbols: readonly string[]) {
-      waiting = symbols.slice(0, ENOUGH).every((symbol) => asked.has(symbol)) && !waiting.length ? [] : symbols.filter((symbol) => !asked.has(symbol));
+    want(symbols: readonly string[], enough = CALM.enough) {
+      waiting = symbols.slice(0, enough).every((symbol) => asked.has(symbol)) && !waiting.length ? [] : symbols.filter((symbol) => !asked.has(symbol));
       next();
     },
     /** These now, whatever else is on its way. */
