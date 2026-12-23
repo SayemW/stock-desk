@@ -115,19 +115,19 @@ test("two tabs asking at once share the requests", async () => {
   assert.equal(state.urls.length, 1);
 });
 
-test("asks nothing while the market is closed, and once after the close", async () => {
-  const { state, live } = fake(at("2026-12-22T13:00:00Z"));
+test("asks for no price of the day while the market is closed, and once after the close", async () => {
+  const { state, live } = fake(at("2026-12-22T13:00:00Z")), ofDay = () => state.urls.filter((url) => url.includes("interval=1d"));
   assert.deepEqual(await live({ symbols: ["AAPL"], open: null }), { phase: "closed", quotes: {}, today: null });
-  assert.equal(state.urls.length, 0);
+  assert.equal(ofDay().length, 0);
   state.now = at("2026-12-22T21:09:50Z");
   state.traded = at("2026-12-22T21:00:00Z");
   await live({ symbols: ["AAPL"], open: null });
   state.now = at("2026-12-22T21:10:20Z");
   await live({ symbols: ["AAPL"], open: null });
-  assert.equal(state.urls.length, 2);
+  assert.equal(ofDay().length, 2);
   state.now = at("2026-12-23T02:00:00Z");
   assert.equal((await live({ symbols: ["AAPL"], open: null })).quotes.AAPL?.price, 105);
-  assert.equal(state.urls.length, 2);
+  assert.equal(ofDay().length, 2);
 });
 
 test("a stock that hasn't traded today has no live price", async () => {
