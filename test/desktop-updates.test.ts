@@ -23,7 +23,7 @@ function answers(sequence: number, more: Record<string, unknown> = {}) {
   }) as unknown as typeof fetch;
   return { ask, asked };
 }
-const fine = async () => {};
+const fine = { check: async () => {} };
 
 test("an update is taken once, and the newest two are kept", async () => {
   const folder = await fresh();
@@ -49,7 +49,10 @@ test("what isn't signed for this number, isn't whole or doesn't start is never c
   for (const more of [{ size: 1e12 }, { file: "../v2.zip" }, { file: "https://else.test/v2.zip" }, { sequence: "2" }, { version: "<b>" }]) {
     await assert.rejects(takeUpdate({ folder, own: 1 }, source, answers(2, more).ask, fine), /can't be read/);
   }
-  const broken = async () => { throw new Error("didn't start"); };
+  const broken = { check: async () => { throw new Error("didn't start"); } };
+  const full = answers(2);
+  for (let i = 0; i < 3; i++) await assert.rejects(takeUpdate({ folder, own: 1 }, source, full.ask, { room: async () => false }), /No room/);
+  assert.ok(!full.asked.some((url) => url.endsWith(".zip")), "a full disk costs no download, and doesn't count as a try");
   for (let i = 0; i < 2; i++) await assert.rejects(takeUpdate({ folder, own: 1 }, source, answers(2).ask, broken), /didn't start/);
   const third = answers(2);
   assert.equal(await takeUpdate({ folder, own: 1 }, source, third.ask, fine), null, "after two tries it's left alone");

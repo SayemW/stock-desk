@@ -23,6 +23,11 @@ export async function cameUp(folder: string, slot: string): Promise<void> {
   await writeFile(join(folder, CAME_UP), slot);
 }
 
+export async function hasRoom(folder: string, bytes: number): Promise<boolean> {
+  const { bavail, bsize } = await statfs(folder);
+  return bytes + SPARE <= bavail * bsize;
+}
+
 async function sizeOf(path: string): Promise<number> {
   const about = await stat(path).catch(() => null);
   if (!about?.isDirectory()) return about?.size ?? 0;
@@ -35,8 +40,8 @@ export async function setAside(profile: string, folder: string, slot: string): P
   const name = basename(slot), copy = join(folder, COPY), unfinished = `${copy}.unfinished`;
   if (await textOf(join(folder, CAME_UP)) === name) return;
   await rm(unfinished, PATIENT);
-  const sizes = await Promise.all(THINGS.map((thing) => sizeOf(join(profile, thing)))), { bavail, bsize } = await statfs(folder);
-  if (sizes.reduce((sum, size) => sum + size, SPARE) > bavail * bsize) throw new Error("No room to set the data aside");
+  const sizes = await Promise.all(THINGS.map((thing) => sizeOf(join(profile, thing))));
+  if (!await hasRoom(folder, sizes.reduce((sum, size) => sum + size, 0))) throw new Error("No room to set the data aside");
   await mkdir(unfinished);
   try {
     for (const thing of THINGS) {

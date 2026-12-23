@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { comesUp } from "./launch.ts";
+import { hasRoom } from "./set-aside.ts";
 import { highest, stage, tidy } from "./versions.ts";
 
 /** Put in when a package is built. Without them it never looks for updates. */
@@ -18,6 +19,8 @@ export interface Source {
 }
 interface Offer { sequence: number; version: string; file: string; size: number; signature: string }
 
+/** Unpacked, and with the archive beside it, a package needs this many times its size. */
+const UNPACKED = 4;
 /** Ours are about 125 MB. */
 const LARGEST = 400e6;
 /** A version that didn't start here twice isn't downloaded a third time; once can have been a slow moment. */
@@ -81,7 +84,7 @@ async function failures(file: string, sequence: number): Promise<number> {
 export interface Here { folder: string; own: number; running?: string | null }
 
 /** The newer version's name once it's there for the next start; null if there is none. */
-export async function takeUpdate({ folder, own, running }: Here, source: Source, ask: typeof fetch = fetch, check = tried): Promise<string | null> {
+export async function takeUpdate({ folder, own, running }: Here, source: Source, ask: typeof fetch = fetch, { check = tried, room = hasRoom } = {}): Promise<string | null> {
   const answer = await ask(new URL(`${process.platform}-${process.arch}.json`, source.feed), { signal: AbortSignal.timeout(30_000), cache: "no-store" });
   if (answer.status === 404) return null;
   if (!answer.ok) throw new Error(`The updates answered ${answer.status}`);
@@ -89,11 +92,13 @@ export async function takeUpdate({ folder, own, running }: Here, source: Source,
   if (sequence <= Math.max(own, await highest(folder))) return null;
   const file = join(folder, "failed"), failed = await failures(file, sequence);
   if (failed >= TRIES) return null;
+  // Looked at before it's tried: a full disk is no fault of the version, and mustn't count against it.
+  await mkdir(folder, { recursive: true });
+  if (!await room(folder, size * UNPACKED)) throw new Error("No room for the update");
   const archive = await download(ask, new URL(name, source.feed), size);
   const key = createPublicKey({ key: Buffer.from(source.key, "base64"), format: "der", type: "spki" });
   await stage(folder, key, { sequence, archive, signature: Buffer.from(signature, "base64") }, async (zip, slot) => {
     // Written first, so that one that takes the computer down with it counts too.
-    await mkdir(folder, { recursive: true });
     await writeFile(file, `${sequence} ${failed + 1}`);
     await check(zip, slot);
     await rm(file);
