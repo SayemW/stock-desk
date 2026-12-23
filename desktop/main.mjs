@@ -11,7 +11,10 @@ import { BUSY, comesUp, openNewest, READY, TRIAL } from "./launch.ts";
 import { own, source } from "./built.ts";
 import { takeUpdate } from "./updates.ts";
 
-let child, window, shown = false, quitting = false;
+let child, window, shown = false, quitting = false, wentBack = false;
+/** Closes a message that is still open: on a Mac the window it hangs on wouldn't close. */
+const noMessage = new globalThis.AbortController();
+const WENT_BACK = "The newest version of Stock Desk did not start, so this is the one before.";
 
 // Without a source, as in all packages so far, it neither looks for versions nor opens another.
 // Set by the version that opened this one, or that tries it out of sight.
@@ -70,6 +73,8 @@ async function cameUp() {
   if (!source) return;
   // For a question of which version it was, and for the trial.
   writeFileSync(join(app.getPath("userData"), "opened-version"), app.getVersion());
+  // Not before the window is there: without one to hang on, a message holds up the whole app on a Mac until it's answered.
+  if (wentBack) dialog.showMessageBox(window, { message: WENT_BACK, signal: noMessage.signal }).catch(() => {});
   await look();
   setInterval(look, SIX_HOURS).unref();
 }
@@ -102,10 +107,10 @@ async function open() {
     console.error("Opened the installed version:", error.message);
     return "itself";
   });
-  const went = opened === "went back" && dialog.showMessageBox({ message: "The newest version of Stock Desk did not start, so this is the one before." });
+  wentBack = opened === "went back";
   // Another start may have taken the lock meanwhile; that one opens the window then.
   if (opened === "opened" || !app.requestSingleInstanceLock()) {
-    await went;
+    if (wentBack) await dialog.showMessageBox({ message: WENT_BACK });
     quitting = true;
     app.quit();
     return;
@@ -152,6 +157,6 @@ else {
     window?.focus();
   });
   app.on("window-all-closed", () => app.quit());
-  app.on("before-quit", () => { quitting = true; child?.kill(); });
+  app.on("before-quit", () => { quitting = true; noMessage.abort(); child?.kill(); });
   app.whenReady().then(open).catch(() => stop("Could not initialize Stock Desk."));
 }
