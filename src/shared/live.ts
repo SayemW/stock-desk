@@ -15,6 +15,8 @@ export interface LiveQuote {
   whole?: WholeDay;
   /** Today so far, until then. */
   soFar?: Omit<WholeDay, "close">;
+  /** The price came by a trade from the stream, and not with an answer; only in the page. */
+  traded?: true;
 }
 
 /** "after" is the evening of a trading day, once closing prices are final. */
@@ -46,6 +48,15 @@ export function phaseAt(now: number): Phase {
   if (!isSession(day) || minutes < OPENS) return "closed";
   return minutes < closesAt(day) + SETTLE ? "open" : "after";
 }
+
+/**
+ * Whether it's the first second of the regular hours. Yahoo dates all trades of the first 15 seconds or so with it, so
+ * one of the same second may be newer than the answer. In any other the answer is right: at the close it has the last trade.
+ */
+export const isOpening = (at: number) => phaseAt(at) === "open" && phaseAt(at - 1000) !== "open";
+
+/** Whether a price is later than what was known at that time. */
+export const isLater = ({ at, traded }: LiveQuote, than: number) => at > than || (at === than && !!traded && isOpening(at));
 
 /** When today's closing prices became final, in ms. Only means something in the "after" phase. */
 export function settledAt(now: number): number {

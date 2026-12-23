@@ -257,7 +257,7 @@ export class StockView {
     const said = this.today, now = said && this.onto(said);
     if (!now || now === said) return {};
     const { bar: { close: price }, previousClose, at } = now;
-    return { [now.symbol]: { price, change: previousClose ? percentChange(price, previousClose) : null, at } };
+    return { [now.symbol]: { price, change: previousClose ? percentChange(price, previousClose) : null, at, traded: true } };
   }
 
   #join(current: Current, today: Today, indexMoved: boolean) {

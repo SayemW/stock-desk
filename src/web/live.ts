@@ -1,6 +1,6 @@
 // Asks for the latest prices of what's on the screen while someone can see it: the open stock's every few
 // seconds, those of the rows in view a few times a minute. When the market isn't open, once a minute.
-import { MOST_LIVE, type LiveAnswer, type LiveQuote } from "../shared/live.ts";
+import { isLater, MOST_LIVE, type LiveAnswer, type LiveQuote } from "../shared/live.ts";
 import { SPARK_MOST } from "../shared/spark.ts";
 import { post } from "./api.ts";
 import { Refused } from "./own.ts";
@@ -15,7 +15,7 @@ export const latestOf = (symbol: string) => newest.get(symbol);
 /** Each stock's newest price so far: an answer can be older than the one before, as several servers keep one each. Those of a whole day are final. */
 export function newestOf(quotes: Record<string, LiveQuote>): Record<string, LiveQuote> {
   return Object.fromEntries(Object.entries(quotes).map(([symbol, quote]) => {
-    const had = newest.get(symbol), isOlder = had && !quote.whole && quote.at < had.at;
+    const had = newest.get(symbol), isOlder = had && !quote.whole && (quote.at < had.at || (!quote.traded && isLater(had, quote.at)));
     // A trade from the stream may be newer, but the answer has the newer day so far, its volume above all.
     const now = !isOlder ? quote : quote.soFar && !had.whole ? { ...had, soFar: quote.soFar } : had;
     newest.set(symbol, now);

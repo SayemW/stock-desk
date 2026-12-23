@@ -1,6 +1,6 @@
 // The open stock's trades while the market is open, on top of what the server last said of its day.
 import { newYork } from "./calendar.ts";
-import { phaseAt, type Today } from "./live.ts";
+import { isOpening, phaseAt, type Today } from "./live.ts";
 
 /** `at` is in ms, `day` the day of it in New York. */
 export interface Trade { symbol: string; price: number; at: number; day: string; /** The close before, where it came with the trade. */ before?: number }
@@ -38,12 +38,6 @@ export function makeDoubts() {
     return isLikely;
   };
 }
-
-/**
- * Whether it's the first second of the regular hours. Yahoo dates all trades of the first 15 seconds or so with it, so
- * one of the same second may be newer than the answer. In any other the answer is right: at the close it has the last trade.
- */
-const isOpening = (at: number) => phaseAt(at) === "open" && phaseAt(at - 1000) !== "open";
 
 export function makeTrades() {
   let held: Trade[] = [];

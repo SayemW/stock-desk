@@ -91,8 +91,21 @@ test("a trade keeps the day so far that the server last said, and stretches it; 
   trade("KO", 52, 1000);
   trade("KO", 50.5, 2000);
   mock.timers.tick(1000);
-  assert.deepEqual(shown[0]!.KO, { price: 50.5, change: 1, at: NOON + 2000, soFar: { high: 52, low: 49, volume: 1000 } });
+  assert.deepEqual(shown[0]!.KO, { price: 50.5, change: 1, at: NOON + 2000, traded: true, soFar: { high: 52, low: 49, volume: 1000 } });
   newestOf(shown[0]!);
   const later = newestOf({ KO: { price: 51, change: 2, at: NOON + 1500, soFar: { high: 52, low: 49, volume: 1200 } } }).KO;
-  assert.deepEqual(later, { price: 50.5, change: 1, at: NOON + 2000, soFar: { high: 52, low: 49, volume: 1200 } });
+  assert.deepEqual(later, { price: 50.5, change: 1, at: NOON + 2000, traded: true, soFar: { high: 52, low: 49, volume: 1200 } });
+});
+
+test("in the opening second, whose time many trades carry, a trade stays over an answer of the same second; in any other the answer counts", () => {
+  const opening = Date.parse("2026-12-22T14:30:00Z"), soFar = { high: 51, low: 50, volume: 10 };
+  const answer = (at: number, price = 50.1) => ({ OPN: { price, change: 1, at, soFar } });
+  const traded = (at: number, price = 50.7) => ({ OPN: { price, change: 1, at, soFar, traded: true as const } });
+  newestOf(traded(opening));
+  assert.equal(newestOf(answer(opening)).OPN!.price, 50.7);
+  assert.equal(newestOf(answer(opening)).OPN!.price, 50.7, "also the next one");
+  assert.equal(newestOf(traded(opening, 50.8)).OPN!.price, 50.8, "the next trade counts");
+  assert.equal(newestOf(answer(opening + 1000)).OPN!.price, 50.1);
+  newestOf(traded(opening + 2000));
+  assert.equal(newestOf(answer(opening + 2000)).OPN!.price, 50.1);
 });

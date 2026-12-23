@@ -1,6 +1,6 @@
 // Today's prices as far as the page has heard them, by stock, so that one opened from the table shows its price at once.
 import { newYork } from "../shared/calendar.ts";
-import type { LiveAnswer, LiveQuote, Today } from "../shared/live.ts";
+import { isLater, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import type { History } from "../shared/types.ts";
 
 /** The close before, by which a split of today shows. */
@@ -11,7 +11,7 @@ const dayOf = (quote: LiveQuote | undefined) => quote?.whole ?? quote?.soFar;
 /** The day's bar as it was last seen, at the row's price where that is later. */
 function atRow(seen: Today, quote: LiveQuote | undefined): Today {
   const { bar } = seen, day = dayOf(quote);
-  if (!quote || !day || quote.at <= seen.at || newYork(quote.at).day !== bar.time) return seen;
+  if (!quote || !day || !isLater(quote, seen.at) || newYork(quote.at).day !== bar.time) return seen;
   const { price: close, at } = quote, { high, low, volume } = day;
   return { ...seen, at, bar: { ...bar, close, high: Math.max(bar.high, high, close), low: Math.min(bar.low, low, close), volume: Math.max(bar.volume, volume) } };
 }

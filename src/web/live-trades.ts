@@ -58,7 +58,7 @@ const closeBefore = ({ price, change }: LiveQuote) => (change === null ? undefin
 /** A row's price after a trade, given the one before it on the same day. */
 function atTrade(had: LiveQuote | null, { price, at, before }: Trade): LiveQuote {
   const close = (had && closeBefore(had)) ?? before;
-  return { price, change: close ? percentChange(price, close) : null, at, ...(had?.soFar && stretched(had.soFar, price)) };
+  return { price, change: close ? percentChange(price, close) : null, at, traded: true, ...(had?.soFar && stretched(had.soFar, price)) };
 }
 
 /** The rows' prices from their trades, handed on now and then. */
