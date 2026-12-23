@@ -337,7 +337,8 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
-loadAhead(({ setupPrinting, startTrades }) => {
+loadAhead(({ makeLegendRoom, setupPrinting, startTrades }) => {
+  makeLegendRoom();
   setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
   streamOther = startTrades({
     open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),

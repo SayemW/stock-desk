@@ -199,7 +199,7 @@ export class IntradayChart {
     const before = this.#before[at] ?? null;
     const change = before === null ? "" : `  ${signed(percentChange(bar.close, before))} from the close before`;
     this.#legend.replaceChildren(
-      el("span", `${when.format(this.#times[at]! * 1000)} in New York  O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}${change}  Vol ${amount(bar.volume)}   `),
+      el("span", `${when.format(this.#times[at]! * 1000)} in New York  O\u00a0${price(bar.open)}  H\u00a0${price(bar.high)}  L\u00a0${price(bar.low)}  C\u00a0${price(bar.close)}${change}  Vol ${amount(bar.volume)}   `),
       ...averageText(AVERAGE, (this.#average.dataByIndex(at) as LineData | null)?.value, this.#colors.short),
       ...this.#indicators.describe(at),
     );
