@@ -1,0 +1,71 @@
+name: Adjusted earnings of all companies
+# By hand only, and never on pull_request: one step is given the address that SEC asks for.
+on:
+  workflow_dispatch:
+    inputs:
+      companies:
+        description: For a trial, only these (symbols with spaces between them); empty for all
+        type: string
+        default: ""
+      minutes:
+        description: Stop after so many minutes at the latest; the next run goes on from there
+        type: number
+        default: 300
+permissions:
+  contents: read
+concurrency:
+  # The daily build's own: both ask SEC, so one waits for the other.
+  group: daily-data
+  # Several may wait. Otherwise the next to come would cancel the daily build that waits behind a long run.
+  queue: max
+jobs:
+  read:
+    # Only what has been read and merged gets the address.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The script stops by itself after five hours.
+    timeout-minutes: 340
+    env:
+      DATA_DIR: ${{ github.workspace }}/data
+      # A trial has a store of its own.
+      STORE: ${{ inputs.companies == '' && 'releases-all' || 'releases-some' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # What earlier runs have read.
+      - uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: ${{ env.STORE }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ env.STORE }}-
+      # It ends red when nothing works any more; then there are no tables, but what was read is kept.
+      # No packages are installed: the scripts use Node alone.
+      - name: Read the releases at SEC
+        shell: bash
+        # The log is public. The script prints counts only; should a line hold an address all the same, it is left out.
+        run: node --disable-warning=ExperimentalWarning scripts/releases-all.ts tables 2>&1 | sed -uE '/@|%40/d'
+        env:
+          COMPANIES: ${{ inputs.companies }}
+          MINUTES: ${{ inputs.minutes }}
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+      # After a failure too. Anyone who can open a pull request could read it, so Yahoo's prices aren't kept.
+      - id: keep
+        if: always()
+        run: node --disable-warning=ExperimentalWarning scripts/daily-keep.ts
+      - if: always() && steps.keep.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: ${{ env.STORE }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Check that the tables hold figures and nothing else
+        run: node scripts/releases-check.ts tables/releases.csv && node scripts/releases-check.ts tables/growth.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.STORE }}
+          path: tables
+          if-no-files-found: error
+          retention-days: 30

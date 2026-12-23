@@ -4,7 +4,7 @@ import { INDEXES } from "../shared/market.ts";
 import type { StockValues, Value } from "../shared/measure-types.ts";
 import { MEASURES } from "../shared/measures.ts";
 import { daysBetween } from "../shared/periods.ts";
-import { financialsOf, historyOf, type MarketFile } from "../shared/ready.ts";
+import { financialsOf, historyOf, recentFinancials, type MarketFile } from "../shared/ready.ts";
 import { priceFigures } from "../shared/series.ts";
 import type { Rated } from "../shared/strength.ts";
 import type { Bar, History, Row } from "../shared/types.ts";
@@ -63,6 +63,8 @@ export function makeAbout(ask: ReturnType<typeof byNight>) {
       history: of(history),
       /** Undefined where the file lacks the older ones. */
       financials: of(async (night, symbol) => financialsOf(await night.stock(symbol)) ?? undefined),
+      /** Those there are, where the older ones are only on their way. */
+      "recent-financials": of(async (night, symbol) => recentFinancials(await night.stock(symbol)) ?? undefined),
       company: of(numbers),
       rated: of(async (night, symbol): Promise<Rated> => {
         const { strengthBefore, unrated } = await night.stock(symbol);
