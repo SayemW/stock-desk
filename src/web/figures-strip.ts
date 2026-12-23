@@ -1,7 +1,7 @@
 // EPS, sales and margin in a strip under the chart: a box for each period, between the bars it ran from and to.
 import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { isMarked, officialPeriod, yearBeforeEps } from "../shared/shown-eps.ts";
-import type { Period, ShownPeriod } from "../shared/types.ts";
+import type { Financials, Period, ShownPeriod } from "../shared/types.ts";
 import { keepHeights, type Fitted } from "./chart-heights.ts";
 import { LOSS, markOf } from "./eps-mark.ts";
 import { amount, month, shortDay, signed } from "./format.ts";
@@ -126,7 +126,11 @@ export interface Box {
   /** In place of figures that aren't there yet: two lines, the longest first. */
   awaited?: string[][];
 }
-export interface Strip { boxes: Box[]; names: string[] }
+export interface Strip { boxes: Box[]; names: string[]; /** In place of boxes: why there are none, the longest first. */ why?: string[] }
+
+/** Why a company has no quarters under the chart, though it has years; nothing where it has them, or nothing at all. */
+export const whyNone = ({ quarters, years }: Pick<Financials, "quarters" | "years">): string[] =>
+  (quarters.length || !years.length ? [] : ["SEC's data has only full years for this company. The monthly chart shows them.", "Only full years at SEC"]);
 
 const awaitedText = (day: string) => [[`reported ${day}`, "figures to follow"], [day, "to follow"], [day, "…"]];
 
@@ -199,12 +203,20 @@ function drawGround({ context, mediaSize }: Scope, [left, right]: [number, numbe
   context.fillRect(Math.round(right), 0, 1, mediaSize.height);
 }
 
+/** In the middle, clear of the logo on both sides. */
+function drawWhy({ context, mediaSize }: Scope, forms: readonly string[] | undefined, colors: StripColors) {
+  const why = forms?.find((text) => context.measureText(text).width <= mediaSize.width - 2 * LOGO);
+  context.fillStyle = colors.text;
+  if (why) context.fillText(why, (mediaSize.width - context.measureText(why).width) / 2, mediaSize.height / 2);
+}
+
 /** `pointed` is the box under the pointer, `lit` the one that stands out, both by the period's last day. */
 export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time: string) => number | null, colors: StripColors, { pointed = null, lit = null }: { pointed?: string | null; lit?: string | null } = {}) {
   // On a low chart the strip has gone.
-  if (!strip.boxes.length || mediaSize.height < ROW) return;
+  if (mediaSize.height < ROW) return;
   context.font = "11px system-ui, sans-serif";
   context.textBaseline = "middle";
+  if (!strip.boxes.length) return drawWhy({ context, mediaSize }, strip.why, colors);
   const middles = rowMiddles(mediaSize.height);
   // The rows' names stay at the left, so the boxes keep clear of them.
   const margin = LOGO + Math.max(...strip.names.map((name) => context.measureText(name).width)) + 8;
@@ -251,7 +263,7 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: 
       redraw();
     },
     /** `periods` oldest first; null takes the strip away, as for an index. */
-    show(periods: readonly ShownPeriod[] | null, times: string[], unit: "Quarter" | "Year", currency?: string) {
+    show(periods: readonly ShownPeriod[] | null, times: string[], unit: "Quarter" | "Year", { currency, why }: { currency?: string; why?: string[] } = {}) {
       if (!periods) {
         // The pane goes with its only series.
         if (series) chart.removeSeries(series);
@@ -259,7 +271,7 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: 
         heights.soon();
         return;
       }
-      strip = stripOf(periods, times, unit, currency);
+      strip = { ...stripOf(periods, times, unit, currency), why };
       if (!series) {
         series = chart.addSeries(LineSeries, { priceLineVisible: false, lastValueVisible: false }, chart.panes().length);
         held = [];
