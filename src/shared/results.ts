@@ -86,11 +86,12 @@ export function expectedResults(quarters: readonly Period[], latest: Results | n
 
 /**
  * With the quarter whose results came on `day` and aren't in SEC's data yet, as `latestResults` found: the last
- * one, where it has no figures, or the one after it. Further on it would be a guess which quarter it was, so then none.
+ * one, where it has no figures, or the one after it. Further on it would be a guess which quarter it was, so then
+ * none; and none half a year later, by `asOf`, as nothing follows any more.
  */
-export function withAwaited(quarters: readonly Period[], day: string | null): readonly Period[] {
+export function withAwaited(quarters: readonly Period[], day: string | null, asOf: string): readonly Period[] {
   const last = quarters.at(-1);
-  if (!day || !last) return quarters;
+  if (!day || !last || daysBetween(day, asOf) > 2 * QUARTER) return quarters;
   const since = daysBetween(last.end, day);
   if (since <= NEXT) return hasFigures(last) || since < 0 ? quarters : [...quarters.slice(0, -1), { ...last, announced: day, awaited: true }];
   if (since > 2 * QUARTER) return quarters;

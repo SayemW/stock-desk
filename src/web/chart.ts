@@ -296,7 +296,7 @@ class StockChart {
   /** The strip under the chart, and the announcements. */
   #drawFigures({ history, figures: found, timeframe }: Request) {
     const results = this.#results?.symbol === history.symbol ? this.#results : null;
-    const figures = found && { ...found, quarters: [...withAwaited(found.quarters, results?.awaited ?? null)] };
+    const figures = found && { ...found, quarters: [...withAwaited(found.quarters, results?.awaited ?? null, history.bars.at(-1)?.time ?? "")] };
     const { periods, unit } = stripFigures(figures, timeframe);
     this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, figures?.currency);
     this.#over.earnings.show(marksOf(figures, this.#shown, timeframe, results?.expected ?? null));
