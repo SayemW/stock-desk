@@ -139,3 +139,11 @@ test("a stock without a day yet has the server asked, and no bar made up", async
   assert.equal(await textOf("#last"), shown);
   assert.deepEqual(page.errors, []);
 });
+
+test("the script fetched once the page has opened also prepares what's printed", async () => {
+  await page.tab.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  assert.equal(await page.tab.locator("#paper canvas, #paper table").count(), 1);
+  await page.tab.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  assert.equal(await page.tab.locator("#paper").count(), 0);
+  assert.ok(await page.tab.locator("#print-chart svg").count());
+});

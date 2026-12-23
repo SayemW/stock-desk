@@ -16,6 +16,7 @@ import { makeChart } from "./chart.ts";
 import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
 import { dayText, el } from "./format.ts";
+import { setIcon } from "./icons.ts";
 import { hearOtherTabs, own } from "./keep.ts";
 import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
 import { startLive } from "./live.ts";
@@ -28,7 +29,6 @@ import { offerPatternReports, patternPanels } from "./patterns.ts";
 import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
-import { setupPrinting } from "./print.ts";
 import { followRankings, NONE, type Late, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
 import { makeRowActions } from "./row-actions.ts";
@@ -318,7 +318,7 @@ document.addEventListener("arrangement-changed", makeLayouts($("#table-menu"), {
   now: arrangement, arrange,
 }));
 $("#export-csv").onclick = exportCsv;
-setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
+setIcon($("#print-chart"), "print", "Print the chart as it stands, with its header, on one page");
 document.addEventListener("keydown", onKey);
 document.addEventListener("visible-rows-changed", live.refresh);
 document.addEventListener("visible-rows-changed", lookAhead);
@@ -340,7 +340,8 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
-loadAhead(({ startTrades }) => {
+loadAhead(({ setupPrinting, startTrades }) => {
+  setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
   streamOther = startTrades({
     open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),
     stock, outside: stock.outside, ask: live.refresh, show: (quotes) => showQuotes({ phase: "open", quotes }),
