@@ -94,3 +94,12 @@ test("after deleting the account nothing is there, and the next sign-in begins a
   const again = await signIn("ann");
   assert.deepEqual(((await again("GET", "/own")).body.items as { kind: string }[]).map((i) => i.kind), ["list"]);
 });
+
+test("copying a list preserves its stock order and leaves the original independent", async () => {
+  const { signIn } = open(), ann = await signIn("ann");
+  const copy = await ann("PUT", "/watch?name=Copy&copy=1");
+  assert.deepEqual(copy.body[1]!.symbols, STARTER.symbols);
+  assert.equal((await ann("PUT", "/watch?name=Gone&copy=9999")).status, 404);
+  await ann("DELETE", "/watch/1?symbol=NVDA");
+  assert.deepEqual((await ann("GET", "/watch")).body[1]!.symbols, STARTER.symbols);
+});

@@ -1,15 +1,15 @@
-// The editor for screens. The page fetches it when it is first opened (screen-list.ts).
 import { GROUPS, type Measure, type Rule } from "../shared/measure-types.ts";
 import { IN } from "../shared/measures.ts";
 import { own } from "./keep.ts";
 import { evaluateScreen, scarce } from "./run-screen.ts";
 import { describe } from "./screen-rules.ts";
 import { sourcesBut } from "./sources.ts";
-import { groupScreens, lastScreenDates } from "./screen-list.ts";
-import { key, storedScreens, type SavedScreen } from "./stored-screens.ts";
+import { key, readScreens, type SavedScreen } from "./stored-screens.ts";
 import { editCriterion } from "./criterion.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
+
+import { changeScreen, groupScreens } from "./screen-list.ts";
 
 /** What a rule can go by: a measure, or being in a list, which no table column has. */
 export type Choice = Omit<Measure, "group"> & { group: Measure["group"] | "in" };
@@ -17,8 +17,6 @@ const IN_LISTS: Choice = { id: IN, group: "in", name: "In a list, a report or an
 const GROUPS_HERE = { ...GROUPS, in: "Lists and screens" };
 
 export class ScreenEditor {
-  private picker: HTMLSelectElement;
-  private list: () => SavedScreen[] | null;
   dialog = document.querySelector<HTMLDialogElement>("#editor")!;
   saved = this.dialog.querySelector<HTMLSelectElement>("#saved-screen")!;
   folder = this.dialog.querySelector<HTMLInputElement>("#folder")!;
@@ -30,7 +28,7 @@ export class ScreenEditor {
   form = this.dialog.querySelector<HTMLFormElement>("#criterion")!;
   count = this.dialog.querySelector<HTMLElement>("#screen-count")!;
   save = this.dialog.querySelector<HTMLButtonElement>("#save-screen")!;
-  remove = this.dialog.querySelector<HTMLButtonElement>("#remove-screen")!;
+  copy = this.dialog.querySelector<HTMLButtonElement>("#copy-screen")!;
   stars = key + ":stars";
   screens: SavedScreen[] = [];
   measures: Choice[] = [];
@@ -43,10 +41,8 @@ export class ScreenEditor {
   snapshot = () => JSON.stringify([this.name.value, this.folder.value, this.rules]);
   discard = () => (this.snapshot() === this.original && !this.form.childElementCount) || confirm("Discard unsaved screen changes?");
 
-  /** `list` reads the saved screens anew for the page's picker too; null where they can't be read. */
-  constructor(picker: HTMLSelectElement, list: () => SavedScreen[] | null) {
-    this.picker = picker;
-    this.list = list;
+  constructor() {
+    own.on(key, () => this.refresh());
     this.dialog.onclose = () => { this.revision++; };
     this.search.oninput = () => this.browse();
     this.saved.onchange = () => {
@@ -64,18 +60,22 @@ export class ScreenEditor {
         else if (this.discard()) this.dialog.close();
       }
     };
-    this.remove.onclick = () => {
-      if (confirm("Delete the selected saved screen?")) this.commit();
-    };
-    this.save.onclick = () => {
-      if (!this.name.value.trim() || !this.folder.value.trim()) return alert("Enter a folder and screen name.");
-      if (!this.rules.length) return alert("Add at least one rule.");
-      this.commit({ id: this.saved.value || "screen-" + Date.now(), folder: this.folder.value.trim(), name: this.name.value.trim(), rules: this.rules });
-    };
+    this.save.onclick = () => this.store(false);
+    this.copy.onclick = () => this.store(true);
   }
 
-  async open(id: string) {
-    if (this.dialog.open || !this.refresh()) return;
+  store(copy: boolean) {
+    const name = this.name.value.trim(), folder = this.folder.value.trim();
+    if (!name || !folder) return alert("Enter a folder and screen name.");
+    if (!this.rules.length) return alert("Add at least one rule.");
+    const id = !copy && this.editing || "screen-" + crypto.randomUUID();
+    const item = { id, folder, name, rules: this.rules };
+    if (changeScreen(this.editing, item)) this.dialog.close();
+  }
+
+  async open(id: string, folder?: string) {
+    if (this.dialog.open && !this.discard()) return;
+    if (!this.refresh()) return;
     try {
       this.measures = [...(await api<Measure[]>("measures")).filter(m => m.kind !== "text"), IN_LISTS];
       this.favorites = new Set(JSON.parse(own.getItem(this.stars) ?? "[]"));
@@ -83,13 +83,13 @@ export class ScreenEditor {
       return alert("Could not load measures or favourites.");
     }
     this.saved.value = this.screens.find(s => s.id === id)?.id ?? "";
-    this.edit();
-    this.dialog.show();
+    this.edit(folder);
+    if (!this.dialog.open) this.dialog.show();
     this.name.focus();
   }
 
   ruleEditor(m: Choice, index = -1) {
-    this.save.disabled = true;
+    this.copy.disabled = this.save.disabled = true;
     this.save.textContent = "Finish rule first";
     editCriterion(this.form, m, this.rules[index], { count: this.rules.length, sources: sourcesBut(this.saved.value), cancel: () => this.reset(), apply: rule => {
       if (index < 0) this.rules.push(rule);
@@ -102,8 +102,8 @@ export class ScreenEditor {
 
   reset() {
     this.form.replaceChildren();
-    this.save.disabled = false;
-    this.save.textContent = "Save and run";
+    this.copy.disabled = this.save.disabled = false;
+    this.save.textContent = "Save";
   }
 
   browse() {
@@ -184,11 +184,11 @@ export class ScreenEditor {
     void this.preview();
   }
 
-  edit() {
+  edit(folder?: string) {
     const item = this.screens.find(s => s.id === this.saved.value);
     this.name.value = item?.name ?? "";
-    this.folder.value = item?.folder ?? "My screens";
-    this.remove.hidden = !item;
+    this.folder.value = item?.folder ?? folder ?? "My screens";
+    this.copy.hidden = !item;
     this.rules = structuredClone(item?.rules ?? []);
     this.editing = this.saved.value;
     this.original = this.snapshot();
@@ -199,35 +199,16 @@ export class ScreenEditor {
   }
 
   refresh() {
-    const screens = this.list();
-    if (!screens) return false;
-    this.screens = screens;
-    groupScreens(this.saved, screens);
-    this.dialog.querySelector("#folders")!.replaceChildren(...[...new Set(screens.map(s => s.folder))].map(f => new Option(f, f)));
-    return true;
+    try {
+      const editing = this.saved.value;
+      this.screens = readScreens();
+      groupScreens(this.saved, this.screens);
+      this.saved.value = editing;
+      return true;
+    } catch {
+      alert("Cannot read saved screens in this browser.");
+      return false;
+    }
   }
 
-  commit(item?: SavedScreen) {
-    try {
-      const all = storedScreens(own.getItem(key)), next = all.filter(s => s.id !== this.saved.value);
-      if (item) {
-        const resting = all.find(s => s.id === item.id)?.resting;
-        if (resting) item.resting = resting;
-        if (next.some(s => s.rules.length && s.folder === item.folder && s.name === item.name)) return alert("Name already used in this folder.");
-        next.push(item);
-      }
-      own.setItem(key, JSON.stringify(next));
-    } catch {
-      return alert("Could not save screens. Check browser storage.");
-    }
-    const deleted = this.saved.value;
-    const active = this.picker.value;
-    this.refresh();
-    this.dialog.close();
-    if (item) lastScreenDates.delete(item.id);
-    document.dispatchEvent(new Event("screens-changed"));
-    if (!item && active !== deleted && active === this.picker.value) return;
-    this.picker.value = item?.id ?? "";
-    this.picker.dispatchEvent(new Event("change"));
-  }
 }
