@@ -136,7 +136,7 @@ export function stripOf(periods: readonly Period[], times: readonly string[], un
         from, to, end: period.end, after: found[i - 1]?.period.end ?? null,
         headings: [`${unit} ended ${ended}`, ...(unit === "Quarter" ? [`Qtr ended ${ended}`] : []), ended, ended.replace(" 20", " ’")],
         cells: cellsOf(period, before),
-        ...(isMarked(period) && { official: cellsOf(officialPeriod(period), before).map((c, row) => (row ? c : { ...c, mark: "", now: `official ${c.now}` })) }),
+        ...(isMarked(period) && { official: cellsOf(officialPeriod(period), before).map((c, row) => (row ? c : { ...c, mark: "official ", now: `official ${c.now}` })) }),
       };
     }),
     names: ROWS.map((row) => (row.name === "After-tax margin" || !currency ? row.name : `${row.name} ${currency}`)),

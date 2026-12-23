@@ -111,6 +111,8 @@ test("the strip marks adjusted earnings, and has the official ones for the point
   const said = ({ now, then, percent }: (typeof last.cells)[number]) => [now, then, percent];
   assert.deepEqual(said(last.cells[0]!), ["adj. 0.58", "vs 0.48", "+20.8%"]);
   assert.deepEqual(said(last.official![0]!), ["official 0.30", "vs 0.12", "+150%"]);
+  // Where only the change has room, the mark stands before it.
+  assert.equal(last.official![0]!.mark, "official ");
   assert.deepEqual([boxes[0]!.cells[0]!.mark, boxes[0]!.official], ["", undefined]);
 });
 
