@@ -12,21 +12,12 @@ export const INDEX = "^GSPC";
 const newest = new Map<string, LiveQuote>();
 export const latestOf = (symbol: string) => newest.get(symbol);
 
-/** From one session to the next it's 17 hours at the least. */
-export const isSameDay = (a: { at: number }, b: { at: number }) => Math.abs(a.at - b.at) < 43_200_000;
-
-/** The newer of two prices. A trade from the stream comes without its day so far, which the server's last answer then has, stretched to it. */
-function newer(had: LiveQuote | undefined, quote: LiveQuote): LiveQuote {
-  if (!had || quote.whole) return quote;
-  const now = quote.at < had.at ? had : quote, day = quote.soFar ?? had.soFar;
-  if (now.whole || !day || !isSameDay(had, quote)) return now;
-  return { ...now, soFar: { ...day, high: Math.max(day.high, now.price), low: Math.min(day.low, now.price) } };
-}
-
 /** Each stock's newest price so far: an answer can be older than the one before, as several servers keep one each. Those of a whole day are final. */
 export function newestOf(quotes: Record<string, LiveQuote>): Record<string, LiveQuote> {
   return Object.fromEntries(Object.entries(quotes).map(([symbol, quote]) => {
-    const now = newer(newest.get(symbol), quote);
+    const had = newest.get(symbol), isOlder = had && !quote.whole && quote.at < had.at;
+    // A trade from the stream may be newer, but the answer has the newer day so far, its volume above all.
+    const now = !isOlder ? quote : quote.soFar && !had.whole ? { ...had, soFar: quote.soFar } : had;
     newest.set(symbol, now);
     return [symbol, now];
   }));

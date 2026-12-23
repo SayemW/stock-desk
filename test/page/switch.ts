@@ -95,12 +95,13 @@ async function tradeOn(tab: Page["tab"]) {
 const limit = TIMES["Switch to a stock seen before: everything"]!;
 const desk = await openDesk(stocks.slice(STOCKS.length), { files: true });
 try {
-  // So high that forty rows are in view.
+  // So high that forty rows are in view, with the table's part made higher below.
   const page = await openBrowser(1440, isLive ? 1700 : 900);
   try {
     const sent = isLive ? await tradeOn(page.tab) : null;
     await page.open(desk.site + "#" + stocks[0]!.symbol);
     await page.tab.waitForSelector("#tablewrap tr[data-symbol]");
+    if (sent) await page.tab.addStyleTag({ content: "#bottom { height: 1130px !important; flex: none !important; }" });
     await page.tab.waitForSelector("#years tbody td", { state: "attached" });
     await page.tab.waitForSelector("#chartside:not(.waiting) #legend span", { state: "attached" });
     // Measure an open list after startup and the deferred panel script. speed:visit covers startup.
@@ -109,6 +110,7 @@ try {
     const rows = await page.tab.evaluate(walk, stocks.slice(1).map(s => s.symbol));
     reportLoad("After switches");
     if (sent) console.log(sent.trades, "trades sent, of", sent.followed, "stocks at most");
+    if (sent) assert.ok(sent.followed >= ROWS, "forty rows are to be in view");
     assert.deepEqual(rows.map(row => row.actual), rows.map(row => row.symbol), "one step per key in list order");
     const chart = report(rows, "chart", limit);
     const figures = report(rows, "figures", limit);

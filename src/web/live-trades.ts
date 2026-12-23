@@ -4,7 +4,7 @@ import type { LiveQuote, Today } from "../shared/live.ts";
 import type { Outside } from "../shared/outside-hours.ts";
 import { percentChange } from "../shared/series.ts";
 import { makeDoubts, makeTrades, type Trade } from "../shared/trades.ts";
-import { isSameDay, latestOf, newestOf } from "./live.ts";
+import { latestOf, newestOf } from "./live.ts";
 import { pastDay } from "./past.ts";
 import { startStream } from "./stream.ts";
 
@@ -46,8 +46,20 @@ export interface TradesOptions {
   show: (quotes: Record<string, LiveQuote>) => void;
 }
 
+/** From one session to the next it's 17 hours at the least. */
+const isSameDay = (one: number, other: number) => Math.abs(one - other) < 43_200_000;
+
+/** The day so far that the server last said, stretched to a trade since. */
+const stretched = ({ high, low, volume }: NonNullable<LiveQuote["soFar"]>, price: number) => ({ soFar: { high: Math.max(high, price), low: Math.min(low, price), volume } });
+
 /** The close that a price is compared with, as the server has it. */
 const closeBefore = ({ price, change }: LiveQuote) => (change === null ? undefined : price / (1 + change / 100));
+
+/** A row's price after a trade, given the one before it on the same day. */
+function atTrade(had: LiveQuote | null, { price, at, before }: Trade): LiveQuote {
+  const close = (had && closeBefore(had)) ?? before;
+  return { price, change: close ? percentChange(price, close) : null, at, ...(had?.soFar && stretched(had.soFar, price)) };
+}
 
 /** The rows' prices from their trades, handed on now and then. */
 export function makeRowTrades(latest: (symbol: string) => LiveQuote | undefined, show: (quotes: Record<string, LiveQuote>) => void) {
@@ -67,12 +79,11 @@ export function makeRowTrades(latest: (symbol: string) => LiveQuote | undefined,
     drawing = window.setTimeout(draw, STEPPED);
   }
   function add(trade: Trade) {
-    const { symbol, price, at, before } = trade;
-    const known = fresh.get(symbol) ?? latest(symbol), had = known && isSameDay(known, { at }) ? known : null;
+    const { symbol, at } = trade;
+    const known = fresh.get(symbol) ?? latest(symbol), had = known && isSameDay(known.at, at) ? known : null;
     // A day that's over is final.
     if (had?.whole || (had && at < had.at) || !isLikely(trade, had?.price ?? null)) return;
-    const close = (had && closeBefore(had)) ?? before;
-    fresh.set(symbol, { price, change: close ? percentChange(price, close) : null, at });
+    fresh.set(symbol, atTrade(had, trade));
     drawing ??= window.setTimeout(draw, ROWS_DRAWN);
   }
   return { add, stepped };

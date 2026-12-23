@@ -85,11 +85,14 @@ test("the first trade of a day counts however far it is from the evening before"
   assert.ok(Math.abs(shown[0]!.KO!.change! + 20) < 1e-9);
 });
 
-test("a trade keeps the day so far that the server last said, and stretches it", () => {
-  const soFar = { high: 51, low: 49, volume: 1000 }, price = (quote: LiveQuote) => newestOf({ ROW: quote }).ROW;
-  price({ price: 50, change: 1, at: NOON, soFar });
-  assert.deepEqual(price({ price: 52, change: 5, at: NOON + 1000 }), { price: 52, change: 5, at: NOON + 1000, soFar: { ...soFar, high: 52 } });
-  assert.deepEqual(price({ price: 50.5, change: 2, at: NOON + 500, soFar: { ...soFar, volume: 1200 } }), { price: 52, change: 5, at: NOON + 1000, soFar: { high: 52, low: 49, volume: 1200 } }, "an older answer has the newer volume");
-  const next = { price: 60, change: 15, at: NOON + 86_400_000 };
-  assert.deepEqual(price(next), next, "nothing of the day before");
+test("a trade keeps the day so far that the server last said, and stretches it; an older answer still brings its volume", () => {
+  const soFar = { high: 51, low: 49, volume: 1000 };
+  known = { KO: { price: 50, change: 0, at: NOON, soFar } };
+  trade("KO", 52, 1000);
+  trade("KO", 50.5, 2000);
+  mock.timers.tick(1000);
+  assert.deepEqual(shown[0]!.KO, { price: 50.5, change: 1, at: NOON + 2000, soFar: { high: 52, low: 49, volume: 1000 } });
+  newestOf(shown[0]!);
+  const later = newestOf({ KO: { price: 51, change: 2, at: NOON + 1500, soFar: { high: 52, low: 49, volume: 1200 } } }).KO;
+  assert.deepEqual(later, { price: 50.5, change: 1, at: NOON + 2000, soFar: { high: 52, low: 49, volume: 1200 } });
 });
