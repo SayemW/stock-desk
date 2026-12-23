@@ -32,6 +32,17 @@ test("the day is put on where the close before it is the same, and else left out
   assert.equal(put({ chart: { result: [] } }), "21 11");
 });
 
+test("a missing day in between is noticed though the price hardly moved", () => {
+  const gap = parseChart("AAA", answer(["2026-12-17", "2026-12-18", "2026-12-22"], [99, 100, null]));
+  assert.equal(closes(withDay(gap, "2026-12-22", answer(DAYS.slice(-1), [101], 100.3), isLarge)).at(-1), "18 100");
+});
+
+test("an index gets its day after the session before, whatever Yahoo gives as the close before", () => {
+  const one = answer(DAYS.slice(-1), [7360], 7301), index = (days: string[]) => parseChart("^GSPC", answer([...days, "2026-12-22"], [...days.map(() => 7349), null]));
+  assert.equal(closes(withDay(index(DAYS.slice(0, 3)), "2026-12-22", one, isLarge)).at(-1), "22 7360");
+  assert.equal(closes(withDay(index(DAYS.slice(0, 2)), "2026-12-22", one, isLarge)).at(-1), "18 7349");
+});
+
 test("the one day is asked for only when it's missing and its session is over", async (t) => {
   const asked: string[] = [], after = closedAt("2026-12-22") + 3_600_000;
   let now = after, whole = false, refuses = false;

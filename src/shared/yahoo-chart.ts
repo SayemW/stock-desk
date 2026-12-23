@@ -75,20 +75,22 @@ export function emptyDay(answer: ChartAnswer): string | null {
 }
 
 /** Yahoo's close of the day before is rounded another way in the head: to a cent, or to a hundredth of one. */
-const isSame = (one: number, other: number) => Math.abs(one - other) <= Math.max(0.0051, 0.005 * other);
+const isSame = (one: number, other: number) => Math.abs(one - other) <= Math.max(0.0051, 0.0005 * other);
 
 /**
  * `all` with its missing latest `day` from the answer for that one day. The close before it, there on the new day's
  * shares, has to be the one that `all` ends with. Where it differs, a day may be missing between, unless `all` ends on
  * the session before and the new day `isFar` from it: whether that is a split is for others to say, and tomorrow Yahoo can't.
+ * An index has no splits, and Yahoo gives some of them the close of another day there, so for them the session before is enough.
  */
 export function withDay(all: History, day: string, one: ChartAnswer, isFar: (bars: readonly Bar[]) => boolean): History {
   const result = one.chart.result?.[0], last = all.bars.at(-1), before = result?.meta.chartPreviousClose;
-  if (!result?.timestamp || !last || last.time >= day || before == null) return all;
+  if (!result?.timestamp || !last || last.time >= day) return all;
   const bar = parseChart(all.symbol, one).bars.at(-1);
   if (bar?.time !== day || bar.partial) return all;
-  const bars = [...all.bars, bar];
-  return isSame(before, last.close) || (last.time === sessionBefore(day) && isFar(bars)) ? { ...all, bars } : all;
+  const bars = [...all.bars, bar], isNext = last.time === sessionBefore(day);
+  const isRight = all.symbol.startsWith("^") ? isNext : before != null && (isSame(before, last.close) || (isNext && isFar(bars)));
+  return isRight ? { ...all, bars } : all;
 }
 
 export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()): History {
