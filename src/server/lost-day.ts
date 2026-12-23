@@ -2,7 +2,7 @@
 import { unlessLimited, type politeClient } from "./fetch.ts";
 import { newYork, sessionBefore } from "../shared/calendar.ts";
 import { parseEntries, type MinutesAnswer } from "../shared/intraday.ts";
-import { fromHours, lostDays, storedDays, withDays } from "../shared/lost-day.ts";
+import { BY_HOURS, fromHours, lostDays, storedDays, withDays } from "../shared/lost-day.ts";
 import { readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
 import type { Bar, History } from "../shared/types.ts";
 import type { ChartAnswer } from "../shared/yahoo-chart.ts";
@@ -67,13 +67,13 @@ async function byHours(client: Client, all: History, lost: readonly string[]): P
   return fromHours(all, lost, hours, closes);
 }
 
-/** `all` with the days that `answer` lists without a price: as they were stored, or else put together from their hours. */
+/** `all` with the days that `answer` lists without a price: as they were stored, or else the latest ones put together from their hours. */
 export async function withLostDays(client: Client, answer: ChartAnswer, all: History, stored: readonly Bar[] = []): Promise<History> {
   const lost = lostDays(answer, all);
   if (!lost.length) return all;
-  const known = withDays(all, storedDays(all, lost, stored)), had = new Set(known.bars.map((b) => b.time)), left = lost.filter((day) => !had.has(day));
+  const known = withDays(all, storedDays(all, lost, stored)), had = new Set(known.bars.map((b) => b.time)), left = lostDays(answer, all, BY_HOURS).filter((day) => !had.has(day));
   if (!left.length) {
-    found.stored++;
+    if (known !== all) found.stored++;
     return known;
   }
   // The rest of its prices count without the day, too.

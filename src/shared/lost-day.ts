@@ -5,18 +5,18 @@ import type { IntradayBar } from "./intraday.ts";
 import type { Bar, History } from "./types.ts";
 import { dayIn, type ChartAnswer } from "./yahoo-chart.ts";
 
-/** So many days back it's looked for: the hours that are asked for reach a month. */
-const LOOKED_AT = 10;
+/** So many days back one is put together: the hours that are asked for reach a month. */
+export const BY_HOURS = 10;
 /** Days that both have, to see by how much they differ. Fewer can't show that they are on the same shares. */
 const COMMON = 3;
 /** So far apart, as a part, may the day's range be by the hour and still be the same prices. */
 const CLOSE = 0.005;
 
-/** The last days listed without a price, but for the very latest, which can be to come and is asked for by itself (`emptyDay`). */
-export function lostDays(answer: ChartAnswer, all: History): string[] {
+/** The days listed without a price, or those of the `last` so many, but for the very latest, which can be to come and is asked for by itself (`emptyDay`). */
+export function lostDays(answer: ChartAnswer, all: History, last = Infinity): string[] {
   const result = answer.chart.result?.[0], had = new Set(all.bars.map((b) => b.time)), first = all.bars[0]?.time;
   if (!result?.timestamp || first === undefined) return [];
-  const listed = result.timestamp.slice(-LOOKED_AT - 1, -1).map(dayIn(result));
+  const listed = result.timestamp.slice(-last - 1, -1).map(dayIn(result));
   return [...new Set(listed)].filter((day) => day > first && !had.has(day));
 }
 
@@ -27,21 +27,27 @@ export function withDays(all: History, days: readonly Bar[]): History {
 
 const middle = (found: number[]) => found.toSorted((a, b) => a - b)[found.length >> 1]!;
 
-/** Whether both have the same close on the last day before this one. */
-function sameBefore(day: string, had: ReadonlyMap<string, Bar>, now: readonly Bar[]): boolean {
-  const before = now.findLast((b) => b.time < day), known = before && had.get(before.time);
-  return !!known && !known.partial && Math.abs(before.close / known.close - 1) <= 1e-3;
+/** How many of today's shares one was when `day` was stored, by the close that both have before it: 1, or by the splits since that aren't in it yet, the latest first. Null where none fits. */
+function sharesSince(day: string, had: ReadonlyMap<string, Bar>, { bars, splits }: History): number | null {
+  const before = bars.findLast((b) => b.time < day), known = before && had.get(before.time);
+  if (!known || known.partial) return null;
+  const since = [1];
+  for (const { ratio } of splits.filter((s) => s.date > day).toSorted((a, b) => b.date.localeCompare(a.date))) since.push(since.at(-1)! * ratio);
+  return since.find((by) => Math.abs((before.close * by) / known.close - 1) <= 1e-3) ?? null;
 }
 
+const round = (x: number) => Math.round(x * 10_000) / 10_000;
+const onShares = (b: Bar, by: number): Bar => (by === 1 ? b : { ...b, open: round(b.open / by), high: round(b.high / by), low: round(b.low / by), close: round(b.close / by), volume: Math.round(b.volume * by) });
+
 /**
- * Those of the lost days that were stored whole, where the day before each has the same close in both: no split lies
- * between. An index's volume isn't kept: in the evening Yahoo may have given half of it.
+ * Those of the lost days that were stored whole, on the shares of today: the day before each has the same close in both,
+ * or one that a split since explains. An index's volume isn't kept: in the evening Yahoo may have given half of it.
  */
 export function storedDays(all: History, lost: readonly string[], stored: readonly Bar[]): Bar[] {
   const had = new Map(stored.map((b) => [b.time, b]));
   return lost.flatMap((day) => {
-    const bar = had.get(day);
-    return bar && !bar.partial && sameBefore(day, had, all.bars) ? [all.symbol.startsWith("^") ? { ...bar, volume: 0 } : bar] : [];
+    const bar = had.get(day), by = bar && !bar.partial ? sharesSince(day, had, all) : null;
+    return bar && by !== null ? [all.symbol.startsWith("^") ? { ...bar, volume: 0 } : onShares(bar, by)] : [];
   });
 }
 
@@ -73,7 +79,7 @@ export function fromHours(all: History, lost: readonly string[], hours: readonly
   const made = wholeDays(hours), both = all.bars.flatMap((bar) => {
     const same = bar.partial ? undefined : made.get(bar.time);
     return same && bar.high > 0 ? [same.high / bar.high] : [];
-  }).slice(-LOOKED_AT);
+  }).slice(-BY_HOURS);
   if (both.length < COMMON || Math.abs(middle(both) - 1) > CLOSE) return [];
   return lost.flatMap((day) => {
     const bar = made.get(day);
