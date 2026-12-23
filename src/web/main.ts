@@ -298,7 +298,7 @@ makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
   actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
 });
-makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
+makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open, (symbols) => { if (!pastDay()) ahead.now(symbols); });
 let lastError: unknown;
 window.addEventListener("error", event => { lastError = event.error; });
 window.addEventListener("unhandledrejection", event => { lastError = event.reason; });

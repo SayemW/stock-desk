@@ -155,6 +155,10 @@ async function pastFile(day: string): Promise<PastFile> {
   return pastOf(response);
 }
 
+/** Files that a small request will bring any moment: opened meanwhile, such a stock isn't asked for a second time. */
+const onTheWay = new Map<string, Promise<unknown>>();
+const SMALL = 3;
+
 const place: Place = {
   misfit: mustBeginAnew,
   past: pastFile,
@@ -164,7 +168,9 @@ const place: Place = {
     return response.ok ? (await response.text()).trim() : answered<never>(response);
   },
   async file(night, name) {
-    const address = addressOf(night, name), files = await store(), held = await files?.match(address, { ignoreVary: true });
+    const address = addressOf(night, name);
+    await onTheWay.get(address);
+    const files = await store(), held = await files?.match(address, { ignoreVary: true });
     if (held) return held.json();
     // In one store only, and that is the one which can be cleared.
     const response = await reach(address, files ? { cache: "no-store" } : {});
@@ -205,13 +211,21 @@ export async function fetchAhead(symbols: readonly string[]) {
   const held = await Promise.all(symbols.map((symbol) => files.match(address(symbol), { ignoreVary: true })));
   const missing = symbols.filter((symbol, i) => !held[i] && SYMBOL.test(symbol));
   if (!missing.length) return;
-  const response = await fetch(addressOf(night!, `stocks/${missing.join(",")}`), { cache: "no-store", priority: "low" });
+  const coming = fetchThese(night!, missing, files);
+  if (missing.length > SMALL) return coming;
+  const done = coming.catch(() => {});
+  for (const symbol of missing) onTheWay.set(address(symbol), done);
+  await coming.finally(() => { for (const symbol of missing) onTheWay.delete(address(symbol)); });
+}
+
+async function fetchThese(night: string, missing: readonly string[], files: Cache) {
+  const response = await fetch(addressOf(night, `stocks/${missing.join(",")}`), { cache: "no-store", priority: "low" });
   if (!response.ok) throw new Error(`No stocks ahead: ${response.status}`);
   const found = await readFiles(new Uint8Array(await response.arrayBuffer()));
   // Another night has come meanwhile, or nobody is signed in any more: nothing of this one may be left over.
   if (localStorage.getItem(NIGHT) !== night) return;
-  await Promise.all([...found].map(([symbol, text]) => text === null ? null : files.put(address(symbol), new Response(text, { headers: { "content-type": "application/json" } }))));
-  if (gone.has(night!)) await Promise.all(symbols.map((symbol) => files.delete(address(symbol))));
+  await Promise.all([...found].map(([symbol, text]) => text === null ? null : files.put(addressOf(night, `stock/${symbol}`), new Response(text, { headers: { "content-type": "application/json" } }))));
+  if (gone.has(night)) await Promise.all(missing.map((symbol) => files.delete(addressOf(night, `stock/${symbol}`))));
 }
 
 /** Whether the files come from this computer, where fetching many costs nobody anything. */
