@@ -21,6 +21,9 @@ test("the list has the splits and the first day, and the store of another machin
   put.run("NEW", null, JSON.stringify([]), "2026-12-18", null);
   const before = new Map([["AAA", { splits: [], firstTrade: "1999-01-22" }], ["OLD", { splits: [LONG_AGO], firstTrade: "1990-01-02" }], ["NEW", { splits: [], firstTrade: "2026-12-18" }]]);
   assert.equal(writeSplits(file, "2026-12-23", before), 3, "all but the one without news");
+  // One that Yahoo has taken back.
+  before.get("OLD")!.splits = [LONG_AGO, SPLIT];
+  assert.equal(writeSplits(join(folder, "back"), "2026-12-23", before), 4);
   // Without a history, only what the last two weeks brought.
   assert.equal(writeSplits(join(folder, "first"), "2026-12-23", new Map()), 1);
   assert.equal(readFileSync(file, "utf8"), '[{"symbol":"AAA","firstTrade":"1999-01-22","splits":[{"date":"2024-06-10","ratio":10}]},{"symbol":"BRK.B","firstTrade":null,"splits":[]},{"symbol":"NEW","firstTrade":"2026-12-18","splits":[]}]');

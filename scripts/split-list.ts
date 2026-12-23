@@ -16,6 +16,9 @@ const NEWS = 14;
 /** On any evening it's a handful. More would be the whole list, and that isn't for everybody to have. */
 const MOST = 300;
 
+/** Whether `some` doesn't have all of `all`. Both ways, as Yahoo takes a split back now and then. */
+const lacks = (some: readonly Split[], all: readonly Split[]) => all.some((s) => !some.some((h) => h.date === s.date && h.ratio === s.ratio));
+
 /**
  * Of the stocks with something new only: a split or a first day of the last two weeks, or one that `before`, the history
  * before this evening, doesn't have so. The others SEC's step has kept from its own evenings. Only what is named here gets in.
@@ -27,7 +30,7 @@ export function writeSplits(file: string, day: string, before: ReadonlyMap<strin
     symbol: String(r.symbol), firstTrade: r.first_trade ? String(r.first_trade) : null,
     splits: (JSON.parse(String(r.splits)) as Split[]).map(({ date, ratio }) => ({ date, ratio })),
   })).filter(({ symbol, firstTrade, splits }) => {
-    const had = before.get(symbol), isOther = had ? had.firstTrade !== firstTrade || splits.some((s) => !had.splits.some((h) => h.date === s.date && h.ratio === s.ratio)) : before.size > 0;
+    const had = before.get(symbol), isOther = had ? had.firstTrade !== firstTrade || lacks(had.splits, splits) || lacks(splits, had.splits) : before.size > 0;
     return isOther || [firstTrade, ...splits.map((s) => s.date)].some((date) => date !== null && date >= since);
   });
   if (all.length > MOST) throw new Error(`${all.length} stocks with new splits: that can't be`);
