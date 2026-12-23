@@ -19,9 +19,9 @@ const getInBulk = politeClient(400);
 /** For anything else asked about all stocks: they share one pace. */
 export const bulk = getInBulk;
 
-async function fetchChart(client: typeof get, symbol: string, range: string): Promise<History> {
+async function fetchChart(client: typeof get, symbol: string, range: string, interval = "1d"): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=1d&events=div%7Csplit`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
   return parseChart(symbol, (await (await client(url)).json()) as ChartAnswer);
 }
 
@@ -56,11 +56,17 @@ async function looked(client: typeof get, raw: History): Promise<History> {
   return await findSplit(raw, () => closeBefore(client, raw.symbol, day)) ? repaired(raw) : after;
 }
 
+/** How far back the splits go that come with a stock's prices. */
+export const SPLIT_YEARS = 5;
+
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
 export async function recentHistory(symbol: string): Promise<History> {
-  const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, "range=5y"));
+  const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`));
   return { ...all, bars: all.bars.slice(-KEPT) };
 }
+
+/** All splits since its first day of trading, by a small answer: with a price for each quarter only. */
+export const oldSplits = async (symbol: string) => (await fetchChart(getInBulk, symbol, "range=max", "3mo")).splits;
 
 /** What is kept of a stock's prices from one day to the next. */
 export type Kept = Pick<History, "bars" | "splits" | "dividends">;

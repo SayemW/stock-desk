@@ -5,6 +5,7 @@ import { holdOff, HttpError } from "./fetch.ts";
 import { giveWay } from "./give-way.ts";
 import { PRICE_READING, type Kept } from "./yahoo.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
+import { eachOnce } from "../shared/yahoo-chart.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS prices (
   symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, bars TEXT, fetched_at INTEGER NOT NULL
@@ -20,7 +21,8 @@ countable("prices");
 
 export function bulkSplits(symbol: string): Split[] {
   const row = db.prepare("SELECT splits FROM prices WHERE symbol = ?").get(symbol);
-  return row?.splits ? (JSON.parse(String(row.splits)) as Split[]) : [];
+  // Those kept from before a split listed twice was counted once still have both.
+  return row?.splits ? eachOnce(JSON.parse(String(row.splits)) as Split[]) : [];
 }
 
 /** Prices this recent aren't fetched again. */

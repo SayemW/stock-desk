@@ -78,6 +78,13 @@ export function credible(data: CompanyFacts, tags: readonly string[], unit: stri
   return lists.map((list) => list.filter((f) => !misscaled(f)));
 }
 
+/** Without what was filed before a day per share, or as a number of shares: for when the splits before that day aren't known. */
+export function withoutShares(data: CompanyFacts, since: string): CompanyFacts {
+  const facts = Object.entries(data.facts ?? {}).map(([taxonomy, tags]) => [taxonomy, Object.fromEntries(Object.entries(tags).map(([tag, { units }]) =>
+    [tag, { units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, unit.endsWith("shares") ? list.filter((f) => f.filed >= since) : list])) }]))]);
+  return { facts: Object.fromEntries(facts) as CompanyFacts["facts"] };
+}
+
 /** How many of today's shares one share was when something was filed. */
 export const sharesSince = (splits: readonly Split[], day: string) => splits.reduce((x, s) => (s.date > day ? x * s.ratio : x), 1);
 

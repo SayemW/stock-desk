@@ -1,9 +1,11 @@
 // Every company's figures and industry, for ratings, screens and industry groups.
-import { bulkSplits, covers } from "./bulk.ts";
+import { covers } from "./bulk.ts";
 import { countable, db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
+import { everySplit } from "./old-splits.ts";
 import { yahooShares } from "./share-counts.ts";
 import { companyRecord, filingState } from "./sec.ts";
+import { oldSplits } from "./yahoo.ts";
 import { companyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
 import { shortFigures, type OlderFigures, type ShortFigures } from "../shared/older-figures.ts";
@@ -111,6 +113,7 @@ type CompanyRecord = Awaited<ReturnType<typeof companyRecord>>;
 
 export interface Source {
   state: typeof filingState;
+  oldSplits: typeof oldSplits;
   record: (...asked: Parameters<typeof companyRecord>) => Promise<Omit<CompanyRecord, "older"> & { older?: OlderFigures }>;
 }
 
@@ -150,8 +153,8 @@ async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean 
     return false;
   }
   // Earnings depend on the splits known, as well as on what was filed.
-  const splits = bulkSplits(symbol);
-  const basis = `${READING} ${state.latest} ${JSON.stringify(splits)}`;
+  const { splits, since } = await everySplit(symbol, pass.source.oldSplits);
+  const basis = `${READING} ${state.latest} ${JSON.stringify(splits)}${since ? " and older ones" : ""}`;
   if (old?.outcome === "ok" && old.filed === basis && !hasGap(symbol)) {
     db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
     return false;
@@ -160,7 +163,7 @@ async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean 
   await pass.gate.wait();
   if (pass.shutOut) return null;
   const { cik, sic, industry } = state;
-  const { older, ...record } = await pass.source.record(symbol, cik, splits);
+  const { older, ...record } = await pass.source.record(symbol, cik, splits, since);
   save(symbol, "ok", basis, { symbol, sic, industry, ...record }, older);
   return true;
 }
@@ -194,7 +197,7 @@ function due(symbols: string[], before: ReadonlyMap<string, Stored>, since: numb
 /** Brings each company up to date. Figures are fetched again after a new filing or a split. */
 export async function downloadCompanies(
   symbols: string[],
-  { source = { state: filingState, record: companyRecord }, workers = 2, each = EACH, pause = PAUSE, since = Date.now() - FRESH, progress }: Options = {},
+  { source = { state: filingState, record: companyRecord, oldSplits }, workers = 2, each = EACH, pause = PAUSE, since = Date.now() - FRESH, progress }: Options = {},
 ): Promise<void> {
   const before = new Map(
     db.prepare("SELECT symbol, outcome, filed, checked_at FROM companies").all().map((r) => [String(r.symbol), r]),
