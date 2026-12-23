@@ -154,14 +154,20 @@ const rowActions = makeRowActions($("#tablewrap"), {
 });
 table.picks.changed = rowActions.show;
 
+/** When the prices on the screen are from; "" until one has moved, as all weekend. */
+let livePrices = "";
+function sayAsOf() {
+  const { day } = rankings;
+  $("#asof").textContent = [livePrices && `Prices ${livePrices}`, day && `${livePrices ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");
+}
+
 function setRankings(next: Rankings, progress: string, late?: Late | null) {
   const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
   $("#download").textContent = progress;
   $("#late").textContent = late ? `Data of ${dayText(late.day)}` : "";
   $("#late").title = late?.text ?? "";
-  // Until a price has moved, and all weekend, this is the only word on how old the data is.
-  $("#asof").textContent ||= next.day ? `Ratings ${dayText(next.day)}` : "";
+  sayAsOf();
   panels.refresh("technical");
   // The groups are worked out along with the ratings: just after the start there are none yet.
   if (newer) panels.refresh("industry");
@@ -173,9 +179,8 @@ function setRankings(next: Rankings, progress: string, late?: Late | null) {
 function showLive(answer: LiveAnswer) {
   stock.update(answer);
   table.setLive(answer.quotes);
-  const prices = pricesAsOf(answer);
-  const day = rankings.day;
-  $("#asof").textContent = [prices && `Prices ${prices}`, day && `${prices ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");
+  livePrices = pricesAsOf(answer);
+  sayAsOf();
 }
 
 const typing = (target: EventTarget | null) =>
@@ -230,7 +235,7 @@ function onAnotherDay(stepped: boolean) {
   forget();
   rows.cancel();
   table.clear();
-  $("#asof").textContent = "";
+  livePrices = "";
   // Going from day to day is one step for the browser's Back button.
   const written = readAddress(location.hash).day === pastDay();
   if (stock.symbol && !written) history[stepped && pastDay() ? "replaceState" : "pushState"](null, "", "#" + addressOf(stock.symbol));
