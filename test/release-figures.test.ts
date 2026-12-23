@@ -55,6 +55,18 @@ test("EPS from elsewhere in the release counts by the same rule", () => {
   assert.equal(figuresIn(statement(ROWS), { ...known, official: { now: 0.41, before: -0.27 } }).why.eps, "several");
 });
 
+test("a small figure of the year before proves nothing by itself", () => {
+  const inMillions = (rows: string[][], figures: Partial<YearBefore["figures"]>, official?: YearBefore["official"]) => figuresIn(statement(rows, "(in millions)"), { end: known.end, figures: { sales: null, profit: null, eps: null, ...figures }, ...(official && { official }) });
+  assert.equal(inMillions([["Profit from the sale of a plant", "9", "1", "1", "2"]], { profit: 1_200_000 }).profit, null);
+  assert.equal(inMillions([["Net income", "90", "20", "1", "2"]], { profit: 20_100_000 }).profit, 90_000_000);
+  assert.equal(inMillions([["Other income", "90", "20", "1", "2"]], { profit: 20_100_000 }).profit, null);
+  const eps = [["Restructuring, per diluted share", "0.11", "0.02", "1.0", "2.0"]];
+  assert.equal(inMillions(eps, { eps: 0.02 }).eps, null);
+  // With the other reader's word for it; and if the two disagree there's none.
+  assert.equal(inMillions([["Diluted", "0.05", "0.02", "1.0", "2.0"]], { eps: 0.02 }, { now: 0.05, before: 0.02 }).eps, 0.05);
+  assert.equal(inMillions(eps, { eps: 0.02 }, { now: 0.05, before: 0.02 }).why.eps, "several");
+});
+
 test("the share counts what is the same as in the filing, rounded, different or left out", () => {
   const quarter = (end: string, sales: number, eps: number) => ({ end, sales, eps, margin: null, epsDerived: false }) as unknown as Period;
   const over = (sales: number, eps: number) => ({ symbol: "A", ...compared(statement(ROWS), { end: "2026-09-30", official: { now: null, before: null } }, [quarter("2025-09-30", 725_106_000, -0.27), quarter("2026-09-30", sales, eps)]) });
