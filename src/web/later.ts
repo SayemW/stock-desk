@@ -9,6 +9,7 @@ export { editColumns } from "./column-editor.ts";
 export { checklist } from "./checklist.ts";
 export { saveCsv } from "./csv.ts";
 export { startTrades } from "./live-trades.ts";
+export { makeLegendRoom } from "./legend-room.ts";
 export { industryPanel } from "./industry-panel.ts";
 export { marketPanel } from "./market-panel.ts";
 export { paintMeasured } from "./measure-box.ts";

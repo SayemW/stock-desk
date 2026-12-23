@@ -341,7 +341,8 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
-loadAhead(({ makeSign, setupPrinting, startTrades }) => {
+loadAhead(({ makeLegendRoom, makeSign, setupPrinting, startTrades }) => {
+  makeLegendRoom();
   showSign = makeSign($("#late"));
   showSign(known);
   setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });

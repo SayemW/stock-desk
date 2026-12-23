@@ -88,3 +88,42 @@ test("an alert at the price of now leaves the latest bars to be seen", async () 
   assert.ok(seen[0]! > 20, `the bars are where the test looks: ${seen[0]} pixels`);
   assert.equal(seen[1], seen[0]);
 });
+
+test("with a panel open the line over the chart has two rows, and neither the block nor the tools lie over it", async () => {
+  await page.open(`${desk.site}#${STOCKS[5]!.symbol}`);
+  await page.tab.waitForFunction(() => /Composite\s*\d/.test(document.querySelector("#ratings")?.textContent ?? "") && /200 avg/.test(document.querySelector("#legend")?.textContent ?? ""));
+  if (await page.tab.locator("#panel").isHidden()) await page.tab.locator('#strip [data-panel="alerts"]').click();
+  const { x, y, width, height } = (await page.tab.locator("#chart").boundingBox())!;
+  await page.tab.mouse.move(x + width * 0.7, y + height * 0.6);
+  await page.tab.locator("#legend").waitFor();
+  await page.tab.waitForFunction(() => document.querySelector<HTMLElement>("#chartside")!.style.getPropertyValue("--tools"));
+  const lies = () => page.tab.evaluate(() => {
+    const over = ["#block", "#charttools"].map((id) => document.querySelector(id)!.getBoundingClientRect());
+    const pieces = [...document.querySelectorAll("#legend > *")].flatMap((part) => [...part.getClientRects()]);
+    return {
+      rows: new Set(pieces.map((piece) => Math.round((piece.top + piece.bottom) / 2 / 8))).size,
+      under: pieces.filter((piece) => over.some((box) => piece.left < box.right && piece.right > box.left && piece.top < box.bottom && piece.bottom > box.top)).length,
+    };
+  });
+  assert.deepEqual(await lies(), { rows: 2, under: 0 });
+  // Other computers have wider letters, and the block is as wide as they make it.
+  await page.tab.evaluate(() => { document.querySelector<HTMLElement>("#figures")!.style.paddingRight = "50px"; });
+  await page.tab.waitForTimeout(100);
+  assert.equal((await lies()).under, 0);
+  // Another stock compared has a line of its own there, which covers no more than its text.
+  await page.tab.locator('#compare button').first().click();
+  await page.tab.getByLabel("Compare with another stock or index").fill(STOCKS[1]!.symbol);
+  await page.tab.keyboard.press("Enter");
+  await page.tab.waitForFunction(() => document.querySelector("#legend > div"));
+  await page.tab.keyboard.press("Escape");
+  await page.tab.mouse.move(x + width * 0.7, y + height * 0.6);
+  await page.tab.locator("#legend").waitFor();
+  assert.equal((await lies()).under, 0);
+  const [ground, words] = await page.tab.evaluate(() => {
+    const line = document.querySelector("#legend > div")!, range = document.createRange();
+    range.selectNodeContents(line);
+    return [line.getBoundingClientRect().width, range.getBoundingClientRect().width];
+  });
+  assert.ok(ground! < words! + 2, `${ground} for ${words}`);
+  if (process.env.PICTURES) await page.tab.locator("#chartside").screenshot({ path: `${process.env.PICTURES}/legend.png` });
+});
