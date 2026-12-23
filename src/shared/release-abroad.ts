@@ -15,7 +15,8 @@ const WHAT = ["sales", "profit", "eps"] as const;
 
 /** Every pair that a release has under the names of the figures. Which are meant, `provenBy` tells. */
 export function pairsIn(tables: readonly Table[], end: string): Pairs {
-  const rows = tables.flatMap(rowsOf), latest = latestNumber(rows);
+  // A total without a label goes by what stands above its parts: "Revenue".
+  const rows = tables.map(withCommas).flatMap(rowsOf).map((row) => ({ ...row, label: row.label || row.above })), latest = latestNumber(rows);
   const of = (what: keyof Figures) => rows.filter((row) => isNamed(row, what) && !isOwn(row)).flatMap((row): Pair[] => {
     const side = (name: "now" | "before") => row.cells.filter((c) => sideOf(c.heading, end, latest) === name).map((c) => c.amount);
     const [now] = side("now"), [before] = side("before");
@@ -23,6 +24,12 @@ export function pairsIn(tables: readonly Table[], end: string): Pairs {
   });
   return Object.fromEntries(WHAT.map((what) => [what, unique(of(what))])) as Pairs;
 }
+
+/** "14 522" and "– 3 608", as the Swiss and others write. */
+const SPACED = /^([-–—−(]?)\s?(\d{1,3}(?: \d{3})+)(?=\D|$)(?! \d)/;
+const withCommas = ({ before, rows }: Table): Table => ({
+  before, rows: rows.map((row) => row.map((c) => ({ ...c, text: c.text.replace(SPACED, (_, sign: string, digits: string) => sign + digits.replaceAll(" ", ",")) }))),
+});
 
 const unique = (pairs: readonly Pair[]) => [...new Map(pairs.map((p) => [`${p.now} ${p.before}`, p])).values()];
 
