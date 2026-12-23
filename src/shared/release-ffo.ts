@@ -2,7 +2,9 @@
 // have them, so nothing official tells which row is meant. Many trusts give several kinds side by side, which
 // differ by a lot: each is read under its own name, and one that has two values is left out.
 import type { Table } from "./html-tables.ts";
+import type { Pair } from "./release-eps.ts";
 import { latestNumber, rowsOf, sideOf, type Row } from "./release-figures.ts";
+import { besideOfficial } from "./release-text.ts";
 
 /** The kinds, in the order in which one is chosen for a company. Plain FFO comes last: it has currencies and write-offs in it, and swings most. */
 export const FFO_KINDS = ["core", "normalized", "as adjusted", "real estate", "before", "adjusted", "modified", "core affo", "affo", "plain"] as const;
@@ -23,9 +25,11 @@ const OTHER = /\bnet (?:income|loss|earnings)\b|\bgaap\b|\bdepreciation\b|\bdivi
 /** The number of shares by which something is divided is part of a name; a row of its own it isn't. */
 const plainly = (label: string) => label.replace(/\b(?:per|\/) ?(?:diluted |basic )?(?:weighted[- ]average|wgt\.? avg\.?)\b/i, "per");
 
+/** "Core FFO, excluding promotes" stands beside the core FFO itself. */
+const LESS = /\bbefore\b|\bexcluding\b/i;
 const NAMES: readonly [RegExp, FfoKind][] = [
   [/\bcore\b|\bcffo\b/i, "core"], [/\bnormali[sz]ed\b|\bnffo\b/i, "normalized"], [/\bas adjusted\b|\boperating ffo\b/i, "as adjusted"],
-  [/\breal estate ffo\b/i, "real estate"], [/\bbefore\b|\bexcluding\b|\bcomparable\b/i, "before"], [/\badjusted\b/i, "adjusted"], [/\bmodified\b|\bmffo\b/i, "modified"],
+  [/\breal estate ffo\b/i, "real estate"], [/\bcomparable\b/i, "before"], [/\badjusted\b/i, "adjusted"], [/\bmodified\b|\bmffo\b/i, "modified"],
 ];
 
 /** Something else than FFO, or only hoped for. */
@@ -36,13 +40,13 @@ const isFfo = (text: string) => FFO.test(text) || AFFO.test(text);
 export function ffoKind(own: string, above: string, over: string): FfoKind | null {
   const label = plainly(own), line = above.length <= 120 && SHORT.test(label) ? above : "", names = isFfo(label) ? label : line;
   if (isOther(label, over) || !isFfo(names) || ![label, line, over].some((t) => PER.test(t))) return null;
-  const kind = NAMES.find(([words]) => words.test(names))?.[1] ?? "plain";
+  const kind = LESS.test(names) ? "before" : NAMES.find(([words]) => words.test(names))?.[1] ?? "plain";
   if (!AFFO.test(names)) return kind;
   return kind === "core" || kind === "normalized" ? "core affo" : "affo";
 }
 
 /** Diluted goes before what doesn't say, and that before basic. */
-function rankOf({ label, above }: Row): number {
+function rankOf({ label, above }: Pick<Row, "label" | "above">): number {
   const text = [label, above].find((t) => /\bbasic\b|\bdilut/i.test(t)) ?? "";
   return /\bdilut/i.test(text) ? 2 : /\bbasic\b/i.test(text) ? 0 : 1;
 }
@@ -63,11 +67,18 @@ function onlyOne(all: readonly Said[]): Ffo | null {
   return first && others.every((s) => s.now === first.now && s.before === first.before) ? { now: first.now, before: first.before, label: first.label } : null;
 }
 
+const byKind = (said: readonly Said[]): FfoFound =>
+  Object.fromEntries([...Map.groupBy(said, (s) => s.kind)].flatMap(([kind, all]) => { const one = onlyOne(all); return one ? [[kind, one]] : []; }));
+
 /** What a release says of the quarter that ends about `end`, or of so many months up to it. */
 export function ffoIn(tables: readonly Table[], end: string, months = 3): FfoFound {
   const rows = tables.flatMap(rowsOf), latest = latestNumber(rows), said = rows.flatMap((row) => saidBy(row, end, latest, months));
-  return Object.fromEntries([...Map.groupBy(said, (s) => s.kind)].flatMap(([kind, all]) => { const one = onlyOne(all); return one ? [[kind, one]] : []; }));
+  return byKind(said);
 }
+
+/** The same from a text without tables, where the official earnings per share show which figure is of when. */
+export const ffoInText = (text: string, official: Pair): FfoFound =>
+  byKind(besideOfficial(text, official, (label) => ffoKind(label, "", "")).map((one) => ({ ...one, rank: rankOf({ label: one.label, above: "" }) })));
 
 /** The first kind that every one of a company's quarters has, with the year before; null if none has them all. */
 export const commonKind = (quarters: readonly FfoFound[]): FfoKind | null =>

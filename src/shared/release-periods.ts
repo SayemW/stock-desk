@@ -15,6 +15,8 @@ export interface Heading {
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const NAMED_DAY = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(\d{1,2})(?!\d)/gi;
 const DAY_FIRST = /\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi;
+/** "30-Sep-26" */
+const DASHED = /\b(\d{1,2})-(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*-(?:20)?(\d\d)\b/gi;
 const NUMBERS = /\b(\d{1,2})\/(\d{1,2})\/(20)?(\d\d)\b/g;
 
 const QUARTER = /\b(?:three|3)[- ]months?\b|\b(?:1[2-7]|twelve|thirteen|fourteen|sixteen|seventeen)[- ]weeks?\b|\bquarter(?:s|ly)?\b|\bqtrs?\b|\bq[1-4]\b|\bq[1-4](?=['’ ]?(?:fy)?\d\d)|\b[1-4]q/i;
@@ -70,6 +72,10 @@ function days(text: string): { days: string[]; years: number[] } {
   if (!found.length) for (const [, day, month] of text.matchAll(DAY_FIRST)) found.push(`${pad(MONTHS.indexOf(month!.toLowerCase()) + 1)}-${pad(Number(day))}`);
   for (const [, month, day, , year] of text.matchAll(NUMBERS)) {
     found.push(`${pad(Number(month))}-${pad(Number(day))}`);
+    also.push(2000 + Number(year));
+  }
+  for (const [, day, month, year] of text.matchAll(DASHED)) {
+    found.push(`${pad(MONTHS.indexOf(month!.toLowerCase()) + 1)}-${pad(Number(day))}`);
     also.push(2000 + Number(year));
   }
   return { days: found, years: also };
