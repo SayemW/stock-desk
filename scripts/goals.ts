@@ -48,15 +48,16 @@ export interface ReadyFile { path: string; bytes: number; zipped: number }
 
 /**
  * What is wrong with a set of files for the host, in words; empty if nothing is. `parts` tells which
- * files have a goal of their own, by their paths: each one must exist and keep to it.
+ * files have a goal of their own, by their paths: each one must exist and keep to it, or be no more
+ * than so many `times` as large.
  */
-export function faults(files: readonly ReadyFile[], parts: Partial<Record<Part, RegExp>>): string[] {
+export function faults(files: readonly ReadyFile[], parts: Partial<Record<Part, RegExp>>, times = 1): string[] {
   const found: string[] = [];
   const most = Math.floor(HOST.files * SHARE.files);
   if (files.length > most) found.push(`${files.length} files, and ${most} is the most`);
   for (const { path, bytes } of files) if (bytes > HOST.fileBytes) found.push(`${path} has ${bytes} bytes, more than the host takes`);
   for (const [part, pattern] of Object.entries(parts)) {
-    const most = { ...PARTS, ...REST }[part as Part], own = files.filter((f) => pattern.test(f.path));
+    const most = { ...PARTS, ...REST }[part as Part] * times, own = files.filter((f) => pattern.test(f.path));
     if (!own.length) found.push(`no file for "${part}"`);
     for (const { path, zipped: size } of own) if (size > most) found.push(`${path} has ${size} bytes zipped, and ${most} is the most for "${part}"`);
   }

@@ -17,6 +17,16 @@ export function mustBeNew(folder: string) {
   if (existsSync(folder) && readdirSync(folder).length) throw new Error("That folder isn't empty. Name a new one");
 }
 
+/** Files this many times their goal are a mistake. Less only makes the page a little slower, which is no reason to go without a night. */
+const FAR_OVER = 2;
+const PARTS = { first: /^first$/, table: /^table$/, market: /^market$/, stock: /^stock\// };
+
+/** Why the set can't be used, and which files are larger than they should be. */
+export function judge(files: readonly ReadyFile[]): { wrong: string[]; large: string[] } {
+  const wrong = faults(files, PARTS, FAR_OVER);
+  return { wrong, large: wrong.length ? [] : faults(files, PARTS) };
+}
+
 /** By the last ranking. */
 export async function writeSet(out: string) {
   mustBeNew(out);
@@ -29,9 +39,11 @@ export async function writeSet(out: string) {
     writeFileSync(at, body);
     files.push({ path, bytes, zipped: body.length });
   }
-  const wrong = faults(files, { first: /^first$/, table: /^table$/, market: /^market$/, stock: /^stock\// });
+  const { wrong, large } = judge(files);
   const sum = files.reduce((total, f) => total + f.zipped, 0);
   console.log(`${files.length} files, ${(sum / 1e6).toFixed(1)} MB zipped`);
+  // Of these only names and sizes, as a night's log is public.
+  if (large.length) console.warn([`${large.length} of ${files.length} files are larger than their goal, and sent all the same:`, ...large.slice(0, 20)].join("\n"));
   if (wrong.length) throw new Error(wrong.join("\n"));
 }
 
