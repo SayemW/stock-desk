@@ -51,6 +51,12 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 #last b { font-size: 26px; line-height: 30px; }
 #last div:first-child span { font-size: 15px; font-weight: 600; }
 
+/* Less room: a long name takes two smaller lines, in the same height. */
+@media (max-width: 1300px) {
+  #masthead, #facts { gap: 16px; }
+  #title { font-size: 15px; line-height: 17px; max-height: 34px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}
+
 @media (max-width: 760px) {
   body > header, #masthead { height: auto; flex-wrap: wrap; padding: 6px 10px; }
   #masthead { gap: 6px 20px; }
