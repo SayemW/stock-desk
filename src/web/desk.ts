@@ -1,5 +1,6 @@
 // The one place that knows in which ready-made file a figure is, and works out from the files what the
 // home server would answer. The rest of the page asks by the same addresses, wherever it runs.
+import type { Quote } from "../shared/alerts.ts";
 import { readBars } from "../shared/files.ts";
 import { INDEXES } from "../shared/market.ts";
 import { isGroup, readStocksOf, type Groups } from "../shared/industry.ts";
@@ -71,6 +72,8 @@ function whole({ symbols, updated }: Stocks) {
   return { ...all, companies: all, ranking: false, lateSince: null, ratingsFrom: null, night: updated };
 }
 
+const AVERAGES = ["vsAverage:50:d", "vsAverage:200:d"];
+
 /** What each report goes by, beside what its rows show. */
 const REPORTS = {
   "just-reported": { keys: ["reported", "sinceResults", "resultsFiled"], of: justReported, column: undefined },
@@ -119,6 +122,21 @@ function listOf({ symbols, names, value }: Stocks): SymbolInfo[] {
   return list;
 }
 
+/** The last close and the averages that an alert may wait for. A price against its average says what that is. */
+async function quotesIn(night: Nightly, symbols: readonly string[], indexQuote: (symbol: string) => Promise<Quote>): Promise<Record<string, Quote>> {
+  const found = await stocksOf(night, { keys: ["priceDay", "price", ...AVERAGES] }), places = new Map(found.symbols.map((symbol, i) => [symbol, i]));
+  return Object.fromEntries(await Promise.all([...new Set(symbols)].map(async (symbol) => {
+    if (INDEXES.some((index) => index.symbol === symbol)) return [symbol, await indexQuote(symbol)] as const;
+    const i = places.get(symbol), price = i === undefined ? null : found.value(i, "price");
+    if (i === undefined || typeof price !== "number") return [symbol, null] as const;
+    const [sma50, sma200] = AVERAGES.map((key) => {
+      const off = found.value(i, key);
+      return typeof off === "number" ? price / (1 + off / 100) : null;
+    });
+    return [symbol, { fetchedAt: Date.parse(found.updated ?? "") || 0, date: String(found.value(i, "priceDay")), price, sma50: sma50!, sma200: sma200! }] as const;
+  })));
+}
+
 function answersBy(ask: Ask) {
   const stocks = (wanted: Wanted) => ask((night) => stocksOf(night, wanted)), about = makeAbout(ask);
 
@@ -148,6 +166,7 @@ function answersBy(ask: Ask) {
   /** By the first part of the address, with what follows it and what is sent. Null where no file has it. */
   const answers: Record<string, (arg: string, payload: unknown, query: URLSearchParams) => Promise<unknown> | null> = {
     ...about.answers, row,
+    "alert-quotes": (_, _payload, query) => ask((night) => quotesIn(night, query.getAll("symbol"), about.indexQuote)),
     whole: about.whole,
     groups: () => ask((night) => night.file<Groups>("groups")),
     industry: (symbol) => stocks({ keys: IN_GROUPS }).then((found) => inGroup(found, symbol)),

@@ -14,6 +14,7 @@ const files: Record<string, Table> = {
     avgVolume: [3e7, 1e7, 2e6], offHigh: [-21, -5, 0], volumeVsAverage: [-20, 5, 90], epsChange0: [84, null, null], salesChange0: [96, 5, null], vsAverage: [12, -1, null],
   } },
   table: { ...base, columns: { "changeOver:12:m": [60, 10, null], reported: ["2026-12-17", null, null], sinceResults: [4, null, null], resultsFiled: [true, null, null], netMargin: [40, 23, null], beforeDay: [null, DAY, null], beforeClose: [null, 69, null], beforeRanges: [null, null, null] } },
+  "period/vsAverage-200d": { ...base, columns: { "vsAverage:200:d": [25, null, null] } },
   "period/changeOver-20d": { ...base, columns: { "changeOver:20:d": [15, 2, null] } },
 };
 const LISTS = { "new-highs": ["NEW", "AVGO"], "volume-leaders": [] };
@@ -70,6 +71,15 @@ test("reports, one stock and the search come from the table", async () => {
   const one = await ask<Row>("row/NEW");
   assert.deepEqual([one.name, one.price, one.yearChange, one.epsChange], ["Newcomer", 12, null, null]);
   await assert.rejects(ask("row/NOPE"), (error) => error instanceof Refused && error.status === 404);
+});
+
+test("an alert's stocks have the last close and both averages", async () => {
+  const { ask } = desk(), fetchedAt = Date.parse(base.updated);
+  assert.deepEqual(await ask("alert-quotes?symbol=AVGO&symbol=KO&symbol=NEW&symbol=GONE"), {
+    AVGO: { fetchedAt, date: DAY, price: 380, sma50: 380 / 1.12, sma200: 304 },
+    KO: { fetchedAt, date: DAY, price: 70, sma50: 70 / 0.99, sma200: null },
+    NEW: { fetchedAt, date: DAY, price: 12, sma50: null, sma200: null }, GONE: null,
+  });
 });
 
 test("new highs and volume increases keep the order they were found in", async () => {

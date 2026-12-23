@@ -2,6 +2,7 @@
 import { readBars, type ShortBars } from "../shared/files.ts";
 import { INDEXES } from "../shared/market.ts";
 import type { StockValues, Value } from "../shared/measure-types.ts";
+import { quote, type Quote } from "../shared/alerts.ts";
 import { MEASURES } from "../shared/measures.ts";
 import { daysBetween } from "../shared/periods.ts";
 import { historyOf, recentFinancials, type MarketFile } from "../shared/ready.ts";
@@ -69,12 +70,14 @@ export function makeAbout(ask: Ask) {
       /** Those there are, where the older ones are only on their way. */
       "recent-financials": of(async (night, symbol) => recentFinancials(await night.stock(symbol)) ?? undefined),
       company: of(numbers),
+      owners: of(async (night, symbol) => (await night.stock(symbol)).owners),
       rated: of(async (night, symbol): Promise<Rated> => {
         const { strengthBefore, unrated } = await night.stock(symbol);
         return { before: strengthBefore, unrated: unrated ?? null };
       }),
       market: () => ask(async (night) => (await night.file<MarketFile>("market")).market),
     },
+    indexQuote: (symbol: string): Promise<Quote> => ask(async (night) => quote(await indexBars(night, symbol))),
     indexRow: ({ symbol, name }: { symbol: string; name: string }): Promise<Row> =>
       ask(async (night) => ({ symbol, name, ...priceFigures(await indexBars(night, symbol)), epsChange: null, salesChange: null })),
     /** All of an index's prices, by the week; null for a stock, whose older prices no file has. */

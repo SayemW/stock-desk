@@ -90,6 +90,12 @@ test("rows, the market and the indexes", async () => {
   assert.deepEqual((await ask<{ symbol: string }[]>("search?q=nasdaq")).map((s) => s.symbol), ["^IXIC"]);
 });
 
+test("the owners are in the stock's file", async () => {
+  const { ask, fetched } = desk();
+  assert.deepEqual(await ask("owners/OLD"), { quarters: [], largest: [] });
+  assert.deepEqual(fetched, ["stock/OLD"]);
+});
+
 test("the ratings before, and why there is none", async () => {
   const { ask } = desk(), before = [{ date: "2026-12-14", rank: 80 }];
   files["stock/NEW"] = { ...stock("NEW", 30, "2026-11-20"), strengthBefore: before, unrated: "Too few quarters" };
