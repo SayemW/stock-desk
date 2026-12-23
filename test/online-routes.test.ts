@@ -23,6 +23,16 @@ function open() {
   return { app, sqlite, sessions, signIn };
 }
 
+test("the page hears whether the host checks the alerts, with everything else that is new", async (t) => {
+  const { sqlite, signIn } = open(), ann = await signIn("ann");
+  const now = Date.parse("2026-12-22T17:30:00Z");
+  sqlite.prepare("UPDATE alert_checks SET checked = ?").run(now - 20 * 60_000);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  assert.equal((await ann("GET", "/own")).body.unchecked, now - 20 * 60_000);
+  sqlite.prepare("UPDATE alert_checks SET checked = ?").run(now);
+  assert.equal((await ann("GET", "/own")).body.unchecked, null);
+});
+
 test("an account begins with the starter list, whatever is asked for first", async () => {
   const { signIn } = open(), ann = await signIn("ann"), ben = await signIn("ben");
   const { body, cache } = await ann("GET", "/watch");
