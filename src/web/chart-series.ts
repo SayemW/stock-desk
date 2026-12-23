@@ -1,7 +1,7 @@
 // The chart's window and its lines: the prices, their averages, the S&P 500, relative strength and volume.
 import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, MismatchDirection, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi, type LineData } from "lightweight-charts";
 import { nearest } from "./near.ts";
-import { relativeStrength, sma, type Timeframe } from "../shared/series.ts";
+import { averageVolume, relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { topRoom, underTools, type Fitted } from "./chart-heights.ts";
 import type { ChartColors } from "./chart-colours.ts";
@@ -141,7 +141,7 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
         if (average) series.applyOptions({ color: colors[average[1]] });
       });
       volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: rose(b.close, closes[hidden + i - 1], b.open) ? paler(colors.up) : paler(colors.down) })));
-      volumeAverage.setData(line(sma(all.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
+      volumeAverage.setData(line(averageVolume(all, timeframe === "D" ? 50 : 10)));
       const strength = relativeStrength(shown, market);
       relative.setData(strength);
       const against = line(align(all, market));
