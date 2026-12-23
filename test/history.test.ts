@@ -23,11 +23,11 @@ function open() {
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync("migrations-history/0001_history.sql", "utf8"));
   const pieces = () => db.prepare("SELECT * FROM pieces").all() as unknown as Piece[];
+  const read = () => together(db.prepare("SELECT made, day FROM evenings").all() as unknown as { made: string; day: string }[], pieces());
   return {
-    db, pieces,
-    write: (e: Evening) => db.exec(eveningSql(e)),
+    db, pieces, read,
+    write: (e: Evening, before = read()) => db.exec(eveningSql(e, before)),
     back: (made: string) => db.exec(backSql(made)),
-    read: () => together(db.prepare("SELECT made, day FROM evenings").all() as unknown as { made: string; day: string }[], pieces()),
   };
 }
 
@@ -63,7 +63,7 @@ test("an evening taken back leaves the one before, with a stock's older version"
 test("an evening that stopped halfway doesn't count, and one that isn't whole isn't used", () => {
   const { db, write, read, pieces } = open();
   write(evening(3, { AAA: stock(3), "BRK.B": stock(3) }));
-  const good = read(), text = eveningSql(evening(4, { AAA: stock(4, 999) }));
+  const good = read(), text = eveningSql(evening(4, { AAA: stock(4, 999) }), good);
   db.exec(text.slice(0, text.indexOf("INSERT INTO evenings")));
   assert.deepEqual(read(), good);
   write(evening(5, {}, { AAA: [bar(DAYS[4]!, 10)] }));
@@ -79,8 +79,27 @@ test("a broken piece throws, without its text, until a later evening has replace
   assert.throws(read, /isn't whole/);
   db.exec("UPDATE pieces SET parts = 1, text = 'secret' WHERE name = 'BRK.B'");
   assert.throws(read, (error: Error) => /can't be read/.test(error.message) && !error.message.includes("secret"));
-  write(evening(4, { AAA: stock(4), "BRK.B": stock(4) }));
+  write(evening(4, { AAA: stock(4), "BRK.B": stock(4) }), null);
   assert.equal(read()!.stocks.get("BRK.B")!.bars.length, 4);
+});
+
+test("whatever row is lost or changed, the history isn't used, and a later evening goes onto the latest one", () => {
+  const { db, write, read, pieces } = open();
+  write(evening(3, { AAA: stock(3), "BRK.B": stock(3) }));
+  write(evening(4, {}, { AAA: [bar(DAYS[3]!, 10)], "BRK.B": [bar(DAYS[3]!, 10)] }));
+  write(evening(5, { AAA: stock(5) }, { "BRK.B": [bar(DAYS[4]!, 10)] }));
+  const good = read()!, needed = ["changes all 4", "changes all 5", "stock AAA 5", "stock BRK.B 3", "beside found 5", "beside sum 5", "beside symbols 5"];
+  for (const row of pieces()) {
+    db.exec(`BEGIN; DELETE FROM pieces WHERE kind = '${row.kind}' AND name = '${row.name}' AND made = '${row.made}'`);
+    const id = `${row.kind} ${row.name} ${Number(row.made.slice(8, 10))}`;
+    if (needed.includes(id)) assert.throws(read, id);
+    else assert.deepEqual(read(), good, id);
+    db.exec("ROLLBACK");
+  }
+  for (const older of [evening(4, {}), evening(5, {}), evening(6, {}, {}, { day: DAYS[3]! })]) assert.throws(() => eveningSql(older, good), /later evening/);
+  // One stock's day of another evening in its place: every row is there and can be read.
+  db.exec("UPDATE pieces SET text = (SELECT text FROM pieces n WHERE n.kind = 'changes' AND n.made LIKE '2026-12-05%') WHERE kind = 'changes' AND made LIKE '2026-12-04%'");
+  assert.throws(read, /isn't what its latest evening left/);
 });
 
 test("what no evening needs any more is cleared away, and the last seven can still be taken back", () => {
@@ -111,7 +130,11 @@ test("nothing is kept that isn't a price of a whole day, and no name can end a s
     evening(3, { ...good, AAA: { ...stock(3), bars: [bar(DAYS[0]!, NaN)] } }), evening(3, good, { AAA: [bar(DAYS[3]!, 10)] }), evening(3, { ...good, CCC: stock(3) }),
     evening(3, good, {}, { symbols: [] }), evening(3, good, {}, { made: "2026-12-03" }), evening(3, good, {}, { beside: { symbols: [] } }),
     evening(3, good, {}, { beside: { "a'b": 1 } }), evening(3, good, {}, { symbols: ["AAA", "BRK.B", "x');"] }),
-  ]) assert.throws(() => eveningSql(wrong));
+      evening(3, { ...good, AAA: { ...stock(3), bars: [] } }), evening(3, { ...good, AAA: { ...stock(3), bars: stock(3).bars.toReversed() } }),
+    ...[{ close: 0 }, { low: 0 }, { open: 0 }, { high: 9 }, { low: 10.2 }, { volume: -1 }, { time: "2026-12-3" }].map((part) => evening(3, { ...good, AAA: { ...stock(3), bars: [{ ...bar(DAYS[0]!, 10), ...part }] } })),
+    evening(3, { AAA: stock(3) }), evening(3, good, {}, { beside: { sum: [] } }),
+  ]) assert.throws(() => eveningSql(wrong, null));
+  assert.doesNotThrow(() => eveningSql(evening(3, good), null));
   assert.throws(() => backSql("2026' OR '1"));
 });
 
