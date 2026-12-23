@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { beforeEach, mock, test } from "node:test";
+import type { Outside } from "../src/shared/outside-hours.ts";
+import { readMessage } from "../src/web/stream-message.ts";
+import { startStream, tradeOf } from "../src/web/stream.ts";
+import { message, type Trade } from "./trades.ts";
+
+const NIGHT = Date.parse("2026-12-23T04:27:00Z");
+const readTrade = (symbol: string, data: string) => tradeOf(symbol, readMessage(data));
+const trade: Trade = { name: "NVDA", price: 133.45, change: -1.5, at: NIGHT, hours: 4 };
+
+test("a trade is read with its price, the close it's compared with and its time", () => {
+  assert.deepEqual(readTrade("NVDA", message(trade)), { symbol: "NVDA", when: "night", price: 133.45, close: 134.95, at: NIGHT });
+  assert.equal(readTrade("BRK.B", message({ ...trade, name: "BRK-B" }))?.symbol, "BRK.B");
+  assert.equal(readTrade("NVDA", message({ ...trade, at: Date.parse("2026-12-23T13:00:00Z"), hours: 0 }))?.when, "before");
+});
+
+test("nothing comes of another stock's, one of regular trading, or what can't be read", () => {
+  assert.equal(readTrade("TSLA", message(trade)), null);
+  assert.equal(readTrade("NVDA", message({ ...trade, at: Date.parse("2026-12-22T21:00:02Z"), hours: 1 })), null, "the closing price, dated after the close");
+  assert.equal(readTrade("NVDA", message({ ...trade, at: Date.parse("2026-12-22T20:00:00Z") })), null);
+  assert.equal(readTrade("NVDA", message({ ...trade, price: 0 })), null);
+  for (const text of ["", "{}", '{"message":"zz"}', '{"message":"////"}', "[]"]) assert.equal(readTrade("NVDA", text), null, text);
+});
+
+test("the word of the frame is looked at before it's shown", () => {
+  const said = { name: "NVDA", price: 10, close: 9, at: NIGHT, isRegular: false };
+  assert.ok(tradeOf("NVDA", said));
+  for (const odd of [null, 5, "open?", {}, { ...said, price: "10" }, { ...said, close: null }, { ...said, at: NaN }, { ...said, isRegular: undefined }]) assert.equal(tradeOf("NVDA", odd), null, JSON.stringify(odd));
+});
+
+/** Stands in for the hidden frame: `says` is what its script tells the page. */
+class Frame {
+  static all: Frame[] = [];
+  attributes: Record<string, string> = {};
+  isThere = false;
+  sent: unknown[] = [];
+  contentWindow = { postMessage: (what: unknown) => { this.sent.push(what); } };
+  setAttribute(name: string, value: string) { this.attributes[name] = value; }
+  remove() { this.isThere = false; }
+  says(data: unknown, source: unknown = this.contentWindow) { view.dispatchEvent(Object.assign(new Event("message"), { data, source })); }
+}
+const newPage = () => Object.assign(new EventTarget(), {
+  hidden: false,
+  createElement: () => { const made = new Frame(); Frame.all.push(made); return made; },
+  body: { append: (frame: Frame) => { frame.isThere = true; } },
+});
+let page = newPage(), view = new EventTarget();
+let open = "NVDA", heard: Outside[] = [];
+function start(now: number) {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now });
+  // The connections of the test before listen on their own.
+  view = Object.assign(new EventTarget(), { setTimeout: globalThis.setTimeout });
+  Object.assign(globalThis, { document: (page = newPage()), window: view });
+  return startStream({ open: () => open, heard: (t) => heard.push(t), look: () => {} });
+}
+const show = (isShown: boolean) => { page.hidden = !isShown; page.dispatchEvent(new Event("visibilitychange")); };
+beforeEach(() => { Frame.all = []; heard = []; open = "NVDA"; });
+
+test("one connection, which goes along from stock to stock and draws a few times a second at most", () => {
+  const other = start(NIGHT), [first] = Frame.all as [Frame];
+  assert.deepEqual(first.attributes, { sandbox: "allow-scripts", credentialless: "" });
+  first.says("open");
+  assert.deepEqual(first.sent, [{ leave: "", follow: "NVDA" }]);
+  for (const price of [133, 134, 135]) first.says(readMessage(message({ ...trade, price })));
+  assert.equal(heard.length, 0);
+  mock.timers.tick(300);
+  assert.deepEqual(heard.map((t) => t.price), [135]);
+  for (open of ["KO", "BRK.B"]) other();
+  mock.timers.tick(250);
+  assert.deepEqual(first.sent.slice(1), [{ leave: "NVDA", follow: "BRK-B" }]);
+  first.says(readMessage(message(trade)));
+  first.says(readMessage(message({ ...trade, name: "BRK-B" })), {});
+  mock.timers.tick(300);
+  assert.equal(heard.length, 1, "a late one of the stock before, and one from elsewhere");
+  assert.equal(Frame.all.length, 1);
+});
+
+test("none in a hidden tab, for no stock, and while regular trading is on", () => {
+  start(NIGHT);
+  Frame.all[0]!.says("open");
+  show(false);
+  assert.ok(!Frame.all[0]!.isThere);
+  mock.timers.tick(600_000);
+  assert.equal(Frame.all.length, 1);
+  show(true);
+  assert.equal(Frame.all.length, 2);
+  open = "";
+  mock.timers.tick(30_000);
+  assert.ok(!Frame.all[1]!.isThere);
+  Frame.all = [];
+  open = "NVDA";
+  start(Date.parse("2026-12-23T14:29:50Z"));
+  assert.equal(Frame.all.length, 1);
+  Frame.all[0]!.says("open");
+  mock.timers.tick(30_000);
+  assert.ok(!Frame.all[0]!.isThere, "trading has begun");
+  mock.timers.tick(600_000);
+  assert.equal(Frame.all.length, 1);
+});
+
+test("where it breaks off it's tried again after longer and longer waits, and soon after a good while", () => {
+  start(NIGHT);
+  const waits: number[] = [];
+  for (let i = 1; i < 10; i++) {
+    Frame.all.at(-1)!.says("closed");
+    let waited = 0;
+    while (Frame.all.length === i) { mock.timers.tick(1000); waited++; }
+    waits.push(waited);
+  }
+  assert.deepEqual(waits, [2, 4, 8, 16, 32, 64, 128, 256, 300]);
+  assert.equal(Frame.all.filter((f) => f.isThere).length, 1);
+  Frame.all.at(-1)!.says("open");
+  mock.timers.tick(61_000);
+  Frame.all.at(-1)!.says("closed");
+  mock.timers.tick(2000);
+  assert.equal(Frame.all.length, 11);
+});
+
+test("a frame that never says a word is given up, and looking away and back doesn't shorten a wait", () => {
+  start(NIGHT);
+  mock.timers.tick(20_000);
+  assert.ok(!Frame.all[0]!.isThere);
+  mock.timers.tick(1000);
+  show(false);
+  show(true);
+  assert.equal(Frame.all.length, 1);
+  mock.timers.tick(999);
+  assert.equal(Frame.all.length, 1);
+  mock.timers.tick(1);
+  assert.equal(Frame.all.length, 2);
+});

@@ -19,6 +19,7 @@ import { dayText, el } from "./format.ts";
 import { hearOtherTabs, own } from "./keep.ts";
 import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
 import { startLive } from "./live.ts";
+import { startStream } from "./stream.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { makeMenu } from "./menu.ts";
@@ -101,6 +102,7 @@ const stock = new StockView({
     table.select(symbol);
     lists.showKeep();
     live.refresh();
+    streamOther();
   },
   priced({ symbol, bars, fetchedAt }) {
     lookAhead();
@@ -284,6 +286,7 @@ async function onAddress() {
 }
 
 const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => table.visible().filter((symbol) => !isGroup(symbol)), show: showLive });
+const streamOther = startStream({ open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol), heard: stock.outside, look: stock.outside });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
   actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
