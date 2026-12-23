@@ -19,11 +19,12 @@ const isIndex = (symbol: string) => INDEXES.some((index) => index.symbol === sym
 const GAP = 14;
 /** A file goes back two years, less a few days. */
 const FULL = 2 * 365 - GAP;
-/** Where the first day isn't known, a file that isn't full has all there is. */
+/** A file that isn't full has all there is, or days were left out of it that can't be compared: Yahoo would bring those back. */
 function hasOlder({ bars, firstTradeDate, fetchedAt }: History): boolean {
   const first = bars[0]?.time;
   if (first === undefined) return false;
-  return firstTradeDate === null ? daysBetween(first, fetchedAt.slice(0, 10) || bars.at(-1)!.time) > FULL : daysBetween(firstTradeDate, first) > GAP;
+  const isFull = daysBetween(first, fetchedAt.slice(0, 10) || bars.at(-1)!.time) > FULL;
+  return isFull && (firstTradeDate === null || daysBetween(firstTradeDate, first) > GAP);
 }
 
 async function indexBars(night: Nightly, symbol: string): Promise<Bar[]> {

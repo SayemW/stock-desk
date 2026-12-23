@@ -38,6 +38,12 @@ test("nothing is asked of GitHub while the last session is online, on a weekend 
   }
 });
 
+test("a night whose jump was unexplained is made once more in the morning, and only then", async () => {
+  const at = (time: string, night = "2026-12-22-f1-2315-again") => start({ night, now: Date.parse(`2026-12-23T${time}Z`) }).then((it) => it.started);
+  assert.deepEqual([await at("00:17:00"), await at("06:17:00"), await at("09:17:00"), await at("15:17:00")], [0, 0, 1, 0]);
+  assert.equal(await at("12:17:00", "2026-12-22-f1-1015"), 0, "the second making has no such ending");
+});
+
 test("a build under way is enough, and so is one tried within the hour; one that hangs isn't", async () => {
   assert.equal((await start({ runs: [ago(100, "in_progress")] })).started, 0);
   assert.equal((await start({ runs: [ago(20, "completed", "failure")] })).started, 0);

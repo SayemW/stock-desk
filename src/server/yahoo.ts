@@ -1,7 +1,7 @@
 // Daily prices, volume and splits.
 import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "../shared/corrections.ts";
-import { findSplit, foundSplits } from "./found-splits.ts";
+import { foundSplits, isLarge, judgeJump, openSince } from "./found-splits.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { yahooName } from "../shared/spark.ts";
@@ -35,8 +35,9 @@ export const PRICE_READING = `1 ${createHash("sha256").update(JSON.stringify(COR
 export function repaired(raw: History): History {
   // What is known goes first, and the table before what was found: the repair leaves out days whose jump it can't explain.
   const all = corrected(raw, [...CORRECTIONS, ...foundSplits(raw.symbol)]);
-  const { bars, splits } = repairSplits(all.bars, all.splits);
-  return { ...all, bars, splits };
+  const { bars, splits } = repairSplits(all.bars, all.splits), since = openSince(raw.symbol, bars);
+  // Neither a change nor a rating rather than a wrong one, until the jump is explained.
+  return { ...all, bars: since ? bars.filter((b) => b.time >= since) : bars, splits };
 }
 
 /** The close before `day` on that day's shares; null once Yahoo's latest day is another one, or has no prices. */
@@ -49,11 +50,12 @@ async function closeBefore(client: typeof get, symbol: string, day: string): Pro
   return parseChart(symbol, answer).bars.at(-1)?.time === day ? result.meta.chartPreviousClose ?? null : null;
 }
 
-/** `repaired`; but before all days but the latest are left out, Yahoo is asked whether that one began with a split. */
+/** `repaired`; but where the latest day is far from the one before, or alone, Yahoo is asked whether it began with a split. */
 async function looked(client: typeof get, raw: History): Promise<History> {
   const after = repaired(raw), day = raw.bars.at(-1)?.time;
-  if (!day || raw.bars.length < 2 || after.bars[0]?.time !== day) return after;
-  return await findSplit(raw, () => closeBefore(client, raw.symbol, day)) ? repaired(raw) : after;
+  if (!day || raw.bars.length < 2 || (after.bars[0]?.time !== day && !isLarge(after.bars))) return after;
+  await judgeJump(raw, () => closeBefore(client, raw.symbol, day));
+  return repaired(raw);
 }
 
 /** How far back the splits go that come with a stock's prices. */
