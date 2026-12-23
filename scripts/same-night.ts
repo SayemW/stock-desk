@@ -8,7 +8,7 @@ import { gunzipSync } from "node:zlib";
 import { readBars, readTable, type ShortBars, type ShortTable } from "../src/shared/files.ts";
 
 type Leaf = string | number | boolean | null;
-/** How far apart a stock's numbers are: as a share of the larger, and in points where all are ratings or ranks. */
+/** How far apart a stock's numbers are: as a share of the larger, and in points, which are said for ratings and ranks alone. */
 interface Far { share: number; points: number }
 export interface Kind { close: number; differ: number; onlyFirst: number; onlySecond: number; most: number; who: Map<string, Far> }
 export type Kinds = Map<string, Kind>;
@@ -24,8 +24,11 @@ const isEntry = (key: string) => /^\d{4}-\d\d-\d\d/.test(key) || /^[\^A-Z][A-Z0-
 const ROUNDING = 1e-4;
 /** So many stocks are named for each kind, those furthest apart first. What Yahoo gives at another moment can differ for nearly all. */
 const NAMED = 200;
-/** Ratings and ranks are whole and no higher. */
-const HIGHEST = 99;
+/**
+ * The numbers whose difference may be said in points, by the last word of their kind. Never a price: its difference and
+ * the percent together would give it away.
+ */
+const RATINGS = new Set(["combined", "earnings", "strength12", "strength6", "strength3", "steadiness", "groupRank", "groupRankGain", "rank"]);
 
 const isBars = (value: object): value is ShortBars => "later" in value && "close" in value;
 const isTable = (value: object): value is ShortTable => "columns" in value && "symbols" in value;
@@ -64,9 +67,7 @@ function kindOf(kinds: Kinds, name: string): Kind {
   return known;
 }
 
-const isRating = (x: number) => Number.isInteger(x) && x >= 0 && x <= HIGHEST;
-const apart = (a: number, b: number): Far =>
-  ({ share: Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b)), points: isRating(a) && isRating(b) ? Math.abs(a - b) : Infinity });
+const apart = (a: number, b: number): Far => ({ share: Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b)), points: Math.abs(a - b) });
 
 function put(kind: Kind, who: string, { share, points }: Far) {
   const before = kind.who.get(who) ?? { share: 0, points: 0 };
@@ -131,7 +132,7 @@ function named(who: Kind["who"], areRatings: boolean): string {
 export function report(kinds: Kinds): string[] {
   const all = [...kinds].sort(([, a], [, b]) => b.who.size - a.who.size), sum = (of: (k: Kind) => number) => all.reduce((total, [, k]) => total + of(k), 0);
   const lines = all.filter(([, k]) => k.who.size).map(([name, k]) => {
-    const points = Math.max(...[...k.who.values()].map((f) => f.points)), areRatings = points > 0 && points < Infinity;
+    const points = Math.max(...[...k.who.values()].map((f) => f.points)), areRatings = points > 0 && RATINGS.has(name.split(" ").at(-1)!);
     const parts = [[k.differ, "differ"], [k.onlyFirst, "only in the first"], [k.onlySecond, "only in the second"], [k.close, "by rounding"]] as const;
     const said = parts.filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ");
     return `${name}: ${said}${k.differ ? `, at most ${(100 * k.most).toPrecision(2)}%${areRatings ? ` or ${points} points` : ""}` : ""}; ${k.who.size} of: ${named(k.who, areRatings)}`;
