@@ -212,6 +212,17 @@ test("counting: where a fund gives no CUSIP, the ISIN tells the stock", async (t
   assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, [o.funds[0], o.shares[0]![1]]])), { AAPL: [3, 15], KEN: [3, 12], LIN: [13, 44] });
 });
 
+test("counting: what is worth next to nothing beside the stock's price isn't the stock", async (t) => {
+  const written = { price: "0.0001" }, all = await counting({ "2026-06-30": [
+    // Another company with the ticker, written down, and a fund's slip: a million shares for a few dollars.
+    ...funds(1, 5, [[A, 10, "ALRS"]]), ...funds(10, 8, [[B, 900, "ALRS", written]]), ...funds(20, 1, [[A, 1e6, "", written]]),
+    // From before a reverse split of 1 for 25, reported a month earlier.
+    ...funds(30, 5, [[C, 1, "ADV"]]), ...funds(40, 1, [[C, 25, "ADV", { price: "0.4" }]]),
+  ] }, ["ADV", "ALRS"]);
+  if (!all) return t.skip("DuckDB isn't there");
+  assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, [o.funds[0], o.shares[0]![1]]])), { ADV: [6, 30], ALRS: [5, 50] });
+});
+
 test("counting: under a new name a stock is found by today's ticker, though funds still use the old", async (t) => {
   const reports = { "2026-06-30": [...funds(1, 5, [[A, 1, "BNY"]]), ...funds(6, 9, [[A, 1, "BK"], [B, 1, "CCC"]]), ...funds(20, 1, [[B, 1, "BNY"]])], "2026-03-31": funds(1, 4, [[A, 1, "BK"]], "31-MAR-2026") };
   const of = async (tickers: string[]) => { const all = await counting(reports, tickers); return all && Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, o.funds])); };

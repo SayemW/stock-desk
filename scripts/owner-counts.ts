@@ -35,6 +35,11 @@ const RENAMING = 0.2;
  * both, what funds have from Toronto counts too.
  */
 const IN_DOLLARS = 0.03;
+/**
+ * Worth less than one part in this many of the stock's price it isn't the stock: a fund's slip in the shares, rights
+ * and warrants under the same ticker, or a company in Moscow written down to nothing. No split is as large.
+ */
+const NOTHING = 100;
 
 /** The tickers of today, for `POSITIONS`. */
 export const listing = (symbols: readonly string[]) => `
@@ -80,11 +85,13 @@ WITH reported AS MATERIALIZED (
 ), stocks AS (
   -- A new CUSIP can stand beside the old one for a while; they are one stock, but a ticker used again isn't.
   -- And a ticker that only holdings abroad tell gives way to one told in dollars.
-  SELECT cusip, symbol FROM (SELECT * FROM agreed QUALIFY choice < 3 OR min(choice) OVER (PARTITION BY symbol) = 3)
-  QUALIFY funds >= 0.1 * max(funds) OVER (PARTITION BY symbol)
+  SELECT cusip, symbol, price FROM (
+    SELECT * FROM (SELECT * FROM agreed JOIN here USING (cusip) QUALIFY choice < 3 OR min(choice) OVER (PARTITION BY symbol) = 3)
+    QUALIFY coalesce(price, 0) * ${NOTHING} >= coalesce(max(price) OVER (PARTITION BY symbol), 0)
+  ) QUALIFY funds >= 0.1 * max(funds) OVER (PARTITION BY symbol)
 )
-SELECT symbol, cusip, fund, any_value(name) AS name, any_value(month) AS month, sum(shares) AS shares, sum(percent) AS percent, any_value(here.price) AS price
-FROM held JOIN stocks USING (cusip) JOIN here USING (cusip) GROUP BY symbol, cusip, fund ORDER BY symbol, cusip, fund`;
+SELECT symbol, cusip, fund, any_value(name) AS name, any_value(month) AS month, sum(shares) AS shares, sum(percent) AS percent, any_value(stocks.price) AS price
+FROM held JOIN stocks USING (cusip) WHERE coalesce(held.price * ${NOTHING} >= stocks.price, true) GROUP BY symbol, cusip, fund ORDER BY symbol, cusip, fund`;
 
 /** The quarters in which the largest holders' shares are compared. */
 const COMPARED = 4;
