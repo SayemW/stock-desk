@@ -16,8 +16,10 @@ interface Published {
 }
 export type PublishedAdjusted = Record<string, Published>;
 
+const DAY = /^\d{4}-\d\d-\d\d$/, FILING = /^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/[\w./-]{1,150}$/;
+
 const figures = (rows: readonly Row[] = []) => rows.flatMap(({ quarter, filed, adjusted: { now, before }, filing }): Figure[] =>
-  (quarter && filing && now !== null ? [[quarter, filed, now, before, filing]] : []));
+  (quarter && filing && FILING.test(filing) && now !== null ? [[quarter, filed, now, before, filing]] : []));
 
 /** Of these companies, those that have any. */
 export function adjustedToPublish(symbols: readonly string[]): PublishedAdjusted {
@@ -30,7 +32,6 @@ export function adjustedToPublish(symbols: readonly string[]): PublishedAdjusted
   return all;
 }
 
-const DAY = /^\d{4}-\d\d-\d\d$/, FILING = /^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/[\w./-]{1,150}$/;
 const isDay = (x: unknown) => typeof x === "string" && DAY.test(x);
 const areFigures = (x: unknown): x is Figure[] => Array.isArray(x) && x.every((f: unknown) =>
   Array.isArray(f) && isDay(f[0]) && isDay(f[1]) && Number.isFinite(f[2]) && (f[3] === null || Number.isFinite(f[3])) && FILING.test(String(f[4])));

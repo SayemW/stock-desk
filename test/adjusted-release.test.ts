@@ -34,6 +34,24 @@ test("what the app shows is the same after the release, and no words of a compan
   assert.deepEqual([...allAdjusted().keys()], ["ONE"], "the release's take the place of all that were here");
 });
 
+test("nothing gets into the file but figures, days and addresses at SEC, whatever else is kept", () => {
+  const more = { note: "call Jane", until: "2026-12-30", none: "why not", rows: [{ ...row("2026-09-30", 1.5, 1.25), text: "Record results", more: ["words"] }] };
+  store("ONE", more);
+  const names = new Set<string>(), others: unknown[] = [], day = /^\d{4}-\d\d-\d\d$/;
+  JSON.stringify(adjustedToPublish(["ONE"]).ONE, function (this: unknown, key, value: unknown) {
+    if (key && !Array.isArray(this)) names.add(key);
+    if (typeof value === "string" ? !day.test(value) && value !== FILING : value !== null && !["object", "number"].includes(typeof value)) others.push(value);
+    return value;
+  });
+  assert.deepEqual([...names], ["asOf", "splits", "quarters", "older", "years", "growth"]);
+  assert.deepEqual(others, []);
+});
+
+test("an address that isn't one at SEC keeps its row out of the file", () => {
+  store("ONE", { rows: [row("2026-09-30", 1.5), { ...row("2026-06-30", 1), filing: "https://example.com/jane" }] });
+  assert.equal((sent(["ONE"]).ONE as { quarters: unknown[] }).quarters.length, 1);
+});
+
 test("readings of the reader before go along where they are still good, and not where they are in doubt", () => {
   store("ONE", {}, READER - 1);
   store("DOUBT", { said: { x: said("In the text: Adjusted EPS") } }, READER - 1);
