@@ -23,14 +23,14 @@ function offBy(whole: number, part: number, partDays: number, restDays: number):
   return rate > 0 ? Math.abs(Math.log(rate)) : Infinity;
 }
 
-/** The year and its first part as they stood side by side: each version of one with the latest of the other then. */
-function sideBySide(wholes: readonly Fact[], parts: readonly Fact[]): [whole: Fact, part: Fact][] {
-  const then = (list: readonly Fact[], day: string) => list.findLast((f) => f.filed <= day);
-  return [
-    ...wholes.flatMap((whole): [Fact, Fact][] => { const part = then(parts, whole.filed); return part ? [[whole, part]] : []; }),
-    ...parts.flatMap((part): [Fact, Fact][] => { const whole = then(wholes, part.filed); return whole ? [[whole, part]] : []; }),
-  ];
-}
+/**
+ * Each version of the year with its first part as that stood when the year was filed. A first part filed anew after
+ * a year isn't on its footing, unless the year was too.
+ */
+const sideBySide = (wholes: readonly Fact[], parts: readonly Fact[]): [whole: Fact, part: Fact][] => wholes.flatMap((whole): [Fact, Fact][] => {
+  const part = parts.findLast((f) => f.filed <= whole.filed);
+  return part ? [[whole, part]] : [];
+});
 
 /** The quarter by the pair that brings it nearest to the quarters before it, if one was filed anew and the quarter is far better for it. */
 function onOneFooting(quarter: Value, year: Value, lists: readonly (readonly Fact[])[]): Value {
@@ -45,9 +45,21 @@ function onOneFooting(quarter: Value, year: Value, lists: readonly (readonly Fac
   return best && off(year.val, part) - best.off > NEARER ? { ...quarter, val: best.val } : quarter;
 }
 
-/** `quarters` of sales, those worked out from a year with a pair of figures that belong together. `lists` holds all that was filed, by its tag. */
+/** What a last quarter was filed with, where the year less nine months is this much nearer to the quarters before it: twice. */
+const FAR = Math.log(2);
+
+/** A last quarter that was filed: what only a part of the sales was given as, under the name of all of them, gives way to the year less nine months. */
+function asWhole(quarter: Value, year: Value, values: readonly Value[]): Value {
+  const end = dayBefore(quarter.start), part = values.find((v) => v.start === year.start && v.end === end);
+  if (!part || part.val <= 0) return quarter;
+  const val = round(year.val - part.val), off = (last: number) => offBy(part.val + last, part.val, days(year.start, end), days(end, year.end));
+  return off(quarter.val) - off(val) > FAR ? { ...quarter, val, derived: true } : quarter;
+}
+
+/** `quarters` of sales, the last ones of a year from figures that belong together. `lists` holds all that was filed, by its tag. */
 export const withOneFooting = (quarters: readonly Value[], values: readonly Value[], lists: readonly (readonly Fact[])[]): Value[] =>
   quarters.map((q) => {
-    const year = q.derived ? values.find((v) => v.end === q.end && isYear(v)) : undefined;
-    return year ? onOneFooting(q, year, lists) : q;
+    const year = values.find((v) => v.end === q.end && isYear(v));
+    if (!year) return q;
+    return q.derived ? onOneFooting(q, year, lists) : asWhole(q, year, values);
   });
