@@ -8,6 +8,8 @@ import { rows, type Database, type Row, type Statement } from "./d1.ts";
 export const DAY_CALLS = 2000;
 /** Different stocks a day. */
 export const DAY_STOCKS = 1000;
+/** Different past days a day: each has a price of every stock. */
+export const DAY_PAST = 40;
 /** Stocks in one request. */
 export const MOST_STOCKS = 25;
 /** Things changed a day in requests that take many. Each is a row written, and a day has 100,000 for all of us. */
@@ -28,6 +30,8 @@ export interface Limits {
   day(person: string): Promise<void>;
   /** Counts the stocks whose files a person asks for, in one write; refuses all of them with 429 where they are too many. */
   stocks(person: string, symbols: readonly string[]): Promise<void>;
+  /** Counts a past day, written as 2026-12-01, that a person opens; refuses with 429 where they are too many. */
+  past(person: string, opened: string): Promise<void>;
   /** Counts the things that one request changes; refuses with 429 where they are too many. */
   things(person: string, n: number): Promise<void>;
 }
@@ -77,6 +81,17 @@ export function makeLimits(db: Database, limiter: Limiter | undefined, { now = D
       ]);
       if (!found!.results[0]) refuse(401, "Please sign in.");
       if (!found!.results[0].all_in) dayIsOver(`One person can open ${DAY_STOCKS} different stocks a day, and that would be more.`);
+    },
+    async past(person, opened) {
+      const day = dayOf(now());
+      const [, , found] = await db.batch<{ is_in: number }>([
+        db.prepare("INSERT INTO days (day, person) SELECT ?, id FROM people WHERE id = ? ON CONFLICT DO NOTHING").bind(day, person),
+        // Each takes eleven characters, after the first space.
+        db.prepare("UPDATE days SET past = past || ?3 || ' ' WHERE day = ?1 AND person = ?2 AND instr(past, ' ' || ?3 || ' ') = 0 AND length(past) <= 11 * (?4 - 1) + 1").bind(day, person, opened, DAY_PAST),
+        db.prepare("SELECT instr(past, ' ' || ?3 || ' ') > 0 is_in FROM days WHERE day = ?1 AND person = ?2").bind(day, person, opened),
+      ]);
+      if (!found!.results[0]) refuse(401, "Please sign in.");
+      if (!found!.results[0].is_in) dayIsOver(`One person can open ${DAY_PAST} different past days a day, and that would be more.`);
     },
     async things(person, n) {
       const most = () => dayIsOver(`One person can change ${DAY_THINGS} things a day, and that would be more.`);

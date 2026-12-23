@@ -5,7 +5,7 @@ import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } fro
 import type { Rated } from "../shared/strength.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import { withOlder } from "../shared/older.ts";
-import { joined, type Every, type Intraday } from "../shared/intraday.ts";
+import { joined, onDailyShares, type Every, type Intraday } from "../shared/intraday.ts";
 import type { Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
 import type { Frame } from "./arrangement.ts";
@@ -13,6 +13,7 @@ import type { makeChart } from "./chart.ts";
 import { dayText } from "./format.ts";
 import { $ } from "./dom.ts";
 import { makeHeader } from "./header.ts";
+import { fromFiles } from "./files.ts";
 import { enc, get, getGroups, getHistory, getIndex, getWhole } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
@@ -147,7 +148,7 @@ export class StockView {
     if (asked !== this.#current || every !== this.#parts.timeframe()) return;
     const none = { symbol, every, previousClose: null, bars: [], fetchedAt: "" };
     $("#status").textContent = typeof found === "string" ? found : "";
-    asked.within = typeof found === "string" ? none : found;
+    asked.within = typeof found === "string" ? none : onDailyShares(found, asked.history.bars);
     $("#chartside").classList.remove("waiting");
     this.#parts.chart.showIntraday(asked.within, asked.history.bars);
   }
@@ -161,7 +162,7 @@ export class StockView {
     const whole = anotherDay(held.bars, newer?.bars ?? []);
     if (whole) newer = await api<Intraday>(path).catch(() => null);
     if (!newer?.bars.length || asked !== this.#current || asked.within !== held || held.every !== this.#parts.timeframe()) return;
-    asked.within = whole ? newer : { ...held, bars: joined(held.bars, newer.bars) };
+    asked.within = onDailyShares(whole ? newer : { ...held, bars: joined(held.bars, newer.bars) }, asked.history.bars);
     if (whole) this.#parts.chart.showIntraday(asked.within, asked.history.bars);
     else this.#parts.chart.updateIntraday(asked.within, asked.history.bars);
   }
@@ -271,7 +272,15 @@ export class StockView {
   async #loadFigures(history: History) {
     const { symbol } = history;
     if (isIndex(symbol)) return showYears($("#years"), "An index has no company figures.");
-    const figures = await get<Financials>(`financials/${enc(symbol)}`).catch((error: Error) => error.message);
+    const asked = get<Financials>(`financials/${enc(symbol)}`).catch((error: Error) => error.message);
+    // Where the older ones aren't in the file, the server may take seconds: meanwhile those there are.
+    const recent = pastDay() || this.#current?.figures ? null : await fromFiles<Financials>(`recent-financials/${enc(symbol)}`).catch(() => null);
+    if (recent) this.#showFigures(symbol, recent.answer);
+    const figures = await asked;
+    if (!recent || typeof figures !== "string") this.#showFigures(symbol, figures);
+  }
+
+  #showFigures(symbol: string, figures: Financials | string) {
     if (this.symbol !== symbol) return;
     showYears($("#years"), figures);
     if (typeof figures === "string") return;

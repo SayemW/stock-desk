@@ -188,3 +188,9 @@ test("published ratings that are too old aren't used", () => {
   assert.equal(combined(), 1);
   assert.equal(publishedRanks(Date.parse("2026-12-29T18:00:00Z")), null);
 });
+
+test("the tables that took the others' place have what the stocks are counted by, too", () => {
+  for (const table of ["prices", "companies"]) {
+    assert.equal(db.prepare(`PRAGMA index_list(${table})`).all().filter((i) => String(i.name).startsWith(`${table}_counted`)).length, 1, table);
+  }
+});

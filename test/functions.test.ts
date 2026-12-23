@@ -25,7 +25,7 @@ const PAGES: Record<string, string> = { "/index.html": "the app", "/sign-in.html
 /** The app with a file, `/file`, and something of one's own, `/mine`. */
 function open(settings: Partial<Env> = {}) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked });
-  const { app, bySession, byTicket } = makeApp({ DB: d1, ASSETS: { fetch: async (address) => new Response(PAGES[new URL(address).pathname] ?? null, { status: new URL(address).pathname in PAGES ? 200 : 404 }) }, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
+  const { app, bySession, byTicket } = makeApp({ DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, ASSETS: { fetch: async (address) => new Response(PAGES[new URL(address).pathname] ?? null, { status: new URL(address).pathname in PAGES ? 200 : 404 }) }, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
   app.get("/careless", byTicket, () => new Response("prices", { headers: { "cache-control": "public, max-age=60" } }));
   app.on(["GET", "PUT"], "/mine", bySession, (c) => c.text(c.get("person")));
@@ -184,6 +184,19 @@ test("time and a changed list end a session", async () => {
   assert.equal((await sessionsIn(d1, "one", {}, () => end - 1).find(token))?.name, "Eve");
   assert.equal(await sessionsIn(d1, "one", {}, () => end).find(token), null);
   assert.equal(await sessionsIn(d1, "two", {}, () => at).find(token), null);
+});
+
+test("the app marks its owner while one address is invited, and the mark goes with the account", async () => {
+  const alone = open({ WHO: "invited", INVITED: "ann@example.com" }), ann = alone.browser();
+  const owners = ({ sqlite }: Pick<typeof alone, "sqlite">) => sqlite.prepare("SELECT person FROM owner").all().map((r) => r.person);
+  await ann.signIn("ann");
+  const { id } = await me(ann);
+  assert.deepEqual(owners(alone), [id]);
+  await change(ann, "/auth/forget", id!);
+  assert.deepEqual(owners(alone), []);
+  const all = open();
+  await all.browser().signIn("ann");
+  assert.deepEqual(owners(all), []);
 });
 
 test("deleting an account takes everything of that person, in all browsers, and nothing of others", async () => {

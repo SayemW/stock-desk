@@ -4,7 +4,7 @@ import { HttpError } from "./fetch.ts";
 import { readPrices } from "./pass.ts";
 import { allSymbols } from "./symbols.ts";
 import { countsOf } from "../shared/eps-estimate.ts";
-import { GROUP_SESSIONS, groupRating, STRENGTH } from "../shared/formulas.ts";
+import { GROUP_SESSIONS, STRENGTH } from "../shared/formulas.ts";
 import { groupIndexes, indexChange, strongestGroups, type GroupIndex, type Holding } from "../shared/group-index.ts";
 import { assignGroups } from "../shared/groupings.ts";
 import { listingShares, rankGroups, type Group } from "../shared/groups.ts";
@@ -44,7 +44,7 @@ function groupFigures(name: string, index: GroupIndex | undefined, calendar: rea
   const [weekAgo, quarterAgo] = before.map((ranks) => ranks.get(name) ?? null);
   const change = (from: number) => (index ? indexChange(index, from, last) : null);
   return {
-    symbol: groupSymbol(name), name, sector: sectorOf(name), rank, rating: rank === null ? null : groupRating(rank, ranked.length),
+    symbol: groupSymbol(name), name, sector: sectorOf(name), rank,
     weekAgo: weekAgo!, quarterAgo: quarterAgo!,
     change: change(last - 1), halfYearChange: change(last - GROUP_SESSIONS),
     yearChange: change(calendar.findLastIndex((day) => day.slice(0, 4) < calendar[last]!.slice(0, 4))),

@@ -1,5 +1,5 @@
 // Every US-listed stock, from Nasdaq Trader's daily file.
-import { cached } from "./db.ts";
+import { cached, db } from "./db.ts";
 import { politeClient } from "./fetch.ts";
 import type { SymbolInfo } from "../shared/types.ts";
 
@@ -41,11 +41,20 @@ export function parseSymbols(file: string): SymbolInfo[] {
   });
 }
 
-export function allSymbols(maxAge = 24 * 3_600_000): Promise<SymbolInfo[]> {
-  return cached("symbols:3", maxAge, async () => {
+const LIST = "symbols:3";
+/** The list as last read, by when it was fetched: it's asked for several times in most answers, and has thousands of stocks. */
+let held: { at: number; list: SymbolInfo[] } | null = null;
+const fetchedAt = () => Number(db.prepare("SELECT fetched_at FROM cache WHERE key = ?").get(LIST)?.fetched_at ?? 0);
+
+export async function allSymbols(maxAge = 24 * 3_600_000): Promise<SymbolInfo[]> {
+  const at = fetchedAt();
+  if (held && held.at === at && Date.now() - at < maxAge) return held.list;
+  const list = await cached(LIST, maxAge, async () => {
     const res = await get("https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt");
-    const list = parseSymbols(await res.text());
-    if (list.length < 3000) throw new Error("The symbol file looks cut short");
-    return list;
+    const found = parseSymbols(await res.text());
+    if (found.length < 3000) throw new Error("The symbol file looks cut short");
+    return found;
   });
+  held = { at: fetchedAt(), list };
+  return list;
 }

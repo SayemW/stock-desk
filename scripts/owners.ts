@@ -10,11 +10,11 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { DuckDBConnection } from "@duckdb/node-api";
 import { jsonFile } from "./daily-files.ts";
-import { archives, checkQuarters, HOLDERS, NUMBERS, ownerFile, POSITIONS, REPORTING, REPORTS, TABLES, type HolderRow, type NumberRow } from "./owner-counts.ts";
+import { archives, checkQuarters, HOLDERS, NUMBERS, ownerFile, PAGE, POSITIONS, REPORTING, REPORTS, TABLES, type HolderRow, type NumberRow } from "./owner-counts.ts";
+import { counted } from "./owner-releases.ts";
 import { askSec } from "../src/server/sec.ts";
 import { QUARTERS, type OwnerFile } from "../src/shared/owners.ts";
 
-const PAGE = "https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets";
 const quoted = (path: string) => `'${path.replaceAll("'", "''")}'`;
 
 async function connect(folder: string) {
@@ -54,13 +54,11 @@ async function addQuarter(dir: string, { day, path }: { day: string; path: strin
   }
 }
 
-const counted = (dir: string) => readdirSync(dir).flatMap((name) => /^positions-(\d{4}-\d\d-\d\d)\.parquet$/.exec(name)?.[1] ?? []).sort().reverse();
-
 /** All quarters in `dir` together. */
 export async function together(dir: string): Promise<OwnerFile> {
   const conn = await connect(dir);
   try {
-    const all = counted(dir).slice(0, QUARTERS).map((day) => `SELECT *, DATE '${day}' AS day FROM read_parquet(${quoted(join(dir, `positions-${day}.parquet`))})`);
+    const all = counted(readdirSync(dir)).slice(0, QUARTERS).map((day) => `SELECT *, DATE '${day}' AS day FROM read_parquet(${quoted(join(dir, `positions-${day}.parquet`))})`);
     await conn.run(`CREATE TABLE held AS ${all.join(" UNION ALL ")}`);
     const rows = async <T>(sql: string) => (await conn.runAndReadAll(sql)).getRowObjectsJson() as T[];
     return ownerFile(await rows<OwnerFile["quarters"][number]>(REPORTING), await rows<NumberRow>(NUMBERS), await rows<HolderRow>(HOLDERS));

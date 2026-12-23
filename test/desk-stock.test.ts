@@ -74,7 +74,11 @@ test("a company without figures has none, and a receipt has no market value", as
 });
 
 test("quarters and years that aren't all in the file are the server's to answer", async () => {
-  assert.equal(await desk().ask("financials/ABR"), undefined);
+  const { ask } = desk();
+  assert.equal(await ask("financials/ABR"), undefined);
+  // Those there are can be shown meanwhile. OLD has all, and NEW has none.
+  assert.deepEqual((await ask<Financials>("recent-financials/ABR")).quarters.map((q) => q.end), ["2026-03-31", "2026-06-30", "2026-09-30"]);
+  assert.deepEqual([await ask("recent-financials/OLD"), await ask("recent-financials/NEW")], [undefined, undefined]);
 });
 
 test("rows, the market and the indexes", async () => {
@@ -84,6 +88,12 @@ test("rows, the market and the indexes", async () => {
   assert.deepEqual([index.name, index.price, index.epsChange], ["Nasdaq Composite", 799, null]);
   assert.deepEqual(await ask("market"), market);
   assert.deepEqual((await ask<{ symbol: string }[]>("search?q=nasdaq")).map((s) => s.symbol), ["^IXIC"]);
+});
+
+test("the owners are in the stock's file", async () => {
+  const { ask, fetched } = desk();
+  assert.deepEqual(await ask("owners/OLD"), { quarters: [], largest: [] });
+  assert.deepEqual(fetched, ["stock/OLD"]);
 });
 
 test("the ratings before, and why there is none", async () => {
@@ -110,8 +120,8 @@ test("a stock opened by a link is there without the table of all stocks", async 
   assert.deepEqual(fetched, ["stock/OLD", "market", "stock/NOPE", "first"]);
 });
 
-test("an industry group's index is the server's to work out", () => {
-  for (const path of ["history", "row", "values", "financials"]) assert.equal(desk().answer(`${path}/^G-Semiconductors`), null);
+test("of an industry group no stock's figures are asked for", () => {
+  for (const path of ["row", "values", "financials"]) assert.equal(desk().answer(`${path}/^G-Semiconductors`), null);
 });
 
 test("the same stock again needs no other fetch", async () => {
