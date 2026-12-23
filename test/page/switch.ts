@@ -1,6 +1,8 @@
 // Run separately from correctness tests: this measures the speed of the computer too.
 import { TIMES } from "../../scripts/goals.ts";
 import assert from "node:assert/strict";
+import { availableParallelism, loadavg } from "node:os";
+import { setTimeout as wait } from "node:timers/promises";
 import { openBrowser } from "../../scripts/browser.ts";
 import { openDesk, STOCKS } from "./desk.ts";
 
@@ -59,6 +61,11 @@ function report(rows: View[], key: "chart" | "figures", limit: number) {
   return hits >= rows.length * .95;
 }
 
+function reportLoad(when: string) {
+  const load = process.platform === "win32" ? "unavailable" : loadavg()[0]!.toFixed(1);
+  console.log(when, "one-minute load", load, "available CPUs", availableParallelism());
+}
+
 const limit = TIMES["Switch to a stock seen before: everything"]!;
 const desk = await openDesk(stocks.slice(STOCKS.length), { files: true });
 try {
@@ -68,7 +75,11 @@ try {
     await page.tab.waitForSelector("#tablewrap tr[data-symbol]");
     await page.tab.waitForSelector("#years tbody td", { state: "attached" });
     await page.tab.waitForSelector("#chartside:not(.waiting) #legend span", { state: "attached" });
+    // Measure an open list after startup and the deferred panel script. speed:visit covers startup.
+    await wait(4000);
+    reportLoad("Before switches");
     const rows = await page.tab.evaluate(walk, stocks.slice(1).map(s => s.symbol));
+    reportLoad("After switches");
     assert.deepEqual(rows.map(row => row.actual), rows.map(row => row.symbol), "one step per key in list order");
     const chart = report(rows, "chart", limit);
     const figures = report(rows, "figures", limit);
