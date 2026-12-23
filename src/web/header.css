@@ -67,5 +67,7 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 @media (max-width: 760px) {
   body > header, #masthead { height: auto; flex-wrap: wrap; padding: 6px 10px; }
   #masthead { gap: 6px 20px; }
-  #company { flex-basis: 100%; }
+  #company, #facts { flex-basis: 100%; }
+  #facts { justify-content: flex-start; }
+  #last > div:first-child { padding-left: 0; border-left: 0; }
 }
