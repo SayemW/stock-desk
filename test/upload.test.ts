@@ -164,7 +164,14 @@ test("the whole night comes also where the early one failed, and the long way wh
   assert.match(step(early, "Make the early night"), /if: steps\.history\.outputs\.there == 'true'\n/);
   assert.ok(early.steps.findIndex((s) => s.startsWith("name: Send\n")) === early.steps.findIndex((s) => s.startsWith("name: Look once more\n")) + 1);
   assert.match(step(early, "Send"), /if: steps\.still\.outputs\.due == 'true'\n/);
-  assert.match(step(night, "Make the night from it"), /continue-on-error: true\n/);
+  assert.match(step(night, "Make the night from it"), /if: steps\.yahoo\.outputs\.there == 'true'\n {8}continue-on-error: true\n/);
+  // What each step may take leaves the long way its time, and no job reaches its own limit.
+  const minutes = (text: string) => [...(/timeout-minutes: (.+)/.exec(text)?.[1] ?? "").matchAll(/\b\d+\b/g)].map(([n]) => Number(n));
+  assert.ok(minutes(early.head)[0]! >= minutes(step(early, "Make the early night"))[0]! + 20);
+  assert.ok(minutes(night.head)[0]! >= Math.max(...minutes(step(night, "Make the night from it"))) + 180);
+  // Somebody hears of it, once the night is sent.
+  assert.match(step(night, "Say that the short way failed"), /steps\.lean\.outcome != 'success'\n.*exit 1/);
+  assert.ok(night.steps.findIndex((s) => s.startsWith("name: Say that")) > night.steps.findIndex((s) => s.startsWith("name: Send\n")));
   assert.match(step(night, "Make the night with every stock fetched whole"), /if: steps\.yahoo\.outputs\.there == 'true' && steps\.lean\.outcome != 'success'\n/);
   assert.match(step(night, "Send"), /if: steps\.yahoo\.outputs\.there == 'true'\n[^]*'lean' \|\| 'long'/);
 });

@@ -124,7 +124,8 @@ no history yet, cuts the last day off that download to go on from (`scripts/hist
 
 **The daily build uses it twice** (`daily.yml`): the job `early` sends the evening's prices, with the ratings worked out from them and the figures of the
 release before, while SEC's part is still under way. The job `night` then makes the whole night with that evening's release, and takes the prices out of the
-history. Without a history there's no early night, and where the history can't be used or that way fails, `night` fetches every stock whole. Where the form
+history. It looks at each stock's month once more, for
+what Yahoo has mended since. Without a history there's no early night, and `night` fetches every stock whole and leaves a new one. Where that way fails or hangs, it's made as before there was a history, and the job ends red. Where the form
 of the files changes there's no early night either. All that touch the history or the night's files wait for each other, in the group `upload-night`.
 
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for

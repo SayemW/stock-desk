@@ -148,6 +148,8 @@ jobs:
       - name: Make the early night
         id: made
         if: steps.history.outputs.there == 'true'
+        # Its own, below the job's: a job that reaches its limit counts as cancelled.
+        timeout-minutes: 60
         run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night" 0 "$RUNNER_TEMP/history" early
         env:
           DATA_DIR: ${{ github.workspace }}/data
@@ -181,7 +183,7 @@ jobs:
     needs: [build, early]
     if: github.ref == 'refs/heads/main' && !cancelled() && needs.build.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350
     permissions:
       contents: read
     environment: host
@@ -226,11 +228,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      # Where this fails, the long way does it, as it does without a history.
+      # Without a history it fetches every stock whole and leaves a new one. Where it fails or hangs, the long way does it.
       - name: Make the night from it
         id: lean
-        if: steps.history.outputs.there == 'true'
+        if: steps.yahoo.outputs.there == 'true'
         continue-on-error: true
+        timeout-minutes: ${{ steps.history.outputs.there == 'true' && 60 || 165 }}
         run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/lean" 10 "$RUNNER_TEMP/history"
         env:
           DATA_DIR: ${{ github.workspace }}/data
@@ -247,6 +250,10 @@ jobs:
           NIGHT: ${{ steps.lean.outcome == 'success' && 'lean' || 'long' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # The night is online by now, and the evening before stays the history's last.
+      - name: Say that the short way failed
+        if: steps.yahoo.outputs.there == 'true' && steps.lean.outcome != 'success'
+        run: echo "::error::The night was made the long way, as the short one failed. Its step says why." && exit 1
       # Last: a night that was sent stays online also where this fails, and the job's end says so.
       - name: Add the evening to the history
         if: steps.lean.outcome == 'success'
