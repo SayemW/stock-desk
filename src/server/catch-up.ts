@@ -62,6 +62,8 @@ const ASKED_FIRST = 20;
 export interface Steps {
   /** How far it is, where it takes a while: the latest day or the closes of all, then the days of one stock after the other. */
   progress?(step: "closes" | "days", done: number, of: number): void;
+  /** Refused for now, it goes on at `until`. */
+  held?(error: unknown, until: number): void;
   /** The latest prices of all are there, and what follows takes long or changes little. */
   ready?(): void;
   now?: number;
@@ -75,7 +77,7 @@ const fromYahoo = {
 };
 
 /** Asks for each stock by itself. A day that comes with less than what is stored doesn't take its place. Throws where it was refused on the way. */
-async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, progress?: Steps["progress"]) {
+async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, { progress, held }: Pick<Steps, "progress" | "held"> = {}) {
   let trouble: unknown = null, inARow = 0, asked = 0;
   await download([...symbols], async (symbol) => {
     const stored = keptPrices(symbol)?.bars ?? [], isWhole = all.has(symbol);
@@ -84,7 +86,7 @@ async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { 
     const today = newYork(now).day;
     FETCHED.run(symbol, isWhole ? today : "", today);
     return { ...history, bars: keepWhole(history.bars, stored) };
-  }, { since: Infinity, progress: (done, of) => { asked = done; if (of >= MANY) progress?.("days", done, of); } });
+  }, { since: Infinity, held, progress: (done, of) => { asked = done; if (of >= MANY) progress?.("days", done, of); } });
   // One stock that fails is its own matter; so many in a row, or a stop before the end, aren't.
   if (inARow >= 25 || (inARow && asked < symbols.length)) throw trouble as Error;
 }
@@ -102,14 +104,14 @@ async function askFirst(waiting: readonly string[], due: string, ask: (symbols: 
  * Fetches what the stored prices of `symbols`, the most looked at first, lack up to the last closed session. A refusal
  * ends it with an error, and the next look goes on from what is there then. Says whether there was anything to fetch.
  */
-export async function catchUp(symbols: readonly string[], { progress, ready, now = Date.now(), ...given }: Steps = {}): Promise<boolean> {
+export async function catchUp(symbols: readonly string[], { progress, held, ready, now = Date.now(), ...given }: Steps = {}): Promise<boolean> {
   const { client, ...single } = { ...fromYahoo, ...given }, due = dueSession(now), lacks = await lacksOf(due);
   const known = new Set(db.prepare("SELECT symbol FROM prices").all().map((r) => String(r.symbol)));
   for (const symbol of symbols) if (!known.has(symbol)) lacks.set(symbol, { behind: Infinity, gaps: [] });
   const plan = planOf(symbols, lacks, currentSession(now) === due);
   const others = await takeLatest(plan.latest, due, client, progress);
   const alone = new Set([...plan.month, ...plan.all, ...others]), turn = onTurn(symbols.filter((s) => !alone.has(s)), wholeDays(), newYork(now).day);
-  const all = new Set([...plan.all, ...turn]), ask = (some: readonly string[]) => takeEach(some, all, { ...single, now }, alone.size >= MANY ? progress : undefined);
+  const all = new Set([...plan.all, ...turn]), ask = (some: readonly string[]) => takeEach(some, all, { ...single, now }, { held, ...(alone.size >= MANY && { progress }) });
   // Many are days behind: their closes are there in minutes, and the days follow.
   if (alone.size >= MANY) await downloadCloses(symbols.filter((s) => alone.has(s)), { client, progress: (done, of) => progress?.("closes", done, of) });
   if (plan.latest.length || alone.size) ready?.();

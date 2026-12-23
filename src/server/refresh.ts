@@ -93,6 +93,7 @@ async function fillFirst(stocks: readonly SymbolInfo[]) {
       // It's long: let screens and reports fill as it goes.
       if (isStep(done) && done < of) rankSoon();
     },
+    held: (error, until) => stopped(error, null, until),
   });
 }
 
@@ -107,7 +108,7 @@ async function refreshAll() {
       ratings = null;
       await fillFirst(stocks);
     } else {
-      isNew = await catchUp(likelyFirst(symbols), { ready: rankSoon, progress: (step, done, of) => {
+      isNew = await catchUp(likelyFirst(symbols), { ready: rankSoon, held: (error, until) => stopped(error, from, until), progress: (step, done, of) => {
         coming(step === "closes" ? "behind" : "days", from, done, of);
         if (step === "closes" ? SHOWN_EARLY.includes(done) : isStep(done)) rankSoon();
       } });
