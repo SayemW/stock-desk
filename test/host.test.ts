@@ -126,7 +126,7 @@ test("the Worker with the night's files has no address and no code, and only the
 });
 
 test("the tables only gain: the code from before still runs on them, so it can come back", () => {
-  for (const folder of ["migrations", "migrations-past"]) {
+  for (const folder of ["migrations", "migrations-past", "migrations-history"]) {
     for (const file of readdirSync(folder)) {
       const statements = readFileSync(`${folder}/${file}`, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim().replace(/\s+/g, " ")).filter(Boolean);
       for (const one of statements) {

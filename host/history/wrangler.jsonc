@@ -1,0 +1,11 @@
+// The kept history: prices as Yahoo gives them, for the evening's build alone. This file only tells the host's tool
+// where the database and its tables are. No Worker is made of it, and the app's Worker isn't bound to it: what the
+// app gets of it is in the night's files. See scripts/history-store.ts.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "stock-desk-history",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "HISTORY", "database_name": "stock-desk-history", "migrations_dir": "../../migrations-history" }]
+}
