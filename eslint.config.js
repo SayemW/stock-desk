@@ -34,7 +34,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/**/*.js", "eslint.config.js"],
+    files: ["scripts/**/*.js", "packaging/*.mjs", "eslint.config.js"],
     rules: { "no-undef": "off" },
   },
 );

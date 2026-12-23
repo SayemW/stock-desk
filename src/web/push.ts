@@ -30,11 +30,12 @@ worker.addEventListener("push", (event) => {
 
 worker.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const address = `/#${encodeURIComponent(String(event.notification.data ?? ""))}`;
+  // A test message is about no stock: it leaves the page where it is.
+  const symbol = String(event.notification.data ?? ""), address = `/#${encodeURIComponent(symbol)}`;
   event.waitUntil((async () => {
     const [page] = await worker.clients.matchAll({ type: "window" });
     if (!page) return worker.clients.openWindow(address);
-    await page.navigate(address).catch(() => {});
+    if (symbol) await page.navigate(address).catch(() => {});
     return page.focus();
   })());
 });
