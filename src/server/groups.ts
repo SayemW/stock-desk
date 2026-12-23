@@ -55,7 +55,7 @@ function groupFigures(name: string, index: GroupIndex | undefined, calendar: rea
  * Collects the groups one stock at a time; `finish` puts the new ranking in place of the old.
  * `receipts` are the listings that stand for some other number of shares: their size isn't known.
  */
-export function groupsBuilder(companies: ReadonlyMap<string, Company>, index: readonly Bar[], receipts: ReadonlySet<string>) {
+export function groupsBuilder(companies: ReadonlyMap<string, Company>, index: readonly { time: string }[], receipts: ReadonlySet<string>) {
   const calendar = index.slice(-DAYS).map((b) => b.time);
   const days = new Map(calendar.map((day, i) => [day, i]));
   const last = calendar.length - 1, then = Math.max(0, last - GROUP_SESSIONS);
