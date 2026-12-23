@@ -15,3 +15,4 @@ export { rowMenu } from "./row-menu.ts";
 export { technicalPanel } from "./technical.ts";
 export { readYahoo } from "./yahoo-form.ts";
 export { ScreenEditor } from "./screens.ts";
+export { reportBug } from "./bug.ts";

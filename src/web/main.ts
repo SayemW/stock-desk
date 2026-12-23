@@ -9,7 +9,7 @@ import { areNear, fetchAhead } from "./files.ts";
 import { likely, makeAhead, onRest } from "./ahead.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api } from "./api.ts";
-import { loadAhead, mayBeginAnew } from "./build.ts";
+import { loadAhead, loadLater, mayBeginAnew } from "./build.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
@@ -295,6 +295,15 @@ makeTree({
   actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
 });
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
+let lastError: unknown;
+window.addEventListener("error", event => { lastError = event.error; });
+window.addEventListener("unhandledrejection", event => { lastError = event.reason; });
+$("#bug").onclick = $("#report-bug").onclick = () => {
+  void loadLater().then(({ reportBug }) => reportBug({
+    symbol: isGroup(stock.symbol) ? "" : stock.symbol, frame: frames.inUse(), day: pastDay() ?? rankings.day,
+    online: own.person !== null, error: lastError,
+  })).catch(() => alert("Could not open the bug report. Please try again."));
+};
 makeMenu("#more-button", "#more");
 makeMenu("#table-button", "#table-menu");
 document.addEventListener("arrangement-changed", makeLayouts($("#table-menu"), {
