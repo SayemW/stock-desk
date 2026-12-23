@@ -54,7 +54,7 @@ test("an address that isn't one at SEC keeps its row out of the file", () => {
 
 test("readings of the reader before go along where they are still good, and not where they are in doubt", () => {
   store("ONE", {}, READER - 1);
-  store("DOUBT", { said: { x: said("In the text: Adjusted EPS") } }, READER - 1);
+  store("DOUBT", { said: { x: said("In the text: Adjusted EPS") } }, 2);
   assert.deepEqual(Object.keys(sent(["ONE", "DOUBT"])), ["ONE"]);
   takeAdjusted(sent(["ONE", "DOUBT"]));
   assert.equal(adjustedOf("ONE")!.quarters[0]!.now, 1.5);

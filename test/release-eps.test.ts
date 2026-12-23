@@ -339,6 +339,9 @@ test("beside columns of earnings per share, one of sums isn't read, though its r
   // Only the sums have a date over them here, so nothing is left to read.
   const dated = table("|4:Third Quarter Ended", "(Millions)|September 30, 2026|Diluted EPS|September 30, 2025|Diluted EPS", "Adjusted net income and adjusted EPS|38.8|1.83|27.3|1.31");
   assert.deepEqual(read(dated).adjusted, UNKNOWN);
+  // The unit of a whole table isn't such a column.
+  const units = table("|(in millions, except per share data)|2:Quarter Ended", "||Oct. 4, 2026|Sep. 28, 2025", "Diluted earnings per share, excluding special items||1.53|1.55");
+  assert.deepEqual(read(units).adjusted, { now: 1.53, before: 1.55 });
 });
 
 test("the number of shares used, and equity, aren't earnings per share", () => {
