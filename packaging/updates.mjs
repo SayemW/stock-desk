@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {createReadStream, existsSync, mkdirSync, renameSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -24,13 +24,19 @@ const {publicKey,privateKey}=generateKeyPairSync('ed25519');
 const updates={key:publicKey.export({format:'der',type:'spki'}).toString('base64'),feed:`http://127.0.0.1:${server.address().port}/`};
 const system=process.platform+'-'+process.arch, zip=resolve('packaging/dist','Stock-Desk-'+system+'.zip');
 
+// Fine as long as it's only tried; at its first real start it spoils the data and ends.
+const SPOILS=`import {writeFileSync} from 'node:fs'; import {join} from 'node:path'; import {app} from 'electron';
+if(process.env.STOCK_DESK_TRIAL) await import('./real.mjs');
+else { const at=app.getPath('userData'); writeFileSync(join(at,'data','mine'),'spoilt'); writeFileSync(join(at,'Local Storage','mine'),'spoilt'); writeFileSync(join(at,'server-port'),'1'); process.exit(3); }`;
 /** Packs version 0.N.0; a broken one ends before it shows anything. */
 function pack(number,broken=false) {
   const env={...process.env,DESKTOP_UPDATES:JSON.stringify(updates),DESKTOP_SEQUENCE:String(number)};
   execFileSync(process.execPath,['desktop/build.mjs'],{env,stdio:'inherit'});
   const about='desktop/dist/app/package.json';
   writeFileSync(about,JSON.stringify({...JSON.parse(readFileSync(about,'utf8')),version:`0.${number}.0`}));
-  if(broken) writeFileSync('desktop/dist/app/main.mjs','process.exit(3);');
+  const main='desktop/dist/app/main.mjs';
+  if(broken==='later') renameSync(main,'desktop/dist/app/real.mjs');
+  if(broken) writeFileSync(main,broken==='later'?SPOILS:'process.exit(3);');
   execFileSync(process.execPath,['packaging/build.mjs'],{stdio:'inherit'});
   if(process.platform==='linux') {
     rmSync(zip,{force:true});
@@ -60,7 +66,8 @@ async function openAs(version,then=async()=>{}) {
   const port=Number(readFileSync(join(profile,'server-port'),'utf8'));
   if(app.exitCode===null&&app.signalCode===null) await sleep(1000);
   if(app.exitCode===null&&app.signalCode===null) app.kill();
-  else endOthers();
+  // The installed one may still say that it went back, with another version open beside it.
+  try { endOthers(); } catch { /* It was the installed one alone. */ }
   await until('its end',()=>fetch(`http://127.0.0.1:${port}/`).then(()=>false,()=>true),30000);
   await sleep(1500);
 }
@@ -91,6 +98,18 @@ try {
     await until('its removal',async()=>slots().length===1);
   });
   assert.equal(await chosen(versions),second);
+
+  // One that only shows at its first real start that it's broken, when it has the person's data already.
+  const mine=[join(profile,'data','mine'),join(profile,'Local Storage','mine')], port=join(profile,'server-port');
+  assert.equal(existsSync(join(versions,'before-update')),false,'the copy goes once the new version is up');
+  for(const file of mine) writeFileSync(file,'kept');
+  const before=readFileSync(port,'utf8');
+  offer(4,pack(4,'later'));
+  await openAs('0.2.0',()=>until('the spoiling one',async()=>await chosen(versions)!==second));
+  await openAs('0.2.0');
+  assert.deepEqual([...mine,port].map(file=>readFileSync(file,'utf8')),['kept','kept',before]);
+  assert.equal(await chosen(versions),second);
+  console.log('The data is as it was before the version that spoilt it');
 
   // Broken later. That one that hangs is given up after a minute is in the tests.
   const inside=process.platform==='darwin'?'Stock Desk.app/Contents/Resources':'resources';
