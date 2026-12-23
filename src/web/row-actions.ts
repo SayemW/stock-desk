@@ -7,6 +7,7 @@ import { $ } from "./dom.ts";
 import type { Flags } from "./flags.ts";
 import { el } from "./format.ts";
 import type { makeLists } from "./lists.ts";
+import { loadLater } from "./build.ts";
 
 export interface Page {
   flags: Flags;
@@ -31,7 +32,7 @@ const under = (button: Element): Spot => {
 export function makeRowActions(table: HTMLElement, page: Page) {
   let made: Menus | undefined;
   async function menus(act: (all: Menus) => void) {
-    try { made ??= (await import("./later.ts")).rowMenu(page); }
+    try { made ??= (await loadLater()).rowMenu(page); }
     // After an update of the app the file has another name.
     catch { return alert("This couldn't be loaded. Please reload the page."); }
     act(made);
@@ -59,7 +60,7 @@ export function makeRowActions(table: HTMLElement, page: Page) {
   function show() {
     const count = page.picked().length;
     // So that a key's flag is there at once.
-    if (count && !made) import("./later.ts").catch(() => {});
+    if (count && !made) loadLater().catch(() => {});
     selection.hidden = !count;
     many.textContent = `${count} selected ▾`;
     unflag.hidden = page.showing() !== "flagged" || !page.flags.all().length;

@@ -46,7 +46,8 @@ function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked }), files: string[] = [];
   const env: Env = {
     DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, WHO: "anyone",
-    ASSETS: { async fetch(address) {
+    ASSETS: { fetch: async () => new Response(null, { status: 404 }) },
+    NIGHT: { async fetch(address) {
       const { pathname } = new URL(address);
       files.push(pathname);
       if (pathname === "/n/current") return new Response("2026-12-21-2230\n");
@@ -217,7 +218,7 @@ test("a browser where somebody else signs in gets the messages of that person on
 
 test("a broken file of the night is told in the log without a piece of it", async (t) => {
   const { env, timed, price, person } = open(), ann = await person("ann"), log = t.mock.method(console, "error", () => {});
-  env.ASSETS = { fetch: async (address) => new Response(address.endsWith("current") ? "n" : gzipSync('{"day": 123.45 x')) };
+  env.NIGHT = { fetch: async (address) => new Response(address.endsWith("current") ? "n" : gzipSync('{"day": 123.45 x')) };
   await ann.watch("NVDA", null, { kind: "sma50" });
   price("NVDA", 101);
   await timed.minute(env, NOW);

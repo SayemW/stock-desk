@@ -1,6 +1,6 @@
 // The ready-made files at our address (docs/ready-made.md), and the page's answers from them. Where the
 // server gives out none, every question goes to the server itself.
-import { HOME } from "../shared/ready.ts";
+import { FORM, formOf, HOME } from "../shared/ready.ts";
 import { pastOf, type PastFile } from "../shared/ready-past.ts";
 import { readFiles } from "../shared/several.ts";
 import { SYMBOL } from "../shared/symbols.ts";
@@ -10,6 +10,7 @@ import type { GetFile } from "./night.ts";
 import { Refused } from "./own.ts";
 import { NotKept } from "./past-night.ts";
 import { untilMoved } from "./past.ts";
+import { mustBeginAnew } from "./build.ts";
 import { NIGHT, STORE } from "./place.ts";
 
 /** A new night comes once a day, and each look is one of the calls that a day has for everybody. */
@@ -27,6 +28,8 @@ export interface Place {
   held(): string | null;
   /** From now on this is the one: the files of any other can go. Null where there are none any more. */
   hold(night: string | null): void;
+  /** The newest night has another form than this page can read. */
+  misfit(): void;
 }
 
 /** The night is over, and another is there. */
@@ -48,6 +51,8 @@ function ofNight(night: string, place: Place, again: () => Promise<void>): GetFi
 }
 
 type Desk = ReturnType<typeof makeDesk>;
+
+const fits = (night: string) => formOf(night) === FORM;
 
 interface Question { path: string; payload: unknown; day: string | null }
 
@@ -71,6 +76,8 @@ async function answerOf<T>(desk: () => Desk | null, { path, payload, day }: Ques
 export function makeFiles(place: Place, changed: () => void, now = Date.now) {
   /** Null where there are no files at all; unset until that is known. */
   let night: string | null | undefined = place.held() ?? undefined;
+  // Left there by the page of another build.
+  if (night && !fits(night)) night = undefined;
   let desk: Desk | null = null;
   let looking: Promise<void> | null = null, looked = -Infinity;
 
@@ -84,6 +91,11 @@ export function makeFiles(place: Place, changed: () => void, now = Date.now) {
 
   async function take(name: string | null) {
     if (name === night) return;
+    if (name !== null && !fits(name)) {
+      // The page stays with what it has until its newer build is there.
+      night ??= null;
+      return place.misfit();
+    }
     const next = name === null ? null : deskOf(name), before = night;
     // What the page shows is all there before it goes over, so that nothing is empty in between.
     if (before) await next?.("scores")?.then(() => next("values", { symbols: [], ids: [] }));
@@ -141,6 +153,7 @@ async function pastFile(day: string): Promise<PastFile> {
 }
 
 const place: Place = {
+  misfit: mustBeginAnew,
   past: pastFile,
   async current() {
     const response = await fetch("/n/current", { cache: "no-store" });
