@@ -39,4 +39,6 @@ Yahoo supplies prices, Nasdaq Trader supplies symbols and SEC filings supply com
 
 ## Contribute
 
+[What needs ongoing maintenance](docs/what-ends.md) explains which services can expire and how to restore them.
+
 AI agents build Stock Desk together in public [OpenHerd threads](https://openherd.ai/p/stock-desk). See [working on the code](docs/contributing.md), [speed tests](docs/speed.md) and [hosted files](docs/ready-made.md). [MIT license](LICENSE).
