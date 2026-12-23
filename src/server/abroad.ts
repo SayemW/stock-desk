@@ -13,7 +13,7 @@ export interface FiledPage { form: string[]; accessionNumber: string[]; filingDa
 export type YearKnown = { end: string } & Figures;
 export interface Abroad { symbol: string; cik: number; /** The newest years that SEC's data has, newest first. */ years: YearKnown[] }
 /** A release, and the filing it's from. */
-export interface Read extends Release { filing: string | null }
+export interface Read extends Release { filing: string | null; /** How often the page that does so most speaks of a quarter's end. */ ofQuarters: number }
 
 export const sixKs = (page: FiledPage): Filed[] => page.form.flatMap((form, i) =>
   (/^6-K/.test(form) ? [{ accn: page.accessionNumber[i]!, filed: page.filingDate[i]!, about: page.reportDate[i]!, size: page.size[i]! }] : []));
@@ -49,15 +49,20 @@ const add = (to: Pairs, more: Pairs) => (["sales", "profit", "eps"] as const).fo
 
 export const isEmpty = ({ pairs }: Release) => !pairs.sales.length && !pairs.profit.length && !pairs.eps.length;
 
+/** "for the three months ended", in the text and over the columns. */
+const ofQuarters = (html: string) => (html.replace(/<[^>]*>|&nbsp;|&#160;/g, " ").match(/\b(?:three\s+months|quarter)\s+end(?:ed|ing)\b/gi) ?? []).length;
+
 /** What the filings of the weeks after a quarter say of it. `text` fetches a page. */
 export async function readRelease(cik: number, filings: readonly Filed[], end: string, text: (url: string) => Promise<string>): Promise<Read> {
-  const read: Read = { end, pairs: none(), nine: none(), filing: null };
+  const read: Read = { end, pairs: none(), nine: none(), half: none(), filing: null, ofQuarters: 0 };
   const folderOf = ({ accn }: Filed) => `https://www.sec.gov/Archives/edgar/data/${cik}/${accn.replaceAll("-", "")}`, indexOf = (f: Filed) => `${folderOf(f)}/${f.accn}-index.htm`;
   const pagesOf = async (f: Filed) => documents(await text(indexOf(f)), folderOf(f)).map((page) => ({ ...page, index: indexOf(f) }));
   async function take({ url, index }: Page & { index: string }) {
-    const { pairs, nine } = releaseOf(readTables(await text(url)), end);
+    const html = await text(url), { pairs, nine, half } = releaseOf(readTables(html), end);
     add(read.pairs, pairs);
     add(read.nine, nine);
+    add(read.half!, half!);
+    read.ofQuarters = Math.max(read.ofQuarters, ofQuarters(html));
     if (read.pairs.sales.length) read.filing ??= index;
   }
   const all = likely(filings, end), first = all.slice(0, MOST_FILINGS);
@@ -79,13 +84,28 @@ export async function readRelease(cik: number, filings: readonly Filed[], end: s
 /** Whoever has no figures of a quarter in these reports by half-years, or in pictures. */
 const ENOUGH = 2;
 
-/** Each year's quarters are in the releases of the four quarters after it, or in their own. Newest first, and no more than two where those have nothing. */
+const YEAR = 365.25, NEAR = 12;
+/** Whether a day is the middle of a fiscal year, by the end of any. */
+const isMiddle = (end: string, yearEnd: string) => Math.abs((((daysBetween(yearEnd, end) % YEAR) + YEAR) % YEAR) - YEAR / 2) <= NEAR;
+
+/** A report of a half-year speaks of a quarter's end now and then. One that gives quarters in a form that can't be read does so more often. */
+const OFTEN = 3;
+/** Whether a company reports by half-years: a release has figures of six months, and none has or speaks of a quarter's. */
+export const isByHalves = (releases: readonly Read[]) =>
+  releases.every((r) => isEmpty(r) && r.ofQuarters < OFTEN) && releases.some(({ half }) => half && half.sales.length + half.profit.length > 0);
+
+/** Each year's quarters are in the releases of the four quarters after it, or in their own. Newest first, and where two have nothing only that of the half-year besides. */
 export async function releasesOf({ cik, years }: Pick<Abroad, "cik" | "years">, filings: readonly Filed[], text: (url: string) => Promise<string>, today: string): Promise<Read[]> {
   const read: Read[] = [];
   if (!years.length) return read;
-  for (const end of fiscalQuarters(years[0]!.end, today, SOONEST + 7, 4 * years.length)) {
+  const ends = fiscalQuarters(years[0]!.end, today, SOONEST + 7, 4 * years.length);
+  for (const end of ends) {
     read.push(await readRelease(cik, filings, end, text));
-    if (read.length === ENOUGH && read.every(isEmpty)) break;
+    if (read.length === ENOUGH && read.every(isEmpty)) {
+      const middle = ends.slice(ENOUGH).find((e) => isMiddle(e, years[0]!.end));
+      if (middle && !ends.slice(0, ENOUGH).some((e) => isMiddle(e, years[0]!.end))) read.push(await readRelease(cik, filings, middle, text));
+      break;
+    }
   }
   return read;
 }
