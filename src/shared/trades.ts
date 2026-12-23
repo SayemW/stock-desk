@@ -7,6 +7,8 @@ export interface Trade { symbol: string; price: number; at: number; day: string;
 
 /** A trade so far from the last price, as a part of it, only counts once the next one says about the same. */
 const ODD = 0.05, ABOUT = 0.01;
+/** So long after it one that was far off is still remembered, in ms. */
+const DOUBTED = 60_000;
 /** Clocks differ a little. One from further ahead is a mistake. */
 const AHEAD = 60_000;
 /** So many are held while the server has nothing newer. */
@@ -28,11 +30,11 @@ const closeOf = (today: Today | null, { symbol, day }: Trade) => (today?.symbol 
 
 /** Tells which trades count, given the last price of each stock: one that's far off waits for the next. */
 export function makeDoubts() {
-  const odd = new Map<string, number>();
-  return (symbol: string, price: number, last: number | null): boolean => {
-    const doubted = odd.get(symbol), isLikely = last === null || isNear(price, last, ODD) || (doubted !== undefined && isNear(price, doubted, ABOUT));
+  const odd = new Map<string, Pick<Trade, "price" | "at">>();
+  return ({ symbol, price, at }: Trade, last: number | null): boolean => {
+    const doubted = odd.get(symbol), isLikely = last === null || isNear(price, last, ODD) || (!!doubted && at - doubted.at < DOUBTED && isNear(price, doubted.price, ABOUT));
     if (isLikely) odd.delete(symbol);
-    else odd.set(symbol, price);
+    else odd.set(symbol, { price, at });
     return isLikely;
   };
 }
@@ -46,7 +48,7 @@ export function makeTrades() {
       if (held[0]?.symbol !== trade.symbol) held = [];
       const last = held.at(-1), before = last?.price ?? closeOf(today, trade);
       if (last && trade.at < last.at) return false;
-      if (!isLikely(trade.symbol, trade.price, before)) return false;
+      if (!isLikely(trade, before)) return false;
       held.push(trade);
       if (held.length > MOST) held = [highest(held), lowest(held), ...held.slice(-MOST / 2)];
       return true;

@@ -37,7 +37,7 @@ export interface TradesOptions {
   live: {
     /** Has the server asked about the open stock. */
     opened: () => void;
-    /** Whether trades come by themselves, so that the server needn't be asked about the rows so often. */
+    /** Whether the rows' trades come by themselves, so that the server needn't be asked about the rows so often. */
     heard: (isOn: boolean) => void;
   };
   stock: Shown;
@@ -57,7 +57,8 @@ export function makeRowTrades(latest: (symbol: string) => LiveQuote | undefined,
     const quotes = Object.fromEntries(fresh);
     drawing = undefined;
     fresh = new Map();
-    show(quotes);
+    // On a past day the table has that day's prices.
+    if (!pastDay()) show(quotes);
   }
   /** Another stock is open. */
   function stepped() {
@@ -65,10 +66,11 @@ export function makeRowTrades(latest: (symbol: string) => LiveQuote | undefined,
     clearTimeout(drawing);
     drawing = window.setTimeout(draw, STEPPED);
   }
-  function add({ symbol, price, at, before }: Trade) {
+  function add(trade: Trade) {
+    const { symbol, price, at, before } = trade;
     const known = fresh.get(symbol) ?? latest(symbol), had = known && isSameDay(known, { at }) ? known : null;
     // A day that's over is final.
-    if (had?.whole || (had && at < had.at) || !isLikely(symbol, price, had?.price ?? null)) return;
+    if (had?.whole || (had && at < had.at) || !isLikely(trade, had?.price ?? null)) return;
     const close = (had && closeBefore(had)) ?? before;
     fresh.set(symbol, { price, change: close ? percentChange(price, close) : null, at });
     drawing ??= window.setTimeout(draw, ROWS_DRAWN);
@@ -103,8 +105,11 @@ export function startTrades({ open, rows, live, stock, outside, show }: TradesOp
     open, heard: outside, look: outside, ended: () => live.heard(false),
     rows: () => (pastDay() ? [] : [...rows(BESIDE), ...rows(-BESIDE)].filter((symbol) => !isGroup(symbol) && !symbol.startsWith("^"))),
     traded(trade) {
-      live.heard(true);
-      if (trade.symbol !== open()) return others.add(trade);
+      if (trade.symbol !== open()) {
+        // Not for the open one's: they say nothing of the rows.
+        live.heard(true);
+        return others.add(trade);
+      }
       if (!trades.add(trade, stock.today)) return;
       fresh.push(trade);
       drawing ??= window.setTimeout(draw, DRAWN);

@@ -3,6 +3,7 @@ import { beforeEach, mock, test } from "node:test";
 import type { LiveQuote } from "../src/shared/live.ts";
 import { newestOf } from "../src/web/live.ts";
 import { makeRowTrades } from "../src/web/live-trades.ts";
+import { setPastDay } from "../src/web/past.ts";
 
 const NOON = Date.parse("2026-12-23T17:00:00Z"), DAY = "2026-12-23";
 let shown: Record<string, LiveQuote>[] = [], known: Record<string, LiveQuote> = {}, add: ReturnType<typeof makeRowTrades>["add"], stepped: () => void;
@@ -50,6 +51,30 @@ test("one that's far off waits for the next, each stock by itself; an older one 
   trade("WMT", 90.5, 5);
   mock.timers.tick(1000);
   assert.deepEqual(Object.entries(shown[0]!).map(([symbol, { price }]) => [symbol, price]), [["KO", 50.1], ["PG", 130.5]]);
+});
+
+test("two far-off trades a minute apart don't make each other likely", () => {
+  known = { KO: { price: 50, change: 0, at: NOON } };
+  trade("KO", 60, 1);
+  trade("KO", 60, 60_001);
+  mock.timers.tick(1000);
+  assert.equal(shown.length, 0);
+  trade("KO", 60.1, 60_002);
+  mock.timers.tick(1000);
+  assert.equal(shown[0]!.KO!.price, 60.1);
+});
+
+test("what waits to be drawn doesn't get into a past day", () => {
+  trade("KO", 50);
+  mock.timers.tick(500);
+  setPastDay("2026-10-05");
+  mock.timers.tick(1000);
+  setPastDay(null);
+  mock.timers.tick(5000);
+  assert.equal(shown.length, 0);
+  trade("KO", 51, 9000);
+  mock.timers.tick(1000);
+  assert.equal(shown[0]!.KO!.price, 51);
 });
 
 test("the first trade of a day counts however far it is from the evening before", () => {
