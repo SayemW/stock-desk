@@ -5,6 +5,7 @@ import { onlineOf, type Env } from "./app.ts";
 import { pastDays } from "./limits.ts";
 import { days, minutes } from "./prices.ts";
 import { ruleOf } from "../server/online.ts";
+import { tagOf } from "../shared/alerts.ts";
 import { pastPush, inLine, sendNext, type Message, type Sent } from "./push.ts";
 import { checkAlerts, turn, type Known, type Met, type Source } from "../shared/alert-check.ts";
 import { newYork } from "../shared/calendar.ts";
@@ -16,6 +17,10 @@ import type { KnownFile } from "../shared/ready.ts";
  * its 10 ms of processor time are the narrower limit.
  */
 export const MOST_WATCHED = 300;
+/** The clock's settings at the host, in UTC. Trading hours in New York, summer and winter, with an hour after for a last look. */
+export const EVERY_MINUTE = "* 13-22 * * MON-FRI";
+export const DAILY = "7 0 * * *";
+
 /** Alerts marked as met in one minute, which takes five of the 50 statements each. The others are found again in the next. */
 export const MOST_MET = 4;
 
@@ -47,7 +52,7 @@ const AVERAGES = { sma50: "50-day average", sma200: "200-day average" };
 export function messageOf({ symbol, kind, above }: Waiting, { at, level }: Pick<Met<unknown>, "at" | "level">): Message {
   const way = above ? "above" : "below", price = level.toFixed(2);
   const { minutes: past } = newYork(at), clock = `${Math.floor(past / 60)}:${String(past % 60).padStart(2, "0")}`;
-  return { symbol, title: `${symbol} ${way} ${kind === "price" ? price : `its ${AVERAGES[kind]}, ${price}`}`, body: `At ${clock}, New York time` };
+  return { symbol, tag: tagOf({ symbol, kind, above }, { at, level }), title: `${symbol} ${way} ${kind === "price" ? price : `its ${AVERAGES[kind]}, ${price}`}`, body: `At ${clock}, New York time` };
 }
 
 /** The earliest first, by turns: each person's first, then each one's second. Nobody's many hold up the others. */

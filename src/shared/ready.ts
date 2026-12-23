@@ -49,6 +49,10 @@ export function financialsOf({ company, older }: Pick<StockFile, "company" | "ol
   return older && allFigures(company, older);
 }
 
+/** The quarters and years the company is stored with, where those before them aren't in the file; else null. */
+export const recentFinancials = ({ company, older }: Pick<StockFile, "company" | "older">): Financials | null =>
+  company && !older && company.years.length + company.quarters.length ? allFigures(company, null) : null;
+
 export interface MarketFile {
   /** The session that the whole set is of. */
   day: string;

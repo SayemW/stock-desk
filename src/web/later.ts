@@ -5,6 +5,7 @@ export { basesPanel } from "./bases-panel.ts";
 export { checklist } from "./checklist.ts";
 export { industryPanel } from "./industry-panel.ts";
 export { marketPanel } from "./market-panel.ts";
+export { showMessages } from "./messages.ts";
 export { newsPanel } from "./news-panel.ts";
 export { notesPanel } from "./notes-panel.ts";
 export { numbersPanel } from "./numbers.ts";

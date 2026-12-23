@@ -74,7 +74,11 @@ test("a company without figures has none, and a receipt has no market value", as
 });
 
 test("quarters and years that aren't all in the file are the server's to answer", async () => {
-  assert.equal(await desk().ask("financials/ABR"), undefined);
+  const { ask } = desk();
+  assert.equal(await ask("financials/ABR"), undefined);
+  // Those there are can be shown meanwhile. OLD has all, and NEW has none.
+  assert.deepEqual((await ask<Financials>("recent-financials/ABR")).quarters.map((q) => q.end), ["2026-03-31", "2026-06-30", "2026-09-30"]);
+  assert.deepEqual([await ask("recent-financials/OLD"), await ask("recent-financials/NEW")], [undefined, undefined]);
 });
 
 test("rows, the market and the indexes", async () => {

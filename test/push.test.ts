@@ -45,7 +45,7 @@ globalThis.fetch = async (input, init) => {
 function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked }), files: string[] = [];
   const env: Env = {
-    DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, WHO: "anyone",
+    DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, WHO: "anyone",
     ASSETS: { async fetch(address) {
       const { pathname } = new URL(address);
       files.push(pathname);
@@ -81,7 +81,7 @@ test("an alert that is met reaches the person's device once, encrypted and signe
   assert.deepEqual(await timed.minute(env, NOW), { stocks: 1, met: 0, later: 0, failed: 0, sent: 0, again: 0, given_up: 0, waited: 0 });
   price("NVDA", 181, NOW + MINUTE);
   assert.deepEqual(await timed.minute(env, NOW + MINUTE), { stocks: 1, met: 1, later: 0, failed: 0, sent: 1, again: 0, given_up: 0, waited: 0 });
-  assert.deepEqual(ann.read(pushed[0]!.body), { symbol: "NVDA", title: "NVDA above 180.50", body: "At 12:31, New York time" });
+  assert.deepEqual(ann.read(pushed[0]!.body), { symbol: "NVDA", tag: "NVDA price above 180.50 2026-12-22", title: "NVDA above 180.50", body: "At 12:31, New York time" });
   assert.deepEqual([pushed[0]!.redirect, count("push_waiting"), (await alertChecks(d1)).checked], ["manual", 0, NOW + MINUTE]);
   assert.ok(!Buffer.from(pushed[0]!.body).includes("NVDA"));
 
@@ -190,7 +190,7 @@ test("one person's many alerts hold up nobody else's, neither marked nor in line
 test("a person is told of so many alerts a day, and the others are marked all the same", async () => {
   const { env, timed, price, person, sqlite } = open(), ann = await person("ann");
   await ann.allow();
-  sqlite.prepare("INSERT INTO days (day, person, calls, told) VALUES ('2026-12-22', ?, 20, ?)").run(ann.id, MOST_TOLD - 1);
+  sqlite.prepare("INSERT OR REPLACE INTO days (day, person, calls, told) VALUES ('2026-12-22', ?, 20, ?)").run(ann.id, MOST_TOLD - 1);
   for (const symbol of ["A", "B"]) {
     await ann.watch(symbol, 100);
     price(symbol, 101);
