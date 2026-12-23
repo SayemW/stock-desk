@@ -59,6 +59,7 @@ const installed=join(base,'installed'), versions=join(profile,'versions'), opene
 async function openAs(version,then=async()=>{}) {
   rmSync(opened,{force:true});
   const start=Date.now(), app=spawn(program(installed),['--user-data-dir='+profile],{stdio:'inherit'});
+  const gone=new Promise(done=>app.once('exit',()=>done(true)));
   await until('version '+version,()=>existsSync(opened)&&readFileSync(opened,'utf8')===version);
   console.log('Opened',version,'after ms',Date.now()-start);
   await then();
@@ -68,6 +69,8 @@ async function openAs(version,then=async()=>{}) {
   if(app.exitCode===null&&app.signalCode===null) app.kill();
   // The installed one may still say that it went back, with another version open beside it.
   try { endOthers(); } catch { /* It was the installed one alone. */ }
+  // Whatever still stands there would keep this script from ending, too.
+  if(!await Promise.race([gone,sleep(5000)])) { console.log('Ended by force'); app.kill('SIGKILL'); }
   await until('its end',()=>fetch(`http://127.0.0.1:${port}/`).then(()=>false,()=>true),30000);
   await sleep(1500);
 }
