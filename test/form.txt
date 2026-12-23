@@ -190,6 +190,7 @@ stock.measured.before.fifty.volume: number
 stock.measured.before.fifty: null
 stock.measured.before.ranges: null | number
 stock.measured.before: null
+stock.measured.closesOnly?: boolean
 stock.measured.name: string
 stock.measured.partial: boolean
 stock.measured.priceDay: string
