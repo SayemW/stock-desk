@@ -147,11 +147,13 @@ function sayUnfilled(error: unknown): number {
 }
 
 let refreshing = false;
+/** Whether newer prices or figures may still come from the look that is under way. */
+let looking = false;
 
 /** Brings all data up to date. Our own downloads are only for what the published data lacks, or has too old. */
 export async function refresh() {
   if (refreshing) return;
-  refreshing = true;
+  refreshing = looking = true;
   try {
     const changed = await updatePublished();
     if (await fillFirstTrades().catch(sayUnfilled)) await rank();
@@ -159,13 +161,14 @@ export async function refresh() {
     if (!covered("prices")) await refreshAll();
     else if (changed) await rank();
     if (!covered("companies")) await refreshCompanies();
+    looking = false;
     const funds = await updateOwners();
     // Last, as it takes some minutes the first time, and the ratings hardly need it.
     if (await downloadShareCounts(await allSymbols()) || funds) await rank();
   } catch (error) {
     console.error("Couldn't bring the data up to date:", (error as Error).message);
   } finally {
-    refreshing = false;
+    refreshing = looking = false;
   }
 }
 
@@ -179,5 +182,5 @@ export const priceStatus = async () => bulkStatus(await stockSymbols(), download
 export const figureStatus = async () => companyStatus(await stockSymbols(), fetchingCompanies);
 
 export async function status() {
-  return { ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, lateSince: lateSince(), ratingsFrom: standIns()?.prices?.date ?? null };
+  return { ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), ratingsFrom: standIns()?.prices?.date ?? null };
 }

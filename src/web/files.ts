@@ -4,7 +4,7 @@ import { FORM, formOf, HOME } from "../shared/ready.ts";
 import { pastOf, type PastFile } from "../shared/ready-past.ts";
 import { readFiles } from "../shared/several.ts";
 import { SYMBOL } from "../shared/symbols.ts";
-import { answered, patiently } from "./answer.ts";
+import { answered, patiently, reach } from "./answer.ts";
 import { makeDesk } from "./desk.ts";
 import type { GetFile } from "./night.ts";
 import { Refused } from "./own.ts";
@@ -146,7 +146,7 @@ async function clearBut(night: string | null) {
 async function pastFile(day: string): Promise<PastFile> {
   const signal = untilMoved(), address = addressOf("past", day), files = await store(), held = await files?.match(address, { ignoreVary: true });
   if (held) return pastOf(held);
-  const response = await patiently(() => fetch(address, { signal, ...(files && { cache: "no-store" as const }) }));
+  const response = await patiently(() => reach(address, { signal, ...(files && { cache: "no-store" as const }) }));
   if (!response.ok) return answered<never>(response);
   files?.put(address, response.clone()).then(() => localStorage.getItem(NIGHT) === null && files.delete(address)).catch(() => {});
   return pastOf(response);
@@ -164,7 +164,7 @@ const place: Place = {
     const address = addressOf(night, name), files = await store(), held = await files?.match(address, { ignoreVary: true });
     if (held) return held.json();
     // In one store only, and that is the one which can be cleared.
-    const response = await fetch(address, files ? { cache: "no-store" } : {});
+    const response = await reach(address, files ? { cache: "no-store" } : {});
     if (response.ok) {
       // One that was still on its way when its night ended isn't kept either.
       files?.put(address, response.clone()).then(() => gone.has(night) && files.delete(address)).catch(() => {});

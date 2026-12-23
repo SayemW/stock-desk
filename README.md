@@ -103,6 +103,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 
 `npm run speed` times the app in a real browser; [docs/speed.md](docs/speed.md) says how and has the results.
 
+What would stop by itself if nobody worked on the app any more, and what to do then: [docs/what-ends.md](docs/what-ends.md).
+
 ## What it does
 
 ### Finding and flipping through stocks
@@ -141,6 +143,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 - Highs and lows marked with their prices, and earnings dates with the change; pointing at one opens a card
   with the quarter's EPS and sales. Under Indicators you can
   switch on splits, the first trading day, an index's days of heavy selling, and average volume.
+- A quarter that's reported but not in SEC's data yet has its box all the same: "reported 9 Dec, figures to follow".
 - Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see
   red and green apart, which a test measures.
 - Over the chart, the company at a glance: last price and change, volume against its
