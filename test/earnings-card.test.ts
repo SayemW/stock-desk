@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Bar, Financials, Period } from "../src/shared/types.ts";
+import type { Bar, Financials, Period, ShownPeriod } from "../src/shared/types.ts";
 import { awaited, barsAhead, marksOf, reported } from "../src/web/earnings-card.ts";
 import { makeEarningsMarks } from "../src/web/earnings-marks.ts";
 import { fakeChart } from "./fake-chart.ts";
 
-const quarter = (end: string, announced: string | null, more: Partial<Period> = {}) =>
+const quarter = (end: string, announced: string | null, more: Partial<ShownPeriod> = {}) =>
   ({ start: "", end, eps: 1.3, sales: 57e9, epsChange: null, salesChange: null, epsDerived: false, salesDerived: false, announced, ...more }) as Period;
 const before = quarter("2025-10-26", "2025-11-19");
 const texts = (q: Period, ...more: [string?, string?]) => reported(q, [before, q], ...more).lines.map((l) => [l.text, l.change ?? ""].join("|"));
@@ -27,6 +27,13 @@ test("a card says in words what is from a loss, estimated, adjusted or missing",
   assert.match(adjusted[3]!, /^Adjusted by the company: .*Official \(GAAP\): 1\.50, \+15\.4%/);
   assert.deepEqual(texts(quarter("2026-10-25", "2026-11-19", { eps: null, sales: null })).slice(1), ["EPS —|", "Sales —|"]);
   assert.match(awaited("2027-02-18").day, /^about 18 Feb 2027$/);
+});
+
+test("results without figures yet have a card and a mark that say so", () => {
+  const q = quarter("2026-11-27", "2026-12-09", { eps: null, sales: null, awaited: true });
+  assert.deepEqual(texts(q, "", "2027-03-10"), ["Quarter ended Nov 2026|", "Figures to follow, once SEC's data has the quarterly report|", "Next expected about 10 Mar 2027|"]);
+  const [mark] = marksOf({ quarters: [q], years: [], note: null }, [{ time: "2026-12-09" } as Bar], "D", null);
+  assert.deepEqual([mark!.text, mark!.end], ["EPS to follow", "2026-11-27"]);
 });
 
 test("results to come stand as many bars after the last as there are sessions, weeks or months", () => {
