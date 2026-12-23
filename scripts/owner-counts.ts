@@ -1,6 +1,6 @@
 // How SEC's Form N-PORT files become what the Owners panel shows. The input tables have the names and
 // columns of SEC's own files, all as text.
-import { QUARTERS, type FundHolding, type OwnerFile, type StockOwners } from "../src/shared/owners.ts";
+import { QUARTERS, type OwnerFile, type StockOwners } from "../src/shared/owners.ts";
 
 /** Where SEC lists the files. */
 export const PAGE = "https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets";
@@ -103,12 +103,59 @@ FROM held JOIN stocks USING (cusip) WHERE coalesce(held.price * ${NOTHING} >= st
 const COMPARED = 4;
 const LARGEST = 20;
 
-/** `held` has the positions of all quarters, with their `day`. An older name of a stock counts for today's. */
+/** A ticker goes to another company now and then. Where fewer than this part of the old shares' funds have the new ones after the change, it did. */
+const STAYED = 0.2;
+/** Where more than this many times the funds have the new shares, those before were only the receipts in New York: of AZN funds had more in London. */
+const HOME = 2;
+/** Fewer funds than this say too little about that. */
+const ENOUGH = 15;
+/** In dollars; written down to less, as in Moscow or at a company wound up long ago, it's no holding any more. */
+const WORTH_SOMETHING = "coalesce(price >= 0.001, true)";
+/** A right to later payments bears the ticker too, is worth less than one part in this many, and funds have both. After a split none has old and new shares. */
+const RIGHT = 3;
+
+/**
+ * Which stock of today a CUSIP is, of the positions of all quarters with their `day`, in `held`. An older name counts for
+ * today's. Left out is what only has the ticker: B was Barnes before it was Barrick, and GOLD was Barrick.
+ */
+export const OURS = `
+CREATE OR REPLACE TABLE ours AS
+WITH numbered AS MATERIALIZED (SELECT cusip, symbol, fund, price, dense_rank() OVER (ORDER BY day) AS n FROM held WHERE ${WORTH_SOMETHING}),
+by_quarter AS MATERIALIZED (SELECT cusip, n, any_value(symbol) AS called, count(DISTINCT fund) AS funds, any_value(price) AS price FROM numbered GROUP BY cusip, n),
+today AS (SELECT cusip, arg_max(called, n) AS symbol, min(n) AS first, max(n) AS last, arg_max(price, n) AS price FROM by_quarter GROUP BY cusip),
+main AS (SELECT symbol, arg_max(cusip, (n, funds)) AS main FROM by_quarter JOIN today USING (cusip) GROUP BY symbol),
+others AS MATERIALIZED (
+  -- The last quarter before the stock's own shares are there, or the other's last if both were, and the one after the change.
+  SELECT t.cusip, t.symbol, main, m.price AS main_price, before, least(greatest(before, m.first) + 1, (SELECT max(n) FROM by_quarter)) AS after
+  FROM today t JOIN main USING (symbol) JOIN today m ON m.cusip = main,
+    LATERAL (SELECT CASE WHEN m.first > t.first THEN least(t.last, m.first - 1) ELSE t.last END AS before)
+  WHERE t.cusip <> main
+), stay AS (
+  SELECT o.cusip, count(DISTINCT a.fund) AS funds, count(DISTINCT b.fund) AS stayed
+  FROM others o JOIN numbered a ON a.cusip = o.cusip AND a.n = o.before
+  LEFT JOIN numbered b ON b.cusip = o.main AND b.n = o.after AND b.fund = a.fund
+  WHERE left(o.cusip, 6) <> left(o.main, 6) AND NOT EXISTS (SELECT 1 FROM numbered s WHERE s.cusip = o.cusip AND s.n = o.after AND s.fund = a.fund)
+  GROUP BY o.cusip
+), all_funds AS (
+  SELECT t.symbol, n, count(DISTINCT fund) AS funds FROM numbered JOIN today t USING (cusip) GROUP BY t.symbol, n
+), beside AS (
+  SELECT o.cusip, q.n, any_value(q.funds) AS funds, count(DISTINCT b.fund) AS having_both
+  FROM others o JOIN by_quarter q ON q.cusip = o.cusip AND q.price * ${RIGHT} < (SELECT price FROM by_quarter m WHERE m.cusip = o.main AND m.n = q.n)
+  JOIN numbered a ON a.cusip = o.cusip AND a.n = q.n JOIN numbered b ON b.cusip = o.main AND b.n = q.n AND b.fund = a.fund GROUP BY o.cusip, q.n
+), another AS (
+  SELECT cusip FROM stay WHERE funds >= ${ENOUGH} AND stayed < ${STAYED} * funds
+  UNION SELECT cusip FROM beside WHERE having_both >= 3 AND having_both >= 0.3 * funds
+  UNION SELECT o.cusip FROM others o JOIN today t ON t.cusip = o.main JOIN all_funds a ON a.symbol = o.symbol AND a.n = o.before JOIN all_funds b ON b.symbol = o.symbol AND b.n = o.after
+    WHERE left(o.cusip, 6) <> left(o.main, 6) AND t.first > o.before AND o.after - o.before <= 2 AND a.funds >= ${ENOUGH} AND b.funds > ${HOME} * a.funds
+  -- It had the ticker while the stock itself had another.
+  UNION SELECT o.cusip FROM others o JOIN by_quarter a ON a.cusip = o.cusip AND a.called = o.symbol JOIN by_quarter b ON b.cusip = o.main AND b.n = a.n AND b.called <> o.symbol
+)
+SELECT cusip, symbol FROM today WHERE cusip NOT IN (SELECT cusip FROM another)`;
+
 const RENAMED = `
-WITH today AS (SELECT cusip, arg_max(symbol, day) AS symbol FROM held GROUP BY cusip),
-same AS (
-  SELECT day, t.symbol, fund, any_value(name) AS name, any_value(month) AS month, sum(shares) AS shares, sum(percent) AS percent
-  FROM held JOIN today t USING (cusip) GROUP BY day, t.symbol, fund
+WITH same AS (
+  SELECT day, o.symbol, fund, any_value(name) AS name, any_value(month) AS month, sum(shares) AS shares, sum(percent) AS percent
+  FROM held JOIN ours o USING (cusip) WHERE ${WORTH_SOMETHING} GROUP BY day, o.symbol, fund
 )`;
 
 /**
@@ -143,22 +190,35 @@ FROM same JOIN largest USING (symbol, fund) ORDER BY symbol, fund, day DESC`;
 export interface NumberRow { symbol: string; day: string; funds: number; shares: [number, number, number] }
 export interface HolderRow { symbol: string; fund: string; day: string; name: string; month: number; shares: number; percent: number }
 
+/**
+ * Whether a stock's oldest quarter is from before it was listed: funds that report a month after the quarter's end have it
+ * already, the others can't. Of a stock with few funds these may be all, but then there aren't many more a quarter later.
+ */
+const notYet = ({ funds, shares: [before, at, after] }: NumberRow, next: NumberRow | undefined) =>
+  funds >= 10 && before + at < 0.02 * after && (!next || next.funds >= 1.5 * funds);
+
 /** The file the app reads. `quarters` are the days with the number of funds that reported, newest first. */
 export function ownerFile(quarters: OwnerFile["quarters"], numbers: readonly NumberRow[], holders: readonly HolderRow[]): OwnerFile {
   const at = new Map(quarters.map(({ day }, i) => [day, i])), stocks: Record<string, StockOwners> = {};
-  for (const { symbol, day, funds, shares } of numbers) {
-    const stock = (stocks[symbol] ??= { funds: quarters.map(() => null), shares: quarters.map(() => null), largest: [] });
-    stock.funds[at.get(day)!] = funds;
-    stock.shares[at.get(day)!] = shares;
+  for (const [symbol, newestFirst] of Map.groupBy(numbers, (n) => n.symbol)) {
+    const rows = notYet(newestFirst.at(-1)!, newestFirst.at(-2)) ? newestFirst.slice(0, -1) : newestFirst;
+    if (!rows.length) continue;
+    const stock: StockOwners = (stocks[symbol] = { funds: quarters.map(() => null), shares: quarters.map(() => null), largest: [] });
+    for (const { day, funds, shares } of rows) {
+      stock.funds[at.get(day)!] = funds;
+      stock.shares[at.get(day)!] = shares;
+    }
   }
   const compared = quarters.slice(0, COMPARED);
   for (const rows of Map.groupBy(holders, (h) => `${h.symbol} ${h.fund}`).values()) {
     const [newest] = rows as [HolderRow];
     const of = new Map(rows.map((r) => [r.day, r.shares]));
-    const holding: FundHolding = [newest.name, newest.month, compared.map(({ day }) => of.get(day) ?? 0), newest.percent];
-    stocks[newest.symbol]?.largest.push(holding);
+    const stock = stocks[newest.symbol], unknown = stock?.funds.indexOf(null) ?? -1;
+    // Back to where nothing is known of the stock: a 0 there would say that the fund bought all it has since.
+    const known = unknown < 0 ? compared : compared.slice(0, unknown);
+    stock?.largest.push([newest.name, newest.month, known.map(({ day }) => of.get(day) ?? 0), newest.percent]);
   }
-  for (const { largest } of Object.values(stocks)) largest.sort((a, b) => b[2][0]! - a[2][0]!);
+  for (const { largest } of Object.values(stocks)) largest.sort((a, b) => (b[2][0] ?? 0) - (a[2][0] ?? 0));
   return { quarters, stocks };
 }
 
