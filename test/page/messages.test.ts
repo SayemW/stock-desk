@@ -8,6 +8,8 @@ const [first, second] = STOCKS.map((s) => s.symbol) as [string, string];
 let desk: Awaited<ReturnType<typeof openDesk>>, page: Page;
 /** What the server of the online version has of this browser. */
 let endpoint: string | null = null;
+/** How it answers a test message. */
+let answer: { status: number; json?: { error: string } } = { status: 204 };
 const sent: string[] = [];
 before(async () => {
   desk = await openDesk();
@@ -20,6 +22,10 @@ before(async () => {
     if (method === "GET") return route.fulfill({ json: { key: "BKEY", endpoint } });
     endpoint = method === "PUT" ? (route.request().postDataJSON() as { endpoint: string }).endpoint : null;
     return route.fulfill({ status: 204 });
+  });
+  await page.tab.route("**/api/push/test", (route) => {
+    sent.push(`TEST ${route.request().headers()["x-person"]}`);
+    return route.fulfill(answer);
   });
   await page.tab.route("**/auth/me", (route) => route.fulfill({ json: { signIn: true, id: 7, name: "Ann" } }));
   await page.tab.route("**/api/own**", (route) => route.fulfill({ status: 503, json: { error: "Not here" } }));
@@ -60,6 +66,24 @@ test("messages are switched on and off in the Alerts panel", async () => {
   assert.equal(endpoint, null);
 });
 
+test("a test message goes by the server, and what came of it stands under the button", async () => {
+  const test = button("Send a test message"), said = page.tab.locator("#panel [role=status]");
+  assert.equal(await test.count(), 0, "not while messages are off");
+  await button("Get messages on this device").click();
+  await test.click();
+  await said.filter({ hasText: "Do Not Disturb" }).waitFor();
+  assert.ok(sent.includes("TEST 7"));
+  answer = { status: 503, json: { error: "Please try again later." } };
+  await test.click();
+  await said.filter({ hasText: "Please try again later." }).waitFor();
+  assert.doesNotMatch(await said.innerText(), /Disturb/);
+  // The server has this device no more: it's offered again.
+  answer = { status: 409, json: { error: "Please switch them on again." } };
+  await test.click();
+  await button("Get messages on this device").waitFor();
+  assert.match(await page.tab.locator("#panel [role=alert]").innerText(), /switch them on again/);
+});
+
 test("two notices of one alert are one, and a click on it opens the stock on this page", async () => {
   await button("Get messages on this device").click();
   await button("Stop messages to this device").waitFor();
@@ -79,4 +103,16 @@ test("two notices of one alert are one, and a click on it opens the stock on thi
   assert.deepEqual(shown, ["from the server"]);
   await page.tab.waitForFunction((s) => document.querySelector("#title")?.textContent?.startsWith(`${s} `), second);
   assert.equal(page.tab.context().pages().length, 1);
+});
+
+test("a click on a test message leaves the stock on the page", async () => {
+  const before = page.tab.url(), worker = page.tab.context().serviceWorkers()[0]!;
+  await worker.evaluate(async () => {
+    const { registration } = self as unknown as { registration: ServiceWorkerRegistration };
+    await registration.showNotification("Test message", { tag: "test", data: "" });
+    const [notification] = await registration.getNotifications({ tag: "test" });
+    self.dispatchEvent(new (self as unknown as { NotificationEvent: new (type: string, init: { notification: Notification }) => Event }).NotificationEvent("notificationclick", { notification: notification! }));
+    await new Promise((done) => { setTimeout(done, 300); });
+  });
+  assert.equal(page.tab.url(), before);
 });

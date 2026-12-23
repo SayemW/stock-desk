@@ -165,8 +165,7 @@ export function makeAlerts(select: (symbol: string) => void) {
         if (symbol === stock.symbol && root.isConnected) show(bars);
       };
       const list = el("div"), messages = el("div");
-      // On one's own computer there is no server to send any.
-      if (own.person !== null) void loadLater().then((all) => all.showMessages(messages)).catch(() => {});
+      void loadLater().then((all) => all.showMessages(messages, select)).catch(() => {});
       root.append(list, opener(form, stock.symbol), form, el("p", `Or right-click the chart at the price. Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York${own.person === null ? ", while Stock Desk is open" : ""}.`), messages);
       redraw = () => {
         if (!list.isConnected) return;
