@@ -59,19 +59,19 @@ async function closeOn(client: Client, symbol: string, day: string): Promise<num
 
 const hoursOf = async (client: Client, symbol: string) => parseEntries((await (await client(`${chartOf(symbol)}?range=1mo&interval=60m`)).json()) as MinutesAnswer);
 
-async function byHours(client: Client, all: History, lost: readonly string[]): Promise<Bar[]> {
-  const hours = await hoursOf(client, all.symbol), closes = new Map<string, number>();
+/** `find` gives the close of a day that isn't in `known`. */
+async function byHours(client: Client, all: History, lost: readonly string[], find: (day: string) => Promise<number | null>, known: ReadonlyMap<string, number> = new Map()): Promise<Bar[]> {
+  const hours = await hoursOf(client, all.symbol), closes = new Map(known);
   for (const { time } of fromHours(all, lost, hours, closes)) {
-    const close = await closeOn(client, all.symbol, time).catch(unlessLimited(() => null));
+    const close = closes.get(time) ?? (await find(time));
     if (close) closes.set(time, close);
   }
   return fromHours(all, lost, hours, closes);
 }
 
-/** One stock's stored days with those of `lost` put together from their hours, by one request; `closes` has the close of each by day. */
-export async function fromItsHours(client: Client, all: History, lost: readonly string[], closes: ReadonlyMap<string, number>): Promise<Bar[]> {
-  return fromHours(all, lost, await hoursOf(client, all.symbol), closes);
-}
+/** Those of the `lost` days that one stock's hours give, by one request, and one more for a close that isn't in `closes`. Where that one fails, all does: later it may be had. */
+export const fromItsHours = (client: Client, all: History, lost: readonly string[], closes: ReadonlyMap<string, number>): Promise<Bar[]> =>
+  byHours(client, all, lost, (day) => closeOn(client, all.symbol, day), closes);
 
 /** `all` with the days that `answer` lists without a price: as they were stored, or else put together from their hours; without `hours` that is left for later. */
 export async function withLostDays(client: Client, answer: ChartAnswer, all: History, { stored = [], hours = true }: { stored?: readonly Bar[]; hours?: boolean } = {}): Promise<History> {
@@ -84,7 +84,7 @@ export async function withLostDays(client: Client, answer: ChartAnswer, all: His
   }
   if (!hours) return known;
   // The rest of its prices count without the day, too.
-  const made = await byHours(client, known, left).catch(unlessLimited(() => []));
+  const made = await byHours(client, known, left, (day) => closeOn(client, all.symbol, day).catch(unlessLimited(() => null))).catch(unlessLimited(() => []));
   found[made.length === left.length ? "made" : "without"]++;
   return withDays(known, made);
 }

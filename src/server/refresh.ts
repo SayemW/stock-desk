@@ -11,7 +11,7 @@ import { measuresBuilder, type Ranks } from "./measures.ts";
 import { isFirst, isStep, likelyFirst, minutesLeft, settled, unsettled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
 import { arrived, arriving, coming, stopped } from "./arriving.ts";
-import { catchUp, downloadAll, dueSession, fillLost } from "./catch-up.ts";
+import { catchUp, downloadAll, dueSession, fillLost, lostAmong, withoutHours } from "./catch-up.ts";
 import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
@@ -193,13 +193,14 @@ async function rankStored() {
   const uncounted = areCountsDue(symbols), whole = { prices: !isFirst(symbols) && !uncounted, companies: next !== null };
   const groups = groupsBuilder(companies, days, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index, undefined, whole);
   let left = 0;
-  const sessions = lastSessions(from), isOld = (bars: readonly Bar[]) => (bars.findLast((b) => !b.partial)?.time ?? "") < from;
+  // Days that Yahoo has lost, whose hours are still to come. The build has them before it ranks.
+  const sessions = lastSessions(from), lost = waits ? lostAmong(sessions) : [], never = withoutHours();
   function aside(symbol: string, bars: Bar[]): boolean {
-    if (!catching) return false;
-    // A day that Yahoo has lost, whose hours are still to come.
-    const lacking = isOld(bars) ? null : withKnownCloses(bars, sessions, knownCloses(symbol));
+    if (!catching && !lost.length) return false;
+    const isOld = catching && (bars.findLast((b) => !b.partial)?.time ?? "") < from;
+    const lacking = isOld ? null : withKnownCloses(bars, sessions, knownCloses(symbol), lost.filter((day) => !never.has(`${symbol} ${day}`)));
     if (lacking) measures.add(symbol, lacking, knownRange(symbol));
-    else if (isOld(bars)) measures.addOld(symbol, bars);
+    else if (isOld) measures.addOld(symbol, bars);
     else return false;
     left++;
     return true;

@@ -98,13 +98,13 @@ export function firstDifference(stored: readonly Bar[], closes: ReadonlyMap<stri
 }
 
 /**
- * `bars` with the days that are missing among `sessions` and whose close is known: high and low NaN and volume 0, for "not
- * known". Null where nothing is to be added. For measuring only, and not to be stored.
+ * `bars` with the days that are missing among `sessions` and whose close is known, or that are `awaited`: then the close is
+ * NaN, as high and low are for all of them, and the volume 0, for "not known". Null where nothing is to be added. For measuring only, and not to be stored.
  */
-export function withKnownCloses(bars: readonly Bar[], sessions: readonly string[], closes: ReadonlyMap<string, number>): Bar[] | null {
+export function withKnownCloses(bars: readonly Bar[], sessions: readonly string[], closes: ReadonlyMap<string, number>, awaited: readonly string[] = []): Bar[] | null {
   const had = new Set(bars.slice(-2 * sessions.length).map((b) => b.time)), first = bars[0]?.time ?? "", last = bars.at(-1)?.time ?? "";
-  const more = sessions.filter((day) => day > first && day < last && !had.has(day) && closes.has(day));
-  return more.length ? [...bars, ...more.map((time): Bar => ({ time, open: 0, high: NaN, low: NaN, close: closes.get(time)!, volume: 0 }))].sort((a, b) => a.time.localeCompare(b.time)) : null;
+  const more = sessions.filter((day) => day > first && day < last && !had.has(day) && (closes.has(day) || awaited.includes(day)));
+  return more.length ? [...bars, ...more.map((time): Bar => ({ time, open: 0, high: NaN, low: NaN, close: closes.get(time) ?? NaN, volume: 0 }))].sort((a, b) => a.time.localeCompare(b.time)) : null;
 }
 
 /** `bars` as they came, but a stored day stays where it has the same close and a volume, and the new one has none. */
@@ -131,13 +131,13 @@ export function onTurn(symbols: readonly string[], whole: ReadonlyMap<string, st
 const SOONER = 3, WAITED = 21;
 
 /**
- * Whether a dividend may have come that isn't known yet, by the rhythm of the last ones. The short form names none, so
+ * Whether a dividend may have come that isn't known yet: after any of the last four gaps between two, as many pay in March
+ * and August, say. The short form names none, so
  * such a stock is asked for by itself each evening until it's there. `known`: up to which day its dividends are known.
  */
 export function mayHavePaid(dividends: readonly { date: string }[], known: string, due: string): boolean {
   const days = [...new Set(dividends.map((d) => d.date))].filter((d) => d > daysAfter(due, -800)).sort(), last = days.at(-1);
   if (!last || days.length < 2 || known >= due) return false;
-  const between = days.slice(1).map((day, i) => daysBetween(days[i]!, day)).slice(-4).sort((a, b) => a - b), rhythm = between[between.length >> 1]!;
-  const next = daysAfter(last, rhythm);
-  return due >= daysAfter(next, -SOONER) && due <= daysAfter(next, WAITED);
+  const between = days.slice(1).map((day, i) => daysBetween(days[i]!, day)).slice(-4), since = daysBetween(last, due);
+  return between.some((gap) => since >= gap - SOONER && since <= gap + WAITED);
 }
