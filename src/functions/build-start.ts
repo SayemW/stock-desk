@@ -4,10 +4,11 @@ import { isDue } from "../shared/night-due.ts";
 import type { Env } from "./app.ts";
 
 /**
- * After the close in New York, summer and winter, and again later in the night, each time with two more tries.
+ * After the close in New York, summer and winter, and again until the morning, each time with two more tries: Yahoo
+ * may lack a day for hours in between.
  * They only do something as long as the night is due.
  */
-export const BUILD_START = "17,37,57 0,3,6,9,22 * * *";
+export const BUILD_START = "17,37,57 0,3,6,9,12,22 * * *";
 
 /** This one workflow, on main, and nothing else: the key could start the others too. */
 const WORKFLOW = "https://api.github.com/repos/SayemW/stock-desk/actions/workflows/daily.yml";
