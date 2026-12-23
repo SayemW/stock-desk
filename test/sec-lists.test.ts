@@ -42,10 +42,10 @@ const none = { eps: null, sales: null };
 const record = async () => ({ quarters: [], years: [], annual: annualFigures({}, undefined), shares: 1, trailing: none, trailing5: none, annuals: [], counts: [] });
 
 /** One evening: who was asked, what the log says, and each company's state afterwards. */
-async function evening(lists: Lists, { mode = "on", latest = {}, tickers = numbers, now = NOW }: { mode?: "on" | "compare"; latest?: Record<string, string>; tickers?: Record<string, number>; now?: number } = {}) {
+async function evening(lists: Lists, { mode = "on", latest = {}, tickers = numbers, now = NOW, round = true }: { round?: boolean; mode?: "on" | "compare"; latest?: Record<string, string>; tickers?: Record<string, number>; now?: number } = {}) {
   const asked: string[] = [], said: string[] = [], from = sec(lists);
   const { state, report } = await whomToAsk(names, mode, {
-    get: from.get, tickers: async () => tickers, say: (line) => said.push(line), now,
+    get: from.get, tickers: async () => tickers, say: (line) => said.push(line), now, round,
     state: async (s) => { asked.push(s); return { cik: numbers[s]!, sic: "1", industry: "Tools", latest: latest[s] ?? "old 2026-11-01" }; },
   });
   await downloadCompanies(names, { source: { state, record, oldSplits: async () => [] }, each: 0, since: Date.now() + 1 });
@@ -74,6 +74,9 @@ test("on a quiet evening only the round is asked, and the others count as looked
   assert.match(said, /asked about 1 companies, 0 had something new. Not named by the lists: 0$/);
   assert.equal(db.prepare("SELECT count(*) AS n FROM companies WHERE checked_at > ?").get(NOW - 1e9)!.n, 4);
   assert.deepEqual((await evening(QUIET)).asked, ["AAA"], "the next evening it's another's turn");
+  const { asked: none, said: later } = await evening(QUIET, { round: false });
+  assert.deepEqual(none, [], "a second look on a day has no round");
+  assert.match(later, /0 of 4 companies to ask about, and 0 whose turn it is/);
 });
 
 test("a filing in the feed, one in the index, and a report that has settled are each asked about", async () => {
@@ -103,6 +106,16 @@ test("without a filing a new split still brings new figures, from what is known"
   assert.deepEqual(asked, ["DDD"]);
   assert.match(String(db.prepare("SELECT filed FROM companies WHERE symbol = 'AAA'").get()!.filed), /^8 old 2026-11-01 .*"ratio":2/);
   assert.equal(knownState("AAA")!.latest, "old 2026-11-01");
+});
+
+test("what a company had filed is asked anew, and not taken from the look before", async () => {
+  const keep = () => db.exec(`INSERT OR REPLACE INTO cache VALUES ('submissions:5:1', '{}', ${NOW - 5 * 3_600_000}), ('submissions:5:2', '{}', ${NOW - 60_000})`);
+  const kept = () => db.prepare("SELECT key FROM cache WHERE key LIKE 'submissions:%'").all().map((r) => r.key);
+  keep();
+  await evening(QUIET, { mode: "compare" });
+  assert.equal(kept().length, 2, "a comparison changes nothing");
+  await evening(QUIET);
+  assert.deepEqual(kept(), ["submissions:5:2"]);
 });
 
 test("beside everybody asked, the log names whom the lists missed", async () => {
