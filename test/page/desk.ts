@@ -90,7 +90,7 @@ export async function openDesk(extra: SymbolInfo[] = [], { files = false, unlist
   }
   await download(symbols, async (symbol) => histories.get(symbol)!);
   globalThis.fetch = async (input) => new Response(JSON.stringify(factsOf(Number(/CIK0*(\d+)/.exec(String(input))?.[1]) - 1).facts));
-  await downloadCompanies(symbols, { source: { state: filingState, record: companyRecord }, each: 0 });
+  await downloadCompanies(symbols, { source: { oldSplits: async () => [], state: filingState, record: companyRecord }, each: 0 });
   globalThis.fetch = blocked;
   await rank();
   const server: Server = makeServer(null, "127.0.0.1");
