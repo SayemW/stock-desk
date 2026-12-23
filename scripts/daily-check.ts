@@ -6,6 +6,8 @@ export interface DayFacts {
   symbols: number;
   prices: Counts;
   companies: Counts;
+  /** Of the companies with quarters: how many have each figure for a recent one, the newest they have. */
+  newest: Newest;
   /** Of the stocks with prices: how many reach the session, and how many hold a day still trading. */
   upToDate: number;
   partial: number;
@@ -13,6 +15,7 @@ export interface DayFacts {
   rated: number;
 }
 interface Counts { ok: number; none: number; failed: number }
+export interface Newest { companies: number; eps: number; sales: number }
 
 /** A few stocks fail on any day, and a few don't trade; more than this and something is wrong. */
 const MAX_FAILED = 0.005;
@@ -20,6 +23,11 @@ const MIN_UP_TO_DATE = 0.97;
 const MIN_PRICED = 0.95;
 const MIN_COMPANIES = 0.7;
 const MIN_RATED = 0.5;
+/**
+ * It's 92 to 94% and 80 to 82% all year round. Far fewer, and companies or SEC give a line of the reports another
+ * name, which nothing else would tell: such a company still has figures, only no new ones.
+ */
+const MIN_NEWEST = { eps: 0.87, sales: 0.75 };
 
 function coverage(what: string, { ok, none, failed }: Counts, symbols: number, least: number): string[] {
   const problems = [];
@@ -40,5 +48,9 @@ export function problems(day: DayFacts): string[] {
   if (day.partial > 0) found.push(`${day.partial} stocks hold a day that was still trading`);
   if (day.upToDate < day.prices.ok * MIN_UP_TO_DATE) found.push(`Only ${day.upToDate} of ${day.prices.ok} stocks have prices for ${day.session}`);
   if (day.rated < day.companies.ok * MIN_RATED) found.push(`Only ${day.rated} of ${day.companies.ok} companies got a combined rating`);
+  for (const [figure, name] of [["eps", "earnings"], ["sales", "sales"]] as const) {
+    const { companies, [figure]: known } = day.newest;
+    if (known < companies * MIN_NEWEST[figure]) found.push(`Only ${known} of ${companies} companies have ${name} for a recent quarter; a line in their reports may have another name now`);
+  }
   return found;
 }

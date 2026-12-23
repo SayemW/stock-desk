@@ -1,8 +1,9 @@
 // Counts what a day's download brought, and refuses one that isn't whole.
 import type { DatabaseSync } from "node:sqlite";
-import { problems, type DayFacts } from "./daily-check.ts";
+import { problems, type DayFacts, type Newest } from "./daily-check.ts";
 import type { Rankings } from "../src/server/rankings.ts";
-import type { Bar } from "../src/shared/types.ts";
+import { hasFigures, isRecent } from "../src/shared/periods.ts";
+import type { Bar, Period } from "../src/shared/types.ts";
 
 interface Input {
   session: string;
@@ -44,16 +45,34 @@ function lastDays(db: DatabaseSync, wanted: ReadonlySet<string>, session: string
   return { upToDate, partial };
 }
 
+/** Days since the end of a quarter within which the next report has come: a year's last takes longest. */
+const RECENT = 200;
+
+/** A quarter that is announced and not yet in SEC's data has no figures, and says nothing here. */
+export function newestFigures(db: DatabaseSync, wanted: ReadonlySet<string>, session: string): Newest {
+  const count = { companies: 0, eps: 0, sales: 0 };
+  for (const row of db.prepare("SELECT symbol, json_extract(data, '$.quarters') AS quarters FROM companies WHERE data IS NOT NULL").iterate()) {
+    const last = wanted.has(String(row.symbol)) ? (JSON.parse(String(row.quarters ?? "[]")) as Period[]).findLast(hasFigures) : undefined;
+    if (!last) continue;
+    count.companies++;
+    if (!isRecent(last.end, Date.parse(session), RECENT)) continue;
+    if (last.eps !== null) count.eps++;
+    if (last.sales !== null) count.sales++;
+  }
+  return count;
+}
+
 export function checkDay(db: DatabaseSync, input: Input): Downloaded {
   const { session, symbols, index, rankings } = input;
   const wanted = new Set(symbols);
   const prices = outcomes(db, "prices", wanted), companies = outcomes(db, "companies", wanted);
   const facts: DayFacts = {
     session, indexDay: index.at(-1)?.time ?? null, symbols: wanted.size,
-    prices: prices.counts, companies: companies.counts, ...lastDays(db, wanted, session),
+    prices: prices.counts, companies: companies.counts, newest: newestFigures(db, wanted, session), ...lastDays(db, wanted, session),
     rated: rankings?.grades.strength?.count ?? 0,
   };
-  const found = problems(facts);
+  const { newest } = facts, found = problems(facts);
+  console.log(`Of ${newest.companies} companies with quarters, ${newest.eps} have earnings and ${newest.sales} have sales for a recent one`);
   if (found.length || !rankings) throw new Error(`${session} isn't whole, so nothing is published:\n- ${found.join("\n- ")}`);
   return { ...input, rankings, facts, failed: [...new Set([...prices.failed, ...companies.failed])].sort() };
 }
