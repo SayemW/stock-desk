@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { eveningSql, together, type Evening, type Kept, type Piece } from "../scripts/history-form.ts";
+import { lacking, takeOut, withGiven, type GivenDay } from "../scripts/given-days.ts";
 import { barsOf } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { takeEvening } from "../src/server/evening.ts";
@@ -17,12 +18,15 @@ const ROUND = 20;
 let yahoo: ReturnType<typeof madeUpYahoo>;
 let store: DatabaseSync;
 let log: string[];
+/** Days that somebody gave from their own computer. */
+let given: GivenDay[];
 
 beforeEach(() => {
   yahoo = madeUpYahoo(COUNT);
   store = new DatabaseSync(":memory:");
   store.exec(readFileSync("migrations-history/0001_history.sql", "utf8"));
   log = [];
+  given = [];
   mock.timers.enable({ apis: ["Date"], now: eveningOf(DAYS[0]!) });
   mock.method(globalThis, "fetch", yahoo.answer);
   // Nobody has to be spared here.
@@ -56,7 +60,10 @@ async function make(day: string, minute = 30): Promise<Evening> {
   db.exec("DELETE FROM prices; DELETE FROM found_splits; DELETE FROM open_jumps");
   const kept = readable();
   if (kept) takeFound(kept.beside.found as Partial<Found>);
-  const prices = await takeEvening(yahoo.names, day, kept?.stocks ?? new Map(), kept?.day === day);
+  const stocks = new Map(kept?.stocks), more = lacking(stocks, given);
+  for (const [symbol, days] of more) stocks.set(symbol, withGiven(stocks.get(symbol)!, days));
+  const prices = await takeEvening(yahoo.names, day, stocks, kept?.day === day);
+  for (const [symbol, days] of more) if (!prices.whole.has(symbol)) prices.changed.set(symbol, [...days, ...prices.changed.get(symbol) ?? []]);
   return { made: `${day}T22:${minute}`, day, ...prices, beside: { found: allFound() }, symbols: yahoo.names.filter((s) => prices.whole.has(s) || kept?.stocks.has(s)) };
 }
 async function evening(day: string, minute?: number) {
@@ -108,6 +115,30 @@ test("a day that Yahoo loses stays as it was kept, and when it's back nothing ch
   yahoo.lost.clear();
   await evening(day(0));
   assert.deepEqual(wrong(), []);
+});
+
+test("a lost day stays for good, also once every stock has come whole again", async () => {
+  await evenings(2, ROUND + 4);
+  yahoo.lost.add(day(ROUND + 4));
+  for (let i = ROUND + 3; i >= 0; i--) {
+    await evening(day(i));
+    assert.deepEqual(wrong(), [], day(i));
+  }
+});
+
+test("a lost day that nobody had goes in once somebody gives it, over a split too, and stays", async () => {
+  const gone = day(5), split = yahoo.names.at(-1)!;
+  yahoo.lost.add(gone);
+  await evenings(2, 3);
+  assert.equal(wrong().length, COUNT);
+  given = [takeOut(gone, yahoo.names.map((symbol) => ({ symbol, bars: yahoo.whole(symbol).bars, isOurs: false, isLate: true }))).given];
+  const stock = yahoo.stocks.get(split)!;
+  stock.splits.push({ date: day(2), ratio: 2, known: day(2) });
+  stock.bars = stock.bars.map((b) => (b.time < day(2) ? b : { ...b, open: b.open / 2, high: b.high / 2, low: b.low / 2, close: b.close / 2, volume: 2 * b.volume }));
+  for (const i of [2, 1, 0]) {
+    await evening(day(i));
+    assert.deepEqual(wrong(), [], day(i));
+  }
 });
 
 test("a wrong old close comes right the same evening, and within the round where a month doesn't reach it", async () => {
