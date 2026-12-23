@@ -4,6 +4,7 @@ import { commonProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
 import { credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { OwnFile } from "./filing-facts.ts";
+import { withOneFooting } from "./one-footing.ts";
 import { SALES_TAGS, salesOf } from "./sales.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
 
@@ -251,7 +252,7 @@ export function financials(
   const sales = salesOf(data, currency);
   const income = collect(data, ANNUAL.netIncome, currency, null);
   const common = commonProfit(data, currency);
-  const quarters = periods(withDerivedQuarters(eps), withDerivedQuarters(sales), withDerivedQuarters(income), common.quarters);
+  const quarters = periods(withDerivedQuarters(eps), withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)), withDerivedQuarters(income), common.quarters);
   const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear), common.years);
   const none = quarters.length === 0 && years.length === 0;
   const missing = none ? [] : missingReports(data, reports);
