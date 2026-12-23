@@ -67,6 +67,17 @@ test("updates come over https from one folder, or not at all", () => {
   assert.equal(readSource({ ...source, feed: "http://127.0.0.1:80/" })?.key, source.key, "the trial on one computer");
 });
 
+test("one that can't be opened for now isn't given up, and the one before opens", async () => {
+  const folder = await fresh();
+  await takeUpdate({ folder, own: 1 }, source, answers(2).ask, fine);
+  const second = await chosen(folder);
+  assert.equal(await openNewest(folder, 1, async () => "not now"), "itself");
+  await takeUpdate({ folder, own: 1, running: basename(second!) }, source, answers(3).ask, fine);
+  const third = await chosen(folder);
+  assert.equal(await openNewest(folder, 1, async (slot) => (slot === third ? "not now" : "up")), "opened");
+  assert.equal(await chosen(folder), third);
+});
+
 test("the newest version opens; one that doesn't come up makes way for the one before, for good", async () => {
   const folder = await fresh(), started: string[] = [];
   const start = (how: Start) => async (slot: string) => { started.push(slot); return how; };

@@ -9,6 +9,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { BUSY, comesUp, openNewest, READY, TRIAL } from "./launch.ts";
 import { own, source } from "./built.ts";
+import { cameUp as hasComeUp, setAside, settle } from "./set-aside.ts";
 import { takeUpdate } from "./updates.ts";
 
 let child, window, shown = false, quitting = false, wentBack = false;
@@ -70,6 +71,8 @@ async function cameUp() {
   const drawn = await window.webContents.executeJavaScript("Boolean(document.querySelector('#tree'))").catch(() => false);
   if (!drawn) return stop("The page did not start. Please restart Stock Desk.");
   shown = true;
+  // First: once this is written, nothing puts older data in the place of what the person does from here on.
+  if (ready && !trial && running()) await hasComeUp(versions(), running());
   if (ready) writeFileSync(ready, "");
   if (trial) return app.quit();
   if (!source) return;
@@ -97,14 +100,30 @@ async function look() {
   }
 }
 
+/** Opens one of the versions. Before its first time the person's data is set aside, and put back if it doesn't come up. */
+async function openSlot(slot) {
+  const data = app.getPath("userData");
+  try {
+    // While this one still has the lock, nobody else writes.
+    await settle(data, versions());
+    await setAside(data, versions(), slot);
+  } catch (error) {
+    console.error("Not opened for now:", error.message);
+    return "not now";
+  }
+  app.releaseSingleInstanceLock();
+  const how = await comesUp(slot, process.argv.slice(1));
+  if (how !== "busy") await settle(data, versions()).catch(error => console.error("The data set aside is still there:", error.message));
+  return how;
+}
+
 /** The installed version opens the newest one there is, and itself only where there's none or none comes up. */
 async function open() {
   if (!source || ready) return start();
+  // Also where none of them opens: the computer may have gone off while one was changing the data.
+  await settle(app.getPath("userData"), versions()).catch(error => console.error("The data set aside is still there:", error.message));
   // The other one wants the same lock, by which there's only ever one window.
-  const opened = await openNewest(versions(), own, slot => {
-    app.releaseSingleInstanceLock();
-    return comesUp(slot, process.argv.slice(1));
-  }).catch(error => {
+  const opened = await openNewest(versions(), own, openSlot).catch(error => {
     // Whatever is wrong with the stored ones, the installed one is the way back.
     console.error("Opened the installed version:", error.message);
     return "itself";
