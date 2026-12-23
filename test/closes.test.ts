@@ -1,7 +1,7 @@
 // The closes of all stocks, which come before their whole days on a first start.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closesOnly, downloadCloses, wholeFirst } from "../src/server/closes.ts";
+import { closesCount, closesOnly, downloadCloses, wholeFirst } from "../src/server/closes.ts";
 import { db } from "../src/server/db.ts";
 // Makes the table of the funds.
 import "../src/server/owners.ts";
@@ -74,7 +74,8 @@ test("closes are fetched 20 at a time, a lost day's by the short answer, and the
   const { bars, firstTrade } = [...closesOnly()].find(({ symbol }) => symbol === "S0")!;
   assert.deepEqual([bars.length, bars.at(-2)!.close, firstTrade], [400, price(398), "1990-01-02"]);
   db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at) VALUES ('S0', 'ok', '[]', 1)").run();
-  assert.equal([...closesOnly()].length, 44, "whole days take the closes' place");
+  assert.equal(closesCount(), 44, "whole days take the closes' place");
+  assert.equal([...closesOnly()].length, 45, "days that came after they were read don't take the stock out of the table");
 });
 
 test("from closes comes what whole days give, or nothing", () => {
@@ -88,6 +89,9 @@ test("from closes comes what whole days give, or nothing", () => {
   const days = by((b) => b.add("AAA", whole)), closes = by((b) => b.addCloses("AAA", barsFrom(read(all)), null));
   assert.equal(closes.value(0, "closesOnly"), true);
   assert.equal(days.value(0, "closesOnly"), null);
+  const both = by((b) => { b.add("AAA", whole); b.addCloses("AAA", barsFrom(read(all)), null); });
+  assert.equal(both.value(0, "closesOnly"), null, "whole days that were read stay");
+  assert.equal(both.value(0, "volume"), days.value(0, "volume"));
   const filled = MEASURES.filter(({ id }) => {
     const value = closes.value(0, id) ?? null;
     if (value !== null) assert.equal(value, days.value(0, id), id);
