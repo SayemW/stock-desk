@@ -1,0 +1,8 @@
+{
+  "productName": "DeskTrial",
+  "version": "0.0.1",
+  "identifier": "org.stockdesk.trial",
+  "build": {"frontendDist": "empty"},
+  "app": {"windows": []},
+  "bundle": {"active": true, "targets": ["app"], "icon": ["icons/icon.ico","icons/icon.icns","icons/icon.png"]}
+}

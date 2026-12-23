@@ -1,0 +1,58 @@
+name: Desktop trial
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/misty/desktop-trial'
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        shell: [electron, tauri]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install psutil==7.2.2
+      - run: npm ci
+      - run: npm ci --prefix trial
+      - run: node trial/build.mjs
+      - if: matrix.shell == 'electron'
+        run: node trial/node_modules/electron/install.js
+      - if: matrix.shell == 'tauri'
+        working-directory: trial/tauri
+        run: npx --no-install tauri icon ../../src/web/icon-512.png
+      - if: matrix.shell == 'tauri' && runner.os == 'Windows'
+        working-directory: trial/tauri
+        run: npx --no-install tauri build --no-bundle
+      - if: matrix.shell == 'tauri' && runner.os == 'macOS'
+        working-directory: trial/tauri
+        run: npx --no-install tauri build --bundles app
+      - run: python trial/package.py pack ${{ matrix.shell }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.os }}-${{ matrix.shell }}
+          path: ${{ matrix.shell }}.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - run: node -e "require('fs').unlinkSync('${{ matrix.shell }}.zip')"
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-${{ matrix.os }}-${{ matrix.shell }}
+      - run: python trial/package.py measure ${{ matrix.shell }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measurements-${{ matrix.os }}-${{ matrix.shell }}
+          path: results/${{ matrix.shell }}.json
+          if-no-files-found: error
+          retention-days: 7
