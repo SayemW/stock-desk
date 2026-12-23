@@ -4,11 +4,12 @@ import { corrected, CORRECTIONS } from "../shared/corrections.ts";
 import { foundSplits, isLarge, judgeJump, openSince } from "./found-splits.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
+import { lastClosedSession } from "../shared/calendar.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
 import type { History } from "../shared/types.ts";
-import { parseChart, type ChartAnswer } from "../shared/yahoo-chart.ts";
+import { emptyDay, parseChart, withDay, type ChartAnswer } from "../shared/yahoo-chart.ts";
 
 export { parseChart, yahooName };
 
@@ -22,7 +23,17 @@ export const bulk = getInBulk;
 async function fetchChart(client: typeof get, symbol: string, range: string, interval = "1d"): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
-  return parseChart(symbol, (await (await client(url)).json()) as ChartAnswer);
+  const answer = (await (await client(url)).json()) as ChartAnswer, all = parseChart(symbol, answer), missing = emptyDay(answer);
+  // A session that isn't over has no close yet, and needn't be asked for.
+  if (interval !== "1d" || !missing || missing > lastClosedSession(Date.now())) return all;
+  const one = await oneDay(client, symbol).catch(unlessLimited(() => null));
+  return one ? withDay(all, missing, one, isLarge) : all;
+}
+
+/** The latest day alone. For hours of the night Yahoo can leave a day empty in the longer answers that it has here. */
+async function oneDay(client: typeof get, symbol: string): Promise<ChartAnswer> {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooName(symbol))}?range=1d&interval=1d`;
+  return (await (await client(url)).json()) as ChartAnswer;
 }
 
 /**
@@ -42,8 +53,7 @@ export function repaired(raw: History): History {
 
 /** The close before `day` on that day's shares; null once Yahoo's latest day is another one, or has no prices. */
 async function closeBefore(client: typeof get, symbol: string, day: string): Promise<number | null> {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooName(symbol))}?range=1d&interval=1d`;
-  const answer = (await (await client(url)).json()) as ChartAnswer;
+  const answer = await oneDay(client, symbol);
   const [result] = answer.chart.result ?? [];
   // Without this, `parseChart` would say that the stock has no prices at all.
   if (!result?.timestamp) return null;
