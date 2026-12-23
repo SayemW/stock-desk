@@ -1,0 +1,33 @@
+// Picks the tables of a results release that have sales and profit in them: the income statement, and
+// the highlights before it.
+import { readTables, type Table } from "./html-tables.ts";
+
+// A footnote's number often stands right behind the word.
+const SALES = /\b(?:sales|revenues?|net interest income)(?![a-z])/i;
+const EARNED = "(?:income|earnings|loss|profit)(?![a-z])";
+const PROFIT = new RegExp(`\\b(?:net|consolidated|attributable)\\b[^.;]{0,60}\\b${EARNED}|\\b${EARNED}[^.;]{0,40}\\b(?:attributable|for the (?:period|year|quarter))\\b|^profit(?![a-z])(?! before)`, "i");
+/** A sum as it's written there: "1,234", "1,234.5" or "12.3", also in brackets. */
+const FIGURE = /^[^\da-z]{0,4}\d[\d,]*(?:\.\d+)?[)*]*$/i;
+
+const MOST_TABLES = 6, MOST_ROWS = 90;
+
+/** A table with only the cells that have something in them. */
+export interface Short { before: string; rows: [from: number, to: number, text: string][][] }
+
+/** Whether a row of this name has two figures or more. */
+const hasRow = ({ rows }: Table, label: RegExp) => rows.some((row) => {
+  const first = row.find((c) => c.text);
+  return first !== undefined && label.test(first.text) && row.filter((c) => c !== first && FIGURE.test(c.text)).length > 1;
+});
+
+export function statementsOf(html: string): Short[] {
+  const found = readTables(html).filter((table) => hasRow(table, SALES) && hasRow(table, PROFIT));
+  return found.slice(0, MOST_TABLES).map(({ before, rows }) => ({
+    before,
+    rows: rows.map((row) => row.flatMap((c): Short["rows"][number] => (c.text ? [[c.from, c.to, c.text]] : []))).filter((row) => row.length).slice(0, MOST_ROWS),
+  }));
+}
+
+/** The same as the reader of releases takes them. */
+export const fullTables = (short: readonly Short[]): Table[] =>
+  short.map(({ before, rows }) => ({ before, rows: rows.map((row) => row.map(([from, to, text]) => ({ from, to, text }))) }));
