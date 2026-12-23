@@ -28,10 +28,16 @@
     <span id="late" role="status"></span>
     <button id="today" title="Latest day of prices for this stock. Click to see everything as it was on a past day"></button>
     <div id="past" role="group" aria-label="Past day" hidden></div>
+    <button id="bug" title="Report a bug" aria-label="Report a bug" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <rect x="7" y="8" width="10" height="13" rx="5"/><path d="M9 8a3 3 0 0 1 6 0M9 5 7 3m8 2 2-2M7 11 3 8m14 3 4-3M7 14H2m15 0h5M7 17l-4 3m14-3 4 3m-9-8v9"/>
+      </svg>
+    </button>
     <button id="more-button" title="More" aria-label="More">⋯</button>
     <div id="more">
       <button id="keep"></button>
       <a id="help" href="/help.html" target="_blank">Help</a>
+      <button id="report-bug" aria-haspopup="dialog">Report a bug</button>
       <span id="download"></span>
       <span id="asof" title="When the newest price on the screen traded, and the close the ratings were worked out from"></span>
       <span id="no-advice">Prices can be late or wrong. Nothing here is advice.</span>
