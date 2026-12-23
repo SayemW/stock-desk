@@ -65,6 +65,23 @@ test("a folder starts an empty screen there and saving as new leaves the origina
   assert.equal(await at('[data-entry="screen-0"]').innerText(), "Idea 0");
 });
 
+test("Undo reopens a deleted screen unless another screen was selected", async () => {
+  const screens = at('#tree [role=tab]:text("Screens")');
+  for (const switchScreen of [false, true]) {
+    await screens.click();
+    await at('[data-entry="screen-0"]').click();
+    await at('[data-entry="screen-0"]').click({ button: "right" });
+    await at('[role=menuitem]:text-is("Delete")').click();
+    assert.equal(await at("#reports").inputValue(), "");
+    if (switchScreen) {
+      await screens.click();
+      await at('[data-entry="screen-1"]').click();
+    }
+    await at("#said button").click();
+    assert.equal(await at("#reports").inputValue(), switchScreen ? "screen-1" : "screen-0");
+  }
+});
+
 test("inline list creation, double-click rename and Undo preserve a list's ID", async () => {
   await at('#tree [role=tab]:text("Lists")').click();
   await at(".tree-tools button").click();

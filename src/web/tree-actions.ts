@@ -60,13 +60,17 @@ function removeList(lists: Lists, id: string, name: string) {
   }, settle);
 }
 
-function screenChoices(row: HTMLElement, screen: SavedScreen) {
+function screenChoices(row: HTMLElement, screen: SavedScreen, lists: Lists) {
   const { id, folder, name } = screen;
   return [
     choice("Edit rules", () => openScreen(id)),
     choice("Move to folder", () => inline(row, "Folder", folder, next => changeScreen(id, { ...screen, folder: next }))),
     choice("Delete", () => {
-      if (changeScreen(id)) say("Deleted " + name, () => { changeScreen(id, screen); });
+      const reports = document.querySelector<HTMLSelectElement>("#reports")!;
+      const wasOpen = reports.value === id, list = lists.picker.value;
+      if (changeScreen(id)) say("Deleted " + name, () => {
+        changeScreen(id, screen, wasOpen && !reports.value && lists.picker.value === list);
+      });
     }),
   ];
 }
@@ -109,7 +113,7 @@ export function editable(button: HTMLButtonElement, id: string, lists: Lists, is
       choice("Rename", () => edit()),
       choice("Duplicate", () => edit(true)),
     ];
-    if (item) lines.push(...screenChoices(row, item));
+    if (item) lines.push(...screenChoices(row, item, lists));
     else if (!isScreen) lines.push(choice("Delete", () => removeList(lists, id, button.title)));
     openMenu(at, button.title, lines);
   });
