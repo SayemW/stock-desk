@@ -85,7 +85,7 @@ function fundCounts() {
 }
 
 /** What is known of a stock besides its bars and figures. `announced` is its latest results day. */
-type Extras = Pick<History, "firstTradeDate" | "dividends"> & { announced?: string | null };
+type Extras = Pick<History, "firstTradeDate" | "dividends" | "eventsUntil"> & { announced?: string | null };
 
 /** A company that SEC's data doesn't have can still be worth something. */
 function valueWithoutFigures(info: SymbolInfo, company: Company | undefined, price: number, day: string | undefined) {

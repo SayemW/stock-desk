@@ -11,9 +11,6 @@ import { KEPT } from "../shared/past-day.ts";
 import { readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
 import type { Bar, History } from "../shared/types.ts";
 
-// When a stock was last fetched whole, and up to when its splits and dividends are known. Without a row: when its prices were fetched.
-db.exec("CREATE TABLE IF NOT EXISTS fetched (symbol TEXT PRIMARY KEY, whole TEXT NOT NULL, events TEXT NOT NULL)");
-
 type Client = (url: string) => Promise<Response>;
 
 /** The session that all stocks should reach by now. */
@@ -59,9 +56,6 @@ async function takeLatest(symbols: readonly string[], due: string, client: Clien
 
 const wholeDays = () => new Map(db.prepare("SELECT p.symbol, coalesce(f.whole, date(p.fetched_at / 1000, 'unixepoch')) AS whole FROM prices p LEFT JOIN fetched f USING (symbol) WHERE p.bars IS NOT NULL")
   .all().map((r) => [String(r.symbol), String(r.whole)]));
-
-/** Up to which day each stock's dividends are known, where that isn't its latest. */
-export const eventsUntil = () => new Map(db.prepare("SELECT symbol, events FROM fetched").all().map((r) => [String(r.symbol), String(r.events)]));
 
 /** So many of the most looked at say whether the source has a lost day again. */
 const ASKED_FIRST = 20;

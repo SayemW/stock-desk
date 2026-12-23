@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { catchUp } from "../src/server/catch-up.ts";
 import { hasCloses } from "../src/server/closes.ts";
-import { barsOf, saveBars } from "../src/server/bulk.ts";
+import { barsOf, saveBars, storedExtras } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { HttpError } from "../src/server/fetch.ts";
 import { PRICE_READING } from "../src/server/yahoo.ts";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
+import { companyNumbers } from "../src/shared/company-numbers.ts";
 import { hasVolume } from "../src/shared/volume.ts";
-import type { Bar, History } from "../src/shared/types.ts";
+import type { Bar, Company, History } from "../src/shared/types.ts";
 
 const DUE = "2026-12-23", NOW = closedAt(DUE) + 3 * 3_600_000, DAYS = [DUE];
 while (DAYS.length < 60) DAYS.unshift(sessionBefore(DAYS[0]!));
@@ -119,4 +120,22 @@ test("in trading hours the day before isn't taken from the short form, which is 
   await catchUp(NAMES, { ...steps, now: noon });
   assert.deepEqual([count("latest"), count("month")], [0, 40]);
   assert.equal(hasCloses("2026-12-01"), false, "so few are there sooner by themselves");
+});
+
+test("a dividend that the short form doesn't tell of leaves the yield as it was, and not a quarter lower", async () => {
+  store("2026-12-22");
+  // Four a year. The next one was yesterday's, and the one of a year before drops out.
+  const dividends = ["2025-12-23", "2026-03-24", "2026-06-23", "2026-09-22"].map((date) => ({ date, amount: 1 }));
+  db.prepare("UPDATE prices SET dividends = ?").run(JSON.stringify(dividends));
+  db.exec("INSERT INTO fetched SELECT symbol, '2026-12-22', '2026-12-22' FROM prices");
+  const paid = () => {
+    const extras = storedExtras().get("C39")!, company = { symbol: "C39", shares: 1, currency: null, quarters: [], years: [] } as unknown as Company;
+    const { dividendYield } = companyNumbers(company, { ...history("C39", [{ ...barsOf("C39").at(-1)!, close: 100 }]), ...extras }, [], false, Date.parse("2026-12-28"));
+    return dividendYield;
+  };
+  await catchUp(NAMES, { ...steps, whole: (symbol) => { assert.notEqual(symbol, "C39"); return steps.whole(symbol); } });
+  assert.equal(barsOf("C39").at(-1)!.time, DUE);
+  assert.equal(paid(), 4);
+  db.exec("DELETE FROM fetched WHERE symbol = 'C39'");
+  assert.equal(paid(), 3, "which is what it would say without knowing the day");
 });
