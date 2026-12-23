@@ -60,3 +60,12 @@ test("without a fourth quarter the other three have to add up to the nine months
   // The year's total is in another currency.
   assert.equal(provenIn(three, { ...sales, total: 90_000_000_000 }, "sales"), "doesn't add up");
 });
+
+test("a sentence isn't the name of a row, and with too many rows of one name none is taken", () => {
+  const long = release(2026, 3, [[`Revenue ${"of the group and more ".repeat(5)}`, "100", "90"], ["Revenue", "8,581", "5,985"]]);
+  assert.deepEqual(long.pairs.sales.map((p) => p.label), ["revenue"]);
+  const crowded = FOUR.map((r) => ({ ...r, pairs: { ...r.pairs, sales: [...r.pairs.sales, ...Array.from({ length: 60 }, (_, i) => ({ label: "net sales", now: 100 + i, before: 200 + i, step: 1 }))] } }));
+  const from = Date.now();
+  assert.equal(provenIn(crowded, sales, "sales"), "several");
+  assert.ok(Date.now() - from < 1000, "without trying them all");
+});

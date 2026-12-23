@@ -12,11 +12,14 @@ export type Pairs = Record<keyof Figures, Pair[]>;
 /** The pairs of the release of the quarter that ends about `end`. */
 export interface Release { end: string; pairs: Pairs; /** Of the nine months up to that day, where it has them. */ nine: Pairs }
 
+/** A longer one is a sentence, not the name of a row. */
+const LONGEST = 100;
+
 /** Every pair that a release has under the names of the figures, of the quarter and of nine months. Which are meant, `provenIn` tells. */
 export function releaseOf(tables: readonly Table[], end: string): Release {
   // A total without a label goes by what stands above its parts: "Revenue".
   const rows = tables.map(tidied).flatMap(rowsOf).map((row) => ({ ...row, label: row.label || row.above })), latest = latestNumber(rows);
-  const pairs = (months: number) => (what: keyof Figures) => unique(rows.filter((row) => isNamed(row, what) && !isOwn(row)).flatMap((row): Pair[] => {
+  const pairs = (months: number) => (what: keyof Figures) => unique(rows.filter((row) => row.label.length <= LONGEST && isNamed(row, what) && !isOwn(row)).flatMap((row): Pair[] => {
     const side = (name: "now" | "before") => row.cells.find((c) => sideOf(c.heading, end, latest, months) === name)?.amount;
     const now = side("now"), before = side("before");
     return now && before ? [{ label: nameOf(row.label), now: now.value, before: before.value, step: Math.max(now.step, before.step) }] : [];
@@ -45,6 +48,10 @@ const EPS_OFF = 0.015;
 interface Said { value: number; step: number }
 /** Quarters that add up, oldest first, in the currency's units, and how exactly they're given. */
 interface Way { figures: number[]; step: number; scale: number; label: string }
+
+/** With more mixes than this, as where each country has a row "Revenue", some would add up by chance. */
+const MOST_MIXES = 200_000;
+const isTooMany = (quarters: readonly (readonly Said[])[]) => quarters.reduce((product, q) => product * q.length, 1) > MOST_MIXES;
 
 const combinations = (lists: readonly (readonly Said[])[]) =>
   lists.reduce<Said[][]>((all, list) => all.flatMap((some) => list.map((one) => [...some, one])), [[]]);
@@ -105,17 +112,20 @@ export type Why = "a quarter is missing" | "doesn't add up" | "several";
 
 interface Year { end: string; total: number }
 
-/** Every way in which the year's quarters add up, or null where there aren't enough of them. */
-function waysOf(releases: readonly Release[], { end, total }: Year, what: keyof Figures, scale: number | undefined, by: Proven["by"]): Way[] | null {
+/** Every way in which the year's quarters add up; null where there aren't enough of them, and "several" where there are too many. */
+function waysOf(releases: readonly Release[], { end, total }: Year, what: keyof Figures, scale: number | undefined, by: Proven["by"]): Way[] | "several" | null {
+  let tooMany = false;
   const labels = [...new Set(releases.flatMap((r) => r.pairs[what].map((p) => p.label)))], isEps = what === "eps";
   const lists = labels.flatMap((label) => {
     const quarters = quartersOf(releases, end, what, label, by === "year" ? [3, 2, 1, 0] : [3, 2, 1]);
     if (!quarters.every((q) => q.length) || (by !== "year" && what === "sales" && !WHOLE.test(label))) return [];
+    if (isTooMany(quarters)) return (tooMany = true), [];
     if (by === "year") return [addingUp(label, quarters, { value: total, step: 0 }, isEps, isEps ? [1] : SCALES)];
     const nines = releases.filter((r) => isAt(r.end, end, YEAR - QUARTER)).flatMap((r) => r.nine[what].filter((p) => p.label === label));
     return nines.length ? [nines.flatMap(({ before, step }) => scalesOf(before, total, what, scale).flatMap((s) => addingUp(label, quarters, { value: before * s, step: step * s }, isEps, [s])))] : [];
   });
   const ways = lists.flat(), most = Math.max(...ways.map((w) => w.figures[0]!));
+  if (tooMany) return "several";
   if (!lists.length) return null;
   return by === "year" || what !== "sales" ? ways : ways.filter((w) => w.figures[0]! >= most - 1.01 * w.step);
 }
@@ -128,6 +138,7 @@ export function provenIn(releases: readonly Release[], year: Year, what: keyof F
   const byYear = waysOf(releases, year, what, scale, "year"), by = byYear ? "year" : "nine months";
   const ways = byYear ?? waysOf(releases, year, what, scale, by);
   if (!ways) return "a quarter is missing";
+  if (ways === "several") return ways;
   const best = agreed(ways);
   if (!best) return ways.length ? "several" : "doesn't add up";
   const labels = new Set(ways.map((w) => w.label)), scales = what === "eps" ? [1] : SCALES;
