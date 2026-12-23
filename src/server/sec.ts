@@ -4,6 +4,7 @@ import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { shareCounts, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
+import { factsIn, filesOf, ownFile, type OwnFile } from "./filing-facts.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
@@ -24,6 +25,8 @@ interface Filings {
   reportDate: string[];
   accessionNumber: string[];
   items: string[];
+  primaryDocument: string[];
+  isInlineXBRL: number[];
 }
 interface Submissions {
   tickers: string[];
@@ -33,15 +36,15 @@ interface Submissions {
 }
 
 const submissions = (cik: number) =>
-  cached(`submissions:3:${cik}`, 6 * HOUR, async () => {
+  cached(`submissions:4:${cik}`, 6 * HOUR, async () => {
     const all = await json<Submissions>(`https://data.sec.gov/submissions/CIK${pad(cik)}.json`);
-    const { form, filingDate, reportDate, accessionNumber, items } = all.filings.recent;
+    const { form, filingDate, reportDate, accessionNumber, items, primaryDocument, isInlineXBRL } = all.filings.recent;
     const announcements = form.flatMap((f, i) => (f === "8-K" && items[i]!.includes("2.02") ? [filingDate[i]!] : []));
     // SEC's data can trail its index by some days, so the newest reports aren't called missing.
     const settled = new Date(Date.now() - 7 * 24 * HOUR).toISOString().slice(0, 10);
     const reports: Report[] = form.flatMap((f, i) =>
       (f === "10-Q" || f === "10-K") && filingDate[i]! < settled
-        ? [{ form: f, accn: accessionNumber[i]!, end: reportDate[i]!, filed: filingDate[i]! }]
+        ? [{ form: f, accn: accessionNumber[i]!, end: reportDate[i]!, filed: filingDate[i]!, ...(isInlineXBRL[i] && { file: ownFile(cik, accessionNumber[i]!, primaryDocument[i]!) }) }]
         : [],
     );
     // An 8-K12B is how a company announces that it has taken another's place.
@@ -228,6 +231,17 @@ async function withJointReports(facts: CompanyFacts, reports: Report[], factsOf:
   return facts;
 }
 
+/** A file has some megabytes, what is taken from it far less; and it never changes. */
+const readOwnFile = (report: Report, { cik, url }: OwnFile) =>
+  cached(`report:1:${report.accn}`, 90 * 24 * HOUR, async () => factsIn(await (await askSec(url, 120_000)).text(), cik, report));
+
+/** Adds the reports that are filed and that SEC's data has under no number, from their own files. */
+async function withOwnFiles(facts: CompanyFacts, reports: Report[]): Promise<CompanyFacts> {
+  const missing = missingReports(facts, reports), accns = new Set(missing.map((r) => r.accn));
+  for (const more of await filesOf(missing, readOwnFile)) facts = withReports(facts, more, accns);
+  return facts;
+}
+
 /** The company's number, remembered for a week; a miss for an hour. */
 async function cikOf(symbol: string): Promise<number | null> {
   const cik = await cached(`cik:2:${symbol}`, 7 * 24 * HOUR, () => findCik(symbol));
@@ -240,7 +254,7 @@ export async function companyFinancials(symbol: string, splits: Split[], factsOf
   if (cik === null) return NOT_FOUND;
   const { facts, announcements, reports } = await withPredecessor(cik, symbol, await factsOf(cik));
   // The company's own figures still show if the other lists can't be had.
-  const all = await withJointReports(facts, reports, factsOf).catch(() => facts);
+  const all = await withJointReports(facts, reports, factsOf).then((joint) => withOwnFiles(joint, reports).catch(() => joint)).catch(() => facts);
   return financials(all, splits, announcements, reports);
 }
 
@@ -258,7 +272,7 @@ const QUARTERS = 9, YEARS = 6;
 /** Everything kept about a company, worked out the same way as the panel's figures. */
 export async function companyRecord(symbol: string, cik: number, splits: Split[]) {
   const { facts: own, announcements, reports } = await withPredecessor(cik, symbol, await fetchFacts(cik));
-  const facts = await withJointReports(own, reports, fetchFacts);
+  const facts = await withOwnFiles(await withJointReports(own, reports, fetchFacts), reports);
   const { quarters, years, currency, missing } = financials(facts, splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {
