@@ -26,8 +26,8 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
   whether a stock has split since its figures were worked out. Those prices come from Yahoo stock by stock (slow on purpose: Yahoo refuses fast callers). Until a
   stock has them, its dash says "Still loading", and a screen on such a figure says how many stocks it
   could look at; it takes in the new ones when you open it again. A stock you open has all of it at once.
-  This is only for the first start. The top bar says how far it is and how long it still takes. You can
-  close the app. It carries on where it stopped.
+  This is only for the first start. While the closing prices come, a small sign in the top bar says how long
+  that still takes; how far the full prices are stands in the menu (⋯). You can close the app. It carries on where it stopped.
 - **From then on:** the app works out its own ratings from those prices. While it runs, it looks every
   hour for new prices and published data. A trading day's own prices come from an hour and a quarter after
   its close. Until then, what was fetched during the day counts, and the live prices on the page are newer.
