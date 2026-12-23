@@ -81,6 +81,11 @@ test("a part that was all of last year's isn't taken for the total", () => {
   assert.equal(sales([["Net sales", "120,000", "80,000", "1", "2"], ["Total", "120,000", "80,000", "1", "2"], ["Adjusted sales", "121,000", "80,000", "1", "2"]]), 120_000_000);
 });
 
+test("a table may begin with an empty column", () => {
+  const moved = (row: (string | [string, number])[]): typeof row => ["", ...row];
+  assert.equal(figuresIn(readTables(`<p>(in thousands)</p>${table([...HEADS, ...ROWS].map(moved))}`), known).sales, 847_228_000);
+});
+
 test("a total without a label speaks against a part that was all of last year's", () => {
   const rows = [["Consumer finance revenues", "$ 448,757", "$ 443,296", "1", "2"], ["Lease revenues", "229,593", "—", "1", "—"], ["", "678,350", "443,296", "1", "2"]];
   const before = { ...known, figures: { ...known.figures, sales: 443_296_000 } };

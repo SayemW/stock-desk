@@ -96,7 +96,7 @@ function isOfPeriod(cells: readonly Cell[]): boolean {
 function rowsOf({ rows, before }: Table): Row[] {
   let heads: Cell[][] = [], above = "", reading = false;
   return rows.map((row) => row.filter((c) => c.text)).filter((cells) => cells.length).flatMap((cells): Row[] => {
-    const amounts = amountsOf(cells), label = cells[0]!.from === 0 ? cells[0]!.text : "";
+    const amounts = amountsOf(cells), label = cells[0] === amounts[0]?.cell ? "" : cells[0]!.text;
     if (amounts.length) {
       reading = true;
       const unit = unitOf([...heads.flat().map((c) => c.text).reverse(), before.slice(-250)]);
