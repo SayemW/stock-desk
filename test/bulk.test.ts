@@ -64,3 +64,9 @@ test("one stock in a hundred may be missing, and no more", () => {
   assert.ok(covers(5855, 5914) && !covers(5854, 5914));
   assert.ok(!covers(99, 101) && covers(1, 1) && !covers(0, 0));
 });
+
+test("counting the stocks doesn't read through their prices", () => {
+  const plan = (sql: string) => String(db.prepare(`EXPLAIN QUERY PLAN ${sql}`).get()!.detail);
+  assert.match(plan("SELECT symbol, outcome, fetched_at FROM prices"), /COVERING INDEX/);
+  assert.match(plan("SELECT symbol FROM prices WHERE reading IS NOT 1"), /COVERING INDEX/);
+});
