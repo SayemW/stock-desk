@@ -66,6 +66,7 @@ function makeQuotes(symbols: () => string[], changed: () => void) {
       changed();
       void this.refresh();
     },
+    moved(symbol: string, bars: Bar[]) { viewed.set(symbol, quote(bars, Date.now())); },
     observe(symbol: string, bars: Bar[], fetchedAt: string) {
       viewed.set(symbol, quote(bars, Date.parse(fetchedAt) || 0));
       changed();
@@ -110,6 +111,7 @@ export function makeAlertStore(changed: () => void) {
     look,
     refresh: quotes.refresh,
     observe: quotes.observe,
+    moved: quotes.moved,
     /** False if the browser wouldn't store them; then nothing has changed. */
     save(next: StockAlert[]): boolean {
       try {

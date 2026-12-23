@@ -1,9 +1,12 @@
 // The Market panel: the indexes, their days of heavy selling, and how much of the market is rising.
 import { INDEXES, sellingDays, unknownDay } from "../shared/market.ts";
+import { withPrice, type LiveQuote } from "../shared/live.ts";
 import { percentChange, sma } from "../shared/series.ts";
 import type { Bar, Breadth, History, Market } from "../shared/types.ts";
 import { direction, el, price, signed } from "./format.ts";
+import type { Also } from "./live.ts";
 import type { Panel } from "./panels.ts";
+import { pastDay } from "./past.ts";
 
 // The colours of these two averages on the chart (the brown a touch stronger, to hold up as a thin line).
 const LINES = [
@@ -112,12 +115,15 @@ export function marketPanel(load: {
   prices(symbol: string): Promise<History>;
   market(): Promise<Market>;
   open(symbol: string): void;
+  /** Has the latest prices of these told while the market trades; null ends it. */
+  live(also: Also | null): void;
 }): Panel {
   return {
     id: "market",
     title: "Market",
     general: true,
     render(root) {
+      const moves = new Map<string, (quote: LiveQuote) => void>();
       const asked = INDEXES.map((index) => load.prices(index.symbol));
       const newest = Promise.allSettled(asked).then((all) => all.flatMap((one) => (one.status === "fulfilled" ? one.value.bars.at(-1)!.time : [])).sort().at(-1) ?? "");
       for (const [i, index] of INDEXES.entries()) {
@@ -126,10 +132,22 @@ export function marketPanel(load: {
         const detail = el("div", "Getting prices…", { class: "detail" });
         root.append(button, detail);
         Promise.all([asked[i]!, newest]).then(
-          ([{ bars }, day]) => detail.replaceChildren(...ofIndex(bars, index.volume, day)),
+          ([history, day]) => {
+            detail.replaceChildren(...ofIndex(history.bars, index.volume, day));
+            let shown = history.bars.at(-1)!.close;
+            moves.set(index.symbol, (quote) => {
+              const now = quote.price === shown ? null : withPrice(history, quote);
+              if (!now) return;
+              shown = quote.price;
+              const { time } = now.bars.at(-1)!;
+              detail.replaceChildren(...ofIndex(now.bars, index.volume, time > day ? time : day));
+            });
+          },
           (error) => (detail.textContent = (error as Error).message),
         );
       }
+      // A past day's panel stays as it was then.
+      load.live(pastDay() ? null : { symbols: INDEXES.map((i) => i.symbol), act: (quotes) => { for (const [symbol, move] of moves) if (quotes[symbol]) move(quotes[symbol]); } });
       const rest = el("div", "Counting stocks…");
       root.append(el("h3", "All US stocks"), rest);
       load.market().then(
@@ -137,5 +155,6 @@ export function marketPanel(load: {
         (error) => (rest.textContent = (error as Error).message),
       );
     },
+    closed: () => load.live(null),
   };
 }

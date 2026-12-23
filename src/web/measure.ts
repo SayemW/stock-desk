@@ -1,16 +1,15 @@
 // Measuring on the chart: a box from one point to another, with the change, the bars, the time and the volume
 // between them. It is never kept, and gone with the next click, stock or timeframe.
 import type { IChartApi, ISeriesApi, ISeriesPrimitive, ISeriesPrimitiveAxisView, Time } from "lightweight-charts";
-import { percentChange } from "../shared/series.ts";
 import { toCent } from "./alert-set.ts";
+import { loadLater } from "./build.ts";
 import type { ChartColors } from "./chart-colours.ts";
-import { underTools } from "./chart-heights.ts";
-import { amount, el, moved, price, shortDay, signed } from "./format.ts";
+import { el, price, shortDay } from "./format.ts";
 import { iconButton } from "./icons.ts";
-import { overlay, type Scope } from "./overlay.ts";
+import { overlay } from "./overlay.ts";
 
 /** A bar's time as the chart has it: a day, or within the day New York's clock in seconds, as if it were UTC. */
-type When = string | number;
+export type When = string | number;
 export interface Point { time: When; price: number }
 export interface Measurable { time: When; volume: number }
 
@@ -23,105 +22,24 @@ interface Face {
   busy?: () => boolean;
 }
 
+export interface Span { face: Face; from: Point; to: Point }
 interface State {
   /** Null while the first point is still to come. */
-  span: { face: Face; from: Point; to: Point } | null;
+  span: Span | null;
   /** The second point is set, and the box stays. */
   stands: boolean;
 }
 
 /** How far the pointer goes, in pixels, before that's a drag and not a click. */
 const DRAGGED = 4;
-const MINUTE = 60, HOUR = 3600, DAY = 86_400;
+export const seconds = (time: When) => (typeof time === "number" ? time : Date.parse(time) / 1000);
 
-const many = (count: number, what: string) => `${count} ${what}${Math.abs(count) === 1 ? "" : "s"}`;
-const seconds = (time: When) => (typeof time === "number" ? time : Date.parse(time) / 1000);
+export interface Spot { x: number; y: number }
 
-function timeText(from: When, to: When): string {
-  const passed = seconds(to) - seconds(from), long = Math.abs(passed), sign = passed < 0 ? "-" : "";
-  if (typeof from === "string" || long % DAY === 0) return many(Math.round(passed / DAY), "day");
-  const days = Math.floor(long / DAY), hours = Math.floor((long % DAY) / HOUR), minutes = (long % HOUR) / MINUTE;
-  return sign + [days && many(days, "day"), hours && `${hours} h`, minutes && `${minutes} min`].filter(Boolean).join(" ");
-}
-
-/**
- * What lies between two points, in words. The bars are counted from the one it begins on, which isn't one
- * of them, and the volume is theirs.
- */
-export function measured({ from, to }: { from: Point; to: Point }, bars: readonly Measurable[]) {
-  const [first, last] = [from, to].map(({ time }) => bars.findIndex((bar) => bar.time === time)) as [number, number];
-  const change = to.price - from.price, count = last - first;
-  const crossed = count < 0 ? bars.slice(last, first) : bars.slice(first + 1, last + 1);
-  return {
-    rises: change >= 0,
-    lines: [
-      `${moved(change, from.price)} (${signed(percentChange(to.price, from.price))})`,
-      `${many(count, "bar")}, ${timeText(from.time, to.time)}`,
-      ...(count ? [`Volume ${amount(crossed.reduce((sum, bar) => sum + bar.volume, 0))}`] : []),
-    ],
-  };
-}
-
-interface Spot { x: number; y: number }
-
-const placeOf = ({ chart, series }: Face, { time, price: at }: Point): Spot | null => {
+export const placeOf = ({ chart, series }: Face, { time, price: at }: Point): Spot | null => {
   const x = chart.timeScale().timeToCoordinate(time as Time), y = series.priceToCoordinate(at);
   return x === null || y === null ? null : { x, y };
 };
-
-function arrow(context: CanvasRenderingContext2D, from: Spot, to: Spot) {
-  const long = Math.hypot(to.x - from.x, to.y - from.y);
-  if (long < 1) return;
-  const [x, y] = [(to.x - from.x) / long, (to.y - from.y) / long], head = Math.min(5, long);
-  context.beginPath();
-  context.moveTo(from.x, from.y);
-  context.lineTo(to.x, to.y);
-  for (const side of [1, -1]) {
-    context.moveTo(to.x, to.y);
-    context.lineTo(to.x - head * (x + side * y), to.y - head * (y - side * x));
-  }
-  context.stroke();
-}
-
-/** How far down the tools and the figures beside them cover the chart between two places across. */
-function covered(chart: IChartApi, left: number, right: number): number {
-  const root = chart.chartElement().getBoundingClientRect(), box = document.querySelector("#block")?.getBoundingClientRect();
-  const isUnder = box && box.left - root.left < right && box.right - root.left > left;
-  return Math.max(underTools(chart), isUnder ? box.bottom - root.top : 0);
-}
-
-/** The words, over the box where it rises and under it where it falls, where they can be read. */
-function write({ context, mediaSize }: Scope, lines: string[], [from, to]: [Spot, Spot], { color, colors, chart }: { color: string; colors: ChartColors; chart: IChartApi }) {
-  context.font = "600 12px system-ui, sans-serif";
-  const width = Math.max(...lines.map((line) => context.measureText(line).width)) + 16, height = lines.length * 16 + 8;
-  const left = Math.max(4, Math.min(mediaSize.width - width - 4, (from.x + to.x - width) / 2));
-  const top = Math.max(covered(chart, left, left + width) + 4, Math.min(mediaSize.height - height - 4, to.y > from.y ? to.y + 6 : to.y - height - 6));
-  context.fillStyle = colors.background;
-  context.beginPath();
-  context.roundRect(left, top, width, height, 3);
-  context.fill();
-  context.stroke();
-  Object.assign(context, { textAlign: "center", textBaseline: "middle" });
-  lines.forEach((line, i) => {
-    context.fillStyle = i ? colors.ink : color;
-    context.fillText(line, left + width / 2, top + 12 + i * 16);
-    context.font = "12px system-ui, sans-serif";
-  });
-}
-
-function paint(scope: Scope, span: NonNullable<State["span"]>, colors: ChartColors) {
-  const { context } = scope, { face, from, to } = span, a = placeOf(face, from), b = placeOf(face, to);
-  if (!a || !b) return;
-  const { rises, lines } = measured(span, face.bars()), color = rises ? colors.up : colors.down;
-  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  context.save();
-  Object.assign(context, { fillStyle: `${color}24`, strokeStyle: color, lineWidth: 1 });
-  context.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
-  arrow(context, { x: middle.x, y: a.y }, { x: middle.x, y: b.y });
-  arrow(context, { x: a.x, y: middle.y }, { x: b.x, y: middle.y });
-  write(scope, lines, [a, b], { color, colors, chart: face.chart });
-  context.restore();
-}
 
 /** Written as the scale writes the time under the pointer. */
 const whenText = (time: When) => {
@@ -177,12 +95,16 @@ function makeButton(box: HTMLElement, { press, end }: { press: () => void; end: 
 /** The button, and measuring on every chart given to `over`. */
 export function makeRuler(box: HTMLElement, colors: ChartColors) {
   let state: State | null = null;
+  let paint: typeof import("./measure-box.ts").paintMeasured | null = null;
   const redraws: (() => void)[] = [];
+  const redraw = () => { for (const one of redraws) one(); };
   function set(next: State | null) {
     if (next === state) return;
     state = next;
     say(state);
-    for (const redraw of redraws) redraw();
+    redraw();
+    // It is there already, unless somebody measures in the page's first seconds. The next move asks again.
+    if (state && !paint) loadLater().then((later) => { paint = later.paintMeasured; redraw(); }, () => {});
   }
   const end = () => set(null);
   /** From the first point, or the button, until the second one. */
@@ -216,7 +138,7 @@ export function makeRuler(box: HTMLElement, colors: ChartColors) {
     /** Has to come before whatever else listens to a press on this chart. */
     over(face: Face) {
       const span = () => (state?.span?.face === face ? state.span : null);
-      redraws.push(overlay(face.series, (scope) => { const now = span(); if (now) paint(scope, now, colors); }, "top", undefined, marksOn(face, span, colors)));
+      redraws.push(overlay(face.series, (scope) => { const now = span(); if (now) paint?.(scope, now, colors); }, "top", undefined, marksOn(face, span, colors)));
       listen(face.chart.chartElement(), {
         press: (event) => press(face, event),
         move: (event) => { if (inHand()) reach(face, event); },

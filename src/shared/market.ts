@@ -45,11 +45,12 @@ const USUAL = 20, WHOLE = 0.6;
 
 /**
  * The newest day, if it fell enough but its volume can't tell yet whether that was heavy selling. In the evening
- * Yahoo may give an index about half of the day's volume, and the rest by the next day. Else null.
+ * Yahoo may give an index about half of the day's volume, and the rest by the next day. Else null, also while the
+ * day is still traded.
  */
 export function unknownDay(bars: Bar[]): string | null {
   const day = bars.at(-1), before = bars.at(-2);
-  if (!day || !before || !isFall(day, before) || day.volume > before.volume || isHalfDay(day.time)) return null;
+  if (!day || !before || day.partial || !isFall(day, before) || day.volume > before.volume || isHalfDay(day.time)) return null;
   const usual = bars.slice(-1 - USUAL, -1).map((b) => b.volume).sort((a, b) => a - b);
   return day.volume < WHOLE * usual[Math.floor(usual.length / 2)]! ? day.time : null;
 }

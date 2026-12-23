@@ -19,6 +19,8 @@ export interface LiveQuote {
 export type Phase = "open" | "after" | "closed";
 
 export interface LiveAnswer {
+  /** Ask so many times less often: the calls of the day are running out. */
+  slower?: number;
   phase: Phase;
   /** Only stocks that have traded today. */
   quotes: Record<string, LiveQuote>;
@@ -26,6 +28,8 @@ export interface LiveAnswer {
   today: Today | null;
   /** Its price after the close or before the open, where there is one. */
   outside?: Outside;
+  /** The same of the other stocks asked for, those that have one. */
+  outsides?: Outside[];
 }
 
 /** The most symbols in one request, the stock on the chart included. */
@@ -142,8 +146,6 @@ const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", h
 /** "12:41", on New York's clock. */
 export const clockTime = (at: number) => clock.format(at);
 
-/** "12:41 in New York", for the newest of the prices; "" if there are none. */
-export function pricesAsOf(answer: LiveAnswer): string {
-  const times = Object.values(answer.quotes).map((q) => q.at);
-  return times.length ? `${clock.format(Math.max(...times))} in New York` : "";
-}
+/** When the newest of all prices so far traded: answers are about different stocks, and a quiet one doesn't set it back. */
+export const newestAt = ({ phase, quotes }: LiveAnswer, before: number) =>
+  phase === "closed" ? 0 : Math.max(before, ...Object.values(quotes).map((q) => q.at));

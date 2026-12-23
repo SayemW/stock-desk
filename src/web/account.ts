@@ -1,11 +1,12 @@
 // Who is signed in: their name in the menu, signing out, deleting the account, and the box that offers
 // to sign in. On one's own computer there is no signing in, and nothing of this shows.
+import { loadLater } from "./build.ts";
 import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import { kindOf } from "./own-items.ts";
 import { ENDED, forgetFiles, goSignIn, WORKER } from "./place.ts";
-import { endSession, makeSync, serverFor } from "./sync.ts";
+import { makeSync, serverFor } from "./sync.ts";
 
 interface Me { signIn: boolean; id: number | null; name: string | null; /** Whether the app is theirs, at its public address. */ isOwner?: boolean }
 
@@ -42,15 +43,9 @@ function visiting() {
   };
 }
 
-/** `person` is who the session is for: where their things couldn't be fetched, the copy here is nobody's, or another's. */
-async function leave(path: string, person: string) {
-  const left = await endSession(path, person);
-  if (left === "someone else") return ended();
-  if (left === "no answer") return alert("The server didn't answer. Please try again.");
-  if (own.person === person) own.signedOut();
-  await forgetFiles();
-  location.reload();
-}
+/** What a button of the menu does is fetched with the rest that opens by a click. */
+const act = (what: (later: Awaited<ReturnType<typeof loadLater>>) => Promise<void>) => () =>
+  void loadLater().then(what, () => alert("The server didn't answer. Please try again."));
 
 function showMenu({ id, name, isOwner }: Me, sync: ReturnType<typeof makeSync>) {
   const box = $("#account");
@@ -65,29 +60,9 @@ function showMenu({ id, name, isOwner }: Me, sync: ReturnType<typeof makeSync>) 
   box.replaceChildren(
     el("span", name ?? ""),
     ...(isOwner ? [button("Numbers", () => location.assign("/numbers"))] : []),
-    button("Sign out", () => void (async () => {
-      const here = own.person === person;
-      if (here) await sync.now();
-      const only = here ? own.onlyHere().length : 0;
-      if (only && !confirm(`${only === 1 ? "One thing is" : `${only} things are`} only in this browser and would be lost. Sign out all the same?`)) return;
-      await leave("/auth/out", person);
-    })()),
-    button("Delete account…", () => {
-      if (confirm("Delete your account with all lists, notes, screens, alerts, flags, drawn lines and layouts? This can't be undone. Backups of the server may hold them for a while longer.")) void leave("/auth/forget", person);
-    }),
+    button("Sign out", act((later) => later.signOut(person, sync, ended))),
+    button("Delete account…", act((later) => later.deleteAccount(person, ended))),
   );
-}
-
-const KINDS: Record<string, string> = { screen: "screens", star: "favourites", alert: "alerts", note: "notes", lines: "drawings", flag: "flags", layout: "layouts", setting: "settings" };
-
-/** What the account had no room for is said once in each tab, and again when it's another number. */
-function sayLeft() {
-  const left = own.left(), said = "own-left-said";
-  if (!left.length || sessionStorage.getItem(said) === String(left.length)) return;
-  sessionStorage.setItem(said, String(left.length));
-  const kinds = Map.groupBy(left, (id) => KINDS[id.slice(0, id.indexOf("/"))] ?? "others");
-  const what = [...kinds].map(([kind, ids]) => `${ids.length} of your ${kind}`).join(", ");
-  notice(`No room in your account for ${what}: kept in this browser only. Delete some to make room.`, false);
 }
 
 function keepInStep(sync: ReturnType<typeof makeSync>) {
@@ -96,6 +71,14 @@ function keepInStep(sync: ReturnType<typeof makeSync>) {
   window.addEventListener("online", () => void sync.now());
   setInterval(() => { if (!document.hidden) void sync.now(); }, EVERY);
   void sync.now().then(sayLeft);
+}
+
+/** What the account had no room for is said once in each tab, and again when it's another number. */
+function sayLeft() {
+  const left = own.left(), said = "own-left-said";
+  if (!left.length || sessionStorage.getItem(said) === String(left.length)) return;
+  sessionStorage.setItem(said, String(left.length));
+  void loadLater().then((later) => notice(later.noRoomFor(left), false), () => sessionStorage.removeItem(said));
 }
 
 /** The worker keeps the page for when there is no network. Told at each visit, as another build may be there. */

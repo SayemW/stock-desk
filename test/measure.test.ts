@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { measured } from "../src/web/measure.ts";
+import { measured } from "../src/web/measure-box.ts";
 
 const days = ["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22"].map((time, i) => ({ time, volume: (i + 1) * 1_000_000 }));
 const at = (time: string | number, price: number) => ({ time, price });
