@@ -71,12 +71,12 @@ test("counting the stocks doesn't read through their prices", () => {
   assert.match(plan("SELECT symbol FROM prices WHERE reading IS NOT 1"), /COVERING INDEX/);
 });
 
-test("prices from during a session are fetched again once it's over, and only once", async () => {
+test("prices from before a session's are final are fetched again then", async () => {
   const at = (time: string) => Date.parse(`2026-12-${time}:00Z`), iso = (now: number) => new Date(freshSince(now)).toISOString();
   // New York trades until 21:00 UTC, and until 18:00 on the 24th.
   assert.equal(iso(at("23T20:59")), "2026-12-23T08:59:00.000Z");
   assert.equal(iso(at("23T22:14")), "2026-12-23T10:14:00.000Z");
-  assert.equal(iso(at("23T22:15")), "2026-12-23T21:00:00.000Z");
-  assert.equal(iso(at("24T19:15")), "2026-12-24T18:00:00.000Z");
+  assert.equal(iso(at("23T22:15")), "2026-12-23T22:15:00.000Z", "those from right after the close go too");
+  assert.equal(iso(at("24T19:15")), "2026-12-24T19:15:00.000Z");
   assert.equal(iso(at("26T15:00")), "2026-12-26T03:00:00.000Z", "no session since");
 });

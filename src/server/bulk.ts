@@ -27,12 +27,12 @@ export function bulkSplits(symbol: string): Split[] {
   return row?.splits ? eachOnce(JSON.parse(String(row.splits)) as Split[]) : [];
 }
 
-/** Prices this recent aren't fetched again, unless a session has ended since. */
+/** Prices this recent aren't fetched again, unless a session's have become final since. */
 const FRESH = 12 * 3_600_000;
 /** So many minutes after the close a session's prices are taken for final, as by the daily build. */
 const SETTLED = 75;
-/** Prices fetched before this are fetched again: those from during a session have its day half done. */
-export const freshSince = (now: number): number => Math.max(now - FRESH, closedAt(lastClosedSession(now, SETTLED)));
+/** Prices fetched before this are fetched again: those from during a session have its day half done, and right after it the closing auction can be missing. */
+export const freshSince = (now: number): number => Math.max(now - FRESH, closedAt(lastClosedSession(now, SETTLED)) + SETTLED * 60_000);
 /** Older than this and they can't be compared with the rest. */
 const STALE = 24 * 3_600_000;
 
