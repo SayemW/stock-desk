@@ -9,12 +9,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Both Mac packages in one job, as a free Mac can be long in coming. The machine's own kind is made last: that one is opened and timed.
+        # Both Mac packages in each Mac job. The machine's own kind is made last: that one is opened and timed.
+        # Three kinds of machine, as often none of one kind is free for a quarter of an hour, and the job is then given up.
         include:
           - os: macos-15
             called: mac
             others: x64
             own: arm64
+          - os: macos-latest
+            called: mac-second
+            others: x64
+            own: arm64
+          # Its package for Apple silicon hasn't been opened anywhere.
+          - os: macos-15-intel
+            called: mac-made-on-intel
+            others: arm64
+            own: x64
           - os: windows-latest
             called: windows
             own: x64
