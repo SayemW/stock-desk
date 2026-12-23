@@ -11,6 +11,14 @@ test("both bug controls use one draft, with explicit review and no private page 
   const tab = page.tab;
   await page.open(desk.site + "#" + STOCKS[0]!.symbol);
   await tab.waitForSelector("#years tbody td", { state: "attached" });
+  for (const width of [430, 760, 1024]) {
+    await tab.setViewportSize({ width, height: 720 });
+    const centers = await tab.locator("#bug, #more-button").evaluateAll(buttons => buttons.map(button => {
+      const { top, height } = button.getBoundingClientRect();
+      return top + height / 2;
+    }));
+    assert.equal(centers[0], centers[1]);
+  }
   await tab.evaluate(() => {
     window.open = (url, target, features) => {
       document.body.dataset.opened = JSON.stringify([url, target, features]);

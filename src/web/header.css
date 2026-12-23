@@ -79,7 +79,8 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
   #last div div { gap: 6px; }
 }
 
-#bug { display: grid; place-items: center; padding: 5px; margin-right: -8px; background: transparent; border-color: transparent; }
+.report-actions { display: flex; align-items: center; gap: 4px; }
+#bug { display: grid; place-items: center; padding: 5px; background: transparent; border-color: transparent; }
 #bug:hover { color: var(--accent); background: var(--panel); }
 #bug-dialog { width: min(430px, 96vw); border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 #bug-dialog::backdrop { background: #151d243d; }

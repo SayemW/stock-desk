@@ -17,16 +17,18 @@ await Promise.all([build(PAGE), build(SIGN_IN), build(STREAM), build(STYLES)]);
 for (const f of readdirSync("src/web")) if (isCopied(f)) copyFileSync(`src/web/${f}`, `dist/${f}`);
 
 // The page knows by this mark which build it is, and by the file which one is there now (src/web/build.ts).
-// Source archives may have no Git checkout. Keep the content mark as a fallback.
-const revision = spawnSync("git", ["rev-parse", "--short=12", "HEAD"], { encoding: "utf8" }).stdout?.trim();
-const html = readFileSync("dist/index.html", "utf8");
-if (revision && /^[a-f0-9]{12,40}$/.test(revision)) {
-  writeFileSync("dist/index.html", html.replace("</head>", `  <meta name="revision" content="${revision}">\n</head>`));
-}
 const all = createHash("sha256");
 for (const f of ["index.html", "main.js", "page.css", ...readdirSync("dist").filter((f) => isPart(f) && f.endsWith(".js")).sort()]) all.update(readFileSync(`dist/${f}`));
 const mark = all.digest("hex").slice(0, 16);
-writeFileSync("dist/index.html", marked(readFileSync("dist/index.html", "utf8"), mark));
+
+// Record the revision after hashing so documentation-only changes never trigger a reload.
+// Source archives may have no Git checkout. Keep the content mark as a fallback.
+const revision = spawnSync("git", ["rev-parse", "--short=12", "HEAD"], { encoding: "utf8" }).stdout?.trim();
+let html = readFileSync("dist/index.html", "utf8");
+if (revision && /^[a-f0-9]{12,40}$/.test(revision)) {
+  html = html.replace("</head>", `  <meta name="revision" content="${revision}">\n</head>`);
+}
+writeFileSync("dist/index.html", marked(html, mark));
 writeFileSync(`dist/${BUILD}`, JSON.stringify({ build: mark }));
 
 // Last, as it has the checksums of the others in it, that of the marked page too.
