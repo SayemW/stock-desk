@@ -5,6 +5,7 @@ import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } fro
 import type { Rated } from "../shared/strength.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import { withOlder } from "../shared/older.ts";
+import type { Outside } from "../shared/outside-hours.ts";
 import { joined, onDailyShares, type Every, type Intraday } from "../shared/intraday.ts";
 import type { Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
@@ -74,7 +75,6 @@ export class StockView {
 
   /** The same stock, for when the page shows another day. */
   async again() {
-    this.#header.outside(null);
     // The figures of the other day go first, as they'd stay until this day's are here.
     this.#parts.chart.setFigures(this.symbol, { quarters: [], years: [], note: null });
     this.#parts.chart.setNews(this.symbol, []);
@@ -167,9 +167,12 @@ export class StockView {
     else this.#parts.chart.updateIntraday(asked.within, asked.history.bars);
   }
 
+  /** A price outside regular trading, or none to have the band look again at those there are. */
+  outside = (next?: Outside) => this.#header.outside(next);
+
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
   update({ today, quotes, outside }: LiveAnswer) {
-    this.#header.outside(pastDay() ? null : outside ?? null);
+    this.#header.outside(outside);
     const current = this.#current;
     this.#today = today ?? this.#today;
     if (!today || today.symbol !== this.symbol || current?.history.symbol !== this.symbol) return;

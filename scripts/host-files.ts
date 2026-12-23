@@ -12,7 +12,7 @@ export const isServed = (file: string) => /^(main|sign-in|push|part-[A-Z0-9]+)\.
 
 /** For the files that the host gives out without the functions, which send the same by themselves. */
 const HEADERS = `/*
-  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; connect-src 'self' wss://streamer.finance.yahoo.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: same-origin
