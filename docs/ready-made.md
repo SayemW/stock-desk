@@ -103,6 +103,10 @@ Everything else that's secret is typed in at the host itself and stays there. On
 starts the daily build (`src/functions/build-start.ts`); GitHub's own timers are the second way. The two databases are found by their names, `stock-desk` and
 `stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
 
+**What may be public** is a fixed list of files and fields (`scripts/public-form.ts`). `scripts/public-check.ts DIR` holds a day's files against it and
+fails on anything else, so a price put beside the rest doesn't get out. It says where something is wrong and never the value. A new field has to be
+added to the list first. **Not part of the build yet.** It can't notice a price in a field that may hold a number.
+
 **The kept history** (`stock-desk-history`) is a third database, for the evening's build alone: no Worker is bound to it. It holds two years of
 prices as Yahoo gives them, so that an evening fetches only what's new and a day that Yahoo loses stays. Each evening adds the new day of
 every stock, some stocks whole, and what isn't a price beside them (`scripts/history-form.ts`). An evening counts only with its line in
@@ -124,6 +128,9 @@ Yahoo's prices. It takes about an hour, needs no key and asks SEC nothing. If th
 Of the indexes only the S&P 500 and the Nasdaq have to have the day (`needed` in `src/shared/market.ts`). The Dow and the Russell may end a day earlier; the page then gives that day and no change.
 The workflows look first whether Yahoo has the day for those two (`scripts/day-there.ts`). Where only that is lacking, they end well, with a notice in the run, and the next start tries again.
 A file larger than its goal in `scripts/goals.ts` is named in the log and sent all the same; from twice the goal on it ends the night.
+
+**Whether another way of making a night comes to the same** is told by `node scripts/same-night.ts NIGHT OTHER_NIGHT`, from two such folders: each kind of number
+that isn't always the same, how many differ, by how much in percent, and some of the stocks. No price is in what it says.
 
 **A price that about doubled or halved in a day** is asked for again at the end of `night.ts`, as Yahoo lists some splits only late in the evening. On
 that day alone Yahoo also gives the close before it on the new share count (`src/server/found-splits.ts`):

@@ -68,7 +68,7 @@ test("Berkshire's count is in class A shares, and each class gets it on its own"
   assert.equal(why("GEF"), "unequal classes");
 });
 
-test("only what SEC has no count for is asked, once a month, and SEC's own count stays", async () => {
+test("only what SEC has no count for is asked, and SEC's own count stays", async () => {
   company("SEC", 10);
   company("GAP", null);
   company("FOREIGN", null, "none");
@@ -83,6 +83,36 @@ test("only what SEC has no count for is asked, once a month, and SEC's own count
   assert.equal(why("FOREIGN"), "no count at Yahoo");
   await downloadShareCounts(symbols, { fetch, since: Date.now() + 1 });
   assert.equal(asked.length, 4);
+});
+
+test("a twentieth is asked for again each day, the longest unasked first, and a split stock until its count is newer", async () => {
+  const symbols = Array.from({ length: 60 }, (_, i) => listed(`S${String(i).padStart(2, "0")}`)), later = "S59";
+  for (const { symbol } of symbols) company(symbol, null);
+  price(later, 1, [{ date: daysAgo(100), ratio: 0.1 }, { date: daysAgo(30), ratio: 0.1 }]);
+  price("S58", 1, [{ date: daysAgo(100), ratio: 0.1 }]);
+  let asked: string[] = [], day = daysAgo(60);
+  const look = async () => {
+    asked = [];
+    await downloadShareCounts(symbols, { fetch: async (symbol) => { asked.push(symbol); return { ...count(20), day }; } });
+    return asked;
+  };
+  const nextDay = () => db.exec("UPDATE share_counts SET checked_at = checked_at - 86400000");
+  assert.equal((await look()).length, 60, "none was ever asked for");
+  assert.deepEqual(await look(), []);
+  // In the order of the alphabet, the last ones longest ago.
+  for (const [i, { symbol }] of symbols.entries()) db.prepare("UPDATE share_counts SET checked_at = checked_at - ? WHERE symbol = ?").run(i * 1000, symbol);
+  nextDay();
+  assert.deepEqual(await look(), [later, "S58", "S57", "S56"]);
+  assert.deepEqual(await look(), [], "and not the next ones an hour later");
+  nextDay();
+  day = daysAgo(10);
+  assert.deepEqual(await look(), [later, "S55", "S54", "S53"]);
+  assert.equal(yahooShares(later), 20);
+  nextDay();
+  assert.deepEqual(await look(), ["S52", "S51", "S50"], "its new count is from after the split");
+  for (let i = 0; i < 20; i++) { nextDay(); await look(); }
+  const oldest = db.prepare("SELECT min(checked_at) AS at FROM share_counts").get()!.at;
+  assert.ok(Number(oldest) > Date.now() - 20 * 86_400_000, "all came round");
 });
 
 test("a count from before the latest split isn't used, nor one over 500 days old", async () => {
