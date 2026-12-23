@@ -157,6 +157,36 @@ test("a refusal stops requests for five minutes, then ten, and keeps the last pr
   assert.equal(state.urls.length, 6);
 });
 
+test("an answer that fails on the way stops requests for five seconds, then ten", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { state, live } = fake(), wanted = { symbols: ["AAPL"], open: null };
+  const asksAfter = async (ms: number) => {
+    const before = state.urls.length;
+    state.now += ms;
+    await live(wanted);
+    return state.urls.length > before;
+  };
+  for (const fail of [new HttpError(502, "Yahoo answered 502"), new TypeError("fetch failed")]) {
+    state.fail = fail;
+    assert.deepEqual([await asksAfter(60_000), await asksAfter(4900), await asksAfter(100), await asksAfter(9900)], [true, false, true, false]);
+    state.fail = null;
+    assert.ok(await asksAfter(100));
+  }
+});
+
+test("a refusal among failures stops requests for five minutes, whichever comes first", async (t) => {
+  t.mock.method(console, "error", () => {});
+  for (const order of [[502, 429], [429, 502]]) {
+    let now = TRADING;
+    const client = patient((status) => Promise.reject(new HttpError(Number(status), "failed")), () => now);
+    await Promise.all(order.map((status) => client.ask(String(status), () => {})));
+    now += 5 * 60_000 - 1;
+    assert.equal(client.ready(), false);
+    now += 1;
+    assert.equal(client.ready(), true);
+  }
+});
+
 test("a stock Yahoo doesn't know doesn't stop the others", async (t) => {
   t.mock.method(console, "error", () => {});
   const { state, live } = fake();

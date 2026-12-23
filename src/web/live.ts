@@ -1,10 +1,9 @@
-// Asks for the latest prices of what's on the screen while someone can see it: the open stock's and those of
-// the rows in view, each at its own pace. When the market isn't open, once a minute.
+// Asks for the latest prices of what's on the screen while someone can see it: the open stock's every few
+// seconds, those of the rows in view a few times a minute. When the market isn't open, once a minute.
 import { MOST_LIVE, type LiveAnswer, type LiveQuote } from "../shared/live.ts";
 import { post } from "./api.ts";
 
-/** In ms. While the market trades it's to be 5 s for the open stock and 20 s for rows, once a trading day has shown that Yahoo and the free host bear it. */
-export const PACE = { open: 60_000, rows: 60_000, quiet: 60_000 };
+export const PACE = { open: 5000, quiet: 60_000, rows: 20_000 };
 /** Always asked for: every stock's strength line is measured against it. */
 export const INDEX = "^GSPC";
 
@@ -18,6 +17,10 @@ export interface LiveOptions {
   show: (answer: LiveAnswer, open: string | null) => void;
 }
 
+const HALF_HOUR = 1_800_000;
+/** While the market isn't open: a minute, or less so that the first request comes just after the opening, which is on a half hour. */
+export const untilNext = (now: number) => Math.min(PACE.quiet, HALF_HOUR - now % HALF_HOUR + 500);
+
 type Wanted = { symbols: string[]; open: string | null };
 
 /**
@@ -30,7 +33,7 @@ function rhythm(every: number, wanted: () => Wanted, show: LiveOptions["show"]) 
     clearTimeout(timer);
     if (document.hidden) return;
     const mine = ++request, what = wanted();
-    let wait = PACE.quiet;
+    let wait = 0;
     if (what.open || what.symbols.length) {
       const answer = await post<LiveAnswer>("live", what).catch(() => null);
       // A newer request has its own answer and its own timer.
@@ -39,7 +42,7 @@ function rhythm(every: number, wanted: () => Wanted, show: LiveOptions["show"]) 
       if (answer) show(answer, what.open);
       if (!answer || answer.phase === "open") wait = Math.min(PACE.quiet, every * (answer?.slower ?? 1) * 2 ** failures);
     }
-    timer = window.setTimeout(() => void ask(), wait);
+    timer = window.setTimeout(() => void ask(), wait || untilNext(Date.now()));
   }
   return ask;
 }
