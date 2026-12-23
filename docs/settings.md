@@ -18,13 +18,15 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
 
 - **Within seconds:** the chart, earnings, sales and ratings of any stock you open. The ratings are the
   ones this project publishes once a day, and the top bar says of which day.
-- **After about a minute:** reports, screens and the table's other columns, for 100 stocks: those on your
-  lists and then those that most funds hold. More join them on the way. Until all are there, a report or
-  screen says "Partial" and how many stocks it looked at. It takes in the new ones when you open it again.
-- **After about 40 minutes:** the same for all stocks, and past days. The app needs two years of prices for
-  each stock, which it downloads from Yahoo in the background (slow on purpose: Yahoo refuses fast callers).
-  That's only for the first start. The top bar says how far it is and how long it still takes. You can close
-  the app. It carries on where it stopped.
+- **After a few minutes:** prices, changes and averages of all stocks, and screens on them. For this the app
+  fetches two years of closing prices, 20 stocks at a time, the stocks on your lists and those that most
+  funds hold first. The table shows the first 200 after some ten seconds.
+- **After about 40 minutes more:** everything that needs volume, highs or lows, the groups' ranks and past
+  days. Those prices come from Yahoo stock by stock (slow on purpose: Yahoo refuses fast callers). Until a
+  stock has them, its dash says "Still loading", and a screen on such a figure says how many stocks it
+  could look at; it takes in the new ones when you open it again. A stock you open has all of it at once.
+  This is only for the first start. The top bar says how far it is and how long it still takes. You can
+  close the app. It carries on where it stopped.
 - **From then on:** the app works out its own ratings from those prices. While it runs, it looks every
   hour for new prices and published data. A trading day's own prices come from an hour and a quarter after
   its close. Until then, what was fetched during the day counts, and the live prices on the page are newer.
