@@ -1,6 +1,7 @@
 // The ready-made files of one night, and what happens when the night changes while the page is open.
 import { readTable, type ShortTable, type Table } from "../shared/files.ts";
-import type { StockFile } from "../shared/ready.ts";
+import { financialsOf, type StockFile } from "../shared/ready.ts";
+import type { Financials } from "../shared/types.ts";
 import { Refused } from "./own.ts";
 
 /**
@@ -17,8 +18,23 @@ const STOCKS = 8;
 /** The files are of different nights, or those of this night are gone. */
 class Moved extends Error {}
 
+/** What all answers are read from: a night's files, or those cut back to a past day (past-night.ts). */
+export interface Nightly {
+  /** The past day it is of; null for the night itself. */
+  readonly day: string | null;
+  file<T>(name: string): Promise<T>;
+  stock(symbol: string): Promise<StockFile>;
+  /** Every measure of one stock. */
+  measured(symbol: string): Promise<StockFile["measured"]>;
+  /** All quarters and years; null where the file lacks the older ones. */
+  figures(symbol: string): Promise<Financials | null>;
+  table(): Promise<Table>;
+  columns(name: string): Promise<Table["columns"]>;
+}
+
 /** What has been read of one night. */
-export class Night {
+export class Night implements Nightly {
+  readonly day = null;
   #get: GetFile;
   #files = new Map<string, Promise<unknown>>();
   #first: Promise<Table> | null = null;
@@ -58,6 +74,14 @@ export class Night {
       if (!(error instanceof Refused && error.status === 404)) throw error;
       throw (await this.table()).symbols.includes(symbol) ? new Moved() : unknown();
     }
+  }
+
+  async measured(symbol: string) {
+    return (await this.stock(symbol)).measured;
+  }
+
+  async figures(symbol: string) {
+    return financialsOf(await this.stock(symbol));
   }
 
   /** The first part has the stocks, the ratings and the usual columns. The others' columns are added to it. */
