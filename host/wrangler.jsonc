@@ -1,5 +1,5 @@
 // The settings of the online version at the host (Cloudflare Workers, free plan). See docs/ready-made.md.
-// Nothing here is secret: what is, GOOGLE_CLIENT_SECRET, the host keeps itself.
+// Nothing here is secret: what is, GOOGLE_CLIENT_SECRET and GITHUB_START, the host keeps itself.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "stock-desk",
@@ -31,8 +31,8 @@
   ],
   // Calls a minute, by person and by address.
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1", "simple": { "limit": 120, "period": 60 } }],
-  // As in src/functions/timed.ts.
-  "triggers": { "crons": ["* 13-22 * * MON-FRI", "7 0 * * *"] },
+  // As in src/functions/timed.ts, and the last in build-start.ts.
+  "triggers": { "crons": ["* 13-22 * * MON-FRI", "7 0 * * *", "17,37,57 0,3,6,9,22 * * *"] },
   // The log is only for the person whose account it is; requests aren't kept in it.
   "observability": { "enabled": false }
 }
