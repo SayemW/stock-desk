@@ -73,6 +73,13 @@ night's files only the kinds named in `src/functions/files.ts` are given out: `k
 of the alerts alone. **Only tonight's set is sent,** not last night's too: keeping that would mean storing prices somewhere between two nights.
 A page that is open meanwhile begins anew with the new set.
 
+## Sending it
+
+The workflow "Upload to the host" does it, by hand only: `scripts/night.ts` makes the night's files, `scripts/upload.ts` sends the tables, then the
+code and the files together. **Its key is in the GitHub environment `host`,** which only `main` may use, and the owner lets each run through by a click.
+Everything else that's secret is typed in at the host itself and stays there. The two databases are found by their names, `stock-desk` and
+`stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
+
 ## What isn't known until the user's account tries it
 
 How long 6,000 files take to upload, whether Yahoo answers from the host's network, and the real processor time of a function.

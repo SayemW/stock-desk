@@ -22,7 +22,7 @@
       "!/logo.svg", "!/favicon.svg", "!/icon-180.png", "!/icon-512.png", "!/app.webmanifest"
     ]
   },
-  "d1_databases": [{ "binding": "DB", "database_name": "stock-desk", "database_id": "set-when-there-is-an-account", "migrations_dir": "../migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "stock-desk", "migrations_dir": "../migrations" }],
   // Calls a minute, by person and by address.
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1", "simple": { "limit": 120, "period": 60 } }],
   // As in src/functions/timed.ts.
