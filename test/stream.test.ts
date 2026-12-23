@@ -100,8 +100,10 @@ test("none in a hidden tab, for no stock, and while regular trading is on", () =
   start(Date.parse("2026-12-23T14:29:50Z"));
   assert.equal(Frame.all.length, 1);
   Frame.all[0]!.says("open");
-  mock.timers.tick(30_000);
-  assert.ok(!Frame.all[0]!.isThere, "trading has begun");
+  mock.timers.tick(9_999);
+  assert.ok(Frame.all[0]!.isThere);
+  mock.timers.tick(1);
+  assert.ok(!Frame.all[0]!.isThere, "trading has begun, and the connection ends with that second");
   mock.timers.tick(600_000);
   assert.equal(Frame.all.length, 1);
 });
