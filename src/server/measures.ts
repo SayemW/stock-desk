@@ -307,7 +307,7 @@ export async function stockValues(symbol: string, ranks: Ranks,
 
   function remeasured({ info, history, company, index }: NonNullable<typeof own>) {
     const extras = { ...history, announced: announcedDays(symbol).get(symbol) };
-    const adjusted = adjustedShown(symbol);
+    const adjusted = adjustedShown(symbol, history.splits);
     const stock = measure(info, history.bars, company ?? undefined, extras, commonFrom(index, new Map(adjusted && [[symbol, adjusted]])));
     Object.assign(stock.values, againstMarket(stock.values, marketMultiple), {
       steadiness: built?.values.steadiness ?? null,
