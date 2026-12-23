@@ -48,7 +48,7 @@ export async function figures(symbol: string, prices: History, day?: string): Pr
   const latest = SEC ? await companyFinancials(symbol, prices.splits) : publishedFigures(symbol, prices);
   const stored = storedCompany(symbol, day, prices.splits);
   const found = day ? figuresOn(latest, stored, day) : latest;
-  return withAdjusted(stored ? estimated(found, stored) : found, adjustedShown(symbol), day);
+  return withAdjusted(stored ? estimated(found, stored) : found, adjustedShown(symbol, prices.splits), day);
 }
 
 /** What a row says of the company itself. A receipt stands for some number of shares that isn't known. */
@@ -100,7 +100,7 @@ export async function numbers(symbol: string, day?: string) {
   const receipt = (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ?? false;
   // Only beta needs the S&P 500.
   const index = await history(INDEX).then((h) => h.bars, () => []);
-  return companyNumbers(withAdjusted(company, adjustedShown(symbol), day), prices, index, receipt, day ? Date.parse(day) : undefined);
+  return companyNumbers(withAdjusted(company, adjustedShown(symbol, prices.splits), day), prices, index, receipt, day ? Date.parse(day) : undefined);
 }
 
 export const ratedOf = (symbol: string, { prices, grades }: Ranks): Rated =>
