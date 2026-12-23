@@ -79,8 +79,8 @@ async function fillFirst(stocks: readonly SymbolInfo[]) {
   const symbols = stocks.map((s) => s.symbol), before = settled(symbols), total = symbols.length - before;
   first = { phase: "closes", since: Date.now(), done: 0, total, before };
   // What needs only closes is there for all stocks some minutes from the start, and also after a restart on the way.
-  const got = await downloadCloses(likelyFirst(unsettled(symbols)), { progress: (done) => {
-    coming("first", null, done, total);
+  const got = await downloadCloses(likelyFirst(unsettled(symbols)), { progress: (done, of) => {
+    coming("first", null, done, of);
     if (SHOWN_EARLY.includes(done)) rankSoon();
   } });
   console.log(`Closes of ${closesCount()} stocks${got === "stopped" ? ", and no more for now" : ""}.`);

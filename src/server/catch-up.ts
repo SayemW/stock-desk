@@ -111,7 +111,7 @@ export async function catchUp(symbols: readonly string[], { progress, ready, now
   const alone = new Set([...plan.month, ...plan.all, ...others]), turn = onTurn(symbols.filter((s) => !alone.has(s)), wholeDays(), newYork(now).day);
   const all = new Set([...plan.all, ...turn]), ask = (some: readonly string[]) => takeEach(some, all, { ...single, now }, alone.size >= MANY ? progress : undefined);
   // Many are days behind: their closes are there in minutes, and the days follow.
-  if (alone.size >= MANY) await downloadCloses(symbols.filter((s) => alone.has(s)), { client, progress: (done) => progress?.("closes", done, alone.size) });
+  if (alone.size >= MANY) await downloadCloses(symbols.filter((s) => alone.has(s)), { client, progress: (done, of) => progress?.("closes", done, of) });
   if (plan.latest.length || alone.size) ready?.();
   for (const symbol of await askFirst(plan.waiting, due, ask)) alone.add(symbol);
   console.log(`Prices up to ${due}: the latest day alone for ${plan.latest.length - others.length} stocks, ${alone.size} by themselves, ${turn.length} in their turn, ${plan.waiting.length} wait for a day that is lost.`);

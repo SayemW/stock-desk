@@ -50,7 +50,7 @@ export function wholeFirst(likely: readonly string[]): string[] {
  * The closes of all `symbols` that have no fresh ones yet: for those without days, or whose days end too early. The first refusal or failure ends it, and
  * says so: the whole days come all the same.
  */
-export async function downloadCloses(symbols: readonly string[], { client = bulk, progress }: { client?: Client; progress?(done: number): void } = {}): Promise<"all" | "stopped"> {
+export async function downloadCloses(symbols: readonly string[], { client = bulk, progress }: { client?: Client; progress?(done: number, of: number): void } = {}): Promise<"all" | "stopped"> {
   const have = new Set(db.prepare("SELECT symbol FROM closes WHERE fetched_at > ? UNION SELECT symbol FROM prices WHERE outcome = 'none'").all(freshSince(Date.now())).map((r) => String(r.symbol)));
   const queue = symbols.filter((s) => !have.has(s) && !needsDays(s));
   const save = db.prepare("INSERT OR REPLACE INTO closes VALUES (?, ?, ?)");
@@ -62,7 +62,7 @@ export async function downloadCloses(symbols: readonly string[], { client = bulk
         const closes = found.get(yahooName(symbol));
         if (closes) save.run(symbol, JSON.stringify(closes), Date.now());
       }
-      progress?.(at + some.length);
+      progress?.(at + some.length, queue.length);
     } catch (error) {
       console.error(`Closes stopped after ${at} of ${queue.length} stocks:`, (error as Error).message);
       return "stopped";
