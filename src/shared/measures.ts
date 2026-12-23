@@ -30,6 +30,7 @@ const MOST_RISING = 8;
 const NEEDS: Record<string, Measure["needs"]> = {};
 for (const id of ["offHigh", "aboveLow", PATTERN_MEASURE, "volume", "volumeVsAverage", "avgVolume", "dollarVolume", "upDownVolume", "closingRange", "range", "beta", "dividendYield"]) NEEDS[id] = "days";
 for (const id of ["groupRank", "groupRankGain", "groupReturn", "groupStocks", "groupCount", "peVsMarket"]) NEEDS[id] = "all";
+for (const id of ["marketValue", "shares", "priceEarnings", "priceSales"]) NEEDS[id] = "shares";
 
 const ALL: Measure[] = [
   number("ratings", ...named("combined")),
@@ -102,6 +103,10 @@ const ALL: Measure[] = [
   text("general", "description", "Business, as SEC classes it", "Business"),
 ];
 export const MEASURES: Measure[] = ALL.map((m) => ({ ...m, needs: NEEDS[m.id] }));
+
+/** Whether a stock with only its closes so far, and no value here, gets one with its full days. Without its share count nothing that rests on it can be told; with it, a dash is a dash, as for a P/E on a loss. */
+export const isOnItsWay = ({ needs, group }: Pick<Measure, "needs" | "group">, marketValue: Value | undefined) =>
+  (needs === "shares" ? marketValue == null : needs === "days" || (!needs && group === "price"));
 
 const BY_ID = new Map(MEASURES.map((m) => [m.id, m]));
 const LIMIT = { d: 500, w: 100, m: 24 };

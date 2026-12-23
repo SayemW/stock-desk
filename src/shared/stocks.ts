@@ -3,7 +3,7 @@
 import type { Table } from "./files.ts";
 import type { Before } from "./full-day.ts";
 import { lossKey, officialKey, shownKey, type Rule, type ScreenResult, type Snapshot, type TableValues, type Value } from "./measure-types.ts";
-import { IN, MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
+import { IN, isOnItsWay, MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
 import { MIN_PRICE, MIN_VOLUME, TOP } from "./reports.ts";
 import { isComing, justOut } from "./results.ts";
 import { TREND_REPORTS, type TrendReport } from "./trend-reports.ts";
@@ -121,7 +121,8 @@ export function screen(stocks: Stocks, { rules, columns, sets = {} }: Asked): Sc
   const after = rules.map((rule) => {
     const value = valueOf(stocks, rule, sets);
     known.push(all.filter((i) => value(i) !== null).length);
-    waiting.push(closesOnly.filter((i) => value(i) === null).length);
+    const about = parseKey(rule.measure)?.measure;
+    waiting.push(about ? closesOnly.filter((i) => value(i) === null && isOnItsWay(about, stocks.value(i, "marketValue"))).length : 0);
     left = left.filter((i) => meets(rule, value(i)));
     return left.length;
   });
