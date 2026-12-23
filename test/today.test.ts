@@ -57,3 +57,14 @@ test("prices of the night, which have the whole day, aren't taken back to what w
   assert.equal(today.since(night), null);
   assert.equal(today.withRow(night), night);
 });
+
+test("a trade at a new high, and then an answer from just before it: the bar reaches up to the trade", () => {
+  // The trade's price with the older answer's day so far, as `newestOf` hands them on.
+  const now = { A: quote(108, TRADING + 60_000) }, first = makeToday(), again = makeToday();
+  first.hear({ today: null, quotes: now });
+  assert.deepEqual(first.withRow(evening).bars.at(-1), { time: "2026-12-22", open: 108, high: 108, low: 99, close: 108, volume: 500, partial: true });
+  again.hear({ today: seen(TRADING), quotes: now });
+  assert.deepEqual([again.of("A")!.bar.high, again.of("A")!.bar.close], [108, 108]);
+  again.hear({ today: null, quotes: { A: quote(97, TRADING + 90_000) } });
+  assert.deepEqual([again.of("A")!.bar.low, again.of("A")!.bar.close], [97, 97]);
+});

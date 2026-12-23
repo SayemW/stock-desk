@@ -13,7 +13,7 @@ function atRow(seen: Today, quote: LiveQuote | undefined): Today {
   const { bar } = seen, day = dayOf(quote);
   if (!quote || !day || quote.at <= seen.at || newYork(quote.at).day !== bar.time) return seen;
   const { price: close, at } = quote, { high, low, volume } = day;
-  return { ...seen, at, bar: { ...bar, close, high: Math.max(bar.high, high), low: Math.min(bar.low, low), volume: Math.max(bar.volume, volume) } };
+  return { ...seen, at, bar: { ...bar, close, high: Math.max(bar.high, high, close), low: Math.min(bar.low, low, close), volume: Math.max(bar.volume, volume) } };
 }
 
 export function makeToday() {
@@ -36,7 +36,7 @@ export function makeToday() {
     withRow(history: History): History {
       const quote = quotes.get(history.symbol), day = dayOf(quote), time = quote ? newYork(quote.at).day : "";
       if (!quote || !day || time <= (history.bars.at(-1)?.time ?? "")) return history;
-      const bar = { time, open: quote.price, high: day.high, low: day.low, close: quote.price, volume: day.volume, ...(!quote.whole && { partial: true }) };
+      const { price } = quote, bar = { time, open: price, high: Math.max(day.high, price), low: Math.min(day.low, price), close: price, volume: day.volume, ...(!quote.whole && { partial: true }) };
       return withToday(history, { bar, previousClose: closeBefore(quote) }) ?? history;
     },
   };
