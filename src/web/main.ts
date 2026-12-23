@@ -6,7 +6,7 @@ import { isGroup } from "../shared/industry.ts";
 import type { Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
 import { areNear, fetchAhead } from "./files.ts";
-import { likely, makeAhead, onRest } from "./ahead.ts";
+import { likely, makeAhead, makePace, onRest } from "./ahead.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api } from "./api.ts";
 import { loadAhead, loadLater, mayBeginAnew } from "./build.ts";
@@ -47,14 +47,15 @@ void startAccount();
 
 let rankings = NONE;
 
-const ahead = makeAhead(fetchAhead);
+const ahead = makeAhead(fetchAhead), paceOf = makePace();
 /** Which way someone went through the table last. */
 let going = 1;
 /** Fetches what is likely to be opened next. Online each stock counts for the person, so whole lists only at home. */
 function lookAhead() {
   // Indexes and industry groups come from other files.
   const order = table.ordered.map((row) => row.symbol).filter((symbol) => !symbol.startsWith("^"));
-  if (!pastDay()) ahead.want(likely(order, stock.symbol, going, { ahead: 20, behind: 5, whole: areNear() ? 100 : 0 }));
+  const { ahead: far, enough } = paceOf(stock.symbol);
+  if (!pastDay()) ahead.want(likely(order, stock.symbol, going, { ahead: far, behind: 5, whole: areNear() ? 100 : 0 }), enough);
 }
 
 /** Chosen by hand, which stops the player. */
