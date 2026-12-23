@@ -6,14 +6,14 @@ import { makeRowTrades } from "../src/web/live-trades.ts";
 import { setPastDay } from "../src/web/past.ts";
 
 const NOON = Date.parse("2026-12-23T17:00:00Z"), DAY = "2026-12-23";
-let shown: Record<string, LiveQuote>[] = [], known: Record<string, LiveQuote> = {}, add: ReturnType<typeof makeRowTrades>["add"], stepped: () => void;
+let shown: Record<string, LiveQuote>[] = [], known: Record<string, LiveQuote> = {}, add: ReturnType<typeof makeRowTrades>["add"], stepped: () => void, waiting: ReturnType<typeof makeRowTrades>["waiting"];
 beforeEach(() => {
   mock.timers.reset();
   mock.timers.enable({ apis: ["setTimeout"] });
   Object.assign(globalThis, { window: { setTimeout: globalThis.setTimeout } });
   shown = [];
   known = {};
-  ({ add, stepped } = makeRowTrades((symbol) => known[symbol], (quotes) => shown.push(quotes)));
+  ({ add, stepped, waiting } = makeRowTrades((symbol) => known[symbol], (quotes) => shown.push(quotes)));
 });
 const trade = (symbol: string, price: number, after = 0, before?: number) => add({ symbol, price, at: NOON + after, day: DAY, ...(before && { before }) });
 
@@ -108,4 +108,13 @@ test("in the opening second, whose time many trades carry, a trade stays over an
   assert.equal(newestOf(answer(opening + 1000)).OPN!.price, 50.1);
   newestOf(traded(opening + 2000));
   assert.equal(newestOf(answer(opening + 2000)).OPN!.price, 50.1);
+});
+
+test("what waits for a stock is there for when it's opened, and its row still gets it", () => {
+  trade("KO", 50);
+  assert.equal(waiting("KO").KO!.price, 50);
+  assert.deepEqual(waiting("PG"), {});
+  mock.timers.tick(1000);
+  assert.equal(shown[0]!.KO!.price, 50);
+  assert.deepEqual(waiting("KO"), {});
 });

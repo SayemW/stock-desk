@@ -258,8 +258,8 @@ export class StockView {
   quote(): Record<string, LiveQuote> {
     const said = this.today, now = said && this.onto(said);
     if (!now || now === said) return {};
-    const { bar: { close: price }, previousClose, at } = now;
-    return { [now.symbol]: { price, change: previousClose ? percentChange(price, previousClose) : null, at, traded: true } };
+    const { bar: { close: price, high, low, volume }, previousClose, at } = now;
+    return { [now.symbol]: { price, change: previousClose ? percentChange(price, previousClose) : null, at, traded: true, soFar: { high, low, volume } } };
   }
 
   #join(current: Current, today: Today, indexMoved: boolean) {

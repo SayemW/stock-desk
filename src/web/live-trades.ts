@@ -86,7 +86,12 @@ export function makeRowTrades(latest: (symbol: string) => LiveQuote | undefined,
     fresh.set(symbol, atTrade(had, trade));
     drawing ??= window.setTimeout(draw, ROWS_DRAWN);
   }
-  return { add, stepped };
+  /** What waits for one stock, for when it's opened: its chart is drawn before the rows are. */
+  function waiting(symbol: string): Record<string, LiveQuote> {
+    const quote = fresh.get(symbol);
+    return quote ? { [symbol]: quote } : {};
+  }
+  return { add, stepped, waiting };
 }
 
 /** Gives back what is to be called when another stock is open. */
@@ -95,11 +100,12 @@ export function startTrades({ open, rows, live, stock, outside, show }: TradesOp
   let fresh: Trade[] = [], drawing: number | undefined, asked = -Infinity;
   stock.onto = trades.onto;
   const others = makeRowTrades(latestOf, (quotes) => {
-    // One opened since then has a price of its own.
-    delete quotes[open()];
+    // The open one is drawn by itself, more often: its row has what came of that.
+    const mine = open(), known = latestOf(mine);
+    delete quotes[mine];
     const now = newestOf(quotes);
     stock.hear(now);
-    show(now);
+    show(known ? { ...now, [mine]: known } : now);
   });
 
   function draw() {
@@ -116,11 +122,10 @@ export function startTrades({ open, rows, live, stock, outside, show }: TradesOp
     open, heard: outside, look: outside, ended: () => live.heard(false),
     rows: () => (pastDay() ? [] : [...rows(BESIDE), ...rows(-BESIDE)].filter((symbol) => !isGroup(symbol) && !symbol.startsWith("^"))),
     traded(trade) {
-      if (trade.symbol !== open()) {
-        // Not for the open one's: they say nothing of the rows.
-        live.heard(true);
-        return others.add(trade);
-      }
+      // The open one's too: another may be open before they're drawn.
+      others.add(trade);
+      // They say nothing of the rows.
+      if (trade.symbol !== open()) return live.heard(true);
       if (!trades.add(trade, stock.today)) return;
       fresh.push(trade);
       drawing ??= window.setTimeout(draw, DRAWN);
@@ -129,6 +134,7 @@ export function startTrades({ open, rows, live, stock, outside, show }: TradesOp
   document.addEventListener("visible-rows-changed", scrolled);
   return () => {
     opened();
+    stock.hear(newestOf(others.waiting(open())));
     others.stepped();
   };
 }

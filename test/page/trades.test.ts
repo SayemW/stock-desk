@@ -211,6 +211,22 @@ test("within the day the last bar moves too, without asking for minutes each tim
   assert.equal(minutes, back + 1);
 });
 
+test("going fast from stock to stock loses no trade: not the open one's just before a step, nor a row's just before it's opened", async () => {
+  const other = STOCKS[3]!.symbol, open = (symbol: string) => page.tab.locator(`#tablewrap tr[data-symbol="${symbol}"]`).click();
+  const cell = () => textOf(`#tablewrap tr[data-symbol="${other}"]`), at = await page.tab.evaluate(() => Date.now());
+  const price = Number(/[\d,]+\.\d+/.exec(await cell())![0].replace(",", ""));
+  // The page's clock stands still meanwhile, so nothing is drawn before the step.
+  stream!.send(message({ name: first, price: as(20.7), change: as(20.7) - close, at: at + 1000, hours: 1 }));
+  stream!.send(message({ name: other, price: price * 1.01, change: price * 0.01, at: at + 1000, hours: 1 }));
+  await sleep(300);
+  await open(other);
+  await page.tab.clock.runFor(2000);
+  await until(async () => (await row()).includes(text(20.7)));
+  has(await row(), text(20.7));
+  has(await cell(), (price * 1.01).toFixed(2));
+  await open(first);
+});
+
 test("a stock without a day yet has the server asked, and no bar made up", async () => {
   await page.tab.locator(`#tablewrap tr[data-symbol="${second}"]`).click();
   await page.tab.clock.runFor(1000);
