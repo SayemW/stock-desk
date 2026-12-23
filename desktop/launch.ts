@@ -12,6 +12,8 @@ import { before, chosen, highest, revert } from "./versions.ts";
 export const READY = "STOCK_DESK_READY", TRIAL = "STOCK_DESK_TRIAL";
 /** Set for a version that opens because a newer one didn't: it says so itself, on its own window. */
 export const BACK = "STOCK_DESK_WENT_BACK";
+/** The program that was installed, for a version that starts the app anew: only the installed one opens the newest. */
+export const INSTALLED = "STOCK_DESK_INSTALLED";
 /** How a version ends that can't have the one-window lock: another is open or opening, so nothing is wrong with it. */
 export const BUSY = 75;
 /** A slow computer's first start with a virus scanner at work; ours take under ten seconds. */

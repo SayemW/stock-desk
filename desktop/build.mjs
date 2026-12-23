@@ -15,7 +15,7 @@ const files = ["main.js", BUILD, ...[SIGN_IN, STREAM, PUSH, STYLES].map(item => 
 files.push(...(await readdir("src/web")).filter(isCopied));
 files.push(...(await readdir("dist")).filter(name => isPart(name) && name.endsWith(".js")));
 for (const name of files) await cp(join("dist", name), join(out, "dist", name));
-for (const file of ["package.json", "icon.png"]) await cp(join("desktop", file), join(out, file));
+for (const file of ["package.json", "icon.png", "preload.cjs"]) await cp(join("desktop", file), join(out, file));
 // Where updates come from and the key that signs them, as JSON, and this version's number. Left out, it never looks for any.
 const { DESKTOP_UPDATES = "null", DESKTOP_SEQUENCE = "0" } = process.env;
 if (!/^\d+$/.test(DESKTOP_SEQUENCE)) throw new Error("DESKTOP_SEQUENCE is a whole number");

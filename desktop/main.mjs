@@ -3,14 +3,16 @@ import { randomInt } from "node:crypto";
 import { URL } from "node:url";
 import { setTimeout, clearTimeout, setInterval } from "node:timers";
 import process from "node:process";
-import { app, BrowserWindow, dialog, net, Notification, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, shell } from "electron";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
-import { BACK, BUSY, comesUp, openNewest, READY, TRIAL } from "./launch.ts";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join, relative, sep } from "node:path";
+import { BACK, BUSY, comesUp, INSTALLED, openNewest, READY, TRIAL } from "./launch.ts";
 import { own, source } from "./built.ts";
+import { makeLook } from "./look.ts";
 import { cameUp as hasComeUp, drop, setAside, settle } from "./set-aside.ts";
 import { takeUpdate } from "./updates.ts";
+import { chosen, highest } from "./versions.ts";
 
 let child, window, shown = false, quitting = false, wentBack = false;
 /** Closes a message that is still open: on a Mac the window it hangs on wouldn't close. */
@@ -19,8 +21,8 @@ const WENT_BACK = "The newest version of Stock Desk did not start, so this is th
 
 // Without a source, as in all packages so far, it neither looks for versions nor opens another.
 // Set by the version that opened this one, or that tries it out of sight.
-const { [READY]: ready, [TRIAL]: trial, [BACK]: back } = process.env;
-for (const name of [READY, TRIAL, BACK]) delete process.env[name];
+const { [READY]: ready, [TRIAL]: trial, [BACK]: back, [INSTALLED]: installed = process.execPath } = process.env;
+for (const name of [READY, TRIAL, BACK, INSTALLED]) delete process.env[name];
 wentBack = back !== undefined;
 const versions = () => join(app.getPath("userData"), "versions");
 /** The folder among them that this one runs from; null for the installed one. */
@@ -46,7 +48,7 @@ function show(port) {
     width: 1440, height: 900, autoHideMenuBar: true, title: "Stock Desk", show: !trial,
     // A Mac shows the app's own icon and Windows the one in the .exe, in every size. Linux knows only this one.
     ...(process.platform === "linux" && { icon: join(import.meta.dirname, "icon.png") }),
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(import.meta.dirname, "preload.cjs") },
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
     const target = new URL(url);
@@ -62,7 +64,17 @@ function show(port) {
       contents === window.webContents && new URL(contents.getURL()).origin === address);
   });
   window.webContents.once("did-finish-load", () => void cameUp());
-  window.loadURL(address).catch(() => stop("Could not open the local page. Please restart Stock Desk."));
+  // Only from the page itself, at the top of its own window. Whatever else is sent along is never looked at.
+  const answers = (word, answer) => ipcMain.handle(word, event => {
+    const from = event.senderFrame;
+    if (event.sender !== window.webContents || !from || from !== window.webContents.mainFrame || new URL(from.url).origin !== address) throw new Error("Not for this page");
+    return answer();
+  });
+  // The look may take minutes, so the page asks how far it is.
+  answers("update-look", () => { void updates.look(); return updates.howFar(); });
+  answers("update-how-far", updates.howFar);
+  answers("update-restart", restart);
+  window.loadURL(address + placeBefore()).catch(() => stop("Could not open the local page. Please restart Stock Desk."));
 }
 
 /** Its page is there: says so to whoever opened it, and looks for a newer version now and every six hours. */
@@ -81,25 +93,48 @@ async function cameUp() {
   writeFileSync(join(app.getPath("userData"), "opened-version"), app.getVersion());
   // Not before the window is there: without one to hang on, a message holds up the whole app on a Mac until it's answered.
   if (wentBack) dialog.showMessageBox(window, { message: WENT_BACK, signal: noMessage.signal }).catch(() => {});
-  await look();
-  setInterval(look, SIX_HOURS).unref();
+  const newest = await chosen(versions()).catch(() => null);
+  if (newest && basename(newest) !== running() && own < await highest(versions())) updates.waits();
+  await updates.look();
+  setInterval(updates.look, SIX_HOURS).unref();
 }
 
-let looking = false;
-async function look() {
-  if (looking) return;
-  looking = true;
-  try {
-    // Without the version's name: that isn't signed.
-    const version = await takeUpdate({ folder: versions(), own, running: running() }, source, net.fetch);
-    if (version && Notification.isSupported()) new Notification({ title: "A new version of Stock Desk is ready", body: "It opens the next time you start the app." }).show();
-  } catch (error) {
-    // The app works without it, and the next look is in six hours.
-    console.error("No update taken:", error.message);
-  } finally {
-    looking = false;
-  }
+/** The stock and day that were open when it was started anew, for that one start. */
+const place = () => join(app.getPath("userData"), "reopen");
+function placeBefore() {
+  if (trial || !existsSync(place())) return "";
+  const hash = readFileSync(place(), "utf8");
+  rmSync(place(), { force: true });
+  return /^#[\w.^%@-]{1,60}$/.test(hash) ? hash : "";
 }
+
+/** Opens the installed one again, as a person would, which opens the newest there is. Only where one is there already, taken and tried. */
+function restart() {
+  if (updates.howFar().what !== "ready" || quitting) return;
+  writeFileSync(place(), new URL(window.webContents.getURL()).hash);
+  app.relaunch({ execPath: existsSync(installed) ? installed : process.execPath, args: process.argv.slice(1) });
+  app.quit();
+}
+
+/** A Mac has it under "About Stock Desk" too. What comes of it is said in the page's own menu. */
+function macMenu() {
+  const check = { label: "Check for Updates…", click: () => {
+    void updates.look();
+    window?.show();
+    window?.webContents.executeJavaScript('document.querySelector("#more").showPopover()').catch(() => {});
+  } };
+  const own = ["services", "hide", "hideOthers", "unhide", "quit"].map(role => ({ role }));
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: "appMenu", submenu: [{ role: "about" }, ...(source ? [check] : []), { type: "separator" }, ...own] },
+    ...["fileMenu", "editMenu", "viewMenu", "windowMenu"].map(role => ({ role })),
+  ]));
+}
+
+const updates = makeLook({ version: app.getVersion(), looks: source !== null, take: async step => {
+  const version = await takeUpdate({ folder: versions(), own, running: running() }, source, net.fetch, { step });
+  if (version && Notification.isSupported()) new Notification({ title: "A new version of Stock Desk is ready", body: "It opens the next time you start the app." }).show();
+  return version;
+} });
 
 /** On data that is still to be put back nothing may open: what the person did there would be lost the next time. */
 async function settleOrEnd() {
@@ -122,6 +157,7 @@ async function openSlot(slot) {
     console.error("Not opened for now:", error.message);
     return "not now";
   }
+  process.env[INSTALLED] = installed;
   app.releaseSingleInstanceLock();
   const how = await comesUp(slot, process.argv.slice(1));
   if (how === "up") await drop(versions()).catch(error => console.error("The data set aside is still there:", error.message));
@@ -194,5 +230,5 @@ else {
   });
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", () => { quitting = true; noMessage.abort(); child?.kill(); });
-  app.whenReady().then(open).catch(() => stop("Could not initialize Stock Desk."));
+  app.whenReady().then(() => { if (process.platform === "darwin") macMenu(); }).then(open).catch(() => stop("Could not initialize Stock Desk."));
 }

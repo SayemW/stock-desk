@@ -51,11 +51,11 @@ test("what isn't signed for this number, isn't whole or doesn't start is never c
   }
   const broken = { check: async () => { throw new Error("didn't start"); } };
   const full = answers(2);
-  for (let i = 0; i < 3; i++) await assert.rejects(takeUpdate({ folder, own: 1 }, source, full.ask, { room: async () => false }), /No room/);
+  for (let i = 0; i < 3; i++) await assert.rejects(takeUpdate({ folder, own: 1 }, source, full.ask, { room: async () => false }), { why: "no room" });
   assert.ok(!full.asked.some((url) => url.endsWith(".zip")), "a full disk costs no download, and doesn't count as a try");
   for (let i = 0; i < 2; i++) await assert.rejects(takeUpdate({ folder, own: 1 }, source, answers(2).ask, broken), /didn't start/);
   const third = answers(2);
-  assert.equal(await takeUpdate({ folder, own: 1 }, source, third.ask, fine), null, "after two tries it's left alone");
+  await assert.rejects(takeUpdate({ folder, own: 1 }, source, third.ask, fine), { why: "refused" }, "after two tries it's left alone");
   assert.equal(third.asked.length, 1);
   assert.equal(await chosen(folder), null);
   assert.equal(await highest(folder), 0);
