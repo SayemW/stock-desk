@@ -54,11 +54,14 @@ const isYear = (text: string) => /^(?:fy)?20[1-4]\d$/i.test(text);
 const covers = (over: Cell, under: Cell) => over.from < under.to && over.to > under.from;
 
 const UNITS: [RegExp, number][] = [[/\bthousands\b|\(000/i, 1e3], [/\bmillions\b|\$mm\b/i, 1e6], [/\bbillions\b/i, 1e9]];
-/** What one is in dollars, by the words nearest to the figures. */
+/**
+ * What one is in dollars, by the words nearest to the figures. Where they name two units, the first is of the dollars:
+ * "In millions, except number of shares, which are reflected in thousands".
+ */
 function unitOf(texts: readonly string[]): number {
   for (const text of texts) {
-    const named = UNITS.filter(([words]) => words.test(text));
-    if (named.length === 1) return named[0]![1];
+    const [first] = UNITS.flatMap(([words, unit]) => { const at = text.search(words); return at < 0 ? [] : [{ at, unit }]; }).toSorted((a, b) => a.at - b.at);
+    if (first) return first.unit;
   }
   return 1;
 }
