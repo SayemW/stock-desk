@@ -37,7 +37,7 @@ export function parseSpark(symbols: string[], answer: SparkAnswer, over: boolean
 }
 
 const withBar = (quote: LiveQuote, { bar: { close }, previousClose, at }: Today): LiveQuote =>
-  ({ ...quote, price: close, change: previousClose ? percentChange(close, previousClose) : quote.change, at: at || quote.at });
+  ({ ...quote, price: close, at: at || quote.at, change: previousClose ? percentChange(close, previousClose) : quote.change });
 
 /** What the row of the open stock shows, from its bar while that still moves. */
 const rowOf = ({ bar: { close: price, high, low, volume }, previousClose, at }: Today): LiveQuote =>
