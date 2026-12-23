@@ -1,16 +1,19 @@
 // The switch for messages to this device: they tell of a met alert also while the page is closed. Only
-// for someone signed in, as the server then checks the alerts and knows whom to tell.
+// for someone signed in, as the server then checks the alerts and knows whom to tell. And a message to
+// try whether they come: what keeps one back on the device, as a Focus mode does, tells no page.
+import { unheard } from "./alert-set.ts";
 import { answered } from "./answer.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
-import { askPermission, permission } from "./notify.ts";
+import { askPermission, permission, show } from "./notify.ts";
+import { Refused } from "./own.ts";
 import { wideButton } from "./panel-parts.ts";
 import { WORKER } from "./place.ts";
 
 interface Kept { key: string; endpoint: string | null }
 
-async function ask(method: "GET" | "PUT" | "DELETE", device?: PushSubscription): Promise<Response> {
-  const response = await fetch("/api/push", {
+async function ask(method: "GET" | "PUT" | "DELETE" | "POST", device?: PushSubscription): Promise<Response> {
+  const response = await fetch(method === "POST" ? "/api/push/test" : "/api/push", {
     method, headers: { "X-Person": own.person!, ...(device && { "Content-Type": "application/json" }) }, ...(device && { body: JSON.stringify(device) }),
   });
   if (!response.ok) await answered(response);
@@ -59,8 +62,35 @@ export function without(): string | null {
     : "This browser can't get messages while Stock Desk is closed.";
 }
 
+const SENT = "Sent. Nothing appeared? Check this device's Focus or Do Not Disturb, and that notifications are allowed.";
+
+/** The button for a test message, and under it what came of it. */
+function trial(send: () => Promise<unknown>) {
+  const said = el("p", "", { role: "status" });
+  const button = wideButton("Send a test message", () => {
+    button.disabled = true;
+    void send().then(() => SENT, (error: Error) => error.message).then((text) => {
+      said.textContent = text;
+      said.hidden = false;
+      button.disabled = false;
+    });
+  });
+  said.hidden = true;
+  return [button, said];
+}
+
+/** At home the page itself shows them, so it goes the way of a met alert there. */
+async function tryHere(select: (symbol: string) => void) {
+  await askPermission();
+  if (permission() !== "granted") throw new Error(unheard());
+  // Another tag each time, or the second would take the first one's place without a sound.
+  await show({ title: "Test message", body: "This is how a met alert is told.", tag: `test ${Date.now()}`, symbol: "" }, select);
+}
+
 /** Fills the part of the Alerts panel about messages, and again after each change. */
-export async function showMessages(root: HTMLElement) {
+export async function showMessages(root: HTMLElement, select: (symbol: string) => void) {
+  // On one's own computer there is no server to send any.
+  if (own.person === null) return root.replaceChildren(...(permission() === "missing" ? [] : trial(() => tryHere(select))));
   const why = without();
   if (why !== null) return root.replaceChildren(el("p", why));
   const draw = (on: boolean, said = "") => {
@@ -68,7 +98,12 @@ export async function showMessages(root: HTMLElement) {
       button.disabled = true;
       void (on ? turnOff() : turnOn()).then(() => draw(!on), (error: Error) => draw(on, error.message));
     });
-    root.replaceChildren(el("p", on ? "This device gets a message when an alert is met, also while Stock Desk is closed." : "A message can tell you when an alert is met, also while Stock Desk is closed."), button, ...(said ? [el("p", said, { role: "alert" })] : []));
+    // 409: the server has this device no more, so it has to be switched on again.
+    const tryIt = () => ask("POST").catch((error: unknown) => {
+      if (error instanceof Refused && error.status === 409) draw(false, error.message);
+      throw error;
+    });
+    root.replaceChildren(el("p", on ? "This device gets a message when an alert is met, also while Stock Desk is closed." : "A message can tell you when an alert is met, also while Stock Desk is closed."), button, ...(on ? trial(tryIt) : []), ...(said ? [el("p", said, { role: "alert" })] : []));
   };
   await isOn().then(draw, (error: Error) => root.replaceChildren(el("p", `Whether this device gets messages can't be told just now: ${error.message}`)));
 }

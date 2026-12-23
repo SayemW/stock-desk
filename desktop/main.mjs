@@ -43,6 +43,8 @@ function show(port) {
   const address = "http://127.0.0.1:" + port;
   window = new BrowserWindow({
     width: 1440, height: 900, autoHideMenuBar: true, title: "Stock Desk", show: !trial,
+    // A Mac shows the app's own icon and Windows the one in the .exe, in every size. Linux knows only this one.
+    ...(process.platform === "linux" && { icon: join(import.meta.dirname, "icon.png") }),
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
