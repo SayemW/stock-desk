@@ -9,6 +9,7 @@ import { areNear, fetchAhead } from "./files.ts";
 import { likely, makeAhead, onRest } from "./ahead.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api } from "./api.ts";
+import { loadAhead, mayBeginAnew } from "./build.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
@@ -217,6 +218,7 @@ function onKey(event: KeyboardEvent) {
 const lookUpRankings = followRankings(setRankings);
 
 document.addEventListener("new-night", () => {
+  void mayBeginAnew();
   // A past day stays as it is.
   if (pastDay()) return;
   forget();
@@ -318,3 +320,4 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
+loadAhead();
