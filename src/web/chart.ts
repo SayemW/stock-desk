@@ -17,8 +17,8 @@ import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEndLabel } from "./end-label.ts";
 import { nameLine } from "./line-name.ts";
-import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
-import { changeText, markOf } from "./eps-mark.ts";
+import { makeEarningsCard, marksOf } from "./earnings-card.ts";
+import { makeEarningsMarks } from "./earnings-marks.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
 import { own } from "./keep.ts";
@@ -46,17 +46,17 @@ const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: nu
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
-function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
+function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, { toolbar, place }: { toolbar: HTMLElement; place: HTMLElement }) {
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
   own.watch(drawings.heard);
-  const earnings = makeEarningsMarks(chart, bars, colors.text, colors.background);
   const strength = makeEndLabel(chart, relative, "600 20px system-ui, sans-serif", () => ({ color: colors.strength, background: colors.background }), bars);
   // The line's own colour is too faint to read.
   nameLine(chart, index, bars, () => ({ color: colors.text, background: colors.background }));
   const prices = makePriceMarks(chart, bars, colors.text);
   const strip = makeFiguresStrip(chart, colors, fitted);
+  const earnings = makeEarningsCard({ chart, place, strip, busy: drawings.inHand, marks: makeEarningsMarks(chart, bars, colors.text, colors.background) });
   return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
 }
 
@@ -70,14 +70,6 @@ function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLEl
   ];
 }
 
-/** Each announcement goes on the first bar on or after its day. */
-function earningsMarks(figures: Financials | null, bars: readonly Bar[]): EarningsMark[] {
-  return (figures?.quarters ?? []).flatMap((q) => {
-    const bar = q.announced ? barFrom(bars, q.announced) : undefined;
-    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${markOf(q)}${changeText(q)}` }] : [];
-  });
-}
-
 /** The first bar's day, where it's the stock's first day of trading. */
 function firstTrade({ bars, firstTradeDate }: History): string {
   return firstTradeDate && bars[0]?.time === firstTradeDate ? firstTradeDate : "";
@@ -85,7 +77,7 @@ function firstTrade({ bars, firstTradeDate }: History): string {
 
 /** The figures under the chart: quarters, or fiscal years by month, where a quarter's have no room. */
 function stripFigures(figures: Financials | null, timeframe: Timeframe) {
-  return timeframe === "M" ? { periods: figures?.years ?? [], unit: "Year" } : { periods: figures?.quarters ?? [], unit: "Qtr" };
+  return timeframe === "M" ? { periods: figures?.years ?? [], unit: "Year" as const } : { periods: figures?.quarters ?? [], unit: "Quarter" as const };
 }
 
 /** What the chart is asked to show. */
@@ -120,6 +112,7 @@ class StockChart {
   #chosen = () => this.#picker.now();
   #legend: HTMLElement;
   #now: Request | null = null;
+  #expected: { symbol: string; day: string | null } | null = null;
   /** The bars drawn, and how many older ones are left out until they're asked for. */
   #shown: Bar[] = [];
   #hidden = 0;
@@ -144,7 +137,7 @@ class StockChart {
     this.#chart = openChart(container, this.#colors);
     this.#view = new ChartView(this.#chart, "scrolled");
     this.#series = makeSeries(this.#chart, this.#colors);
-    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, toolbar);
+    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, { toolbar, place: container });
     this.#alerts = makeAlertLines(this.#chart, this.#series.bars, {
       colors: this.#colors, alerts, busy: this.#over.drawings.inHand, averageAt: (at) => (this.#now?.timeframe === "D" ? this.#series.averageAt(at) : null),
     });
@@ -183,6 +176,13 @@ class StockChart {
 
   setStrength(symbol: string, rating: number | null) {
     this.#over.marks.setStrength(symbol, rating);
+  }
+
+  /** The day its next results are expected, where that's known. */
+  setExpected(symbol: string, day: string | null) {
+    if (this.#expected?.symbol === symbol && this.#expected.day === day) return;
+    this.#expected = { symbol, day };
+    if (this.#now?.history.symbol === symbol && !this.#drawing) this.#drawFigures(this.#now);
   }
 
   setNews(symbol: string, days: string[]) {
@@ -232,6 +232,7 @@ class StockChart {
 
   #setWithin(within: boolean) {
     this.#within = within;
+    if (within) this.#over.earnings.close();
     this.#place.parentElement!.classList.toggle("within", within);
     for (const control of this.#daily) control.hidden = within;
   }
@@ -294,7 +295,7 @@ class StockChart {
   #drawFigures({ history, figures, timeframe }: Request) {
     const { periods, unit } = stripFigures(figures, timeframe);
     this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, figures?.currency);
-    this.#over.earnings.show(earningsMarks(figures, this.#shown));
+    this.#over.earnings.show(marksOf(figures, this.#shown, timeframe, this.#expected?.symbol === history.symbol ? this.#expected.day : null));
   }
 
   #drawPrices({ history, index, timeframe }: Request, bars: Bar[]) {
