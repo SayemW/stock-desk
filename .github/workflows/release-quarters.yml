@@ -2,6 +2,11 @@ name: How often a release has the filing's figures
 # By hand only. It counts over what "Adjusted earnings of all companies" has kept, and asks neither SEC nor Yahoo.
 on:
   workflow_dispatch:
+    inputs:
+      trial:
+        description: Over the trial's few companies instead of all
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -11,6 +16,7 @@ jobs:
     timeout-minutes: 20
     env:
       DATA_DIR: ${{ github.workspace }}/data
+      STORE: ${{ inputs.trial && 'releases-some' || 'releases-all' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,8 +28,8 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: data
-          key: releases-all-none
-          restore-keys: releases-all-
+          key: ${{ env.STORE }}-none
+          restore-keys: ${{ env.STORE }}-
           fail-on-cache-miss: true
       - name: The companies of the last published day
         run: mkdir day && gh release download --pattern companies.sqlite.gz --dir day && gunzip day/companies.sqlite.gz

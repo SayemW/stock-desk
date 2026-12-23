@@ -14,14 +14,18 @@ if (!companies || !out) throw new Error("Say where the companies are, and where 
 const stored = new DatabaseSync(companies, { readOnly: true }), find = stored.prepare("SELECT data FROM companies WHERE symbol = ? AND data IS NOT NULL");
 
 const all: Compared[] = [];
+let without = 0;
 for (const row of db.prepare("SELECT symbol, data FROM adjusted ORDER BY symbol").iterate()) {
   const symbol = String(row.symbol), company = find.get(symbol);
   if (!company) continue;
   const { said } = JSON.parse(String(row.data)) as Kept, { quarters } = JSON.parse(String(company.data)) as Company;
   for (const [key, { end, filing, official }] of Object.entries(said)) {
     const tables = key.endsWith(" 3") && filing ? statementsIn(filing.slice(0, filing.lastIndexOf("/"))) : [];
+    if (key.endsWith(" 3") && filing && !tables.length) without++;
     if (tables.length) all.push({ symbol, ...compared(tables, { end, official }, quarters) });
   }
 }
+// Also those filed before last year, whose tables aren't kept, and some that have none.
+console.log(`Quarters with a release of which no tables are kept: ${without}`);
 console.log(summary(all));
 writeFileSync(out, linesOf(all).join("\n") + "\n");
