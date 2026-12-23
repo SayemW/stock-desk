@@ -22,7 +22,8 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
   fetches two years of closing prices, 20 stocks at a time, the stocks on your lists and those that most
   funds hold first. The table shows the first 200 after some ten seconds.
 - **After about 40 minutes more:** everything that needs volume, highs or lows, the groups' ranks and past
-  days. Those prices come from Yahoo stock by stock (slow on purpose: Yahoo refuses fast callers). Until a
+  days. On a trading day market value, shares, P/E and price to sales wait too: only the full prices tell
+  whether a stock has split since its figures were worked out. Those prices come from Yahoo stock by stock (slow on purpose: Yahoo refuses fast callers). Until a
   stock has them, its dash says "Still loading", and a screen on such a figure says how many stocks it
   could look at; it takes in the new ones when you open it again. A stock you open has all of it at once.
   This is only for the first start. The top bar says how far it is and how long it still takes. You can
