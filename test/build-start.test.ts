@@ -44,6 +44,18 @@ test("a night whose jump was unexplained is made once more in the morning, and o
   assert.equal(await at("12:17:00", "2026-12-22-f1-1015"), 0, "the second making has no such ending");
 });
 
+test("it starts as soon as a day is final: on a half day, in summer and in winter, and never while one is traded", async () => {
+  const at = (now: string, night: string) => start({ night, now: Date.parse(now) }).then((it) => it.started);
+  // Trading ends at 18:00 UTC on 24 December, at 20:00 in summer and at 21:00 in winter. The day is final an hour later.
+  for (const [night, early, final] of [
+    ["2026-12-23-f1-2230", "2026-12-24T18:57:00Z", "2026-12-24T19:17:00Z"], ["2026-07-01-f1-2130", "2026-07-02T20:57:00Z", "2026-07-02T21:17:00Z"],
+    ["2026-12-21-f1-2230", "2026-12-22T21:57:00Z", "2026-12-22T22:17:00Z"],
+  ] as const) assert.deepEqual([await at(early, night), await at(final, night)], [0, 1], final);
+  // The night before is missing: made up for before the opening, not during trading.
+  assert.deepEqual([await at("2026-12-22T12:17:00Z", "2026-12-18-f1-2230"), await at("2026-12-22T18:17:00Z", "2026-12-18-f1-2230")], [1, 0]);
+  assert.equal(await at("2026-12-26T18:17:00Z", "2026-12-23-f1-2230"), 1, "on a Saturday nothing is traded");
+});
+
 test("a build under way is enough, and so is one tried within the hour; one that hangs isn't", async () => {
   assert.equal((await start({ runs: [ago(100, "in_progress")] })).started, 0);
   assert.equal((await start({ runs: [ago(20, "completed", "failure")] })).started, 0);
