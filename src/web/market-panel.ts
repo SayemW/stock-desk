@@ -1,7 +1,7 @@
 // The Market panel: the indexes, their days of heavy selling, and how much of the market is rising.
-import { INDEXES, sellingDays } from "../shared/market.ts";
+import { INDEXES, sellingDays, unknownDay } from "../shared/market.ts";
 import { percentChange, sma } from "../shared/series.ts";
-import type { Breadth, History, Market } from "../shared/types.ts";
+import type { Bar, Breadth, History, Market } from "../shared/types.ts";
 import { direction, el, price, signed } from "./format.ts";
 import type { Panel } from "./panels.ts";
 
@@ -87,6 +87,14 @@ function breadth(market: Market): HTMLElement[] {
   ];
 }
 
+function selling(bars: Bar[]): HTMLElement[] {
+  const unknown = unknownDay(bars);
+  return [
+    el("div", `Heavy-selling days in the last 25: ${sellingDays(bars).length}`),
+    ...(unknown ? [el("div", `${unknown}: not known yet, its volume isn’t complete`)] : []),
+  ];
+}
+
 export function marketPanel(load: {
   prices(symbol: string): Promise<History>;
   market(): Promise<Market>;
@@ -112,7 +120,7 @@ export function marketPanel(load: {
               el("span", `${price(close)} `),
               el("span", signed(change), { class: direction(change) }),
               el("div", `${side(50)}, ${side(200)}`),
-              ...(index.volume ? [el("div", `Heavy-selling days in the last 25: ${sellingDays(bars).length}`)] : []),
+              ...(index.volume ? selling(bars) : []),
             );
           },
           (error) => (detail.textContent = (error as Error).message),
