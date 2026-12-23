@@ -58,6 +58,9 @@ market.market.days[].lows: null | number
 market.market.days[].stocks: number
 market.market.days[].up: number
 market.market.expected: number
+market.market.figuresDay?: string
+market.market.times?.figures: null | number
+market.market.times?.ratings: null | number
 market.updated: null | string
 past.reports.new-highs[]: string
 past.reports.volume-leaders[]: string

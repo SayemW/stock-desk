@@ -78,6 +78,8 @@ const ASKED_FIRST = 20;
 export interface Steps {
   /** How far it is, where it takes a while: the latest day or the closes of all, then the days of one stock after the other. */
   progress?(step: "closes" | "days", done: number, of: number): void;
+  /** Refused for now, it goes on at `until`. */
+  held?(error: unknown, until: number): void;
   /** The latest prices of all are there, and what follows takes long or changes little. */
   ready?(): void;
   now?: number;
@@ -91,23 +93,23 @@ const fromYahoo = {
 };
 
 /** `download`, but where it's stopped before its end, by a refusal or without a connection, that is an error. */
-export async function downloadAll(symbols: readonly string[], fetchHistory: (symbol: string) => Promise<History>, { since, progress }: { since?: number; progress?(done: number, of: number): void } = {}): Promise<void> {
+export async function downloadAll(symbols: readonly string[], fetchHistory: (symbol: string) => Promise<History>, { since, held, progress }: Pick<Steps, "held"> & { since?: number; progress?(done: number, of: number): void } = {}): Promise<void> {
   let trouble: unknown = null, inARow = 0, left = 0;
   await download([...symbols], (symbol) => fetchHistory(symbol).then(
     (history) => { inARow = 0; return history; },
     (error: unknown) => { trouble = error; inARow = isNone(error) ? 0 : inARow + 1; throw error; },
-  ), { since, progress: (done, of) => { left = of - done; progress?.(done, of); } });
+  ), { since, held, progress: (done, of) => { left = of - done; progress?.(done, of); } });
   // One stock that fails is its own matter; so many in a row, or a stop before the end, aren't.
   if (inARow >= 25 || (inARow && left)) throw trouble as Error;
 }
 
 /** Asks for each stock by itself. A day that comes with less than what is stored doesn't take its place. */
-async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, progress?: Steps["progress"]) {
+async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, { progress, held }: Pick<Steps, "progress" | "held"> = {}) {
   await downloadAll(symbols, async (symbol) => {
     const stored = keptPrices(symbol)?.bars ?? [], isWhole = all.has(symbol), history = await (isWhole ? whole(symbol) : month(symbol)), today = newYork(now).day;
     FETCHED.run(symbol, isWhole ? today : "", today);
     return { ...history, bars: keepWhole(history.bars, stored) };
-  }, { since: Infinity, progress: (done, of) => { if (of >= MANY) progress?.("days", done, of); } });
+  }, { since: Infinity, held, progress: (done, of) => { if (of >= MANY) progress?.("days", done, of); } });
 }
 
 /** Of the stocks that wait for a lost day, a few are asked. Gives the others if most of those have it now. */
@@ -188,7 +190,7 @@ export async function fillLost(symbols: readonly string[], { progress, now = Dat
  * Fetches what the stored prices of `symbols`, the most looked at first, lack up to the last closed session. A refusal
  * ends it with an error, and the next look goes on from what is there then. Says whether there was anything to fetch.
  */
-export async function catchUp(symbols: readonly string[], { progress, ready, now = Date.now(), ...given }: Steps = {}): Promise<boolean> {
+export async function catchUp(symbols: readonly string[], { progress, held, ready, now = Date.now(), ...given }: Steps = {}): Promise<boolean> {
   const { client, ...single } = { ...fromYahoo, ...given }, due = dueSession(now), lacks = await lacksOf(due);
   const known = new Set(db.prepare("SELECT symbol FROM prices").all().map((r) => String(r.symbol)));
   for (const symbol of symbols) if (!known.has(symbol)) lacks.set(symbol, { behind: Infinity, gaps: [] });
@@ -197,7 +199,7 @@ export async function catchUp(symbols: readonly string[], { progress, ready, now
   plan.latest = plan.latest.filter((s) => !paying.has(s));
   const others = await takeLatest(plan.latest, due, client, progress);
   const alone = new Set([...plan.month, ...plan.all, ...others]), turn = onTurn(symbols.filter((s) => !alone.has(s)), wholeDays(), newYork(now).day);
-  const all = new Set([...plan.all, ...turn]), ask = (some: readonly string[]) => takeEach(some, all, { ...single, now }, alone.size >= MANY ? progress : undefined);
+  const all = new Set([...plan.all, ...turn]), ask = (some: readonly string[]) => takeEach(some, all, { ...single, now }, { held, ...(alone.size >= MANY && { progress }) });
   // Many are days behind: their closes are there in minutes, and the days follow.
   if (alone.size >= MANY) await downloadCloses(symbols.filter((s) => alone.has(s)), { client, progress: (done, of) => progress?.("closes", done, of) });
   if (plan.latest.length || alone.size) ready?.();
