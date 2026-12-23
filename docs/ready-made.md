@@ -70,7 +70,12 @@ printf 'GOOGLE_CLIENT_ID=trial\nGOOGLE_CLIENT_SECRET=trial\nADDRESS=http://local
 npm run tables && npm run dev
 ```
 
-The settings are in `host/wrangler.jsonc`. Every address goes through the functions except the page's own files, which are named there. Of a
+**There are two Workers.** `stock-desk` (`host/wrangler.jsonc`) has the code and the page. `stock-desk-night` (`host/night/wrangler.jsonc`) has one
+night's files and no code. It has no address: only `stock-desk` reaches it, by the binding `NIGHT`, after asking who wants to know. So new code needs no
+night's files, and a night needs no new code. The night's Worker has to be there before the code that asks it. **A tables' change only adds:** then
+the code from before still runs, and one can go back to it. A test holds both.
+
+Every address of `stock-desk` goes through the functions except the page's own files, which are named there. Of a
 night's files only the kinds named in `src/functions/files.ts` are given out: `known` holds the last close of every stock and is for the check
 of the alerts alone. **Only tonight's set is sent,** not last night's too: keeping that would mean storing prices somewhere between two nights.
 A page that is open meanwhile begins anew with the new set.
