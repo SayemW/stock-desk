@@ -29,6 +29,13 @@ test("a card says in words what is from a loss, estimated, adjusted or missing",
   assert.match(awaited("2027-02-18").day, /^about 18 Feb 2027$/);
 });
 
+test("results without figures yet have a card and a mark that say so", () => {
+  const q = quarter("2026-11-27", "2026-12-09", { eps: null, sales: null, awaited: true });
+  assert.deepEqual(texts(q, "", "2027-03-10"), ["Quarter ended Nov 2026|", "Figures to follow, once SEC's data has the quarterly report|", "Next expected about 10 Mar 2027|"]);
+  const [mark] = marksOf({ quarters: [q], years: [], note: null }, [{ time: "2026-12-09" } as Bar], "D", null);
+  assert.deepEqual([mark!.text, mark!.end], ["EPS to follow", "2026-11-27"]);
+});
+
 test("results to come stand as many bars after the last as there are sessions, weeks or months", () => {
   // Christmas, New Year's Day and the weekends aren't sessions.
   assert.equal(barsAhead("2026-12-22", "2027-01-05", "D"), 8);

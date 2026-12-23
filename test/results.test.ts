@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { justOut, latestResults, moveSince } from "../src/shared/results.ts";
+import { justOut, latestResults, moveSince, withAwaited } from "../src/shared/results.ts";
 import type { Bar, Period, SymbolInfo } from "../src/shared/types.ts";
 import { justReported } from "../src/shared/stocks.ts";
 
@@ -22,6 +22,24 @@ test("an announcement counts before its quarter's figures are in", () => {
   assert.deepEqual(latestResults([quarter("2026-09-30", null, null)], "2026-10-27"), { day: "2026-10-27", filed: false });
   assert.deepEqual(latestResults([], "2026-10-27"), { day: "2026-10-27", filed: false });
   assert.equal(latestResults([], null), null);
+});
+
+test("a quarter that's reported but has no figures yet stands with its end, where that's sure", () => {
+  const ends = (list: readonly Period[]) => list.map((q) => `${q.end} ${q.announced} ${q.awaited ?? ""}`.trim());
+  const newest = (list: Period[], day: string | null) => ends(withAwaited(list, day)).at(-1);
+  const year = [quarter("2025-11-28", "2025-12-10"), quarter("2026-08-28", "2026-09-11")];
+  assert.equal(newest(year, "2026-12-09"), "2026-11-27 2026-12-09 true");
+  assert.equal(withAwaited(year, "2026-12-09").length, 3);
+  assert.equal(newest(year, null), "2026-08-28 2026-09-11");
+  // No year before to go by: still the right month.
+  for (const [end, day, month] of [["2026-12-31", "2027-05-10", "2027-03"], ["2027-01-31", "2027-05-20", "2027-04"], ["2026-11-30", "2027-03-20", "2027-02"], ["2026-06-30", "2026-10-20", "2026-09"]] as const) {
+    assert.equal(withAwaited([quarter(end, null)], day).at(-1)!.end.slice(0, 7), month);
+  }
+  // The report is filed, its figures are missing: the same quarter, not one more.
+  assert.deepEqual(ends(withAwaited([quarter("2026-10-31", null, null)], "2026-11-19")), ["2026-10-31 2026-11-19 true"]);
+  // Two quarters on it could be either.
+  assert.equal(withAwaited(year, "2027-03-20").length, 2);
+  assert.deepEqual(withAwaited([], "2026-12-09"), []);
 });
 
 test("the move runs from the close before the announcement", () => {

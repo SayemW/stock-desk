@@ -88,6 +88,8 @@ export interface Period {
   salesDerived: boolean;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;
+  /** The results are out, but SEC's data doesn't have them yet: only the days are known. */
+  awaited?: true;
 }
 
 export interface Financials {

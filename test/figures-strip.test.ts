@@ -25,6 +25,13 @@ test("a box says its period and has the year before beside each figure, and the 
   assert.deepEqual([yearly.names, yearly.boxes[1]!.headings], [["EPS EUR", "Sales EUR", "After-tax margin"], ["Year ended Mar 2026", "Mar 2026", "Mar ’26"]]);
 });
 
+test("a box without figures yet says when the results came, and shorter with less room", () => {
+  const period = { end: "2026-11-27", announced: "2026-12-09", awaited: true, eps: null, sales: null, epsChange: null, salesChange: null } as Period;
+  const [box] = stripOf([period], ["2026-11-27"], "Quarter").boxes;
+  assert.equal(box!.headings[0], "Quarter ended Nov 2026");
+  assert.deepEqual(box!.awaited, [["reported 9 Dec", "figures to follow"], ["9 Dec", "to follow"], ["9 Dec", "…"]]);
+});
+
 test("a change from a loss is marked, that of the sales beside it isn't", () => {
   const period = { end: "2026-03-31", eps: 0.07, epsChange: 125, epsFromLoss: true, sales: 100, salesChange: 5, margin: null } as Period;
   assert.deepEqual(stripOf([period], ["2026-03-31"], "Quarter").boxes[0]!.cells.map((c) => c.percent), ["L +125%", "+5.0%", ""]);
