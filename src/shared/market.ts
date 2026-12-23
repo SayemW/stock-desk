@@ -20,7 +20,7 @@ export function indexFigures(bars: Bar[], day: string) {
 /** A day counts when the index falls at least this much on more volume than the day before. */
 const FALL = 0.002;
 /** It stops counting after this many sessions, */
-const SESSIONS = 25;
+export const SESSIONS = 25;
 /** or once the index has closed this far above that day's close. */
 const RALLY = 0.05;
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { checkSent, knownFrom } from "../src/server/alert-check.ts";
 import type { CheckAnswer, StockAlert } from "../src/shared/alerts.ts";
 import type { Bar } from "../src/shared/types.ts";
-import { makeChecker, type Shelf } from "../src/web/alert-checker.ts";
+import { makeChecker, untilCheck, type Shelf } from "../src/web/alert-checker.ts";
 import { trouble } from "../src/web/alerts.ts";
 import { reachedText } from "../src/web/notify.ts";
 
@@ -115,4 +115,10 @@ test("an alert on an industry group doesn't keep the others from being checked",
   const { state, checker } = page([group, alert()], all);
   assert.deepEqual((await checker.check()).map((a) => a.symbol), ["A"]);
   assert.deepEqual(state.asked[0]!.map((a) => a.symbol), ["A"]);
+});
+
+test("the page checks once a minute, 20 seconds after one has ended, and never twice for the same", () => {
+  const at = (seconds: number) => untilCheck(Date.UTC(2026, 11, 23, 18, 0) + seconds * 1000) / 1000;
+  assert.deepEqual([0, 4, 20, 20.2, 50].map(at), [20, 16, 60, 59.8, 30]);
+  assert.equal(at(19.998), 60.002, "a timer that came early");
 });

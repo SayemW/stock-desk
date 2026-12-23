@@ -8,11 +8,12 @@ import * as ece from "http_ece";
 import { importJWK, jwtVerify } from "jose";
 import { alertChecks, markMet, uncheckedSince, waitingAlerts, type Waiting } from "../src/functions/alert-store.ts";
 import { makeApp, onlineOf, type Env } from "../src/functions/app.ts";
+import { DAY_TESTS } from "../src/functions/limits.ts";
 import { keep } from "../src/functions/own.ts";
 import { inLine, isPushService, MOST_SENT, MOST_TOLD } from "../src/functions/push.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { ruleOf } from "../src/server/online.ts";
-import { makeTimed, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
+import { makeTimed, untilSettled, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
 import { FORM, type KnownFile } from "../src/shared/ready.ts";
 import type { SparkDay } from "../src/shared/spark.ts";
 import { testD1 } from "./d1.ts";
@@ -328,4 +329,38 @@ test("there is one key for good, also when two ask first at once, and no answer 
   const kept = sqlite.prepare("SELECT * FROM push_key").all();
   assert.equal(kept.length, 1);
   assert.ok(texts[0]!.includes(String(kept[0]!.public)) && !texts[0]!.includes(String(kept[0]!.private)));
+});
+
+test("a test message goes at once, to the device that asks, and leaves the day to alerts", async () => {
+  const { env, timed, price, person, count, sqlite } = open(), ann = await person("ann"), ben = await person("ben");
+  const send = async (who: typeof ann) => {
+    const answer = await who.ask("POST", "/api/push/test");
+    return { status: answer.status, error: answer.ok ? "" : ((await answer.json()) as { error: string }).error };
+  };
+  // Not by its rows: one call in twenty, by chance, is counted there too.
+  const tests = () => sqlite.prepare("SELECT coalesce(sum(tests), 0) n FROM days").get()!.n;
+  assert.deepEqual([(await send(ann)).status, pushed.length, tests()], [409, 0, 0]);
+  await ann.allow();
+  await ben.allow();
+  assert.equal((await send(ann)).status, 204);
+  const { title, symbol } = ann.read(pushed[0]!.body);
+  assert.deepEqual([pushed.length, pushed[0]!.url, title, symbol, count("push_waiting")], [1, ann.subscription.endpoint, "Test message", "", 0]);
+  answers = { [ann.subscription.endpoint]: 503 };
+  assert.match((await send(ann)).error, /try again later/);
+  answers = {};
+  for (let i = 2; i < DAY_TESTS; i++) assert.equal((await send(ann)).status, 204);
+  assert.deepEqual([await send(ann).then((s) => s.status), pushed.length], [429, DAY_TESTS], "no more in a day");
+  assert.equal((await send(ben)).status, 204, "each has a day of their own");
+  assert.equal(sqlite.prepare("SELECT sum(told) n FROM days").get()!.n, 0, "none is taken from the day's alerts");
+  await ann.watch("NVDA", 100);
+  price("NVDA", 101);
+  assert.equal((await timed.minute(env, NOW))!.sent, 1);
+  answers = { [ben.subscription.endpoint]: 410 };
+  assert.match((await send(ben)).error, /switch them on again/);
+  assert.equal(count("push_devices"), 1);
+});
+
+test("a check waits until Yahoo has the minute that has just ended", () => {
+  const at = Date.UTC(2026, 11, 23, 18, 0);
+  assert.deepEqual([at, at + 400, at + 20_000, at + 59_999].map(untilSettled), [20_000, 19_600, 0, 0]);
 });

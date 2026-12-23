@@ -22,6 +22,7 @@
 @container (max-width: 800px) {
   #block { top: 34px; max-width: calc(100% - 80px); }
   .charttools-away #block { top: 6px; }
-  #legend { top: 34px; right: 80px; }
+  #legend { top: 34px; right: 80px; line-height: 16px; }
+  #legend::before { display: none; }
   .charttools-away #legend { top: 7px; }
 }

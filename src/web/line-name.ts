@@ -23,9 +23,9 @@ export function overLine(line: readonly number[], left: number, right: number, t
 /** Where parts of the page lie over the chart. */
 function covers(chart: IChartApi): Box[] {
   const area = chart.chartElement().getBoundingClientRect();
-  return ["#block", "#charttools", "#legend"].flatMap((part) => {
-    const box = document.querySelector(part)?.getBoundingClientRect();
-    return box?.width ? [{ left: box.left - area.left, right: box.right - area.left, top: box.top - area.top, bottom: box.bottom - area.top }] : [];
+  return ["#block", "#charttools", "#legend > *"].flatMap((parts) => [...document.querySelectorAll(parts)]).flatMap((part) => {
+    const box = part.getBoundingClientRect();
+    return box.width ? [{ left: box.left - area.left, right: box.right - area.left, top: box.top - area.top, bottom: box.bottom - area.top }] : [];
   });
 }
 
