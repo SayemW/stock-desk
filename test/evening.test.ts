@@ -197,3 +197,11 @@ test("a stock whose next dividend is due is fetched whole, as the short answer n
   const { whole, changed } = await takeEvening(names, SESSION, kept, false, source);
   assert.ok(whole.has("SBC") && !whole.has("SBD") && changed.has("SBD"));
 });
+
+test("a night made while the next session trades has its own day all the same", async () => {
+  const kept = keptOf();
+  for (const s of names) change(s, (all) => [...all, { ...all.at(-1)!, time: "2026-12-24", close: all.at(-1)!.close + 0.1 }]);
+  const { whole } = await takeEvening(names, SESSION, kept, false, source);
+  assert.equal(whole.size, names.length);
+  assert.ok(names.every((s) => barsOf(s).at(-1)!.time === SESSION));
+});

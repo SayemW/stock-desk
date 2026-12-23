@@ -52,7 +52,8 @@ function look(kept: RawStock, answer: { closes: ReadonlyMap<string, number>; day
   if (!last || common.length < COMMON || firstDifference(common, answer.closes)) return "differs";
   // A day that nobody has is lost: that is no reason to ask for this stock alone.
   if ([...answer.closes.keys()].some((day) => day > common[0]!.time && day < session && !had.has(day))) return "behind";
-  if (!day && answer.isListed) return "behind";
+  // Once the next session trades, the head is about that one: the close alone is left of this one.
+  if (!day && (answer.isListed || answer.closes.has(session))) return "behind";
   // The short answer names no dividend.
   return mayHavePaid(kept.dividends, kept.whole, session) ? "paid" : { add: day };
 }
