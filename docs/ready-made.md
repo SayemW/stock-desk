@@ -107,7 +107,7 @@ the code with the page, `night` for the night's files. The databases stay as the
 code put back, the other one has to go back too.
 
 **With the code, the settings typed in at the host go back as well.** Before putting back an older version, look at the host whether it already had:
-- **`GITHUB_START`,** the key with which the host's timer starts the daily build. Without it only GitHub's own timers are left.
+- **`GITHUB_START`,** the key with which the host's timer starts the daily build. It's there since 23 December 2026, 04:12 UTC. Without it only GitHub's own timers are left.
 - **Today's `INVITED`.** Otherwise somebody taken out since is let in again.
 
 What's missing is typed in again afterwards, which makes a new version.
