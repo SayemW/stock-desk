@@ -1,5 +1,4 @@
 // The finished package has to carry our icon. Packager says nothing where an icon is missing, and Electron's stays.
-import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
