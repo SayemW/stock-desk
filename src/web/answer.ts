@@ -2,6 +2,11 @@
 import { refusal, UsedUp } from "./own.ts";
 import { loadLater } from "./build.ts";
 
+/** `fetch`, which says in every browser's own words that there was no answer, in ours. */
+export const reach = (address: string, init?: RequestInit) => fetch(address, init).catch((error: unknown) => {
+  throw error instanceof TypeError ? new Error("There's no connection to Stock Desk right now.", { cause: error }) : error;
+});
+
 /** Pauses in ms before a past day is asked for again. They grow, so that two windows on different days let each other finish. */
 const PAUSES = [500, 1000, 2000, 4000, 8000];
 

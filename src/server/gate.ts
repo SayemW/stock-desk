@@ -38,7 +38,7 @@ export function homeGate(host: string): Gate {
   };
 }
 
-const SAFE = {
+export const SAFE = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "same-origin",
   "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
