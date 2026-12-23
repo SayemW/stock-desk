@@ -39,6 +39,12 @@ test("a young stock's hours come from the shorter range", async () => {
   assert.deepEqual(asked.map((url) => /range=(\w+)/.exec(url)![1]), ["730d", "2y"]);
 });
 
+test("for what is new since the last bar, only the latest day is asked for", async () => {
+  const { ask, asked } = open(() => new Response("{}"));
+  await ask("/intraday/AAPL?every=5&since=1766430000");
+  assert.match(asked[0]!, /range=1d&interval=5m/);
+});
+
 test("a refusal is never a 429, as the page would take it for the end of the day", async () => {
   for (const [given, status] of [[429, 502], [401, 502], [302, 502], [500, 502], [404, 404]] as const) {
     for (const path of ["/history/AAPL", "/intraday/AAPL"]) {
