@@ -224,18 +224,15 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
 
   /**
    * For a stock without whole days yet: `bars` have only closes, and NaN for the rest and for closes that aren't known.
-   * Without `sameShares` the price may be on other shares than the figures, after a split that only the whole days tell of.
+   * They don't tell of splits, and after one the price is on other shares than the figures: what rests on both waits.
    */
-  function addCloses(symbol: string, bars: Bar[], { firstTrade, sameShares }: { firstTrade: string | null; sameShares: boolean }) {
+  function addCloses(symbol: string, bars: Bar[], firstTradeDate: string | null) {
     const info = infos.get(symbol);
     if (!info || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
-    const stock = measure(info, bars, companies.get(symbol), { firstTradeDate: firstTrade, announced: announced.get(symbol) }, common);
+    const stock = measure(info, bars, companies.get(symbol), { firstTradeDate, announced: announced.get(symbol) }, common);
     // The closes begin some days later than what beta goes by, so it would come out a little different.
-    const values: Stock["values"] = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null };
-    if (!sameShares) {
-      Object.assign(values, Object.fromEntries(ON_SHARES.map((key) => [key, null])));
-      delete values[officialKey("priceEarnings")];
-    }
+    const values: Stock["values"] = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null, ...Object.fromEntries(ON_SHARES.map((key) => [key, null])) };
+    delete values[officialKey("priceEarnings")];
     next.set(symbol, { ...stock, closesOnly: true, values });
     const last = bars.at(-1)!.time;
     if (!asOf || last > asOf) asOf = last;

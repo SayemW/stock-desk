@@ -29,8 +29,8 @@ export interface Measure {
   letters?: string[];
   /** Set where the measure takes a period, and can be in a screen more than once. */
   period?: { units: PeriodUnit[]; n: number; unit: PeriodUnit };
-  /** What it takes besides closes and the company's figures: the stock's full days, with volume, high and low, or all stocks' prices. */
-  needs?: "days" | "all";
+  /** What it takes besides closes and the company's figures: the stock's full days, with volume, high and low; a share count that no split since can have changed; or all stocks' prices. */
+  needs?: "days" | "shares" | "all";
 }
 
 /** One rule of a screen. Which of the limits apply follows the measure's kind. */

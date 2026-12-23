@@ -32,7 +32,19 @@ async function fetchCloses(client: Client, names: readonly string[]): Promise<Ma
 
 const corrected = new Set(CORRECTIONS.map((c) => c.symbol));
 /** Whether we put its prices right, which takes whole days: it gets no closes, so its days had better come first. */
-export const needsDays = (symbol: string): boolean => corrected.has(symbol) || foundSplits(symbol).length > 0;
+const needsDays = (symbol: string): boolean => corrected.has(symbol) || foundSplits(symbol).length > 0;
+
+/** The most looked at get their whole days before the others. */
+const MOST_LOOKED_AT = 500;
+/** What the 200-day average goes by, and a month more. */
+const SOON_MISSED = 221;
+
+/** In which order a first start fetches the whole days: `likely` has the most looked at first. Those we put right have no closes, and one with a day missing has no 200-day average. */
+export function wholeFirst(likely: readonly string[]): string[] {
+  const gaps = new Set(db.prepare("SELECT symbol, found FROM closes").all()
+    .filter(({ found }) => (JSON.parse(String(found)) as Closes).close.slice(-SOON_MISSED).includes(null)).map((r) => String(r.symbol)));
+  return [...new Set([...likely.filter(needsDays), ...likely.slice(0, MOST_LOOKED_AT), ...likely.filter((s) => gaps.has(s)), ...likely])];
+}
 
 /**
  * The closes of all `symbols` that have neither days nor fresh closes yet. The first refusal or failure ends it, and
@@ -59,13 +71,13 @@ export async function downloadCloses(symbols: readonly string[], { client = bulk
   return "all";
 }
 
-interface Found { symbol: string; bars: Bar[]; firstTrade: string | null; at: number }
+interface Found { symbol: string; bars: Bar[]; firstTrade: string | null }
 
-/** Of those without whole days yet, the closes as bars, one stock at a time, and when they were fetched. */
+/** Of those without whole days yet, the closes as bars, one stock at a time. */
 export function* closesOnly(): Generator<Found> {
-  for (const row of db.prepare(`SELECT symbol, found, fetched_at FROM closes WHERE ${WITHOUT_DAYS} ORDER BY symbol`).iterate()) {
+  for (const row of db.prepare(`SELECT symbol, found FROM closes WHERE ${WITHOUT_DAYS} ORDER BY symbol`).iterate()) {
     const closes = JSON.parse(String(row.found)) as Closes;
-    yield { symbol: String(row.symbol), bars: barsFrom(closes), firstTrade: closes.firstTrade, at: Number(row.fetched_at) };
+    yield { symbol: String(row.symbol), bars: barsFrom(closes), firstTrade: closes.firstTrade };
   }
 }
 
