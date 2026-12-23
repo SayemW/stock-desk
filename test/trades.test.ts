@@ -28,6 +28,17 @@ test("at the open many trades have the same second, and each moves the price", (
   }
 });
 
+test("in any other second the server's answer stands over a trade of the same one", () => {
+  // As KO on 23 December 2026: the last streamed trade and the official close both of the last second, at two prices.
+  for (const seconds of [60, 6.5 * 3600 - 1, 6.5 * 3600]) {
+    const trades = makeTrades(), before = said(seconds - 5, 101), answer = said(seconds, 101.2);
+    assert.ok(trades.add(trade(seconds, 101.3), before));
+    assert.equal(trades.onto(before).bar.close, 101.3);
+    assert.equal(trades.onto(answer), answer);
+    assert.equal(trades.onto(answer), answer, "and it's gone for good");
+  }
+});
+
 test("one far off counts only once the next says about the same, and never makes a high alone", () => {
   const trades = makeTrades(), today = said(60, 101);
   assert.equal(trades.add(trade(61, 150), today), false);
