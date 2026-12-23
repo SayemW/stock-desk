@@ -7,11 +7,12 @@ import { join } from "node:path";
 import { db } from "../src/server/db.ts";
 import { SEC_CONTACT } from "../src/server/config.ts";
 import { tickerList } from "../src/server/sec.ts";
-import { bringUpToDate, growthRows, outcomes, quarterRows } from "../src/server/adjusted.ts";
+import { bringUpToDate, growthRows, quarterRows } from "../src/server/adjusted.ts";
 import { allSymbols } from "../src/server/symbols.ts";
-import { carryOn, counts, stopAt, toRead, type Outcome } from "./releases-carry-on.ts";
+import { carryOn, counts, stopAt, toRead } from "./releases-carry-on.ts";
 import { COLUMNS, GROWTH_COLUMNS } from "./releases-check.ts";
 import { growthLine } from "./releases-growth.ts";
+import { noteFailed, standing } from "./releases-store.ts";
 import { csvLine } from "./releases-trial.ts";
 
 // Whatever goes wrong outside the reading of one company: its text might hold what the log mustn't.
@@ -24,12 +25,6 @@ for (const kind of ["uncaughtException", "unhandledRejection"] as const) {
 
 const out = process.argv[2];
 if (!out) throw new Error("Say where to write the tables");
-
-// Which failed, so that the next run tries them after those it hasn't read at all.
-db.exec("CREATE TABLE IF NOT EXISTS adjusted_failed (symbol TEXT PRIMARY KEY)");
-const failedOnes = () => db.prepare("SELECT symbol FROM adjusted_failed").all().map((row) => String(row.symbol));
-/** One that was read after it had failed counts as read. */
-const standing = () => new Map<string, Outcome>([...failedOnes().map((s) => [s, "failed"] as const), ...outcomes()]);
 
 function writeTables(folder: string) {
   const table = (name: string, columns: typeof COLUMNS, lines: string[]) =>
@@ -55,7 +50,7 @@ const wanted = toRead(symbols, standing());
 console.log(`${symbols.length} companies, ${wanted.length} of them to be read.`);
 const end = await carryOn({
   symbols: wanted, read: bringUpToDate, until: Math.min(stopAt(start), start + minutes * 60_000),
-  failed: (symbol) => { db.prepare("INSERT OR IGNORE INTO adjusted_failed VALUES (?)").run(symbol); },
+  failed: noteFailed,
 });
 console.log(`Ended as ${end}, after ${Math.round((Date.now() - start) / 60_000)} minutes.`);
 console.log(counts(symbols, standing()));
