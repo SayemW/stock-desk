@@ -83,8 +83,12 @@ const clear = (round: (value: number) => number) => (value: number) => {
   return written;
 };
 
+/** Of the days before today: what is worked out from them is shown with five digits at most. */
+const SUMS = new Set(["beforeRanges", "beforeAverage", "beforeVolume", "beforeDollars", "beforeUp", "beforeDown"]);
+
 function rounding(key: string): (value: number) => number {
   const measure = parseKey(shownKey(key))?.measure;
+  if (SUMS.has(key)) return digits(6);
   // A price is what everything about today is worked out from.
   if (!measure || measure.id === "price") return decimals(4);
   return clear(measure.unit ? SHOWN[measure.unit] : decimals(3));

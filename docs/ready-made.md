@@ -16,7 +16,7 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
 |---|---|---|
 | `/n/current` | the name of the current set, never kept | tiny |
 | `NIGHT/first` | symbols, names, all ratings and the usual columns: what a first visit ends with | about 230 KB |
-| `NIGHT/table` | every other measure, also the 50- and 200-day averages, "new high" and the last full day's sums for `atPrice` | about 400 KB |
+| `NIGHT/table` | every other measure, also the 50- and 200-day averages, "new high" and the last full day's sums for `atPrice`, to six digits | about 640 KB |
 | `NIGHT/stock/SYMBOL` | **two years** of bars, splits, dividends, first trading day, results days, all quarters and years of the company in a short form, earlier RS Ratings, owners | about 8 KB |
 | `NIGHT/stocks/AAPL,MSFT,…` | up to 25 of those in one answer, for loading ahead: made when asked for by joining them, see `shared/several.ts` | about 6 KB a stock |
 | `NIGHT/market` | breadth, S&P 500 for two years, status | about 20 KB |

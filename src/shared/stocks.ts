@@ -42,7 +42,7 @@ function beforeIn(columns: Table["columns"], i: number): Before | null {
 export type Closes = (symbol: string) => Dated | null;
 
 /** The same measure's other name: a period that is the usual one may be named or left out. */
-function otherName(key: string): string | null {
+export function otherName(key: string): string | null {
   const { measure: { id, period }, n, unit } = parseKey(key) ?? { measure: {} };
   if (!period || n !== period.n || unit !== period.unit) return null;
   return key === id ? `${id}:${n}:${unit}` : id!;
