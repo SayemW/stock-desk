@@ -16,6 +16,7 @@ import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { daysBefore } from "../shared/full-day.ts";
 import { fullDay, growthValues, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
+import type { Standing } from "../shared/published-groups.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
@@ -37,16 +38,16 @@ interface Stock {
   values: Record<string, Value>;
   /** Trailing four quarters' earnings in dollars, for the market's multiple. */
   earned: Earned;
+  /** During the first download: only its closes are there yet, so all that needs highs, lows, volume or dividends is null. */
+  closesOnly?: true;
 }
-
-type Standing = ReturnType<ReturnType<typeof standings>["get"]>;
 
 /** The ratings as they stand, which are ranked elsewhere. */
 export interface Ranks {
   grades: Grades | null;
   prices: RatingReport;
   /** Each stock's industry group; the current ones where this is left out. */
-  groups?: ReadonlyMap<string, NonNullable<Standing>>;
+  groups?: ReadonlyMap<string, Standing>;
 }
 
 /** What one pass over all stocks gave. */
@@ -160,6 +161,12 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
   return { ...stock, earned: { shown: yearsEarnings(shown, n.shares, today), official: yearsEarnings(company, n.shares, today) } };
 }
 
+/** What rests on the number of shares, or on both the price and the earnings of one. */
+const ON_SHARES = ["shares", "marketValue", "priceEarnings", "priceSales"];
+
+/** What came from a price or volume that isn't known is NaN, and null from here on. */
+const known = (value: Value): Value => (Number.isNaN(value) ? null : value);
+
 /** The latest four quarters' earnings in dollars; null when one is missing, they're old or in another currency. */
 function yearsEarnings({ quarters, currency }: Company, shares: number | null, today: number): number | null {
   const four = alike(quarters.slice(-4));
@@ -215,6 +222,22 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
     if (!asOf || last > asOf) asOf = last;
   }
 
+  /**
+   * For a stock without whole days yet: `bars` have only closes, and NaN for the rest and for closes that aren't known.
+   * They don't tell of splits, and after one the price is on other shares than the figures: what rests on both waits.
+   */
+  function addCloses(symbol: string, bars: Bar[], firstTradeDate: string | null) {
+    const info = infos.get(symbol);
+    if (!info || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
+    const stock = measure(info, bars, companies.get(symbol), { firstTradeDate, announced: announced.get(symbol) }, common);
+    // The closes begin some days later than what beta goes by, so it would come out a little different.
+    const values: Stock["values"] = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null, ...Object.fromEntries(ON_SHARES.map((key) => [key, null])) };
+    delete values[officialKey("priceEarnings")];
+    next.set(symbol, { ...stock, closesOnly: true, values });
+    const last = bars.at(-1)!.time;
+    if (!asOf || last > asOf) asOf = last;
+  }
+
   function result(): Measured {
     // Which quarter's were known on a past day isn't stored.
     const funds: ReturnType<typeof fundCounts> = day ? new Map() : fundCounts();
@@ -232,7 +255,7 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
     return { stocks: next, snapshot: { asOf, updated: new Date().toISOString() }, marketMultiple: multiple, steadiness };
   }
 
-  return { add, result, finish: () => { latest = result(); } };
+  return { add, addCloses, result, finish: () => { latest = result(); } };
 }
 
 export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promise<void> {
@@ -243,7 +266,7 @@ export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promis
 }
 
 /** The stock's industry group. */
-function groupValues(standing: Standing): Record<string, Value> {
+function groupValues(standing: Standing | undefined): Record<string, Value> {
   const group = standing?.group;
   if (!group) {
     return {
@@ -256,8 +279,8 @@ function groupValues(standing: Standing): Record<string, Value> {
     groupRank: group.rank,
     groupCount: group.of,
     groupRankGain: standing.rankBefore === null ? null : standing.rankBefore - group.rank,
-    groupReturn: 100 * group.score,
-    groupStocks: group.members.length,
+    groupReturn: group.score === null ? null : 100 * group.score,
+    groupStocks: group.stocks,
   };
 }
 
@@ -284,12 +307,13 @@ export function stocksOf(ranks: Ranks, { stocks, snapshot }: Pick<Measured, "sto
   const all = [...stocks.values()], join = ranked(ranks), joined: Record<string, Value>[] = [];
   const beside: Record<string, (stock: Stock) => Value> = {
     priceDay: (s) => s.series.time.at(-1)!, partial: (s) => s.series.partial, epsEstimated: (s) => s.values.epsEstimated ?? null,
+    closesOnly: (s) => s.closesOnly ?? null,
   };
   function value(i: number, key: string): Value | undefined {
     const stock = all[i]!, asked = parseKey(key);
     if (!asked) return Object.hasOwn(beside, key) ? beside[key]!(stock) : stock.values[key];
     const { measure: { id, period }, n, unit } = asked;
-    if (period) return overPeriod(stock.series, id, n, unit);
+    if (period) return known(overPeriod(stock.series, id, n, unit));
     const own = joined[i] ??= join(stock.symbol), found = id in own ? own[id] : stock.values[id];
     // Of a company not read yet, null would say that it has none.
     return found ?? (COMPANY_ONLY.has(id) && !(id in stock.values) ? undefined : null);

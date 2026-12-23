@@ -36,6 +36,7 @@ import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
 import { StockView } from "./stock-view.ts";
 import { makeTable } from "./table.ts";
+import { first } from "./table-cells.ts";
 import { makeTree } from "./tree.ts";
 
 // Before the chart, which is drawn as big as its place is.
@@ -168,6 +169,7 @@ function sayAsOf() {
 function setRankings(next: Rankings, progress: string, late?: Late | null) {
   const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
+  first.on = !!next.prices?.filling;
   $("#download").textContent = progress;
   Object.assign($("#late"), { textContent: "", title: "", className: "" }, late);
   sayAsOf();
@@ -335,7 +337,8 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
-loadAhead(({ setupPrinting, startTrades }) => {
+loadAhead(({ makeLegendRoom, setupPrinting, startTrades }) => {
+  makeLegendRoom();
   setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
   streamOther = startTrades({
     open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),
