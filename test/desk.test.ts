@@ -79,7 +79,7 @@ test("new highs and volume increases keep the order they were found in", async (
 
 test("what no file has is left to the server, and wrong questions are refused as there", async () => {
   const { ask, answer, fetched } = desk();
-  for (const path of ["watch", "live", "news/AVGO", "own", "toString", "groups", "history/^G-SOFTWARE", "values/^G-SOFTWARE", "reports/near-buy-point", "reports/toString"]) assert.equal(answer(path), null);
+  for (const path of ["watch", "live", "news/AVGO", "own", "toString", "values/^G-SOFTWARE", "row/^G-SOFTWARE", "reports/near-buy-point", "reports/toString"]) assert.equal(answer(path), null);
   await assert.rejects(ask("screen", { rules: [{ measure: "nothing" }] }), (error) => error instanceof Refused && error.status === 400);
   assert.deepEqual(fetched, []);
 });

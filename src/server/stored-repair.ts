@@ -3,7 +3,7 @@ import { db } from "./db.ts";
 // Makes the table.
 import "./bulk.ts";
 import { CORRECTIONS } from "../shared/corrections.ts";
-import { giveWay } from "./pass.ts";
+import { giveWay } from "./give-way.ts";
 import { PRICE_READING, repaired } from "./yahoo.ts";
 import type { Bar, Split } from "../shared/types.ts";
 
@@ -33,7 +33,8 @@ function repairRow(symbol: string): boolean {
 
 /** Repairs what was stored under other rules, once. Returns the symbols whose prices changed. */
 export async function repairStored(): Promise<string[]> {
-  const due = db.prepare("SELECT symbol FROM prices WHERE bars IS NOT NULL AND reading IS NOT ?").all(PRICE_READING).map((r) => String(r.symbol));
+  // Also those without prices, a few hundred: telling them apart here would read through all prices.
+  const due = db.prepare("SELECT symbol FROM prices WHERE reading IS NOT ?").all(PRICE_READING).map((r) => String(r.symbol));
   const changed: string[] = [];
   const pause = giveWay();
   for (let i = 0; i < due.length; i += BATCH) {
