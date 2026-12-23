@@ -40,6 +40,8 @@ const files: Record<string, unknown> = {
   "stock/NEW": stock("NEW", 30, "2026-11-20"),
   "stock/ABR": stock("ABR", 730, null, { company, receipt: true }),
   "stock/HALF": stock("HALF", 300, null),
+  // An unexplained jump on the last day: what came before was left out on purpose.
+  "stock/HELD": stock("HELD", 1, "1999-01-04"),
 };
 function desk() {
   const fetched: string[] = [];
@@ -63,7 +65,7 @@ test("a stock's prices, figures and numbers come from one file, fetched once", a
 
 test("only a stock that has older prices says so", async () => {
   const { ask } = desk(), older = async (symbol: string) => (await ask<History>(`history/${symbol}`)).older;
-  assert.deepEqual(await Promise.all(["OLD", "NEW", "ABR", "HALF", "^GSPC", "^IXIC"].map(older)), [true, undefined, true, undefined, true, true]);
+  assert.deepEqual(await Promise.all(["OLD", "NEW", "ABR", "HALF", "HELD", "^GSPC", "^IXIC"].map(older)), [true, undefined, true, undefined, undefined, true, true]);
 });
 
 test("a company without figures has none, and a receipt has no market value", async () => {
