@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import type { Page as Tab } from "playwright-core";
 import { openBrowser } from "../../scripts/browser.ts";
+import { hosted } from "./hosted.ts";
 import { openDesk, STOCKS } from "./desk.ts";
 
 const first = STOCKS[0]!.symbol;
@@ -94,7 +95,7 @@ async function age(symbol: string) {
   }
 }
 
-const desk = await openDesk([], [{ symbol: unseen, name: "Unseen Company", exchange: "NYSE" }]);
+const desk = await openDesk([], { files: true, unlisted: [{ symbol: unseen, name: "Unseen Company", exchange: "NYSE" }] });
 try {
   const page = await openBrowser(1440, 900);
   try {
@@ -112,7 +113,18 @@ try {
     await usable(tab, first);
     for (const [name, ms] of Object.entries(await tab.evaluate(tableActions))) note(name, ms, 50);
     note("Simulated quote age", await tab.evaluate(age, first), 10000);
-    note("Offline return", await offline(tab, url), 500);
+    const returning = await openBrowser(1440, 900);
+    try {
+      await hosted(returning, desk.site);
+      await returning.open(url);
+      await usable(returning.tab, first);
+      await returning.tab.waitForFunction(async () => !!(await (await caches.open("page")).match("/kept-page")));
+      await returning.tab.unrouteAll();
+      note("Offline return", await offline(returning.tab, url), 500);
+      assert.deepEqual(returning.errors, []);
+    } finally {
+      await returning.close();
+    }
     assert.deepEqual(page.errors, []);
     assert.deepEqual(failures, [], "Speed targets missed");
   } finally {

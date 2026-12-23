@@ -5,8 +5,8 @@ import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import { askPermission, permission } from "./notify.ts";
 import { wideButton } from "./panel-parts.ts";
+import { WORKER } from "./place.ts";
 
-const WORKER = "/push.js";
 interface Kept { key: string; endpoint: string | null }
 
 async function ask(method: "GET" | "PUT" | "DELETE", device?: PushSubscription): Promise<Response> {
