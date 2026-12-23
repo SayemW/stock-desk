@@ -11,7 +11,7 @@ import { isFirst } from "./first-start.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { giveWay } from "./give-way.ts";
 import { readPrices, type Collector } from "./pass.ts";
-import { rankingsDone, storedDays, storedIndex } from "./refresh.ts";
+import { areCountsDue, rankingsDone, storedDays, storedIndex } from "./refresh.ts";
 import { pastReport } from "./reports.ts";
 import { allSymbols } from "./symbols.ts";
 
@@ -31,8 +31,10 @@ const sessionDays = async () => (await storedDays(await storedIndex(false))).map
 let allThere = false;
 /** Ranked among the stocks loaded so far, a past day would be wrong. An app that downloads none has no ranks to be wrong. */
 async function needAll() {
-  allThere ||= !BULK || !isFirst((await allSymbols()).map((s) => s.symbol));
-  if (!allThere) throw new HttpError(503, "Past days can be shown once the first download of prices is through");
+  if (allThere) return;
+  const symbols = (await allSymbols()).map((s) => s.symbol);
+  allThere = !BULK || (!isFirst(symbols) && !areCountsDue(symbols));
+  if (!allThere) throw new HttpError(503, "Past days can be shown once the first download is through");
 }
 
 export async function pastDay(asked: string): Promise<PastDay> {
