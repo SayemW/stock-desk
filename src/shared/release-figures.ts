@@ -66,7 +66,7 @@ function unitOf(texts: readonly string[]): number {
   return 1;
 }
 
-interface Row { label: string; above: string; unit: number; cells: { amount: Amount; heading: Heading }[] }
+export interface Row { label: string; above: string; unit: number; cells: { amount: Amount; heading: Heading }[] }
 
 /** The heading over a cell, with what it lacks from beside and before the table; null for a change, or a figure of the company's own making. */
 function headingOf(cell: Cell, heads: readonly Cell[][], before: string): Heading | null {
@@ -93,7 +93,7 @@ function isOfPeriod(cells: readonly Cell[]): boolean {
 }
 
 /** Walks down a table: rows of headings, and rows of figures below them. */
-function rowsOf({ rows, before }: Table): Row[] {
+export function rowsOf({ rows, before }: Table): Row[] {
   let heads: Cell[][] = [], above = "", reading = false;
   return rows.map((row) => row.filter((c) => c.text)).filter((cells) => cells.length).flatMap((cells): Row[] => {
     const amounts = amountsOf(cells), label = cells[0] === amounts[0]?.cell ? "" : cells[0]!.text;
@@ -116,8 +116,10 @@ function rowsOf({ rows, before }: Table): Row[] {
 const YEAR = 364.5, NEAR = 11;
 
 /** Which of the two quarters a column is of. `latest` counts the quarters that only a number names. */
-function sideOf({ months, day, year, number }: Heading, end: string, latest: number): "now" | "before" | null {
-  if (months !== 3 || year === null) return null;
+export function sideOf({ months, day, year, number }: Heading, end: string, latest: number, asked = 3): "now" | "before" | null {
+  if (months !== asked || year === null) return null;
+  // "Nine months 2026"
+  if (day === null && number === null && asked !== 3) return ({ 0: "now", 1: "before" } as const)[Number(end.slice(0, 4)) - year] ?? null;
   if (day === null) return number === null ? null : ({ 0: "now", 4: "before" } as const)[latest - (year * 4 + number)] ?? null;
   const off = daysBetween(`${year}-${day.replace("02-29", "02-28")}`, end);
   return Math.abs(off) <= NEAR ? "now" : Math.abs(off - YEAR) <= NEAR ? "before" : null;
@@ -135,15 +137,18 @@ function officialMatch({ official, figures: { eps }, derived }: YearBefore): Mat
  */
 const TELLING = 20;
 
+/** Whether it's a figure of the company's own making. */
+export const isOwn = (row: Row) => OWN.test(`${row.above} ${row.label}`);
+
 interface Match { value: number; step: number; end: string | null }
 
 /** Whether a row is named as the figure is. */
-const isNamed = (row: Row, what: keyof Figures) => LABEL[what].test(what === "eps" ? `${row.above} ${row.label}` : row.label) && !NOT[what].test(row.label);
+export const isNamed = (row: Row, what: keyof Figures) => LABEL[what].test(what === "eps" ? `${row.above} ${row.label}` : row.label) && !NOT[what].test(row.label);
 
 /** What a row says of the quarter, if its figure of the year before is the known one. */
 function matchOf(row: Row, what: keyof Figures, { end, figures, derived }: YearBefore, latest: number): Match | null {
   const known = figures[what];
-  if (known === null || OWN.test(`${row.above} ${row.label}`)) return null;
+  if (known === null || isOwn(row)) return null;
   const unit = what === "eps" ? 1 : row.unit, sides = row.cells.map((c) => ({ ...c, side: sideOf(c.heading, end, latest) }));
   const [now, ...others] = sides.filter((c) => c.side === "now"), before = sides.filter((c) => c.side === "before");
   if (!now || others.some((c) => c.amount.value !== now.amount.value)) return null;
@@ -168,6 +173,10 @@ function agreed(matches: readonly Match[]): Match | "no row" | "several" {
  */
 const isAgainst = (best: Match, any: readonly Match[]) => any.some((m) => Math.abs(m.value - best.value) > 0.501 * Math.max(m.step, best.step));
 
+/** The newest of the quarters that only a number names, counted from the year 0. */
+export const latestNumber = (rows: readonly Row[]) =>
+  Math.max(...rows.flatMap((r) => r.cells.flatMap(({ heading: h }) => (h.months === 3 && h.day === null && h.year !== null && h.number !== null ? [h.year * 4 + h.number] : []))));
+
 const OUTSIDE = /(?=.*\b(?:income|earnings|loss|profit)(?![a-z]))(?=.*(?:\bnon-?\s?controlling|\bminority))/i;
 
 /**
@@ -181,7 +190,7 @@ const hasNewOwners = (rows: readonly Row[], { end }: YearBefore, latest: number,
 
 export function figuresIn(tables: readonly Table[], known: YearBefore): Found {
   const rows = tables.flatMap(rowsOf);
-  const latest = Math.max(...rows.flatMap((r) => r.cells.flatMap(({ heading: h }) => (h.months === 3 && h.day === null && h.year !== null && h.number !== null ? [h.year * 4 + h.number] : []))));
+  const latest = latestNumber(rows);
   const found: Found = { end: null, sales: null, profit: null, eps: null, why: {}, steps: {} };
   for (const what of ["sales", "profit", "eps"] as const) {
     const fitting = rows.flatMap((row) => { const match = matchOf(row, what, known, latest); return match ? [{ row, match }] : []; });
