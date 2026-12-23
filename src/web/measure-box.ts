@@ -1,6 +1,7 @@
 // The box of a measurement and the words over it. Fetched later: nobody measures the moment the page opens.
 import type { IChartApi } from "lightweight-charts";
 import { percentChange } from "../shared/series.ts";
+import { hasVolume } from "../shared/volume.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { underTools } from "./chart-heights.ts";
 import { amount, moved, signed } from "./format.ts";
@@ -31,7 +32,7 @@ export function measured({ from, to }: { from: Point; to: Point }, bars: readonl
     lines: [
       `${moved(change, from.price)} (${signed(percentChange(to.price, from.price))})`,
       `${many(count, "bar")}, ${timeText(from.time, to.time)}`,
-      ...(count ? [`Volume ${amount(crossed.reduce((sum, bar) => sum + bar.volume, 0))}`] : []),
+      ...(count ? [`Volume ${crossed.every(hasVolume) ? amount(crossed.reduce((sum, bar) => sum + bar.volume, 0)) : "not known"}`] : []),
     ],
   };
 }
