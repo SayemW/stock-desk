@@ -43,7 +43,7 @@ export async function writeSet(out: string) {
   const sum = files.reduce((total, f) => total + f.zipped, 0);
   console.log(`${files.length} files, ${(sum / 1e6).toFixed(1)} MB zipped`);
   // Of these only names and sizes, as a night's log is public.
-  if (large.length) console.warn(["Larger than the goal, and sent all the same:", ...large.slice(0, 20)].join("\n"));
+  if (large.length) console.warn([`${large.length} of ${files.length} files are larger than their goal, and sent all the same:`, ...large.slice(0, 20)].join("\n"));
   if (wrong.length) throw new Error(wrong.join("\n"));
 }
 
