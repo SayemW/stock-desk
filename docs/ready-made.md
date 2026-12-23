@@ -129,6 +129,9 @@ Of the indexes only the S&P 500 and the Nasdaq have to have the day (`needed` in
 The workflows look first whether Yahoo has the day for those two (`scripts/day-there.ts`). Where only that is lacking, they end well, with a notice in the run, and the next start tries again.
 A file larger than its goal in `scripts/goals.ts` is named in the log and sent all the same; from twice the goal on it ends the night.
 
+**Whether another way of making a night comes to the same** is told by `node scripts/same-night.ts NIGHT OTHER_NIGHT`, from two such folders: each kind of number
+that isn't always the same, how many differ, by how much in percent, and some of the stocks. No price is in what it says.
+
 **A price that about doubled or halved in a day** is asked for again at the end of `night.ts`, as Yahoo lists some splits only late in the evening. On
 that day alone Yahoo also gives the close before it on the new share count (`src/server/found-splits.ts`):
 
