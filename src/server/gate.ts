@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { MESSAGES, type Message } from "./google.ts";
+import { PAGE_RULES, STREAM_PAGE, STREAM_RULES } from "../shared/page-rules.ts";
 import { isLocalName, ruleOf, type Online } from "./online.ts";
 import { LOCAL, personOf, type Person } from "./sessions.ts";
 import { makeSignIn, placeWithin, sessionToken } from "./sign-in.ts";
@@ -34,18 +35,22 @@ export function homeGate(host: string): Gate {
     if (cameThroughProxy(req) || (alone && !(asked && isLocalName(asked.hostname)))) return refuse(res, 403, "Sign-in isn't set up.");
     const { origin } = req.headers;
     if (!reads(req) && origin !== undefined && URL.parse(origin)?.host !== asked?.host) return refuse(res, 403, "That came from another site.");
+    if (req.url === STREAM_PAGE) res.setHeader("content-security-policy", STREAM_RULES);
     return LOCAL;
   };
 }
 
-export const SAFE = {
+const SAFE = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "same-origin",
-  "content-security-policy": "default-src 'self'; connect-src 'self' wss://streamer.finance.yahoo.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "content-security-policy": PAGE_RULES,
 };
 
-/** What the page before signing in needs and links to. None of it holds a price or anything of a person's. */
-const OPEN = new Set(["/sign-in.js", "/privacy.html", "/style.css", "/logo.svg", "/favicon.svg", "/icon-180.png", "/icon-512.png", "/app.webmanifest"]);
+/** The headers of an address: the frame with Yahoo's stream has rules of its own. */
+export const safeFor = (path: string) => (path === STREAM_PAGE ? { ...SAFE, "content-security-policy": STREAM_RULES } : SAFE);
+
+/** What the page before signing in needs and links to, and the frame, which has no cookies to be known by. None of it holds a price or anything of a person's. */
+const OPEN = new Set([STREAM_PAGE, "/stream.js", "/sign-in.js", "/privacy.html", "/style.css", "/logo.svg", "/favicon.svg", "/icon-180.png", "/icon-512.png", "/app.webmanifest"]);
 
 /** The app at a public address, where people sign in. */
 export function onlineGate(online: Online, db: DatabaseSync, dist: string): Gate {
@@ -61,7 +66,7 @@ export function onlineGate(online: Online, db: DatabaseSync, dist: string): Gate
   const isOwn = ({ headers }: IncomingMessage) => headers.origin === online.address && (headers["sec-fetch-site"] ?? "same-origin") === "same-origin";
 
   return async (req, res, url) => {
-    for (const [name, value] of Object.entries(SAFE)) res.setHeader(name, value);
+    for (const [name, value] of Object.entries(safeFor(url.pathname))) res.setHeader(name, value);
     // Nothing of one person's may be shown to the next by the browser or something on the way.
     res.setHeader("cache-control", url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/") ? "no-store" : "private, no-cache");
     if (!reads(req) && !isOwn(req)) return refuse(res, 403, "That came from another site.");

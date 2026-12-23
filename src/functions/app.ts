@@ -42,6 +42,8 @@ export interface Env {
   WHO?: string;
   INVITED?: string;
   GOOGLE_STAND_IN?: string;
+  /** Starts the daily build at GitHub, and can do nothing to code or releases. */
+  GITHUB_START?: string;
 }
 
 /** What each part that keeps something of a person does when an account is made, or deleted. */
