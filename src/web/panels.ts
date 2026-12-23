@@ -5,6 +5,7 @@ import type { History } from "../shared/types.ts";
 import { el } from "./format.ts";
 import { drawn, type Icon } from "./icons.ts";
 import { rearranged } from "./parts.ts";
+import { loadLater } from "./build.ts";
 
 /** What a panel is told about: the stock on the chart, and its prices once they're here. */
 export interface Stock {
@@ -40,7 +41,7 @@ export function later(panel: Pick<Panel, "id" | "title" | "general" | "symbolOnl
     ...panel,
     async render(root, stock) {
       try {
-        made ??= pick(await import("./later.ts"));
+        made ??= pick(await loadLater());
       } catch (error) {
         // After an update of the app the file has another name.
         root.replaceChildren(el("p", "This couldn't be loaded. Please reload the page."));

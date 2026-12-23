@@ -14,6 +14,7 @@ import { section, wideButton } from "./panel-parts.ts";
 import type { Panel } from "./panels.ts";
 import { own } from "./keep.ts";
 import { pastDay } from "./past.ts";
+import { loadLater } from "./build.ts";
 
 const REFRESH = 300_000;
 const EVERY = 60_000;
@@ -160,7 +161,7 @@ export function makeAlerts(select: (symbol: string) => void) {
       };
       const list = el("div"), messages = el("div");
       // On one's own computer there is no server to send any.
-      if (own.person !== null) void import("./later.ts").then((all) => all.showMessages(messages)).catch(() => {});
+      if (own.person !== null) void loadLater().then((all) => all.showMessages(messages)).catch(() => {});
       root.append(list, opener(form, stock.symbol), form, el("p", `Or right-click the chart at the price. Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York${own.person === null ? ", while Stock Desk is open" : ""}.`), messages);
       redraw = () => {
         if (!list.isConnected) return;

@@ -91,7 +91,7 @@ test("the host's settings open the page's own files and nothing else", () => {
   const [all, ...open] = settings.assets.run_worker_first;
   assert.equal(all, "/*");
   const isOpen = (path: string) => open.some((rule) => new RegExp(`^${rule.slice(1).replace(/[.]/g, "\\.").replace("*", ".*")}$`).test(path));
-  const page = ["main.js", "part-A1B2C3D4.js", "sign-in.js", "push.js", "page.css", ...readdirSync("src/web").filter(isServed)];
+  const page = ["main.js", "part-A1B2C3D4.js", "sign-in.js", "push.js", "page.css", "build.json", ...readdirSync("src/web").filter(isServed)];
   assert.deepEqual(page.filter((f) => !isOpen(`/${f}`)), ["index.html"], "the page itself is only for those signed in");
   assert.deepEqual(["/n/current", `/n/${NIGHT}/first`, "/auth/me", "/api/own", "/", "/main.js.map", "/part-A.js/x", "/_headers"].filter(isOpen), []);
   assert.deepEqual([settings.preview_urls, settings.assets.html_handling], [false, "none"]);
