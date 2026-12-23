@@ -1,0 +1,86 @@
+// A full, separate bundle for both page-only and Electron updates. Never patch a
+// running app or edit files inside a Mac signature. Only the launcher selects a slot.
+import { createHash, verify, type KeyObject } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+
+export interface Delivery {
+  sequence: number;
+  archive: Uint8Array;
+  signature: Uint8Array;
+}
+
+export function signedDescription(sequence: number, archive: Uint8Array) {
+  if (!Number.isSafeInteger(sequence) || sequence < 1) throw Error("Invalid version");
+  const digest = createHash("sha256").update(archive).digest("hex");
+  return Buffer.from(JSON.stringify(["stock-desk-v1", process.platform, process.arch, sequence, digest]));
+}
+
+interface Selection {
+  high: number;
+  current: string | null;
+  previous: string | null;
+}
+
+async function selection(folder: string): Promise<Selection> {
+  const file = join(folder, "active.json");
+  const raw = await readFile(file, "utf8").catch(error => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (raw === null) return { high: 0, current: null, previous: null };
+  const saved: Selection = JSON.parse(raw);
+  for (const slot of [saved.current, saved.previous]) {
+    if (slot !== null && (typeof slot !== "string" || !/^version-[a-zA-Z0-9]+$/.test(slot))) throw Error("Invalid slot");
+  }
+  if (!Number.isSafeInteger(saved.high) || saved.high < 1) throw Error("Invalid version history");
+  return saved;
+}
+
+async function select(folder: string, state: Selection) {
+  const scratch = await mkdtemp(join(folder, "pending-"));
+  const next = join(scratch, "next");
+  try {
+    await writeFile(next, JSON.stringify(state), { flag: "wx", flush: true });
+    await rename(next, join(folder, "active.json"));
+  } finally {
+    await rm(scratch, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export async function chosen(folder: string) {
+  const { current } = await selection(folder);
+  return current && join(folder, current);
+}
+
+// Called by one launcher at a time. Its trusted public key is independent of the
+// download. The probe must use a disposable profile and succeed before selection.
+export async function stage(folder: string, key: KeyObject, delivery: Delivery,
+  unpackAndCheck: (archive: string, slot: string) => Promise<void>) {
+  const { sequence, signature } = delivery;
+  const bytes = Buffer.from(delivery.archive);
+  if (key.type !== "public" || key.asymmetricKeyType !== "ed25519" ||
+      !verify(null, signedDescription(sequence, bytes), key, signature)) throw Error("Untrusted update");
+  const old = await selection(folder);
+  if (sequence <= old.high) throw Error("Version already used");
+  await mkdir(folder, { recursive: true });
+  const slot = await mkdtemp(join(folder, "version-"));
+  const file = join(slot, "download.zip");
+  try {
+    await writeFile(file, bytes, { flag: "wx" });
+    await unpackAndCheck(file, slot);
+    await rm(file);
+    await select(folder, { high: sequence, current: basename(slot), previous: old.current });
+  } catch (error) {
+    await rm(slot, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+// A null selection starts the original installed bundle. Keep the high-water
+// mark so a rollback never permits an older download to be replayed.
+export async function revert(folder: string) {
+  const old = await selection(folder);
+  if (old.current === null) return;
+  await select(folder, { high: old.high, current: old.previous, previous: null });
+}
