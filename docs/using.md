@@ -23,8 +23,9 @@
 
 ## The chart
 
-Before the open and after the close, a separate price shows the last extended-hours
-trade and its change from the regular close. It does not change the table, screens,
+Outside regular trading hours, a second price of the same size shows the last trade after
+hours, overnight or pre-market, and its change from the regular close. The open stock's new
+trades come straight from Yahoo's stream to the browser. It does not change the table, screens,
 ratings or alert levels.
 
 - Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
