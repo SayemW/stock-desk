@@ -120,6 +120,7 @@ stock.company.quarters[].epsChange: null | number
 stock.company.quarters[].epsDerived: boolean
 stock.company.quarters[].epsEstimated?: boolean
 stock.company.quarters[].epsFromLoss?: boolean
+stock.company.quarters[].fromRelease?: boolean
 stock.company.quarters[].margin?: null | number
 stock.company.quarters[].sales: null | number
 stock.company.quarters[].salesChange: null | number
@@ -169,6 +170,7 @@ stock.company.years[].epsChange: null | number
 stock.company.years[].epsDerived: boolean
 stock.company.years[].epsEstimated?: boolean
 stock.company.years[].epsFromLoss?: boolean
+stock.company.years[].fromRelease?: boolean
 stock.company.years[].margin?: null | number
 stock.company.years[].sales: null | number
 stock.company.years[].salesChange: null | number

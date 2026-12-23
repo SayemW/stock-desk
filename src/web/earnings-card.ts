@@ -13,6 +13,8 @@ import { dayText, direction, el, month, signed } from "./format.ts";
 export interface CardLine { text: string; change?: string; way?: number | null; faint?: true }
 export interface Card { title: string; day: string; lines: CardLine[] }
 
+const FROM_RELEASE = "From the press release, until SEC's data has the report";
+
 /** The results of one quarter, in words. `next` is the day the following ones are expected. */
 export function reported(q: ShownPeriod, all: readonly Period[], currency = "", next: string | null = null): Card {
   const after = next && `Next expected about ${dayText(next)}`;
@@ -28,7 +30,7 @@ export function reported(q: ShownPeriod, all: readonly Period[], currency = "", 
     lines: [
       quarter,
       line("EPS", eps!, q.epsChange, q.epsFromLoss ? " from a loss" : ""), line("Sales", sales!, q.salesChange),
-      ...faint(more, after),
+      ...faint(more, q.fromRelease ? FROM_RELEASE : null, after),
     ],
   };
 }

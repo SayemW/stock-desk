@@ -86,6 +86,8 @@ export interface Period {
   /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too, and the official figures. */
   adjusted?: { before: number } & Pick<Period, "eps" | "epsChange" | "epsFromLoss" | "epsEstimated">;
   salesDerived: boolean;
+  /** From the company's own results release: the filing's figures aren't in SEC's data yet. */
+  fromRelease?: true;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;
 }

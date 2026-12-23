@@ -71,4 +71,4 @@ export function againSummary(all: readonly Again[]): string {
   return `Adjusted EPS given again a year later: ${all.length}; the same ${all.length - other.length}, another ${other.length} (official EPS the same in ${of(true)}, another too in ${of(false)}, not in both in ${of(null)})`;
 }
 export const againLines = (symbol: string, all: readonly Again[]): string[] =>
-  all.filter((a) => !isSame(a.own, a.later)).map((a) => [symbol, a.end, "adjusted", `another a year later; official ${a.official === null ? "not in both" : a.official ? "the same" : "another too"}`, a.own, a.later].join(","));
+  all.filter((a) => !isSame(a.own, a.later)).map((a) => [symbol, a.end, "adjusted", `another a year later; official ${a.official === null ? "not in both" : a.official ? "the same" : "another too"}`, a.own, a.later, ""].join(","));

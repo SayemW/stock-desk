@@ -4,10 +4,11 @@ import { companyOn, historyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
 import { INDEXES, indexFigures } from "../shared/market.ts";
 import { priceFigures } from "../shared/series.ts";
+import { withReleased } from "../shared/release-quarter.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import { ratedBefore, type Rated } from "../shared/strength.ts";
 import type { Bar, Company, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
-import { storedCompany } from "./companies.ts";
+import { releasedQuarter, storedCompany } from "./companies.ts";
 import { cached } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { stockValues, type Ranks } from "./measures.ts";
@@ -37,7 +38,7 @@ function figuresOn(found: Financials, stored: Company | undefined, day: string):
 export async function figures(symbol: string, prices: History, day?: string): Promise<Financials> {
   const latest = await companyFinancials(symbol, prices.splits);
   const stored = storedCompany(symbol, day);
-  const found = day ? figuresOn(latest, stored, day) : latest;
+  const found = withReleased(day ? figuresOn(latest, stored, day) : latest, releasedQuarter(symbol), day);
   return withAdjusted(stored ? estimated(found, stored) : found, adjustedShown(symbol), day);
 }
 

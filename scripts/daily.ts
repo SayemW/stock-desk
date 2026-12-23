@@ -6,14 +6,16 @@ import { join } from "node:path";
 import { changesSince, checkDay, lastKnown, type Downloaded } from "./daily-facts.ts";
 import { jsonFile, tableFile } from "./daily-files.ts";
 import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
-import { downloadCompanies } from "../src/server/companies.ts";
+import { downloadCompanies, keepReleased } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
 import { allFound, foundOn, openOn } from "../src/server/found-splits.ts";
+import { takeReleased } from "../src/server/released.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { rankAll } from "../src/server/rankings.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history, updatedHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
+import { RELEASED } from "../src/shared/formulas.ts";
 import { MANIFEST_FORMAT, type Manifest } from "../src/shared/manifest.ts";
 import type { History } from "../src/shared/types.ts";
 
@@ -44,6 +46,9 @@ async function bringUpToDate(symbols: string[], session: string) {
   console.log(`Unlisted splits found on their first day: ${said(foundOn(session))}; jumps that nothing explains yet: ${said(openOn(session))}`);
   // After the prices: earnings per share depend on the splits.
   for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { since, progress: progress(name) });
+  // By what the releases said when they were read; SEC isn't asked.
+  if (RELEASED) console.log(`Newest quarters from the companies' own releases: ${takeReleased()}`);
+  else keepReleased(new Map());
   await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });
 }
 
