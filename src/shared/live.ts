@@ -79,13 +79,17 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
   }));
 }
 
+/** An opening price that's known stays. */
+const opened = (day: Bar, had: Bar | undefined): Bar => (had?.time === day.time && Number.isNaN(day.open) ? { ...day, open: had.open } : day);
+
 /**
  * The history with today's bar put in, or as it was if the bar is older than what's there. Null when
  * days between are missing or unfinished, or when a split since it was fetched couldn't be told.
  * A page left open overnight has all of these: load the history again.
  */
-export function withToday(history: History, { bar, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
+export function withToday(history: History, { bar: day, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
   const last = history.bars.at(-1);
+  const bar = opened(day, last);
   if (last && bar.time < last.time) return history;
   // Prices of the evening before may be of other shares: a split since shows only by the close before that Yahoo gives.
   const mayHaveSplit = previousClose === null && !history.symbol.startsWith("^");

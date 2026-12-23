@@ -1,6 +1,7 @@
 /** A day, week or month of trading. `time` is YYYY-MM-DD in New York. Prices are split-adjusted. */
 export interface Bar {
   time: string;
+  /** NaN on the page while only the day's price, high, low and volume are known, as from a row of the table. */
   open: number;
   high: number;
   low: number;

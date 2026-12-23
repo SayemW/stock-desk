@@ -71,7 +71,7 @@ const RECENT = 120_000;
 const BEHIND = 10_000;
 
 /** Whether nothing has traded since. */
-const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low && a.partial === b.partial;
+const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && a.open === b.open && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low && a.partial === b.partial;
 
 export class StockView {
   symbol = "";
@@ -135,6 +135,9 @@ export class StockView {
     await Promise.all([this.redraw(), this.#loadTitle(history), this.#loadRanks(), this.#loadFigures(history)]);
   }
 
+  /** The S&P 500 at its latest price, or the strength line would end a day before the bars. */
+  #withIndex = (index: History | null) => (index && this.#index && !pastDay() && withPrice(index, this.#index)) || index;
+
   async redraw() {
     const asked = this.#current;
     const every = this.#parts.timeframe();
@@ -144,7 +147,7 @@ export class StockView {
     // Another stock or timeframe may have come meanwhile, and draws itself.
     if (!asked || asked !== this.#current || typeof timeframe === "number") return;
     $("#chartside").classList.remove("waiting");
-    this.#parts.chart.show(asked.history, index, asked.figures, timeframe);
+    this.#parts.chart.show(asked.history, this.#withIndex(index), asked.figures, timeframe);
     // Two years are few weeks and hardly any months.
     if (timeframe !== "D") void this.#reachBack();
   }
@@ -209,9 +212,9 @@ export class StockView {
     this.#days.hear({ today: next, quotes: mine && !this.quote()[this.symbol] ? quotes : others });
     const { today } = this;
     if (this.#current?.history.symbol !== this.symbol) return;
-    // The row's price may have come after the stock was opened.
-    if (!today) return this.#showLatest(this.#current.history);
-    if (next?.symbol === this.symbol) this.#join(this.#current, this.onto(today), indexMoved);
+    if (!today) return;
+    // The row's price may have come after the stock was opened, and moves the day until the stock's own answer is there.
+    if (next?.symbol === this.symbol || this.#days.isRows(this.#current.history)) this.#join(this.#current, this.onto(today), indexMoved);
     // Only beside today's bar: the strength line would else end on the index's price of now over the stock's of before.
     else if (indexMoved) void this.#moveChart(this.#index);
   }
@@ -324,8 +327,7 @@ export class StockView {
     this.#parts.panels.show({ symbol: this.symbol, history: null, error: message });
   }
 
-  #showLatest(prices: History) {
-    const history = pastDay() ? prices : this.#days.withRow(prices);
+  #showLatest(history: History) {
     const latest = history.bars.at(-1)?.time;
     $("#today").textContent = latest ? dayText(latest) : "";
     this.#header.show(history.symbol, history);

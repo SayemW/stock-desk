@@ -131,10 +131,21 @@ test("the legend stays with the day under the pointer", async () => {
   await page.tab.mouse.move(box.x + box.width / 3, box.y + box.height / 2);
   await until(async () => !(await legend()).startsWith(DAY));
   const pointed = await legend();
+  // Whatever it says meanwhile, also for a moment.
+  await page.tab.evaluate(() => {
+    const said = new Set<string>(), box = document.querySelector("#legend")!;
+    new MutationObserver(() => said.add(box.textContent!.slice(0, 10))).observe(box, { childList: true, subtree: true });
+    Object.assign(window, { said });
+  });
   said = { x: 20.3, at: NOW + 3000 };
   trades(90, 20.6);
   await until(async () => (await textOf("#last")).includes(text(20.6)));
+  // The server's next answer draws all of it anew.
+  const count = questions.length;
+  await until(() => questions.slice(count).includes(first));
+  await page.tab.clock.runFor(500);
   assert.equal(await legend(), pointed);
+  assert.deepEqual(await page.tab.evaluate(() => [...(window as unknown as { said: Set<string> }).said].filter((day) => day)), [pointed.slice(0, 10)]);
   await page.tab.mouse.move(5, 5);
   await until(async () => (await legend()).startsWith(DAY));
   has(await legend(), `C ${text(20.6)}`);
@@ -192,7 +203,7 @@ test("a stock without a day yet has the server asked, and no bar made up", async
   assert.deepEqual(page.errors, []);
 });
 
-test("a stock opened from the table has the row's price above the chart at once, and no bar without an opening price", async () => {
+test("a stock opened from the table has the row's price above the chart at once", async () => {
   const price = Number(((await (await fetch(`${desk.site}api/history/${third}`)).json()) as { bars: { close: number }[] }).bars.at(-1)!.close.toFixed(2)), now = (price * 1.01).toFixed(2);
   beside = { [third]: { price: Number(now), change: 1, at: NOW + 200_000, soFar: { high: price * 1.02, low: price * 0.99, volume: 4000 } } };
   const cell = () => textOf(`#tablewrap tr[data-symbol="${third}"]`);
@@ -202,7 +213,6 @@ test("a stock opened from the table has the row's price above the chart at once,
   await page.tab.locator(`#tablewrap tr[data-symbol="${third}"]`).click();
   await page.tab.waitForFunction((name) => document.querySelector("#title")?.textContent?.startsWith(name) && document.querySelector("#chartside:not(.waiting) #legend"), third);
   has(await textOf("#last"), now, "Today so far", "(+1.0");
-  assert.ok(!(await legend()).startsWith(DAY), await legend());
   await page.tab.clock.runFor(1000);
   await until(() => questions.slice(before).includes(third));
   beside = {};
