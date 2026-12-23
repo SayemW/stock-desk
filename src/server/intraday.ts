@@ -1,17 +1,12 @@
 // Prices within the day, from Yahoo: all it has the first time, and then only today's once a minute.
 import { newYork } from "../shared/calendar.ts";
-import { EVERY, joined, onGrid, parseEntries, type Every, type Intraday, type MinutesAnswer } from "../shared/intraday.ts";
+import { afterSplit, dayOf, EVERY, joined, onGrid, parseEntries, RANGES, type Every, type Intraday, type MinutesAnswer } from "../shared/intraday.ts";
 import { phaseAt } from "../shared/live.ts";
 import { HttpError } from "./fetch.ts";
-import { afterSplit, dayOf, missedSplit } from "./first-day.ts";
+import { missedSplit } from "./first-day.ts";
 import { HOST, stale, yahooNow, type Patient } from "./patient.ts";
 import { yahooName } from "./yahoo.ts";
 
-/**
- * As far back as Yahoo goes for each. It counts 730 sessions, but for a stock first traded within
- * them it starts at that day, and refuses if that's over 730 days ago: then two years are asked for.
- */
-const RANGES: Record<Every, string[]> = { 1: ["7d"], 5: ["60d"], 15: ["60d"], 30: ["60d"], 60: ["730d", "2y"] };
 /** Stocks and intervals kept in memory: a few MB. */
 const KEPT = 20;
 const CLOSED_FRESH = 60 * 60_000;

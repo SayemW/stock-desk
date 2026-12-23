@@ -2,10 +2,12 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { Hono } from "hono";
 import { fileRoutes } from "../src/functions/files.ts";
 import * as entry from "../src/functions/main.ts";
 import { DAILY, EVERY_MINUTE } from "../src/functions/timed.ts";
+import { MOST_AT_ONCE, readFiles } from "../src/shared/several.ts";
 import { isServed } from "../scripts/host-files.ts";
 
 const ADDRESS = "https://desk.example";
@@ -26,7 +28,7 @@ function open(isIn: boolean) {
   const ASSETS = { fetch: async (address: string) => {
     const { pathname } = new URL(address);
     opened.push(pathname);
-    return pathname.includes("GONE") ? new Response(null, { status: 404 }) : new Response(pathname === "/n/current" ? `${NIGHT}\n` : pathname);
+    return pathname.includes("GONE") ? new Response(null, { status: 404 }) : new Response(pathname === "/n/current" ? `${NIGHT}\n` : pathname.includes("ZIP") ? gzipSync(pathname) : pathname, { status: pathname.includes("FAULT") ? 500 : 200 });
   } };
   const app = new Hono().route("/", fileRoutes({ ASSETS, ADDRESS }, checks, limits));
   return { opened, counted, ask: (path: string) => app.request(ADDRESS + path) };
@@ -51,6 +53,20 @@ test("someone signed in gets the page and the night's files, zipped as they lie 
   assert.deepEqual(counted, ["ann BRK.B, 3 opened"], "counted before the file is opened");
   const gone = await ask(`/n/${NIGHT}/stock/GONE`);
   assert.deepEqual([gone.status, gone.headers.get("cache-control")], [404, "no-store"]);
+});
+
+test("several stocks come in one answer, each counted before any is opened", async () => {
+  const { ask, counted, opened } = open(true);
+  const several = await ask(`/n/${NIGHT}/stocks/ZIP.A%2CGONE,ZIPB`);
+  assert.equal(several.headers.get("cache-control"), "private, max-age=31536000, immutable");
+  assert.deepEqual([...await readFiles(new Uint8Array(await several.arrayBuffer()))], [["ZIP.A", `/n/${NIGHT}/stock/ZIP.A`], ["GONE", null], ["ZIPB", `/n/${NIGHT}/stock/ZIPB`]]);
+  assert.deepEqual(counted, ["ann ZIP.A,GONE,ZIPB, 0 opened"]);
+  assert.equal(opened.length, 3);
+  assert.equal((await ask(`/n/${NIGHT}/stocks/GONE`)).status, 404, "a night that's gone");
+  assert.equal((await ask(`/n/${NIGHT}/stocks/ZIPA,FAULT`)).status, 500, "a fault isn't kept as a stock without a file");
+  const many = Array.from({ length: MOST_AT_ONCE + 1 }, (_, i) => `A${i}`).join();
+  for (const list of [many, "..%2fknown", "ZIPA,,", "known"]) assert.equal((await ask(`/n/${NIGHT}/stocks/${list}`)).status, 400, list);
+  assert.equal((await open(false).ask(`/n/${NIGHT}/stocks/ZIPA`)).status, 401);
 });
 
 test("the last closes of all stocks, and whatever isn't named, are given to nobody", async () => {

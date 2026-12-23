@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseNews } from "../src/server/news.ts";
+import { parseNews } from "../src/shared/news.ts";
 
 test("headlines tied to the stock, with a web link, newest first", () => {
   const n = (title: string, providerPublishTime: number, tickers: string[], link = "https://example.com/a") => ({

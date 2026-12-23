@@ -7,12 +7,12 @@ import { compare, percentText, tableCsv, type Rated } from "../src/web/table-cel
 
 test("CSV preserves row order, precision, zero and empty fields", () => {
   const header = tableCsv([]);
-  assert.match(header, /^Symbol,Company,Composite,RS Rating,EPS Rating,Group RS,Price,Change \(%\),/);
+  assert.match(header, /^Symbol,Company,Composite,RS Rating,EPS Rating,Price,Change \(%\),/);
   const csv = tableCsv([
-    { symbol: "Z", name: 'A, "B"\nC', price: 0.12345, change: -2, offHigh: 0, yearChange: null, combined: 91, industry: null },
+    { symbol: "Z", name: 'A, "B"\nC', price: 0.12345, change: -2, offHigh: 0, yearChange: null, combined: 91 },
     { symbol: "A", loadFailed: true },
   ]);
-  assert.equal(csv, header + '"Z","A, ""B""\nC",91,,,,0.12345,-2,,,,0,,,\r\n"A",,,,,,,,,,,,,,\r\n');
+  assert.equal(csv, header + '"Z","A, ""B""\nC",91,,,0.12345,-2,,,,0,,,\r\n"A",,,,,,,,,,,,,\r\n');
 });
 
 test("spreadsheet formula prefixes in company names are escaped", () => {

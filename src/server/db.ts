@@ -11,6 +11,18 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, fetched_at INTEGER NOT NULL);
 `);
 
+/**
+ * What the stocks are counted by, kept in an index of its own: in the table it lies behind years of
+ * prices, and counting would read through all of them.
+ */
+const COUNTED = { prices: "symbol, outcome, fetched_at, reading", companies: "symbol, outcome" };
+
+/** Makes that index unless the table has it. The time in its name: the table that takes this one's place has one, too. */
+export function countable(kind: keyof typeof COUNTED, table: string = kind): void {
+  if (db.prepare(`PRAGMA index_list(${table})`).all().some((i) => String(i.name).startsWith(`${kind}_counted`))) return;
+  db.exec(`CREATE INDEX ${kind}_counted_${Date.now()} ON ${table} (${COUNTED[kind]})`);
+}
+
 const running = new Map<string, Promise<unknown>>();
 
 /**

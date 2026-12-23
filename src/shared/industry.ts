@@ -11,8 +11,6 @@ export interface GroupRow {
   sector: string;
   /** 1 is the strongest; null where the group has too few stocks to rank. */
   rank: number | null;
-  /** The Group RS Rating, 1 to 99. */
-  rating: number | null;
   /** The rank a week and three months ago. */
   weekAgo: number | null;
   quarterAgo: number | null;
@@ -89,7 +87,7 @@ export function bestFirst<T extends StockRow>(rows: readonly T[]): T[] {
   return rows.toSorted((a, b) => by("combined")(a, b) || by("strength12")(a, b) || a.symbol.localeCompare(b.symbol));
 }
 
-/** The groups of a sector, the best Group RS Rating first. */
+/** The groups of a sector, the strongest first. */
 export const ofSector = (groups: readonly GroupRow[], sector: string) =>
   groups.filter((g) => g.sector === sector).sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.name.localeCompare(b.name));
 
