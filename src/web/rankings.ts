@@ -104,8 +104,9 @@ export function followRankings(changed: (rankings: Rankings, progress: string, k
     // Nothing new, so the ratings aren't asked for either; now and then they are all the same.
     if (text === last && Date.now() - since < SETTLED) return again(AT_HOME);
     since = Date.now();
-    await show(status);
-    last = isSettled && !status.night ? text : "";
+    // Without an answer about the ratings, the next look asks for them again.
+    const isShown = await show(status).then(() => true, () => false);
+    last = isShown && isSettled && !status.night ? text : "";
     again(!isSettled ? WORKING : status.night ? SETTLED : AT_HOME);
   }
   /** `quiet` where only newer ratings are there: what is shown stays until then. */

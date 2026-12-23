@@ -68,6 +68,7 @@ test("a dash in the table says that it's still loading, and the menu how long th
 test("days away, no connection and no answer each have their words, and what follows comes by itself", async () => {
   arriving = coming("behind", { from: "2026-12-15", minutes: 2 });
   await says("Catching up from 15 Dec, about 2 min left");
+  await page.tab.locator('#tablewrap td[title="Still loading"]').first().waitFor();
   await picture("2-behind");
   arriving = null;
   await says("Up to date");
