@@ -8,6 +8,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createGunzip } from "node:zlib";
+import { takeAdjusted } from "./adjusted-release.ts";
 import { DATA_DIR, PUBLISHED, USER_AGENT } from "./config.ts";
 // Makes the tables this replaces, and through it those of the prices.
 import "./companies.ts";
@@ -124,20 +125,24 @@ export async function fetchFile(tag: string, file: Packed, path: string): Promis
 
 async function apply(manifest: Manifest, folder: string): Promise<void> {
   const tables: Incoming[] = [];
-  let ratings: string | null = null;
+  let ratings: string | null = null, adjusted: unknown;
   for (const file of manifest.files) {
     const path = await fetchFile(releaseTag(manifest.day), file, join(folder, file.kind));
     if (file.kind === "ratings") {
       ratings = await readFile(path, "utf8");
-      const read = JSON.parse(ratings) as { found?: Partial<Found> };
+      const { adjusted: earnings, ...read } = JSON.parse(ratings) as { found?: Partial<Found>; adjusted?: unknown };
       if (!readRanks(read)) throw new Error("the published ratings aren't whole");
       takeFound(read.found);
+      // They have a table of their own, and are most of the file.
+      adjusted = earnings;
+      ratings = JSON.stringify(read);
     } else {
       tables.push({ table: file.kind, path, rows: manifest.counts[file.kind] });
     }
   }
   const kinds = JSON.stringify(manifest.files.map((f) => f.kind));
   await swapTables(tables, () => {
+    takeAdjusted(adjusted);
     db.prepare("INSERT OR REPLACE INTO published (id, day, built, kinds, ratings) VALUES (1, ?, ?, ?, ?)")
       .run(manifest.day, manifest.built, kinds, ratings);
   });

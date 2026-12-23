@@ -2,6 +2,7 @@
 // no text of a release or address of a person. Says only where a fault is, never what it is.
 //   node scripts/releases-check.ts FILE
 import { readFileSync } from "node:fs";
+import { twiceLine } from "./releases-twice.ts";
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 /** Empty where a release gives none. */
@@ -62,7 +63,7 @@ export function summary(csv: string): string {
   }
   const some = rows.filter((r) => r[2]), both = some.filter((r) => r[3]);
   const companies = (of: string[][]) => new Set(of.map((r) => r[0])).size;
-  return `${rows.length} rows for ${companies(rows)} companies; adjusted EPS in ${some.length} (${companies(some)} companies), with the year before in ${both.length}; ${rows.filter((r) => !DAY.test(r[1]!)).length} without a quarter.`;
+  return `${rows.length} rows for ${companies(rows)} companies; adjusted EPS in ${some.length} (${companies(some)} companies), with the year before in ${both.length}; ${rows.filter((r) => !DAY.test(r[1]!)).length} without a quarter. ${twiceLine(csv)}`;
 }
 
 if (import.meta.main) {
