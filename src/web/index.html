@@ -47,8 +47,8 @@
           <div class="screen-head">
             <strong>Screens</strong>
             <select id="saved-screen" aria-label="Saved screen"><option value="">New screen</option></select>
-            <input id="folder" list="folders" placeholder="Folder" aria-label="Folder" maxlength="40"><datalist id="folders"></datalist>
-            <input id="screen-name" placeholder="Screen name" aria-label="Screen name" maxlength="60">
+            <label>Folder <input id="folder" list="folders" maxlength="40"></label><datalist id="folders"></datalist>
+            <label>Name <input id="screen-name" maxlength="60"></label>
             <button id="copy-screen">Save as new</button>
             <button id="cancel-screen">Cancel</button>
             <button id="save-screen">Save</button>
