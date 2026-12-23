@@ -38,6 +38,15 @@ function isShareSplit(numerator: number, denominator: number): boolean {
   return Math.min(numerator, denominator) / a <= 20 + 1e-6;
 }
 
+/** Yahoo lists a split twice now and then, on two days next to each other. The later one is the day of trading. */
+export function eachOnce(splits: Split[]): Split[] {
+  const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  return splits.filter((s, i) => {
+    const next = splits[i + 1];
+    return !next || next.ratio !== s.ratio || days(s.date, next.date) > 7;
+  });
+}
+
 /**
  * The closes as they are, but for the latest day. For some hours of the evening Yahoo leaves out the close
  * there and nothing else, and has it only in the answer's head, with the time of that day.
@@ -72,10 +81,10 @@ export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()
     const today = bars.get(day(end));
     if (today) today.partial = true;
   }
-  const splits: Split[] = Object.values(result.events?.splits ?? {})
+  const splits = eachOnce(Object.values(result.events?.splits ?? {})
     .filter((s) => isShareSplit(s.numerator, s.denominator))
     .map((s) => ({ date: day(s.date), ratio: s.numerator / s.denominator }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort((a, b) => a.date.localeCompare(b.date)));
   const dividends = Object.values(result.events?.dividends ?? {})
     .map((d) => ({ date: day(d.date), amount: d.amount }))
     .sort((a, b) => a.date.localeCompare(b.date));

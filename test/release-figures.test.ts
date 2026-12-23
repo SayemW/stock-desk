@@ -34,6 +34,12 @@ test("without that figure, or in another unit or period, there is none", () => {
   assert.equal(figuresIn(statement([["Cost of sales", "847,228", "725,106", "1", "2"]]), known).why.sales, "no row");
 });
 
+test("of two units the first is of the dollars", () => {
+  const apple = "(In millions, except number of shares, which are reflected in thousands, and per-share amounts)";
+  const { sales, steps } = figuresIn(statement([["Total net sales", "$ 847,228", "$ 725,106", "1", "2"]], apple), { ...known, figures: { ...known.figures, sales: 725_106_000_000 } });
+  assert.deepEqual([sales, steps.sales], [847_228_000_000, 1e6]);
+});
+
 test("rows that disagree give nothing, and a rounded one gives way to the exact", () => {
   assert.equal(figuresIn(statement([...ROWS, ["Total sales", "850,000", "725,106", "1", "2"]]), known).why.sales, "several");
   const highlights = statement([["Revenue", "$847.2", "$725.1", "$2,447.8", "$1,793.6"]], "($ in millions)");
@@ -81,7 +87,9 @@ test("the share counts what is the same as in the filing, rounded, different or 
   const all = [over(847_228_000, 0.39), over(847_228_400, 0.4), over(840_000_000, 0.39)];
   assert.deepEqual(all.map((c) => c.results), [{ sales: "the same", eps: "the same", profit: "nothing to compare" }, { sales: "rounded", eps: "differs", profit: "nothing to compare" }, { sales: "differs", eps: "the same", profit: "nothing to compare" }]);
   assert.match(summary(all), /^Newest quarter filed: 3 releases of 1 companies\n {2}sales: 3 compared; the same 1 \(33\.3%\), rounded 1 \(33\.3%\), differs 1/);
-  assert.deepEqual(linesOf(all), ["symbol,quarter,figure,result,release,filing", "A,2026-09-30,sales,rounded,847228000,847228400", "A,2026-09-30,eps,differs,0.39,0.4", "A,2026-09-30,sales,differs,847228000,840000000"]);
+  assert.deepEqual(linesOf(all), ["symbol,quarter,figure,result,release,filing,why", "A,2026-09-30,sales,rounded,847228000,847228400,", "A,2026-09-30,eps,differs,0.39,0.4,", "A,2026-09-30,sales,differs,847228000,840000000,"]);
+  const out = { ...all[0]!, release: { ...all[0]!.release, sales: null }, results: { ...all[0]!.results, sales: "left out" as const }, why: { sales: "no row" } };
+  assert.equal(linesOf([out])[1], "A,2026-09-30,sales,left out,,847228000,no row");
 });
 
 test("a quarter's own release is held against the one a year later", () => {
