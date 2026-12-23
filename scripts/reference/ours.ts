@@ -20,7 +20,7 @@ export type Parts = Pick<Components, "buying" | "offHigh">;
 export interface Young { symbol: string; days: number; ranked: boolean; changes: Record<Period, number[]> }
 
 export async function ourSide() {
-  const infos = await allSymbols(), symbols = infos.map((s) => s.symbol), day = storedDay(symbols);
+  const infos = await allSymbols(), symbols = infos.map((s) => s.symbol), day = await storedDay(symbols);
   if (!day) throw new Error("No stored prices. Set DATA_DIR to the folder with the comparison data.");
   const index = (await history("^GSPC")).bars.filter((b) => b.time <= day);
   if (index.at(-1)?.time !== day) throw new Error(`The stored S&P 500 ends before ${day}, the day of the stocks' prices.`);

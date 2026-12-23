@@ -47,8 +47,8 @@ async function stocksOf(night: Night, { keys, needed = [] }: Wanted): Promise<St
 const ROW = ["priceDay", "partial", "epsEstimated"];
 const PICKED = [...ROW, "price", "change", "avgVolume", "offHigh", "volumeVsAverage", "changeOver:12:m", "epsChange0", "salesChange0"];
 /** The ratings that every row of the table has. */
-export interface Scores { combined: number | null; strength: number | null; earnings: number | null; industry: number | null }
-const NO_SCORES: Scores = { combined: null, strength: null, earnings: null, industry: null };
+export interface Scores { combined: number | null; strength: number | null; earnings: number | null }
+const NO_SCORES: Scores = { combined: null, strength: null, earnings: null };
 
 /** The session the ratings are of, and those of each stock. */
 function scoresIn({ asOf, symbols, value }: Stocks): { day: string | null; scores: (symbol: string) => Scores } {
@@ -56,7 +56,7 @@ function scoresIn({ asOf, symbols, value }: Stocks): { day: string | null; score
   const rating = (i: number, key: string) => (value(i, key) ?? null) as number | null;
   return { day: asOf, scores: (symbol) => {
     const i = places.get(symbol);
-    return i === undefined ? NO_SCORES : { combined: rating(i, "combined"), strength: rating(i, "strength12"), earnings: rating(i, "earnings"), industry: rating(i, "industryRating") };
+    return i === undefined ? NO_SCORES : { combined: rating(i, "combined"), strength: rating(i, "strength12"), earnings: rating(i, "earnings") };
   } };
 }
 
@@ -137,7 +137,7 @@ export function makeDesk(get: GetFile) {
     search: (_, _payload, query) => stocks({ keys: [] }).then((found) => search(listOf(found), query.get("q") ?? "")),
     measures: () => Promise.resolve(MEASURES),
     status: () => stocks({ keys: [] }).then(whole),
-    scores: () => stocks({ keys: ["combined", "strength12", "earnings", "industryRating"] }).then(scoresIn),
+    scores: () => stocks({ keys: ["combined", "strength12", "earnings"] }).then(scoresIn),
   };
 
   /** The answer to what the page asks at `path`, or null where no file has it and a function is to be asked. */
