@@ -31,3 +31,16 @@ test("a rise from a loss stays marked, and a loss that turns out as a profit los
   assert.equal(withGivenQuarters(quarters, [given("2023-12-31", -0.02, null)])[1]!.epsFromLoss, true);
   assert.equal(withGivenQuarters(quarters, [given("2023-12-31", 0.01, null)])[1]!.epsFromLoss, undefined);
 });
+
+test("a figure far off is taken where the quarter's profit agrees with it, and only there", () => {
+  // Listed during the year, with ten times the shares since: the year less its other quarters is a profit, the quarter was a loss.
+  const third = { ...quarter("2025-10-31", -0.4), sales: 200, margin: -20 };
+  const fourth = { ...quarter("2026-01-31", 2.87, true), sales: 200, margin: -14.5 };
+  const eps = (now: number, quarters = [third, fourth]) => withGivenQuarters(quarters, [given("2026-01-31", now, null)])[1]!.eps;
+  assert.equal(eps(-0.29), -0.29);
+  assert.equal(eps(0.29), 2.87);
+  // The profit for common shares counts, where it's another.
+  assert.equal(eps(-0.29, [third, { ...fourth, common: 280 }]), 2.87);
+  // Without a filed figure beside it, the number of shares isn't known.
+  assert.equal(eps(-0.29, [{ ...third, epsDerived: true }, fourth]), 2.87);
+});
