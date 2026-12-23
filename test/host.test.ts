@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 import { Hono } from "hono";
 import { fileRoutes } from "../src/functions/files.ts";
 import * as entry from "../src/functions/main.ts";
+import { BUILD_START } from "../src/functions/build-start.ts";
 import { DAILY, EVERY_MINUTE } from "../src/functions/timed.ts";
 import { MOST_AT_ONCE, readFiles } from "../src/shared/several.ts";
 import { HEADERS, isServed } from "../scripts/host-files.ts";
@@ -107,7 +108,7 @@ test("only the frame with Yahoo's stream may be held by a page, and only it may 
 });
 
 test("the host's clock is the code's, and the entry has nothing but what the host takes", () => {
-  assert.deepEqual(settings.triggers.crons, [EVERY_MINUTE, DAILY]);
+  assert.deepEqual(settings.triggers.crons, [EVERY_MINUTE, DAILY, BUILD_START]);
   assert.deepEqual(Object.keys(entry), ["default"]);
 });
 

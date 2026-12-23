@@ -9,7 +9,7 @@ import type { Period } from "../src/shared/types.ts";
 const WHAT = ["sales", "eps", "profit"] as const;
 const RESULTS = ["the same", "rounded", "differs", "left out", "nothing to compare"] as const;
 type Result = (typeof RESULTS)[number];
-export interface Compared { symbol: string; end: string; newest: boolean; release: Figures; filing: Figures; results: Record<keyof Figures, Result> }
+export interface Compared { symbol: string; end: string; newest: boolean; release: Figures; filing: Figures; results: Record<keyof Figures, Result>; /** Of what is left out: that no row fits, or that those that do disagree. */ why: Partial<Record<keyof Figures, string>> }
 
 const YEAR = 364.5, NEAR = 11;
 const NOTHING: Figures = { sales: null, profit: null, eps: null };
@@ -30,6 +30,7 @@ export function compared(tables: readonly Table[], { end, official }: { end: str
   return {
     end, newest: now !== undefined && now === quarters.at(-1), release: { sales: found.sales, profit: found.profit, eps: found.eps }, filing,
     results: { sales: result("sales"), profit: result("profit"), eps: result("eps") },
+    why: found.why,
   };
 }
 
@@ -46,8 +47,8 @@ export function summary(all: readonly Compared[]): string {
 }
 
 /** Those that aren't the same, to look at. */
-export const linesOf = (all: readonly Compared[]): string[] => ["symbol,quarter,figure,result,release,filing", ...all.flatMap((c) =>
-  WHAT.flatMap((w) => (["the same", "nothing to compare"].includes(c.results[w]) ? [] : [[c.symbol, c.end, w, c.results[w], c.release[w] ?? "", c.filing[w] ?? ""].join(",")])))];
+export const linesOf = (all: readonly Compared[]): string[] => ["symbol,quarter,figure,result,release,filing,why", ...all.flatMap((c) =>
+  WHAT.flatMap((w) => (["the same", "nothing to compare"].includes(c.results[w]) ? [] : [[c.symbol, c.end, w, c.results[w], c.release[w] ?? "", c.filing[w] ?? "", c.results[w] === "left out" ? c.why[w] ?? "" : ""].join(",")])))];
 
 /** What a release says of a quarter: its adjusted and official earnings, each beside those of the year before. */
 interface Said { end: string; pair: Pair; official: Pair }

@@ -1,5 +1,9 @@
 // What fills the table, under three tabs: screens, lists and reports. The two pickers load and select;
 // this shows what is in them, also when the editor changes a folder.
+import { addList, editable } from "./tree-actions.ts";
+import { openScreen, readScreens } from "./screen-list.ts";
+import { describe } from "./screen-rules.ts";
+import type { makeLists } from "./lists.ts";
 import { el } from "./format.ts";
 
 export const TABS = ["Screens", "Lists", "Reports"] as const;
@@ -49,9 +53,8 @@ interface Places {
   name: HTMLElement;
   lists: HTMLSelectElement;
   reports: HTMLSelectElement;
-  /** What only makes sense for the open list. */
-  ofList: readonly HTMLElement[];
-  newScreen(): void;
+  actions: ReturnType<typeof makeLists>;
+  summary: HTMLButtonElement;
 }
 
 /** The three tabs; the arrow keys go from one to the next. */
@@ -90,25 +93,43 @@ function makeFolders() {
       else folded.delete(title);
       localStorage.setItem(FOLDED, JSON.stringify([...folded]));
     };
+    const add = el("button", "+", { class: "tree-action", "aria-label": "New screen in " + title });
+    add.onclick = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      openScreen("", title);
+    };
+    summary.append(add);
     group.append(summary, ...inside);
     return group;
   };
 }
 
-function rowOf({ option, picker }: Entry, open: boolean, content: HTMLElement) {
-  const button = el("button", option.text, { title: option.text, "data-opens": `${picker.id} ${option.value}` });
+function rowOf({ option, picker, tab }: Entry, open: boolean, content: HTMLElement, actions: Places["actions"]) {
+  const button = el("button", option.text, { title: option.text, "data-entry": option.value, "data-opens": `${picker.id} ${option.value}` });
   if (open) button.setAttribute("aria-current", "true");
   button.disabled = picker.disabled;
-  button.onclick = () => {
+  button.onclick = e => {
+    if (e.detail > 1) return;
     picker.value = option.value;
     picker.dispatchEvent(new Event("change"));
     // Drawing again replaced the button that was pressed.
     content.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
   };
-  return button;
+  if (tab === "Reports" || "asList" in option.dataset) return button;
+  return editable(button, option.value, actions, tab === "Screens");
 }
 
-export function makeTree({ root, name, lists, reports, ofList, newScreen }: Places) {
+function showRules(summary: HTMLButtonElement, open?: Entry) {
+  const screen = open?.tab === "Screens" && readScreens().find(s => s.id === open.option.value);
+  summary.hidden = !screen;
+  if (!screen) return;
+  summary.textContent = screen.rules.map(describe).join("  ·  ");
+  summary.title = "Edit rules · " + summary.textContent;
+  summary.onclick = () => openScreen(screen.id);
+}
+
+export function makeTree({ root, name, lists, reports, actions, summary }: Places) {
   let tab = kept(TAB, (value) => TABS.find((t) => t === value), "Lists");
   let shown: Shown | null = null;
   const folder = makeFolders();
@@ -120,48 +141,79 @@ export function makeTree({ root, name, lists, reports, ofList, newScreen }: Plac
     localStorage.setItem(TAB, JSON.stringify(tab));
     draw();
   });
-  root.append(tabs.bar, search, content);
+  const line = el("div", "", { class: "tree-tools" });
+  const add = el("button", "+ New");
+  line.append(search, add);
+  root.append(tabs.bar, line, content);
+  add.onclick = () => {
+    search.value = "";
+    draw();
+    if (tab === "Screens") openScreen();
+    else addList(content, actions);
+  };
 
   const isOpen = ({ option, picker }: Entry) => option.selected && (picker === reports || !reports.value);
 
-  function nothing() {
-    if (tab !== "Screens") return el("small", "None yet");
-    const add = el("button", "New screen…");
-    add.onclick = newScreen;
-    return add;
-  }
-
-  function fill(under: readonly Entry[]) {
-    search.hidden = under.length < MANY;
-    search.setAttribute("aria-label", `Find in ${tab.toLowerCase()}`);
-    const query = search.hidden ? "" : search.value.trim().toLowerCase();
-    const found = under.filter((e) => `${e.folder} ${e.option.text}`.toLowerCase().includes(query));
-    const rows = [...Map.groupBy(found, (e) => e.folder)].flatMap(([title, entries]): HTMLElement[] => {
-      const inside = entries.map((e) => rowOf(e, isOpen(e), content));
-      return title ? [folder(title, inside, !!query)] : inside;
-    });
-    content.setAttribute("aria-label", tab);
-    content.replaceChildren(...rows);
-    if (!under.length) content.append(nothing());
-    else if (!found.length) content.append(el("small", "No matches"));
-  }
-
+  const fill = makeFill({ content, search, add, actions, folder });
   function draw() {
     const all = entriesOf(lists, reports), open = all.find(isOpen);
     const now = open ? { key: `${open.picker.id} ${open.option.value}`, tab: open.tab } : null;
     tab = tabToShow(tab, shown, now);
     shown = now ?? shown;
     name.title = name.textContent = open?.option.text ?? "";
-    for (const item of ofList) item.hidden = open?.picker !== lists;
+    showRules(summary, open);
     tabs.show(tab);
-    fill(all.filter((e) => e.tab === tab));
+    fill(tab, all.filter((e) => e.tab === tab), isOpen);
   }
 
+  followPickers([lists, reports], draw);
+  search.oninput = draw;
+  draw();
+}
+
+function followPickers(pickers: HTMLSelectElement[], draw: () => void) {
   const observer = new MutationObserver(draw);
-  for (const picker of [lists, reports]) {
+  for (const picker of pickers) {
     observer.observe(picker, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
     picker.addEventListener("change", draw);
   }
-  search.oninput = draw;
-  draw();
+}
+
+interface Fill {
+  content: HTMLElement;
+  search: HTMLInputElement;
+  add: HTMLButtonElement;
+  actions: Places["actions"];
+  folder: ReturnType<typeof makeFolders>;
+}
+
+function makeFill({ content, search, add, actions, folder }: Fill) {
+  let rendered = "";
+  return (tab: Tab, under: readonly Entry[], isOpen: (e: Entry) => boolean) => {
+    search.hidden = tab === "Reports" && under.length < MANY;
+    add.hidden = tab === "Reports";
+    add.title = tab === "Screens" ? "New screen" : "New list";
+    search.setAttribute("aria-label", `Find in ${tab.toLowerCase()}`);
+    const query = search.hidden ? "" : search.value.trim().toLowerCase();
+    const found = under.filter((e) => `${e.folder} ${e.option.text}`.toLowerCase().includes(query));
+    // Keep the button under the pointer through a first click so dblclick and focus survive.
+    const shape = JSON.stringify([tab, query, found.map(e => [e.folder, e.option.value, e.option.text, e.picker.disabled])]);
+    if (shape === rendered) {
+      const current = found.find(isOpen)?.option.value;
+      content.querySelectorAll<HTMLElement>("[data-entry]").forEach(b => {
+        if (current === b.dataset.entry) b.setAttribute("aria-current", "true");
+        else b.removeAttribute("aria-current");
+      });
+      return;
+    }
+    rendered = shape;
+    const rows = [...Map.groupBy(found, (e) => e.folder)].flatMap(([title, entries]): HTMLElement[] => {
+      const inside = entries.map((e) => rowOf(e, isOpen(e), content, actions));
+      return title ? [folder(title, inside, !!query)] : inside;
+    });
+    content.setAttribute("aria-label", tab);
+    content.replaceChildren(...rows);
+    if (!under.length) content.append(el("small", "None yet"));
+    else if (!found.length) content.append(el("small", "No matches"));
+  };
 }

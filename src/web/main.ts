@@ -289,7 +289,7 @@ const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol)
 const streamOther = startStream({ open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol), heard: stock.outside, look: stock.outside });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
-  ofList: [$("#rename-list"), $("#delete-list")], newScreen: () => $("#screens").click(),
+  actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
 });
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
 makeMenu("#more-button", "#more");
