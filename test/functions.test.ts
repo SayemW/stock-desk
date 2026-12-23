@@ -199,6 +199,24 @@ test("the app marks its owner while one address is invited, and the mark goes wi
   assert.deepEqual(owners(all), []);
 });
 
+test("the owner alone opens the numbers; for others the page doesn't exist", async () => {
+  const alone = open({ WHO: "invited", INVITED: "ann@example.com" }), ann = alone.browser();
+  await ann.signIn("ann");
+  await ann.ask("/file");
+  const page = await ann.ask("/numbers");
+  assert.deepEqual([page.status, page.headers.get("cache-control")], [200, "no-store"]);
+  assert.match(await page.text(), /Signed up in total<\/td><td>1<[^]*Active today<\/td><td>1</);
+  assert.equal((await (await ann.ask("/auth/me")).json() as { isOwner?: boolean }).isOwner, true);
+
+  const later = open({ DB: alone.d1 }), ben = later.browser(), visitor = later.browser();
+  await ben.signIn("ben");
+  const answer = async (res: Response) => [res.status, await res.text(), [...res.headers]];
+  const none = await answer(await visitor.ask("/no-such-page"));
+  assert.equal(none[0], 404);
+  for (const one of [ben, visitor]) assert.deepEqual(await answer(await one.ask("/numbers")), none);
+  assert.ok(!("isOwner" in await me(ben)));
+});
+
 test("deleting an account takes everything of that person, in all browsers, and nothing of others", async () => {
   const { browser, count, d1, sqlite } = open(), ann = browser(), phone = browser(), ben = browser();
   await ann.signIn("ann");
