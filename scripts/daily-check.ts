@@ -30,10 +30,11 @@ const MIN_PRICED = 0.95;
 const MIN_COMPANIES = 0.7;
 const MIN_RATED = 0.5;
 /**
- * It's 94 to 95% and 87 to 89% all year round. Far fewer, and companies or SEC give a line of the reports another
+ * It's 91 to 96% and 86 to 90% over the year, lowest from 19 April to mid-May: a September quarter is too old then,
+ * and some have no earnings for the one after it. Far fewer, and companies or SEC give a line of the reports another
  * name, which nothing else would tell: such a company still has figures, only no new ones.
  */
-const MIN_NEWEST = { eps: 0.9, sales: 0.82 };
+const MIN_NEWEST = { eps: 0.88, sales: 0.82 };
 
 function coverage(what: string, { ok, none, failed }: Counts, symbols: number, least: number): string[] {
   const problems = [];
