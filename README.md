@@ -103,6 +103,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 
 `npm run speed` times the app in a real browser; [docs/speed.md](docs/speed.md) says how and has the results.
 
+What would stop by itself if nobody worked on the app any more, and what to do then: [docs/what-ends.md](docs/what-ends.md).
+
 ## What it does
 
 ### Finding and flipping through stocks
