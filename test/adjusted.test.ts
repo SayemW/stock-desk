@@ -152,11 +152,50 @@ test("a split puts what is kept on today's shares, once", async () => {
 test("a better reader reads everything again; until then a company counts as not read", async () => {
   await bringUpToDate("ONE", company(17).source);
   assert.deepEqual([...outcomes()], [["ONE", "read"]]);
-  db.prepare("UPDATE adjusted SET reader = ?").run(READER - 1);
+  db.prepare("UPDATE adjusted SET reader = ?").run(READER - 2);
   assert.equal(outcomes().size, 0);
   const again = company(17);
   await bringUpToDate("ONE", again.source);
   assert.ok(again.asked.length > 5);
+});
+
+/** The same company with adjusted figures `times` as large in its releases. */
+const swollen = (times: number) => {
+  const one = company(17), figure = /(Adjusted diluted earnings per share<\/td>)(.*)(<\/tr>)/;
+  const text = async (url: string) => (await one.source.text(url)).replace(figure, (_, label: string, cells: string, end: string) => label + cells.replace(/[\d.]+/g, (x) => two(Number(x) * times)) + end);
+  return { ...one, source: { ...one.source, text } };
+};
+
+test("what the reader before this one kept is still good, but for readings in doubt", async () => {
+  await bringUpToDate("ONE", company(17).source);
+  await bringUpToDate("TWO", company(17).source);
+  const sum = JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'TWO'").get()!.data)) as { said: Record<string, { pair: { now: number } }> };
+  Object.values(sum.said)[0]!.pair.now = 55.2;
+  db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'TWO'").run(JSON.stringify(sum));
+  assert.equal(outcomes().size, 2);
+  db.prepare("UPDATE adjusted SET reader = ?").run(READER - 1);
+  assert.deepEqual([...outcomes().keys()], ["ONE"]);
+  const good = company(17), misread = company(17);
+  await bringUpToDate("ONE", good.source);
+  await bringUpToDate("TWO", misread.source);
+  assert.deepEqual([good.asked, misread.asked.length > 5, [...outcomes().keys()]], [[], true, ["ONE", "TWO"]]);
+});
+
+test("adjusted figures many times the official ones in every quarter aren't taken, and aren't read again for it", async () => {
+  assert.equal(await bringUpToDate("ONE", swollen(10).source), "not sure");
+  assert.deepEqual([adjustedOf("ONE"), quarterRows()[0]!.how], [null, "not sure: its adjusted figures are many times the official ones"]);
+  const again = swollen(10);
+  assert.equal(await bringUpToDate("ONE", again.source), "not sure");
+  assert.deepEqual(again.asked, []);
+  assert.equal(await bringUpToDate("TWO", swollen(3).source), "read");
+});
+
+test("a quarter that a release a year later gives with the other sign isn't taken from either", async () => {
+  const one = company(17), last = two(adjusted(13));
+  const text = async (url: string) => { const html = await one.source.text(url); return url.includes("000017/") ? html.replace(`<td>${last}</td>`, `<td>(${last})</td>`) : html; };
+  await bringUpToDate("ONE", { ...one.source, text });
+  const { quarters, older } = adjustedOf("ONE")!, there = [...quarters, ...older].map((q) => q.end);
+  assert.deepEqual([there.includes(ends[17]!), there.includes(ends[16]!), there.includes(ends[13]!), there.includes(ends[12]!)], [false, true, false, true]);
 });
 
 test("a company without releases is remembered with the reason, and a failure leaves what was there", async () => {
