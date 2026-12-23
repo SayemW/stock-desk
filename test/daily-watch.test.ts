@@ -13,15 +13,14 @@ test("the newest day is of what's published, not of a draft or another release",
 
 test("one issue is opened, changed and closed, and nothing is done where nothing has changed", () => {
   const evening = at("2026-12-22T23:30:00Z"), noon = at("2026-12-23T12:00:00Z"), run = "https://example.com/1";
-  assert.equal(trouble({ day: "2026-12-21", failed: false, now: evening, run }), null);
-  assert.equal(trouble({ day: "2026-12-21", failed: true, now: evening, run }), null, "a later start may put it right");
-  const failed = trouble({ day: "2026-12-21", failed: true, now: noon, run })!, missing = trouble({ day: "2026-12-21", failed: false, now: noon, run })!;
-  assert.match(failed, /^The data of 2026-12-22 should be out by now and isn't\. The newest is of 2026-12-21,.*\n\nThe last build failed: https/);
-  assert.match(missing, /ended without an error/);
-  assert.match(trouble({ day: null, failed: true, now: noon, run })!, /The newest is missing altogether/);
-  assert.deepEqual(nextStep(undefined, failed, "2026-12-21"), { do: "open", body: failed });
-  assert.equal(nextStep({ number: 7, body: failed }, failed, "2026-12-21"), null);
-  assert.deepEqual(nextStep({ number: 7, body: failed }, missing, "2026-12-21"), { do: "edit", number: 7, body: missing });
-  assert.deepEqual(nextStep({ number: 7, body: failed }, null, "2026-12-22"), { do: "close", number: 7, body: "All is well again: the data of 2026-12-22 is out." });
+  assert.equal(trouble("2026-12-21", evening, run), null, "a later start may still bring it");
+  const first = trouble("2026-12-21", noon, run)!, later = trouble("2026-12-21", at("2026-12-24T12:00:00Z"), run)!;
+  assert.equal(first, "The data of 2026-12-22 is missing: https://example.com/1");
+  assert.equal(later, "The data of 2026-12-23 is missing: https://example.com/1");
+  assert.equal(trouble(null, noon, run), first);
+  assert.deepEqual(nextStep(undefined, first, "2026-12-21"), { do: "open", body: first });
+  assert.equal(nextStep({ number: 7, body: first }, first, "2026-12-21"), null);
+  assert.deepEqual(nextStep({ number: 7, body: first }, later, "2026-12-21"), { do: "edit", number: 7, body: later });
+  assert.deepEqual(nextStep({ number: 7, body: first }, null, "2026-12-22"), { do: "close", number: 7, body: "All is well again: the data of 2026-12-22 is out." });
   assert.equal(nextStep(undefined, null, "2026-12-22"), null);
 });

@@ -8,22 +8,16 @@ import { newestDay, type Release } from "./daily-releases.ts";
 /** Only someone who may write here can give an issue a label, so nobody else's is ever touched. */
 const LABEL = "daily-data";
 const TITLE = "The daily data needs a look";
+/** Whoever an issue is assigned to gets a mail, however they follow the repository. */
+const OWNER = process.env.GITHUB_REPOSITORY_OWNER ?? "";
 
 export interface Issue { number: number; body: string }
 type Step = { do: "open" | "edit"; body: string; number?: number } | { do: "close"; number: number; body: string } | null;
 
-/**
- * What there is to say; null where all is well. One failed build is no reason for a mail while a later
- * start may still put it right. `run` is the address of this run's log.
- */
-export function trouble({ day, failed, now, run }: { day: string | null; failed: boolean; now: number; run: string }): string | null {
+/** What the issue says; null where all is well. `run` is the address of this run's log. */
+export function trouble(day: string | null, now: number, run: string): string | null {
   const missing = missingDay(day, now);
-  if (!missing) return null;
-  return [
-    `The data of ${missing} should be out by now and isn't. The newest is ${day ? `of ${day}` : "missing altogether"}, and Stock Desk goes on with that.`,
-    `${failed ? "The last build failed" : "The last build ended without an error"}: ${run}`,
-    "The build tries again several times a night, and this issue closes by itself once the data is there. If it is still open after two days, somebody has to look.",
-  ].join("\n\n");
+  return missing && `The data of ${missing} is missing: ${run}`;
 }
 
 /** What to do with the issue there is, if there is one. Later news changes its text, which sends no mail. */
@@ -38,15 +32,15 @@ function act(step: NonNullable<Step>, gh: (args: string[], input?: string) => st
   else if (step.do === "close") gh(["issue", "close", number, "--comment", step.body]);
   else {
     gh(["label", "create", LABEL, "--force", "--description", "Opened and closed by the daily build"]);
-    gh(["issue", "create", "--title", TITLE, "--label", LABEL, "--body-file", "-"], step.body);
+    gh(["issue", "create", "--title", TITLE, "--label", LABEL, "--assignee", OWNER, "--body-file", "-"], step.body);
   }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const gh = (args: string[], input?: string) => execFileSync("gh", args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "inherit"] });
-  const { RESULT, RUN = "" } = process.env;
+  const { RUN = "" } = process.env;
   const day = newestDay(JSON.parse(gh(["release", "list", "--limit", "100", "--json", "tagName,isDraft"])) as Release[]);
-  const problem = trouble({ day, failed: RESULT !== "success", now: Date.now(), run: RUN });
+  const problem = trouble(day, Date.now(), RUN);
   const [open] = JSON.parse(gh(["issue", "list", "--label", LABEL, "--state", "open", "--json", "number,body"])) as Issue[];
   const step = nextStep(open, problem, day);
   console.log(problem ?? `All is well: the newest data is of ${day}.`);
