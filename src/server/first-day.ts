@@ -1,7 +1,7 @@
 // A split's first day: Yahoo's older prices are still on the old shares, and nothing lists it yet.
 import { dayOf, type IntradayBar } from "../shared/intraday.ts";
 import { splitSince } from "../shared/live.ts";
-import type { DayAnswer } from "./live.ts";
+import type { DayAnswer } from "../shared/live-prices.ts";
 import { HOST, type Patient } from "./patient.ts";
 import { parseChart, yahooName } from "./yahoo.ts";
 

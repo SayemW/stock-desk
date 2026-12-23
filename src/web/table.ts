@@ -12,6 +12,8 @@ import { rowPicks } from "./picking.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
 import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
+import { BUFFER, HEIGHT, rowWindow, spacer } from "./table-window.ts";
+import { tint } from "./tint.ts";
 
 type Quote = Omit<LiveQuote, "at">;
 type TimedQuote = Quote & { at: number; day: string };
@@ -21,22 +23,6 @@ type Stored = Pick<Measured, "priceDay" | "partial">;
 export function superseded(day: string, stored?: Stored) {
   if (!stored) return false;
   return stored.priceDay > day || (stored.priceDay === day && !stored.partial);
-}
-
-const HEIGHT = 25;
-const BUFFER = 6;
-
-export function rowWindow(top: number, height: number, length: number) {
-  const start = Math.min(length, Math.max(0, Math.floor(top / HEIGHT)));
-  const end = Math.min(length, Math.ceil((top + Math.max(0, height)) / HEIGHT));
-  return { start, end };
-}
-
-function spacer(body: HTMLTableSectionElement, count: number) {
-  if (!count) return;
-  const tr = body.insertRow();
-  tr.setAttribute("aria-hidden", "true");
-  tr.style.height = count * HEIGHT + "px";
 }
 
 /** Always worked out from what is stored, so that putting in a second quote starts afresh. */
@@ -192,9 +178,10 @@ class StockTable {
     return rowWindow(this.wrap.scrollTop, this.wrap.clientHeight - this.table.tHead!.offsetHeight, this.ordered.length);
   }
 
-  visible = () => {
+  /** The rows in view, and so many more on each side. */
+  visible = (more = 0) => {
     const { start, end } = this.range();
-    return this.ordered.slice(start, end).map(row => row.symbol);
+    return this.ordered.slice(Math.max(0, start - more), end + more).map(row => row.symbol);
   };
 
   paint(force = false) {
@@ -265,16 +252,21 @@ class StockTable {
   };
 
   overlay(quotes: Record<string, TimedQuote>) {
-    const accepted = new Set<string>();
+    /** Those with a newer price, and what it was before. */
+    const accepted = new Map<string, number | undefined>();
     for (const [symbol, quote] of Object.entries(quotes)) {
       const previous = this.quotes.get(symbol);
       if (previous && (quote.day < previous.day || (quote.day === previous.day && quote.at < previous.at))) continue;
       if (superseded(quote.day, this.extra.get(symbol))) continue;
       this.quotes.set(symbol, quote);
-      accepted.add(symbol);
+      accepted.set(symbol, previous?.price);
     }
     for (const row of this.table.tBodies[0]?.rows ?? []) {
-      if (accepted.has(row.dataset.symbol ?? "")) this.reprice(row);
+      const symbol = row.dataset.symbol ?? "";
+      if (!accepted.has(symbol)) continue;
+      this.reprice(row);
+      const cell = row.cells[this.fields.findIndex((c) => c.key === "price")];
+      if (cell) tint(cell, accepted.get(symbol), this.quotes.get(symbol)!.price);
     }
   }
 

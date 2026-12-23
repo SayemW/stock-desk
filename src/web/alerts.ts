@@ -115,6 +115,11 @@ function listed(store: AlertStore, select: (symbol: string) => void, redraw: () 
 const alone = (work: () => Promise<void>) =>
   navigator.locks ? navigator.locks.request("alert-check", { ifAvailable: true }, (lock) => (lock ? work() : undefined)) : work();
 
+function keepChecking(check: () => unknown) {
+  window.setInterval(() => void check(), EVERY);
+  void check();
+}
+
 /** On the panel's button: how many have been met. */
 function showCount(count: number) {
   const button = document.querySelector<HTMLElement>('[data-panel="alerts"]');
@@ -143,7 +148,6 @@ export function makeAlerts(select: (symbol: string) => void) {
     changed();
   });
   const chart = makeAlertMenu(store);
-
   const panel: Panel = {
     id: "alerts",
     title: "Alerts",
@@ -175,8 +179,7 @@ export function makeAlerts(select: (symbol: string) => void) {
   const check = () => alone(async () => {
     for (const met of await store.check()) void notify(met, select).catch(() => {});
   });
-  window.setInterval(() => void check(), EVERY);
-  void check();
+  keepChecking(check);
   return {
     panel,
     /** For the chart. */
@@ -185,6 +188,8 @@ export function makeAlerts(select: (symbol: string) => void) {
     store,
     /** `act` is called whenever an alert changes, or a price that one waits for. */
     watch(act: () => void) { changed = act; },
+    /** Another price of the stock on the chart, for the next alert to go by. Nothing is drawn for it. */
+    moved: store.moved,
     observe(symbol: string, bars: Bar[], fetchedAt: string) {
       setBars(symbol, bars);
       store.observe(symbol, bars, fetchedAt);

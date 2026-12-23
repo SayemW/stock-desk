@@ -1,12 +1,13 @@
 import { backToPlace } from "./place.ts";
 import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
-import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
+import { clockTime, newestAt, type LiveAnswer } from "../shared/live.ts";
+import { isOpen } from "../shared/calendar.ts";
 import { isGroup } from "../shared/industry.ts";
 import type { Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
 import { areNear, fetchAhead } from "./files.ts";
-import { likely, makeAhead, onRest } from "./ahead.ts";
+import { likely, makeAhead, makePace, onRest } from "./ahead.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api } from "./api.ts";
 import { loadAhead, loadLater, mayBeginAnew } from "./build.ts";
@@ -47,14 +48,15 @@ void startAccount();
 
 let rankings = NONE;
 
-const ahead = makeAhead(fetchAhead);
+const ahead = makeAhead(fetchAhead), paceOf = makePace();
 /** Which way someone went through the table last. */
 let going = 1;
 /** Fetches what is likely to be opened next. Online each stock counts for the person, so whole lists only at home. */
 function lookAhead() {
   // Indexes and industry groups come from other files.
   const order = table.ordered.map((row) => row.symbol).filter((symbol) => !symbol.startsWith("^"));
-  if (!pastDay()) ahead.want(likely(order, stock.symbol, going, { ahead: 20, behind: 5, whole: areNear() ? 100 : 0 }));
+  const { ahead: far, enough } = paceOf(stock.symbol);
+  if (!pastDay()) ahead.want(likely(order, stock.symbol, going, { ahead: far, behind: 5, whole: areNear() ? 100 : 0 }), enough);
 }
 
 /** Chosen by hand, which stops the player. */
@@ -88,7 +90,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   later({ id: "technical", title: "Technical" }, (all) => all.technicalPanel()),
   later({ id: "news", title: "News", symbolOnly: true }, (all) => all.newsPanel((symbol, days) => chart.setNews(symbol, days))),
   later({ id: "notes", title: "Notes", symbolOnly: true }, (all) => all.notesPanel(player.stop)),
-  later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open })),
+  later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open, live: (also) => live.also(also) })),
 ]);
 const flags = makeFlags();
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), (symbol) => void stock.select(symbol), flags);
@@ -104,6 +106,7 @@ const stock = new StockView({
     live.refresh();
     streamOther();
   },
+  moved: ({ symbol, bars }) => { if (!pastDay()) alerts.moved(symbol, bars); },
   priced({ symbol, bars, fetchedAt }) {
     lookAhead();
     if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);
@@ -179,10 +182,12 @@ function setRankings(next: Rankings, progress: string, late?: Late | null) {
   table.setScores(next.scores);
 }
 
-function showLive(answer: LiveAnswer) {
-  stock.update(answer);
+let newest = 0;
+function showLive(answer: LiveAnswer, asked: string | null) {
+  stock.update(answer, asked);
   table.setLive(answer.quotes);
-  livePrices = pricesAsOf(answer);
+  newest = newestAt(answer, newest);
+  livePrices = newest ? `${clockTime(newest)} in New York` : "";
   sayAsOf();
 }
 
@@ -285,13 +290,15 @@ async function onAddress() {
   if (symbol !== stock.symbol) void stock.select(symbol);
 }
 
-const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => table.visible().filter((symbol) => !isGroup(symbol)), show: showLive });
+/** Outside trading hours the next rows are asked for as well: one opened from there then has its price at once. Those in view come first, as only so many are asked for. */
+const NEXT = 10;
+const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => [...table.visible(), ...(isOpen(Date.now()) ? [] : table.visible(NEXT))].filter((symbol) => !isGroup(symbol)), show: showLive });
 const streamOther = startStream({ open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol), heard: stock.outside, look: stock.outside });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
   actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
 });
-makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
+makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open, (symbols) => { if (!pastDay()) ahead.now(symbols); });
 let lastError: unknown;
 window.addEventListener("error", event => { lastError = event.error; });
 window.addEventListener("unhandledrejection", event => { lastError = event.reason; });

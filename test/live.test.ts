@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { HttpError } from "../src/server/fetch.ts";
 import { makeLive, parseSpark, readRequest } from "../src/server/live.ts";
 import { patient } from "../src/server/patient.ts";
-import { atPrice, phaseAt, pricesAsOf, settledAt, splitSince, withPrice, withToday } from "../src/shared/live.ts";
+import { atPrice, clockTime, newestAt, phaseAt, settledAt, splitSince, withPrice, withToday, type LiveAnswer, type Phase } from "../src/shared/live.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -65,19 +65,48 @@ test("checks what is asked for", () => {
   }
 });
 
-test("asks in batches of 20, and not again within the minute", async () => {
+test("asks in batches of 20, for the open stock again after five seconds and for the others after twenty", async () => {
   const { state, live } = fake();
   const symbols = Array.from({ length: 45 }, (_, i) => `S${i}`);
   const answer = await live({ symbols, open: "S0" });
   assert.equal(state.urls.length, 4, "three batches and the open stock");
   assert.equal(Object.keys(answer.quotes).length, 45);
   assert.deepEqual(answer.today, { symbol: "S0", bar: { time: "2026-12-22", open: 101, high: 104, low: 99, close: 103, volume: 5000, partial: true }, previousClose: 100 });
-  state.now += 30_000;
+  state.now += 4000;
   await live({ symbols, open: "S0" });
   assert.equal(state.urls.length, 4);
-  state.now += 30_000;
+  state.now += 1000;
   await live({ symbols, open: "S0" });
-  assert.equal(state.urls.length, 8);
+  assert.equal(state.urls.length, 5, "the open stock's");
+  state.now += 15_000;
+  await live({ symbols, open: "S0" });
+  assert.equal(state.urls.length, 9);
+});
+
+test("an arrow key held down asks for no more than thirty at once and one a second", async () => {
+  const { state, live } = fake();
+  for (let i = 0; i < 200; i++) {
+    await live({ symbols: [], open: `S${i}` });
+    state.now += 300;
+  }
+  assert.ok(state.urls.length > 80 && state.urls.length <= 91, `${state.urls.length} in a minute`);
+});
+
+test("a stock without a bar is asked for no more often than others", async () => {
+  const { state, live } = fake();
+  state.fail = new HttpError(404, "No data");
+  for (let i = 0; i < 10; i++) {
+    await live({ symbols: [], open: "GONE" });
+    state.now += 1000;
+  }
+  assert.equal(state.urls.length, 2);
+});
+
+test("a row is in one request at a time, whatever else is in view", async () => {
+  const { state, live } = fake();
+  const both = [live({ symbols: ["A", "B"], open: null }), live({ symbols: ["B", "C"], open: null })];
+  assert.deepEqual(Object.keys((await Promise.all(both))[1]!.quotes), ["B", "C"]);
+  assert.deepEqual(state.urls.map((url) => new URL(url).searchParams.get("symbols")), ["A,B", "C"]);
 });
 
 test("two tabs asking at once share the requests", async () => {
@@ -86,19 +115,19 @@ test("two tabs asking at once share the requests", async () => {
   assert.equal(state.urls.length, 1);
 });
 
-test("asks nothing while the market is closed, and once after the close", async () => {
-  const { state, live } = fake(at("2026-12-22T13:00:00Z"));
+test("asks for no price of the day while the market is closed, and once after the close", async () => {
+  const { state, live } = fake(at("2026-12-22T13:00:00Z")), ofDay = () => state.urls.filter((url) => url.includes("interval=1d"));
   assert.deepEqual(await live({ symbols: ["AAPL"], open: null }), { phase: "closed", quotes: {}, today: null });
-  assert.equal(state.urls.length, 0);
+  assert.equal(ofDay().length, 0);
   state.now = at("2026-12-22T21:09:50Z");
   state.traded = at("2026-12-22T21:00:00Z");
   await live({ symbols: ["AAPL"], open: null });
   state.now = at("2026-12-22T21:10:20Z");
   await live({ symbols: ["AAPL"], open: null });
-  assert.equal(state.urls.length, 2);
+  assert.equal(ofDay().length, 2);
   state.now = at("2026-12-23T02:00:00Z");
   assert.equal((await live({ symbols: ["AAPL"], open: null })).quotes.AAPL?.price, 105);
-  assert.equal(state.urls.length, 2);
+  assert.equal(ofDay().length, 2);
 });
 
 test("a stock that hasn't traded today has no live price", async () => {
@@ -193,10 +222,11 @@ test("on a split's first day the older bars are put on today's shares, once", ()
   assert.deepEqual(closes(withToday(prices(["2026-12-18", 0.106], ["2026-12-22", 3]), today)), [0.106, 3.1], "with a day missing nothing is compared");
 });
 
-test("says when the newest price is from, on New York's clock", () => {
-  const quote = (when: number) => ({ price: 1, change: null, at: when });
-  assert.equal(pricesAsOf({ phase: "open", quotes: { A: quote(TRADING - 60_000), B: quote(TRADING) }, today: null }), "12:40 in New York");
-  assert.equal(pricesAsOf({ phase: "closed", quotes: {}, today: null }), "");
+test("the time shown is the newest price's, and a quiet stock's answer doesn't set it back", () => {
+  const answer = (phase: Phase, ...times: number[]): LiveAnswer => ({ phase, quotes: Object.fromEntries(times.map((when, i) => [`S${i}`, { price: 1, change: null, at: when }])), today: null });
+  const newest = newestAt(answer("open", TRADING - 60_000, TRADING), 0);
+  assert.equal(clockTime(newest), "12:40");
+  assert.deepEqual([newestAt(answer("open", TRADING - 3_600_000), newest), newestAt(answer("open"), newest), newestAt(answer("closed"), newest)], [TRADING, TRADING, 0]);
 });
 
 test("what follows from the price moves with it, and the rest stays", () => {
