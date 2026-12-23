@@ -45,7 +45,7 @@ test("only recent reports are asked for, the newest first and four at most", asy
   const ends = ["2020-12-31", "2026-03-31", "2026-06-30", "2025-12-31", "2026-09-30", "2026-10-31"];
   const { file, ...without } = report("2026-11-30");
   assert.ok(file);
-  const found = await filesOf([without, ...ends.map(report)], async (url) => (asked.push(url), new Response(FILE)), Date.parse("2026-12-23"));
+  const found = await filesOf([without, ...ends.map(report)], async (_, { url }) => (asked.push(url), {}), Date.parse("2026-12-23"));
   assert.deepEqual(asked.map((url) => url.split("/").at(-2)), ["0262610", "0262609", "0262606"]);
   assert.equal(found.length, 3);
 });

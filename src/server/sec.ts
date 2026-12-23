@@ -4,7 +4,7 @@ import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { shareCounts, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
-import { filesOf, ownFile } from "./filing-facts.ts";
+import { factsIn, filesOf, ownFile, type OwnFile } from "./filing-facts.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
@@ -231,10 +231,14 @@ async function withJointReports(facts: CompanyFacts, reports: Report[], factsOf:
   return facts;
 }
 
+/** A file has some megabytes, what is taken from it far less; and it never changes. */
+const readOwnFile = (report: Report, { cik, url }: OwnFile) =>
+  cached(`report:1:${report.accn}`, 90 * 24 * HOUR, async () => factsIn(await (await askSec(url, 120_000)).text(), cik, report));
+
 /** Adds the reports that are filed and that SEC's data has under no number, from their own files. */
 async function withOwnFiles(facts: CompanyFacts, reports: Report[]): Promise<CompanyFacts> {
   const missing = missingReports(facts, reports), accns = new Set(missing.map((r) => r.accn));
-  for (const more of await filesOf(missing, askSec)) facts = withReports(facts, more, accns);
+  for (const more of await filesOf(missing, readOwnFile)) facts = withReports(facts, more, accns);
   return facts;
 }
 
@@ -250,7 +254,7 @@ export async function companyFinancials(symbol: string, splits: Split[], factsOf
   if (cik === null) return NOT_FOUND;
   const { facts, announcements, reports } = await withPredecessor(cik, symbol, await factsOf(cik));
   // The company's own figures still show if the other lists can't be had.
-  const all = await withJointReports(facts, reports, factsOf).then((joint) => withOwnFiles(joint, reports)).catch(() => facts);
+  const all = await withJointReports(facts, reports, factsOf).then((joint) => withOwnFiles(joint, reports).catch(() => joint)).catch(() => facts);
   return financials(all, splits, announcements, reports);
 }
 

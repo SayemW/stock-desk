@@ -45,13 +45,13 @@ const REACH = 400 * 86_400_000;
 /** Some megabytes each. */
 const MOST = 4;
 
-/** The files of those missing reports that are recent. One that can't be had is left out, unless SEC refuses to answer at all. */
-export async function filesOf(missing: readonly Report[], ask: (url: string, timeout: number) => Promise<Response>, now = Date.now()): Promise<CompanyFacts[]> {
+/** What `read` finds in the files of those missing reports that are recent. One that can't be had is left out, unless SEC refuses to answer at all. */
+export async function filesOf(missing: readonly Report[], read: (report: Report, file: OwnFile) => Promise<CompanyFacts>, now = Date.now()): Promise<CompanyFacts[]> {
   const wanted = missing.filter((r) => now - Date.parse(r.end) < REACH).sort((a, b) => b.end.localeCompare(a.end)).slice(0, MOST), found: CompanyFacts[] = [];
   for (const report of wanted) {
     if (!report.file) continue;
     try {
-      found.push(factsIn(await (await ask(report.file.url, 120_000)).text(), report.file.cik, report));
+      found.push(await read(report, report.file));
     } catch (error) {
       if (error instanceof HttpError && error.status !== 404) throw error;
     }

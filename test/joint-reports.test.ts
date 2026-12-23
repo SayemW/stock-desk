@@ -55,7 +55,10 @@ test("a report that SEC's data has under no number is read from its own file", a
   const read = async () => (await companyRecord("OUR", 7, [])).quarters.map((q) => q.sales);
   assert.deepEqual(await read(), [10, 12]);
   assert.deepEqual(asked, ["https://www.sec.gov/Archives/edgar/data/7/0262/our-2_htm.xml"], "only the one that's missing");
+  assert.deepEqual([await read(), asked.length], [[10, 12], 1], "once is enough");
+  const forget = () => db.exec("DELETE FROM cache WHERE key LIKE 'report:%'");
   status = 404;
+  forget();
   assert.deepEqual(await read(), [10, null], "without the file the gap shows, as before");
   status = 403;
   await assert.rejects(read(), /403/, "a refusal is one, and all wait");
