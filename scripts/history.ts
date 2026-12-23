@@ -5,7 +5,7 @@
 //                 back EVENING     takes away EVENING, as "look" writes it, and all after it
 // In an evening:  read FOLDER      puts the history there; without one, or if it can't be read, the evening goes the long way
 //                 write FOLDER     adds what the evening left there (night.ts)
-import { loadEvening, saveKept } from "./history-file.ts";
+import { loadEvening, loadKept, saveKept } from "./history-file.ts";
 import { atHost, create } from "./history-store.ts";
 
 async function look() {
@@ -26,8 +26,13 @@ async function read(folder: string) {
 
 async function write(folder: string) {
   const evening = loadEvening(folder);
-  if (!evening) throw new Error("The evening left nothing to keep");
-  await atHost.write(evening);
+  if (!evening) return void console.log("The evening left nothing to keep");
+  await atHost.write(evening, loadKept(folder));
+  // It's read once more, as the next evening does: one that can't be is taken away again, and the one before counts.
+  await atHost.read().catch(async (error: unknown) => {
+    await atHost.takeBack(evening.made).catch((why: unknown) => void console.log(`::warning::Not taken back: ${(why as Error).message}`));
+    throw error;
+  });
   console.log(`Kept: evening ${evening.made}, up to ${evening.day}, ${evening.whole.size} stocks whole and ${evening.changed.size} with their new day`);
 }
 

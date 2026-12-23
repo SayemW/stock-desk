@@ -62,7 +62,7 @@ test("an ordinary evening: a day for each stock by a few questions, and a twenti
   assert.deepEqual(changed.get(one), [{ ...day, open: null }]);
   for (const s of names) {
     const all = barsOf(s), has = yahoo.get(s)!.bars;
-    assert.deepEqual(all.map(({ open: _open, ...b }) => b), has.map(({ open: _open, ...b }) => b), s);
+    assert.deepEqual(all.map((b) => ({ ...b, open: 0 })), has.map((b) => ({ ...b, open: 0 })), s);
     assert.equal(all.at(-1)!.open, whole.has(s) ? has.at(-1)!.open : 0);
   }
 });
@@ -111,7 +111,10 @@ test("a stock that didn't trade gets no day, and one that jumped is asked for wh
   const kept = keptOf();
   change("SBA", (all) => all.slice(0, -1));
   change("SBB", (all) => all.with(-1, { ...all.at(-1)!, high: 200, close: 190 }));
+  // No stock can have had such a day: it isn't kept, and the stock is looked at whole.
+  change("SBC", (all) => all.with(-1, { ...all.at(-1)!, low: 0 }));
   const { whole, changed } = await takeEvening(names, SESSION, kept, source);
+  assert.deepEqual([whole.get("SBC")!.bars.at(-1)!.time, barsOf("SBC").at(-1)!.time], [before, before]);
   assert.deepEqual(changed.get("SBA"), []);
   assert.equal(barsOf("SBA").at(-1)!.time, before);
   assert.ok(whole.has("SBB"));
@@ -122,7 +125,7 @@ test("where many of the round had other closes, all are fetched whole the same e
   for (const s of more) yahoo.set(s, { bars: bars(50), splits: [] });
   const kept = keptOf(more);
   // Older than the month that is compared each evening.
-  for (const s of more) change(s, (all) => all.with(5, { ...all[5]!, close: 40 }));
+  for (const s of more) change(s, (all) => all.with(5, { ...all[5]!, low: 39, close: 40 }));
   const { whole, changed } = await takeEvening(more, SESSION, kept, source);
   assert.deepEqual([whole.size, changed.size], [200, 0]);
   assert.ok(more.every((s) => barsOf(s)[5]!.close === 40));
