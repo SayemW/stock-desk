@@ -7,7 +7,7 @@ import { db } from "../src/server/db.ts";
 import "../src/server/owners.ts";
 import { measuresBuilder, stocksOf } from "../src/server/measures.ts";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
-import { barsFrom, isLost, onSameShares, onSessions, readCloses } from "../src/shared/closes.ts";
+import { barsFrom, isLost, onSessions, readCloses } from "../src/shared/closes.ts";
 import { MEASURES, overPeriod, pack, priceValues } from "../src/shared/measures.ts";
 import type { Bar, Company } from "../src/shared/types.ts";
 
@@ -85,7 +85,7 @@ test("from closes comes what whole days give, or nothing", () => {
     add(builder);
     return stocksOf(ranks, builder.result());
   };
-  const days = by((b) => b.add("AAA", whole)), closes = by((b) => b.addCloses("AAA", barsFrom(read(all)), { firstTrade: null, sameShares: true }));
+  const days = by((b) => b.add("AAA", whole)), closes = by((b) => b.addCloses("AAA", barsFrom(read(all)), null));
   assert.equal(closes.value(0, "closesOnly"), true);
   assert.equal(days.value(0, "closesOnly"), null);
   const filled = MEASURES.filter(({ id }) => {
@@ -97,30 +97,21 @@ test("from closes comes what whole days give, or nothing", () => {
   for (const id of ["volume", "avgVolume", "dollarVolume", "offHigh", "aboveLow", "range", "closingRange", "beta", "upDownVolume", "volumeVsAverage"]) assert.equal(closes.value(0, id), null, id);
 });
 
-test("closes are on the shares of the figures only while no session has begun since, either way", () => {
-  const newYork = (time: string) => Date.parse(`${time}-05:00`);
-  assert.equal(onSameShares("2026-12-22", newYork("2026-12-22T23:59:00")), true);
-  assert.equal(onSameShares("2026-12-22", newYork("2026-12-23T00:00:00")), false);
-  assert.equal(onSameShares("2026-12-24", newYork("2026-12-27T12:00:00")), true, "a weekend after a holiday has no session");
-  assert.equal(onSameShares("2026-12-23", newYork("2026-12-22T20:00:00")), false, "figures newer than the closes");
-  assert.equal(onSameShares(null, newYork("2026-12-22T20:00:00")), false);
-});
-
-test("while a split may have come between closes and figures, nothing that rests on both is a number", () => {
+test("closes don't tell of a split, so nothing that rests on a price and the figures of a share is a number", () => {
   const period = (end: string) => ({ end, eps: 1, sales: 1e9, epsChange: 20, salesChange: 10 });
   const company = { symbol: "AAA", shares: 1e8, currency: null, years: [], quarters: ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map(period) } as unknown as Company;
-  const index = all.map(([time, close]): Bar => ({ time, close, open: close, high: close, low: close, volume: 1 }));
-  const of = (sameShares: boolean) => {
-    const builder = measuresBuilder([{ symbol: "AAA", name: "A", exchange: "NYSE" }], new Map([["AAA", company]]), index);
-    builder.addCloses("AAA", barsFrom(read(all)), { firstTrade: null, sameShares });
+  const whole = all.map(([time, close]): Bar => ({ time, close, open: close, high: close, low: close, volume: 1 }));
+  const by = (add: (b: ReturnType<typeof measuresBuilder>) => void) => {
+    const builder = measuresBuilder([{ symbol: "AAA", name: "A", exchange: "NYSE" }], new Map([["AAA", company]]), whole);
+    add(builder);
     return stocksOf({ grades: null, prices: null, groups: new Map() }, builder.result());
   };
-  const same = of(true), other = of(false);
+  const days = by((b) => b.add("AAA", whole)), closes = by((b) => b.addCloses("AAA", barsFrom(read(all)), null));
   for (const id of ["marketValue", "shares", "priceEarnings", "priceSales"]) {
-    assert.equal(typeof same.value(0, id), "number", id);
-    assert.equal(other.value(0, id), null, id);
+    assert.equal(typeof days.value(0, id), "number", id);
+    assert.equal(closes.value(0, id), null, id);
   }
-  for (const id of ["price", "change", "epsChange0"]) assert.equal(other.value(0, id), same.value(0, id), id);
+  for (const id of ["price", "change", "epsChange0"]) assert.equal(closes.value(0, id), days.value(0, id), id);
 });
 
 test("whole days come first for the most looked at, then for stocks with a day missing", () => {
