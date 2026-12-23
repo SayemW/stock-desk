@@ -49,8 +49,8 @@ export function settledAt(now: number): number {
   return Math.floor(now / 60_000 - (minutes - closesAt(day) - SETTLE)) * 60_000;
 }
 
-/** Today so far. `previousClose` is on today's share count, also where a split has just taken effect. */
-export interface Today { symbol: string; bar: Bar; previousClose: number | null }
+/** Today so far, as of `at` in ms. `previousClose` is on today's share count, also where a split has just taken effect. */
+export interface Today { symbol: string; bar: Bar; previousClose: number | null; at: number }
 
 /**
  * How many old shares make a new one, where the close before that Yahoo gives today is a split away
@@ -145,5 +145,5 @@ const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", h
 export const clockTime = (at: number) => clock.format(at);
 
 /** When the newest of all prices so far traded: answers are about different stocks, and a quiet one doesn't set it back. */
-export const newestAt = ({ phase, quotes }: LiveAnswer, before: number) =>
+export const newestAt = ({ phase, quotes }: Pick<LiveAnswer, "phase" | "quotes">, before: number) =>
   phase === "closed" ? 0 : Math.max(before, ...Object.values(quotes).map((q) => q.at));

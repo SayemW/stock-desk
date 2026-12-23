@@ -61,9 +61,9 @@ export function loadLater() {
   });
 }
 
-/** Fetches that once the page has opened and has nothing to do, so that no upload can take it away from it. */
-export function loadAhead() {
-  const load = () => void loadLater().catch(() => {});
+/** Fetches that once the page has opened and has nothing to do, so that no upload can take it away from it, and begins what comes with it. */
+export function loadAhead(begin: (all: Awaited<ReturnType<typeof loadLater>>) => void) {
+  const load = () => void loadLater().then(begin).catch(() => {});
   // Safari has no way to wait for a quiet moment.
   setTimeout(() => ("requestIdleCallback" in window ? requestIdleCallback(load) : load()), 3000);
 }

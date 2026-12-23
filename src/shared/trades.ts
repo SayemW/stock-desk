@@ -1,0 +1,58 @@
+// The open stock's trades while the market is open, on top of what the server last said of its day.
+import { newYork } from "./calendar.ts";
+import { phaseAt, type Today } from "./live.ts";
+
+/** `at` is in ms, `day` the day of it in New York. */
+export interface Trade { symbol: string; price: number; at: number; day: string }
+
+/** A trade so far from the last price, as a part of it, only counts once the next one says about the same. */
+const ODD = 0.05, ABOUT = 0.01;
+/** Clocks differ a little. One from further ahead is a mistake. */
+const AHEAD = 60_000;
+/** So many are held while the server has nothing newer. */
+const MOST = 2000;
+
+const isNear = (price: number, other: number, part: number) => Math.abs(price / other - 1) <= part;
+
+/** A trade of today's regular hours, the closing auction too; null for any other. */
+export function regularTrade(symbol: string, price: number, at: number, now: number): Trade | null {
+  if (!(price > 0) || at > now + AHEAD || phaseAt(at) !== "open") return null;
+  const { day } = newYork(at);
+  return day === newYork(now).day ? { symbol, price, at, day } : null;
+}
+
+const highest = (trades: readonly Trade[]) => trades.reduce((a, b) => (b.price > a.price ? b : a));
+const lowest = (trades: readonly Trade[]) => trades.reduce((a, b) => (b.price < a.price ? b : a));
+
+const closeOf = (today: Today | null, { symbol, day }: Trade) => (today?.symbol === symbol && today.bar.time === day ? today.bar.close : null);
+
+export function makeTrades() {
+  let held: Trade[] = [], odd: Trade | null = null;
+  return {
+    /** Whether it counts. `today` is what the server last said, whatever stock that is of. */
+    add(trade: Trade, today: Today | null): boolean {
+      if (held[0]?.symbol !== trade.symbol) held = [];
+      if (odd?.symbol !== trade.symbol) odd = null;
+      const last = held.at(-1), before = last?.price ?? closeOf(today, trade), doubted = odd;
+      if (last && trade.at < last.at) return false;
+      const isLikely = before === null || isNear(trade.price, before, ODD) || (!!doubted && isNear(trade.price, doubted.price, ABOUT));
+      if (!isLikely) {
+        odd = trade;
+        return false;
+      }
+      odd = null;
+      held.push(trade);
+      if (held.length > MOST) held = [highest(held), lowest(held), ...held.slice(-MOST / 2)];
+      return true;
+    },
+    /** The day with the trades since put on, and the same where there are none. The volume stays the server's. */
+    onto(today: Today): Today {
+      if (held[0]?.symbol !== today.symbol) return today;
+      held = held.filter(({ at, day }) => at > today.at && day >= today.bar.time);
+      const later = held.filter(({ day }) => day === today.bar.time), last = later.at(-1);
+      if (!last) return today;
+      const { bar } = today;
+      return { ...today, at: last.at, bar: { ...bar, close: last.price, high: Math.max(bar.high, highest(later).price), low: Math.min(bar.low, lowest(later).price) } };
+    },
+  };
+}

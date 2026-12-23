@@ -3,6 +3,7 @@ import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } fro
 import { isGroup } from "../shared/industry.ts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
+import type { Trade } from "../shared/trades.ts";
 import { withAwaited } from "../shared/results.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
 import type { Bar, Financials, ShownFinancials, History } from "../shared/types.ts";
@@ -120,6 +121,8 @@ class StockChart {
   #shown: Bar[] = [];
   #hidden = 0;
   #places = new Map<string, number>();
+  /** The day under the pointer. */
+  #pointed: string | undefined;
   #drawing = false;
   #view: ChartView;
   /** Asks for the bars from before those there are. */
@@ -163,7 +166,10 @@ class StockChart {
       if (this.#now) this.#redraw(this.#now);
     });
     makeColourPicker(indicators, this.#colors, () => (this.#within ? "" : this.#now?.timeframe ?? "D"), () => this.#recolour());
-    this.#chart.subscribeCrosshairMove((move) => this.#describe(this.#places.get(move.time as string)));
+    this.#chart.subscribeCrosshairMove((move) => {
+      this.#pointed = move.time as string | undefined;
+      this.#describe(this.#places.get(this.#pointed!));
+    });
     this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
   }
 
@@ -269,6 +275,19 @@ class StockChart {
     const { timeframe } = this.#now;
     this.#view.grow(aggregate(history.bars, timeframe).length - this.#hidden - this.#shown.length);
     this.#redraw(this.#now);
+  }
+
+  /** The stock has traded. The averages, the lines and the marks follow with the next `update`: to draw all of it a few times a second would be too much. */
+  traded(history: History, trades: readonly Trade[]) {
+    if (this.#within) return this.#intraday?.traded(trades, history.bars, this.#type(), this.#chosen());
+    if (this.#now?.history.symbol !== history.symbol) return;
+    // Enough days for the whole of a month.
+    const latest = aggregate(history.bars.slice(-31), this.#now.timeframe).at(-1), end = this.#shown.length - 1;
+    if (!latest || latest.time !== this.#shown[end]?.time) return this.update(history, null);
+    this.#now.history = history;
+    this.#shown[end] = latest;
+    this.#series.move(latest, this.#shown[end - 1]);
+    this.#describe(this.#places.get(this.#pointed!));
   }
 
   /** Draws the bars left out so far, once the view comes near them, and then asks for those from before. */

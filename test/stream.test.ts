@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import type { Outside } from "../src/shared/outside-hours.ts";
+import type { Trade as Regular } from "../src/shared/trades.ts";
 import { readMessage } from "../src/web/stream-message.ts";
-import { startStream, tradeOf } from "../src/web/stream.ts";
+import { regularOf, startStream, tradeOf } from "../src/web/stream.ts";
 import { message, type Trade } from "./trades.ts";
 
 const NIGHT = Date.parse("2026-12-23T04:27:00Z");
@@ -52,17 +53,17 @@ const newPage = () => Object.assign(new EventTarget(), {
   body: { append: (frame: Frame) => { frame.isThere = true; } },
 });
 let page = newPage(), view = new EventTarget();
-let open = "NVDA", heard: Outside[] = [];
+let open = "NVDA", heard: Outside[] = [], traded: Regular[] = [];
 function start(now: number) {
   mock.timers.reset();
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now });
   // The connections of the test before listen on their own.
   view = Object.assign(new EventTarget(), { setTimeout: globalThis.setTimeout });
   Object.assign(globalThis, { document: (page = newPage()), window: view });
-  return startStream({ open: () => open, heard: (t) => heard.push(t), look: () => {} });
+  return startStream({ open: () => open, heard: (t) => heard.push(t), traded: (t) => traded.push(t), look: () => {} });
 }
 const show = (isShown: boolean) => { page.hidden = !isShown; page.dispatchEvent(new Event("visibilitychange")); };
-beforeEach(() => { Frame.all = []; heard = []; open = "NVDA"; });
+beforeEach(() => { Frame.all = []; heard = []; traded = []; open = "NVDA"; });
 
 test("one connection, which goes along from stock to stock and draws a few times a second at most", () => {
   const other = start(NIGHT), [first] = Frame.all as [Frame];
@@ -83,7 +84,7 @@ test("one connection, which goes along from stock to stock and draws a few times
   assert.equal(Frame.all.length, 1);
 });
 
-test("none in a hidden tab, for no stock, and while regular trading is on", () => {
+test("none in a hidden tab, for no stock, and on a day without trading", () => {
   start(NIGHT);
   Frame.all[0]!.says("open");
   show(false);
@@ -97,13 +98,31 @@ test("none in a hidden tab, for no stock, and while regular trading is on", () =
   assert.ok(!Frame.all[1]!.isThere);
   Frame.all = [];
   open = "NVDA";
-  start(Date.parse("2026-12-23T14:29:50Z"));
-  assert.equal(Frame.all.length, 1);
-  Frame.all[0]!.says("open");
-  mock.timers.tick(30_000);
-  assert.ok(!Frame.all[0]!.isThere, "trading has begun");
+  start(Date.parse("2026-12-25T15:00:00Z"));
   mock.timers.tick(600_000);
-  assert.equal(Frame.all.length, 1);
+  assert.equal(Frame.all.length, 0);
+});
+
+test("it stays connected from before the open through the day, where each trade is handed on", () => {
+  start(Date.parse("2026-12-23T14:29:50Z"));
+  const [frame] = Frame.all as [Frame], at = Date.parse("2026-12-23T14:30:20Z");
+  frame.says("open");
+  mock.timers.tick(30_000);
+  for (const price of [133, 134]) frame.says(readMessage(message({ ...trade, price, at, hours: 1 })));
+  assert.deepEqual(traded.map((t) => t.price), [133, 134]);
+  assert.deepEqual([heard, Frame.all.length, frame.isThere], [[], 1, true]);
+});
+
+test("a trade of regular hours is one of today's, the closing auction too", () => {
+  const read = (at: string, now = at, more: Partial<Trade> = {}) => regularOf("NVDA", readMessage(message({ ...trade, at: Date.parse(at), hours: 1, ...more })), Date.parse(now));
+  assert.deepEqual(read("2026-12-23T15:00:00Z"), { symbol: "NVDA", price: 133.45, at: Date.parse("2026-12-23T15:00:00Z"), day: "2026-12-23" });
+  assert.ok(read("2026-12-23T21:00:02Z"));
+  assert.equal(read("2026-12-23T21:15:00Z"), null);
+  assert.equal(read("2026-12-22T20:59:00Z", "2026-12-23T15:00:00Z"), null, "the evening before");
+  assert.equal(read("2026-12-23T15:05:00Z", "2026-12-23T15:00:00Z"), null, "from the future");
+  assert.equal(read("2026-12-23T15:00:00Z", undefined, { hours: 0 }), null);
+  assert.equal(read("2026-12-23T15:00:00Z", undefined, { price: 0 }), null);
+  assert.equal(read("2026-12-23T15:00:00Z", undefined, { name: "KO" }), null);
 });
 
 test("where it breaks off it's tried again after longer and longer waits, and soon after a good while", () => {

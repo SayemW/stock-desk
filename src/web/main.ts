@@ -19,7 +19,6 @@ import { dayText, el } from "./format.ts";
 import { hearOtherTabs, own } from "./keep.ts";
 import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
 import { startLive } from "./live.ts";
-import { startStream } from "./stream.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { makeMenu } from "./menu.ts";
@@ -180,9 +179,16 @@ function setRankings(next: Rankings, progress: string, late?: Late | null) {
   table.setScores(next.scores);
 }
 
+/** For when another stock is open. */
+let streamOther = () => {};
+
 let newest = 0;
 function showLive(answer: LiveAnswer, asked: string | null) {
   stock.update(answer, asked);
+  // The open stock may have traded since.
+  showQuotes({ ...answer, quotes: { ...answer.quotes, ...stock.quote() } });
+}
+function showQuotes(answer: Pick<LiveAnswer, "phase" | "quotes">) {
   table.setLive(answer.quotes);
   newest = newestAt(answer, newest);
   livePrices = newest ? `${clockTime(newest)} in New York` : "";
@@ -289,7 +295,6 @@ async function onAddress() {
 }
 
 const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => table.visible().filter((symbol) => !isGroup(symbol)), show: showLive });
-const streamOther = startStream({ open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol), heard: stock.outside, look: stock.outside });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
   actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
@@ -335,4 +340,9 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
-loadAhead();
+loadAhead(({ startTrades }) => {
+  streamOther = startTrades({
+    open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),
+    stock, outside: stock.outside, ask: live.refresh, show: (quotes) => showQuotes({ phase: "open", quotes }),
+  });
+});

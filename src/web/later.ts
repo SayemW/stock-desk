@@ -4,6 +4,7 @@ export { companyNumbers } from "../shared/company-numbers.ts";
 export { deleteAccount, noRoomFor, signOut } from "./account-actions.ts";
 export { basesPanel } from "./bases-panel.ts";
 export { checklist } from "./checklist.ts";
+export { startTrades } from "./live-trades.ts";
 export { industryPanel } from "./industry-panel.ts";
 export { marketPanel } from "./market-panel.ts";
 export { paintMeasured } from "./measure-box.ts";

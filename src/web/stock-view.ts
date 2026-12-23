@@ -6,6 +6,8 @@ import type { Rated } from "../shared/strength.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import { withOlder } from "../shared/older.ts";
 import type { Outside } from "../shared/outside-hours.ts";
+import { percentChange } from "../shared/series.ts";
+import type { Trade } from "../shared/trades.ts";
 import { joined, onDailyShares, type Every, type Intraday } from "../shared/intraday.ts";
 import type { Bar, Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api } from "./api.ts";
@@ -60,6 +62,9 @@ const intradayPath = (symbol: string, every: Every) => `intraday/${enc(symbol)}?
 
 /** How often newer bars within the day are asked for, in ms. */
 const MINUTES = 20_000;
+
+/** Two answers can come from two places, and the later one be from before. */
+const newerOf = (had: Today | null, next: Today | null) => (next && !(had?.symbol === next.symbol && next.at < had.at) ? next : had);
 
 /** Whether nothing has traded since. */
 const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low && a.partial === b.partial;
@@ -118,7 +123,7 @@ export class StockView {
     const found = await getHistory(next).catch((error: Error) => error.message);
     if (opened !== this.#opened) return;
     if (typeof found === "string") return this.#fail(found);
-    const history = (!pastDay() && this.#today?.symbol === next && withToday(found, this.#today)) || found;
+    const history = (!pastDay() && this.#today?.symbol === next && withToday(found, this.onto(this.#today))) || found;
     this.#current = { history, figures: null };
     this.#showPrices(history);
     // Prices show at once; the rest follows as it comes.
@@ -192,11 +197,41 @@ export class StockView {
     if (asked) this.#header.outside(outside);
     const index = quotes[INDEX], indexMoved = !!index && index.price !== this.#index?.price;
     this.#index = index ?? this.#index;
-    this.#today = today ?? this.#today;
+    this.#today = newerOf(this.#today, today);
     if (this.#current?.history.symbol !== this.symbol || this.#today?.symbol !== this.symbol) return;
-    if (today) this.#join(this.#current, today, indexMoved);
+    if (today) this.#join(this.#current, this.onto(this.#today), indexMoved);
     // Only beside today's bar: the strength line would else end on the index's price of now over the stock's of before.
     else if (indexMoved) void this.#moveChart(this.#index);
+  }
+
+  /** Puts the trades heard since on top of what the server said. There are none until the page is connected to the stream. */
+  onto = (today: Today) => today;
+
+  get today() {
+    return this.#today;
+  }
+
+  /** The open stock has traded: only its latest bar is drawn, as this comes a few times a second. False where there's no bar of today to put it on. */
+  traded(trades: readonly Trade[]): boolean {
+    const current = this.#current, day = trades.at(-1)?.day;
+    // Its prices are on their way, and get the trades with them.
+    if (current?.history.symbol !== this.symbol) return true;
+    if (this.#today?.symbol !== this.symbol || this.#today.bar.time !== day) return false;
+    const joined = withToday(current.history, this.onto(this.#today));
+    if (!joined) return false;
+    current.history = joined;
+    this.#showLatest(joined);
+    this.#parts.moved(joined);
+    this.#parts.chart.traded(joined, trades);
+    return true;
+  }
+
+  /** The open stock's latest trade as the table has prices; nothing where the server's answer is the latest. */
+  quote(): Record<string, LiveQuote> {
+    const said = this.#today, now = said?.symbol === this.symbol ? this.onto(said) : said;
+    if (!now || now === said) return {};
+    const { bar: { close: price }, previousClose, at } = now;
+    return { [now.symbol]: { price, change: previousClose ? percentChange(price, previousClose) : null, at } };
   }
 
   #join(current: Current, today: Today, indexMoved: boolean) {
