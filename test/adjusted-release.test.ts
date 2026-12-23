@@ -9,13 +9,14 @@ beforeEach(() => { db.exec("DELETE FROM adjusted; DELETE FROM prices"); });
 
 const FILING = "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/ex99-1.htm", NONE = { now: null, before: null };
 const row = (quarter: string, now: number | null, before: number | null = null) => ({ symbol: "ONE", quarter, filed: "2026-11-01", adjusted: { now, before }, official: { now: 1, before: 1 }, filing: FILING, how: "Adjusted EPS, call Jane" });
+const said = (how: string) => ({ end: "2026-09-30", pair: { now: 1.5, before: 1.25 }, official: { now: 1, before: 1 }, filing: FILING, how, filed: "2026-11-01", checked: true });
 const nothing = { end: null, now: null, then: null };
-function store(symbol: string, more: object = {}) {
+function store(symbol: string, more: object = {}, reader = READER) {
   const kept = {
-    asOf: "2026-12-20", splits: ["2025-01-02"], said: { x: { text: "words" } }, none: "", rows: [row("2026-09-30", 1.5, 1.25), row("2026-06-30", null), row("2026-03-31", 1.1)],
+    asOf: "2026-12-20", splits: ["2025-01-02"], said: { x: said("Adjusted EPS") }, none: "", rows: [row("2026-09-30", 1.5, 1.25), row("2026-06-30", null), row("2026-03-31", 1.1)],
     older: [row("2025-12-31", 1, 0.9)], years: [row("2025-12-31", 4, 3.5)], growth: { quarters: { end: "2026-09-30", now: 5, then: 3 }, year: nothing, filings: [FILING], how: "words" }, ...more,
   };
-  db.prepare("INSERT INTO adjusted VALUES (?, ?, 'x', ?, 1)").run(symbol, READER, JSON.stringify(kept));
+  db.prepare("INSERT INTO adjusted VALUES (?, ?, 'x', ?, 1)").run(symbol, reader, JSON.stringify(kept));
 }
 const sent = (symbols: string[]) => JSON.parse(JSON.stringify(adjustedToPublish(symbols))) as Record<string, unknown>;
 /** As it's shown, without the words. */
@@ -33,11 +34,24 @@ test("what the app shows is the same after the release, and no words of a compan
   assert.deepEqual([...allAdjusted().keys()], ["ONE"], "the release's take the place of all that were here");
 });
 
+test("readings of the reader before go along where they are still good, and not where they are in doubt", () => {
+  store("ONE", {}, READER - 1);
+  store("DOUBT", { said: { x: said("In the text: Adjusted EPS") } }, READER - 1);
+  assert.deepEqual(Object.keys(sent(["ONE", "DOUBT"])), ["ONE"]);
+  takeAdjusted(sent(["ONE", "DOUBT"]));
+  assert.equal(adjustedOf("ONE")!.quarters[0]!.now, 1.5);
+});
+
 test("a split that became known after the build is counted once, and one the build knew not again", () => {
   store("ONE");
   takeAdjusted(sent(["ONE"]));
   db.prepare("INSERT INTO prices (symbol, outcome, fetched_at, splits) VALUES ('ONE', 'ok', 1, ?)").run(JSON.stringify([{ date: "2025-01-02", ratio: 4 }, { date: "2026-12-22", ratio: 2 }]));
   assert.deepEqual([adjustedOf("ONE")!.quarters[0]!.now, adjustedOf("ONE")!.growth!.then], [0.75, 1.5]);
+  // One that the build found itself, and that Yahoo lists under a day some days off.
+  db.prepare("UPDATE prices SET splits = ?").run(JSON.stringify([{ date: "2026-12-21", ratio: 2 }]));
+  db.exec("DELETE FROM adjusted");
+  store("ONE", { splits: ["2026-12-18"] });
+  assert.equal(adjustedOf("ONE")!.quarters[0]!.now, 1.5);
 });
 
 test("a release without any, or with something else there, leaves alone what is here", () => {

@@ -90,9 +90,13 @@ const FROM_SEC: Source = {
 /** A split may be known only some days after it. */
 const HEARD = 30;
 
+/** A split that the build found by the jump of the price can be listed some days off from it later. */
+const SAME_SPLIT = 7;
+
 /** On today's shares, where a split has become known since. */
 function onShares(kept: Kept, splits: readonly Split[]): Kept {
-  const factor = 1 / sinceSplit(splits.filter((s) => !kept.splits.includes(s.date)), daysAfter(kept.asOf, -HEARD));
+  const isKnown = ({ date }: Split) => kept.splits.some((known) => Math.abs(daysBetween(known, date)) <= SAME_SPLIT);
+  const factor = 1 / sinceSplit(splits.filter((s) => !isKnown(s)), daysAfter(kept.asOf, -HEARD));
   if (factor === 1) return kept;
   const by = (pair: Pair) => times(pair, factor);
   const sums = ({ end, now, then }: Growth["year"]) => { const both = by({ now, before: then }); return { end, now: both.now, then: both.before }; };
@@ -260,12 +264,17 @@ export async function bringUpToDate(symbol: string, source: Source = FROM_SEC, t
   return outcomeOf(kept);
 }
 
-/** Each company kept at the present state of the reader, on today's shares. */
-function* all(): Generator<[symbol: string, kept: Kept]> {
+/** Each company whose readings are still good, as it was stored. */
+export function* stored(): Generator<[symbol: string, kept: Kept]> {
   for (const row of db.prepare("SELECT symbol, reader, data FROM adjusted ORDER BY symbol").iterate()) {
-    const symbol = String(row.symbol), kept = keptIn(row);
-    if (kept) yield [symbol, onShares(kept, bulkSplits(symbol))];
+    const kept = keptIn(row);
+    if (kept) yield [String(row.symbol), kept];
   }
+}
+
+/** The same on today's shares. */
+function* all(): Generator<[symbol: string, kept: Kept]> {
+  for (const [symbol, kept] of stored()) yield [symbol, onShares(kept, bulkSplits(symbol))];
 }
 
 /** The companies that needn't be read again, and how each ended. */
@@ -288,8 +297,8 @@ function shown({ rows, older = [], years = [], growth: { quarters: { end, now, t
 
 /** What is kept of a company; null where nothing has been read, or it calls nothing adjusted. */
 export function adjustedOf(symbol: string): AdjustedEps | null {
-  const row = db.prepare("SELECT data FROM adjusted WHERE symbol = ?").get(symbol);
-  return row ? shown(onShares(JSON.parse(String(row.data)) as Kept, bulkSplits(symbol))) : null;
+  const kept = keptIn(db.prepare("SELECT reader, data FROM adjusted WHERE symbol = ?").get(symbol));
+  return kept && shown(onShares(kept, bulkSplits(symbol)));
 }
 
 /** The same for every company that has any. */
