@@ -36,6 +36,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force || false }}
+      # What the long run over all companies has read of their adjusted earnings. A cache comes back only to the
+      # folder it was made from, so it is moved out of the way of the next one.
+      - if: steps.check.outputs.needed == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: releases-all-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: releases-all-
+      - if: steps.check.outputs.needed == 'true'
+        run: if [ -d data ]; then mv data read-before; fi
       # What the last run downloaded, so that only what's new is fetched.
       - if: steps.check.outputs.needed == 'true'
         uses: actions/cache/restore@v4
@@ -51,6 +61,7 @@ jobs:
       - if: steps.yahoo.outputs.there == 'true'
         run: node --disable-warning=ExperimentalWarning scripts/daily.ts out
         env:
+          READ_BEFORE: read-before/stock-desk.sqlite
           # Optional: the address SEC asks for. Sent to SEC only.
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
       # Kept after a failure too: the next run carries on from there.
