@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { breadthBuilder, sellingDays } from "../src/shared/market.ts";
+import { breadthBuilder, indexFigures, sellingDays } from "../src/shared/market.ts";
 import type { Bar } from "../src/shared/types.ts";
-import { unknownDays } from "../src/shared/unknown-days.ts";
+import { unknownDays, withoutPartVolumes } from "../src/shared/unknown-days.ts";
 
 const day = (i: number) => new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10);
 const bars = (rows: [close: number, volume: number][]): Bar[] =>
@@ -47,6 +47,26 @@ test("a fall isn't counted but said to be unknown where its volume or that of th
   const trading = bars([[7349, 5.26], [7360, 0], [7300, 1.1]]);
   trading[2]!.partial = true;
   assert.deepEqual([sellingDays(trading), unknownDays(trading)], [[], []]);
+});
+
+test("a day that Yahoo gave only a part of is neither a quiet one nor makes the next one heavy", () => {
+  // The S&P 500 on 23 December 2026, five hours after the close, against a usual 5.5 billion.
+  const usual = Array.from({ length: 60 }, (_, i): [number, number] => [7300 + (i % 2) * 5, 5.2 + (i % 5) / 10]);
+  const volumes = (rows: [number, number][]) => withoutPartVolumes(bars(rows)).slice(60).map((b) => b.volume);
+  assert.deepEqual(volumes([...usual, [7378, 2.13]]), [0]);
+  assert.deepEqual(volumes([...usual, [7378, 3.6]]), [3.6], "a quiet day");
+  const after = withoutPartVolumes(bars([...usual, [7378, 2.13], [7300, 2.5], [7200, 5.6]]));
+  assert.deepEqual([sellingDays(after), unknownDays(after)], [[], [day(61), day(62)]]);
+  const shown = (rows: [number, number][]) => indexFigures(withoutPartVolumes(bars(rows).map((b) => ({ ...b, high: b.high + 1 }))), day(60)).volumeVsAverage;
+  assert.equal(shown([...usual, [7378, 2.13]]), null);
+  assert.ok(shown([...usual, [7378, 3.6]])! < -30);
+  // Not the day still traded, a short one, or one long past.
+  const trading = bars([...usual, [7378, 1.1]]), short = bars([...usual, [7378, 2.4]]);
+  trading.at(-1)!.partial = true;
+  short.at(-1)!.time = "2026-12-24";
+  assert.deepEqual([trading, short].map((b) => withoutPartVolumes(b).at(-1)!.volume), [1.1, 2.4]);
+  assert.equal(withoutPartVolumes(bars([...usual.slice(0, 30), [7300, 2], ...usual.slice(0, 30)]))[30]!.volume, 2);
+  assert.deepEqual(withoutPartVolumes([]), []);
 });
 
 test("breadth counts stocks above their averages, up and down, and at new highs and lows", () => {

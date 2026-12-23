@@ -10,6 +10,7 @@ import { yahooName } from "../shared/spark.ts";
 import { withDays } from "../shared/lost-day.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
+import { withoutPartVolumes } from "../shared/unknown-days.ts";
 import type { Bar, History } from "../shared/types.ts";
 import { emptyDay, parseChart, withDay, type ChartAnswer } from "../shared/yahoo-chart.ts";
 
@@ -152,6 +153,6 @@ export function history(symbol: string): Promise<History> {
     const raw = await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999", { stored: last?.bars });
     // The chart shows even if the look for a split fails.
     const whole = await looked(get, raw).catch(unlessLimited(() => repaired(raw)));
-    return keepingLastDay(last, whole);
+    return keepingLastDay(last, symbol.startsWith("^") ? { ...whole, bars: withoutPartVolumes(whole.bars) } : whole);
   });
 }
