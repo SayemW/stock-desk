@@ -1,8 +1,9 @@
 // The day a company went public by an IPO, from what it filed at SEC. The first day of trading alone
 // doesn't tell: a spin-off, a direct listing and a move from another market have one too.
-import { daysBetween } from "../shared/periods.ts";
+import { daysAfter, daysBetween } from "../shared/periods.ts";
 import { db } from "./db.ts";
-import { askSec, filingState } from "./sec.ts";
+import { SEC_CONTACT } from "./config.ts";
+import { askSec, filingState, tickerList } from "./sec.ts";
 
 // `day` is null where there was no IPO, and `kind` says why.
 db.exec("CREATE TABLE IF NOT EXISTS ipos (symbol TEXT PRIMARY KEY, first_trade TEXT NOT NULL, day TEXT, kind TEXT NOT NULL)");
@@ -98,6 +99,9 @@ const atSec: Look = async ({ symbol, firstTrade }) => {
   return state ? ipoOf(state.cik, firstTrade) : { day: null, kind: "not found at SEC" };
 };
 
+/** Without SEC's list of companies most would seem unknown there, and that would be kept. */
+export const canLookUp = async (list: () => Promise<object | null> = tickerList, contact = SEC_CONTACT): Promise<boolean> => !contact || !!(await list().catch(() => null));
+
 /** How long after the first trade a prospectus, or the company itself, may still be missing at SEC. */
 const SETTLED = 14;
 /** SEC refuses everything for a while once it has had enough, so more in a row than this are no accident. */
@@ -131,5 +135,15 @@ export async function findIpos(listed: readonly Listed[], today: string, look: L
   }
   return { failed, left: wanted.length - done };
 }
+
+/** How far back IPOs are looked for. */
+const YEARS = 3;
+export const recentSince = (today: string) => daysAfter(today, -YEARS * 366);
+
+/** The days of IPOs among these stocks, by symbol. */
+export const ipoDays = (symbols: Iterable<string>): Record<string, string> => {
+  const wanted = new Set(symbols);
+  return Object.fromEntries(storedIpos().flatMap(({ symbol, day }) => (day && wanted.has(symbol) ? [[symbol, day]] : [])));
+};
 
 export const storedIpos = () => db.prepare("SELECT symbol, first_trade AS firstTrade, day, kind FROM ipos ORDER BY symbol").all() as unknown as (Listed & Ipo)[];

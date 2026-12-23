@@ -5,6 +5,7 @@ import { db } from "./db.ts";
 import { standings } from "./groups.ts";
 import { HttpError } from "./fetch.ts";
 import { readPrices } from "./pass.ts";
+import { publishedIpos } from "./published.ts";
 import { packer } from "./series.ts";
 import { adjustedShown, allAdjustedShown } from "./shown.ts";
 import { yahooShares } from "./share-counts.ts";
@@ -79,7 +80,7 @@ function fundCounts() {
 }
 
 /** What is known of a stock besides its bars and figures. `announced` is its latest results day. */
-type Extras = Pick<History, "firstTradeDate" | "dividends"> & { announced?: string | null };
+type Extras = Pick<History, "firstTradeDate" | "dividends"> & { announced?: string | null; ipo?: string | null };
 
 /** A company that SEC's data doesn't have can still be worth something. */
 function valueWithoutFigures(info: SymbolInfo, company: Company | undefined, price: number, day: string | undefined) {
@@ -126,7 +127,7 @@ function commonFrom(index: readonly Bar[], adjusted: Common["adjusted"], day?: s
   };
 }
 
-function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ...extras }: Extras, { index, closes, packed, adjusted, day, today }: Common): Stock {
+function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { announced, ipo, ...extras }: Extras, { index, closes, packed, adjusted, day, today }: Common): Stock {
   const series = packed(info.symbol, bars);
   const base = PATTERNS ? currentBase(findBases(bars), bars) : undefined;
   const price = bars.at(-1)!.close, quarters = company?.quarters ?? [], results = latestResults(quarters, announced);
@@ -134,6 +135,7 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
     ...priceValues(series, closes),
     ...(PATTERNS ? { toPivot: base ? percentChange(base.pivot, price) : null } : {}),
     firstTrade: extras.firstTradeDate,
+    ipo: ipo ?? null,
     exchange: info.exchange,
     description: company?.industry || null,
     ...estimates(company),
@@ -185,14 +187,14 @@ function multipleOf(all: Stock[], part: ReadonlyMap<string, number>, by: keyof E
 export function measuresBuilder(symbols: readonly SymbolInfo[], companies: ReadonlyMap<string, Company>, index: readonly Bar[], day?: string) {
   const infos = new Map(symbols.map((s) => [s.symbol, s]));
   const extras = storedExtras();
-  const announced = announcedDays();
+  const announced = announcedDays(), ipos = publishedIpos();
   const common = commonFrom(index, allAdjustedShown(), day);
   const next = new Map<string, Stock>();
   let asOf: string | null = null;
 
   function add(symbol: string, bars: Bar[]) {
     if (!bars.length) return;
-    const own: Extras = { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) };
+    const own: Extras = { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol), ipo: ipos.get(symbol) };
     if (day) {
       own.dividends = own.dividends?.filter((d) => d.date <= day);
       own.announced = announcedBy(own.announced, day);
