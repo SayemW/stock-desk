@@ -129,14 +129,29 @@ async function lookAtAll(asked: readonly string[], session: string, kept: Readon
   return { alone, changed };
 }
 
+/** As if it had been fetched whole long ago: so it's the first in turn the next evening. */
+const SOON = "2000-01-01";
+/** So far outside the day's range may a price be. Further off it isn't that day's. */
+const OUTSIDE = 0.1;
+
+/**
+ * On the evening itself Yahoo gives some stocks that moved fast a close or an open outside the day's range, by up to 5%, and mends it
+ * later. It was a price of that day, so the range takes it in.
+ */
+function widened(b: Bar): Bar {
+  const all = b.open ? [b.open, b.close] : [b.close], high = Math.max(b.high, ...all), low = Math.min(b.low, ...all);
+  return b.high >= b.low && high <= b.high * (1 + OUTSIDE) && low >= b.low * (1 - OUTSIDE) && (high > b.high || low < b.low) ? { ...b, high, low } : b;
+}
+
 /** Fetches stocks whole, one by one, into the store of this machine and into `whole`. */
 async function takeWhole(some: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, source: Source, whole: Prices["whole"]): Promise<void> {
   await download([...some], async (symbol) => {
     const before = kept.get(symbol), got = await source.whole(symbol, before?.bars.map(shown) ?? []);
-    const all = { ...got, bars: keepWhole(got.bars.filter((b) => b.time <= session && canBe(raw(b))), sinceSplit(before, got.splits)) };
+    const days = got.bars.filter((b) => b.time <= session).map(widened), isAsGiven = days.every((b) => got.bars.includes(b));
+    const all = { ...got, bars: keepWhole(days.filter((b) => canBe(raw(b))), sinceSplit(before, got.splits)) };
     if (!all.bars.length) throw new Error("No day of it can be used");
     const right = await source.putRight(all);
-    whole.set(symbol, unpack(pack({ bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: session })));
+    whole.set(symbol, unpack(pack({ bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: isAsGiven ? session : SOON })));
     return { ...right, bars: right.bars.slice(-KEPT) };
   }, { since: Infinity, progress: (done, of) => { if (done % 500 === 0 || done === of) console.log(`Whole: ${done} of ${of}`); } });
 }

@@ -144,3 +144,14 @@ test("the second stage takes the evening's prices out of the history, and asks o
   // The opens are known where a stock was fetched whole.
   assert.deepEqual(names.map((s) => barsOf(s).map((b) => ({ ...b, open: 0 }))), first.map((all) => all.map((b) => ({ ...b, open: 0 }))));
 });
+
+test("a close outside the day's range, as Yahoo gives some on the evening itself, is kept, and the stock is the next one in turn", async () => {
+  const kept = keptOf(), last = yahoo.get("SBA")!.bars.at(-1)!;
+  change("SBA", (all) => all.with(-1, { ...last, low: last.close * 1.02 }));
+  // This far off it isn't that day's price.
+  change("SBB", (all) => all.with(-1, { ...all.at(-1)!, low: all.at(-1)!.close * 1.2, high: all.at(-1)!.close * 1.3 }));
+  const { whole } = await takeEvening(names, SESSION, kept, false, source);
+  assert.deepEqual(whole.get("SBA")!.bars.at(-1), { ...last, low: last.close });
+  assert.ok(whole.get("SBA")!.whole < DAYS[0]!);
+  assert.equal(whole.get("SBB")!.bars.at(-1)!.time, before);
+});
