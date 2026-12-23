@@ -24,13 +24,33 @@ events then go to fifty distinct stocks in list order, one every 200 ms.
 
 Each clock starts at the scheduled key time, so a busy page cannot improve its score by
 slowing the input. The test checks the symbol, watches for the chart to leave its waiting
-state with a populated legend and for the annual figures table to fill, then samples after
+state with a populated legend and for annual figures and a numeric RS Rating, then samples after
 an animation frame. These are page signals for rendering, not a pixel comparison.
 A stock skipped before the sample counts as a miss. The 95th percentile is the 48th
 of 50 times, counting missing views last.
 
-The command fails below 48 charts within 100 ms or 48 sets of figures within 150 ms.
+The command fails below 48 charts or 48 sets of figures within 50 ms.
 Run separately from CI and other jobs because machine load affects both times.
+
+## First visit, offline return and live prices
+
+Run `npm run speed:visit` on the same local setup. Chromium requests a 25 Mbps connection
+with 40 ms latency and no CPU slowdown. This is a simulation. A visit needs the chart,
+company title, ratings, fiscal years and table. The targets are 1.5 seconds for the first
+visit and 200 ms to open a stock outside the starter list. The test then removes the 40 ms delay to model a home server. A saved price screen, sorting
+by price and filtering to flagged stocks each have 50 ms. The fixture has 13 stocks.
+
+For 12 seconds a simulated open market gives a fresh price every time the app asks.
+The test checks the displayed price every 100 ms. Its age should stay under 10 seconds.
+A reading near 12 seconds is a lower bound. With one request per minute the displayed quote can age for about a minute between requests, and real trades can be older. For the offline check a separate browser uses a simulated signed-in account and waits for the page to be cached. The fixture stops the server, checks that an uncached
+request fails and gives the page 500 ms to reopen offline. The command exits with a
+failure if any target in `scripts/goals.ts` is missed. A failed offline visit is reported as unavailable.
+
+For the hosted version, the owner can use the browser's Performance panel while signed in.
+Record a reload, open a stock outside the list, then run a screen and sort it. Stop recording.
+Read the time from each input to the frame showing the new result in the screenshot strip.
+For an offline check choose Offline in Network, reload, then restore the connection.
+Share only timings. Traces and screenshots may contain private account and list data.
 
 ## Reading it
 

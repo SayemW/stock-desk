@@ -272,7 +272,8 @@ export class StockView {
     const values = this.#values;
     const measured = typeof values === "object" ? values?.values : undefined;
     this.#parts.chart.setStrength(this.symbol, scores(this.symbol).strength);
-    this.#parts.chart.setExpected(this.symbol, typeof measured?.expected === "string" ? measured.expected : null);
+    const day = (value: unknown) => (typeof value === "string" ? value : null);
+    this.#parts.chart.setResults(this.symbol, day(measured?.expected), measured?.resultsFiled === false ? day(measured.reported) : null);
     const waiting = prices && !prices.complete && typeof values !== "string" && measured?.strength12 == null;
     showRatings($("#ratings"), values, waiting ? ratingsMessage(prices) : "", this.#unrated ?? undefined);
     this.#header.measured(measured ?? {});

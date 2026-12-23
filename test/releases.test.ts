@@ -55,7 +55,7 @@ function pretend(t: TestContext) {
   const chart = { chart: { result: [{ meta: { symbol: "AAPL", exchangeTimezoneName: "America/New_York", currency: "USD" }, timestamp: times,
     events: { splits: { a: { date: day("2026-12-01"), numerator: 4, denominator: 1 } } },
     indicators: { quote: [{ open: flat, high: flat, low: flat, close: flat, volume: [1e6, 1e6] }], adjclose: [{ adjclose: flat }] } }] } };
-  const recent = { form: ["8-K", "10-Q"], items: ["2.02,9.01", ""], accessionNumber: ["0000320193-26-000001", "0-2026"], filingDate: ["2026-10-29", "2026-11-05"], reportDate: ["2026-10-29", "2026-09-30"] };
+  const recent = { form: ["8-K", "10-Q"], items: ["2.02,9.01", ""], accessionNumber: ["0000320193-26-000001", "0-2026"], filingDate: ["2026-10-29", "2026-11-05"], reportDate: ["2026-10-29", "2026-09-30"], primaryDocument: ["a.htm", "b.htm"], isInlineXBRL: [0, 0] };
   const answers: [RegExp, () => string][] = [
     [/finance\.yahoo/, () => JSON.stringify(chart)],
     [/company_tickers/, () => JSON.stringify({ 0: { cik_str: 320193, ticker: "AAPL" } })],

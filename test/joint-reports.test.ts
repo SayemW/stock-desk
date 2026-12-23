@@ -22,7 +22,7 @@ test("a report that SEC's data keeps under a subsidiary's number is found by its
     const answer = (body: object) => new Response(JSON.stringify(body));
     if (url.includes("/submissions/")) {
       return answer({ tickers: ["PAR"], sic: "4911", sicDescription: "Electric Services", filings: { recent: {
-        form: ["10-Q", "10-Q"], filingDate: [day(20), day(110)], reportDate: [q2, q1], accessionNumber: ["b", "a"], items: ["", ""],
+        form: ["10-Q", "10-Q"], filingDate: [day(20), day(110)], reportDate: [q2, q1], accessionNumber: ["b", "a"], items: ["", ""], primaryDocument: ["b.htm", "a.htm"], isInlineXBRL: [1, 1],
       } } });
     }
     if (url.endsWith("/CIK0000000001.json")) return answer(facts(sales("a", q1, 10)));
@@ -34,6 +34,34 @@ test("a report that SEC's data keeps under a subsidiary's number is found by its
   const { quarters } = await companyRecord("PAR", 1, []);
   assert.deepEqual(quarters.map((q) => [q.end, q.sales]), [[q1, 10], [q2, 12]]);
   assert.equal(asked.some((url) => url.includes("CIK0000000003")), false);
+});
+
+test("a report that SEC's data has under no number is read from its own file", async (t) => {
+  const asked: string[] = [], report = `<xbrl><context id="c-1"><entity><identifier scheme="http://www.sec.gov/CIK">0000000007</identifier></entity>
+    <period><startDate>${day(139)}</startDate><endDate>${q2}</endDate></period></context><unit id="usd"><measure>iso4217:USD</measure></unit>
+    <us-gaap:Revenues contextRef="c-1" unitRef="usd">12</us-gaap:Revenues></xbrl>`;
+  let status = 200;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    const answer = (body: object) => new Response(JSON.stringify(body));
+    if (url.includes("/submissions/")) {
+      return answer({ tickers: ["OUR"], sic: "", sicDescription: "", filings: { recent: {
+        form: ["10-Q", "10-Q"], filingDate: [day(20), day(110)], reportDate: [q2, q1], accessionNumber: ["0-26-2", "0-26-1"], items: ["", ""], primaryDocument: ["our-2.htm", "our-1.htm"], isInlineXBRL: [1, 1],
+      } } });
+    }
+    if (url.endsWith("/CIK0000000007.json")) return answer(facts(sales("0-26-1", q1, 10)));
+    if (url.includes("/Archives/")) return asked.push(url), new Response(report, { status });
+    return new Response("", { status: 404 });
+  });
+  const read = async () => (await companyRecord("OUR", 7, [])).quarters.map((q) => q.sales);
+  assert.deepEqual(await read(), [10, 12]);
+  assert.deepEqual(asked, ["https://www.sec.gov/Archives/edgar/data/7/0262/our-2_htm.xml"], "only the one that's missing");
+  assert.deepEqual([await read(), asked.length], [[10, 12], 1], "once is enough");
+  const forget = () => db.exec("DELETE FROM cache WHERE key LIKE 'report:%'");
+  status = 404;
+  forget();
+  assert.deepEqual(await read(), [10, null], "without the file the gap shows, as before");
+  status = 403;
+  await assert.rejects(read(), /403/, "a refusal is one, and all wait");
 });
 
 test("a company with a report missing is fetched again, one without isn't", async () => {
@@ -55,7 +83,7 @@ test("a company with a report missing is fetched again, one without isn't", asyn
 test("the panel shows a company's own figures when SEC's lists fail, and the stored record waits for them", async (t) => {
   const put = db.prepare("INSERT INTO cache (key, value, fetched_at) VALUES (?, ?, ?)");
   put.run("cik:2:OWN", "5", Date.now());
-  put.run("submissions:3:5", JSON.stringify({ tickers: ["OWN"], sic: "", industry: "", announcements: [], succeeded: null,
+  put.run("submissions:4:5", JSON.stringify({ tickers: ["OWN"], sic: "", industry: "", announcements: [], succeeded: null,
     reports: [{ form: "10-Q", accn: "b", end: day(400), filed: day(360) }, { form: "10-Q", accn: "a", end: q1, filed: day(110) }] }), Date.now());
   put.run("facts:5", JSON.stringify(facts(sales("a", q1, 10))), Date.now());
   t.mock.method(globalThis, "fetch", async (url: string) =>
