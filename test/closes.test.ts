@@ -1,7 +1,7 @@
 // The closes of all stocks, which come before their whole days on a first start.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closesOnly, downloadCloses } from "../src/server/closes.ts";
+import { closesOnly, downloadCloses, wholeFirst } from "../src/server/closes.ts";
 import { db } from "../src/server/db.ts";
 // Makes the table of the funds.
 import "../src/server/owners.ts";
@@ -121,4 +121,15 @@ test("while a split may have come between closes and figures, nothing that rests
     assert.equal(other.value(0, id), null, id);
   }
   for (const id of ["price", "change", "epsChange0"]) assert.equal(other.value(0, id), same.value(0, id), id);
+});
+
+test("whole days come first for the most looked at, then for stocks with a day missing", () => {
+  db.exec("DELETE FROM closes");
+  const likely = Array.from({ length: 520 }, (_, i) => `W${i}`), save = db.prepare("INSERT INTO closes VALUES (?, ?, 1)");
+  const closes = (gap: number) => JSON.stringify({ days: DAYS, close: all.map(([, c], i) => (i === gap ? null : c)), firstTrade: null, partial: false });
+  for (const [symbol, gap] of [["W3", 390], ["W505", 50], ["W510", 390], ["W511", -1]] as const) save.run(symbol, closes(gap));
+  const order = wholeFirst(likely);
+  assert.deepEqual(order.slice(0, 500), likely.slice(0, 500));
+  assert.deepEqual(order.slice(500, 503), ["W510", "W500", "W501"], "a gap older than the averages go back doesn't hurry");
+  assert.equal(order.length, likely.length);
 });
