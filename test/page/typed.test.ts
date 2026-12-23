@@ -23,7 +23,7 @@ after(async () => {
 test("the first matches are fetched from the second letter on, and Enter meanwhile asks for nothing twice", async () => {
   const { tab } = page, asked: string[] = [], ways: (() => void)[] = [];
   tab.on("request", (request) => {
-    const path = new URL(request.url()).pathname;
+    const path = decodeURIComponent(new URL(request.url()).pathname);
     if (/\/stocks?\/.*QX/.test(path)) asked.push(path.split("/").slice(3).join("/"));
   });
   await tab.route("**/stocks/*QX*", async (route) => {
