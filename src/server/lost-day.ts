@@ -39,7 +39,7 @@ async function takeCloses(client: Client, symbol: string): Promise<void> {
   if (from < 0 || before.has(symbol)) return;
   const some = together.slice(from, from + SPARK_MOST);
   for (const one of some) before.set(one, null);
-  const days = readSpark((await (await client(sparkUrl(some.map(yahooName)))).json()) as SparkAnswer);
+  const days = readSpark((await (await client(sparkUrl(some.map(yahooName), Date.now()))).json()) as SparkAnswer);
   for (const one of some) {
     const day = days.get(yahooName(one));
     if (day?.previousClose) before.set(one, { day: sessionBefore(newYork(day.at).day), close: day.previousClose });
