@@ -108,8 +108,13 @@ export type Basis = "adjusted" | "official" | "neither";
 /** "Core" alone can be a company's name. */
 const ADJUSTED = /\bnon[- ]?gaap\b|\badjusted\b|\bcore (?:\w+ ){0,3}(?:earnings|eps|income|loss|profit|results)\b|\bnormali[sz]ed\b|\bas adjusted\b|\bcash eps\b/i;
 
+/** Whether a heading says that what's below it is earnings per share. */
+export const isPerShare = (text: string) => PER_SHARE.test(text) && readHeading(text) !== null;
+
 /** The basis a column's heading names; null if it names none. */
-export function columnBasis(text: string): Basis | null {
+export function columnBasis(heading: string): Basis | null {
+  // Over the items and what they come to alike.
+  const text = heading.replace(/\beps impact\b/gi, "EPS");
   const official = /\bas reported\b|(?<!non[- ]?)\bgaap\b|\bifrs\b|\breported\b/i.test(text), adjusted = ADJUSTED.test(text);
   if (/\b(?:adjustments?|reconciling|items|impact|effect)\b/i.test(text)) return "neither";
   return official === adjusted ? null : adjusted ? "adjusted" : "official";
@@ -118,7 +123,7 @@ export function columnBasis(text: string): Basis | null {
 const PER_SHARE = /\bper\b[^.;]*\bshares?\b|\beps\b|\bper ads\b|\bper unit\b/i;
 const PROFIT = /\bearnings?\b|\bincome\b|\bloss(?:es)?\b|\beps\b|\bprofit\b/i;
 /** Per share too, but of something else, or only one of the items between the two figures. */
-const OTHER = /\bdividends?\b|\bdistribut|\bbook value\b|\bfunds from\b|\bn?a?ffo\b|\bebitda\b|\bcash flow|\brevenues?\b|\bsales\b|\btangible\b|\bnet asset|\brepurchase|\bweighted[- ]average\b|\bdiscontinued\b|\bundistributed\b|\bpre-?tax\b|\bper ads\b|\bper unit\b|\bbefore (?:(?:non-?gaap|income|the) )*tax|\bnet investment income\b|\bguidance\b|\boutlook\b|\btarget|\bexpected\b|\bestimated\b|\bptpp\b|\bpre-?provision\b/i;
+const OTHER = /\bdividends?\b|\bdistribut|\bbook value\b|\bfunds from\b|\bn?a?ffo\b|\bebitda\b|\bcash flow|\brevenues?\b|\bsales\b|\btangible\b|\bnet asset|\brepurchase|\bweighted[- ]average\b|\bdiscontinued\b|\bundistributed\b|\bpre-?tax\b|\bper ads\b|\bper unit\b|\bbefore (?:(?:non-?gaap|income|the) )*tax|\bnet investment income\b|\bguidance\b|\boutlook\b|\btarget|\bexpected\b|\bestimated\b|\bptpp\b|\bpre-?provision\b|\bshares used\b|\bfor (?:(?:basic|diluted) )?(?:earnings|loss|eps)\b.*\bcalculation\b|holders\W{0,3} equity\b/i;
 /** At other exchange rates than those of the time. */
 const OTHER_MONEY = /\bcurrency[- ]neutral\b|\bconstant[- ](?:currenc|fx\b)/i;
 const ITEM = /\badjustments?\b|\bimpact\b|\beffects?\b|\bamorti[sz]ation\b|\brestructuring\b|\bcharges?\b|\bcosts?\b|\bexpenses?\b|\bcompensation\b|\bimpairments?\b|\bacquisition|\blitigation\b|\btax(?:es)?\b|\bgains?\b|\bunreali[sz]ed\b|\bcumulative\b|\ballocat|\bdilutive\b|\bspecial\b|\bchange\b|\bgrowth\b/i;
@@ -136,8 +141,12 @@ export interface RowKind {
   continuing: boolean;
 }
 
+/** "Net income and earnings per share for Adjusted net income calculation" is the official figure that the adjusting begins with. */
+const TO_ADJUST = /\bfor (?:the )?(?:adjusted|non-?gaap)\b.*\bcalculation\b.*/i;
+
 /** What a row holds by its label; null if not earnings per share. */
-export function rowKind(label: string): RowKind | null {
+export function rowKind(words: string): RowKind | null {
+  const label = words.replace(TO_ADJUST, "");
   if (!PER_SHARE.test(label) || !PROFIT.test(label) || OTHER.test(label) || OTHER_MONEY.test(label)) return null;
   const without = WITHOUT.test(label), adjusted = ADJUSTED.test(label) || OPERATING.test(label) || without;
   // "Restructuring charges per share" is an item; "Adjusted earnings per share excluding restructuring charges" isn't.
