@@ -122,7 +122,7 @@ export const groupsDay = () => day;
 
 /** As an error where there are none yet, so that the page asks again and doesn't keep an empty answer. */
 export function groupRows(): readonly GroupRow[] {
-  if (!day) throw new HttpError(503, "The industry groups are still being worked out");
+  if (!day) throw new HttpError(503, "The industry groups are worked out once all stocks’ prices are there");
   return rows;
 }
 
