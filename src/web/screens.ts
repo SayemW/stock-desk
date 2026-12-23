@@ -70,7 +70,7 @@ export class ScreenEditor {
     if (!this.rules.length) return alert("Add at least one rule.");
     const id = !copy && this.editing || "screen-" + crypto.randomUUID();
     const item = { id, folder, name, rules: this.rules };
-    if (changeScreen(this.editing, item)) this.dialog.close();
+    if (changeScreen(this.editing, item, true)) this.dialog.close();
   }
 
   async open(id: string, folder?: string) {
