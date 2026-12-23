@@ -76,9 +76,9 @@ export interface Source {
   text(url: string): Promise<string>;
 }
 
-/** They stay known where the prices themselves have been taken out. Where they never were, Yahoo is asked: figures of three years ago would be on the wrong shares. */
+/** Without stored prices Yahoo is asked: figures of three years ago would be on the wrong shares. */
 async function splitsOf(symbol: string): Promise<Split[]> {
-  const stored = db.prepare("SELECT 1 FROM prices WHERE symbol = ? AND (splits IS NOT NULL OR bars IS NOT NULL)").get(symbol);
+  const stored = db.prepare("SELECT 1 FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
   return stored ? bulkSplits(symbol) : (await recentHistory(symbol)).splits;
 }
 
