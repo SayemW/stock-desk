@@ -6,6 +6,12 @@ import { readFileSync } from "node:fs";
 const DAY = /^\d{4}-\d\d-\d\d$/;
 /** Empty where a release gives none. */
 const PER_SHARE = /^(-?\d{1,6}(\.\d{1,4})?)?$/;
+/**
+ * After many reverse splits, an old figure on today's shares can be millions a share. It says nothing, and in the
+ * table it would look like a telephone number, so it is left out.
+ */
+export const tooLarge = (x: number | null) => x !== null && Math.abs(x) >= 1e6;
+export const perShare = (x: number | null) => (x === null || tooLarge(x) ? "" : String(x));
 
 /** The columns in their order, and what each may hold. */
 export const COLUMNS: readonly (readonly [name: string, form: RegExp])[] = [
