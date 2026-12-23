@@ -2,6 +2,8 @@
 //   node scripts/give-day.ts DATA_FOLDER DAY            for example 2026-12-22
 // For the person whose account at the host it is. Before it, in the folder `host`: npm ci --ignore-scripts, then
 // npx wrangler login; and right after it npx wrangler logout, as that sign-in may do more in the account than this.
+// Where that sign-in reaches more than one account the tool doesn't know which, and stops without having sent anything: then the
+// account's number has to stand before the command, as CLOUDFLARE_ACCOUNT_ID=... It belongs on that computer alone.
 // It opens the data read-only, says only counts, and sends nothing without a yes. The prices go to the kept history alone.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
