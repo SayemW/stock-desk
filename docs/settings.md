@@ -16,14 +16,14 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
 
 **What you see, and when:**
 
-- **Within seconds:** the chart, earnings, sales and ratings of any stock you open. The ratings are the
-  ones this project publishes once a day, and the top bar says of which day.
+- **Within seconds:** the chart, earnings, sales and ratings of any stock you open, with its industry group's
+  rank. The ratings and ranks are the ones this project publishes once a day, and the top bar says of which day.
 - **After a few minutes:** prices, changes and averages of all stocks, and screens on them. For this the app
   fetches two years of closing prices, 20 stocks at a time, the stocks on your lists and those that most
   funds hold first. The table shows the first 200 after some ten seconds.
-- **After about 40 minutes more:** everything that needs volume, highs or lows, the groups' ranks and past
-  days. Market value, shares, P/E and price to sales wait too: only the full prices tell
-  whether a stock has split since its figures were worked out. Those prices come from Yahoo stock by stock (slow on purpose: Yahoo refuses fast callers). Until a
+- **After about 40 minutes more:** everything that needs volume, highs or lows, the Industry panel and past
+  days. Market value, shares, P/E and price to sales wait too: only the full prices tell whether a stock has
+  split since its figures were worked out. Those prices come from Yahoo stock by stock (slow on purpose: Yahoo refuses fast callers). Until a
   stock has them, its dash says "Still loading", and a screen on such a figure says how many stocks it
   could look at; it takes in the new ones when you open it again. A stock you open has all of it at once.
   This is only for the first start. The top bar says how far it is and how long it still takes. You can
@@ -38,7 +38,7 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
 The local database in `data/` holds downloaded data and watchlists. Downloads leave lists alone.
 Screens, alerts, notes and preferences stay in this browser. Clearing site data removes them.
 
-The published data holds every company's figures and the ratings, about 3 MB, checked against its
+The published data holds every company's figures, the ratings and the industry groups' ranks, about 8 MB, checked against its
 checksums and put in place all at once. If that fails, the data already here stays in use. Only when it's
 missing or more than two sessions late does the app get the figures from SEC itself. The first time that
 takes an hour or two and a few GB of download, little of it kept. Later only new filings are fetched.

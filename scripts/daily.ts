@@ -11,6 +11,7 @@ import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
 import { downloadCompanies } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
 import { allFound, foundOn, openOn } from "../src/server/found-splits.ts";
+import { standings } from "../src/server/groups.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { ownRanks, rank } from "../src/server/refresh.ts";
 import { allSymbols } from "../src/server/symbols.ts";
@@ -18,6 +19,7 @@ import { ownFiles } from "../src/server/sec.ts";
 import { history, updatedHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
 import { MANIFEST_FORMAT, type Manifest } from "../src/shared/manifest.ts";
+import { toPublish } from "../src/shared/published-groups.ts";
 import type { History } from "../src/shared/types.ts";
 
 /** Minutes after the close by which late trades are in the day's bar. */
@@ -58,7 +60,7 @@ async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
   mkdirSync(out, { recursive: true });
   const files = await Promise.all([
     tableFile(db, "companies", day.symbols, out),
-    jsonFile("ratings", { day: day.session, ...day.rankings, found: allFound(), adjusted: adjustedToPublish(day.symbols) }, out).then((file) => ({ kind: "ratings" as const, ...file })),
+    jsonFile("ratings", { day: day.session, ...day.rankings, groups: toPublish(standings()), found: allFound(), adjusted: adjustedToPublish(day.symbols) }, out).then((file) => ({ kind: "ratings" as const, ...file })),
     ...(WITH_PRICES ? [tableFile(db, "prices", day.symbols, out)] : []),
   ]);
   const { prices, companies } = day.facts;
