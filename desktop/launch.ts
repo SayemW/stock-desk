@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { chosen, highest, revert } from "./versions.ts";
+import { before, chosen, highest, revert } from "./versions.ts";
 
 /** The file that a version writes once its page is there, and whether it's only being tried, with nothing shown. */
 export const READY = "STOCK_DESK_READY", TRIAL = "STOCK_DESK_TRIAL";
@@ -21,7 +21,8 @@ export function program(slot: string, platform: NodeJS.Platform = process.platfo
   return join(slot, platform === "win32" ? `${NAME}.exe` : NAME);
 }
 
-export type Start = "up" | "busy" | "failed";
+/** "not now": nothing is wrong with it, but it can't be opened safely, and the next start tries again. */
+export type Start = "up" | "busy" | "failed" | "not now";
 /** A trial stays off the network. */
 const OFFLINE = { NODE_USE_ENV_PROXY: "1", HTTP_PROXY: "http://127.0.0.1:9", HTTPS_PROXY: "http://127.0.0.1:9", NO_PROXY: "" };
 
@@ -54,17 +55,25 @@ export async function comesUp(slot: string, args: readonly string[], trial = fal
   }
 }
 
+type Open = (slot: string) => Promise<Start>;
+
+async function openBefore(folder: string, start: Open): Promise<"itself" | "opened"> {
+  const slot = await before(folder);
+  return slot && ["up", "busy"].includes(await start(slot)) ? "opened" : "itself";
+}
+
 /**
  * Called by the installed version, whose number is `own`. "opened" if another now runs in its place. "went back" if one
  * didn't come up: that one isn't tried or fetched again.
  */
-export async function openNewest(folder: string, own: number, start: (slot: string) => Promise<Start>): Promise<"itself" | "opened" | "went back"> {
+export async function openNewest(folder: string, own: number, start: Open): Promise<"itself" | "opened" | "went back"> {
   // Installed by hand since, it's as new as any of them.
   if (own >= await highest(folder)) return "itself";
   let failed = false;
   for (let slot = await chosen(folder); slot; slot = await chosen(folder)) {
     const how = await start(slot);
     if (how === "busy") return "opened";
+    if (how === "not now") return openBefore(folder, start);
     if (how === "up") return failed ? "went back" : "opened";
     await revert(folder);
     failed = true;

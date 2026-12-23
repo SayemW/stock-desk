@@ -59,6 +59,12 @@ export async function chosen(folder: string) {
   return current && join(folder, current);
 }
 
+/** The one to go back to; null for the installed one. */
+export async function before(folder: string) {
+  const { previous } = await selection(folder);
+  return previous && join(folder, previous);
+}
+
 /** The number of the newest version that was ever taken here, also of one that didn't start; 0 without any. */
 export const highest = async (folder: string): Promise<number> => (await selection(folder)).high;
 
