@@ -1,5 +1,7 @@
 // Prices within the day: what the server answers, and the bars it puts together.
 import { closesAt, isSession, newYork } from "./calendar.ts";
+import { splitSince } from "./live.ts";
+import type { Bar } from "./types.ts";
 
 /** Minutes in a bar. */
 export const EVERY = [1, 5, 15, 30, 60] as const;
@@ -87,4 +89,26 @@ export function onGrid(entries: readonly IntradayBar[], every: Every): IntradayB
 export function joined(older: readonly IntradayBar[], newer: readonly IntradayBar[]): IntradayBar[] {
   const from = newer[0]?.at ?? Infinity;
   return [...older.filter((b) => b.at < from), ...newer];
+}
+
+/** The day in New York on which it traded. */
+export const dayOf = (bar: IntradayBar) => newYork(bar.at * 1000).day;
+
+/** Prices with everything before `day` on that day's shares. */
+export function afterSplit(prices: Intraday, day: string, ratio: number): Intraday {
+  const { bars, previousClose } = prices;
+  return { ...prices, previousClose: previousClose && previousClose * ratio, bars: bars.map((b) => dayOf(b) >= day ? b : {
+    at: b.at, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: Math.round(b.volume / ratio),
+  }) };
+}
+
+/**
+ * On a split's first day Yahoo's bars before it are still on the old shares, where the daily ones are
+ * right already. So the close of the day before tells whether there was one.
+ */
+export function onDailyShares(prices: Intraday, daily: readonly Bar[]): Intraday {
+  const last = prices.bars.at(-1), day = last && dayOf(last), before = day && prices.bars.findLast((bar) => dayOf(bar) !== day);
+  const close = before && daily.findLast((bar) => bar.time === dayOf(before))?.close;
+  const by = close ? splitSince(before.close, close) : 1;
+  return by === 1 ? prices : afterSplit(prices, day!, by);
 }
