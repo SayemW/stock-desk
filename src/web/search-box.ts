@@ -13,7 +13,12 @@ function itemOf(match: SymbolInfo, marked: boolean, choose: (match: SymbolInfo) 
   return item;
 }
 
-export function makeSearchBox(input: HTMLInputElement, list: HTMLElement, pick: (symbol: string) => void) {
+/** What is likely meant by what's typed so far: with one letter only the stock that is called so. */
+export const meant = (typed: string, found: readonly SymbolInfo[]) =>
+  found.map((s) => s.symbol).slice(0, 3).filter((symbol) => typed.trim().length > 1 || symbol === typed.trim().toUpperCase());
+
+/** `soon` hears which stocks may be picked next, while somebody is still typing. */
+export function makeSearchBox(input: HTMLInputElement, list: HTMLElement, pick: (symbol: string) => void, soon: (symbols: string[]) => void) {
   let matches: SymbolInfo[] = [];
   let marked = 0;
   /** Counts up whenever what was asked for before no longer matters. */
@@ -41,7 +46,9 @@ export function makeSearchBox(input: HTMLInputElement, list: HTMLElement, pick: 
   async function search() {
     const text = input.value, mine = ++turn;
     const found = text.trim() ? await findSymbols(text).catch(() => []) : [];
-    if (turn === mine) show(found);
+    if (turn !== mine) return;
+    show(found);
+    soon(meant(text, found));
   }
 
   /** Typed faster than answered: Enter means what was typed then, unless more is typed or the search is left before it's found. */
