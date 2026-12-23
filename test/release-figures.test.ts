@@ -98,6 +98,6 @@ test("a quarter's own release is held against the one a year later", () => {
   const again = givenAgain([said("2026-10-31", 2.91, 1.87, [2.59, 1.59]), said("2025-10-31", 3.34, 2.5, [1.59, 0.7]), said("2026-07-31", 3, 2.75, [1.4, 1.36]), said("2025-07-31", 2.75, 2, [1.35, 1])]);
   assert.deepEqual(again, [{ end: "2025-10-31", own: 3.34, later: 1.87, official: true }, { end: "2025-07-31", own: 2.75, later: 2.75, official: false }]);
   assert.equal(againSummary(again), "Adjusted EPS given again a year later: 2; the same 1, another 1 (official EPS the same in 1, another too in 0, not in both in 0)");
-  assert.deepEqual(againLines("INTU", again), ["INTU,2025-10-31,adjusted,another a year later; official the same,3.34,1.87"]);
+  assert.deepEqual(againLines("INTU", again), ["INTU,2025-10-31,adjusted,another a year later; official the same,3.34,1.87,"]);
   assert.deepEqual(givenAgain([said("2026-10-31", 2.91, null, [2.59, 1.59]), said("2025-10-31", 3.34, 2.5, [1.59, 0.7])]), []);
 });
