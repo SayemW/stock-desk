@@ -24,22 +24,19 @@ async function usable(tab: Tab, symbol: string, from = 0) {
 }
 
 async function offline(tab: Tab, url: string) {
-  const context = tab.context();
-  const network = await context.newCDPSession(tab);
-  await network.send("Network.enable");
-  await network.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  desk.close();
+  await tab.context().setOffline(true);
   const reachable = await tab.evaluate(() => fetch("/api/status", { cache: "no-store" }).then(() => true, () => false));
   assert.equal(reachable, false, "Network still reachable before offline visit");
   await tab.goto("about:blank");
   try {
-
     await tab.goto(url, { waitUntil: "commit", timeout: 3000 });
     return await usable(tab, first);
   } catch (error) {
     console.log("Offline:", String(error).split("\n")[0]);
     return Infinity;
   } finally {
-    await network.detach();
+    await tab.context().setOffline(false);
   }
 }
 
@@ -61,12 +58,40 @@ async function tableActions() {
     picker.value = "speed-all";
     picker.dispatchEvent(new Event("change"));
   }, () => !!document.querySelector("#report-title")?.getAttribute("title")?.includes(" found ") && !!document.querySelector("tr[data-symbol]"));
-  const sort = await timed(() => [...document.querySelectorAll("#tablewrap th")].find(th => th.textContent.startsWith("Price"))!.click(),
+  const sort = await timed(() => [...document.querySelectorAll<HTMLTableCellElement>("#tablewrap th")].find(th => th.textContent.startsWith("Price"))!.click(),
     () => /[↑↓]/.test(text("#tablewrap thead")));
   document.querySelector<HTMLButtonElement>("#tablewrap th .flagging")!.click();
   const filter = await timed(() => [...document.querySelectorAll<HTMLButtonElement>(".flags button")].find(b => b.textContent.startsWith("Any flag"))!.click(),
     () => text("#row-count").includes("with any flag"));
   return { screen, sort, filter };
+}
+
+// A source that trades continuously and always gives the latest print on request.
+// Measure the age of the quote actually in the header, including time between requests.
+async function age(symbol: string) {
+  const time = document.querySelector("#legend")!.textContent.slice(0, 10);
+  const fetch = window.fetch, stamps = new Map<string, number>();
+  window.fetch = async (input, init) => {
+    if (!String(input).endsWith("/api/live")) return fetch(input, init);
+    const price = 123 + stamps.size / 100, at = Date.now();
+    stamps.set(price.toFixed(2), at);
+    const bar = { time, open: price, close: price, high: price, low: price, volume: 1e6, partial: true };
+    return Response.json({ phase: "open", quotes: { [symbol]: { price, at, change: null } }, today: { symbol, bar, previousClose: null } });
+  };
+  try {
+    document.dispatchEvent(new Event("visibilitychange"));
+    const start = Date.now();
+    let oldest = 0;
+    while (Date.now() - start < 12_000) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const at = stamps.get(document.querySelector("#last b")?.textContent ?? "");
+      if (!at && Date.now() - start > 2000) return Infinity;
+      if (at) oldest = Math.max(oldest, Date.now() - at);
+    }
+    return oldest;
+  } finally {
+    window.fetch = fetch;
+  }
 }
 
 const desk = await openDesk([], [{ symbol: unseen, name: "Unseen Company", exchange: "NYSE" }]);
@@ -86,6 +111,7 @@ try {
     await page.open(url.split("#")[0]! + "?table#" + first);
     await usable(tab, first);
     for (const [name, ms] of Object.entries(await tab.evaluate(tableActions))) note(name, ms, 50);
+    note("Simulated quote age", await tab.evaluate(age, first), 10000);
     note("Offline return", await offline(tab, url), 500);
     assert.deepEqual(page.errors, []);
     assert.deepEqual(failures, [], "Speed targets missed");

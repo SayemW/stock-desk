@@ -49,7 +49,7 @@ function factsOf(i: number) {
     return [...ends.map((end, n) => fact(end, 3, quarters[n]!)), ...years];
   };
   const facts = { "us-gaap": {
-    EarningsPerShareDiluted: { units: { "USD/shares": of(0.2 + i / 10, STOCKS[i]!.symbol === FROM_LOSS ? 1.05 : 0) } },
+    EarningsPerShareDiluted: { units: { "USD/shares": of(0.2 + i / 10, STOCKS[i]?.symbol === FROM_LOSS ? 1.05 : 0) } },
     Revenues: { units: { USD: of(1e8 * (i + 1)) } }, NetIncomeLoss: { units: { USD: of(1e7 * (i + 1)) } },
   }, dei: { EntityCommonStockSharesOutstanding: { units: { shares: [fact(ends.at(-1)!, 3, 5e7 * (i + 1))] } } } };
   return { facts: { facts }, announcements: ends.map((end) => iso(end.getTime() + 25 * DAY)) };
