@@ -86,6 +86,11 @@ function makeWaits() {
   };
 }
 
+/** At each half minute of the clock, as trading begins and ends on a whole one: looked at later, the connection would begin or end late. */
+function lookOnTime(look: () => void) {
+  setTimeout(() => { look(); lookOnTime(look); }, LOOK - (Date.now() % LOOK));
+}
+
 const isTrading = (now: number) => isOpen(now) || !!sideOf(now);
 
 /** One connection for the page, while someone can see it and there is trading. */
@@ -141,7 +146,7 @@ export function startStream({ open, heard, traded, look }: StreamOptions) {
   });
 
   document.addEventListener("visibilitychange", follow);
-  setInterval(() => { follow(); look(); }, LOOK);
+  lookOnTime(() => { follow(); look(); });
   follow();
   /** For when another stock is open; going through many asks only for the last. */
   return () => {

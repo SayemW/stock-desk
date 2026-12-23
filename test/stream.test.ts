@@ -98,6 +98,14 @@ test("none in a hidden tab, for no stock, and on a day without trading", () => {
   assert.ok(!Frame.all[1]!.isThere);
   Frame.all = [];
   open = "NVDA";
+  // The evening before a holiday, after an early close.
+  start(Date.parse("2026-12-24T21:59:50Z"));
+  Frame.all[0]!.says("open");
+  mock.timers.tick(9_999);
+  assert.ok(Frame.all[0]!.isThere);
+  mock.timers.tick(1);
+  assert.ok(!Frame.all[0]!.isThere, "it ends with that second");
+  Frame.all = [];
   start(Date.parse("2026-12-25T15:00:00Z"));
   mock.timers.tick(600_000);
   assert.equal(Frame.all.length, 0);

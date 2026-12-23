@@ -28,6 +28,8 @@ export interface LiveAnswer {
   today: Today | null;
   /** Its price after the close or before the open, where there is one. */
   outside?: Outside;
+  /** The same of the other stocks asked for, those that have one. */
+  outsides?: Outside[];
 }
 
 /** The most symbols in one request, the stock on the chart included. */
