@@ -1,5 +1,5 @@
 // Starts the app with an empty folder, as on a new computer, and says when what was there. Times and counts only, no price.
-// About 12,000 requests to Yahoo in an hour or two, so not from an address that somebody needs. The first refusal ends it.
+// About 8,000 requests to Yahoo in an hour, so not from an address that somebody needs. The first refusal ends it.
 //   DATA_DIR=an-empty-folder SEC=0 node scripts/first-start.ts
 import { readdirSync } from "node:fs";
 
@@ -22,6 +22,7 @@ function kindOf({ hostname, pathname, searchParams: by }: URL): string {
   if (!hostname.endsWith(".yahoo.com")) return hostname.endsWith("nasdaqtrader.com") ? "list of stocks" : "published data";
   if (pathname.endsWith("/spark")) return by.get("range") === "2y" ? "closes of 20" : "latest day of 20";
   if (pathname.includes("/timeseries/")) return "share count";
+  if (by.has("comparisons")) return by.has("period1") ? "closes of 5 on one day" : "hours of 5";
   if (by.get("interval") === "60m") return "hours";
   return by.has("period1") ? "one day's close" : "days";
 }
