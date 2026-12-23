@@ -7,7 +7,7 @@ import { db } from "../src/server/db.ts";
 import "../src/server/owners.ts";
 import { measuresBuilder, stocksOf } from "../src/server/measures.ts";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
-import { barsFrom, isLost, onSessions, readCloses } from "../src/shared/closes.ts";
+import { barsFrom, isLost, onSessions, readCloses, yearRange } from "../src/shared/closes.ts";
 import { MEASURES, overPeriod, pack, priceValues } from "../src/shared/measures.ts";
 import type { Bar, Company } from "../src/shared/types.ts";
 
@@ -32,6 +32,13 @@ test("each close sits on its session, and a day that most stocks lack is lost", 
   const late = read(all.slice(5));
   assert.deepEqual(onSessions(late, DAYS[0]!).close.slice(0, 6), [null, null, null, null, null, price(5)]);
   assert.equal(onSessions({ ...late, firstTrade: DAYS[5]! }, DAYS[0]!).days[0], DAYS[5]);
+});
+
+test("the last day is under way by the clock, not by the stock's last trade", () => {
+  const early = answer(all), end = closedAt("2026-12-23"), partial = (now: number) => readCloses(early, now).get("AAA")!.partial;
+  for (const { response } of early.spark.result) response[0]!.meta.regularMarketTime = end / 1000 - 600;
+  assert.equal(partial(end - 1000), true);
+  assert.equal(partial(end), false);
 });
 
 test("where a close isn't known, nothing that rests on it is a number", () => {
@@ -127,4 +134,30 @@ test("whole days come first for the most looked at, then for stocks with a day m
   assert.deepEqual(order.slice(0, 500), likely.slice(0, 500));
   assert.deepEqual(order.slice(500, 503), ["W510", "W500", "W501"], "a gap older than the averages go back doesn't hurry");
   assert.equal(order.length, likely.length);
+});
+
+test("with a day of which only the close is known, changes, averages and volume are right, and what needs its range waits", () => {
+  const whole = all.map(([time, close]): Bar => ({ time, close, open: close, high: close + 1, low: close - 1, volume: 1e6 }));
+  const by = (bars: Bar[], lacking: boolean) => {
+    const builder = measuresBuilder([{ symbol: "AAA", name: "A", exchange: "NYSE" }], new Map(), whole);
+    builder.add("AAA", bars, lacking ? { high: 140, low: null } : undefined);
+    return stocksOf({ grades: null, prices: null, groups: new Map() }, builder.result());
+  };
+  const days = by(whole, false), known = by(whole.with(-2, { ...whole.at(-2)!, open: 0, high: NaN, low: NaN, volume: 0 }), true);
+  for (const id of ["price", "change", "changeOver", "vsAverage", "shortAverages", "average200Rising", "volume", "closingRange", "beta"]) assert.equal(known.value(0, id), days.value(0, id), id);
+  assert.equal(known.value(0, "avgVolume"), 1e6, "the mean of the other 49 days");
+  for (const id of ["aboveLow", "range"]) assert.equal(known.value(0, id), null, id);
+  assert.ok(Math.abs(Number(known.value(0, "offHigh")) - 100 * (price(399) / 140 - 1)) < 1e-9);
+  assert.equal(known.value(0, "closesOnly"), true);
+});
+
+test("the year's high and low that Yahoo names count only where they fit the closes", () => {
+  const { days, close } = read(all), year = "2025-12-23", from = days.indexOf(year), top = Math.max(...(close as number[]).slice(from)), bottom = Math.min(...(close as number[]).slice(from));
+  const of = (high: number, low: number, list: (number | null)[] = close) => yearRange({ high, low }, days, list, year);
+  assert.deepEqual(of(top + 1, bottom - 1), { high: top + 1, low: bottom - 1 });
+  assert.deepEqual(of(top / 2, bottom * 2), { high: null, low: null }, "a close beyond them: not on new shares after a split");
+  assert.deepEqual(of(top * 2, bottom / 2), { high: null, low: null }, "or far off for the same reason");
+  assert.deepEqual(of(top + 1, bottom - 1, close.with(from, top)), { high: null, low: bottom - 1 }, "the day a year ago may have been the highest, and Yahoo leaves it out");
+  assert.deepEqual(of(top + 1, bottom - 1, close.map((c, i) => (i < from + 50 ? null : c))), { high: null, low: null }, "too few closes to tell");
+  assert.deepEqual(yearRange({ high: top + 1, low: bottom - 1 }, days.slice(-100), close.slice(-100), year), { high: null, low: null }, "less than a year of trading");
 });

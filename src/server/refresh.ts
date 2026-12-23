@@ -2,7 +2,7 @@
 import { combine, priceParts, type Grades } from "../shared/combined.ts";
 import { companyGrades } from "./company-grades.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
-import { SEC } from "./config.ts";
+import { PUBLISHED, SEC } from "./config.ts";
 import { bulkStatus, covers, keptPrices, storedDay, tradedDays } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
@@ -11,12 +11,12 @@ import { measuresBuilder, type Ranks } from "./measures.ts";
 import { isFirst, isStep, likelyFirst, unsettled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
 import { arrived, arriving, coming, stopped } from "./arriving.ts";
-import { catchUp, downloadAll, dueSession } from "./catch-up.ts";
+import { catchUp, downloadAll, dueSession, fillLost, lostAmong, withoutHours } from "./catch-up.ts";
 import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
-import { covered, lateSince, publishedRanks, updatePublished } from "./published.ts";
-import { closesCount, closesOnly, downloadCloses, forgetCloses, hasCloses, wholeFirst } from "./closes.ts";
+import { covered, lateSince, publishedRanks, publishedState, updatePublished } from "./published.ts";
+import { closesCount, closesOnly, downloadCloses, forgetCloses, hasCloses, knownCloses, knownRange, wholeFirst } from "./closes.ts";
 import { noteReady } from "./ready-times.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { areCounted, downloadShareCounts } from "./share-counts.ts";
@@ -24,7 +24,8 @@ import { repairStored } from "./stored-repair.ts";
 import { allSymbols } from "./symbols.ts";
 import { history, recentHistory } from "./yahoo.ts";
 import { sessionBefore } from "../shared/calendar.ts";
-import { currentSession } from "../shared/catch-up.ts";
+import { isAwaited } from "../shared/due.ts";
+import { currentSession, lastSessions, withKnownCloses } from "../shared/catch-up.ts";
 import type { Bar, Company, SymbolInfo } from "../shared/types.ts";
 
 export const INDEX = "^GSPC";
@@ -87,7 +88,7 @@ async function fillFirst(stocks: readonly SymbolInfo[]) {
   } });
   console.log(`Closes of ${closesCount()} stocks${got === "stopped" ? ", and no more for now" : ""}.`);
   rankSoon();
-  await downloadAll(wholeFirst(likelyFirst(symbols)), (symbol) => recentHistory(symbol, keptPrices(symbol)), {
+  await downloadAll(wholeFirst(likelyFirst(symbols)), (symbol) => recentHistory(symbol, keptPrices(symbol), false), {
     progress: (done, of) => {
       coming("days", null, done, of);
       if (done % 500 === 0 || done === of) console.log(`Prices: ${done} of ${of} stocks.`);
@@ -96,6 +97,9 @@ async function fillFirst(stocks: readonly SymbolInfo[]) {
     },
     held: (error, until) => stopped(error, null, until),
   });
+  // A second request a stock, so only once all have the first.
+  rankSoon();
+  await fillLost(likelyFirst(symbols), { progress: (_, done, of) => { coming("days", null, done, of); if (isStep(done) && done < of) rankSoon(); } });
 }
 
 /** Brings every stock's prices up to date, saying how far it is, and ranks by them where anything changed. */
@@ -184,12 +188,23 @@ async function rankStored() {
   const uncounted = areCountsDue(symbols), whole = { prices: !isFirst(symbols) && !uncounted, companies: next !== null };
   const groups = groupsBuilder(companies, days, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index, undefined, whole);
   let left = 0;
-  const isOld = (bars: readonly Bar[]) => catching && (bars.findLast((b) => !b.partial)?.time ?? "") < from;
-  await readPrices(symbols, [reports, strength, others, groups, measures], { isOld, old: { add(symbol, bars) { left++; measures.addOld(symbol, bars); } } });
+  // Days that Yahoo has lost, whose hours are still to come. The build has them before it ranks.
+  const sessions = lastSessions(from), lost = waits ? lostAmong(sessions) : [], never = withoutHours();
+  function aside(symbol: string, bars: Bar[]): boolean {
+    if (!catching && !lost.length) return false;
+    const isOld = catching && (bars.findLast((b) => !b.partial)?.time ?? "") < from;
+    const lacking = isOld ? null : withKnownCloses(bars, sessions, knownCloses(symbol), lost.filter((day) => !never.has(`${symbol} ${day}`)));
+    if (lacking) measures.add(symbol, lacking, knownRange(symbol));
+    else if (isOld) measures.addOld(symbol, bars);
+    else return false;
+    left++;
+    return true;
+  }
+  await readPrices(symbols, [reports, strength, others, groups, measures], aside);
   whole.prices &&= covers(symbols.length - left, symbols.length);
   // The other collectors go by whole days, and are left without.
-  for (const { symbol, bars, firstTrade } of closesOnly(from)) {
-    measures.addCloses(symbol, bars, firstTrade);
+  for (const { symbol, bars, firstTrade, ...range } of closesOnly(from)) {
+    measures.addCloses(symbol, bars, firstTrade, range);
     await pause();
   }
   reports.finish();
@@ -256,19 +271,33 @@ export async function refresh() {
   }
 }
 
+/** The published data alone, where it's new. */
+async function takePublished() {
+  if (await updatePublished()) await rank().catch(sayUnranked);
+}
+
 /** How often it's looked whether anything is missing. */
 const HOUR = 3_600_000;
 /** After a refusal, or without a connection. */
 const AFTER_TROUBLE = 15 * 60_000;
+/** While the evening's data may come any moment, it's asked for more often: one small request, where nothing is new. */
+const AWAITED = 10 * 60_000;
 /** When the next look is due; 0 while nothing was fetched yet. */
 let again = 0;
 
 /** Looks now, every hour, and once a session's prices are final. It goes by the clock, so a computer that slept looks as soon as it wakes. */
 export function keepLooking() {
-  let due = "";
+  let due = "", asked = 0;
   const look = () => {
     const now = Date.now(), session = dueSession(now);
-    if (refreshing || (now < again && session === due)) return;
+    if (refreshing) return;
+    if (now < again && session === due) {
+      if (now < asked + AWAITED || !PUBLISHED || !isAwaited(publishedState()?.day ?? null, session, now)) return;
+      asked = now;
+      void takePublished();
+      return;
+    }
+    asked = now;
     due = session;
     again = now + HOUR;
     void refresh();

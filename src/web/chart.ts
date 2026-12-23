@@ -168,6 +168,8 @@ class StockChart {
     });
     makeColourPicker(indicators, this.#colors, () => (this.#within ? "" : this.#now?.timeframe ?? "D"), () => this.#recolour());
     this.#chart.subscribeCrosshairMove((move) => {
+      // While the bars change, the library says that the pointer is nowhere.
+      if (this.#drawing) return;
       this.#pointed = move.time as string | undefined;
       this.#describe(this.#places.get(this.#pointed!));
     });
@@ -321,7 +323,7 @@ class StockChart {
     this.#indicators.show(bars, bars.map((b) => b.time), this.#hidden, this.#chosen());
     this.#over.strip.fit();
     this.#drawing = false;
-    this.#describe();
+    this.#describe(this.#places.get(this.#pointed!));
   }
 
   /** The strip under the chart, and the announcements. */
