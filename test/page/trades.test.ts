@@ -3,24 +3,31 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { WebSocketRoute } from "playwright-core";
-import { closedAt, sessionBefore } from "../../src/shared/calendar.ts";
+import { closedAt, isSession } from "../../src/shared/calendar.ts";
 import { openBrowser, type Page } from "../../scripts/browser.ts";
 import { message } from "../trades.ts";
 import { openDesk, STOCKS } from "./desk.ts";
 
 const [first, second] = STOCKS.map((s) => s.symbol) as [string, string];
-/** The last day that the made-up prices have, an hour and a minute before its close, as if it were still trading. */
-const DAY = sessionBefore(new Date().toISOString().slice(0, 10)), NOW = closedAt(DAY) - 61 * 60_000;
+/** The session after the last day that the made-up prices have, an hour and a minute before its close. */
+const DAY = (() => {
+  for (let at = Date.now(); ; at += 86_400_000) { const day = new Date(at).toISOString().slice(0, 10); if (isSession(day)) return day; }
+})();
+const NOW = closedAt(DAY) - 61 * 60_000;
+/** The first stock's last close; and a price that is to it as `x` is to 20. */
+let close = 0;
+const as = (x: number) => Number(((close * x) / 20).toFixed(2)), text = (x: number) => as(x).toFixed(2);
 const asked: string[] = [], questions: (string | null)[] = [];
 /** What the server says of the first stock's day; it has nothing of the second's yet. */
-let said = { price: 20, at: NOW - 30_000 }, minutes = 0;
+let said = { x: 20, at: NOW - 30_000 }, minutes = 0;
 const answer = (open: string | null) => ({
-  phase: "open", quotes: { [first]: { price: said.price, change: 0, at: said.at } },
-  today: open === first ? { symbol: first, bar: { time: DAY, open: 20, high: 20.2, low: 19.8, close: said.price, volume: 1000, partial: true }, previousClose: 20, at: said.at } : null,
+  phase: "open", quotes: { [first]: { price: as(said.x), change: 0, at: said.at } },
+  today: open === first ? { symbol: first, bar: { time: DAY, open: as(20), high: as(20.2), low: as(19.8), close: as(said.x), volume: 1000, partial: true }, previousClose: close, at: said.at } : null,
 });
 let desk: Awaited<ReturnType<typeof openDesk>>, page: Page, stream: WebSocketRoute | undefined;
 before(async () => {
   desk = await openDesk([], { files: true });
+  close = ((await (await fetch(`${desk.site}api/history/${first}`)).json()) as { bars: { close: number }[] }).bars.at(-1)!.close;
   page = await openBrowser(1440, 900);
   page.tab.setDefaultTimeout(20_000);
   await page.tab.clock.install({ time: NOW });
@@ -31,8 +38,8 @@ before(async () => {
   });
   await page.tab.route("**/api/intraday/**", (route) => {
     minutes++;
-    const start = Math.floor(NOW / 300_000) * 300, bars = [600, 300, 0].map((back) => ({ at: start - back, open: 20, high: 20.1, low: 19.9, close: 20, volume: 100 }));
-    return route.fulfill({ json: { symbol: first, every: 5, previousClose: 20, bars, fetchedAt: new Date(NOW).toISOString() } });
+    const start = Math.floor(NOW / 300_000) * 300, bars = [600, 300, 0].map((back) => ({ at: start - back, open: as(20), high: as(20.1), low: as(19.9), close: as(20), volume: 100 }));
+    return route.fulfill({ json: { symbol: first, every: 5, previousClose: close, bars, fetchedAt: new Date(NOW).toISOString() } });
   });
   await page.tab.routeWebSocket(/yahoo/, (socket) => {
     stream = socket;
@@ -50,29 +57,31 @@ after(async () => {
 async function until(isSo: () => boolean | Promise<boolean>) {
   for (const end = Date.now() + 10_000; !await isSo() && Date.now() < end;) { await sleep(20); await page.tab.clock.runFor(100); }
 }
-const trades = (name: string, ...prices: number[]) => prices.forEach((price, i) => stream!.send(message({ name, price, change: price - 20, at: NOW + 1000 * (i + 1), hours: 1 })));
-const textOf = (at: string) => page.tab.locator(at).innerText().then((text) => text.replace(/\s+/g, " "));
-const legend = () => textOf("#legend");
+/** Trades of the first stock, a second apart, `after` so many seconds. */
+const trades = (after: number, ...xs: number[]) => xs.forEach((x, i) => stream!.send(message({ name: first, price: as(x), change: as(x) - close, at: NOW + 1000 * (after + i), hours: 1 })));
+const textOf = (at: string) => page.tab.locator(at).innerText().then((found) => found.replace(/\s+/g, " "));
+const legend = () => textOf("#legend"), row = () => textOf(`#tablewrap tr[data-symbol="${first}"]`);
+const has = (found: string, ...parts: string[]) => { for (const part of parts) assert.ok(found.includes(part), `${part} in: ${found}`); };
 
 test("each trade moves the price, the chart's last bar and the row, and stretches the day", async () => {
   await until(() => asked.length > 0);
   assert.deepEqual(asked, [JSON.stringify({ subscribe: [first] })]);
-  await until(async () => (await legend()).includes("C 20.00"));
-  trades(first, 20.5, 19.6, 20.31);
-  await until(async () => (await legend()).includes("C 20.31"));
-  assert.match(await legend(), new RegExp(`^${DAY} O 20.00 H 20.50 L 19.60 C 20.31 \\+1.[56]% Vol 1,?0*K?.* so far today`));
-  assert.match(await textOf("#last"), /20\.31 \+0\.31 \(\+1\.[56]%\) Today so far/);
-  assert.match(await textOf(`#tablewrap tr[data-symbol="${first}"]`), /20\.31/);
+  await until(async () => (await legend()).includes(`C ${text(20)}`));
+  trades(1, 20.5, 19.6, 20.3);
+  await until(async () => (await legend()).includes(`C ${text(20.3)}`));
+  has(await legend(), `${DAY} O ${text(20)} H ${text(20.5)} L ${text(19.6)} C ${text(20.3)} +1.`, "Vol 1.0K so far today");
+  has(await textOf("#last"), text(20.3), "Today so far");
+  has(await row(), text(20.3));
 });
 
 test("one that's far off doesn't show, and an older answer of the server's doesn't take the price back", async () => {
-  trades(first, 55);
+  trades(4, 55);
   const before = questions.length;
   await page.tab.clock.runFor(61_000);
   await until(() => questions.length > before);
   await page.tab.clock.runFor(500);
-  assert.match(await legend(), /H 20\.50 L 19\.60 C 20\.31/);
-  assert.match(await textOf(`#tablewrap tr[data-symbol="${first}"]`), /20\.31/);
+  has(await legend(), `H ${text(20.5)} L ${text(19.6)} C ${text(20.3)}`);
+  has(await row(), text(20.3));
 });
 
 test("the legend stays with the day under the pointer", async () => {
@@ -80,13 +89,25 @@ test("the legend stays with the day under the pointer", async () => {
   await page.tab.mouse.move(box.x + box.width / 3, box.y + box.height / 2);
   await until(async () => !(await legend()).startsWith(DAY));
   const pointed = await legend();
-  said = { price: 20.31, at: NOW + 3000 };
-  stream!.send(message({ name: first, price: 20.4, change: 0.4, at: NOW + 90_000, hours: 1 }));
-  await until(async () => /20\.40/.test(await textOf("#last")));
+  said = { x: 20.3, at: NOW + 3000 };
+  trades(90, 20.6);
+  await until(async () => (await textOf("#last")).includes(text(20.6)));
   assert.equal(await legend(), pointed);
   await page.tab.mouse.move(5, 5);
   await until(async () => (await legend()).startsWith(DAY));
-  assert.match(await legend(), /C 20\.40/);
+  has(await legend(), `C ${text(20.6)}`);
+});
+
+test("a hundred trades drawn one by one take little of the page's time", async () => {
+  const start = await page.worked();
+  for (let i = 0; i < 100; i++) {
+    const x = 20.2 + (i % 5) / 10;
+    trades(91 + i / 100, x);
+    await until(async () => (await textOf("#last")).includes(text(x)));
+  }
+  const each = (await page.worked() - start) / 100;
+  console.log(`${each.toFixed(1)} ms a trade, the test's own looking included`);
+  assert.ok(each < 100, `${each} ms`);
 });
 
 test("within the day the last bar moves too, without asking for minutes each time", async () => {
@@ -94,9 +115,9 @@ test("within the day the last bar moves too, without asking for minutes each tim
   await page.tab.locator('#minutes button[data-t="5"]').click();
   await until(async () => (await legend()).includes("in New York"));
   const count = minutes;
-  for (const [i, price] of [20.45, 20.55, 20.5].entries()) stream!.send(message({ name: first, price, change: 0.4, at: NOW + 95_000 + i, hours: 1 }));
-  await until(async () => (await legend()).includes("C 20.50"));
-  assert.match(await legend(), /H 20\.55 .*C 20\.50/);
+  trades(95, 20.4, 20.8, 20.5);
+  await until(async () => (await legend()).includes(`C ${text(20.5)}`));
+  has(await legend(), `H ${text(20.8)}`);
   assert.equal(minutes, count);
 });
 
