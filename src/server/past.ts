@@ -1,4 +1,5 @@
 // All stocks as they were on a past day, worked out from what's stored when someone asks for that day.
+import { isDay, sessionBy as sessionIn, type PastDay } from "../shared/past-day.ts";
 import { reportBuilder } from "../shared/reports.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import type { Company } from "../shared/types.ts";
@@ -10,34 +11,19 @@ import { giveWay, readPrices, type Collector } from "./pass.ts";
 import { rankingsDone, storedIndex } from "./refresh.ts";
 import { pastReport } from "./reports.ts";
 import { allSymbols } from "./symbols.ts";
-import { KEPT } from "./yahoo.ts";
 
-/** The 12-month rating looks this many sessions back, and two years of prices are stored. */
-const REACH = 252;
 /** How long a past day nobody asks about is kept: it takes as much memory as the latest one. */
 const KEPT_FOR = 20 * 60_000;
 
-export interface PastDay {
-  day: string;
-  /** The sessions beside it that can be shown; null at either end. */
-  before: string | null;
-  after: string | null;
-  first: string;
-  last: string;
-}
-
-/** The latest session by `asked`, among those that can be shown: the last year's, without the latest one. */
+/** As the shared `sessionBy`, with an error where there is none. */
 export function sessionBy(asked: string, sessions: readonly string[]): PastDay {
-  // The index is stored from its beginning, the stocks only for so long.
-  const shown = sessions.slice(-KEPT).slice(REACH, -1);
-  const at = shown.findLastIndex((day) => day <= asked);
-  if (!shown.length) throw new HttpError(404, "There aren't enough prices stored to go back");
-  if (at < 0) throw new HttpError(404, `Days before ${shown[0]} can't be shown: a year of prices before them is needed`);
-  return { day: shown[at]!, before: shown[at - 1] ?? null, after: shown[at + 1] ?? null, first: shown[0]!, last: shown.at(-1)! };
+  const found = sessionIn(asked, sessions);
+  if (typeof found === "string") throw new HttpError(404, found);
+  return found;
 }
 
 export async function pastDay(asked: string): Promise<PastDay> {
-  if (!/^\d{4}-\d\d-\d\d$/.test(asked) || Number.isNaN(Date.parse(asked))) throw new HttpError(400, "Not a day");
+  if (!isDay(asked)) throw new HttpError(400, "Not a day");
   return sessionBy(asked, (await storedIndex(false)).map((b) => b.time));
 }
 

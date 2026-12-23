@@ -5,6 +5,7 @@ import { findSplit, foundSplits } from "./found-splits.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { yahooName } from "../shared/spark.ts";
+import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
 import type { History } from "../shared/types.ts";
 import { parseChart, type ChartAnswer } from "../shared/yahoo-chart.ts";
@@ -54,9 +55,6 @@ async function looked(client: typeof get, raw: History): Promise<History> {
   if (!day || raw.bars.length < 2 || after.bars[0]?.time !== day) return after;
   return await findSplit(raw, () => closeBefore(client, raw.symbol, day)) ? repaired(raw) : after;
 }
-
-/** Two years of sessions, which is as far back as anything over all stocks looks. */
-export const KEPT = 505;
 
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
 export async function recentHistory(symbol: string): Promise<History> {

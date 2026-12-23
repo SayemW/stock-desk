@@ -18,6 +18,7 @@ function host(current: string | null, held: string | null = null) {
   const nights: Record<string, Record<string, unknown>> = { one: night("2026-12-21", 70), two: night("2026-12-22", 75), "home-1": night("2026-12-21", 60), "home-2": night("2026-12-22", 65) };
   const asked: string[] = [], state = { current, held, nights, down: false, time: 0, changes: 0 };
   const files = makeFiles({
+    past: () => Promise.reject(new Error("Nobody asked for a past day")),
     async current() {
       asked.push("current");
       if (state.down) throw new TypeError("no connection");
@@ -72,7 +73,7 @@ test("a new night is looked for after half an hour, and only while someone is lo
   state.time = 29 * MINUTE;
   await files("status");
   state.time = 31 * MINUTE;
-  await files("status", undefined, false);
+  await files("status", undefined, { seen: false });
   await settled();
   assert.deepEqual([await combined(), asked], [70, ["current", "one/first"]]);
   await files("status");

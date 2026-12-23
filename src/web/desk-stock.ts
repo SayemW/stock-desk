@@ -4,11 +4,11 @@ import { INDEXES } from "../shared/market.ts";
 import type { StockValues, Value } from "../shared/measure-types.ts";
 import { MEASURES } from "../shared/measures.ts";
 import { daysBetween } from "../shared/periods.ts";
-import { financialsOf, historyOf, recentFinancials, type MarketFile } from "../shared/ready.ts";
+import { historyOf, recentFinancials, type MarketFile } from "../shared/ready.ts";
 import { priceFigures } from "../shared/series.ts";
 import type { Rated } from "../shared/strength.ts";
 import type { Bar, History, Row } from "../shared/types.ts";
-import type { byNight, Night } from "./night.ts";
+import type { Nightly } from "./night.ts";
 
 const INDEX = "^GSPC";
 const BLANK: Record<string, Value> = Object.fromEntries(MEASURES.map(({ id }) => [id, null]));
@@ -19,20 +19,20 @@ const GAP = 14;
 /** A file goes back two years, less a few days. */
 const FULL = 2 * 365 - GAP;
 /** Where the first day isn't known, a file that isn't full has all there is. */
-function hasOlder({ bars, firstTradeDate }: History): boolean {
+function hasOlder({ bars, firstTradeDate, fetchedAt }: History): boolean {
   const first = bars[0]?.time;
   if (first === undefined) return false;
-  return firstTradeDate === null ? daysBetween(first, bars.at(-1)!.time) > FULL : daysBetween(firstTradeDate, first) > GAP;
+  return firstTradeDate === null ? daysBetween(first, fetchedAt.slice(0, 10) || bars.at(-1)!.time) > FULL : daysBetween(firstTradeDate, first) > GAP;
 }
 
-async function indexBars(night: Night, symbol: string): Promise<Bar[]> {
+async function indexBars(night: Nightly, symbol: string): Promise<Bar[]> {
   const short = symbol === INDEX ? (await night.file<MarketFile>("market")).indexes[INDEX]! : await night.file<ShortBars>(`index/${symbol}`);
   return readBars(short);
 }
 
 const ofIndex = (symbol: string, bars: Bar[], fetchedAt: string): History => ({ symbol, bars, splits: [], firstTradeDate: null, fetchedAt });
 
-async function history(night: Night, symbol: string): Promise<History> {
+async function history(night: Nightly, symbol: string): Promise<History> {
   // Most charts have the S&P 500's line, so it doesn't wait for the table either.
   if (symbol === INDEX) return { ...ofIndex(symbol, await indexBars(night, symbol), (await night.file<MarketFile>("market")).updated ?? ""), older: true };
   if (isIndex(symbol)) return { ...ofIndex(symbol, await indexBars(night, symbol), (await night.table()).updated ?? ""), older: true };
@@ -41,28 +41,31 @@ async function history(night: Night, symbol: string): Promise<History> {
 }
 
 /** Every measure of one stock, null where it has none. */
-async function measures(night: Night, symbol: string): Promise<StockValues> {
-  const { measured, updated } = await night.stock(symbol);
+async function measures(night: Nightly, symbol: string): Promise<StockValues> {
+  const [measured, { updated }] = await Promise.all([night.measured(symbol), night.stock(symbol)]);
   return { asOf: measured.priceDay, updated, symbol, name: measured.name, values: { ...BLANK, ...measured.values } };
 }
 
-async function numbers(night: Night, symbol: string) {
+async function numbers(night: Nightly, symbol: string) {
   const [file, index] = await Promise.all([night.stock(symbol), indexBars(night, INDEX)]);
   // Only the Numbers panel asks for it, whose script this is part of.
   const { companyNumbers } = await import("./later.ts");
   // Its prices and the S&P 500's end on the same day, as both are of one night.
-  return file.company && companyNumbers(file.company, historyOf(file, ""), index, file.receipt ?? false);
+  return file.company && companyNumbers(file.company, historyOf(file, ""), index, file.receipt ?? false, night.day === null ? undefined : Date.parse(night.day));
 }
 
-export function makeAbout(ask: ReturnType<typeof byNight>) {
-  const of = <T>(question: (night: Night, symbol: string) => Promise<T>) => (symbol: string) => ask((night) => question(night, symbol));
+/** Puts a question to the night, or to a past day of it. */
+export type Ask = <T>(question: (night: Nightly) => Promise<T>) => Promise<T>;
+
+export function makeAbout(ask: Ask) {
+  const of = <T>(question: (night: Nightly, symbol: string) => Promise<T>) => (symbol: string) => ask((night) => question(night, symbol));
   return {
     measures: of(measures),
     /** By the first part of the address. */
     answers: {
       history: of(history),
       /** Undefined where the file lacks the older ones. */
-      financials: of(async (night, symbol) => financialsOf(await night.stock(symbol)) ?? undefined),
+      financials: of(async (night, symbol) => (await night.figures(symbol)) ?? undefined),
       /** Those there are, where the older ones are only on their way. */
       "recent-financials": of(async (night, symbol) => recentFinancials(await night.stock(symbol)) ?? undefined),
       company: of(numbers),
