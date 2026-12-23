@@ -43,6 +43,7 @@ ratings or alert levels.
 - Highs and lows marked with their prices, and earnings dates with the change. Pointing at one opens a card
   with the quarter's EPS and sales. Under Indicators you can
   switch on splits, the first trading day, an index's days of heavy selling, and average volume.
+- If a company has reported but SEC data is still pending, the quarter’s box shows the announcement date and “figures to follow”.
 - Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see
   red and green apart, which a test measures.
 - Over the chart, the company at a glance: last price and change, volume against its
