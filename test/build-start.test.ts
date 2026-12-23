@@ -7,7 +7,7 @@ import { startBuild } from "../src/functions/build-start.ts";
 const KEY = "the-key";
 /** Tuesday 22 December 2026, 22:17 UTC: an hour and a quarter after the close. */
 const EVENING = Date.parse("2026-12-22T22:17:00Z");
-const ago = (minutes: number, status: string) => ({ status, created_at: new Date(EVENING - minutes * 60_000).toISOString() });
+const ago = (minutes: number, status: string, conclusion: string | null = null) => ({ status, conclusion, created_at: new Date(EVENING - minutes * 60_000).toISOString() });
 
 /** A host with this night online, and a GitHub with these runs. */
 async function start({ night = "2026-12-21-f1-2230", runs = [], key = KEY, now = EVENING, had = 200, answer = 204 }: { night?: string | null; runs?: object[]; key?: string; now?: number; had?: number; answer?: number | Error } = {}) {
@@ -46,8 +46,10 @@ test("a night whose jump was unexplained is made once more in the morning, and o
 
 test("a build under way is enough, and so is one tried within the hour; one that hangs isn't", async () => {
   assert.equal((await start({ runs: [ago(100, "in_progress")] })).started, 0);
-  assert.equal((await start({ runs: [ago(20, "completed")] })).started, 0);
-  assert.equal((await start({ runs: [ago(60, "completed")] })).started, 1);
+  assert.equal((await start({ runs: [ago(20, "completed", "failure")] })).started, 0);
+  assert.equal((await start({ runs: [ago(60, "completed", "failure")] })).started, 1);
+  // Ended well, and still no night: Yahoo lacked the day.
+  assert.deepEqual([(await start({ runs: [ago(20, "completed", "success")] })).started, (await start({ runs: [ago(5, "completed", "success")] })).started], [1, 0]);
   assert.equal((await start({ runs: [ago(24 * 60, "waiting")] })).started, 1);
   assert.equal((await start({ had: 500, runs: [ago(1, "queued")] })).started, 1, "one too many does no harm");
 });

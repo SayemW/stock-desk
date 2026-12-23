@@ -12,12 +12,14 @@ export const BUILD_START = "17,37,57 0,3,6,9,12,22 * * *";
 /** This one workflow, on main, and nothing else: the key could start the others too. */
 const WORKFLOW = "https://api.github.com/repos/SayemW/stock-desk/actions/workflows/daily.yml";
 const HOUR = 3_600_000;
-/** One start an hour, also after a build that failed at once. */
+/** One start an hour, also after a build that failed at once: GitHub may send a mail for each. */
 const REST = 55 * 60_000;
+/** One that ended well without a night only found that Yahoo lacks the day, in a minute, so the next try may follow. */
+const SHORT_REST = 15 * 60_000;
 /** A build and its night take six hours at most. What is older and still open hangs, and holds up nothing. */
 const LONGEST = 9 * HOUR;
 
-interface Run { status: string; created_at: string }
+interface Run { status: string; conclusion: string | null; created_at: string }
 export type Ask = (address: string, init: RequestInit) => Promise<Response>;
 
 /** What the night that is online is called; null where that can't be told. */
@@ -30,7 +32,10 @@ async function nightOnline({ NIGHT, ADDRESS }: Env): Promise<string | null> {
   }
 }
 
-const isEnough = ({ status, created_at: made }: Run, now: number) => now - Date.parse(made) < (status === "completed" ? REST : LONGEST);
+function isEnough({ status, conclusion, created_at: made }: Run, now: number): boolean {
+  const lasts = status !== "completed" ? LONGEST : conclusion === "success" ? SHORT_REST : REST;
+  return now - Date.parse(made) < lasts;
+}
 
 /**
  * Starts the build where a night is due and no build is under way. What it returns goes into the

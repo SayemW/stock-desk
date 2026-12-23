@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { breadthBuilder, sellingDays } from "../src/shared/market.ts";
+import { breadthBuilder, sellingDays, unknownDay } from "../src/shared/market.ts";
 import type { Bar } from "../src/shared/types.ts";
 
 const day = (i: number) => new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10);
@@ -20,6 +20,19 @@ test("a selling day is forgotten after 25 sessions, or a 5% rise", () => {
   assert.deepEqual(sellingDays(bars([...old, [99, 10]])), []);
   assert.deepEqual(sellingDays(bars([[100, 10], [99, 20], [103.9, 10]])), [day(1)]);
   assert.deepEqual(sellingDays(bars([[100, 10], [99, 20], [104, 10], [101, 5]])), []);
+});
+
+test("a fall with far less volume than usual isn't known yet, on the newest day alone", () => {
+  // The S&P 500 as Yahoo gave it from the evening of 22 December 2026 on, in billions.
+  const before: [number, number][] = [[7302, 5.13], [7310, 4.99], [7301, 8.88], [7349, 5.26]];
+  const last = (close: number, volume: number) => bars([...before, [close, volume]]);
+  assert.equal(unknownDay(last(7318, 2.68)), day(4));
+  assert.deepEqual([unknownDay(last(7345, 2.68)), unknownDay(last(7318, 4.4)), unknownDay(last(7318, 5.4))], [null, null, null], "hardly a fall, a quiet day, and one that counts");
+  assert.equal(unknownDay(bars([...before, [7318, 2.68], [7330, 5.1]])), null);
+  const short = last(7318, 2.4);
+  short.at(-1)!.time = "2026-12-24";
+  assert.equal(unknownDay(short), null, "a half day has little volume");
+  assert.deepEqual([unknownDay([]), unknownDay(last(7318, 2.68).slice(-1))], [null, null]);
 });
 
 test("breadth counts stocks above their averages, up and down, and at new highs and lows", () => {
