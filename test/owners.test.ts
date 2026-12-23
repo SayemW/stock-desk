@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { jsonFile } from "../scripts/daily-files.ts";
-import { archives, checkQuarters } from "../scripts/owner-counts.ts";
+import { archives, checkQuarters, checkShared } from "../scripts/owner-counts.ts";
+import { positionsOf } from "../scripts/owner-releases.ts";
 import { ownersShown, type OwnerFile, type StockOwners } from "../src/shared/owners.ts";
 
 /** Stands in for the project's releases. */
@@ -100,12 +101,12 @@ test("the published counts are taken once, and a broken download changes nothing
 type Report = { id: string; day: string; filed?: string; sub?: string; series?: string; cik?: string; name?: string; holds: [cusip: string, shares: number, ticker: string, more?: Record<string, string>][] };
 
 /** SEC's five files with these reports, zipped as SEC does. */
-function archive(folder: string, reports: Report[]): string {
+function archive(folder: string, reports: Report[]): void {
   const rows: Record<string, string[][]> = {
     SUBMISSION: [["ACCESSION_NUMBER", "FILING_DATE", "SUB_TYPE", "REPORT_DATE"]],
     REGISTRANT: [["ACCESSION_NUMBER", "CIK", "REGISTRANT_NAME"]],
     FUND_REPORTED_INFO: [["ACCESSION_NUMBER", "SERIES_NAME", "SERIES_ID"]],
-    FUND_REPORTED_HOLDING: [["ACCESSION_NUMBER", "HOLDING_ID", "ISSUER_CUSIP", "BALANCE", "UNIT", "PERCENTAGE", "PAYOFF_PROFILE", "ASSET_CAT"]],
+    FUND_REPORTED_HOLDING: [["ACCESSION_NUMBER", "HOLDING_ID", "ISSUER_CUSIP", "BALANCE", "UNIT", "PERCENTAGE", "PAYOFF_PROFILE", "ASSET_CAT", "CURRENCY_CODE", "CURRENCY_VALUE"]],
     IDENTIFIERS: [["HOLDING_ID", "IDENTIFIERS_ID", "IDENTIFIER_TICKER"]],
   };
   let id = 0;
@@ -113,30 +114,34 @@ function archive(folder: string, reports: Report[]): string {
     rows.SUBMISSION!.push([accession, filed, sub, day]);
     rows.REGISTRANT!.push([accession, cik, `Trust ${cik}`]);
     rows.FUND_REPORTED_INFO!.push([accession, name, series]);
-    for (const [cusip, shares, ticker, more = {}] of holds) {
-      const { unit = "NS", side = "Long", kind = "EC" } = more;
-      rows.FUND_REPORTED_HOLDING!.push([accession, String(++id), cusip, String(shares), unit, "1.5", side, kind]);
+    for (const [cusip, shares, ticker, more] of holds) {
+      const { unit, side, kind, currency, price } = { unit: "NS", side: "Long", kind: "EC", currency: "USD", price: "10", ...more };
+      rows.FUND_REPORTED_HOLDING!.push([accession, String(++id), cusip, String(shares), unit, "1.5", side, kind, currency, String(shares * Number(price))]);
       if (ticker) rows.IDENTIFIERS!.push([String(id), String(id), ticker]);
     }
   }
   for (const [name, lines] of Object.entries(rows)) writeFileSync(join(folder, `${name}.tsv`), lines.map((l) => l.join("\t") + "\n").join(""));
-  const zip = join(folder, "archive.zip");
-  execFileSync("zip", ["-q", "-j", zip, ...Object.keys(rows).map((n) => join(folder, `${n}.tsv`))]);
-  return zip;
+  execFileSync("zip", ["-q", "-j", join(folder, "archive.zip"), ...Object.keys(rows).map((n) => join(folder, `${n}.tsv`))]);
 }
 
 const A = "111111111", B = "222222222", C = "333333333";
 
-test("counting: a fund's latest report near the quarter's end, trusts without a series, and tickers most agree on", async (t) => {
+/** Counts these quarters in a new folder, and all of them together. */
+async function counting(reports: Record<string, Report[]>, tickers: string[] = []): Promise<OwnerFile | null> {
   const made = await import("../scripts/owners.ts").catch(() => null);
-  if (!made) return t.skip("DuckDB isn't there");
+  if (!made) return null;
   const dir = mkdtempSync(join(tmpdir(), "stock-desk-funds-"));
-  const quarter = async (day: string, reports: Report[]) => {
+  for (const [day, of] of Object.entries(reports)) {
     const folder = join(dir, `in-${day}`);
     mkdirSync(folder);
-    await made.count(day, archive(folder, reports), folder, join(dir, `positions-${day}.parquet`));
-  };
-  await quarter("2026-06-30", [
+    archive(folder, of);
+    await made.count(day, folder, join(dir, positionsOf(day)), tickers);
+  }
+  return made.together(dir);
+}
+
+test("counting: a fund's latest report near the quarter's end, trusts without a series, and tickers most agree on", async (t) => {
+  const june: Report[] = [
     { id: "a", day: "30-JUN-2026", series: "S1", name: 'The "One" Fund', holds: [[A, 100, "new"], [A, 50, ""], [B, 7, "BF/B"]] },
     { id: "b", day: "30-JUN-2026", series: "S2", name: "Two", holds: [[A, 70, "NEW"], [B, 9, "BF-B"], [C, 1, "CCC"]] },
     // Put right by a later report of the same day.
@@ -151,13 +156,14 @@ test("counting: a fund's latest report near the quarter's end, trusts without a 
     { id: "i", day: "30-JUN-2026", cik: "0000000002", series: "N/A", name: "N/A", holds: [[A, 400, "NEW"]] },
     // None of these is a share that the fund has.
     { id: "j", day: "30-JUN-2026", series: "S7", name: "Seven", holds: [[A, 5, "NEW", { side: "Short" }], [A, 5, "NEW", { unit: "PA" }], [A, 5, "NEW", { kind: "DE" }], [A, 0, "NEW"]] },
-  ]);
-  await quarter("2026-03-31", [
+  ], march: Report[] = [
     { id: "a", day: "31-MAR-2026", series: "S1", name: "One", holds: [[A, 80, "OLD"]] },
     { id: "b", day: "31-MAR-2026", series: "S2", name: "Two", holds: [[A, 90, "OLD"], [C, 5, "XX"]] },
     { id: "c", day: "31-MAR-2026", series: "S3", name: "Three", holds: [[C, 5, "YY"]] },
-  ]);
-  const { quarters, stocks } = await made.together(dir);
+  ];
+  const all = await counting({ "2026-06-30": june, "2026-03-31": march });
+  if (!all) return t.skip("DuckDB isn't there");
+  const { quarters, stocks } = all;
   assert.deepEqual(quarters, [{ day: "2026-06-30", funds: 7 }, { day: "2026-03-31", funds: 2 }]);
   // One fund alone, or funds that don't agree, tell no ticker. Last quarter's name counts for today's.
   assert.deepEqual(Object.keys(stocks), ["BF.B", "NEW"]);
@@ -167,4 +173,40 @@ test("counting: a fund's latest report near the quarter's end, trusts without a 
     ["Trust 0000884394", 0, [500, 0], 1.5], ["Trust 0000000002", 0, [400, 0], 1.5], ['The "One" Fund', 0, [150, 80], 3],
     ["Two", 0, [70, 90], 1.5], ["Three", 0, [30, 0], 1.5], ["Four", -1, [20, 0], 1.5], ["Five", 1, [10, 0], 1.5],
   ]);
+});
+
+/** So many funds, each with these. */
+const funds = (from: number, many: number, holds: Report["holds"], day = "30-JUN-2026"): Report[] =>
+  Array.from({ length: many }, (_, i) => ({ id: `${day}-${from + i}`, day, series: `S${from + i}`, name: `Fund ${from + i}`, holds }));
+
+test("counting: a company abroad with the same ticker is left out, and shares held from abroad count", async (t) => {
+  const toronto = { currency: "CAD" }, all = await counting({ "2026-06-30": [
+    ...funds(1, 5, [[A, 100, "KEY"], [B, 10, "RY"]]),
+    // The other KEY; one fund reports all it has in dollars.
+    ...funds(10, 40, [[C, 7, "KEY", toronto]]), ...funds(50, 1, [[C, 7, "KEY"]]),
+    // The same shares of Royal Bank, bought in Toronto, and one that has another ticker there.
+    ...funds(60, 20, [[B, 1, "RY", toronto], ["444444444", 2, "CCO", toronto]]), ...funds(80, 3, [["444444444", 3, "CCJ"]]),
+    // Those who have it in dollars don't say its ticker, the others do.
+    ...funds(90, 3, [["555555555", 1, ""]]), ...funds(95, 3, [["555555555", 1, "LSPD", toronto]]),
+  ] });
+  if (!all) return t.skip("DuckDB isn't there");
+  assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, [o.funds[0], o.shares[0]![1]]])), { CCJ: [23, 49], KEY: [5, 500], LSPD: [6, 6], RY: [25, 70] });
+});
+
+test("counting: under a new name a stock is found by today's ticker, though funds still use the old", async (t) => {
+  const reports = { "2026-06-30": [...funds(1, 5, [[A, 1, "BNY"]]), ...funds(6, 9, [[A, 1, "BK"], [B, 1, "CCC"]]), ...funds(20, 1, [[B, 1, "BNY"]])], "2026-03-31": funds(1, 4, [[A, 1, "BK"]], "31-MAR-2026") };
+  const of = async (tickers: string[]) => { const all = await counting(reports, tickers); return all && Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, o.funds])); };
+  const now = await of(["BNY"]);
+  if (!now) return t.skip("DuckDB isn't there");
+  assert.deepEqual(now, { BNY: [14, 4], CCC: [10, null] });
+  assert.deepEqual(await of([]), { BK: [null, 4], CCC: [10, null] }, "without the tickers of today");
+});
+
+test("counting stops where many tickers have two issuers at different prices", async (t) => {
+  t.mock.method(console, "log", () => {});
+  checkShared(["CLBK"]);
+  assert.throws(() => checkShared(Array.from({ length: 11 }, (_, i) => `S${i}`)), /11 tickers/);
+  const pairs = (price: string): Report["holds"] => Array.from({ length: 11 }, (_, i) => [[`${100000 + i}AA1`, 1, `T${"ABCDEFGHIJK"[i]}`], [`${200000 + i}AA1`, 1, `T${"ABCDEFGHIJK"[i]}`, { price }]] as Report["holds"]).flat();
+  if (!(await counting({ "2026-06-30": funds(1, 2, pairs("11")) }))) return t.skip("DuckDB isn't there");
+  await assert.rejects(counting({ "2026-06-30": funds(1, 2, pairs("20")) }), /11 tickers/);
 });

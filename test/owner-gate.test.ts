@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gate, overAll, uncounted } from "../scripts/owner-gate.ts";
-import { counted } from "../scripts/owner-releases.ts";
+import { counted, positionsOf } from "../scripts/owner-releases.ts";
 import type { OwnerFile } from "../src/shared/owners.ts";
 
 const DAY = "2026-06-30", STOCKS = 2000;
@@ -42,7 +42,7 @@ test("the first quarter has none before it to compare with", () => {
 
 test("new is what SEC lists and nobody has counted, and a page that stopped is noticed", () => {
   const listed = [{ day: DAY }, { day: "2026-03-31" }], now = Date.parse("2026-10-11");
-  const names = ["manifest.json", "positions-2026-03-31.parquet", "positions-2026-03-31.txt"];
+  const names = ["manifest.json", positionsOf("2026-03-31"), "positions-2026-06-30.parquet", "positions-2-2026-06-30.txt"];
   assert.deepEqual(uncounted(listed, counted(names), now), [DAY]);
   assert.deepEqual(uncounted(listed, [DAY, "2026-03-31"], now), []);
   assert.throws(() => uncounted([], [], now), /lists no files/);
