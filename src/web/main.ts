@@ -9,6 +9,7 @@ import { areNear, fetchAhead } from "./files.ts";
 import { likely, makeAhead, onRest } from "./ahead.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api } from "./api.ts";
+import { loadAhead, mayBeginAnew } from "./build.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
@@ -28,7 +29,7 @@ import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
 import { setupPrinting } from "./print.ts";
-import { followRankings, NONE, type Rankings } from "./rankings.ts";
+import { followRankings, NONE, type Late, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
 import { makeRowActions } from "./row-actions.ts";
 import { makeRowLoader } from "./row-loader.ts";
@@ -154,10 +155,20 @@ const rowActions = makeRowActions($("#tablewrap"), {
 });
 table.picks.changed = rowActions.show;
 
-function setRankings(next: Rankings, progress: string) {
+/** When the prices on the screen are from; "" until one has moved, as all weekend. */
+let livePrices = "";
+function sayAsOf() {
+  const { day } = rankings;
+  $("#asof").textContent = [livePrices && `Prices ${livePrices}`, day && `${livePrices ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");
+}
+
+function setRankings(next: Rankings, progress: string, late?: Late | null) {
   const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
   $("#download").textContent = progress;
+  $("#late").textContent = late ? `Data of ${dayText(late.day)}` : "";
+  $("#late").title = late?.text ?? "";
+  sayAsOf();
   panels.refresh("technical");
   // The groups are worked out along with the ratings: just after the start there are none yet.
   if (newer) panels.refresh("industry");
@@ -169,9 +180,8 @@ function setRankings(next: Rankings, progress: string) {
 function showLive(answer: LiveAnswer) {
   stock.update(answer);
   table.setLive(answer.quotes);
-  const prices = pricesAsOf(answer);
-  const day = rankings.day;
-  $("#asof").textContent = prices && `Prices ${prices}${day ? ` · ratings ${dayText(day)}` : ""}`;
+  livePrices = pricesAsOf(answer);
+  sayAsOf();
 }
 
 const typing = (target: EventTarget | null) =>
@@ -208,6 +218,7 @@ function onKey(event: KeyboardEvent) {
 const lookUpRankings = followRankings(setRankings);
 
 document.addEventListener("new-night", () => {
+  void mayBeginAnew();
   // A past day stays as it is.
   if (pastDay()) return;
   forget();
@@ -226,7 +237,7 @@ function onAnotherDay(stepped: boolean) {
   forget();
   rows.cancel();
   table.clear();
-  $("#asof").textContent = "";
+  livePrices = "";
   // Going from day to day is one step for the browser's Back button.
   const written = readAddress(location.hash).day === pastDay();
   if (stock.symbol && !written) history[stepped && pastDay() ? "replaceState" : "pushState"](null, "", "#" + addressOf(stock.symbol));
@@ -309,3 +320,4 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
+loadAhead();

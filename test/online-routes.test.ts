@@ -12,7 +12,7 @@ import { whoAsks } from "../src/functions/who.ts";
 function open() {
   const { d1: db, sqlite } = testD1();
   const sessions = sessionsIn(db, "anyone", { starting: [(d, person) => startOwn(d, person, [starterList])], forgetting: [forgetOwn] });
-  const limits = makeLimits(db, undefined), app = ownRoutes(db, whoAsks(sessions, makeTickets("trial"), limits).bySession, limits);
+  const limits = makeLimits(db, undefined), app = ownRoutes(db, whoAsks(sessions, makeTickets("trial"), limits, async () => {}).bySession, limits);
   async function signIn(name: string) {
     const token = await sessions.begin({ google: name, name }, ""), { id } = (await sessions.find(token))!;
     return async (method: string, path: string, body?: unknown, meant = id) => {
@@ -22,6 +22,16 @@ function open() {
   }
   return { app, sqlite, sessions, signIn };
 }
+
+test("the page hears whether the host checks the alerts, with everything else that is new", async (t) => {
+  const { sqlite, signIn } = open(), ann = await signIn("ann");
+  const now = Date.parse("2026-12-22T17:30:00Z");
+  sqlite.prepare("UPDATE alert_checks SET checked = ?").run(now - 20 * 60_000);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  assert.equal((await ann("GET", "/own")).body.unchecked, now - 20 * 60_000);
+  sqlite.prepare("UPDATE alert_checks SET checked = ?").run(now);
+  assert.equal((await ann("GET", "/own")).body.unchecked, null);
+});
 
 test("an account begins with the starter list, whatever is asked for first", async () => {
   const { signIn } = open(), ann = await signIn("ann"), ben = await signIn("ben");

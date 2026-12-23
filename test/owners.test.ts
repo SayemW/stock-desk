@@ -19,7 +19,7 @@ const server = createServer((req, res) => {
 await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 server.unref();
 process.env.PUBLISHED = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-const { owners, storeOwners, updateOwners } = await import("../src/server/owners.ts");
+const { owners, storeOwners, takeOwners, updateOwners } = await import("../src/server/owners.ts");
 const { db } = await import("../src/server/db.ts");
 
 test("SEC's page gives the newest eight files, each of the quarter before the one it was filed in", () => {
@@ -77,6 +77,7 @@ test("a new file takes the old one's place whole, or not at all", async () => {
 test("the published counts are taken once, and a broken download changes nothing", async (t) => {
   t.mock.method(console, "error", () => {});
   assert.equal(await updateOwners(), false, "nothing published");
+  assert.equal(await takeOwners(), false, "which is no fault");
   const dir = mkdtempSync(join(tmpdir(), "stock-desk-published-"));
   const publish = async (name: string, funds: number) => {
     const packed = await jsonFile(name, { quarters: QUARTERS, stocks: { AAPL: { ...stock([null, null]), funds: [funds, 1] } } }, dir);
@@ -92,6 +93,7 @@ test("the published counts are taken once, and a broken download changes nothing
   const { name } = await publish("owners-2", 8);
   site.set(`/download/owners/${name}`, "something else");
   assert.equal(await updateOwners(), false);
+  await assert.rejects(takeOwners());
   assert.equal(await funds(), 7);
 });
 

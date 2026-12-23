@@ -27,6 +27,7 @@ test("a rule needs the limits its measure takes, and a missing value fails it", 
   assert.ok(validRule({ measure: "business", grades: ["A", "B"] }));
   assert.ok(!validRule({ measure: "business", grades: ["F"] }));
   assert.ok(!validRule({ measure: "pressure", grades: ["A"] }), "not shown any more");
+  assert.ok(!validRule({ measure: "industryRating", min: 60 }), "not shown any more");
   assert.ok(!validRule({ measure: "business", grades: ["A+"] }));
   assert.ok(validRule({ measure: "longAverages", is: false }));
   assert.ok(validRule({ measure: "firstTrade", from: "2025-01-01" }));

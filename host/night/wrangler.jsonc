@@ -1,0 +1,13 @@
+// The second Worker of the online version: one night's ready-made files and nothing else, no code. They
+// hold prices, so it has no address: only the app's Worker reaches it, by the binding NIGHT, and that asks
+// who wants to know. So page and night are sent each by itself.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "stock-desk-night",
+  "compatibility_date": "2026-12-01",
+  // Without these two anybody could read every price. A test holds them, and that no route is named here.
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "files", "html_handling": "none", "not_found_handling": "none" },
+  "observability": { "enabled": false }
+}

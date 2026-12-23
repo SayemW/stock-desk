@@ -17,12 +17,18 @@
     // Everything goes through the functions but what is named here, so a new file is closed until somebody opens it.
     // A test holds this list against what the page is made of.
     "run_worker_first": [
-      "/*", "!/main.js", "!/part-*.js", "!/page.css", "!/style.css", "!/sign-in.js", "!/push.js",
+      "/*", "!/main.js", "!/part-*.js", "!/page.css", "!/style.css", "!/sign-in.js", "!/push.js", "!/build.json",
       "!/sign-in.html", "!/privacy.html", "!/help.html",
       "!/logo.svg", "!/favicon.svg", "!/icon-180.png", "!/icon-512.png", "!/app.webmanifest"
     ]
   },
-  "d1_databases": [{ "binding": "DB", "database_name": "stock-desk", "database_id": "set-when-there-is-an-account", "migrations_dir": "../migrations" }],
+  // The night's files, in a Worker of their own without an address (night/wrangler.jsonc). It has to be there first.
+  "services": [{ "binding": "NIGHT", "service": "stock-desk-night" }],
+  // Past days have one of their own: the night writes into it, and never into the one with people in it.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "stock-desk", "migrations_dir": "../migrations" },
+    { "binding": "PAST", "database_name": "stock-desk-past", "migrations_dir": "../migrations-past" }
+  ],
   // Calls a minute, by person and by address.
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1", "simple": { "limit": 120, "period": 60 } }],
   // As in src/functions/timed.ts.

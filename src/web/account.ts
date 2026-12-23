@@ -4,10 +4,10 @@ import { $ } from "./dom.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import { kindOf } from "./own-items.ts";
-import { ENDED, forgetFiles, goSignIn } from "./place.ts";
+import { ENDED, forgetFiles, goSignIn, WORKER } from "./place.ts";
 import { endSession, makeSync, serverFor } from "./sync.ts";
 
-interface Me { signIn: boolean; id: number | null; name: string | null }
+interface Me { signIn: boolean; id: number | null; name: string | null; /** Whether the app is theirs, at its public address. */ isOwner?: boolean }
 
 /** Also on coming back to the page. Each time is one of the calls that a day has for everybody. */
 const EVERY = 5 * 60_000;
@@ -52,7 +52,7 @@ async function leave(path: string, person: string) {
   location.reload();
 }
 
-function showMenu({ id, name }: Me, sync: ReturnType<typeof makeSync>) {
+function showMenu({ id, name, isOwner }: Me, sync: ReturnType<typeof makeSync>) {
   const box = $("#account");
   box.hidden = false;
   const button = (text: string, act: () => void) => {
@@ -64,6 +64,7 @@ function showMenu({ id, name }: Me, sync: ReturnType<typeof makeSync>) {
   const person = String(id);
   box.replaceChildren(
     el("span", name ?? ""),
+    ...(isOwner ? [button("Numbers", () => location.assign("/numbers"))] : []),
     button("Sign out", () => void (async () => {
       const here = own.person === person;
       if (here) await sync.now();
@@ -97,6 +98,12 @@ function keepInStep(sync: ReturnType<typeof makeSync>) {
   void sync.now().then(sayLeft);
 }
 
+/** The worker keeps the page for when there is no network. Told at each visit, as another build may be there. */
+async function keepForOffline() {
+  await navigator.serviceWorker?.register(WORKER);
+  (await navigator.serviceWorker?.ready)?.active?.postMessage("keep");
+}
+
 export async function startAccount() {
   // Signed in or out in another tab, or as someone else: this one shows the same.
   window.addEventListener("storage", ({ key, newValue }) => { if (key === "own-person" && newValue !== own.person) location.reload(); });
@@ -123,7 +130,10 @@ export async function startAccount() {
     sessionStorage.removeItem(ENDED);
     return;
   }
-  if (String(me.id) === own.person) return keepInStep(sync);
+  if (String(me.id) === own.person) {
+    void keepForOffline();
+    return keepInStep(sync);
+  }
   try {
     await own.signedIn(String(me.id), serverFor(String(me.id)));
     location.reload();

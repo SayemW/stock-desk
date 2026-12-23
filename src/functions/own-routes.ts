@@ -3,6 +3,7 @@
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
+import { alertChecks, uncheckedSince } from "./alert-store.ts";
 import type { Database } from "./d1.ts";
 import type { Limits } from "./limits.ts";
 import { changeLists, readLists, STARTER, type Change } from "./lists.ts";
@@ -57,7 +58,9 @@ export function ownRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["b
 
   app.get("/own", bySession, async (c) => {
     const person = c.get("person"), since = readSince(c.req.query("since"));
-    return c.json(await changes(db, person, since));
+    const [answer, { checked }] = await Promise.all([changes(db, person, since), alertChecks(db)]);
+    // The host checks the alerts, so the page doesn't, and says when they weren't.
+    return c.json({ ...answer, unchecked: uncheckedSince(checked) });
   });
   app.post("/own", bySession, most(LIMITS.all), async (c) => {
     const person = c.get("person"), items = await readItems(c);

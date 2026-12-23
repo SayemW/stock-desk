@@ -29,10 +29,12 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
 
 - **Two years and not five** in a stock's file, until we know how long the upload takes: it is 24 MB a night instead of 60. The rest of
   the history is asked for when somebody looks further back.
-- **No file holds the closing prices of all stocks.** A length nobody made a file for is said to be missing, not guessed.
+- **One file holds the last close of every stock: `first`,** as the list sorts and screens by it. Past days hold that day's.
+- A length nobody made a file for is said to be missing, not guessed.
 - **Every file with a price goes through the sign-in check,** `first`, `table`, `period` and `past` too. A new kind of file is closed until somebody opens it.
 - Files are zipped the night before and handed on unread.
-- `past/DAY` counts once however many nights are held, but may have to be sent again each night. If so, it goes to D1, a row a day.
+- **`past/DAY` is in a database of its own (D1, `migrations-past`), not among the files,** which are sent anew each night. A day is 11 rows of zipped text, about 1 MB; 250 days are about 240 MB of the 500 that a free database holds. A person can open 40 different ones a day, as each has a price of every stock.
+  `scripts/ready-past.ts` writes what puts them there, and what clears away the days that can't be shown any more. A night sends the latest ten, so that up to nine nights left out in a row are made up for. `pastOf` in `shared/ready-past.ts` reads the answer, at home too.
 
 ## The functions
 
@@ -43,7 +45,7 @@ allows on a first call. Google is asked for no e-mail address.
 | Function | Notes |
 |---|---|
 | sign-in, session, deleting an account | Google only. Deleting takes everything with that person in it |
-| files | the sign-in check and a most of different stocks a day per person, then the file |
+| files | the sign-in check and a most of different stocks and past days a day per person, then the file |
 | own things | by person and time, asked for on coming back and every five minutes |
 | live prices | 20 stocks a request to Yahoo, one answer for everybody for a minute; while the market is closed only the open stock's price outside regular trading (`shared/outside-hours.ts`), one request for one stock |
 | long history, minutes, news | the answer handed on unread; the browser reads it |
@@ -61,17 +63,48 @@ large and the app doesn't need it.
 
 ```sh
 npm run build && DATA_DIR=... node scripts/ready.ts /some/new/folder      # holds prices: keep it to yourself
-node scripts/host-files.ts /some/new/folder 2026-12-22-2230               # into host/files
+node scripts/host-files.ts /some/new/folder 2026-12-22-f1-2230            # into host/files and host/night/files
 node test/google.ts 4700 &                                                # stands in for Google
 cd host && npm ci
 printf 'GOOGLE_CLIENT_ID=trial\nGOOGLE_CLIENT_SECRET=trial\nADDRESS=http://localhost:4600\nWHO=anyone\nGOOGLE_STAND_IN=http://localhost:4700\n' > .dev.vars
 npm run tables && npm run dev
 ```
 
-The settings are in `host/wrangler.jsonc`. Every address goes through the functions except the page's own files, which are named there. Of a
+**There are two Workers.** `stock-desk` (`host/wrangler.jsonc`) has the code and the page. `stock-desk-night` (`host/night/wrangler.jsonc`) has one
+night's files and no code. It has no address: only `stock-desk` reaches it, by the binding `NIGHT`, after asking who wants to know. So new code needs no
+night's files, and a night needs no new code. The night's Worker has to be there before the code that asks it. **A tables' change only adds:** then
+the code from before still runs, and one can go back to it. A test holds both.
+
+Every address of `stock-desk` goes through the functions except the page's own files, which are named there. Of a
 night's files only the kinds named in `src/functions/files.ts` are given out: `known` holds the last close of every stock and is for the check
 of the alerts alone. **Only tonight's set is sent,** not last night's too: keeping that would mean storing prices somewhere between two nights.
 A page that is open meanwhile begins anew with the new set.
+
+## When the page and the night don't fit each other
+
+Page, functions and night change at different times, and pages stay open for days. So:
+
+- **The form of the files has a number,** `FORM` in `src/shared/ready.ts`, and each night carries it in its name: `2026-12-22-f1-2230`. A page doesn't
+  take a night of another form. It stays with the one it has, and begins anew as soon as its newer build is there.
+- **`test/form.txt` holds the form,** read from the types. If a change alters it, `test/form.test.ts` fails and says what to do: raise `FORM` where
+  an open page couldn't read the new files, or only take over the new text where it could (a field that may be missing).
+- **With a new `FORM` the night goes first and the code right after it,** never the code alone: it would find no night that it can read.
+- **Past days are never made anew,** so `pastOf` has to go on reading every form that a kept day may have, whatever `FORM` says.
+- **An open page finds a newer build by `build.json`** (`src/web/build.ts`). It takes it with a new night, once a day, when nobody is looking at it. It
+  doesn't while somebody is typing or a window is open in it. What a click opens is fetched a few seconds after the page has opened, so an upload can't take it away.
+
+## Sending it
+
+The workflow "Upload to the host" does it, by hand only: `scripts/night.ts` makes the night's files, `scripts/upload.ts` sends the tables, then the
+code and the files together. **Its key is in the GitHub environment `host`,** which only `main` may use.
+Everything else that's secret is typed in at the host itself and stays there. The two databases are found by their names, `stock-desk` and
+`stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
+
+**If an upload went wrong,** the workflow "Put the version before back online" changes code, page and files back together, in a minute or two. The
+databases stay as they are. **The settings typed in at the host go back as well,** so look at `INVITED` afterwards if it was changed since.
+
+**All that a night sends is made by `scripts/night.ts NEW_FOLDER [PAST_DAYS]`:** the files, the night's name and the past days, from the day's release and
+Yahoo's prices. It takes about an hour, needs no key and asks SEC nothing. If the release isn't out, or the day isn't whole, it ends with an error.
 
 ## What isn't known until the user's account tries it
 

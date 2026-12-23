@@ -18,9 +18,14 @@ export function backToPlace() {
 
 /** The name of the night whose files this browser keeps, and the store they're in (files.ts). */
 export const NIGHT = "night", STORE = "nights";
+/** The page itself, for opening it without the network (offline.ts). */
+export const PAGE_STORE = "page";
 
-/** Nothing with a price stays behind in the browser of someone who isn't signed in any more. */
+/** Nothing with a price stays behind in the browser of someone who isn't signed in any more, and the app doesn't open without the network either. */
 export async function forgetFiles() {
   localStorage.removeItem(NIGHT);
-  if (typeof caches !== "undefined") await caches.delete(STORE).catch(() => false);
+  if (typeof caches !== "undefined") await Promise.all([STORE, PAGE_STORE].map((name) => caches.delete(name).catch(() => false)));
 }
+
+/** What the browser runs beside the page (push.ts). */
+export const WORKER = "/push.js";

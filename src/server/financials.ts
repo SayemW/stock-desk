@@ -3,6 +3,7 @@ import { epsChangeFrom, percentChange } from "../shared/series.ts";
 import { commonProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
 import { credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
+import type { OwnFile } from "./filing-facts.ts";
 import { SALES_TAGS, salesOf } from "./sales.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
 
@@ -13,6 +14,8 @@ export interface Report {
   /** The end of the period it covers, and the day it was filed. */
   end: string;
   filed: string;
+  /** The file with its figures, where it has one. */
+  file?: OwnFile;
 }
 
 /** Tags in order of preference: for each period the first that has it wins. */
@@ -23,10 +26,11 @@ const EPS_TAGS = [
   "us-gaap:NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted",
   "ifrs-full:DilutedEarningsLossPerShare",
   "ifrs-full:BasicAndDilutedEarningsLossPerShare",
+  "ifrs-full:BasicEarningsLossPerShare",
 ];
-const DILUTED_TAGS = EPS_TAGS.slice(0, 2);
+const DILUTED_TAGS = [...EPS_TAGS.slice(0, 2), "ifrs-full:DilutedEarningsLossPerShare"];
 /** The same figure for a company with no discontinued business, and all that many of them give. */
-const CONTINUING_TAGS = ["us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare"];
+const CONTINUING_TAGS = ["us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare", "ifrs-full:DilutedEarningsLossPerShareFromContinuingOperations"];
 
 /** Profit for common shares, and the average number of shares it's spread over. */
 const COMMON_INCOME_TAGS = [

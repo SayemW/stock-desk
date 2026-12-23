@@ -25,7 +25,7 @@ const PAGES: Record<string, string> = { "/index.html": "the app", "/sign-in.html
 /** The app with a file, `/file`, and something of one's own, `/mine`. */
 function open(settings: Partial<Env> = {}) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked });
-  const { app, bySession, byTicket } = makeApp({ DB: d1, ASSETS: { fetch: async (address) => new Response(PAGES[new URL(address).pathname] ?? null, { status: new URL(address).pathname in PAGES ? 200 : 404 }) }, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
+  const { app, bySession, byTicket } = makeApp({ DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, ASSETS: { fetch: async (address) => new Response(PAGES[new URL(address).pathname] ?? null, { status: new URL(address).pathname in PAGES ? 200 : 404 }) }, NIGHT: { fetch: async () => new Response("prices") }, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, GOOGLE_STAND_IN: issuer, WHO: "anyone", ...settings });
   app.get("/file", byTicket, () => new Response("prices", { headers: { "cache-control": "private" } }));
   app.get("/careless", byTicket, () => new Response("prices", { headers: { "cache-control": "public, max-age=60" } }));
   app.on(["GET", "PUT"], "/mine", bySession, (c) => c.text(c.get("person")));
@@ -184,6 +184,37 @@ test("time and a changed list end a session", async () => {
   assert.equal((await sessionsIn(d1, "one", {}, () => end - 1).find(token))?.name, "Eve");
   assert.equal(await sessionsIn(d1, "one", {}, () => end).find(token), null);
   assert.equal(await sessionsIn(d1, "two", {}, () => at).find(token), null);
+});
+
+test("the app marks its owner while one address is invited, and the mark goes with the account", async () => {
+  const alone = open({ WHO: "invited", INVITED: "ann@example.com" }), ann = alone.browser();
+  const owners = ({ sqlite }: Pick<typeof alone, "sqlite">) => sqlite.prepare("SELECT person FROM owner").all().map((r) => r.person);
+  await ann.signIn("ann");
+  const { id } = await me(ann);
+  assert.deepEqual(owners(alone), [id]);
+  await change(ann, "/auth/forget", id!);
+  assert.deepEqual(owners(alone), []);
+  const all = open();
+  await all.browser().signIn("ann");
+  assert.deepEqual(owners(all), []);
+});
+
+test("the owner alone opens the numbers; for others the page doesn't exist", async () => {
+  const alone = open({ WHO: "invited", INVITED: "ann@example.com" }), ann = alone.browser();
+  await ann.signIn("ann");
+  await ann.ask("/file");
+  const page = await ann.ask("/numbers");
+  assert.deepEqual([page.status, page.headers.get("cache-control")], [200, "no-store"]);
+  assert.match(await page.text(), /Signed up in total<\/td><td>1<[^]*Active today<\/td><td>1</);
+  assert.equal((await (await ann.ask("/auth/me")).json() as { isOwner?: boolean }).isOwner, true);
+
+  const later = open({ DB: alone.d1 }), ben = later.browser(), visitor = later.browser();
+  await ben.signIn("ben");
+  const answer = async (res: Response) => [res.status, await res.text(), [...res.headers]];
+  const none = await answer(await visitor.ask("/no-such-page"));
+  assert.equal(none[0], 404);
+  for (const one of [ben, visitor]) assert.deepEqual(await answer(await one.ask("/numbers")), none);
+  assert.ok(!("isOwner" in await me(ben)));
 });
 
 test("deleting an account takes everything of that person, in all browsers, and nothing of others", async () => {

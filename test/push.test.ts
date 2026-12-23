@@ -6,7 +6,7 @@ import { beforeEach, test } from "node:test";
 import { gzipSync } from "node:zlib";
 import * as ece from "http_ece";
 import { importJWK, jwtVerify } from "jose";
-import { alertChecks, markMet, waitingAlerts, type Waiting } from "../src/functions/alert-store.ts";
+import { alertChecks, markMet, uncheckedSince, waitingAlerts, type Waiting } from "../src/functions/alert-store.ts";
 import { makeApp, onlineOf, type Env } from "../src/functions/app.ts";
 import { keep } from "../src/functions/own.ts";
 import { inLine, isPushService, MOST_SENT, MOST_TOLD } from "../src/functions/push.ts";
@@ -45,8 +45,9 @@ globalThis.fetch = async (input, init) => {
 function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked }), files: string[] = [];
   const env: Env = {
-    DB: d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, WHO: "anyone",
-    ASSETS: { async fetch(address) {
+    DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, WHO: "anyone",
+    ASSETS: { fetch: async () => new Response(null, { status: 404 }) },
+    NIGHT: { async fetch(address) {
       const { pathname } = new URL(address);
       files.push(pathname);
       if (pathname === "/n/current") return new Response("2026-12-21-2230\n");
@@ -217,7 +218,7 @@ test("a browser where somebody else signs in gets the messages of that person on
 
 test("a broken file of the night is told in the log without a piece of it", async (t) => {
   const { env, timed, price, person } = open(), ann = await person("ann"), log = t.mock.method(console, "error", () => {});
-  env.ASSETS = { fetch: async (address) => new Response(address.endsWith("current") ? "n" : gzipSync('{"day": 123.45 x')) };
+  env.NIGHT = { fetch: async (address) => new Response(address.endsWith("current") ? "n" : gzipSync('{"day": 123.45 x')) };
   await ann.watch("NVDA", null, { kind: "sma50" });
   price("NVDA", 101);
   await timed.minute(env, NOW);
@@ -258,6 +259,16 @@ test("nothing is asked while there is no trading, and once in the evening is eno
   price("NVDA", 100, clock("16:00"));
   for (const time of ["16:15", "16:16", "17:30"]) await timed.minute(env, clock(time));
   assert.equal(requests.length, 1);
+});
+
+test("a check that is missing is known after five minutes, and the night isn't missing one", () => {
+  const evening = clock("16:12", "2026-12-21"), since = (checked: number, now: string, day?: string) => uncheckedSince(checked, clock(now, day));
+  // Before trading, in its first minutes, and at the weekend.
+  assert.deepEqual([since(evening, "09:00"), since(evening, "09:34"), since(evening, "12:00", "2026-12-26")], [null, null, null]);
+  assert.equal(since(evening, "09:36"), clock("09:30"));
+  assert.deepEqual([since(clock("12:26"), "12:30"), since(clock("12:20"), "12:30")], [null, clock("12:20")]);
+  // After the close one more is due, once its prices are final.
+  assert.deepEqual([since(clock("16:09"), "16:14"), since(clock("16:09"), "16:16"), since(clock("16:10"), "20:00")], [null, clock("16:09"), null]);
 });
 
 test("only the browsers' push services are taken", async () => {

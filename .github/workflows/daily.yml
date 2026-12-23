@@ -1,9 +1,12 @@
 name: Daily data
 on:
   schedule:
-    # After the close in New York, summer and winter; the second is for when the first failed.
+    # After the close in New York, summer and winter. GitHub may start a run late or leave it out, and a
+    # build may fail: each later one looks first, and is over in seconds where the day is published.
     - cron: "17 22 * * 1-5"
-    - cron: "43 3 * * 2-6"
+    - cron: "43 0,6,9 * * 2-6"
+    # On Sunday and Monday too, for Friday's.
+    - cron: "43 3 * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -12,12 +15,13 @@ on:
         default: false
 permissions:
   contents: write
-concurrency:
-  group: daily-data
-  # Several may wait, as the long run over all releases shares this group.
-  queue: max
 jobs:
   build:
+    # The job's and not the whole run's, or the next build would wait for the upload too.
+    concurrency:
+      group: daily-data
+      # Several may wait, as the long run over all releases shares this group.
+      queue: max
     runs-on: ubuntu-latest
     # The very first run reads every company's figures, which takes some hours.
     timeout-minutes: 350
@@ -75,3 +79,86 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force || false }}
+  # A day that's missing the next morning opens one issue, of which GitHub sends the owner a mail; it closes by itself.
+  watch:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/daily-watch.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  # Makes the night's files anew from the release and Yahoo's prices, and sends them: nothing with prices in it
+  # is handed from one job to the other. After a build that had nothing to do it looks all the same, so that a
+  # night that couldn't be sent is made up for.
+  night:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    environment: host
+    outputs:
+      turn: ${{ steps.send.outputs.turn }}
+    concurrency:
+      group: upload-night
+      queue: max
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      WRANGLER_SEND_ERROR_REPORTS: "false"
+    steps:
+      # By their commit: a version's name can be given to other code, and the key is used beside it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Look which night is online
+        id: look
+        run: node scripts/night-due.ts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # No package runs a script of its own, here or in host/.
+      - if: steps.look.outputs.due == 'true'
+        run: npm ci --ignore-scripts
+      - if: steps.look.outputs.due == 'true'
+        run: npm ci --ignore-scripts
+        working-directory: host
+      - name: Make the night's files
+        if: steps.look.outputs.due == 'true'
+        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night" 10
+        env:
+          DATA_DIR: ${{ github.workspace }}/data
+      - name: Send
+        id: send
+        if: steps.look.outputs.due == 'true'
+        run: node scripts/upload.ts night "$RUNNER_TEMP/night"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # The code that waited for this night goes online now, with its own checks before it.
+  code-next:
+    needs: night
+    if: needs.night.outputs.turn == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run online.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

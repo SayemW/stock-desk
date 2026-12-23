@@ -9,7 +9,7 @@ import { placeLines, summary } from "../src/web/industry-panel.ts";
 
 const stock = (symbol: string, values: StockRow["values"]): StockRow => ({ symbol, name: symbol, values });
 const group = (name: string, more: Partial<GroupRow> = {}): GroupRow => ({
-  symbol: groupSymbol(name), name, sector: sectorOf(name), rank: 1, rating: 99, weekAgo: 1, quarterAgo: 1, change: 0, yearChange: 0,
+  symbol: groupSymbol(name), name, sector: sectorOf(name), rank: 1, weekAgo: 1, quarterAgo: 1, change: 0, yearChange: 0,
   halfYearChange: 0, stocks: 3, marketValue: 1e9, newHighs: 0, newLows: 0, ...more,
 });
 
@@ -41,7 +41,7 @@ test("a sector's groups come best first, those not ranked last", () => {
   const groups = [group("Chips", { rank: 9 }), group("Banks", { rank: 1 }), group("Data storage", { rank: null }), group("Software", { rank: 2 })];
   assert.deepEqual(ofSector(groups, "Technology").map((g) => g.name), ["Software", "Chips", "Data storage"]);
   assert.deepEqual(summary(groups[2]!, 3)[0], ["Rank", "Too few stocks"]);
-  assert.deepEqual(summary(group("Chips", { rank: 9, marketValue: null }), 133).slice(0, 3), [["Rank", "9 of 133"], ["Group RS Rating", "99"], ["Market value", "—"]]);
+  assert.deepEqual(summary(group("Chips", { rank: 9, marketValue: null }), 133).slice(0, 3), [["Rank", "9 of 133"], ["Market value", "—"], ["Stocks", String(group("Chips").stocks)]]);
 });
 
 test("the reports of a group's and a sector's stocks are told from the others", () => {

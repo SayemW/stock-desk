@@ -1,5 +1,5 @@
 // Beside the date in the top bar: which past day the page shows, and the way there and back.
-import type { PastDay } from "../server/past.ts";
+import type { PastDay } from "../shared/past-day.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
 import { pastDay, setPastDay } from "./past.ts";

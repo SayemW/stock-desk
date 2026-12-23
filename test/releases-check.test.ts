@@ -40,7 +40,8 @@ test("the address goes to one step of each workflow, which no pull request can s
 test("the long run and the daily build wait for each other, and the daily build only takes over what the other has read", () => {
   const group = (text: string) => /^concurrency:\n((?: {2}.*\n)+)/m.exec(text)?.[1]?.replace(/^ {2}#.*\n/gm, "");
   assert.equal(group(workflow("releases-all")), "  group: daily-data\n  queue: max\n");
-  assert.equal(group(workflow("daily")), group(workflow("releases-all")));
+  // Only the build's job, as the upload after it has a queue of its own.
+  assert.match(workflow("daily"), /\n {2}build:\n(?: {4}#.*\n)* {4}concurrency:\n {6}group: daily-data\n(?: {6}#.*\n)* {6}queue: max\n/);
   // And neither keeps what may still have prices in it.
   for (const name of ["daily", "releases-all"]) {
     assert.match(workflow(name), /- id: keep\n.*\n {8}run: .* scripts\/daily-keep\.ts\n(?: {6}#.*\n)?.*steps\.keep\.outcome == 'success'\n {8}uses: actions\/cache\/save@v4\n/);

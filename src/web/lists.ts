@@ -2,6 +2,7 @@
 import type { Watchlist } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { $ } from "./dom.ts";
+import { own } from "./keep.ts";
 import { enc } from "./kept.ts";
 import { listChanges } from "./list-changes.ts";
 import { Refused } from "./own.ts";
@@ -47,6 +48,18 @@ async function meanwhileOff(ask: () => Promise<boolean>, after: () => void): Pro
   }
 }
 
+function noted(lists: Watchlist[]): Watchlist[] {
+  own.noteAnswer("watch", lists);
+  return lists;
+}
+
+/** Without the network, as they were the last time. */
+const allLists = () => api<Watchlist[]>("watch").then(noted, (error: unknown) => {
+  const last = error instanceof Refused ? null : own.lastAnswer<Watchlist[]>("watch");
+  if (!last) throw error;
+  return last;
+});
+
 export function makeLists({ symbol, opened, chosen }: Hooks) {
   let lists: Watchlist[] = [];
   let watched: string[] = [];
@@ -69,7 +82,7 @@ export function makeLists({ symbol, opened, chosen }: Hooks) {
   /** `then` shows the answer. Whether it worked. */
   const change = (path: string | null, method: "PUT" | "DELETE", then = () => open()) => meanwhileOff(async () => {
     if (path === null) return false;
-    lists = await api<Watchlist[]>(path, method);
+    lists = noted(await api<Watchlist[]>(path, method));
     then();
     return true;
   }, () => { $<HTMLButtonElement>("#delete-list").disabled = lists.length === 1; });
@@ -98,7 +111,7 @@ export function makeLists({ symbol, opened, chosen }: Hooks) {
     /** Once they're loaded, which opens one too. */
     open: () => { if (lists.length) open(); },
     async load() {
-      lists = await api<Watchlist[]>("watch");
+      lists = await allLists();
       open(Number(localStorage.getItem("watchlist")));
       return watched;
     },

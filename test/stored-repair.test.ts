@@ -7,7 +7,7 @@ import type { Bar, Split } from "../src/shared/types.ts";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "repair-"));
 const { download, keptPrices } = await import("../src/server/bulk.ts");
-const { CORRECTIONS } = await import("../src/server/corrections.ts");
+const { CORRECTIONS } = await import("../src/shared/corrections.ts");
 const { db } = await import("../src/server/db.ts");
 const { repairStored } = await import("../src/server/stored-repair.ts");
 

@@ -12,10 +12,10 @@ export function fakeChart(x: Record<string, number>, textWidth: number) {
     measureText: () => ({ width: textWidth }),
     fillText: (text: string, x: number, y: number) => texts.push({ text, x, y }),
     arc: (x: number) => dots.push(x),
-    fillRect() {}, beginPath() {}, fill() {},
+    fillRect() {}, beginPath() {}, fill() {}, stroke() {},
   };
   return {
-    chart: { timeScale: () => ({ timeToCoordinate: (time: string) => x[time] ?? null }) } as unknown as IChartApi,
+    chart: { timeScale: () => ({ timeToCoordinate: (time: string) => x[time] ?? null, options: () => ({ barSpacing: 10 }) }) } as unknown as IChartApi,
     series: {
       attachPrimitive: (p: ISeriesPrimitive<Time>) => (primitive = p),
       priceToCoordinate: (price: number) => price,

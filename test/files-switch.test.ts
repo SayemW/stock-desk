@@ -8,16 +8,17 @@ import { Refused } from "../src/web/own.ts";
 const MINUTE = 60_000;
 const table = (day: string, columns: Record<string, unknown[]>) => shortTable({ asOf: day, updated: `${day}T22:30:00.000Z`, symbols: ["AAA"], names: ["A Inc."], columns: columns as Record<string, number[]> });
 const night = (day: string, combined: number) => ({
-  first: table(day, { priceDay: [day], combined: [combined], strength12: [90], earnings: [80], industryRating: [null], price: [1] }),
+  first: table(day, { priceDay: [day], combined: [combined], strength12: [90], earnings: [80], price: [1] }),
   "stock/AAA": { measured: { priceDay: day, name: "A Inc.", values: { netMargin: combined } } },
   table: table(day, { beforeDay: [null], netMargin: [combined] }),
 });
 
 /** Our address with the night that is the newest, or none, and a browser that may hold one from before. */
 function host(current: string | null, held: string | null = null) {
-  const nights: Record<string, Record<string, unknown>> = { one: night("2026-12-21", 70), two: night("2026-12-22", 75), "home-1": night("2026-12-21", 60), "home-2": night("2026-12-22", 65) };
-  const asked: string[] = [], state = { current, held, nights, down: false, time: 0, changes: 0 };
+  const nights: Record<string, Record<string, unknown>> = { one: night("2026-12-21", 70), two: night("2026-12-22", 75), "home-1": night("2026-12-21", 60), "home-2": night("2026-12-22", 65), "2026-12-23-f99-2230": night("2026-12-23", 80) };
+  const asked: string[] = [], state = { current, held, nights, down: false, time: 0, changes: 0, misfits: 0 };
   const files = makeFiles({
+    past: () => Promise.reject(new Error("Nobody asked for a past day")),
     async current() {
       asked.push("current");
       if (state.down) throw new TypeError("no connection");
@@ -31,6 +32,7 @@ function host(current: string | null, held: string | null = null) {
     },
     held: () => state.held,
     hold: (name) => { state.held = name; },
+    misfit: () => { state.misfits++; },
   }, () => { state.changes++; }, () => state.time);
   const combined = async () => (await files<{ scores: (symbol: string) => Scores }>("scores"))!.answer.scores("AAA").combined;
   return { files, asked, state, combined };
@@ -72,7 +74,7 @@ test("a new night is looked for after half an hour, and only while someone is lo
   state.time = 29 * MINUTE;
   await files("status");
   state.time = 31 * MINUTE;
-  await files("status", undefined, false);
+  await files("status", undefined, { seen: false });
   await settled();
   assert.deepEqual([await combined(), asked], [70, ["current", "one/first"]]);
   await files("status");
@@ -133,4 +135,17 @@ test("at home the server says how far the data is, and a new set is found with t
     assert.equal(await combined(), rating);
   }
   assert.equal(state.changes, 1);
+});
+
+test("a night of a form that the page can't read isn't taken: it stays with what it has", async () => {
+  const NEXT = "2026-12-23-f99-2230", { state, combined, asked } = host(NEXT, "one");
+  assert.equal(await combined(), 70);
+  await settled();
+  assert.deepEqual([await combined(), state.held, state.misfits, state.changes], [70, "one", 1, 0]);
+  assert.ok(!asked.some((name) => name.startsWith(`${NEXT}/`)));
+});
+
+test("nor is one that the page of another build left in the browser", async () => {
+  const { state, combined } = host("two", "2026-12-23-f99-2230");
+  assert.deepEqual([await combined(), state.held], [75, "two"]);
 });

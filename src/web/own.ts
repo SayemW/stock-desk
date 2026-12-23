@@ -4,7 +4,8 @@
 import { apart, changed, isOwn, joined, keyOf, staysHere, together, type ItemId, type Items } from "./own-items.ts";
 
 export interface ServerItem { kind: string; item: string; value: unknown; changed?: number }
-export interface Answer { now: number; whole: boolean; items: ServerItem[] }
+/** `unchecked` only where the server checks the alerts by itself: since when it hasn't, in ms, or null while all is well. */
+export interface Answer { now: number; whole: boolean; items: ServerItem[]; unchecked?: number | null }
 
 /** An answer that isn't the one asked for, with its HTTP status. */
 export class Refused extends Error {
@@ -74,6 +75,8 @@ export class Own {
   #store: Store;
   #watchers: Watcher[] = [];
   #person: string | null;
+  /** Who checks the alerts: the page itself, or the server; undefined until that has answered. */
+  checking: { page: true } | { page: false; unchecked: number | null } | undefined;
   /** Called after a change that has to be sent. */
   onChange = () => {};
   /** Called where something of a person's is kept while nobody is signed in. */
@@ -82,6 +85,7 @@ export class Own {
   constructor(store: Store) {
     this.#store = store;
     this.#person = store.getItem(PERSON);
+    if (this.#person === null) this.checking = { page: true };
   }
 
   /** The number of the person whose copy this is; null for whoever is at this browser. */
@@ -118,6 +122,17 @@ export class Own {
     if (!ids.length) return;
     this.#add("unsent", ids);
     this.onChange();
+  }
+
+  /** The server's latest answer to a question, for when it can't be reached. Kept only for a person, with the rest of their copy; it's never sent. */
+  noteAnswer(question: string, answer: unknown) {
+    if (this.#person === null) return;
+    // Without room for it the page works all the same.
+    try { this.#store.setItem(`${this.#start()}answer:${question}`, JSON.stringify(answer)); } catch { /* as above */ }
+  }
+
+  lastAnswer<T>(question: string): T | null {
+    return this.#person === null ? null : JSON.parse(this.#store.getItem(`${this.#start()}answer:${question}`) ?? "null") as T | null;
   }
 
   /** What the server doesn't have yet, also after a reload. */
@@ -227,6 +242,7 @@ export class Own {
     const since = Number(this.#store.getItem(at)) || null;
     const answer = await server.since(since);
     if (person === null || this.#person !== person) return;
+    this.checking = answer.unchecked === undefined ? { page: true } : { page: false, unchecked: answer.unchecked };
     this.#take(answer, since === null);
     this.#store.setItem(at, String(answer.now));
   }
