@@ -6,7 +6,6 @@ import { eachOnce } from "../src/shared/yahoo-chart.ts";
 
 const { download } = await import("../src/server/bulk.ts");
 const { downloadCompanies, olderFigures, storedCompany } = await import("../src/server/companies.ts");
-const { db } = await import("../src/server/db.ts");
 const { HttpError } = await import("../src/server/fetch.ts");
 const { everySplit } = await import("../src/server/old-splits.ts");
 const { companyRecord } = await import("../src/server/sec.ts");
@@ -61,13 +60,12 @@ test("a company's old years are on today's shares, and blank as long as the spli
   await prices("NVX", "1999-01-22");
   const state = async () => ({ cik: 77, sic: "3674", industry: "Semiconductors", latest: "a" });
   const read = async (oldSplits: () => Promise<Split[]>) => {
-    db.prepare("UPDATE companies SET checked_at = 0").run();
     await downloadCompanies(["NVX"], { source: { state, record: companyRecord, oldSplits }, each: 0 });
     return allFigures(storedCompany("NVX")!, olderFigures("NVX")).years.map((y) => [y.end.slice(0, 4), y.eps, y.epsChange && Math.round(y.epsChange), y.sales! / 1e9]);
   };
   const blank = await read(async () => { throw new Error("offline"); });
   assert.deepEqual(blank, [["2019", null, null, 19], ["2020", null, null, 20], ["2021", 0.173, null, 21], ["2022", 0.385, 123, 22]]);
-  // The year to January 2019 was last filed in 2020 and the one after it in 2021, both before the split.
+  // Asked again at once, not a day later. The year to January 2019 was last filed in 2020 and the one after it in 2021, both before the split.
   assert.deepEqual(await read(async () => [old, recent]), [["2018", 0.1205, null, 0], ["2019", 0.1658, 38, 19], ["2020", 0.113, -32, 20], ["2021", 0.173, 53, 21], ["2022", 0.385, 123, 22]]);
 });
 

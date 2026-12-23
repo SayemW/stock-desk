@@ -31,6 +31,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
 const READING = 8;
 
+/** Ends what a record was read after where its older splits couldn't be had. */
+const UNKNOWN = " and older ones";
+
 /** How often to look for a new filing. */
 const FRESH = 24 * 3_600_000;
 
@@ -154,7 +157,7 @@ async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean 
   }
   // Earnings depend on the splits known, as well as on what was filed.
   const { splits, since } = await everySplit(symbol, pass.source.oldSplits);
-  const basis = `${READING} ${state.latest} ${JSON.stringify(splits)}${since ? " and older ones" : ""}`;
+  const basis = `${READING} ${state.latest} ${JSON.stringify(splits)}${since ? UNKNOWN : ""}`;
   if (old?.outcome === "ok" && old.filed === basis && !hasGap(symbol)) {
     db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
     return false;
@@ -188,8 +191,8 @@ async function persist(symbol: string, old: Stored, pass: Pass): Promise<boolean
 function due(symbols: string[], before: ReadonlyMap<string, Stored>, since: number): string[] {
   return symbols.filter((s) => {
     const row = before.get(s);
-    // Figures read the old way don't wait for tomorrow's look.
-    const old = row?.outcome === "ok" && !String(row.filed).startsWith(`${READING} `);
+    // Figures read the old way, or without the older splits, don't wait for tomorrow's look.
+    const old = row?.outcome === "ok" && (!String(row.filed).startsWith(`${READING} `) || String(row.filed).endsWith(UNKNOWN));
     return !row || old || row.outcome === "failed" || Number(row.checked_at) < since;
   });
 }

@@ -1,5 +1,6 @@
 // The figures filed under some tags, one for each period, and the quarters that only show as a difference.
 import { credible, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
+import { withoutUnsplit } from "./unsplit.ts";
 import type { Split } from "../shared/types.ts";
 
 export interface Value {
@@ -27,7 +28,7 @@ const goesBefore = (f: Fact, seen: Fact) => (isAside(f) === isAside(seen) ? f.fi
 /** One value per period, on today's share count. */
 export function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split[] | null): Value[] {
   const periods = new Map<string, Value>();
-  for (const facts of credible(data, tags, unit)) {
+  for (const facts of credible(data, tags, unit).map((list) => withoutUnsplit(list, splits ?? []))) {
     const latest = new Map<string, Fact>();
     for (const f of facts) {
       if (!f.start) continue;
