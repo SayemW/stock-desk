@@ -15,6 +15,12 @@ test("back and down: with a minus, and again without the bar it begins on", () =
     { rises: false, lines: ["-10.00 (-10.0%)", "-1 bar, -1 day", "Volume 3.0M"] });
 });
 
+test("over a day whose volume isn't known there is none", () => {
+  const lost = days.map((day, i) => (i === 2 ? { ...day, volume: 0, high: 2, low: 1 } : day));
+  const line = (to: string) => measured({ from: at("2026-12-17", 100), to: at(to, 101) }, lost).lines[2];
+  assert.deepEqual([line("2026-12-18"), line("2026-12-22")], ["Volume 2.0M", "Volume not known"]);
+});
+
 test("on one bar there is no volume between", () => {
   assert.deepEqual(measured({ from: at("2026-12-22", 100), to: at("2026-12-22", 101) }, days).lines, ["+1.00 (+1.0%)", "0 bars, 0 days"]);
 });

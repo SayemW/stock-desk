@@ -6,6 +6,7 @@ import type { Intraday } from "../shared/intraday.ts";
 import type { Trade } from "../shared/trades.ts";
 import { withAwaited } from "../shared/results.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
+import { hasVolume } from "../shared/volume.ts";
 import type { Bar, Financials, ShownFinancials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
@@ -21,7 +22,7 @@ import { makeEndLabel } from "./end-label.ts";
 import { nameLine } from "./line-name.ts";
 import { makeEarningsCard, marksOf } from "./earnings-card.ts";
 import { makeEarningsMarks } from "./earnings-marks.ts";
-import { makeFiguresStrip } from "./figures-strip.ts";
+import { makeFiguresStrip, whyNone } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
 import { own } from "./keep.ts";
 import { makeIndicators } from "./indicators.ts";
@@ -68,7 +69,7 @@ function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLEl
   const change = previous ? percentChange(bar.close, previous.close) : null;
   const prices = `O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
   return [
-    el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${amount(bar.volume)}${bar.partial ? " so far today" : ""}   `),
+    el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${hasVolume(bar) ? amount(bar.volume) : "not known"}${bar.partial ? " so far today" : ""}   `),
     ...averages,
   ];
 }
@@ -328,7 +329,7 @@ class StockChart {
     const results = this.#results?.symbol === history.symbol ? this.#results : null;
     const figures = found && { ...found, quarters: [...withAwaited(found.quarters, results?.awaited ?? null, history.bars.at(-1)?.time ?? "")] };
     const { periods, unit } = stripFigures(figures, timeframe);
-    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, figures?.currency);
+    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, { currency: figures?.currency, why: unit === "Quarter" && figures ? whyNone(figures) : [] });
     this.#over.earnings.show(marksOf(figures, this.#shown, timeframe, results?.expected ?? null));
   }
 
