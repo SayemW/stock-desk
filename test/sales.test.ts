@@ -54,6 +54,7 @@ test("one quarter with a large loss on hedges is still the total", () => {
 test("a single slip in another line, or rent on the side, doesn't cut off a company's sales", () => {
   const usual = [950, 960, 970];
   assert.deepEqual(sales({ [FEES]: usual, RevenueFromContractWithCustomerIncludingAssessedTax: [107000, null, null] }), usual);
+  assert.deepEqual(sales({ [FEES]: usual, RevenueFromContractWithCustomerIncludingAssessedTax: [null, null, 107000] }), usual, "nor one in the newest quarter");
   // The slip itself still stands where its line goes first.
   assert.deepEqual(sales({ [FEES]: usual, Revenues: [107000, null, null] }).slice(1), [960, 970]);
   assert.deepEqual(sales({ [FEES]: [0.1, 4, 0.1], OperatingLeaseLeaseIncome: [0.8, 0.8, 0.8], OperatingExpenses: [46, 51, 55] }), [0.1, 4, 0.1]);

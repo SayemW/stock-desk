@@ -31,6 +31,8 @@ const COSTS_AT_MOST = 2;
 const USUAL_PARTS = [...SALES_TAGS.slice(0, 3), ...SALES_TAGS.slice(-3)], RENT = "us-gaap:OperatingLeaseLeaseIncome";
 /** A line that is mostly below this part of another one is of a part of the company. Losses on hedges are in the total, but take less, and not always. */
 const SMALL_PART = 0.25;
+/** One figure can be a slip of the pen, and the same slip can stand for a quarter and for the months up to its end. */
+const SLIPS = 3;
 
 const periodOf = (v: Value) => `${v.start} ${v.end}`;
 const byPeriod = (list: readonly Value[]) => new Map(list.map((v) => [periodOf(v), v]));
@@ -73,12 +75,12 @@ function smallBeside(line: readonly Value[], other: ReadonlyMap<string, Value>):
 
 /**
  * A line without what is only of a part of the company: from the first period on in which it's small beside
- * another one. The other has to be there for most of the time since: a single figure may be a slip of the pen.
+ * another one. The other has to be there for most of the time since, and more than once or twice.
  */
 function whole(line: readonly Value[], others: readonly ReadonlyMap<string, Value>[]): Value[] {
   const since = others.flatMap((other) => {
     const small = smallBeside(line, other), first = small.map((v) => v.end).sort()[0];
-    return first !== undefined && small.length > line.filter((v) => v.end >= first).length / 2 ? [first] : [];
+    return first !== undefined && small.length >= SLIPS && small.length > line.filter((v) => v.end >= first).length / 2 ? [first] : [];
   }).sort()[0];
   return since === undefined ? [...line] : line.filter((v) => v.end < since);
 }
