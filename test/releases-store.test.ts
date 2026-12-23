@@ -25,3 +25,14 @@ test("readings and the releases' tables come along, and nothing that is there al
   assert.deepEqual(daily.prepare("SELECT url, hex(tables) t FROM release_statements ORDER BY url").all().map((r) => `${r.url} ${r.t}`), ["a 09", "b 02"]);
   assert.deepEqual(daily.prepare("SELECT symbol, data FROM adjusted ORDER BY symbol").all().map((r) => `${r.symbol} ${r.data}`), ["AAPL daily", "MSFT long"]);
 });
+
+test("a company that a later long run has read once more is taken over again, by the same reader or a newer one", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "store-")), "long.db"), long = new DatabaseSync(file), daily = new DatabaseSync(":memory:");
+  const row = (symbol: string, reader: number, at: number) => `('${symbol}', ${reader}, 'x', '${reader} of ${at}', ${at})`;
+  const table = ADJUSTED.replace("reader TEXT", "reader INTEGER");
+  daily.exec(`${table}; INSERT INTO adjusted VALUES ${row("LATER", 1, 5)}, ${row("SAME", 1, 5)}, ${row("BEFORE", 1, 5)}, ${row("OLD", 2, 5)}`);
+  long.exec(`${table}; INSERT INTO adjusted VALUES ${row("LATER", 1, 9)}, ${row("SAME", 1, 5)}, ${row("BEFORE", 1, 3)}, ${row("OLD", 1, 9)}`);
+  long.close();
+  assert.equal(takeOver(file, daily), 1);
+  assert.deepEqual(daily.prepare("SELECT symbol, data FROM adjusted ORDER BY symbol").all().map((r) => `${r.symbol} ${r.data}`), ["BEFORE 1 of 5", "LATER 1 of 9", "OLD 2 of 5", "SAME 1 of 5"]);
+});

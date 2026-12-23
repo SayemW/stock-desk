@@ -5,13 +5,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { HttpError } from "../src/server/fetch.ts";
 import { resultsReleases, type ReleaseRow } from "../src/server/releases.ts";
-import { COLUMNS } from "./releases-check.ts";
+import { COLUMNS, perShare } from "./releases-check.ts";
 
 /** `how` in the characters the table allows. */
 const plain = (text: string) => text.normalize("NFKD").replace(/[^\w ()/:+-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80).trim() || "no label";
 
 export function csvLine({ symbol, quarter, adjusted, official, filing, how }: ReleaseRow): string {
-  return [symbol, quarter, adjusted.now, adjusted.before, official.now, official.before, filing, plain(how)].map((x) => x ?? "").join(",");
+  const figures = [adjusted.now, adjusted.before, official.now, official.before].map(perShare);
+  return [symbol, quarter ?? "", ...figures, filing ?? "", plain(how)].join(",");
 }
 
 const WORKERS = 4;

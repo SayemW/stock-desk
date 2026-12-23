@@ -56,7 +56,7 @@ export const ownersPanel: Panel = {
     }
     try {
       const shown = await api<OwnersShown>(`owners/${encodeURIComponent(symbol)}`);
-      if (!shown.quarters.length) root.append(el("p", "No quarter has been counted yet. They come with the day's data."));
+      if (!shown.quarters.length) root.append(el("p", "The first count of the funds isn't here yet. It comes by itself with the data of one of the next nights."));
       else if (shown.quarters.every((q) => q.funds === null)) root.append(el("p", "No fund reported this stock, or its ticker couldn't be told from their reports."));
       else root.append(...section("Funds holding it", byQuarter(shown)), ...(shown.largest.length ? section("Largest holders", largest(shown)) : []));
       root.append(el("p", SOURCE));

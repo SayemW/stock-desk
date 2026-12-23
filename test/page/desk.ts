@@ -51,7 +51,7 @@ function factsOf(i: number) {
     return [...ends.map((end, n) => fact(end, 3, quarters[n]!)), ...years];
   };
   const facts = { "us-gaap": {
-    EarningsPerShareDiluted: { units: { "USD/shares": of(0.2 + i / 10, STOCKS[i]!.symbol === FROM_LOSS ? 1.05 : 0) } },
+    EarningsPerShareDiluted: { units: { "USD/shares": of(0.2 + i / 10, STOCKS[i]?.symbol === FROM_LOSS ? 1.05 : 0) } },
     Revenues: { units: { USD: of(1e8 * (i + 1)) } }, NetIncomeLoss: { units: { USD: of(1e7 * (i + 1)) } },
   }, dei: { EntityCommonStockSharesOutstanding: { units: { shares: [fact(ends.at(-1)!, 3, 5e7 * (i + 1))] } } } };
   return { facts: { facts }, announcements: ends.map((end) => iso(end.getTime() + 25 * DAY)) };
@@ -72,9 +72,9 @@ globalThis.fetch = async (input, init) => {
 };
 
 /** Fills the data folder, works out all ratings and starts the server. `asked` are the addresses outside it wanted. With `files` it has all that a night's set of ready-made files needs, and sends the headers it has online. */
-export async function openDesk(extra: SymbolInfo[] = [], { files = false } = {}): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
+export async function openDesk(extra: SymbolInfo[] = [], { files = false, unlisted = [] as SymbolInfo[] } = {}): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
   execFileSync(process.execPath, ["scripts/build.ts"], { stdio: ["ignore", "ignore", "inherit"] });
-  const stocks = [...STOCKS, ...extra];
+  const stocks = [...STOCKS, ...extra, ...unlisted];
   const symbols = stocks.map((s) => s.symbol), histories = new Map(symbols.map((s, i) => [s, historyOf(s, i)]));
   keep("symbols:3", stocks);
   const list = readLists(db, 0)[0]!;
@@ -90,7 +90,7 @@ export async function openDesk(extra: SymbolInfo[] = [], { files = false } = {})
   }
   await download(symbols, async (symbol) => histories.get(symbol)!);
   globalThis.fetch = async (input) => new Response(JSON.stringify(factsOf(Number(/CIK0*(\d+)/.exec(String(input))?.[1]) - 1).facts));
-  await downloadCompanies(symbols, { source: { state: filingState, record: companyRecord }, each: 0 });
+  await downloadCompanies(symbols, { source: { oldSplits: async () => [], state: filingState, record: companyRecord }, each: 0 });
   globalThis.fetch = blocked;
   await rank();
   const server: Server = makeServer(null, "127.0.0.1");

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { COLUMNS, faults, summary } from "../scripts/releases-check.ts";
+import { COLUMNS, GROWTH_COLUMNS, faults, summary } from "../scripts/releases-check.ts";
+import { growthLine } from "../scripts/releases-growth.ts";
+import { csvLine } from "../scripts/releases-trial.ts";
 
 const HEAD = COLUMNS.map(([name]) => name).join(",");
 const FILING = "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/ex99-1.htm";
@@ -24,6 +26,16 @@ test("text of a release, a person's address and other columns don't, and aren't 
   assert.deepEqual(faults(table(`AAA,,,,,,,${"long ".repeat(30)}`)), ["line 2: how"]);
   assert.deepEqual(faults("symbol,text\nAAA,x"), ["line 1: not the agreed columns"]);
   assert.deepEqual(faults(table()), ["no rows"]);
+});
+
+test("a figure of a million a share, from before many reverse splits, is left out, and the table passes", () => {
+  const row = csvLine({ symbol: "AAA", quarter: "2024-09-30", adjusted: { now: -999_999.5, before: null }, official: { now: -8_895_800_000, before: 1_000_000 }, filing: FILING, how: "found" });
+  assert.equal(row, `AAA,2024-09-30,-999999.5,,,,${FILING},found`);
+  assert.deepEqual(faults(table(row)), []);
+  const none = { end: null, now: null, then: null };
+  const growth = growthLine("AAA", { quarters: { end: "2024-09-30", now: 0, then: -2_363_222.4 }, year: none, filings: [], how: "found" });
+  assert.equal(growth, "AAA,2024-09-30,0,,,,,,found");
+  assert.deepEqual(faults([GROWTH_COLUMNS.map(([name]) => name).join(","), growth, ""].join("\n")), []);
 });
 
 const workflow = (name: string) => readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");

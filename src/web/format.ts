@@ -24,5 +24,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", att
   return node;
 }
 
-export const dayText = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** One for all: making it takes far longer than writing a day with it, and opening a stock needs twenty to thirty. */
+const days = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+export const dayText = (day: string) => days.format(new Date(`${day}T00:00:00Z`));
+/** The same without the year. */
+export const shortDay = (day: string) => dayText(day).slice(0, -5);

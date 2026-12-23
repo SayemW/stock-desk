@@ -10,7 +10,7 @@ import { tickerList } from "../src/server/sec.ts";
 import { bringUpToDate, growthRows, quarterRows } from "../src/server/adjusted.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { carryOn, counts, stopAt, toRead } from "./releases-carry-on.ts";
-import { COLUMNS, GROWTH_COLUMNS } from "./releases-check.ts";
+import { COLUMNS, GROWTH_COLUMNS, tooLarge } from "./releases-check.ts";
 import { growthLine } from "./releases-growth.ts";
 import { noteFailed, standing } from "./releases-store.ts";
 import { csvLine } from "./releases-trial.ts";
@@ -54,7 +54,9 @@ const end = await carryOn({
 });
 console.log(`Ended as ${end}, after ${Math.round((Date.now() - start) / 60_000)} minutes.`);
 console.log(counts(symbols, standing()));
-console.log(`Of those without a release, not found at SEC: ${quarterRows().filter((r) => r.how === "not found at SEC").length}`);
+const rows = quarterRows();
+console.log(`Of those without a release, not found at SEC: ${rows.filter((r) => r.how === "not found at SEC").length}`);
+console.log(`Figures of a million a share or more, left out of the table: ${rows.flatMap((r) => [r.adjusted, r.official]).flatMap((p) => [p.now, p.before]).filter(tooLarge).length}`);
 writeTables(out);
 // So that the run shows red; what was read is kept all the same.
 if (end === "too many failures") process.exitCode = 1;

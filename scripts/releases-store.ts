@@ -16,7 +16,10 @@ export const standing = (): Map<string, Outcome> =>
 /** The releases' tables that figures of the newest quarter are read from. The same words as in src/server/release-statements.ts. */
 const STATEMENTS = "CREATE TABLE IF NOT EXISTS main.release_statements (url TEXT PRIMARY KEY, tables BLOB NOT NULL) WITHOUT ROWID";
 
-/** Takes over from another store the companies that this one has nothing of, and the releases' tables; says how many companies. */
+/**
+ * Takes over from another store the companies that this one has nothing of or has looked at longer ago, as after a
+ * long run that has read some once more, and the releases' tables; says how many companies.
+ */
 export function takeOver(from: string, to: DatabaseSync = db): number {
   to.prepare("ATTACH ? AS other").run(from);
   try {
@@ -27,7 +30,9 @@ export function takeOver(from: string, to: DatabaseSync = db): number {
     }
     if (!has("adjusted")) return 0;
     const columns = "symbol, reader, latest, data, checked_at";
-    return Number(to.prepare(`INSERT OR IGNORE INTO main.adjusted (${columns}) SELECT ${columns} FROM other.adjusted`).run().changes);
+    return Number(to.prepare(`INSERT INTO main.adjusted (${columns}) SELECT ${columns} FROM other.adjusted WHERE true
+      ON CONFLICT (symbol) DO UPDATE SET reader = excluded.reader, latest = excluded.latest, data = excluded.data, checked_at = excluded.checked_at
+      WHERE excluded.reader >= adjusted.reader AND excluded.checked_at > adjusted.checked_at`).run().changes);
   } finally {
     to.exec("DETACH other");
   }

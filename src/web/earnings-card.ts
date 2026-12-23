@@ -3,7 +3,7 @@
 import type { IChartApi, MouseEventParams } from "lightweight-charts";
 import { isSession } from "../shared/calendar.ts";
 import type { Timeframe } from "../shared/series.ts";
-import type { Bar, Financials, Period } from "../shared/types.ts";
+import type { Bar, Period, ShownFinancials, ShownPeriod } from "../shared/types.ts";
 import { barFrom } from "./chart-marks.ts";
 import { HEIGHT, type EarningsMark, type makeEarningsMarks } from "./earnings-marks.ts";
 import { changeText, epsTitle, markOf } from "./eps-mark.ts";
@@ -14,17 +14,21 @@ export interface CardLine { text: string; change?: string; way?: number | null; 
 export interface Card { title: string; day: string; lines: CardLine[] }
 
 /** The results of one quarter, in words. `next` is the day the following ones are expected. */
-export function reported(q: Period, all: readonly Period[], currency = "", next: string | null = null): Card {
+export function reported(q: ShownPeriod, all: readonly Period[], currency = "", next: string | null = null): Card {
+  const after = next && `Next expected about ${dayText(next)}`;
+  const faint = (...texts: (string | null)[]) => texts.flatMap((text): CardLine[] => (text ? [{ text, faint: true }] : []));
+  const said = { title: "Earnings reported", day: dayText(q.announced!) }, quarter = { text: `Quarter ended ${month(q.end)}` };
+  if (q.awaited) return { ...said, lines: [quarter, { text: "Figures to follow, once SEC's data has the quarterly report" }, ...faint(after)] };
   const [eps, sales] = cellsOf(q, yearBefore(all, q)), unit = currency && ` ${currency}`;
   const line = (name: string, { now, then }: NonNullable<typeof eps>, change: number | null, after = ""): CardLine =>
     ({ text: `${name}${unit} ${now}${then && ` ${then}`}`, ...(change !== null && { change: signed(change) + after, way: change }) });
   const more = q.adjusted ? epsTitle(q) : q.epsEstimated ? "~ Our estimate, from the profit and the number of shares" : "";
   return {
-    title: "Earnings reported", day: dayText(q.announced!),
+    ...said,
     lines: [
-      { text: `Quarter ended ${month(q.end)}` },
+      quarter,
       line("EPS", eps!, q.epsChange, q.epsFromLoss ? " from a loss" : ""), line("Sales", sales!, q.salesChange),
-      ...[more, next && `Next expected about ${dayText(next)}`].flatMap((text): CardLine[] => (text ? [{ text, faint: true }] : [])),
+      ...faint(more, after),
     ],
   };
 }
@@ -42,14 +46,14 @@ export function barsAhead(last: string, day: string, timeframe: Timeframe): numb
 }
 
 /** Each announcement goes on the first bar on or after its day, and one still to come after the last. */
-export function marksOf(figures: Financials | null, bars: readonly Bar[], timeframe: Timeframe, expected: string | null): (EarningsMark & { card: Card })[] {
+export function marksOf(figures: ShownFinancials | null, bars: readonly Bar[], timeframe: Timeframe, expected: string | null): (EarningsMark & { card: Card })[] {
   const all = figures?.quarters ?? [], last = bars.at(-1);
   const known = all.flatMap((q) => {
     const bar = q.announced ? barFrom(bars, q.announced) : undefined;
     return bar ? [{ time: bar.time, end: q.end, q }] : [];
   });
   const marks = known.map(({ q, ...mark }, i) => ({
-    ...mark, text: q.epsChange === null ? "EPS" : `EPS ${markOf(q)}${changeText(q)}`, card: reported(q, all, figures?.currency, i === known.length - 1 ? expected : null),
+    ...mark, text: q.awaited ? "EPS to follow" : q.epsChange === null ? "EPS" : `EPS ${markOf(q)}${changeText(q)}`, card: reported(q, all, figures?.currency, i === known.length - 1 ? expected : null),
   }));
   return last && expected ? [...marks, { time: last.time, ahead: barsAhead(last.time, expected, timeframe), text: "", end: "", card: awaited(expected) }] : marks;
 }

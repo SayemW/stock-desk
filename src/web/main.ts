@@ -74,7 +74,7 @@ async function step(by: number) {
 
 const player = makePlayer($("#play"), () => void step(1));
 const alerts = makeAlerts((symbol) => void stock.select(symbol));
-const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), types: $("#type"), indicators: $("#indicators") },
+const chart = makeChart($("#chart"), { legend: $("#legend"), toolbar: $("#draw"), ruler: $("#ruler"), types: $("#type"), indicators: $("#indicators") },
   { box: $("#compare"), load: getWhole, search: findSymbols }, alerts.chart);
 alerts.watch(() => chart.refreshAlerts());
 const panels = makePanels($("#strip"), $("#panel"), [
@@ -286,7 +286,7 @@ async function onAddress() {
 const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => table.visible().filter((symbol) => !isGroup(symbol)), show: showLive });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
-  ofList: [$("#rename-list"), $("#delete-list")], newScreen: () => $("#screens").click(),
+  actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
 });
 makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
 makeMenu("#more-button", "#more");
