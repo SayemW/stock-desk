@@ -65,8 +65,8 @@ export function report(name: string, status: BulkStatus, figuresComplete: boolea
   const rows = snapshot.rows.map(row => {
     const quarter = growth?.get(row.symbol);
     if (!quarter) return row;
-    const { epsChange, salesChange, epsOfficial } = quarter;
-    return { ...row, epsChange, salesChange, ...(epsOfficial !== undefined && { epsOfficial }) };
+    const { epsChange, epsFromLoss, salesChange, epsOfficial } = quarter;
+    return { ...row, epsChange, salesChange, ...(epsFromLoss && { epsFromLoss }), ...(epsOfficial !== undefined && { epsOfficial }) };
   });
   return { ...snapshot, rows, expected: status.expected, complete: status.complete };
 }

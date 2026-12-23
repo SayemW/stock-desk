@@ -66,6 +66,8 @@ export function openMenu({ x, y }: Spot, label: string, lines: readonly HTMLElem
   before = document.activeElement;
   box.setAttribute("aria-label", label);
   box.replaceChildren(...lines);
+  // Where it last was, the edge of the window may squeeze it: its size is taken in the corner.
+  box.style.left = box.style.top = "0px";
   box.showPopover();
   const { left, top } = menuPlace({ left: x, right: x, top: y, bottom: y }, box.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
   box.style.left = `${left}px`;

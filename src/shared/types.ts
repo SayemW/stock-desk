@@ -72,18 +72,28 @@ export interface Period {
   sales: number | null;
   /** Percent change from the same period a year before; null when it can't be worked out. */
   epsChange: number | null;
+  /** `epsChange` is from a loss: in percent of the loss, so that a smaller one is a rise too. */
+  epsFromLoss?: true;
   salesChange: number | null;
   /** After-tax margin: net income as a percent of sales. Absent from figures stored before it was kept. */
   margin?: number | null;
+  /** The profit for common shares where it isn't the net income that the margin is of. */
+  common?: number;
   /** True when worked out as the difference of two reported totals (usually the fourth quarter). */
   epsDerived: boolean;
   /** Not filed, but worked out from the profit and the share count. */
   epsEstimated?: true;
   /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too, and the official figures. */
-  adjusted?: { before: number } & Pick<Period, "eps" | "epsChange" | "epsEstimated">;
+  adjusted?: { before: number } & Pick<Period, "eps" | "epsChange" | "epsFromLoss" | "epsEstimated">;
   salesDerived: boolean;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;
+}
+
+/** As the chart has it, in no file. */
+export interface ShownPeriod extends Period {
+  /** The results are out, but SEC's data doesn't have them yet: only the days are known. */
+  awaited?: true;
 }
 
 export interface Financials {
@@ -91,9 +101,12 @@ export interface Financials {
   years: Period[];
   /** Reports SEC lists as filed whose figures its data doesn't hold. */
   missing?: { form: string; end: string; filed: string }[];
+  /** What the amounts are in, like "EUR"; absent for US dollars. */
+  currency?: string;
   /** Why figures are missing, for the screen to show. */
   note: string | null;
 }
+export type ShownFinancials = Omit<Financials, "quarters"> & { quarters: ShownPeriod[] };
 
 export interface Row {
   symbol: string;
@@ -104,6 +117,8 @@ export interface Row {
   offHigh: number | null;
   yearChange: number | null;
   epsChange: number | null;
+  /** `epsChange` is from a loss. */
+  epsFromLoss?: true;
   salesChange: number | null;
   /** New results are out, but their figures aren't in SEC's data yet. */
   awaiting?: boolean;
@@ -180,6 +195,8 @@ export interface Company {
   /** SEC's industry code and its name; "" if unknown. */
   sic: string;
   industry: string;
+  /** What all amounts here are in, like "EUR"; absent for US dollars, which prices are in. */
+  currency?: string;
   /** Newest last. */
   quarters: Period[];
   years: Period[];
@@ -189,7 +206,7 @@ export interface Company {
   trailing5?: { eps: Trailing | null; sales: Trailing | null };
   /** The last five fiscal years, newest last; missing in figures stored before this was kept. */
   annuals?: YearlyReturn[];
-  /** The latest fiscal year, in US dollars; null where not filed. */
+  /** The latest fiscal year; null where not filed. */
   annual: AnnualFigures;
   /** The latest count of shares outstanding, on today's shares after a split. */
   shares: number | null;
@@ -226,7 +243,7 @@ export interface AnnualFigures {
   longTermDebt: number | null;
 }
 
-/** A fiscal year's profit and closing equity in US dollars, each null where not filed. */
+/** A fiscal year's profit and closing equity, each null where not filed. */
 export type YearlyReturn = { end: string } & Pick<AnnualFigures, "netIncome" | "equity">;
 
 export interface Headline {

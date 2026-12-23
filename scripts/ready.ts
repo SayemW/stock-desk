@@ -12,22 +12,46 @@ import { allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
 import { INDEXES } from "../src/shared/market.ts";
 
-const out = process.argv[2];
-if (!out) throw new Error("Say where to write the files");
-// Never emptied here: by mistake it may be a folder of something else.
-if (existsSync(out) && readdirSync(out).length) throw new Error("That folder isn't empty. Name a new one");
-await rank();
-const indexes = await Promise.all(INDEXES.map((i) => history(i.symbol)));
-const files: ReadyFile[] = [];
-const night = { symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), reports: listedReports(), firstDay: (await pastDays()).first, indexes };
-for (const { path, bytes, body } of readyFiles(night)) {
-  const at = join(out, path);
-  mkdirSync(dirname(at), { recursive: true });
-  writeFileSync(at, body);
-  files.push({ path, bytes, zipped: body.length });
+/** Never emptied here: by mistake it may be a folder of something else. */
+export function mustBeNew(folder: string) {
+  if (existsSync(folder) && readdirSync(folder).length) throw new Error("That folder isn't empty. Name a new one");
 }
-const wrong = faults(files, { first: /^first$/, table: /^table$/, market: /^market$/, stock: /^stock\// });
-const sum = files.reduce((total, f) => total + f.zipped, 0);
-console.log(`${files.length} files, ${(sum / 1e6).toFixed(1)} MB zipped`);
-if (wrong.length) throw new Error(wrong.join("\n"));
-process.exit(0);
+
+/** Files this many times their goal are a mistake. Less only makes the page a little slower, which is no reason to go without a night. */
+const FAR_OVER = 2;
+const PARTS = { first: /^first$/, table: /^table$/, market: /^market$/, stock: /^stock\// };
+
+/** Why the set can't be used, and which files are larger than they should be. */
+export function judge(files: readonly ReadyFile[]): { wrong: string[]; large: string[] } {
+  const wrong = faults(files, PARTS, FAR_OVER);
+  return { wrong, large: wrong.length ? [] : faults(files, PARTS) };
+}
+
+/** By the last ranking. */
+export async function writeSet(out: string) {
+  mustBeNew(out);
+  const indexes = await Promise.all(INDEXES.map((i) => history(i.symbol)));
+  const files: ReadyFile[] = [];
+  const night = { symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), reports: listedReports(), firstDay: (await pastDays()).first, indexes };
+  for (const { path, bytes, body } of readyFiles(night)) {
+    const at = join(out, path);
+    mkdirSync(dirname(at), { recursive: true });
+    writeFileSync(at, body);
+    files.push({ path, bytes, zipped: body.length });
+  }
+  const { wrong, large } = judge(files);
+  const sum = files.reduce((total, f) => total + f.zipped, 0);
+  console.log(`${files.length} files, ${(sum / 1e6).toFixed(1)} MB zipped`);
+  // Of these only names and sizes, as a night's log is public.
+  if (large.length) console.warn([`${large.length} of ${files.length} files are larger than their goal, and sent all the same:`, ...large.slice(0, 20)].join("\n"));
+  if (wrong.length) throw new Error(wrong.join("\n"));
+}
+
+if (import.meta.main) {
+  const out = process.argv[2];
+  if (!out) throw new Error("Say where to write the files");
+  mustBeNew(out);
+  await rank();
+  await writeSet(out);
+  process.exit(0);
+}

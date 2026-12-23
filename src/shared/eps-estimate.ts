@@ -1,7 +1,7 @@
 // Earnings per share for companies whose filings give none that SEC's data keeps, mostly those with
 // several share classes: a quarter's profit over the number of shares there were.
 import { daysBetween } from "./periods.ts";
-import { percentChange } from "./series.ts";
+import { epsChangeFrom } from "./series.ts";
 import type { Company, Period, ShareCount, YearlyReturn } from "./types.ts";
 
 /** How far back the estimates go, in days: nine quarters, as many as are stored. */
@@ -22,15 +22,23 @@ function perShare(profit: number, end: string, counts: readonly ShareCount[]): n
   return Math.round((profit * 10_000) / shares) / 10_000;
 }
 
-const estimate = ({ sales, margin, end }: Period, counts: readonly ShareCount[]) =>
-  (sales === null || margin == null ? null : perShare((sales * margin) / 100, end, counts));
+const profitOf = ({ common, sales, margin }: Period) => common ?? (sales === null || margin == null ? null : (sales * margin) / 100);
 
-/** Estimates with the change of each from the one a year before; nothing from a loss. */
+function estimate(period: Period, counts: readonly ShareCount[]): number | null {
+  const profit = profitOf(period);
+  return profit === null ? null : perShare(profit, period.end, counts);
+}
+
+/** Estimates with the change of each from the one a year before. */
 function asEstimates(periods: readonly Period[], epsOf: (p: Period) => number | null): Period[] {
-  const list = periods.map((p) => ({ ...p, eps: epsOf(p), epsDerived: false, epsEstimated: true as const }));
+  const list = periods.map((p) => {
+    const one: Period = { ...p, eps: epsOf(p), epsDerived: false, epsEstimated: true };
+    delete one.epsFromLoss;
+    return one;
+  });
   return list.map((p) => {
     const before = list.find((b) => Math.abs(daysBetween(b.end, p.end) - 365) <= 20)?.eps;
-    return { ...p, epsChange: p.eps !== null && before != null && before > 0 ? percentChange(p.eps, before) : null };
+    return { ...p, ...epsChangeFrom(p.eps, before) };
   });
 }
 
@@ -57,7 +65,7 @@ export function withYearEstimates(years: Period[], counts: readonly ShareCount[]
   const latest = years.at(-1);
   if (!counts.length || !latest || latest.eps !== null || !profits.has(latest.end)) return years;
   const first = years.findIndex((y) => profits.has(y.end));
-  return [...years.slice(0, first), ...asEstimates(years.slice(first), (y) => (profits.has(y.end) ? perShare(profits.get(y.end)!, y.end, counts) : null))];
+  return [...years.slice(0, first), ...asEstimates(years.slice(first), (y) => (profits.has(y.end) ? perShare(y.common ?? profits.get(y.end)!, y.end, counts) : null))];
 }
 
 /** What a company files, with estimates by its share counts for the earnings per share that are missing. */

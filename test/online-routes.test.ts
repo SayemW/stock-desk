@@ -12,7 +12,7 @@ import { whoAsks } from "../src/functions/who.ts";
 function open() {
   const { d1: db, sqlite } = testD1();
   const sessions = sessionsIn(db, "anyone", { starting: [(d, person) => startOwn(d, person, [starterList])], forgetting: [forgetOwn] });
-  const app = ownRoutes(db, whoAsks(sessions, makeTickets("trial"), makeLimits(db, undefined)).bySession);
+  const limits = makeLimits(db, undefined), app = ownRoutes(db, whoAsks(sessions, makeTickets("trial"), limits, async () => {}).bySession, limits);
   async function signIn(name: string) {
     const token = await sessions.begin({ google: name, name }, ""), { id } = (await sessions.find(token))!;
     return async (method: string, path: string, body?: unknown, meant = id) => {
@@ -22,6 +22,16 @@ function open() {
   }
   return { app, sqlite, sessions, signIn };
 }
+
+test("the page hears whether the host checks the alerts, with everything else that is new", async (t) => {
+  const { sqlite, signIn } = open(), ann = await signIn("ann");
+  const now = Date.parse("2026-12-22T17:30:00Z");
+  sqlite.prepare("UPDATE alert_checks SET checked = ?").run(now - 20 * 60_000);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  assert.equal((await ann("GET", "/own")).body.unchecked, now - 20 * 60_000);
+  sqlite.prepare("UPDATE alert_checks SET checked = ?").run(now);
+  assert.equal((await ann("GET", "/own")).body.unchecked, null);
+});
 
 test("an account begins with the starter list, whatever is asked for first", async () => {
   const { signIn } = open(), ann = await signIn("ann"), ben = await signIn("ben");
@@ -67,9 +77,10 @@ test("things of one's own: kept, taken along, deleted, and refused where they ar
   const { changed } = (await ann("DELETE", "/own/flag/AAPL")).body;
   assert.deepEqual((await ann("GET", `/own?since=${String(body.now)}`)).body.items, [{ kind: "flag", item: "AAPL", value: null, changed }]);
   assert.equal((await ann("PUT", "/own/note/A%2FB", "x")).status, 200);
+  assert.deepEqual((await ann("PUT", "/own", { items: [{ kind: "flag", item: "A", value: 1 }, { kind: "note", item: "A/B", value: null }] })).body, { left: [] });
   for (const [method, path, sent, status] of [
     ["GET", "/own?since=-1", undefined, 400], ["PUT", "/own/other/A", "x", 404], ["PUT", "/own/note/A", null, 400],
-    ["PUT", "/own/note/A", "x".repeat(64_000), 413], ["PUT", "/own/note/A", "x".repeat(300_000), 413], ["POST", "/own", { items: [1] }, 400], ["POST", "/own", 5, 400],
+    ["PUT", "/own/note/A", "x".repeat(64_000), 413], ["PUT", "/own/note/A", "x".repeat(300_000), 413], ["POST", "/own", { items: [1] }, 400], ["PUT", "/own", { items: [1] }, 400], ["PUT", "/own", {}, 400], ["POST", "/own", 5, 400],
   ] as const) assert.equal((await ann(method, path, sent)).status, status, `${method} ${path}`);
   assert.equal((await ann("PUT", "/own/note/A", "x", "2")).status, 412);
 });

@@ -4,6 +4,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
 import type { Limits } from "./limits.ts";
 import { SESSION_DAYS, type Person, type Sessions } from "./sessions.ts";
+import type { Visits } from "./visits.ts";
 import { TICKET_SECONDS, type Tickets } from "./ticket.ts";
 
 /** What a route finds in Hono's context after one of the checks. */
@@ -55,7 +56,7 @@ export function fromOwnPage(address: string): MiddlewareHandler {
 /** Set by the host itself; `X-Forwarded-For` can be written by anybody. */
 const addressOf = (c: Context) => c.req.header("cf-connecting-ip");
 
-export function whoAsks(sessions: Sessions, tickets: Tickets, limits: Limits) {
+export function whoAsks(sessions: Sessions, tickets: Tickets, limits: Limits, visited: Visits) {
   /** Before what asks the database for whoever comes: at most so much from one address. */
   const byAddress: MiddlewareHandler = async (c, next) => {
     await limits.address(addressOf(c));
@@ -70,29 +71,31 @@ export function whoAsks(sessions: Sessions, tickets: Tickets, limits: Limits) {
     checkMeant(c, person);
     if (!isLeaving) await limits.day(person.id);
     await limits.person(person.id);
+    await visited(person);
     c.set("person", person.id);
     await next();
   };
 
   /** By the ticket, or else by the session. */
-  async function known(c: Context): Promise<{ id: string; by: "ticket" | "session" } | null> {
+  async function known(c: Context): Promise<{ id: string; /** By the session, where no ticket was left. */ person?: Person } | null> {
     const id = await tickets.read(getCookie(c, TICKET, "host") ?? "");
-    if (id !== null) return { id, by: "ticket" };
+    if (id !== null) return { id };
     await limits.address(addressOf(c));
     const person = await sessions.find(sessionToken(c));
-    return person && { id: person.id, by: "session" };
+    return person && { id: person.id, person };
   }
 
   /** For files: the database is asked only when the ticket has run out. There's a new one then, unless the day is used up. */
   const byTicket: MiddlewareHandler<Asking> = async (c, next) => {
     const found = await known(c);
     if (!found) refuse(401, "Please sign in.");
-    if (found.by === "session") await limits.day(found.id);
+    if (found.person) await limits.day(found.id);
     await limits.person(found.id);
+    if (found.person) await visited(found.person);
     c.set("person", found.id);
     await next();
     keepPrivate(c);
-    if (found.by === "session") keepTicket(c, await tickets.make(found.id));
+    if (found.person) keepTicket(c, await tickets.make(found.id));
   };
 
   /** Whether someone is signed in, for the first page: a visitor gets another one. Also with the day used up, as one can still sign out there. */

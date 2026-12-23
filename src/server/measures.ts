@@ -14,17 +14,15 @@ import { currentBase, findBases, PATTERNS } from "../shared/bases.ts";
 import { listingShares } from "../shared/groups.ts";
 import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
-import { groupRating } from "../shared/formulas.ts";
 import { daysBefore } from "../shared/full-day.ts";
 import { fullDay, growthValues, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
-import { volumePressure } from "../shared/pressure.ts";
 import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
 import { percentChange } from "../shared/series.ts";
 import { alike, hasAdjusted, officialOnly, withAdjusted } from "../shared/shown-eps.ts";
 import { COMPANY_ONLY, pick, readAsked, readScreen, screen, values as valuesOf, type Stocks } from "../shared/stocks.ts";
-import { officialKey, type ScreenResult, type Snapshot, type TableValues, type StockValues, type Value } from "../shared/measure-types.ts";
+import { lossKey, officialKey, type ScreenResult, type Snapshot, type TableValues, type StockValues, type Value } from "../shared/measure-types.ts";
 import type { AdjustedEps, Bar, Company, History, SymbolInfo } from "../shared/types.ts";
 
 /** By the earnings that are shown, and by the official ones. */
@@ -96,7 +94,7 @@ function officialValues(shown: Company, values: Record<string, Value>, numbers: 
   if (!hasAdjusted(shown)) return {};
   const { priceEarnings, epsGrowth } = numbers ?? {}, official = officialOnly(shown);
   const all = { ...growthValues(official.quarters, official.years, today), ...(priceEarnings !== undefined && { priceEarnings }), ...(epsGrowth !== undefined && { epsGrowth }) };
-  return Object.fromEntries(Object.entries(all).flatMap(([key, value]) => (value === values[key] ? [] : [[officialKey(key), value]])));
+  return Object.fromEntries(Object.entries(all).flatMap(([key, value]) => (value === values[key] || key.startsWith(lossKey("")) ? [] : [[officialKey(key), value]])));
 }
 
 /** The P/E beside that of the largest companies together. */
@@ -134,7 +132,6 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
   const price = bars.at(-1)!.close, quarters = company?.quarters ?? [], results = latestResults(quarters, announced);
   const values: Record<string, Value> = {
     ...priceValues(series, closes),
-    pressure: volumePressure(bars.filter((b) => !b.partial))?.grade ?? null,
     ...(PATTERNS ? { toPivot: base ? percentChange(base.pivot, price) : null } : {}),
     firstTrade: extras.firstTradeDate,
     ipo: ipo ?? null,
@@ -161,11 +158,11 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
   return { ...stock, earned: { shown: yearsEarnings(shown, n.shares, today), official: yearsEarnings(company, n.shares, today) }, unsteady: unsteadiness(company.quarters) };
 }
 
-/** The latest four quarters' earnings in dollars; null when one is missing or they're old. */
-function yearsEarnings({ quarters }: Company, shares: number | null, today: number): number | null {
+/** The latest four quarters' earnings in dollars; null when one is missing, they're old or in another currency. */
+function yearsEarnings({ quarters, currency }: Company, shares: number | null, today: number): number | null {
   const four = alike(quarters.slice(-4));
   const recent = four.length === 4 && today - Date.parse(four[3]!.end) <= 200 * 86_400_000;
-  if (!recent || !shares || four.some((q) => q.eps === null)) return null;
+  if (!recent || !shares || currency || four.some((q) => q.eps === null)) return null;
   return shares * four.reduce((sum, q) => sum + q.eps!, 0);
 }
 
@@ -232,17 +229,16 @@ export async function buildMeasures(symbols: SymbolInfo[], index: Bar[]): Promis
   builder.finish();
 }
 
-/** The stock's industry group; `rating` stands in for a group that isn't ranked. */
-function groupValues(standing: Standing, rating: number | null): Record<string, Value> {
+/** The stock's industry group. */
+function groupValues(standing: Standing): Record<string, Value> {
   const group = standing?.group;
   if (!group) {
     return {
-      industryRating: rating, groupName: standing?.name ?? null,
+      groupName: standing?.name ?? null,
       groupRank: null, groupCount: null, groupRankGain: null, groupReturn: null, groupStocks: null,
     };
   }
   return {
-    industryRating: groupRating(group.rank, group.of),
     groupName: standing.name,
     groupRank: group.rank,
     groupCount: group.of,
@@ -265,7 +261,7 @@ function ranked({ grades, prices, groups = standings() }: Ranks) {
       earnings: grades?.ranks[symbol]?.earnings ?? null,
       ...strengthValues(prices?.ratings[symbol]),
       business: grades?.ranks[symbol]?.business ?? null,
-      ...groupValues(groups.get(symbol), combined?.industry[symbol] ?? null),
+      ...groupValues(groups.get(symbol)),
     };
   };
 }

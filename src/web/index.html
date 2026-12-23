@@ -3,12 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stock desk</title>
+  <title>Stock Desk</title>
+  <meta name="build" content="">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="manifest" href="/app.webmanifest">
   <link rel="stylesheet" href="/page.css">
 </head>
 <body>
   <header>
-    <h1>Stock desk</h1>
+    <h1><a href="/" title="Start again with the first list"><img src="/logo.svg" alt="" width="24" height="24"><span>Stock Desk</span></a></h1>
     <div id="search">
       <input type="search" placeholder="Type a symbol or company" autocomplete="off" aria-label="Search stocks">
       <ul hidden></ul>
@@ -21,6 +25,7 @@
       </div>
     </div>
     <span id="status" role="status"></span>
+    <span id="late" role="status"></span>
     <button id="today" title="Latest day of prices for this stock. Click to see everything as it was on a past day"></button>
     <div id="past" role="group" aria-label="Past day" hidden></div>
     <button id="more-button" title="More" aria-label="More">⋯</button>

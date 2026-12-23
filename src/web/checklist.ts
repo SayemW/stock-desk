@@ -1,5 +1,5 @@
 // The Checklist panel: the stock on the chart against a list of rules, one of ours or a saved screen.
-import { ruleKey, meets, pack, overPeriod } from "../shared/measures.ts";
+import { IN, ruleKey, meets, pack, overPeriod } from "../shared/measures.ts";
 import type { StockValues, Rule } from "../shared/measure-types.ts";
 import { READY_LISTS } from "../shared/ready-lists.ts";
 import { own } from "./keep.ts";
@@ -8,7 +8,9 @@ import { api } from "./api.ts";
 import { el } from "./format.ts";
 import { section, wideButton } from "./panel-parts.ts";
 import type { Panel, Stock } from "./panels.ts";
-import { groupScreens, lastScreenDates, openScreen, readScreens, type SavedScreen } from "./screens.ts";
+import { setsOf } from "./run-screen.ts";
+import { groupScreens, lastScreenDates, openScreen } from "./screen-list.ts";
+import { readScreens, type SavedScreen } from "./stored-screens.ts";
 
 /** One row a rule: the mark, the rule, and what the stock has. */
 export function checked(rules: Rule[], values: StockValues["values"]) {
@@ -45,11 +47,12 @@ function pickerFor(screens: SavedScreen[]) {
   return picker;
 }
 
-async function result(stock: Stock, id: string, rules: Rule[]): Promise<HTMLElement[]> {
+async function result(stock: Stock, { id, rules }: Pick<SavedScreen, "id" | "rules">, active: () => boolean): Promise<HTMLElement[]> {
   if (!stock.history) return [el("p", stock.error ?? "Waiting for prices…")];
-  const { asOf, values } = await api<StockValues>(`values/${encodeURIComponent(stock.symbol)}`);
+  const [{ asOf, values }, sets] = await Promise.all([api<StockValues>(`values/${encodeURIComponent(stock.symbol)}`), setsOf(rules, active, [id])]);
   const series = pack(stock.history.bars);
   for (const rule of rules) {
+    if (rule.measure === IN) values[ruleKey(rule)] = sets[rule.of!]!.includes(stock.symbol);
     if (rule.n && rule.unit) values[ruleKey(rule)] = overPeriod(series, rule.measure, rule.n, rule.unit);
   }
   const { list, count } = checked(rules, values);
@@ -60,6 +63,7 @@ export const checklist: Panel = {
   id: "checklist",
   title: "Checklist",
   render(root, stock) {
+    if (stock.symbol.startsWith("^")) return void root.append(el("p", "An index has no ratings to check. Choose a stock."));
     let screens: SavedScreen[] = [], unread = false;
     try {
       screens = readScreens();
@@ -72,9 +76,9 @@ export const checklist: Panel = {
     if (unread) root.append(el("p", "Your saved screens can't be read in this browser."));
     let request = 0;
     const draw = async () => {
-      const id = ++request, { rules } = [...READY_LISTS, ...screens].find((s) => s.id === picker.value)!;
-      const found = await result(stock, picker.value, rules).catch((error: Error) => [el("p", error.message)]);
-      if (id === request) results.replaceChildren(...found);
+      const mine = ++request, chosen = [...READY_LISTS, ...screens].find((s) => s.id === picker.value)!, active = () => mine === request;
+      const found = await result(stock, chosen, active).catch((error: Error) => [el("p", error.message)]);
+      if (active()) results.replaceChildren(...found);
     };
     picker.onchange = () => {
       own.setItem("checklist", picker.value);

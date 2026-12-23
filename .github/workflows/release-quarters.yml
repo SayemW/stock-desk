@@ -1,0 +1,45 @@
+name: How often a release has the filing's figures
+# By hand only. It counts over what "Adjusted earnings of all companies" has kept, and asks neither SEC nor Yahoo.
+on:
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: Over the trial's few companies instead of all
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  count:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATA_DIR: ${{ github.workspace }}/data
+      STORE: ${{ inputs.trial && 'releases-some' || 'releases-all' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Only read: nothing is kept under this name, so the next run of the other workflow goes on from its own.
+      - uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: ${{ env.STORE }}-none
+          restore-keys: ${{ env.STORE }}-
+          fail-on-cache-miss: true
+      - name: The companies of the last published day
+        run: mkdir day && gh release download --pattern companies.sqlite.gz --dir day && gunzip day/companies.sqlite.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # No packages are installed: the scripts use Node alone.
+      - run: node --disable-warning=ExperimentalWarning scripts/release-quarters.ts day/companies.sqlite release-quarters.csv
+      # Symbols, days and figures only.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-quarters
+          path: release-quarters.csv
+          retention-days: 14

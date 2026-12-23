@@ -1,11 +1,16 @@
 // Daily prices, volume and splits.
 import { createHash } from "node:crypto";
-import { corrected, CORRECTIONS } from "./corrections.ts";
+import { corrected, CORRECTIONS } from "../shared/corrections.ts";
 import { findSplit, foundSplits } from "./found-splits.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
+import { yahooName } from "../shared/spark.ts";
+import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
-import type { Bar, History, Split } from "../shared/types.ts";
+import type { History } from "../shared/types.ts";
+import { parseChart, type ChartAnswer } from "../shared/yahoo-chart.ts";
+
+export { parseChart, yahooName };
 
 const get = politeClient(200);
 // The bulk download has its own pace, so that it never holds up the stock being looked at.
@@ -13,78 +18,6 @@ const get = politeClient(200);
 const getInBulk = politeClient(400);
 /** For anything else asked about all stocks: they share one pace. */
 export const bulk = getInBulk;
-
-interface ChartAnswer {
-  chart: {
-    result?: {
-      meta: {
-        exchangeTimezoneName: string;
-        firstTradeDate?: number | null;
-        /** The close before the first day asked for; right only where that is the latest day. */
-        chartPreviousClose?: number | null;
-        /** Today's session, or the last one, in seconds. */
-        currentTradingPeriod?: { regular?: { end: number } };
-      };
-      timestamp?: number[];
-      events?: {
-        splits?: Record<string, { date: number; numerator: number; denominator: number }>;
-        dividends?: Record<string, { date: number; amount: number }>;
-      };
-      indicators: { quote: Record<"open" | "high" | "low" | "close" | "volume", (number | null)[]>[] };
-    }[];
-  };
-}
-
-/**
- * Yahoo also lists spin-offs as splits, as ratios like 1253:1000, though the share count stays.
- * Real splits reduce to small numbers: 4:1, 3:2, 21:20, 1:8.
- */
-function isShareSplit(numerator: number, denominator: number): boolean {
-  let a = numerator, b = denominator;
-  while (b > 1e-6) [a, b] = [b, a % b];
-  return Math.min(numerator, denominator) / a <= 20 + 1e-6;
-}
-
-export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()): History {
-  const result = answer.chart.result?.[0];
-  if (!result?.timestamp) throw new Error(`No prices for ${symbol}`);
-  const format = new Intl.DateTimeFormat("en-CA", { timeZone: result.meta.exchangeTimezoneName });
-  const day = (seconds: number) => format.format(seconds * 1000);
-  const quote = result.indicators.quote[0]!;
-  const bars = new Map<string, Bar>();
-  result.timestamp.forEach((t, i) => {
-    const open = quote.open[i], high = quote.high[i], low = quote.low[i], close = quote.close[i];
-    if (open == null || high == null || low == null || close == null) return;
-    const round = (x: number) => Math.round(x * 10_000) / 10_000;
-    const time = day(t);
-    bars.set(time, {
-      time, open: round(open), high: round(high), low: round(low), close: round(close), volume: quote.volume[i] ?? 0,
-    });
-  });
-  const end = result.meta.currentTradingPeriod?.regular?.end;
-  if (end && now < end * 1000) {
-    const today = bars.get(day(end));
-    if (today) today.partial = true;
-  }
-  const splits: Split[] = Object.values(result.events?.splits ?? {})
-    .filter((s) => isShareSplit(s.numerator, s.denominator))
-    .map((s) => ({ date: day(s.date), ratio: s.numerator / s.denominator }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const dividends = Object.values(result.events?.dividends ?? {})
-    .map((d) => ({ date: day(d.date), amount: d.amount }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  return {
-    symbol,
-    dividends,
-    bars: [...bars.values()],
-    splits,
-    firstTradeDate: result.meta.firstTradeDate != null ? day(result.meta.firstTradeDate) : null,
-    fetchedAt: new Date().toISOString(),
-  };
-}
-
-/** Yahoo writes BRK.B as BRK-B. */
-export const yahooName = (symbol: string) => symbol.replace(".", "-");
 
 async function fetchChart(client: typeof get, symbol: string, range: string): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
@@ -122,9 +55,6 @@ async function looked(client: typeof get, raw: History): Promise<History> {
   if (!day || raw.bars.length < 2 || after.bars[0]?.time !== day) return after;
   return await findSplit(raw, () => closeBefore(client, raw.symbol, day)) ? repaired(raw) : after;
 }
-
-/** Two years of sessions, which is as far back as anything over all stocks looks. */
-export const KEPT = 505;
 
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. */
 export async function recentHistory(symbol: string): Promise<History> {

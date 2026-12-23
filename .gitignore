@@ -5,3 +5,8 @@ data/
 /reference*.csv
 /reference*.json
 /reference-result.txt
+host/files/
+host/.wrangler/
+host/.dev.vars
+host/night/files/
+host/night/.wrangler/

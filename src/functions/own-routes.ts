@@ -3,9 +3,12 @@
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
+import { alertChecks, uncheckedSince } from "./alert-store.ts";
 import type { Database } from "./d1.ts";
+import type { Limits } from "./limits.ts";
 import { changeLists, readLists, STARTER, type Change } from "./lists.ts";
 import { changes, drop, keep, LIMITS, take, type Given } from "./own.ts";
+import { change } from "./own-many.ts";
 import { Refused } from "./refused.ts";
 import { SYMBOL, symbolsIn } from "../shared/symbols.ts";
 import { sessionToken, type Asking, type whoAsks } from "./who.ts";
@@ -14,6 +17,12 @@ import { sessionToken, type Asking, type whoAsks } from "./who.ts";
 const most = (characters: number) => bodyLimit({ maxSize: 4 * characters, onError: () => { throw new Refused(413, "Too much at once"); } });
 
 const readBody = (c: Context) => c.req.json<unknown>().catch(() => { throw new Refused(400, "Not JSON"); });
+
+async function readItems(c: Context): Promise<Given[]> {
+  const items = (await readBody(c) as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items) || items.some((i) => typeof i !== "object" || i === null)) throw new Refused(400, "Send the items");
+  return items as Given[];
+}
 
 function readSince(text = "0"): number {
   const since = Number(text);
@@ -33,7 +42,7 @@ function changeOf(method: string, id: number, { symbol, name, first }: Record<st
   return id ? { id, rename: name ?? "" } : { make: name ?? "" };
 }
 
-export function ownRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["bySession"]) {
+export function ownRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["bySession"], limits: Pick<Limits, "things">) {
   const app = new Hono<Asking>();
   app.use(async (c, next) => {
     await next();
@@ -49,13 +58,20 @@ export function ownRoutes(db: Database, bySession: ReturnType<typeof whoAsks>["b
 
   app.get("/own", bySession, async (c) => {
     const person = c.get("person"), since = readSince(c.req.query("since"));
-    return c.json(await changes(db, person, since));
+    const [answer, { checked }] = await Promise.all([changes(db, person, since), alertChecks(db)]);
+    // The host checks the alerts, so the page doesn't, and says when they weren't.
+    return c.json({ ...answer, unchecked: uncheckedSince(checked) });
   });
   app.post("/own", bySession, most(LIMITS.all), async (c) => {
-    const person = c.get("person"), items = (await readBody(c) as { items?: unknown } | null)?.items;
-    if (!Array.isArray(items) || items.some((i) => typeof i !== "object" || i === null)) throw new Refused(400, "Send the items");
-    const { left } = await take(db, person, items as Given[]);
+    const person = c.get("person"), items = await readItems(c);
+    await limits.things(person, items.length);
+    const { left } = await take(db, person, items);
     return c.json({ ...(await changes(db, person)), left });
+  });
+  app.put("/own", bySession, most(LIMITS.all), async (c) => {
+    const person = c.get("person"), items = await readItems(c);
+    await limits.things(person, items.length);
+    return c.json(await change(db, person, items));
   });
   app.put("/own/:kind/:item", bySession, most(LIMITS.value), async (c) => {
     const person = c.get("person"), given = { ...c.req.param(), value: await readBody(c) };

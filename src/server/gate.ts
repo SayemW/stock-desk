@@ -38,14 +38,14 @@ export function homeGate(host: string): Gate {
   };
 }
 
-const SAFE = {
+export const SAFE = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "same-origin",
   "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 };
 
 /** What the page before signing in needs and links to. None of it holds a price or anything of a person's. */
-const OPEN = new Set(["/sign-in.js", "/privacy.html", "/style.css"]);
+const OPEN = new Set(["/sign-in.js", "/privacy.html", "/style.css", "/logo.svg", "/favicon.svg", "/icon-180.png", "/icon-512.png", "/app.webmanifest"]);
 
 /** The app at a public address, where people sign in. */
 export function onlineGate(online: Online, db: DatabaseSync, dist: string): Gate {

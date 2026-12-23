@@ -100,13 +100,13 @@ function packing(req: IncomingMessage, body: Buffer) {
 /** Sends what a route of /api gave. Whoever may not have it has to be turned away before: a 304 is an answer too. */
 export async function sendJson(req: IncomingMessage, res: ServerResponse, value: unknown, { path, status = 200, headers = {} }: Answer) {
   const body = Buffer.from(JSON.stringify(value) ?? "null"), tag = mayKeep(req, path, status) ? tagOf(body) : null;
-  const all = { ...headers, vary: "accept-encoding", ...(tag ? { "cache-control": KEEP, etag: tag } : { "cache-control": KEEP_NOT }) };
+  const all = { ...headers, vary: "accept-encoding", ...(tag ? { "cache-control": KEEP, etag: tag } : { "cache-control": headers["cache-control"] ?? KEEP_NOT }) };
   if (tag && has(req, tag)) return void res.writeHead(304, all).end();
   const { encoding, says } = packing(req, body), sent = encoding ? await compressed(body, encoding, 4) : body;
   res.writeHead(status, { ...all, ...says, "content-type": "application/json", "content-length": sent.length }).end(sent);
 }
 
-const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".map": "application/json" };
+const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".map": "application/json", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 
 interface Kept { stamp: string; body: Buffer; tag: string; made: Partial<Record<Encoding, Promise<Buffer>>> }
 
@@ -132,7 +132,7 @@ export function pageFiles(folder: string) {
     if (has(req, file.tag)) return void res.writeHead(304, headers).end();
     const { encoding, says } = packing(req, file.body);
     const sent = encoding ? await (file.made[encoding] ??= compressed(file.body, encoding, 9)) : file.body;
-    res.writeHead(200, { ...headers, "content-type": `${type}; charset=utf-8`, "content-length": sent.length, ...says });
+    res.writeHead(200, { ...headers, "content-type": type.startsWith("image/") ? type : `${type}; charset=utf-8`, "content-length": sent.length, ...says });
     res.end(req.method === "HEAD" ? undefined : sent);
   };
 }

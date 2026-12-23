@@ -1,9 +1,11 @@
+import { makeAlertLines, type ChartAlerts } from "./alert-lines.ts";
 import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } from "lightweight-charts";
 import { isGroup } from "../shared/industry.ts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
+import { withAwaited } from "../shared/results.ts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
-import type { Bar, Financials, History } from "../shared/types.ts";
+import type { Bar, Financials, ShownFinancials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
@@ -15,8 +17,9 @@ import { rearranged } from "./parts.ts";
 import { makeCompare, type CompareSource } from "./compare.ts";
 import { earliestLine, makeDrawings } from "./drawings.ts";
 import { makeEndLabel } from "./end-label.ts";
-import { makeEarningsMarks, type EarningsMark } from "./earnings-marks.ts";
-import { markOf } from "./eps-mark.ts";
+import { nameLine } from "./line-name.ts";
+import { makeEarningsCard, marksOf } from "./earnings-card.ts";
+import { makeEarningsMarks } from "./earnings-marks.ts";
 import { makeFiguresStrip } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
 import { own } from "./keep.ts";
@@ -44,18 +47,18 @@ const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: nu
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
-function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, toolbar: HTMLElement) {
+function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, { toolbar, place }: { toolbar: HTMLElement; place: HTMLElement }) {
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
   own.watch(drawings.heard);
-  const earnings = makeEarningsMarks(chart, bars, colors.text, colors.background);
   const strength = makeEndLabel(chart, relative, "600 20px system-ui, sans-serif", () => ({ color: colors.strength, background: colors.background }), bars);
   // The line's own colour is too faint to read.
-  const name = makeEndLabel(chart, index, "11px system-ui, sans-serif", () => ({ color: colors.text, background: colors.background }), bars);
+  nameLine(chart, index, bars, () => ({ color: colors.text, background: colors.background }));
   const prices = makePriceMarks(chart, bars, colors.text);
   const strip = makeFiguresStrip(chart, colors, fitted);
-  return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, index: name, prices }, colors) };
+  const earnings = makeEarningsCard({ chart, place, strip, busy: drawings.inHand, marks: makeEarningsMarks(chart, bars, colors.text, colors.background) });
+  return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
 }
 
 /** The line over the chart: a bar's prices, and what each line is. */
@@ -68,22 +71,14 @@ function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLEl
   ];
 }
 
-/** Each announcement goes on the first bar on or after its day. */
-function earningsMarks(figures: Financials | null, bars: readonly Bar[]): EarningsMark[] {
-  return (figures?.quarters ?? []).flatMap((q) => {
-    const bar = q.announced ? barFrom(bars, q.announced) : undefined;
-    return bar ? [{ time: bar.time, text: q.epsChange === null ? "E" : `E ${markOf(q)}${signed(q.epsChange)}` }] : [];
-  });
-}
-
 /** The first bar's day, where it's the stock's first day of trading. */
 function firstTrade({ bars, firstTradeDate }: History): string {
   return firstTradeDate && bars[0]?.time === firstTradeDate ? firstTradeDate : "";
 }
 
 /** The figures under the chart: quarters, or fiscal years by month, where a quarter's have no room. */
-function stripFigures(figures: Financials | null, timeframe: Timeframe) {
-  return timeframe === "M" ? { periods: figures?.years ?? [], unit: "Year" } : { periods: figures?.quarters ?? [], unit: "Qtr" };
+function stripFigures(figures: ShownFinancials | null, timeframe: Timeframe) {
+  return timeframe === "M" ? { periods: figures?.years ?? [], unit: "Year" as const } : { periods: figures?.quarters ?? [], unit: "Quarter" as const };
 }
 
 /** What the chart is asked to show. */
@@ -112,16 +107,21 @@ class StockChart {
   /** A group's index has no highs or lows, so it is always a line. */
   #type = (): ChartType => (this.#now && isGroup(this.#now.history.symbol) ? "closes" : this.#types.now());
   #indicators: ReturnType<typeof makeIndicators>;
+  #alerts: ReturnType<typeof makeAlertLines>;
+  #asked: ChartAlerts;
   #picker: ReturnType<typeof makeIndicatorPicker>;
   #chosen = () => this.#picker.now();
   #legend: HTMLElement;
   #now: Request | null = null;
+  #results: { symbol: string; expected: string | null; awaited: string | null } | null = null;
   /** The bars drawn, and how many older ones are left out until they're asked for. */
   #shown: Bar[] = [];
   #hidden = 0;
   #places = new Map<string, number>();
   #drawing = false;
   #view: ChartView;
+  /** Asks for the bars from before those there are. */
+  #askOlder: () => void = () => {};
 
   /** The chart within the day, made when it's first asked for, and whether it's the one on the screen. */
   #intraday: IntradayChart | null = null;
@@ -130,14 +130,18 @@ class StockChart {
   /** The controls that only go with days. */
   #daily: HTMLElement[];
 
-  constructor(container: HTMLElement, { legend, toolbar, types, indicators }: Places, comparing: CompareSource) {
+  constructor(container: HTMLElement, { legend, toolbar, types, indicators }: Places, comparing: CompareSource, alerts: ChartAlerts) {
+    this.#asked = alerts;
     this.#legend = legend;
     this.#place = container;
     this.#daily = [toolbar, comparing.box];
     this.#chart = openChart(container, this.#colors);
     this.#view = new ChartView(this.#chart, "scrolled");
     this.#series = makeSeries(this.#chart, this.#colors);
-    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, toolbar);
+    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, { toolbar, place: container });
+    this.#alerts = makeAlertLines(this.#chart, this.#series.bars, {
+      colors: this.#colors, alerts, busy: this.#over.drawings.inHand, averageAt: (at) => (this.#now?.timeframe === "D" ? this.#series.averageAt(at) : null),
+    });
     this.#types = makeTypePicker(types, () => {
       rearranged();
       if (this.#within) this.#intraday?.setType(this.#type());
@@ -166,8 +170,21 @@ class StockChart {
     if (this.#now) this.#redraw(this.#now);
   }
 
+  /** `ask` is called when the view comes near the first of all bars, and there are older ones. */
+  whenAtStart(ask: () => void) {
+    this.#askOlder = ask;
+  }
+
   setStrength(symbol: string, rating: number | null) {
     this.#over.marks.setStrength(symbol, rating);
+  }
+
+  /** The day its next results are expected, and that of the latest while their figures aren't there yet; null where there is none. */
+  setResults(symbol: string, expected: string | null, awaited: string | null) {
+    const had = this.#results;
+    if (had?.symbol === symbol && had.expected === expected && had.awaited === awaited) return;
+    this.#results = { symbol, expected, awaited };
+    if (this.#now?.history.symbol === symbol && !this.#drawing) this.#drawFigures(this.#now);
   }
 
   setNews(symbol: string, days: string[]) {
@@ -184,13 +201,19 @@ class StockChart {
   /** Prices within the day, in place of the daily chart until `show` is called. */
   showIntraday(prices: Intraday, daily: readonly Bar[]) {
     this.#setWithin(true);
-    this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors);
+    this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors, this.#asked);
     this.#intraday.show({ prices, daily }, this.#type(), this.#chosen());
   }
 
   /** The same with newer bars: the view stays where it is. */
   updateIntraday(prices: Intraday, daily: readonly Bar[]) {
     if (this.#within) this.#intraday?.update({ prices, daily }, this.#type(), this.#chosen());
+  }
+
+  /** Alerts were set, moved, met or removed. */
+  refreshAlerts() {
+    this.#alerts.refresh();
+    this.#intraday?.refreshAlerts();
   }
 
   /** Keeps the chart's size while the page is printed. */
@@ -211,6 +234,7 @@ class StockChart {
 
   #setWithin(within: boolean) {
     this.#within = within;
+    if (within) this.#over.earnings.close();
     this.#place.parentElement!.classList.toggle("within", within);
     for (const control of this.#daily) control.hidden = within;
   }
@@ -236,10 +260,11 @@ class StockChart {
     this.#redraw(this.#now);
   }
 
-  /** Draws the bars left out so far, once the view comes near them. */
+  /** Draws the bars left out so far, once the view comes near them, and then asks for those from before. */
   #reachBack() {
     const from = this.#chart.timeScale().getVisibleLogicalRange()?.from;
-    if (!this.#now || from === undefined || !this.#hidden || this.#drawing || this.#view.coming || from >= NEAR) return;
+    if (!this.#now || from === undefined || this.#drawing || this.#view.coming || from >= NEAR) return;
+    if (!this.#hidden) return this.#now.history.older && this.#askOlder();
     this.#hidden = 0;
     this.#redraw(this.#now);
   }
@@ -269,10 +294,12 @@ class StockChart {
   }
 
   /** The strip under the chart, and the announcements. */
-  #drawFigures({ history, figures, timeframe }: Request) {
+  #drawFigures({ history, figures: found, timeframe }: Request) {
+    const results = this.#results?.symbol === history.symbol ? this.#results : null;
+    const figures = found && { ...found, quarters: [...withAwaited(found.quarters, results?.awaited ?? null, history.bars.at(-1)?.time ?? "")] };
     const { periods, unit } = stripFigures(figures, timeframe);
-    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit);
-    this.#over.earnings.show(earningsMarks(figures, this.#shown));
+    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, figures?.currency);
+    this.#over.earnings.show(marksOf(figures, this.#shown, timeframe, results?.expected ?? null));
   }
 
   #drawPrices({ history, index, timeframe }: Request, bars: Bar[]) {
@@ -281,13 +308,14 @@ class StockChart {
     // Against itself the S&P 500 would be a flat line.
     const against = index && symbol !== index.symbol ? aggregate(index.bars, timeframe) : [];
     this.#series.showVolumeAverage(this.#picker.has("volume"));
-    const { strengthEnd, indexEnd } = this.#series.show(bars, this.#hidden, against, timeframe, this.#type());
+    const { strengthEnd } = this.#series.show(bars, this.#hidden, against, timeframe, this.#type());
     this.#over.drawings.show(symbol, [...this.#places.keys()]);
+    this.#alerts.show(symbol);
     // Bases and buy points are for stocks.
     const found = this.#over.bases.show(symbol.startsWith("^") ? [] : history.bars, this.#shown, timeframe);
     const selling = this.#picker.has("selling") && market?.volume && timeframe === "D" ? sellingDays(history.bars) : [];
     this.#over.marks.show({
-      symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, indexEnd, levels: found.levels,
+      symbol, bars, hidden: this.#hidden, timeframe, strengthEnd, levels: found.levels,
       firstDay: this.#picker.has("splits") ? firstTrade(history) : "",
       markers: [
         ...inView(found.markers, this.#shown, this.#hidden),
@@ -311,4 +339,4 @@ class StockChart {
   }
 }
 
-export const makeChart = (container: HTMLElement, places: Places, comparing: CompareSource) => new StockChart(container, places, comparing);
+export const makeChart = (container: HTMLElement, places: Places, comparing: CompareSource, alerts: ChartAlerts) => new StockChart(container, places, comparing, alerts);

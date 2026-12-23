@@ -2,10 +2,28 @@
 // asks a server for about a stock is read out of its file. See docs/ready-made.md.
 import { readBars, shortBars, type ShortBars } from "./files.ts";
 import { parseKey } from "./measures.ts";
+import type { TableValues } from "./measure-types.ts";
+import { allFigures, type ShortFigures } from "./older-figures.ts";
+import type { OwnersShown } from "./owners.ts";
 import type { Rated } from "./strength.ts";
 import type { Company, Financials, History, Market, SymbolInfo } from "./types.ts";
 
+/** How the name of a set begins that one's own computer makes. */
+export const HOME = "home-";
+
+/**
+ * The number of the form that the files have, which a night carries in its name. It goes up when this code couldn't do
+ * with the files of the code before, or that one with these: page and night then change over together (docs/ready-made.md).
+ */
+export const FORM = 1;
+/** As in 2026-12-22-f1-2230. */
+export const nameOfNight = (day: string, time: string) => `${day}-f${FORM}-${time}`;
+/** The first nights had none in their names. */
+export const formOf = (night: string) => Number(/^(?:home-)?\d{4}-\d\d-\d\d-f(\d+)-/.exec(night)?.[1] ?? 1);
+
 export interface StockFile extends SymbolInfo {
+  /** When the figures of the whole set were ready, as the tables say too. */
+  updated: string | null;
   bars: ShortBars;
   splits: History["splits"];
   /** Null where they weren't fetched, which isn't the same as none paid. */
@@ -13,8 +31,14 @@ export interface StockFile extends SymbolInfo {
   firstTrade: string | null;
   /** Null for a stock whose company SEC has no figures of. */
   company: Company | null;
+  /** The quarters and years from before the company's own; null until they are stored. */
+  older: ShortFigures | null;
   /** The day of the latest results, which may be out before their figures are. */
   announced: string | null;
+  /** Every measure of the stock, ratings included, as the table has them. */
+  measured: TableValues["rows"][number];
+  /** As the Owners panel shows them. */
+  owners: OwnersShown;
   /** The RS Rating on some earlier days, the latest first. */
   strengthBefore: Rated["before"];
   /** Why it has no rating for its earnings. */
@@ -29,13 +53,20 @@ export function stockFile(file: Omit<StockFile, "bars"> & { bars: History["bars"
 export const historyOf = ({ symbol, bars, splits, dividends, firstTrade }: StockFile, fetchedAt: string): History =>
   ({ symbol, bars: readBars(bars), splits, ...(dividends && { dividends }), firstTradeDate: firstTrade, fetchedAt });
 
-/** The stored quarters and years as the panel shows them. */
-export const financialsOf = ({ company }: StockFile): Financials =>
-  ({ quarters: company?.quarters ?? [], years: company?.years ?? [], note: company ? null : "SEC's data has no figures for this stock." });
+/** All quarters and years, as the panel shows them. Null where the older ones aren't stored yet: then the server is asked. */
+export function financialsOf({ company, older }: Pick<StockFile, "company" | "older">): Financials | null {
+  if (!company) return { quarters: [], years: [], note: "SEC's data has no figures for this stock." };
+  return older && allFigures(company, older);
+}
+
+/** The quarters and years the company is stored with, where those before them aren't in the file; else null. */
+export const recentFinancials = ({ company, older }: Pick<StockFile, "company" | "older">): Financials | null =>
+  company && !older && company.years.length + company.quarters.length ? allFigures(company, null) : null;
 
 export interface MarketFile {
   /** The session that the whole set is of. */
   day: string;
+  updated: string | null;
   market: Market;
   /** Two years of the S&P 500. The other indexes have a file each, as `ShortBars`: "index/^IXIC". */
   indexes: Record<string, ShortBars>;

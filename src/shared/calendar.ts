@@ -73,13 +73,23 @@ const clock = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
 });
 
+/** The latest minutes asked for: working one out takes long where it's done for every stock at once. */
+const minutesKnown = new Map<number, { day: string; minutes: number }>();
+
 /** The day in New York, and the minutes since its midnight on the clock there. */
 export function newYork(now: number): { day: string; minutes: number } {
-  const p = Object.fromEntries(clock.formatToParts(now).map(({ type, value }) => [type, value]));
-  return { day: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) };
+  const minute = Math.floor(now / 60_000);
+  let found = minutesKnown.get(minute);
+  if (!found) {
+    const p = Object.fromEntries(clock.formatToParts(now).map(({ type, value }) => [type, value]));
+    found = { day: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) };
+    if (minutesKnown.size >= 1000) minutesKnown.clear();
+    minutesKnown.set(minute, found);
+  }
+  return { ...found };
 }
 
-const OPENS = 9 * 60 + 30;
+export const OPENS = 9 * 60 + 30;
 export const closesAt = (day: string) => (isHalfDay(day) ? 13 : 16) * 60;
 
 /** Whether regular trading is on. */

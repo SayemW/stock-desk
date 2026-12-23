@@ -9,17 +9,17 @@ import { placeLines, summary } from "../src/web/industry-panel.ts";
 
 const stock = (symbol: string, values: StockRow["values"]): StockRow => ({ symbol, name: symbol, values });
 const group = (name: string, more: Partial<GroupRow> = {}): GroupRow => ({
-  symbol: groupSymbol(name), name, sector: sectorOf(name), rank: 1, rating: 99, weekAgo: 1, quarterAgo: 1, change: 0, yearChange: 0,
+  symbol: groupSymbol(name), name, sector: sectorOf(name), rank: 1, weekAgo: 1, quarterAgo: 1, change: 0, yearChange: 0,
   halfYearChange: 0, stocks: 3, marketValue: 1e9, newHighs: 0, newLows: 0, ...more,
 });
 
 test("a stock's place counts those that are better, equals share one, and letters go by their order", () => {
   const rows = [
-    stock("A", { earnings: 90, pressure: "B+", business: null }), stock("B", { earnings: 95, pressure: "A-", business: "A" }),
-    stock("C", { earnings: 90, pressure: "B+", business: "E" }), stock("D", { earnings: null, pressure: "B", business: "C" }),
+    stock("A", { earnings: 90, business: null }), stock("B", { earnings: 95, business: "A" }),
+    stock("C", { earnings: 90, business: "E" }), stock("D", { earnings: null, business: "C" }),
   ];
   const places = Object.fromEntries(placesOf("A", rows).map(({ measure, place, of }) => [measure, [place, of]]));
-  assert.deepEqual(places, { earnings: [2, 3], strength12: [null, 0], pressure: [2, 4], business: [null, 3], combined: [null, 0] });
+  assert.deepEqual(places, { earnings: [2, 3], strength12: [null, 0], business: [null, 3], combined: [null, 0] });
   assert.deepEqual(placeLines(placesOf("A", rows)).slice(0, 2), [["EPS Rating", "2 of 3"], ["RS Rating", "—"]]);
 });
 
@@ -41,7 +41,7 @@ test("a sector's groups come best first, those not ranked last", () => {
   const groups = [group("Chips", { rank: 9 }), group("Banks", { rank: 1 }), group("Data storage", { rank: null }), group("Software", { rank: 2 })];
   assert.deepEqual(ofSector(groups, "Technology").map((g) => g.name), ["Software", "Chips", "Data storage"]);
   assert.deepEqual(summary(groups[2]!, 3)[0], ["Rank", "Too few stocks"]);
-  assert.deepEqual(summary(group("Chips", { rank: 9, marketValue: null }), 133).slice(0, 3), [["Rank", "9 of 133"], ["Group RS Rating", "99"], ["Market value", "—"]]);
+  assert.deepEqual(summary(group("Chips", { rank: 9, marketValue: null }), 133).slice(0, 3), [["Rank", "9 of 133"], ["Market value", "—"], ["Stocks", String(group("Chips").stocks)]]);
 });
 
 test("the reports of a group's and a sector's stocks are told from the others", () => {

@@ -1,21 +1,21 @@
-// EPS, sales and margin in a strip under the chart, each period's figures between the bars it ran from and to.
+// EPS, sales and margin in a strip under the chart: a box for each period, between the bars it ran from and to.
 import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { isMarked, officialPeriod, yearBeforeEps } from "../shared/shown-eps.ts";
-import type { Period } from "../shared/types.ts";
+import type { Period, ShownPeriod } from "../shared/types.ts";
 import { keepHeights, type Fitted } from "./chart-heights.ts";
-import { markOf } from "./eps-mark.ts";
-import { amount, signed } from "./format.ts";
+import { LOSS, markOf } from "./eps-mark.ts";
+import { amount, month, shortDay, signed } from "./format.ts";
 import { overlay, type Scope } from "./overlay.ts";
 
 export interface Column {
   /** The last bar of the period before, or null for the first. */
   from: string | null;
   to: string;
-  period: Period;
+  period: ShownPeriod;
 }
 
 /** Each period that ends within the bars, oldest first, with the bars it lies between. */
-export function columns(periods: readonly Period[], times: readonly string[]): Column[] {
+export function columns(periods: readonly ShownPeriod[], times: readonly string[]): Column[] {
   const out: Column[] = [];
   let from: string | null = null;
   for (const period of periods) {
@@ -39,6 +39,9 @@ export interface StripColors {
   down: string;
   border: string;
   background: string;
+  ink: string;
+  /** Behind what stands out. */
+  pick: string;
 }
 
 interface Row {
@@ -50,16 +53,18 @@ interface Row {
 
 const ROWS: Row[] = [
   { name: "EPS", of: (p) => p.eps, show: (v) => v.toFixed(2), change: (p) => p.epsChange },
-  { name: "sales", of: (p) => p.sales, show: amount, change: (p) => p.salesChange },
-  { name: "Margin", of: (p) => p.margin ?? null, show: (v) => `${v.toFixed(1)}%`, change: () => null },
+  { name: "Sales", of: (p) => p.sales, show: amount, change: (p) => p.salesChange },
+  { name: "After-tax margin", of: (p) => p.margin ?? null, show: (v) => `${v.toFixed(1)}%`, change: () => null },
 ];
 
-/** What a row says of one period: the figure alone, beside the year before's, and the change. */
-interface Cell {
+/** What a row says of one period: its figure, the year before's, and the change. */
+export interface Cell {
   /** That the figures are adjusted or estimated; "" for official ones. */
   mark: string;
+  /** With the mark. */
   now: string;
-  both: string;
+  /** "vs 1.30"; "" where there is none. */
+  then: string;
   percent: string;
   change: number | null;
 }
@@ -67,92 +72,169 @@ interface Cell {
 function cell(row: Row, period: Period, before: Period | undefined): Cell {
   const isEps = row.name === "EPS", mark = isEps && period.eps !== null ? markOf(period) : "";
   const value = row.of(period), then = isEps ? yearBeforeEps(period, before) : before ? row.of(before) : null, change = row.change(period);
-  const now = value === null ? "—" : row.show(value);
-  return { mark, now, both: then === null ? now : `${now} vs ${row.show(then)}`, percent: change === null ? "" : signed(change), change };
+  return {
+    mark, now: value === null ? "—" : mark + row.show(value), then: value === null || then === null ? "" : `vs ${row.show(then)}`,
+    percent: change === null ? "" : (isEps && period.epsFromLoss ? LOSS : "") + signed(change), change,
+  };
 }
+
+/** EPS, sales and margin of a period, in this order. */
+export const cellsOf = (period: Period, before: Period | undefined): Cell[] => ROWS.map((row) => cell(row, period, before));
 
 /** The chart library's logo has the bottom left corner. */
 const LOGO = 48;
 /** What a row needs to be read. */
 const ROW = 14;
+/** Between the columns of a box, and from its edges. */
+const GAP = 8, EDGE = 4;
 
-/** The middle of each row that fits in a strip this high; the last ones go first. */
+/** The middle of the heading and of each row that fits in a strip this high; the last ones go first. */
 export function rowMiddles(height: number): number[] {
-  const count = Math.max(1, Math.min(ROWS.length, Math.floor(height / ROW)));
+  const count = Math.max(1, Math.min(ROWS.length + 1, Math.floor(height / ROW)));
   return Array.from({ length: count }, (_, i) => (height * (i + 0.5)) / count);
 }
 
-/** A cell in the middle of its room, with as much as fits: both years and the change, then less. */
-function drawCell(context: CanvasRenderingContext2D, { mark, now, both, percent, change }: Cell, [left, right]: [number, number], y: number, colors: StripColors) {
-  const width = (text: string) => context.measureText(text).width;
-  const choices: [string, string][] = [[mark + both, percent], [mark + now, percent], ["", mark + (percent || now)], ["", percent || now]];
-  const chosen = choices.find(([figure, after]) => width(`${figure}  ${after}`.trim()) + 6 <= right - left);
-  if (!chosen) return;
-  const [figure, after] = chosen;
-  const before = figure ? width(after ? `${figure}  ` : figure) : 0;
-  const x = (left + right - before - width(after)) / 2;
-  context.fillStyle = colors.text;
-  context.fillText(figure, x, y);
-  if (change !== null) context.fillStyle = change < 0 ? colors.down : colors.up;
-  context.fillText(after, x + before, y);
+/** What a box can say, from all of it to the changes alone: the text of each column, row by row. */
+const FORMS: ((c: Cell) => string[])[] = [
+  (c) => [c.now, c.then, c.percent],
+  (c) => [c.now, c.percent],
+  (c) => [c.percent ? c.mark + c.percent : c.now],
+  (c) => [c.percent || c.now],
+];
+
+/** The columns of a box and how wide each is, with as much as there is room for; null where nothing fits. */
+export function fitted(cells: readonly Cell[], room: number, width: (text: string) => number) {
+  for (const form of FORMS) {
+    const rows = cells.map(form), widths = rows[0]!.map((_, i) => Math.max(...rows.map((row) => width(row[i]!))));
+    const used = widths.filter((w) => w > 0), all = used.reduce((sum, w) => sum + w, 0) + GAP * Math.max(0, used.length - 1);
+    if (all + 2 * EDGE <= room) return { rows, widths, all };
+  }
+  return null;
 }
 
-export interface Strip {
-  /** `official` are the cells while one points at them, where the earnings shown are adjusted. */
-  columns: { from: string | null; to: string; cells: Cell[]; official?: Cell[] }[];
-  names: string[];
+export interface Box {
+  from: string | null;
+  to: string;
+  /** The period's last day, and that of the one before. */
+  end: string;
+  after: string | null;
+  /** The same heading, the longest first. */
+  headings: string[];
+  cells: Cell[];
+  /** Those while one points at them, where the earnings shown are adjusted. */
+  official?: Cell[];
+  /** In place of figures that aren't there yet: two lines, the longest first. */
+  awaited?: string[][];
 }
+export interface Strip { boxes: Box[]; names: string[] }
+
+const awaitedText = (day: string) => [[`reported ${day}`, "figures to follow"], [day, "to follow"], [day, "…"]];
 
 /** All the strip's text, made once and not at every redraw. */
-export function stripOf(periods: readonly Period[], times: readonly string[], unit: string): Strip {
+export function stripOf(periods: readonly ShownPeriod[], times: readonly string[], unit: "Quarter" | "Year", currency = ""): Strip {
+  const found = columns(periods, times);
   return {
-    columns: columns(periods, times).map(({ from, to, period }) => {
-      const before = yearBefore(periods, period);
-      const cellsOf = (p: Period) => ROWS.map((row) => cell(row, p, before));
-      return { from, to, cells: cellsOf(period), ...(isMarked(period) && { official: cellsOf(officialPeriod(period)).map((c, i) => (i ? c : { ...c, mark: "official " })) }) };
+    boxes: found.map(({ from, to, period }, i) => {
+      const before = yearBefore(periods, period), ended = month(period.end);
+      return {
+        from, to, end: period.end, after: found[i - 1]?.period.end ?? null,
+        headings: [`${unit} ended ${ended}`, ...(unit === "Quarter" ? [`Qtr ended ${ended}`] : []), ended, ended.replace(" 20", " ’")],
+        cells: cellsOf(period, before),
+        ...(period.awaited && { awaited: awaitedText(shortDay(period.announced!)) }),
+        ...(isMarked(period) && { official: cellsOf(officialPeriod(period), before).map((c, row) => (row ? c : { ...c, mark: "official ", now: `official ${c.now}` })) }),
+      };
     }),
-    names: ROWS.map((row) => (row.name === "Margin" ? row.name : `${unit} ${row.name}`)),
+    names: ROWS.map((row) => (row.name === "After-tax margin" || !currency ? row.name : `${row.name} ${currency}`)),
   };
 }
 
-export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time: string) => number | null, colors: StripColors, pointed: string | null = null) {
-  // On a low chart the strip has gone.
-  if (!strip.columns.length || mediaSize.height < ROW) return;
-  context.font = "11px system-ui, sans-serif";
-  context.textBaseline = "middle";
-  const middles = rowMiddles(mediaSize.height);
-  // The rows' names stay at the left, so the columns keep clear of them.
-  const margin = LOGO + Math.max(...strip.names.map((name) => context.measureText(name).width)) + 8;
-  for (const { from, to, cells: usual, official } of strip.columns) {
-    const cells = to === pointed && official ? official : usual;
-    const end = x(to), start = from === null ? null : x(from);
-    if (end === null || end < margin) continue;
-    if (start !== null && start > mediaSize.width) break;
-    context.fillStyle = colors.border;
-    context.fillRect(Math.round(end), 0, 1, mediaSize.height);
-    const room: [number, number] = [Math.max(margin, start ?? margin), Math.min(mediaSize.width, end)];
-    middles.forEach((y, i) => drawCell(context, cells[i]!, room, y, colors));
-  }
+/** The box of a quarter that has been reported and has no figures yet. */
+function drawAwaited(context: CanvasRenderingContext2D, { headings, awaited = [] }: Pick<Box, "headings" | "awaited">, [left, right]: [number, number], middles: number[], colors: StripColors) {
+  const width = (text: string) => context.measureText(text).width, room = right - left - 2 * EDGE;
+  const lines = awaited.find((form) => form.every((text) => width(text) <= room));
+  if (!lines) return;
+  const heading = headings.find((text) => width(text) <= room) ?? "", start = (left + right - Math.max(...[heading, ...lines].map(width))) / 2;
+  [heading, ...lines].slice(0, middles.length).forEach((text, i) => {
+    context.fillStyle = i ? colors.text : colors.ink;
+    context.fillText(text, start, middles[i]!);
+  });
+}
+
+/** A box in the middle of its room: the heading, and the figures in columns under each other. */
+function drawBox(context: CanvasRenderingContext2D, box: Pick<Box, "headings" | "cells" | "awaited">, [left, right]: [number, number], middles: number[], colors: StripColors) {
+  if (box.awaited) return drawAwaited(context, box, [left, right], middles, colors);
+  const { headings, cells } = box;
+  const width = (text: string) => (text ? context.measureText(text).width : 0), room = right - left;
+  const heading = headings.find((text) => width(text) + 2 * EDGE <= room), found = fitted(cells, room, width);
+  if (!found) return;
+  const start = (left + right - Math.max(found.all, heading ? width(heading) : 0)) / 2;
+  context.fillStyle = colors.ink;
+  if (heading) context.fillText(heading, start, middles[0]!);
+  middles.slice(1).forEach((y, i) => {
+    const row = found.rows[i]!, { change } = cells[i]!;
+    let x = start;
+    row.forEach((text, column) => {
+      const wide = found.widths[column]!, isChange = column === row.length - 1 && change !== null;
+      context.fillStyle = !isChange ? colors.text : change < 0 ? colors.down : colors.up;
+      // Figures stand under each other by their ends.
+      if (text) context.fillText(text, x + wide - width(text), y);
+      if (wide) x += wide + GAP;
+    });
+  });
+}
+
+/** Over what runs beneath them from the right. */
+function drawNames({ context, mediaSize }: Scope, names: readonly string[], margin: number, middles: readonly number[], colors: StripColors) {
   context.fillStyle = colors.background;
   context.fillRect(0, 0, margin - 2, mediaSize.height);
   context.fillStyle = colors.text;
-  middles.forEach((y, i) => context.fillText(strip.names[i]!, LOGO, y));
+  middles.slice(1).forEach((y, i) => context.fillText(names[i]!, LOGO, y));
+}
+
+/** What stands out has a ground of its own. */
+function drawGround({ context, mediaSize }: Scope, [left, right]: [number, number], out: boolean, colors: StripColors) {
+  context.fillStyle = colors.pick;
+  if (out) context.fillRect(left, 0, right - left, mediaSize.height);
+  context.fillStyle = colors.border;
+  context.fillRect(Math.round(right), 0, 1, mediaSize.height);
+}
+
+/** `pointed` is the box under the pointer, `lit` the one that stands out, both by the period's last day. */
+export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time: string) => number | null, colors: StripColors, { pointed = null, lit = null }: { pointed?: string | null; lit?: string | null } = {}) {
+  // On a low chart the strip has gone.
+  if (!strip.boxes.length || mediaSize.height < ROW) return;
+  context.font = "11px system-ui, sans-serif";
+  context.textBaseline = "middle";
+  const middles = rowMiddles(mediaSize.height);
+  // The rows' names stay at the left, so the boxes keep clear of them.
+  const margin = LOGO + Math.max(...strip.names.map((name) => context.measureText(name).width)) + 8;
+  for (const box of strip.boxes) {
+    const end = x(box.to), start = (box.from === null ? null : x(box.from)) ?? margin;
+    if (end === null || end < margin) continue;
+    if (start > mediaSize.width) break;
+    const room: [number, number] = [Math.max(margin, start), Math.min(mediaSize.width, end)];
+    drawGround({ context, mediaSize }, room, box.end === lit || box.end === pointed, colors);
+    drawBox(context, { ...box, cells: box.end === pointed && box.official ? box.official : box.cells }, room, middles, colors);
+  }
+  drawNames({ context, mediaSize }, strip.names, margin, middles, colors);
 }
 
 export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: (now: Fitted) => void) {
   let series: ISeriesApi<"Line"> | null = null;
-  let strip: Strip = { columns: [], names: [] };
+  let strip: Strip = { boxes: [], names: [] };
   let held: string[] = [];
   let redraw = () => {};
-  let pointed: string | null = null;
+  let pointed: string | null = null, lit: string | null = null;
+  let tell: (from: string | null, to: string | null) => void = () => {};
   const x = (time: string) => chart.timeScale().timeToCoordinate(time as Time);
   const heights = keepHeights(chart, fitted, () => series?.getPane() ?? null);
 
   chart.subscribeCrosshairMove(({ time, paneIndex }) => {
     const inside = series !== null && time !== undefined && paneIndex === series.getPane().paneIndex();
-    const next = inside ? strip.columns.find((c) => String(time) <= c.to)?.to ?? null : null;
+    const box = inside ? strip.boxes.find((b) => String(time) <= b.to) : undefined, next = box?.end ?? null;
     if (next === pointed) return;
     pointed = next;
+    tell(box?.after ?? null, next);
     redraw();
   });
 
@@ -161,8 +243,15 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: 
     fit: heights.soon,
     /** The same at once, for a chart that has its new size already. */
     fitNow: heights.now,
+    /** Calls `act` with the period under the pointer: after which day and up to which, or null twice. */
+    whenPointed(act: typeof tell) { tell = act; },
+    /** Has the box stand out that a day's period is in; null for none. */
+    light(end: string | null) {
+      lit = end === null ? null : strip.boxes.find((b) => b.end >= end)?.end ?? null;
+      redraw();
+    },
     /** `periods` oldest first; null takes the strip away, as for an index. */
-    show(periods: readonly Period[] | null, times: string[], unit: string) {
+    show(periods: readonly ShownPeriod[] | null, times: string[], unit: "Quarter" | "Year", currency?: string) {
       if (!periods) {
         // The pane goes with its only series.
         if (series) chart.removeSeries(series);
@@ -170,11 +259,11 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: 
         heights.soon();
         return;
       }
-      strip = stripOf(periods, times, unit);
+      strip = stripOf(periods, times, unit, currency);
       if (!series) {
         series = chart.addSeries(LineSeries, { priceLineVisible: false, lastValueVisible: false }, chart.panes().length);
         held = [];
-        redraw = overlay(series, (scope) => drawStrip(scope, strip, x, colors, pointed));
+        redraw = overlay(series, (scope) => drawStrip(scope, strip, x, colors, { pointed, lit }));
         heights.soon();
       }
       // The figures come after the prices, for the same bars: then only the text is new.

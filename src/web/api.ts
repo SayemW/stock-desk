@@ -1,27 +1,19 @@
-import { answered } from "./answer.ts";
+import { answered, patiently, reach } from "./answer.ts";
 import { fromFiles } from "./files.ts";
 import { own } from "./keep.ts";
 import { dated, isDated, pastDay, untilMoved } from "./past.ts";
 
-/** Pauses in ms before a past day is asked for again. They grow, so that two windows on different days let each other finish. */
-const PAUSES = [500, 1000, 2000, 4000, 8000];
 /** For an answer that must reach nobody: the page has moved to another day meanwhile and asked again. */
 const nobody = () => new Promise<never>(() => {});
 
 async function ask<T>(path: string, init: RequestInit, payload?: unknown): Promise<T> {
-  if (!isDated(path)) return (await fromFiles<T>(path, payload))?.answer ?? answered<T>(await fetch(`/api/${path}`, init));
+  if (!isDated(path)) return (await fromFiles<T>(path, payload))?.answer ?? answered<T>(await reach(`/api/${path}`, init));
   const day = pastDay(), signal = untilMoved(), address = `/api/${dated(path, day)}`;
   try {
-    const made = day ? null : await fromFiles<T>(path, payload);
+    const made = await fromFiles<T>(path, payload, day);
     if (signal.aborted) return await nobody();
     if (made) return made.answer;
-    let response = await fetch(address, { ...init, signal });
-    for (const pause of day ? PAUSES : []) {
-      // The server works out one past day at a time, and was asked for another.
-      if (response.status !== 409) break;
-      await new Promise((done) => setTimeout(done, pause));
-      response = await fetch(address, { ...init, signal });
-    }
+    const load = () => reach(address, { ...init, signal }), response = await (day ? patiently(load) : load());
     const answer = await answered<T>(response);
     return signal.aborted ? await nobody() : answer;
   } catch (error) {
@@ -41,5 +33,5 @@ export const post = <T>(path: string, payload: unknown) =>
 /** All of a stock's prices whatever day the page shows, for whoever cuts them itself. */
 export async function wholeHistory<T>(symbol: string): Promise<T> {
   const made = await fromFiles<T>(`whole/${encodeURIComponent(symbol)}`);
-  return made ? made.answer : answered<T>(await fetch(`/api/history/${encodeURIComponent(symbol)}`));
+  return made ? made.answer : answered<T>(await reach(`/api/history/${encodeURIComponent(symbol)}`));
 }
