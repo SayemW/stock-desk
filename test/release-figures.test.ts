@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compared, linesOf, summary } from "../scripts/release-quarters-share.ts";
+import { againLines, againSummary, compared, givenAgain, linesOf, summary } from "../scripts/release-quarters-share.ts";
 import { readTables } from "../src/shared/html-tables.ts";
 import { figuresIn, type YearBefore } from "../src/shared/release-figures.ts";
 import { fullTables, statementsOf } from "../src/shared/release-statement.ts";
@@ -62,4 +62,14 @@ test("the share counts what is the same as in the filing, rounded, different or 
   assert.deepEqual(all.map((c) => c.results), [{ sales: "the same", eps: "the same", profit: "nothing to compare" }, { sales: "rounded", eps: "differs", profit: "nothing to compare" }, { sales: "differs", eps: "the same", profit: "nothing to compare" }]);
   assert.match(summary(all), /^Newest quarter filed: 3 releases of 1 companies\n {2}sales: 3 compared; the same 1 \(33\.3%\), rounded 1 \(33\.3%\), differs 1/);
   assert.deepEqual(linesOf(all), ["symbol,quarter,figure,result,release,filing", "A,2026-09-30,sales,rounded,847228000,847228400", "A,2026-09-30,eps,differs,0.39,0.4", "A,2026-09-30,sales,differs,847228000,840000000"]);
+});
+
+test("a quarter's own release is held against the one a year later", () => {
+  const said = (end: string, now: number | null, before: number | null, official: [number | null, number | null]) => ({ end, pair: { now, before }, official: { now: official[0], before: official[1] } });
+  // Intuit's: the company has changed what it leaves out, and the official figure says that it's the same quarter.
+  const again = givenAgain([said("2026-10-31", 2.91, 1.87, [2.59, 1.59]), said("2025-10-31", 3.34, 2.5, [1.59, 0.7]), said("2026-07-31", 3, 2.75, [1.4, 1.36]), said("2025-07-31", 2.75, 2, [1.35, 1])]);
+  assert.deepEqual(again, [{ end: "2025-10-31", own: 3.34, later: 1.87, official: true }, { end: "2025-07-31", own: 2.75, later: 2.75, official: false }]);
+  assert.equal(againSummary(again), "Adjusted EPS given again a year later: 2; the same 1, another 1 (official EPS the same in 1, another too in 0, not in both in 0)");
+  assert.deepEqual(againLines("INTU", again), ["INTU,2025-10-31,adjusted,another a year later; official the same,3.34,1.87"]);
+  assert.deepEqual(givenAgain([said("2026-10-31", 2.91, null, [2.59, 1.59]), said("2025-10-31", 3.34, 2.5, [1.59, 0.7])]), []);
 });

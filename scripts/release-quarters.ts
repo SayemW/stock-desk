@@ -3,7 +3,7 @@
 //   DATA_DIR=... node scripts/release-quarters.ts COMPANIES.sqlite OUT.csv
 import { writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { compared, linesOf, summary, type Compared } from "./release-quarters-share.ts";
+import { againLines, againSummary, compared, givenAgain, linesOf, summary, type Again, type Compared } from "./release-quarters-share.ts";
 import type { Kept } from "../src/server/adjusted.ts";
 import { db } from "../src/server/db.ts";
 import { statementsIn } from "../src/server/release-statements.ts";
@@ -13,12 +13,15 @@ const [companies, out] = process.argv.slice(2);
 if (!companies || !out) throw new Error("Say where the companies are, and where to write the table");
 const stored = new DatabaseSync(companies, { readOnly: true }), find = stored.prepare("SELECT data FROM companies WHERE symbol = ? AND data IS NOT NULL");
 
-const all: Compared[] = [];
+const all: Compared[] = [], again: Again[] = [], others: string[] = [];
 let without = 0;
 for (const row of db.prepare("SELECT symbol, data FROM adjusted ORDER BY symbol").iterate()) {
   const symbol = String(row.symbol), company = find.get(symbol);
   if (!company) continue;
   const { said } = JSON.parse(String(row.data)) as Kept, { quarters } = JSON.parse(String(company.data)) as Company;
+  const twice = givenAgain(Object.entries(said).flatMap(([key, one]) => (key.endsWith(" 3") ? [one] : [])));
+  again.push(...twice);
+  others.push(...againLines(symbol, twice));
   for (const [key, { end, filing, official }] of Object.entries(said)) {
     const tables = key.endsWith(" 3") && filing ? statementsIn(filing.slice(0, filing.lastIndexOf("/"))) : [];
     if (key.endsWith(" 3") && filing && !tables.length) without++;
@@ -28,4 +31,5 @@ for (const row of db.prepare("SELECT symbol, data FROM adjusted ORDER BY symbol"
 // Also those filed before last year, whose tables aren't kept, and some that have none.
 console.log(`Quarters with a release of which no tables are kept: ${without}`);
 console.log(summary(all));
-writeFileSync(out, linesOf(all).join("\n") + "\n");
+console.log(againSummary(again));
+writeFileSync(out, [...linesOf(all), ...others].join("\n") + "\n");
