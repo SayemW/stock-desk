@@ -2,6 +2,8 @@
 // columns of SEC's own files, all as text.
 import { QUARTERS, type FundHolding, type OwnerFile, type StockOwners } from "../src/shared/owners.ts";
 
+/** Where SEC lists the files. */
+export const PAGE = "https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets";
 export const TABLES = ["SUBMISSION", "REGISTRANT", "FUND_REPORTED_INFO", "FUND_REPORTED_HOLDING", "IDENTIFIERS"];
 
 const date = (column: string) => `strptime(${column}, '%d-%b-%Y')::DATE`;

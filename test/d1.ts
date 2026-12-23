@@ -1,12 +1,12 @@
-// The host's database for tests: the same calls over Node's SQLite, with the tables of `migrations/`.
+// The host's database for tests: the same calls over Node's SQLite, with the tables of `migrations/` or another folder.
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { Database, Statement } from "../src/functions/d1.ts";
 
 /** `asked` gets each statement that is run. */
-export function testD1({ asked = [] as string[] } = {}): { d1: Database; sqlite: DatabaseSync } {
+export function testD1({ asked = [] as string[], folder = "migrations" } = {}): { d1: Database; sqlite: DatabaseSync } {
   const sqlite = new DatabaseSync(":memory:");
-  for (const file of readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort()) sqlite.exec(readFileSync(`migrations/${file}`, "utf8"));
+  for (const file of readdirSync(folder).filter((f) => f.endsWith(".sql")).sort()) sqlite.exec(readFileSync(`${folder}/${file}`, "utf8"));
 
   const runs = new WeakMap<Statement, () => { results: unknown[]; meta: { changes: number } }>();
   function statement(sql: string, values: SQLInputValue[] = []): Statement {

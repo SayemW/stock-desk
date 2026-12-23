@@ -37,7 +37,7 @@ function onToday(day: string, month: number, splits: readonly Split[]): number {
 }
 
 /** The company's count in the report filed nearest to a day, if that's within half a year. */
-function countAt(day: string, counts: readonly ShareCount[]): number | null {
+export function countAt(day: string, counts: readonly ShareCount[]): number | null {
   const away = (c: ShareCount) => Math.abs(Date.parse(c.from) - Date.parse(day));
   const near = counts.filter((c) => c.from >= daysAfter(day, -183) && c.from <= daysAfter(day, 183));
   return near.sort((a, b) => away(a) - away(b))[0]?.shares || null;
