@@ -5,7 +5,7 @@
 import { writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { readEach } from "./releases-trial.ts";
-import { foundIn, isEmpty, releasesOf, sixKs, type FiledPage, type Found, type Read, type YearKnown } from "../src/server/abroad.ts";
+import { foundIn, isByHalves, isEmpty, releasesOf, sixKs, type FiledPage, type Found, type Read, type YearKnown } from "../src/server/abroad.ts";
 import { fetchText } from "../src/server/releases.ts";
 import { filingState } from "../src/server/sec.ts";
 import { daysBetween } from "../src/shared/periods.ts";
@@ -58,7 +58,7 @@ async function read(symbol: string, { currency, years }: Known, today: string): 
   const { filings } = JSON.parse(await fetchText(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`)) as { filings: { recent: FiledPage } };
   const releases = await releasesOf({ cik, years }, sixKs(filings.recent), fetchText, today);
   const isRead = releases.some((r) => !isEmpty(r));
-  return { symbol, currency, found: isRead ? foundOver(releases, years) : [], releases, how: isRead ? "" : "no figures of a quarter" };
+  return { symbol, currency, found: isRead ? foundOver(releases, years) : [], releases, how: isRead ? "" : isByHalves(releases) ? "reports by half-years" : "no figures of a quarter" };
 }
 
 async function main(file: string, out: string, pairs: string) {
