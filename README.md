@@ -237,7 +237,8 @@ These answered without a key on 22 December 2026:
 The prices are for personal use, so downloaded data stays out of this repository. After each
 close the [daily build](.github/workflows/daily.yml) works out the company figures and ratings for all
 stocks and publishes them as a release. Yahoo's prices aren't part of it unless the repository's owner
-sets the variable `PUBLISH_PRICES` to `yes`, nor are they kept between runs. If a day is
+sets the variable `PUBLISH_PRICES` to `yes`, nor are they kept between runs. GitHub's timers may leave
+a start out, so each merge starts the build as well where a day is missing and nothing has tried it yet. If a day is
 still missing the next morning, the page says so in its top bar, and the build opens an issue, of
 which GitHub sends the owner a mail. It closes by itself once the data is there. A secret `SEC_CONTACT` is sent to SEC as described above. Tests use small
 made-up data or a few recorded answers. Analysts' estimates aren't in any of these; where a number
