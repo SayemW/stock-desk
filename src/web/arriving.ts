@@ -72,6 +72,20 @@ export function doneAfter(before: Sign["what"] | undefined, next: Sign | null): 
 const ARROW = "M13.5 8a5.5 5.5 0 1 1-1.7-4M12.5 1.5v3h-3", TICK = "M2.5 8.5l3.5 3.5 7.5-8";
 const picture = (path: string) => `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>`;
 
+/** Here and not with the other styles, as a visit on which nothing is to be said needn't fetch them. */
+const STYLES = `
+#late { position: relative; min-width: 0; display: flex; gap: 6px; align-items: center; padding: 3px 0; color: var(--dim); font-variant-numeric: tabular-nums; }
+#late[hidden], #late > span + span { display: none; }
+#late > span { overflow: hidden; text-overflow: ellipsis; }
+#late s { position: absolute; bottom: 0; left: 0; height: 2px; background: var(--accent); }
+#late > [role] { position: absolute; display: block; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: no-preference) { .moves svg { animation: 2s linear infinite turn; } }
+@keyframes turn { to { rotate: 1turn; } }
+@media (max-width: 1180px) { #late > span { display: none; } #late > span + span { display: block; } }
+/* Hardly any room: the arrow or the tick alone, or as much of the words as there is place for. */
+@media (max-width: 900px) { #late > i:not(:empty) + span + span { display: none; } }
+`;
+
 const SHOWN = 3000;
 /** A connection that's gone for less isn't worth a word. */
 const MOMENT = 2000;
@@ -80,6 +94,9 @@ const MOMENT = 2000;
 export function makeSign(box: HTMLElement) {
   // Read out where it begins and ends, not with each minute.
   const read = el("span", "", { role: "status" }), long = el("span"), short = el("span"), icon = el("i"), line = el("s");
+  const styles = new CSSStyleSheet();
+  styles.replaceSync(STYLES);
+  document.adoptedStyleSheets.push(styles);
   let known: Known | undefined, shown: Sign | null = null, timer: number | undefined;
   box.replaceChildren(icon, long, short, line, read);
   box.hidden = true;
