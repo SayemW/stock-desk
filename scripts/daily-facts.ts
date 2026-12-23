@@ -87,10 +87,16 @@ export function changesSince(before: LastKnown, now: LastKnown): string {
 }
 const NAMED = 20;
 
+/** The names of the indexes that Yahoo has no prices of a session for. An error where it doesn't answer at all. */
+export async function lateIndexes(session: string, get: (symbol: string) => Promise<History>, symbols = INDEXES.map((i) => i.symbol)): Promise<string[]> {
+  const all = await Promise.all(symbols.map(async (symbol) => ({ symbol, bars: (await get(symbol)).bars })));
+  const late = all.filter(({ bars }) => !bars.some((b) => b.time === session));
+  return late.map(({ symbol }) => INDEXES.find((i) => i.symbol === symbol)?.name ?? symbol);
+}
+
 /** The indexes have to be there up to the session, so they come first: without them an hour of downloads is for nothing. */
 export async function takeIndexes(session: string, get: (symbol: string) => Promise<History>): Promise<void> {
-  const all = await Promise.all(INDEXES.map(async ({ symbol, name }) => ({ name, bars: (await get(symbol)).bars })));
-  const late = all.filter(({ bars }) => !bars.some((b) => b.time === session)).map(({ name }) => name);
+  const late = await lateIndexes(session, get);
   if (late.length) throw new Error(`Yahoo has no prices of ${session} for ${late.join(", ")} yet`);
 }
 

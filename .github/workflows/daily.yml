@@ -48,14 +48,19 @@ jobs:
           path: data
           key: daily-data-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: daily-data-
-      - if: steps.check.outputs.needed == 'true'
+      # Where only Yahoo lacks the day, the rest is left out and the run ends well: the next start tries again. The job
+      # `watch` goes by the days that are published, and so tells of a missing one all the same.
+      - id: yahoo
+        if: steps.check.outputs.needed == 'true'
+        run: node --disable-warning=ExperimentalWarning scripts/day-there.ts ^GSPC
+      - if: steps.yahoo.outputs.there == 'true'
         run: node --disable-warning=ExperimentalWarning scripts/daily.ts out
         env:
           # Optional: the address SEC asks for. Sent to SEC only.
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
       # Kept after a failure too: the next run carries on from there.
       - id: keep
-        if: always() && steps.check.outputs.needed == 'true'
+        if: always() && steps.yahoo.outputs.there == 'true'
         run: node --disable-warning=ExperimentalWarning scripts/daily-keep.ts
       # Only once the prices are out of it: anyone who can open a pull request could read this.
       - if: always() && steps.keep.outcome == 'success'
@@ -63,7 +68,7 @@ jobs:
         with:
           path: data
           key: daily-data-${{ github.run_id }}-${{ github.run_attempt }}
-      - if: steps.check.outputs.needed == 'true'
+      - if: steps.yahoo.outputs.there == 'true'
         run: node scripts/daily-publish.ts out
         env:
           GH_TOKEN: ${{ github.token }}
@@ -125,14 +130,20 @@ jobs:
       - if: steps.look.outputs.due == 'true'
         run: npm ci --ignore-scripts
         working-directory: host
-      - name: Make the night's files
+      - name: Look whether Yahoo has the day
+        id: yahoo
         if: steps.look.outputs.due == 'true'
+        run: node --disable-warning=ExperimentalWarning scripts/day-there.ts
+        env:
+          DATA_DIR: ${{ github.workspace }}/data
+      - name: Make the night's files
+        if: steps.yahoo.outputs.there == 'true'
         run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night" 10
         env:
           DATA_DIR: ${{ github.workspace }}/data
       - name: Send
         id: send
-        if: steps.look.outputs.due == 'true'
+        if: steps.yahoo.outputs.there == 'true'
         run: node scripts/upload.ts night "$RUNNER_TEMP/night"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
