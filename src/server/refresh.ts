@@ -3,7 +3,7 @@ import { combine, priceParts, type Grades } from "../shared/combined.ts";
 import { companyGrades } from "./company-grades.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import { SEC } from "./config.ts";
-import { bulkStatus, download, storedDay, tradedDays } from "./bulk.ts";
+import { bulkStatus, download, keptPrices, storedDay, tradedDays } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
@@ -67,7 +67,7 @@ async function refreshAll() {
     const stocks = await allSymbols();
     const symbols = stocks.map((s) => s.symbol);
     first = isFirst(symbols) ? { since: Date.now(), done: 0, total: symbols.length, before: 0 } : null;
-    await download(likelyFirst(symbols), recentHistory, {
+    await download(likelyFirst(symbols), (symbol) => recentHistory(symbol, keptPrices(symbol)), {
       progress: (done, total) => {
         if (first) Object.assign(first, { done, total, before: symbols.length - total });
         if (done % 500 === 0 || done === total) console.log(`Prices: ${done} of ${total} stocks.`);
