@@ -3,31 +3,15 @@ on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  build:
-    if: github.ref == 'refs/heads/glad-sprout/desktop-build'
-    timeout-minutes: 30
+  # Puts a second version beside the first, starts both, and goes back. Its keys are made for the run and lost with it.
+  rollback:
+    if: github.ref == 'refs/heads/glad-sprout/desktop-rollback'
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        # Both Mac packages in each Mac job. The machine's own kind is made last: that one is opened and timed.
-        # Three kinds of machine, as often none of one kind is free for a quarter of an hour, and the job is then given up.
-        include:
-          - os: macos-15
-            called: mac
-            others: x64
-            own: arm64
-          - os: macos-latest
-            called: mac-second
-            others: x64
-            own: arm64
-          # Its package for Apple silicon hasn't been opened anywhere.
-          - os: macos-15-intel
-            called: mac-made-on-intel
-            others: arm64
-            own: x64
-          - os: windows-latest
-            called: windows
-            own: x64
+        # Two kinds of Mac, as often none of one kind is free for a quarter of an hour, and the job is then given up.
+        os: [macos-15, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -38,25 +22,6 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm ci --prefix packaging
+      - run: node --test test/desktop-versions.test.ts
       - run: node desktop/build.mjs
-      - if: matrix.others
-        run: node packaging/build.mjs ${{ matrix.others }}
-      - run: node packaging/build.mjs ${{ matrix.own }}
-      # Before the first launch, so that nothing of it can get into a package.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Stock-Desk-${{ matrix.called }}-${{ matrix.own }}
-          path: packaging/dist/Stock-Desk-*-${{ matrix.own }}.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 5
-      - if: matrix.others
-        uses: actions/upload-artifact@v4
-        with:
-          name: Stock-Desk-${{ matrix.called }}-${{ matrix.others }}
-          path: packaging/dist/Stock-Desk-*-${{ matrix.others }}.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 5
-      - run: node packaging/measure.mjs --window-only
-      - run: node packaging/measure.mjs
+      - run: node packaging/rollback.mjs
