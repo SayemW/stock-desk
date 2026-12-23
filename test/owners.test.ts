@@ -249,15 +249,16 @@ test("counting: a ticker that another company had before starts with today's, an
       // Barnes had the ticker B, and Barrick was GOLD, which is a third company's now.
       ...funds(1, 20, [[A, 1, "B"]], march), ...funds(100, 20, [[B, 2, "GOLD"]], march), ...funds(200, 20, [[C, 3, "AMRK"]], march),
       // Moved abroad, with a new number for the same shares; and one that funds have a right of, too.
-      ...funds(300, 20, [[X, 4, "AZN"]], march), ...funds(400, 9, [[Z, 5, "RNAC"], [RIGHT, 50, "RNAC", { price: "1" }]], march),
+      // The receipts of another were changed for the shares themselves, which most funds had at home all along.
+      ...funds(300, 20, [[X, 4, "AZN"]], march), ...funds(500, 20, [["TT1111111", 1, "TTE"]], march), ...funds(400, 9, [[Z, 5, "RNAC"], [RIGHT, 50, "RNAC", { price: "1" }]], march),
     ],
     "2026-06-30": [
       ...funds(100, 20, [[Y, 2, "B"]], june), ...funds(200, 20, [[C, 3, "GOLD"]], june), ...funds(300, 18, [[NEW, 4, "AZN"]], june),
-      ...funds(400, 9, [[Z, 5, "RNAC"], [RIGHT, 50, "RNAC", { price: "1" }]], june),
+      ...funds(400, 9, [[Z, 5, "RNAC"], [RIGHT, 50, "RNAC", { price: "1" }]], june), ...funds(500, 50, [["FF2222222", 1, "TTE"]], june),
     ],
-  }, ["B", "GOLD", "AZN", "RNAC"]);
+  }, ["B", "GOLD", "AZN", "RNAC", "TTE"]);
   if (!all) return t.skip("DuckDB isn't there");
-  assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, o.shares.map((x) => x?.[1] ?? null)])), { AZN: [72, 80], B: [40, null], GOLD: [60, 60], RNAC: [45, 45] });
+  assert.deepEqual(Object.fromEntries(Object.entries(all.stocks).map(([s, o]) => [s, o.shares.map((x) => x?.[1] ?? null)])), { AZN: [72, 80], B: [40, null], GOLD: [60, 60], RNAC: [45, 45], TTE: [50, null] });
 });
 
 test("a stock's first quarter waits until it was listed at its end", () => {
@@ -267,7 +268,8 @@ test("a stock's first quarter waits until it was listed at its end", () => {
     row("CNR", 0, 90, [1, 5, 2]), row("CNR", 1, 80, [1, 5, 2]), row("CNR", 2, 20, [0, 0, 2]),
     // The few funds of this one all report a month later, and this one came after the newest quarter.
     row("FEW", 0, 12, [0, 0, 2]), row("FEW", 1, 11, [0, 0, 2]), row("NEW", 0, 40, [0, 0, 9]),
-  ], []);
+  ], [2, 1, 0].map((i) => ({ symbol: "CNR", fund: "S1", day: quarters[i]!.day, name: "One", month: 0, shares: 10 - i, percent: 1 })).reverse());
+  assert.deepEqual(stocks.CNR!.largest, [["One", 0, [10, 9], 1]], "compared only over quarters that are known");
   assert.deepEqual(Object.fromEntries(Object.entries(stocks).map(([s, o]) => [s, o.funds])), { CNR: [90, 80, null], FEW: [12, 11, null] });
 });
 

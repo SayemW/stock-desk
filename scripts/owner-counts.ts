@@ -1,6 +1,6 @@
 // How SEC's Form N-PORT files become what the Owners panel shows. The input tables have the names and
 // columns of SEC's own files, all as text.
-import { QUARTERS, type FundHolding, type OwnerFile, type StockOwners } from "../src/shared/owners.ts";
+import { QUARTERS, type OwnerFile, type StockOwners } from "../src/shared/owners.ts";
 
 /** Where SEC lists the files. */
 export const PAGE = "https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets";
@@ -105,6 +105,8 @@ const LARGEST = 20;
 
 /** A ticker goes to another company now and then. Where fewer than this part of the old shares' funds have the new ones after the change, it did. */
 const STAYED = 0.2;
+/** Where more than this many times the funds have the new shares, those before were only the receipts in New York: of AZN funds had more in London. */
+const HOME = 2;
 /** Fewer funds than this say too little about that. */
 const ENOUGH = 15;
 /** In dollars; written down to less, as in Moscow or at a company wound up long ago, it's no holding any more. */
@@ -134,6 +136,8 @@ others AS MATERIALIZED (
   LEFT JOIN numbered b ON b.cusip = o.main AND b.n = o.after AND b.fund = a.fund
   WHERE left(o.cusip, 6) <> left(o.main, 6) AND NOT EXISTS (SELECT 1 FROM numbered s WHERE s.cusip = o.cusip AND s.n = o.after AND s.fund = a.fund)
   GROUP BY o.cusip
+), all_funds AS (
+  SELECT t.symbol, n, count(DISTINCT fund) AS funds FROM numbered JOIN today t USING (cusip) GROUP BY t.symbol, n
 ), beside AS (
   SELECT o.cusip, q.n, any_value(q.funds) AS funds, count(DISTINCT b.fund) AS having_both
   FROM others o JOIN by_quarter q ON q.cusip = o.cusip AND q.price * ${RIGHT} < (SELECT price FROM by_quarter m WHERE m.cusip = o.main AND m.n = q.n)
@@ -141,6 +145,8 @@ others AS MATERIALIZED (
 ), another AS (
   SELECT cusip FROM stay WHERE funds >= ${ENOUGH} AND stayed < ${STAYED} * funds
   UNION SELECT cusip FROM beside WHERE having_both >= 3 AND having_both >= 0.3 * funds
+  UNION SELECT o.cusip FROM others o JOIN today t ON t.cusip = o.main JOIN all_funds a ON a.symbol = o.symbol AND a.n = o.before JOIN all_funds b ON b.symbol = o.symbol AND b.n = o.after
+    WHERE left(o.cusip, 6) <> left(o.main, 6) AND t.first > o.before AND a.funds >= ${ENOUGH} AND b.funds > ${HOME} * a.funds
   -- It had the ticker while the stock itself had another.
   UNION SELECT o.cusip FROM others o JOIN by_quarter a ON a.cusip = o.cusip AND a.called = o.symbol JOIN by_quarter b ON b.cusip = o.main AND b.n = a.n AND b.called <> o.symbol
 )
@@ -207,10 +213,12 @@ export function ownerFile(quarters: OwnerFile["quarters"], numbers: readonly Num
   for (const rows of Map.groupBy(holders, (h) => `${h.symbol} ${h.fund}`).values()) {
     const [newest] = rows as [HolderRow];
     const of = new Map(rows.map((r) => [r.day, r.shares]));
-    const holding: FundHolding = [newest.name, newest.month, compared.map(({ day }) => of.get(day) ?? 0), newest.percent];
-    stocks[newest.symbol]?.largest.push(holding);
+    const stock = stocks[newest.symbol], unknown = stock?.funds.indexOf(null) ?? -1;
+    // Back to where nothing is known of the stock: a 0 there would say that the fund bought all it has since.
+    const known = unknown < 0 ? compared : compared.slice(0, unknown);
+    stock?.largest.push([newest.name, newest.month, known.map(({ day }) => of.get(day) ?? 0), newest.percent]);
   }
-  for (const { largest } of Object.values(stocks)) largest.sort((a, b) => b[2][0]! - a[2][0]!);
+  for (const { largest } of Object.values(stocks)) largest.sort((a, b) => (b[2][0] ?? 0) - (a[2][0] ?? 0));
   return { quarters, stocks };
 }
 

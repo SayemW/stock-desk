@@ -19,7 +19,8 @@ for months. The very first count is published by hand: start it with `publish`.
 - **Over the quarters** a stock keeps its history through a new name or a new CUSIP. It doesn't take over that
   of another company that had the ticker before (B was Barnes, now it's Barrick): that is told by hardly any
   fund having both, one after the other. Where name and CUSIP changed at once, the history starts with the change.
-  It also starts with the first quarter at whose end the stock was listed.
+  So it does where receipts were changed for the shares themselves (AZN), as those held abroad weren't counted
+  before. It also starts with the first quarter at whose end the stock was listed.
 - **The part of the company** is all funds' shares, on today's share count, over the number of shares
   in the company's report filed nearest to the quarter's end. Classes that share one count are added
   up. It's left out where there is no such report, where the counts before and after the day are more
