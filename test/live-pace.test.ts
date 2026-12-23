@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { phaseAt } from "../src/shared/live.ts";
+import { PACE, startLive, untilNext } from "../src/web/live.ts";
+
+const at = (time: string) => untilNext(Date.parse(`2026-12-23T${time}Z`));
+
+test("outside trading it asks once a minute, and again right after the opening", () => {
+  assert.equal(at("14:10:00"), PACE.quiet);
+  // A minute from here would be 46 seconds into the trading day, which opens at 14:30.
+  assert.equal(at("14:29:46"), 14_500);
+  assert.equal(at("14:29:59.900"), 600);
+  assert.equal(at("14:30:00.500"), PACE.quiet);
+});
+
+test("the page asks right after the opening and often from then on, also where answers take two seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.parse("2026-12-23T14:27:46Z") });
+  const asked: string[] = [];
+  Object.assign(globalThis, { window: globalThis, localStorage: { getItem: () => null, removeItem() {} }, document: Object.assign(new EventTarget(), { hidden: false }) });
+  t.mock.method(globalThis, "fetch", async (address: string, { body }: { body: string }) => {
+    // At home, where no files are ready.
+    if (address !== "/api/live") return new Response("{}", { status: 404 });
+    const { open } = JSON.parse(body) as { open: string | null }, phase = phaseAt(Date.now());
+    if (open) asked.push(new Date().toISOString().slice(14, 19));
+    await new Promise((done) => setTimeout(done, 2000));
+    return Response.json({ phase, quotes: {}, today: null });
+  });
+  // An answer takes some turns to be read.
+  const settle = async () => { for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate); };
+  startLive({ open: () => "AAPL", rows: () => [], show: () => {} });
+  await settle();
+  for (let i = 0; i < 145 * 2; i++) {
+    t.mock.timers.tick(500);
+    await settle();
+  }
+  assert.deepEqual(asked, ["27:46", "28:48", "29:50", "30:00", "30:07"]);
+});

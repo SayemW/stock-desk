@@ -1,11 +1,12 @@
 // Recent answers are kept, so that going back and forth between stocks is immediate.
 import type { Groups } from "../shared/industry.ts";
+import type { StockValues } from "../shared/measure-types.ts";
 import type { History } from "../shared/types.ts";
 import { api, wholeHistory } from "./api.ts";
 
 const FRESH = 5 * 60_000;
 /** About fifteen stocks' worth: a long history alone takes megabytes. */
-const MOST = 60;
+const MOST = 75;
 const kept = new Map<string, { at: number; answer: Promise<unknown> }>();
 
 export const enc = encodeURIComponent;
@@ -36,11 +37,17 @@ function remember<T>(path: string, ask: () => Promise<T>): Promise<T> {
 /** Everything kept is about the day the page shows, so it goes when that changes. */
 export const forget = () => kept.clear();
 
+/** A stock's ratings and measures, until all are ranked again. */
+export const getValues = (symbol: string) => get<StockValues>(`values/${enc(symbol)}`);
+export function forgetValues() {
+  for (const path of kept.keys()) if (path.startsWith("values/")) kept.delete(path);
+}
+
 export const getHistory = (symbol: string) => get<History>(`history/${enc(symbol)}`);
 
-/** Asks for a stock that is likely to be opened next, whose first prices and figures come from other sites. */
+/** Asks for a stock that is likely to be opened next: its first prices and figures come from other sites, and without ready-made files the rest from the server. */
 export function expect(symbol: string) {
-  const paths = [`history/${enc(symbol)}`, ...(symbol.startsWith("^") ? [] : [`financials/${enc(symbol)}`])];
+  const paths = [`history/${enc(symbol)}`, ...(symbol.startsWith("^") ? [] : [`financials/${enc(symbol)}`, `values/${enc(symbol)}`])];
   for (const path of paths) get(path).catch(() => {});
 }
 

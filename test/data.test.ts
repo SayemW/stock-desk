@@ -6,7 +6,7 @@ import { parseChart } from "../src/server/yahoo.ts";
 import { parseSymbols } from "../src/server/symbols.ts";
 import { pack, priceValues } from "../src/shared/measures.ts";
 import { search } from "../src/shared/search.ts";
-import { aggregate, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
+import { aggregate, averageVolume, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
 
 const bar = (time: string, close: number, volume = 100) => ({ time, open: close, high: close + 1, low: close - 1, close, volume });
 
@@ -18,6 +18,19 @@ test("weeks and months are made from days", () => {
 
 test("moving average starts when there is enough", () => {
   assert.deepEqual(sma([1, 2, 3, 4], 3), [null, null, 2, 3]);
+});
+
+test("a volume that isn't known makes none for its week, and averages go by the other days", () => {
+  const lost = bar("2026-12-22", 10, 0), quiet = { ...lost, high: 10, low: 10 };
+  const week = (day: typeof lost) => [bar("2026-12-18", 10), bar("2026-12-21", 10, 300), day, bar("2026-12-23", 10, 500)];
+  assert.deepEqual(aggregate(week(lost), "W").map((b) => b.volume), [100, 0]);
+  assert.deepEqual(aggregate(week(quiet), "W").map((b) => b.volume), [100, 800], "nobody traded: that's a volume, too");
+  assert.deepEqual(averageVolume(week(lost), 3).map((v) => v && Math.round(v)), [null, null, 200, 400]);
+  assert.deepEqual(averageVolume(week(quiet), 3).map((v) => v && Math.round(v)), [null, null, 133, 267]);
+  assert.deepEqual(averageVolume([lost, lost], 1), [null, null]);
+  const fifty = Array.from({ length: 50 }, (_, i) => bar(`2026-10-${i}`, 10, i === 20 ? 0 : 100));
+  assert.equal(priceFigures([...fifty, bar("2026-12-23", 10, 200)]).volumeVsAverage, 100);
+  assert.equal(priceFigures([...fifty.with(20, bar("2026-10-20", 10)), lost]).volumeVsAverage, null);
 });
 
 test("row figures", () => {

@@ -1,9 +1,10 @@
 // The chart of prices within the day. It is one of its own, as its bars go by the minute, not the day.
 import { makeAlertLines, type ChartAlerts } from "./alert-lines.ts";
-import { BarSeries, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi, type ISeriesApi, type LineData, type UTCTimestamp } from "lightweight-charts";
+import { BarSeries, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi, type ISeriesApi, type LineData, type Time, type UTCTimestamp } from "lightweight-charts";
 import { newYork } from "../shared/calendar.ts";
 import type { Indicator } from "../shared/indicators.ts";
-import type { Intraday, IntradayBar } from "../shared/intraday.ts";
+import { withTrades, type Intraday, type IntradayBar } from "../shared/intraday.ts";
+import type { Trade } from "../shared/trades.ts";
 import { percentChange, sma } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
@@ -88,6 +89,8 @@ export class IntradayChart {
   #shown: Intraday | null = null;
   #times: UTCTimestamp[] = [];
   #before: (number | null)[] = [];
+  /** The time under the pointer. */
+  #pointed: Time | undefined;
 
   /** Takes the place of `beside` when it's shown. */
   constructor(beside: HTMLElement, legend: HTMLElement, colors: ChartColors, { alerts, ruler }: { alerts: ChartAlerts; ruler: ReturnType<typeof makeRuler> }) {
@@ -110,7 +113,10 @@ export class IntradayChart {
       this.#volume.applyOptions({ visible: volume });
     });
     this.#indicators = makeIndicators(this.#chart, colors);
-    this.#chart.subscribeCrosshairMove((move) => this.#describe(move.time === undefined ? undefined : this.#times.indexOf(move.time as UTCTimestamp)));
+    this.#chart.subscribeCrosshairMove((move) => {
+      this.#pointed = move.time;
+      this.#describe(this.#times.indexOf(this.#pointed as UTCTimestamp));
+    });
   }
 
   /** The view keeps the width of its bars, and its distance from the latest one. */
@@ -124,6 +130,19 @@ export class IntradayChart {
   update(within: Within, type: ChartType, chosen: readonly Indicator[]) {
     this.#view.grow(within.prices.bars.length - (this.#shown?.bars.length ?? 0));
     this.#draw(within, type, chosen);
+  }
+
+  /** The stock has traded: only the last bar moves, until another begins. */
+  traded(trades: readonly Trade[], daily: readonly Bar[], type: ChartType, chosen: readonly Indicator[]) {
+    const held = this.#shown;
+    if (!held?.bars.length || trades[0]?.symbol !== held.symbol) return;
+    const prices = { ...held, bars: withTrades(held.bars, held.every, trades) }, end = held.bars.length - 1;
+    if (prices.bars.length > held.bars.length) return this.update({ prices, daily }, type, chosen);
+    this.#shown = prices;
+    this.#within = { prices, daily };
+    const { open, high, low, close } = prices.bars[end]!;
+    this.#typed.move({ time: this.#times[end]!, open, high, low, close }, prices.bars[end - 1]?.close ?? null);
+    this.#describe(this.#times.indexOf(this.#pointed as UTCTimestamp));
   }
 
   /** Whether these are bars of the same stock and as many minutes. */

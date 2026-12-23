@@ -1,4 +1,4 @@
-import { PATTERN_MEASURE } from "../shared/bases.ts";
+import { PATTERN_MEASURE } from "../shared/patterns.ts";
 import type { Measure } from "../shared/measure-types.ts";
 import { MEASURES } from "../shared/measures.ts";
 import { el } from "./format.ts";

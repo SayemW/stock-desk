@@ -85,6 +85,18 @@ export function onGrid(entries: readonly IntradayBar[], every: Every): IntradayB
   return bars;
 }
 
+/** The bars with trades put on, of which `at` is in ms. Those of another day than the last bar's, or from before it, are left out. */
+export function withTrades(bars: readonly IntradayBar[], every: Every, trades: readonly { price: number; at: number }[]): IntradayBar[] {
+  const found = [...bars], day = found.length ? dayOf(found.at(-1)!) : "";
+  for (const { price, at } of trades) {
+    const start = barStart(Math.floor(at / 1000), every), last = found.at(-1);
+    if (start === null || !last || start < last.at || newYork(at).day !== day) continue;
+    if (start > last.at) found.push({ at: start, open: price, high: price, low: price, close: price, volume: 0 });
+    else found[found.length - 1] = { ...last, high: Math.max(last.high, price), low: Math.min(last.low, price), close: price };
+  }
+  return found;
+}
+
 /** The older bars with newer ones in place of those from their start on. */
 export function joined(older: readonly IntradayBar[], newer: readonly IntradayBar[]): IntradayBar[] {
   const from = newer[0]?.at ?? Infinity;

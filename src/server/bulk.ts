@@ -3,6 +3,7 @@ import { BULK } from "./config.ts";
 import { countable, db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
 import { giveWay } from "./give-way.ts";
+import { lookTogether, sayLost } from "./lost-day.ts";
 import { PRICE_READING, type Kept } from "./yahoo.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 import { eachOnce } from "../shared/yahoo-chart.ts";
@@ -183,6 +184,7 @@ export async function download(
     db.prepare("SELECT symbol FROM prices WHERE fetched_at > ? AND (outcome = 'none' OR (outcome = 'ok' AND dividends IS NOT NULL))").all(since).map((r) => String(r.symbol)),
   );
   const queue = symbols.filter((s) => !fresh.has(s));
+  lookTogether([...queue]);
   const total = queue.length;
   const gate = holdOff();
   let done = 0;
@@ -198,6 +200,7 @@ export async function download(
       }
     }),
   );
+  sayLost();
 }
 
 /** One stock's stored prices, to add new days to; null without any, or if they were put right another way. */
