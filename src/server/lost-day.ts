@@ -1,5 +1,5 @@
 // Asking for what a day needs that Yahoo lists without a price (see shared/lost-day.ts).
-import { HttpError, unlessLimited, type politeClient } from "./fetch.ts";
+import { HttpError, Limited, unlessLimited, type politeClient } from "./fetch.ts";
 import { besideUrl, readBeside, type BesideAnswer } from "../shared/beside.ts";
 import { newYork, sessionBefore } from "../shared/calendar.ts";
 import { parseEntries, type IntradayBar, type MinutesAnswer } from "../shared/intraday.ts";
@@ -79,28 +79,47 @@ export interface Lacking { symbol: string; missing: readonly string[]; closes: R
 
 const asked = async (client: Client, some: readonly Lacking[], query: string) => readBeside((await (await client(besideUrl(some.map((s) => yahooName(s.symbol)), query))).json()) as BesideAnswer);
 
+/** What one stock is asked for by itself. A refusal ends all; any other failure is its own matter, and undefined says so. */
+const alone = <T>(asking: Promise<T>): Promise<T | undefined> => asking.catch((error: unknown) => {
+  if (error instanceof Limited || (error instanceof HttpError && error.status === 429)) throw error;
+  return undefined;
+});
+
+/** Its hours by itself; none where Yahoo doesn't have it. */
+const itsHours = (client: Client, symbol: string) => alone(hoursOf(client, symbol).catch((error: unknown) => {
+  if (error instanceof HttpError && error.status === 404) return [];
+  throw error;
+}));
+
+type Hours = Map<string, { hours: IntradayBar[]; closes: Map<string, number> }>;
+
+/** Puts the closes of `day` into `found`, where they aren't known and the hours have that day. A stock whose close can't be asked for leaves it. */
+async function closesOf(client: Client, some: readonly Lacking[], day: string, found: Hours): Promise<void> {
+  const without = some.filter(({ symbol, missing }) => {
+    const its = found.get(symbol);
+    return its && missing.includes(day) && !its.closes.has(day) && its.hours.some((h) => newYork(h.at * 1000).day === day);
+  });
+  if (!without.length) return;
+  const next = await asked(client, without, dayAfter(day));
+  for (const { symbol } of without) {
+    const close = next.get(yahooName(symbol))?.before ?? (await alone(closeOn(client, symbol, day)));
+    if (close) found.get(symbol)!.closes.set(day, close);
+    else if (close === undefined) found.delete(symbol);
+  }
+}
+
 /**
  * The hours of up to five stocks and their closes on the days they lack, by one request, and one more for each day of
- * which a close isn't known. A stock that isn't among the answers is asked for by itself. Where a request fails, all does: later it may be had.
+ * which a close isn't known. A stock of which nothing is among the answers is asked for by itself; where that fails it's
+ * left out, and may be asked for again. Where a request for all fails, so does this.
  */
-export async function hoursOfSome(client: Client, some: readonly Lacking[]): Promise<Map<string, { hours: IntradayBar[]; closes: Map<string, number> }>> {
-  const beside = await asked(client, some, HOURS), found = new Map<string, { hours: IntradayBar[]; closes: Map<string, number> }>();
+export async function hoursOfSome(client: Client, some: readonly Lacking[]): Promise<Hours> {
+  const beside = await asked(client, some, HOURS), found: Hours = new Map();
   for (const { symbol, closes } of some) {
-    const hours = beside.get(yahooName(symbol))?.entries ?? (await hoursOf(client, symbol).catch((error: unknown) => {
-      if (error instanceof HttpError && error.status === 404) return [];
-      throw error;
-    }));
-    found.set(symbol, { hours, closes: new Map(closes) });
+    const together = beside.get(yahooName(symbol))?.entries, hours = together?.length ? together : await itsHours(client, symbol);
+    if (hours) found.set(symbol, { hours, closes: new Map(closes) });
   }
-  for (const day of new Set(some.flatMap((s) => s.missing))) {
-    const without = some.filter(({ symbol, missing }) => missing.includes(day) && !found.get(symbol)!.closes.has(day) && found.get(symbol)!.hours.some((h) => newYork(h.at * 1000).day === day));
-    if (!without.length) continue;
-    const next = await asked(client, without, dayAfter(day));
-    for (const { symbol } of without) {
-      const close = next.get(yahooName(symbol))?.before ?? (await closeOn(client, symbol, day));
-      if (close) found.get(symbol)!.closes.set(day, close);
-    }
-  }
+  for (const day of new Set(some.flatMap((s) => s.missing))) await closesOf(client, some, day, found);
   return found;
 }
 

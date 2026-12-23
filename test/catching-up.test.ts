@@ -19,6 +19,8 @@ const NAMES = Array.from({ length: 40 }, (_, i) => `C${i}`);
 /** What Yahoo has: every day whole, unless a test changes it. */
 const yahoo = new Map<string, Bar[]>();
 let asked: string[] = [];
+/** How it answers for a stock by itself. */
+let aloneFails = 404;
 /** What it has by the hour, also of a day that it has lost. */
 let hourly = new Map<string, Bar[]>();
 
@@ -42,7 +44,7 @@ async function client(url: string): Promise<Response> {
   if (url.includes("comparisons")) return beside(new URL(url));
   if (url.includes("/chart/")) {
     asked.push(`alone ${new URL(url).pathname.split("/").at(-1)}`);
-    throw new HttpError(404, "none");
+    throw new HttpError(aloneFails, "none");
   }
   const query = new URL(url).searchParams, isShort = query.get("range") === "1d", symbols = query.get("symbols")!.split(",");
   asked.push(`${isShort ? "latest" : "closes"} ${symbols.length}`);
@@ -72,6 +74,7 @@ function store(day: string) {
 
 beforeEach(() => {
   asked = [];
+  aloneFails = 404;
   db.exec("DELETE FROM closes; DELETE FROM fetched; DELETE FROM prices; DELETE FROM without_hours");
   NAMES.forEach((symbol, n) => yahoo.set(symbol, DAYS.map((time, i) => ({ time, open: 50 + n, high: 52 + n + i / 10, low: 49 + n, close: 50 + n + i / 10, volume: 1000 + i }))));
   hourly = new Map(yahoo);
@@ -175,6 +178,20 @@ test("a lost day goes in by its hours, five stocks to a request, and only where 
   asked = [];
   assert.equal(await fillLost(NAMES, { now: NOW, client }), 0, "what is there isn't asked for again, nor what isn't to be had");
   assert.deepEqual(asked, []);
+});
+
+test("a stock that fails by itself takes nobody with it and is asked again, and a refusal ends it all", async () => {
+  store(DUE);
+  for (const symbol of NAMES.slice(0, 30)) saveBars(symbol, barsOf(symbol).filter((b) => b.time !== "2026-12-22"));
+  // Nothing but empty places for C8, which isn't believed before it's asked for by itself.
+  hourly.set("C8", hourly.get("C8")!.map((b) => ({ ...b, open: NaN })));
+  aloneFails = 500;
+  assert.equal(await fillLost(NAMES, { now: NOW, client }), 28);
+  assert.deepEqual([asked.includes("alone C6"), asked.includes("alone C8")], [true, true]);
+  asked = [];
+  aloneFails = 429;
+  await assert.rejects(fillLost(NAMES, { now: NOW, client }), /none/);
+  assert.deepEqual(asked, ["hours C6,C8", "alone C6"]);
 });
 
 test("filling in a lost day that was cut off goes on at the next look, also on a later day", async () => {

@@ -147,8 +147,11 @@ async function fillSome(some: readonly [string, string[]][], client: Client): Pr
   const found = await hoursOfSome(client, some.map(([symbol, missing]) => ({ symbol, missing, closes: knownCloses(symbol) })));
   let filled = 0;
   for (const [symbol, missing] of some) {
+    const its = found.get(symbol);
+    // It couldn't be asked for: another time.
+    if (!its) continue;
     // Read only now, as it may have been fetched meanwhile.
-    const { hours, closes } = found.get(symbol)!, all: History = { symbol, bars: barsOf(symbol), splits: [], firstTradeDate: null, fetchedAt: "" }, had = new Set(all.bars.map((b) => b.time));
+    const { hours, closes } = its, all: History = { symbol, bars: barsOf(symbol), splits: [], firstTradeDate: null, fetchedAt: "" }, had = new Set(all.bars.map((b) => b.time));
     const lost = missing.filter((day) => !had.has(day)), made = fromHours(all, lost, hours, closes), has = new Set(made.map((b) => b.time));
     if (made.length) {
       saveBars(symbol, withDays(all, made).bars.slice(-KEPT));
