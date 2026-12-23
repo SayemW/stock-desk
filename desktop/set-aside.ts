@@ -16,12 +16,17 @@ const SPARE = 500e6;
 /** On Windows a file can stay held for a moment by one that has just ended. */
 const PATIENT = { recursive: true, force: true, maxRetries: 20, retryDelay: 200 };
 
-const textOf = (file: string) => readFile(file, "utf8").catch(() => null);
-const isThere = (file: string) => stat(file).then(() => true, () => false);
+/** One that can't be read just now isn't missing: taken so, older data could be put over newer. */
+const orMissing = <T>(missing: T) => (error: NodeJS.ErrnoException): T => {
+  if (error.code === "ENOENT") return missing;
+  throw error;
+};
+const textOf = (file: string) => readFile(file, "utf8").catch(orMissing(null));
+const isThere = (file: string) => stat(file).then(() => true, orMissing(false));
 
 /** Said by a version itself once its page is there, before anybody can do something in it. */
 export async function cameUp(folder: string, slot: string): Promise<void> {
-  await writeFile(join(folder, CAME_UP), slot);
+  await writeFile(join(folder, CAME_UP), slot, { flush: true });
 }
 
 export async function hasRoom(folder: string, bytes: number): Promise<boolean> {
@@ -49,7 +54,7 @@ export async function setAside(profile: string, folder: string, slot: string): P
       // Where the disk can, the copy shares its space with the original.
       if (await isThere(join(profile, thing))) await cp(join(profile, thing), join(unfinished, thing), { recursive: true, mode: constants.COPYFILE_FICLONE });
     }
-    await writeFile(join(unfinished, FOR), name);
+    await writeFile(join(unfinished, FOR), name, { flush: true });
     // Only a whole one has the name.
     await rename(unfinished, copy);
   } catch (error) {
