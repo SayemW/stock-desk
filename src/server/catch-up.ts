@@ -1,6 +1,6 @@
 // Brings the stored prices of the app at home up to date with few requests. What a stock lacks is read from its stored
 // days each time, so it doesn't matter where the last run stopped.
-import { download, keptPrices, saveBars, SETTLED } from "./bulk.ts";
+import { download, isNone, keptPrices, saveBars, SETTLED } from "./bulk.ts";
 import { downloadCloses } from "./closes.ts";
 import { db } from "./db.ts";
 import { giveWay } from "./give-way.ts";
@@ -76,19 +76,24 @@ const fromYahoo = {
   client: bulk, whole: (symbol: string) => recentHistory(symbol, keptPrices(symbol)), month: (symbol: string) => updatedHistory(symbol, keptPrices(symbol)),
 };
 
-/** Asks for each stock by itself. A day that comes with less than what is stored doesn't take its place. Throws where it was refused on the way. */
+/** `download`, but where it's stopped before its end, by a refusal or without a connection, that is an error. */
+export async function downloadAll(symbols: readonly string[], fetchHistory: (symbol: string) => Promise<History>, { since, held, progress }: Pick<Steps, "held"> & { since?: number; progress?(done: number, of: number): void } = {}): Promise<void> {
+  let trouble: unknown = null, inARow = 0, left = 0;
+  await download([...symbols], (symbol) => fetchHistory(symbol).then(
+    (history) => { inARow = 0; return history; },
+    (error: unknown) => { trouble = error; inARow = isNone(error) ? 0 : inARow + 1; throw error; },
+  ), { since, held, progress: (done, of) => { left = of - done; progress?.(done, of); } });
+  // One stock that fails is its own matter; so many in a row, or a stop before the end, aren't.
+  if (inARow >= 25 || (inARow && left)) throw trouble as Error;
+}
+
+/** Asks for each stock by itself. A day that comes with less than what is stored doesn't take its place. */
 async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, { progress, held }: Pick<Steps, "progress" | "held"> = {}) {
-  let trouble: unknown = null, inARow = 0, asked = 0;
-  await download([...symbols], async (symbol) => {
-    const stored = keptPrices(symbol)?.bars ?? [], isWhole = all.has(symbol);
-    const history = await (isWhole ? whole(symbol) : month(symbol)).catch((error: unknown) => { trouble = error; inARow++; throw error; });
-    inARow = 0;
-    const today = newYork(now).day;
+  await downloadAll(symbols, async (symbol) => {
+    const stored = keptPrices(symbol)?.bars ?? [], isWhole = all.has(symbol), history = await (isWhole ? whole(symbol) : month(symbol)), today = newYork(now).day;
     FETCHED.run(symbol, isWhole ? today : "", today);
     return { ...history, bars: keepWhole(history.bars, stored) };
-  }, { since: Infinity, held, progress: (done, of) => { asked = done; if (of >= MANY) progress?.("days", done, of); } });
-  // One stock that fails is its own matter; so many in a row, or a stop before the end, aren't.
-  if (inARow >= 25 || (inARow && asked < symbols.length)) throw trouble as Error;
+  }, { since: Infinity, held, progress: (done, of) => { if (of >= MANY) progress?.("days", done, of); } });
 }
 
 /** Of the stocks that wait for a lost day, a few are asked. Gives the others if most of those have it now. */
