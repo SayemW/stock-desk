@@ -34,7 +34,7 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
 - **Every file with a price goes through the sign-in check,** `first`, `table`, `period` and `past` too. A new kind of file is closed until somebody opens it.
 - Files are zipped the night before and handed on unread.
 - **`past/DAY` is in a database of its own (D1, `migrations-past`), not among the files,** which are sent anew each night. A day is 11 rows of zipped text, about 1 MB; 250 days are about 240 MB of the 500 that a free database holds. A person can open 40 different ones a day, as each has a price of every stock.
-  `scripts/ready-past.ts` writes what puts them there, and what clears away the days that can't be shown any more. `pastOf` in `shared/ready-past.ts` reads the answer, at home too.
+  `scripts/ready-past.ts` writes what puts them there, and what clears away the days that can't be shown any more. A night sends the latest ten, so that up to nine nights left out in a row are made up for. `pastOf` in `shared/ready-past.ts` reads the answer, at home too.
 
 ## The functions
 
@@ -81,6 +81,9 @@ The workflow "Upload to the host" does it, by hand only: `scripts/night.ts` make
 code and the files together. **Its key is in the GitHub environment `host`,** which only `main` may use, and the owner lets each run through by a click.
 Everything else that's secret is typed in at the host itself and stays there. The two databases are found by their names, `stock-desk` and
 `stock-desk-past`. The log is public, so of what the host's tool says it has only counts and the numbers of errors.
+
+**All that a night sends is made by `scripts/night.ts NEW_FOLDER [PAST_DAYS]`:** the files, the night's name and the past days, from the day's release and
+Yahoo's prices. It takes about an hour, needs no key and asks SEC nothing. If the release isn't out, or the day isn't whole, it ends with an error.
 
 ## What isn't known until the user's account tries it
 

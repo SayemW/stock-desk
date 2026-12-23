@@ -1,8 +1,10 @@
-// Asks once a minute whether levels have been reached, and keeps which were.
+// Asks once a minute whether levels have been reached, and keeps which were. Where the server does that
+// by itself, it only knows since when it hasn't.
 import { isGroup } from "../shared/industry.ts";
 import { watchedOf, type CheckAnswer, type StockAlert } from "../shared/alerts.ts";
 import { phaseAt, settledAt } from "../shared/live.ts";
 import { post } from "./api.ts";
+import type { Own } from "./own.ts";
 
 const OPENED = Date.now();
 
@@ -17,6 +19,7 @@ export interface Shelf {
   hold(next: StockAlert[]): void;
   keep(next: StockAlert[]): void;
   changed(): void;
+  checking(): Own["checking"];
 }
 
 const ask = (alerts: StockAlert[]) => post<CheckAnswer>("alert-check", { alerts: alerts.map(watchedOf) });
@@ -35,10 +38,13 @@ export function makeChecker(shelf: Shelf, send = ask, clock = Date.now) {
 
   return {
     /** Since when alerts haven't been checked, in ms; null while all is well. */
-    unchecked: () => (failing ? checked || opened : null),
+    unchecked() {
+      const by = shelf.checking();
+      return by?.page === false ? by.unchecked : failing ? checked || opened : null;
+    },
     /** The alerts met since the last time, each only once. */
     async check(): Promise<StockAlert[]> {
-      const now = clock(), kept = due(now) ? shelf.read() : null;
+      const now = clock(), kept = shelf.checking()?.page && due(now) ? shelf.read() : null;
       if (!kept) return [];
       shelf.hold(begun(kept));
       // A group has no price within the day, and the server refuses all alerts over one it doesn't know.

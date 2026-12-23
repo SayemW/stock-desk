@@ -8,7 +8,8 @@ const workflow = (file: string) => readFileSync(`.github/workflows/${file}`, "ut
 
 test("the log says how much was sent, and nothing of the account, the people or the prices", () => {
   assert.equal(told("\u001b[32mTotal Upload: 236.05 KiB / gzip: 61.96 KiB\u001b[39m"), "Total Upload: 236.05 KiB / gzip: 61.96 KiB");
-  assert.equal(told("A request to the host's API (/accounts/0123abcd/d1/database/x) failed. me@example.com [code: 7403]"), "The host refused: [code: 7403]");
+  assert.equal(told("A request to the host's API (/accounts/0123abcd/d1/database/x) failed. me@example.com [code: 7403]"), "[code: 7403]");
+  assert.equal(told("somebody.workers.dev: Uploaded 3 of 9 assets for me@example.com"), "Uploaded 3 of 9 assets");
   for (const line of [
     "  https://stock-desk.somebody.workers.dev", "INSERT INTO past_days VALUES ('2026-12-01', 0, 1, 'abc');", "+ /n/2026-12-22-2230/stock/AAPL",
     "Error: near 'x': syntax error at INSERT INTO people", "", "https://dash.cloudflare.com/0123abcd/workers/subdomain",
@@ -30,5 +31,6 @@ test("only one workflow gets the host's key: by hand, on main, behind the enviro
   assert.deepEqual(rest.filter((step) => step.includes("secrets.")).map((step) => step.split("\n")[0]), ["name: Send"]);
   assert.equal(rest.at(-1)!.split("\n")[0], "name: Send");
   assert.doesNotMatch(text, /artifact@|actions\/cache|cache:|SEC_CONTACT/);
+  assert.ok([...text.matchAll(/uses: (\S+)/g)].every(([, used]) => /@[\da-f]{40}$/.test(used!)), "a version's name can be given to other code");
   assert.ok(rest.filter((step) => /npm (ci|i)/.test(step)).every((step) => step.includes("--ignore-scripts")));
 });

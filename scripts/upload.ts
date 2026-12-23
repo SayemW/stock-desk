@@ -11,14 +11,14 @@ import { FILES, put } from "./host-files.ts";
 
 /** What may be in the public log. The tool's other lines could hold the account's address or a statement's own text. */
 const TOLD = [
-  /^Total Upload: [\d.]+ KiB \/ gzip: [\d.]+ KiB$/, /Uploaded \d+ of \d+ assets?$/, /^Worker Startup Time: \d+ ms$/,
-  /No migrations to apply!$/, /\[code: \d+\]$/,
+  /Total Upload: [\d.]+ KiB \/ gzip: [\d.]+ KiB/, /Uploaded \d+ of \d+ assets?/, /Worker Startup Time: \d+ ms/, /No migrations to apply!/,
+  // Of an error only its number.
+  /\[code: \d+\]/,
 ];
-/** A line for the log; null for one that stays out of it. Of an error only its number. */
+/** The part of a line that may be in the log, and never what stands around it; null where there is none. */
 export function told(line: string): string | null {
-  const plain = stripVTControlCharacters(line).trim(), code = /\[code: \d+\]$/.exec(plain);
-  if (code) return `The host refused: ${code[0]}`;
-  return TOLD.some((one) => one.test(plain)) ? plain : null;
+  const plain = stripVTControlCharacters(line);
+  return TOLD.map((one) => one.exec(plain)?.[0]).find(Boolean) ?? null;
 }
 
 export interface Step { what: string; args: string[] }
