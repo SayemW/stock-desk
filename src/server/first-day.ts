@@ -1,6 +1,5 @@
 // A split's first day: Yahoo's older prices are still on the old shares, and nothing lists it yet.
-import { newYork } from "../shared/calendar.ts";
-import type { Intraday, IntradayBar } from "../shared/intraday.ts";
+import { dayOf, type IntradayBar } from "../shared/intraday.ts";
 import { splitSince } from "../shared/live.ts";
 import type { DayAnswer } from "../shared/live-prices.ts";
 import { HOST, type Patient } from "./patient.ts";
@@ -8,8 +7,6 @@ import { parseChart, yahooName } from "./yahoo.ts";
 
 /** An overnight move at least this large may be a split; the smallest is 5:4. */
 const JUMP = 1.2;
-
-export const dayOf = (bar: IntradayBar) => newYork(bar.at * 1000).day;
 
 /** How many old shares make a new one on this day, by the close before that Yahoo gives for it: 1 if as many, null if Yahoo didn't say. */
 async function splitOn({ ask }: Patient, symbol: string, day: string): Promise<number | null> {
@@ -30,12 +27,4 @@ export function missedSplit(client: Patient, symbol: string, bars: readonly Intr
   const first = bars.findLastIndex((b) => dayOf(b) !== day) + 1;
   const move = first > 0 ? bars[first]!.open / bars[first - 1]!.close : 1;
   return Math.max(move, 1 / move) < JUMP ? Promise.resolve(1) : splitOn(client, symbol, day);
-}
-
-/** Prices with everything before `day` on that day's shares. */
-export function afterSplit(prices: Intraday, day: string, ratio: number): Intraday {
-  const { bars, previousClose } = prices;
-  return { ...prices, previousClose: previousClose && previousClose * ratio, bars: bars.map((b) => dayOf(b) >= day ? b : {
-    at: b.at, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: Math.round(b.volume / ratio),
-  }) };
 }

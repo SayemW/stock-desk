@@ -28,7 +28,7 @@ import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
 import { setupPrinting } from "./print.ts";
-import { followRankings, NONE, type Rankings } from "./rankings.ts";
+import { followRankings, NONE, type Late, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
 import { makeRowActions } from "./row-actions.ts";
 import { makeRowLoader } from "./row-loader.ts";
@@ -155,10 +155,20 @@ const rowActions = makeRowActions($("#tablewrap"), {
 });
 table.picks.changed = rowActions.show;
 
-function setRankings(next: Rankings, progress: string) {
+/** When the prices on the screen are from; "" until one has moved, as all weekend. */
+let livePrices = "";
+function sayAsOf() {
+  const { day } = rankings;
+  $("#asof").textContent = [livePrices && `Prices ${livePrices}`, day && `${livePrices ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");
+}
+
+function setRankings(next: Rankings, progress: string, late?: Late | null) {
   const newer = next.day !== null && next.day !== rankings.day;
   rankings = next;
   $("#download").textContent = progress;
+  $("#late").textContent = late ? `Data of ${dayText(late.day)}` : "";
+  $("#late").title = late?.text ?? "";
+  sayAsOf();
   panels.refresh("technical");
   // The groups are worked out along with the ratings: just after the start there are none yet.
   if (newer) panels.refresh("industry");
@@ -172,8 +182,8 @@ function showLive(answer: LiveAnswer, asked: string | null) {
   stock.update(answer, asked);
   table.setLive(answer.quotes);
   newest = newestAt(answer, newest);
-  const day = rankings.day;
-  $("#asof").textContent = newest ? `Prices ${clockTime(newest)} in New York${day ? ` · ratings ${dayText(day)}` : ""}` : "";
+  livePrices = newest ? `${clockTime(newest)} in New York` : "";
+  sayAsOf();
 }
 
 const typing = (target: EventTarget | null) =>
@@ -228,7 +238,7 @@ function onAnotherDay(stepped: boolean) {
   forget();
   rows.cancel();
   table.clear();
-  $("#asof").textContent = "";
+  livePrices = "";
   // Going from day to day is one step for the browser's Back button.
   const written = readAddress(location.hash).day === pastDay();
   if (stock.symbol && !written) history[stepped && pastDay() ? "replaceState" : "pushState"](null, "", "#" + addressOf(stock.symbol));

@@ -129,7 +129,7 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   back as the data goes: about a week, two months and, by the hour, three years.
   The chart reopens on the timeframe last used, and another stock or timeframe shows with bars as wide
   and as far from the latest one as you left them.
-  Under the volume, each quarter's GAAP EPS and sales against the same quarter a year before,
+  Under the volume, a box for each quarter: its GAAP EPS and sales against the same quarter a year before,
   with the change and the after-tax margin (fiscal years on the monthly chart).
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
   the view.
@@ -138,7 +138,8 @@ the stocks with the other source's ratings. Git ignores both files if they are c
   divided by the S&P 500, with the RS Rating at its end.
 - The line between prices and volume stays where you drag it. On a low chart the quarters' figures go
   first, then the volume, so that the price bars keep the room.
-- Highs and lows marked with their prices, and earnings dates with the change. Under Indicators you can
+- Highs and lows marked with their prices, and earnings dates with the change; pointing at one opens a card
+  with the quarter's EPS and sales. Under Indicators you can
   switch on splits, the first trading day, an index's days of heavy selling, and average volume.
 - Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see
   red and green apart, which a test measures.
@@ -203,6 +204,12 @@ hold most, from [SEC's files of Form N-PORT](https://www.sec.gov/data-research/s
 There is nothing to start: a run of its own counts a quarter once SEC has published it, and the app
 takes the result along with the day's data.
 
+That run (`.github/workflows/owners.yml`) looks on Sundays whether SEC has a new quarter, and ends at
+once if not. It publishes only what `scripts/owner-gate.ts` finds nothing against: a usual change from
+the quarter before, and hardly a stock of which funds would have more than all shares. Otherwise it
+fails, and the app keeps the last count. It also fails when SEC's page lists no files or nothing new
+for months. The very first count is published by hand: start it with `publish`.
+
 - **Counted** is each fund's latest report within a month of the quarter's end, as funds report by
   their own fiscal quarters, and of that the shares it owns. Funds are told apart by their series
   number, and trusts without one, such as SPY, by the company's.
@@ -230,7 +237,9 @@ These answered without a key on 22 December 2026:
 The prices are for personal use, so downloaded data stays out of this repository. After each
 close the [daily build](.github/workflows/daily.yml) works out the company figures and ratings for all
 stocks and publishes them as a release. Yahoo's prices aren't part of it unless the repository's owner
-sets the variable `PUBLISH_PRICES` to `yes`, nor are they kept between runs; a secret `SEC_CONTACT` is sent to SEC as described above. Tests use small
+sets the variable `PUBLISH_PRICES` to `yes`, nor are they kept between runs. If a day is
+still missing the next morning, the page says so in its top bar, and the build opens an issue, of
+which GitHub sends the owner a mail. It closes by itself once the data is there. A secret `SEC_CONTACT` is sent to SEC as described above. Tests use small
 made-up data or a few recorded answers. Analysts' estimates aren't in any of these; where a number
 can't be had, the app says so instead of showing a made-up one.
 

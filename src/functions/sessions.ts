@@ -6,6 +6,10 @@ export interface Person {
   /** Our own, made up at random. */
   id: string;
   name: string;
+  /** Whether the app is theirs. */
+  isOwner: boolean;
+  /** When they were last here, in ms; 0 for never. */
+  seen: number;
 }
 
 export interface Sessions {
@@ -18,9 +22,9 @@ export interface Sessions {
   forget(person: string): Promise<void>;
 }
 
-/** What another part adds for a person, in the same batch: when the account is made, or deleted. */
+/** What another part adds for a person, in the same batch: when the account is made, at each sign-in, or when it is deleted. */
 export type Part = (db: Database, person: string) => Statement[];
-export interface Parts { starting?: readonly Part[]; forgetting?: readonly Part[] }
+export interface Parts { starting?: readonly Part[]; arriving?: readonly Part[]; forgetting?: readonly Part[] }
 
 /** A session's length in days, whether it is used or not. */
 export const SESSION_DAYS = 60;
@@ -30,7 +34,7 @@ const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).rep
 export const hashOf = async (token: string) => base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))));
 
 /** `rule` stands for who may come in: sessions that began under another one don't count. */
-export function sessionsIn(db: Database, rule: string, { starting = [], forgetting = [] }: Parts = {}, now = Date.now): Sessions {
+export function sessionsIn(db: Database, rule: string, { starting = [], arriving = [], forgetting = [] }: Parts = {}, now = Date.now): Sessions {
   const known = async (google: string) => (await rows(db, "SELECT id FROM people WHERE google = ?", google))[0]?.id;
 
   /** The id of who came; someone new gets one. */
@@ -58,13 +62,15 @@ export function sessionsIn(db: Database, rule: string, { starting = [], forgetti
         db.prepare("DELETE FROM sessions WHERE hash = ?").bind(await hashOf(old)),
         // Not for an account that was deleted just now.
         db.prepare("INSERT INTO sessions (hash, person, rule, ends) SELECT ?, id, ?, ? FROM people WHERE id = ?").bind(await hashOf(token), rule, now() + SESSION_DAYS * DAY, id),
+        ...arriving.flatMap((part) => part(db, id)),
       ]);
       return token;
     },
     async find(token) {
       if (!token) return null;
-      const [found] = await rows(db, "SELECT p.id, p.name FROM sessions s JOIN people p ON p.id = s.person WHERE s.hash = ? AND s.rule = ? AND s.ends > ?", await hashOf(token), rule, now());
-      return found ? { id: String(found.id), name: String(found.name) } : null;
+      const [found] = await rows(db, `SELECT p.id, p.name, o.id IS NOT NULL is_owner, coalesce(v.last, 0) seen FROM sessions s JOIN people p ON p.id = s.person
+        LEFT JOIN owner o ON o.id = 1 AND o.person = p.id LEFT JOIN seen v ON v.person = p.id WHERE s.hash = ? AND s.rule = ? AND s.ends > ?`, await hashOf(token), rule, now());
+      return found ? { id: String(found.id), name: String(found.name), isOwner: Boolean(found.is_owner), seen: Number(found.seen) } : null;
     },
     async end(token) {
       await rows(db, "DELETE FROM sessions WHERE hash = ?", await hashOf(token));

@@ -10,6 +10,9 @@ export function missing(names: readonly string[], file: Packed, assets: readonly
   return names.filter((name) => !there.has(name) || !whole(there.get(name)!));
 }
 
+/** The quarters whose positions are among these files, newest first. */
+export const counted = (names: readonly string[]) => names.flatMap((name) => /^positions-(\d{4}-\d\d-\d\d)\.parquet$/.exec(name)?.[1] ?? []).sort().reverse();
+
 /** Files for the app but the ones in use, which somebody may be downloading, and quarters beyond those shown. */
 export function outdated(assets: readonly Asset[], inUse: readonly (string | undefined)[]): string[] {
   const names = assets.map((a) => a.name);

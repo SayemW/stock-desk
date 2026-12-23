@@ -22,8 +22,13 @@ export function unlike(files: PublishedFile[], assets: Asset[]): string[] {
   return there.has("manifest.json") ? wrong : [...wrong, "manifest.json"];
 }
 
+const ofDays = (releases: Release[]) => releases.filter((r) => /^data-\d{4}-\d\d-\d\d$/.test(r.tagName));
+
+/** The newest day that is out; null if there is none. */
+export const newestDay = (releases: Release[]): string | null =>
+  ofDays(releases).filter((r) => !r.isDraft).map((r) => r.tagName.slice("data-".length)).sort().at(-1) ?? null;
+
 /** The days older than the newest few. */
 export function surplus(releases: Release[]): Release[] {
-  const days = releases.filter((r) => /^data-\d{4}-\d\d-\d\d$/.test(r.tagName));
-  return days.sort((a, b) => b.tagName.localeCompare(a.tagName)).slice(KEEP);
+  return ofDays(releases).sort((a, b) => b.tagName.localeCompare(a.tagName)).slice(KEEP);
 }

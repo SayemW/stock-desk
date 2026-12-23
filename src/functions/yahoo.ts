@@ -73,7 +73,10 @@ export function yahooRoutes({ byTicket }: ReturnType<typeof whoAsks>, limits: Li
   routes.get("/intraday/:symbol", byTicket, async (c) => {
     const every = EVERY.find((n) => String(n) === (c.req.query("every") ?? "5"));
     if (!every) return refused(c, 400, `Choose ${EVERY.join(", ")} minutes`);
-    return chart(c, await counted(c), RANGES[every].map((range) => `range=${range}&interval=${every}m&includePrePost=false`), FRESH.minutes);
+    // Once a minute the page asks for what is new: the latest day has it, and is a fraction of the whole. If that
+    // is another day than the page's last one, it asks for all of them again by itself.
+    const ranges = c.req.query("since") ? ["1d"] : RANGES[every];
+    return chart(c, await counted(c), ranges.map((range) => `range=${range}&interval=${every}m&includePrePost=false`), FRESH.minutes);
   });
 
   // Short enough to be read here, so the page gets what it gets at home.

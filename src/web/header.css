@@ -15,6 +15,9 @@ header h1 a { display: flex; gap: 8px; align-items: center; color: inherit; text
 #timeframes > button:hover:not([aria-pressed="true"], :disabled), #today:hover, #more-button:hover { background: var(--panel); }
 #timeframes > button:disabled { opacity: 0.45; cursor: default; }
 #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--down); }
+/* Older data than there should be by now: in the bar itself, as nobody looks for that in a menu. */
+#late { padding: 2px 8px; border: 1px solid #b8952a; border-radius: 3px; background: #f3d774; color: var(--ink); font-variant-numeric: tabular-nums; }
+#late:empty { display: none; }
 #today { font-variant-numeric: tabular-nums; }
 #today:empty { visibility: hidden; }
 #more-button { position: relative; font-size: 16px; line-height: 1; padding: 4px 9px; }
@@ -50,6 +53,12 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 #last strong { color: var(--ink); }
 #last b { font-size: 26px; line-height: 30px; }
 #last div:first-child span { font-size: 15px; font-weight: 600; }
+
+/* Less room: a long name takes two smaller lines, in the same height. */
+@media (max-width: 1300px) {
+  #masthead, #facts { gap: 16px; }
+  #title { font-size: 15px; line-height: 17px; max-height: 34px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}
 
 @media (max-width: 760px) {
   body > header, #masthead { height: auto; flex-wrap: wrap; padding: 6px 10px; }

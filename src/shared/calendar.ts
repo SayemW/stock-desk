@@ -89,7 +89,7 @@ export function newYork(now: number): { day: string; minutes: number } {
   return { ...found };
 }
 
-const OPENS = 9 * 60 + 30;
+export const OPENS = 9 * 60 + 30;
 export const closesAt = (day: string) => (isHalfDay(day) ? 13 : 16) * 60;
 
 /** Whether regular trading is on. */

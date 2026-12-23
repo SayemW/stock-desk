@@ -35,9 +35,10 @@ async function look(symbols: readonly string[]): Promise<Record<string, Quote>> 
   const found = await Promise.all(parts.map(async (some) => {
     const [stored, live] = await Promise.all([
       api<Record<string, Quote>>(`alert-quotes?${new URLSearchParams(some.map((s) => ["symbol", s]))}`),
-      post<LiveAnswer>("live", { symbols: some, open: null }),
+      // Without them the last close has to do.
+      post<LiveAnswer>("live", { symbols: some, open: null }).catch(() => null),
     ]);
-    return Object.entries(stored).map(([symbol, quote]) => [symbol, quote && { ...quote, price: live.quotes[symbol]?.price ?? quote.price }] as const);
+    return Object.entries(stored).map(([symbol, quote]) => [symbol, quote && { ...quote, price: live?.quotes[symbol]?.price ?? quote.price }] as const);
   }));
   return Object.fromEntries(found.flat());
 }
@@ -88,7 +89,7 @@ export function makeAlertStore(changed: () => void) {
   }
 
   const { check, unchecked } = makeChecker({
-    read: () => read(own.getItem(KEY))?.filter((a) => !rests(a)) ?? null, all: () => alerts, hold: (next) => { alerts = next; }, keep, changed,
+    read: () => read(own.getItem(KEY))?.filter((a) => !rests(a)) ?? null, all: () => alerts, hold: (next) => { alerts = next; }, keep, changed, checking: () => own.checking,
   });
 
   // Changed in another tab, or on another device.

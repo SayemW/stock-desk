@@ -75,8 +75,8 @@ export function signInRoutes({ address, google, sessions, checks: { byAddress, b
   });
 
   app.get("/me", byAddress, async (c) => {
-    const { id, name } = await sessions.find(sessionToken(c)) ?? { id: null, name: null };
-    return c.json({ signIn: true, id, name });
+    const person = await sessions.find(sessionToken(c));
+    return c.json({ signIn: true, id: person?.id ?? null, name: person?.name ?? null, ...(person?.isOwner && { isOwner: true }) });
   });
 
   app.post("/out", byLeaving, async (c) => {
