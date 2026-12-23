@@ -20,7 +20,7 @@ import { dayText, el } from "./format.ts";
 import { setIcon } from "./icons.ts";
 import { hearOtherTabs, own } from "./keep.ts";
 import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
-import { startLive } from "./live.ts";
+import { newestOf, startLive } from "./live.ts";
 import { makeLayouts, type Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { makeMenu } from "./menu.ts";
@@ -190,7 +190,7 @@ function showLive(answer: LiveAnswer, asked: string | null) {
   showQuotes({ ...answer, quotes: { ...answer.quotes, ...stock.quote() } });
 }
 function showQuotes(answer: Pick<LiveAnswer, "phase" | "quotes">) {
-  table.setLive(answer.quotes);
+  table.setLive(newestOf(answer.quotes));
   newest = newestAt(answer, newest);
   livePrices = newest ? `${clockTime(newest)} in New York` : "";
   sayAsOf();
