@@ -5,7 +5,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mock, test } from "node:test";
-import { doorOf, nameOf, sendReport } from "../desktop/report.ts";
+import { doorOf, nameOf, readTo, sendReport } from "../desktop/report.ts";
 import { makeApp, type Env } from "../src/functions/app.ts";
 import type { Ask } from "../src/functions/build-start.ts";
 import { MOST_ALL, MOST_ONE, networkOf, pastReports, reportRoute } from "../src/functions/report.ts";
@@ -235,8 +235,11 @@ test("the app sends the three texts alone, to that door alone", async () => {
   assert.ok(areDetails(DETAILS.replace("Online", nameOf("win32", "0.4.0"))));
 });
 
-test("the address the apps have, if any, is one they can send to", () => {
-  const to = JSON.parse(readFileSync("desktop/report-to.json", "utf8")) as unknown;
-  // Without its value in the message, as a slash or a path too many would only bring back GitHub's form.
-  assert.ok(to === null || doorOf(to) !== null, "desktop/report-to.json is null or an address like https://desk.example.com");
+test("the address the apps have, if any, is one they can send to, and a slip in it isn't quoted", () => {
+  const own = "https://private.example";
+  assert.deepEqual([readTo("null\n"), readTo(`"${own}"\n`)], [null, own]);
+  for (const slip of [own, `"${own}/"`, `"${own}/report"`, `"${own}`, `["${own}"]`, "5", ""]) {
+    assert.throws(() => readTo(slip), (error: Error) => /isn't null or an address/.test(error.message) && !error.cause && !error.stack!.includes("private"), slip);
+  }
+  readTo(readFileSync("desktop/report-to.json", "utf8"));
 });
