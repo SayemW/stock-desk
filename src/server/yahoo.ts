@@ -5,7 +5,8 @@ import { withLostDays } from "./lost-day.ts";
 import { foundSplits, isLarge, judgeJump, openSince, type DayAsked } from "./found-splits.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
-import { lastClosedSession } from "../shared/calendar.ts";
+import { closedAt, lastClosedSession } from "../shared/calendar.ts";
+import { SETTLED } from "../shared/night-due.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
@@ -139,6 +140,12 @@ export function keepingLastDay(before: History | null, now: History): History {
   return had && has && !had.partial && had.time > has.time ? before! : now;
 }
 
+/** An index's volume is too low, too, for the first hour after the bell. That counts as not known, which is 0 for an index (market.ts). */
+function withoutFreshVolume(bars: readonly Bar[], now: number): Bar[] {
+  const last = bars.at(-1);
+  return last && !last.partial && now < closedAt(last.time) + SETTLED * 60_000 ? bars.with(-1, { ...last, volume: 0 }) : [...bars];
+}
+
 export function history(symbol: string): Promise<History> {
   const key = `history:2:${symbol}`;
   // period1 is before 1970 so that old stocks start at their first trading day.
@@ -147,6 +154,6 @@ export function history(symbol: string): Promise<History> {
     const raw = await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999", { stored: last?.bars });
     // The chart shows even if the look for a split fails.
     const whole = await looked(get, raw).catch(unlessLimited(() => repaired(raw)));
-    return keepingLastDay(last, symbol.startsWith("^") ? { ...whole, bars: withoutPartVolumes(whole.bars) } : whole);
+    return keepingLastDay(last, symbol.startsWith("^") ? { ...whole, bars: withoutFreshVolume(withoutPartVolumes(whole.bars), Date.now()) } : whole);
   });
 }

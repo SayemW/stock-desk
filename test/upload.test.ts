@@ -182,12 +182,13 @@ test("the first round counts as none of the evening's own, and nothing of the da
 test("the first round holds nobody up: it's over before the evening's own begins, leaves nothing for the history and ends well", () => {
   const [{ head, steps: its, all }] = holding("first.yml") as [ReturnType<typeof holding>[number]], step = (name: string) => its.find((one) => one.startsWith(`name: ${name}\n`))!;
   assert.match(head, /\n {4}continue-on-error: true\n/);
-  assert.match(head, /timeout-minutes: \$\{\{ inputs\.measure && 350 \|\| 50 \}\}/);
+  assert.match(head, /timeout-minutes: \$\{\{ inputs\.what == 'measure' && 350 \|\| 50 \}\}/);
   assert.match(step("Make the first round"), /timeout-minutes: 40\n/);
   assert.doesNotMatch(all, /history\.ts write/);
-  assert.match(step("Look once more"), /if: \$\{\{ !inputs\.measure && .*night-due\.ts first-sent\n/s);
+  assert.match(step("Look once more"), /if: \$\{\{ inputs\.what == 'send' && .*night-due\.ts first-sent\n/s);
   assert.match(step("Send"), /if: steps\.still\.outputs\.due == 'true'\n/);
-  assert.equal(all.split("upload.ts").length, 2, "the measuring sends nothing");
+  assert.equal(all.split("upload.ts").length, 2, "the measuring and the rehearsal send nothing");
+  assert.match(all, /night-due\.ts \$\{\{ inputs\.what == 'rehearse' && 'rehearsal' \|\| 'first' \}\}\n/);
 });
 
 test("the whole night comes also where the early one failed, and without the history where the way with it did", () => {
@@ -238,7 +239,7 @@ test("the host's key: on main only, behind the environment, and only for our own
   for (const file of having) for (const { text, head, steps: its, all } of holding(file)) {
     assert.doesNotMatch(text, /pull_request|workflow_run/, file);
     assert.match(head, /\n {4}if: github\.ref == 'refs\/heads\/main'(?: && !cancelled\(\) && needs\.build\.result == 'success')?\n/, file);
-    assert.match(`${text.slice(0, text.indexOf("\njobs:"))}\n${head}\n`, /concurrency:\n(?: +#.*\n)* +group: (?:upload-(?:night|code|\$\{\{ inputs\.what \}\})|\$\{\{ inputs\.measure && 'measure-first' \|\| 'upload-night' \}\})\n +queue: max\n/, file);
+    assert.match(`${text.slice(0, text.indexOf("\njobs:"))}\n${head}\n`, /concurrency:\n(?: +#.*\n)* +group: (?:upload-(?:night|code|\$\{\{ inputs\.what \}\})|\$\{\{ inputs\.what == 'send' && 'upload-night' \|\| 'try-first' \}\})\n +queue: max\n/, file);
     assert.equal(text.split("secrets.CLOUDFLARE").length, holding(file).reduce((sum, job) => sum + job.all.split("secrets.CLOUDFLARE").length - 1, 1), "in no other job");
     for (const step of its.filter((one) => one.includes("secrets."))) assert.match(step, /\n {8}run: node scripts\/(history|night-due|put-back|upload)\.ts\b/, file);
     // The trial and the measuring of the short way only read: a script of ours comes last there, without the key.

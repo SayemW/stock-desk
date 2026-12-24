@@ -149,11 +149,11 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", history: Histor
       history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null, PRICE_READING);
 }
 
-/** One that didn't come by `download`. */
 /** Takes the volume of `session` away from all that are stored: for an hour after the bell Yahoo's is too low, and there's no telling whose. */
 export const withoutVolumes = (session: string): void =>
   void db.prepare("UPDATE prices SET bars = json_set(bars, '$[#-1].volume', ?) WHERE bars IS NOT NULL AND json_extract(bars, '$[#-1].time') = ?").run(NOT_KNOWN, session);
 
+/** One that didn't come by `download`. */
 export const saveHistory = (history: History): void => save(history.symbol, "ok", history);
 
 /** A stock's days with a later one put after them. What came with its history stays. */

@@ -41,7 +41,7 @@ async function takeRelease(session: string, mayBeBefore: boolean): Promise<boole
   await updatePublished();
   const day = publishedState()?.day ?? "none", isBefore = mayBeBefore && day === sessionBefore(session);
   if (day !== session && !isBefore) throw new Error(`The release of ${session} isn't out; the newest is ${day}`);
-  if (isBefore) console.log(`Before SEC's part: its figures are those of ${day}`);
+  console.log(`With the figures of the release of ${day}${isBefore ? ", as SEC's part isn't done" : ""}`);
   return isBefore;
 }
 
