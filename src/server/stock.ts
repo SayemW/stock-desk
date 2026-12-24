@@ -13,7 +13,7 @@ import { SEC } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { stockValues, type Ranks } from "./measures.ts";
-import { publishedState } from "./published.ts";
+import { untilPublished } from "./published.ts";
 import { INDEX, ranks, storedIndex } from "./refresh.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
 import { adjustedShown } from "./shown.ts";
@@ -38,7 +38,8 @@ function figuresOn(found: Financials, stored: Company | undefined, day: string):
 
 /** What the published data has of a company, for an app that doesn't ask SEC. */
 function publishedFigures(symbol: string, { splits }: History): Financials {
-  if (!publishedState()) return { quarters: [], years: [], note: "The companies' figures haven't been downloaded yet." };
+  const note = untilPublished();
+  if (note) return { quarters: [], years: [], note, coming: true };
   const file = { company: storedCompany(symbol, undefined, splits) ?? null, older: olderFigures(symbol, splits) };
   return financialsOf(file) ?? recentFinancials(file) ?? { quarters: [], years: [], note: "The published data has no earnings or sales for this company." };
 }
@@ -86,7 +87,13 @@ export async function row(symbol: string, day?: string): Promise<Row> {
 /** The stored company, or its figures fetched now if the pass hasn't reached it. Null if SEC has none. */
 async function companyOf(symbol: string, prices: History): Promise<Company | null> {
   const stored = storedCompany(symbol, undefined, prices.splits);
-  if (stored || !SEC) return stored ?? null;
+  if (stored) return stored;
+  if (!SEC) {
+    // Without any published data, null would say that SEC has none.
+    const note = untilPublished();
+    if (note) throw new HttpError(404, note);
+    return null;
+  }
   const state = await filingState(symbol);
   if (!state) return null;
   const record = await cached(`record:5:${symbol}`, 24 * 3_600_000, async () => ({ ...await companyRecord(symbol, state.cik, prices.splits), older: undefined }));

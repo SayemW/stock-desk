@@ -67,12 +67,13 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
   #company, #facts { flex-basis: 100%; }
   #facts { justify-content: flex-start; }
   /* Side by side on a phone, and below each other where even that is too wide. */
-  #last { flex-wrap: wrap; gap: 4px 12px; }
+  #last { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; gap: 4px 12px; }
   #last > div { min-width: 0; padding-left: 8px; }
   #last > div:empty { display: none; }
   #last > div:first-child { padding-left: 0; border-left: 0; }
   #last :is(b, strong) { font-size: 20px; }
   #last span { font-size: 12px; }
+  #last small { font-size: 11px; }
   #last div div { gap: 6px; }
 }
 
