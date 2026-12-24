@@ -19,9 +19,9 @@ const LOOK = 30 * 60_000;
 const LOOK_SOON = 60_000;
 /** While the evening's night may come any minute. The page repeats its question every five, so a little less. */
 const LOOK_OFTEN = 4 * 60_000;
-let isOften = false;
-/** For a new night that may come any minute. */
-export const lookOften = (often: boolean) => { isOften = often; };
+let isNear = () => false;
+/** Says whether that is so. It's asked each time anew, so that nobody has to say when it's over. */
+export const lookOftenWhile = (near: () => boolean) => { isNear = near; };
 /** On one's own computer a look costs nothing, and the server there says how far the data is. */
 const atHome = (night: string | null | undefined) => night === null || !!night?.startsWith(HOME);
 
@@ -116,7 +116,7 @@ export function makeFiles(place: Place, changed: () => void, now = Date.now) {
   /** Asks for the newest night, once at a time, and online no more often than every half hour, but while a new one is near. */
   function look(): Promise<void> {
     if (looking) return looking;
-    if (!atHome(night) && now() - looked < (isOften ? LOOK_OFTEN : LOOK)) return Promise.resolve();
+    if (!atHome(night) && now() - looked < (isNear() ? LOOK_OFTEN : LOOK)) return Promise.resolve();
     looked = now();
     const asked = place.current().then(take);
     // Without an answer, the next question asks again where nothing is known yet.
