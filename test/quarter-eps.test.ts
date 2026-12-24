@@ -36,3 +36,14 @@ test("a gain worked out for a quarter with a loss is left out, and the quarter k
   assert.equal(fourth([1.4, 1.82], null, [], { NetIncomeLoss: [19.9e6, 26.5e6], NetIncomeLossAvailableToCommonStockholdersBasic: [19.9e6, 19.7e6] }), 0.42, "but not where the profit has a gain under another name");
   assert.equal(fourth([1, 0.9], null, [], { NetIncomeLoss: [30e6, 31e6] }), -0.1, "after dividends on preferred shares a small profit can be a loss a share");
 });
+
+test("the shares of the year and of its first part are of one name, and as they stood when the year was filed", () => {
+  const of = (unit: string, vals: [start: string, end: string, val: number, filed: string][]) => ({ units: { [unit]: vals.map(([start, end, val, filed]) => ({ start, end, val, filed, accn: filed, form: "10-Q" })) } });
+  const nine = ["2026-01-01", "2026-09-30"] as const, year = ["2026-01-01", "2026-12-31"] as const;
+  const eps = of("USD/shares", [[...nine, 1.55, "2026-11-01"], [...year, 2.38, "2027-02-20"]]);
+  const last = (shares: Record<string, ReturnType<typeof of>>) => financials({ facts: { "us-gaap": { EarningsPerShareDiluted: eps, ...shares } } }, []).quarters.find((q) => q.end === "2026-12-31")!.eps!;
+  const all = of("shares", [[...nine, 460e6, "2026-11-01"], [...year, 460e6, "2027-02-20"], [...nine, 460e3, "2027-11-01"]]);
+  assert.equal(Math.round(last({ WeightedAverageNumberOfSharesOutstandingBasic: all }) * 100) / 100, 0.83, "given anew in thousands");
+  const small = of("shares", [[...nine, 1.7e6, "2026-11-01"]]);
+  assert.equal(Math.round(last({ WeightedAverageNumberOfSharesOutstandingBasic: small, WeightedAverageNumberOfDilutedSharesOutstanding: all }) * 100) / 100, 0.83, "a small class under the first name");
+});
