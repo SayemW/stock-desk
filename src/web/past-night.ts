@@ -6,6 +6,7 @@ import { MEASURES } from "../shared/measures.ts";
 import { allFigures } from "../shared/older-figures.ts";
 import { readPast, type PastFile, type SplitsFile } from "../shared/ready-past.ts";
 import { financialsOf, historyOf, type MarketFile, type StockFile } from "../shared/ready.ts";
+import { shownOn } from "../shared/shown-eps.ts";
 import { fromTable, values } from "../shared/stocks.ts";
 import type { Company, Financials } from "../shared/types.ts";
 import type { Night, Nightly } from "./night.ts";
@@ -27,7 +28,7 @@ const IDS = MEASURES.map((m) => m.id);
 /** The quarters and years that were out by that day, the older ones too. Null where the file lacks those. */
 export function figuresOn({ company, older }: Pick<StockFile, "company" | "older">, day: string): Financials | null {
   if (!company || !older) return financialsOf({ company, older });
-  const all = allFigures(company, older), { quarters, years } = companyOn({ ...company, quarters: all.quarters, years: all.years }, day);
+  const all = allFigures(company, older), { quarters, years } = shownOn(companyOn({ ...company, quarters: all.quarters, years: all.years }, day), day);
   return { ...all, quarters, years, missing: all.missing?.filter((m) => m.filed <= day) };
 }
 
@@ -81,7 +82,7 @@ export class PastNight implements Nightly {
     const file = await this.#night.stock(symbol), { day } = this;
     const { bars, dividends = null } = historyOn(historyOf(file, ""), day);
     if (!bars.length) throw new Refused(404, `${symbol} wasn't traded yet`);
-    const company: Company | null = file.company && companyOn(file.company, day);
+    const company: Company | null = file.company && shownOn(companyOn(file.company, day), day);
     // Left out is what isn't known of then: the older figures and all measures are asked for by themselves (below).
     return { ...file, bars: shortBars(bars), dividends, company, older: null, announced: announcedBy(file.announced, day), strengthBefore: [], unrated: undefined,
       measured: { symbol, name: file.name, values: {}, priceDay: day, partial: false, before: null } };

@@ -90,7 +90,7 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
   const ratio = last && previousClose ? splitSince(last.close, previousClose) : 1;
   if (ratio === 1) return bars;
   return bars.map((b) => ({
-    ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume / ratio,
+    ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume < 0 ? b.volume : b.volume / ratio,
   }));
 }
 
@@ -161,11 +161,6 @@ export function atPrice(stored: Stored, { price, change, day, whole }: Omit<Live
   put("aboveLow", (x) => Math.max(0, (100 + x) * ratio - 100));
   return next;
 }
-
-const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
-
-/** "12:41", on New York's clock. */
-export const clockTime = (at: number) => clock.format(at);
 
 /** When the newest of all prices so far traded: answers are about different stocks, and a quiet one doesn't set it back. */
 export const newestAt = ({ phase, quotes }: Pick<LiveAnswer, "phase" | "quotes">, before: number) =>

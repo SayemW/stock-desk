@@ -45,6 +45,18 @@ test("one that isn't ranked gets a rating and moves no other's", () => {
   assert.equal(ratingReport([...field, ["X", rising] as const], benchmark, { ...names, blankChecks: new Set(["X"]) })!.ranked, 100);
 });
 
+test("without its older days a stock has no rating and moves no other's, but a young one has", () => {
+  const since = last - 100, fallen = stock((i) => 200 - i / 4, since), without = rate(), begun = (day: string) => ({ ...names, begun: new Map([["X", day]]) });
+  const report = (day: string, bars = fallen) => ratingReport([...field, ["X", bars] as const], benchmark, begun(day))!;
+  const cut = report("2020-01-02");
+  assert.deepEqual([cut.ratings.X, cut.ranked, cut.prior[0]!.ranks.X], [{ months3: null, months6: null, months12: null }, 100, undefined]);
+  assert.deepEqual(cut.ratings.S50, without.ratings.S50);
+  assert.ok(report(calendar[since - 3]!).ratings.X!.months12, "nobody traded on its first days");
+  const kept = report("2020-01-02", stock((i) => 200 - i / 4, last - 300));
+  assert.ok(kept.ratings.X!.months12, "a year is there");
+  assert.deepEqual(kept.prior.map((p) => p.ranks.X !== undefined), [true, true, false, false]);
+});
+
 test("a company that has crashed since stays among the ranked ones", () => {
   const crashed = stock((i) => (i > last - 50 ? 0.5 : 100));
   const listed = { ...names, outstanding: new Map([["X", 40e6 / 100]]) };
