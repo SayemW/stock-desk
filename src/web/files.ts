@@ -164,27 +164,19 @@ async function pastFile(day: string): Promise<PastFile> {
 const onTheWay = new Map<string, Promise<unknown>>();
 const SMALL = 3;
 
-/** What the host knows of the evening under way: whose data, and when it can be expected, in ms. */
-export interface Expected { session: string; ratings: number | null; figures: number | null }
-let expected: Expected | null = null;
-export const expectedNow = () => expected;
-
-/** "2026-12-24 1798142000000 -": the session, its ratings and its figures. A dash is for what is there, or what nobody knows. */
-export function expectedOf(said: string | null): Expected | null {
-  const [, session, ratings, figures] = /^(\d{4}-\d\d-\d\d) (\d{13}|-) (\d{13}|-)$/.exec(said ?? "") ?? [], at = (text: string) => (text === "-" ? null : Number(text));
-  return session ? { session, ratings: at(ratings!), figures: at(figures!) } : null;
-}
-
-/** The host names a time no longer once it has passed. It still says until when the evening was thought to take. */
-export const passed = (known: Expected | null, now: number) => (known?.ratings && known.ratings <= now ? known : null);
+/** What the host says of the evening under way, for expected.ts, which is loaded later. */
+export const host: { said: string | null } = { said: null };
 
 const place: Place = {
   misfit: mustBeginAnew,
   past: pastFile,
   async current() {
     const response = await fetch("/n/current", { cache: "no-store" });
-    expected = expectedOf(response.headers.get("x-expected")) ?? passed(expected, Date.now());
-    if (expected) document.dispatchEvent(new Event("expected"));
+    const said = response.headers.get("x-expected");
+    if (said !== host.said) {
+      host.said = said;
+      document.dispatchEvent(new Event("expected"));
+    }
     if (response.status === 404) return null;
     return response.ok ? (await response.text()).trim() : answered<never>(response);
   },
