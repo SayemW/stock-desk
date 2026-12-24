@@ -1,4 +1,6 @@
 // Yahoo's answer about a day of up to 20 stocks at once. Its older address, as only that has the day's volume, high and low.
+import { isOfRange } from "./day-range.ts";
+
 export const SPARK = "https://query1.finance.yahoo.com/v7/finance/spark";
 /** Yahoo refuses more than this in one request. */
 export const SPARK_MOST = 20;
@@ -67,11 +69,11 @@ export function lastTrades({ spark }: SparkAnswer, dayOf: (at: number) => string
   }));
 }
 
-/** The price in an answer's head where that is about its latest day, by `dayOf`, and within the day's range but for Yahoo's rounding. */
+/** The price in an answer's head where that is about its latest day, by `dayOf`, and of the day's range. */
 function closeInHead({ meta, timestamp }: SparkEntry, dayOf: (at: number) => string): number | null {
   const { regularMarketPrice: price, regularMarketTime: at, regularMarketDayHigh: high, regularMarketDayLow: low } = meta, last = timestamp?.at(-1);
   if (!last || !price || !at || !high || !low || dayOf(at * 1000) !== dayOf(last * 1000)) return null;
-  return price <= high * 1.0001 && price >= low * 0.9999 ? price : null;
+  return isOfRange(price, high, low) ? price : null;
 }
 
 /**
