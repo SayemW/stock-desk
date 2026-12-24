@@ -43,6 +43,10 @@ export function isEarlyDue(online: string | null, now: number): boolean {
   return its < 0 || (its === 0 && online.endsWith(FIRST));
 }
 
+/** Minutes since the bell of a session at which the first round is started, and started again where that came to nothing. */
+const STARTS = [5, 9, 13, 17, 21];
+export const isFirstStart = (now: number) => STARTS.includes(Math.floor((now - closedAt(lastClosedSession(now))) / 60_000));
+
 /** Whether the first round has its place: soon after the bell, and only over a night of a day before. `what`: whether it's to begin or to be sent. */
 export function isFirstDue(online: string | null, now: number, what: keyof typeof FIRST_BY): boolean {
   const session = lastClosedSession(now, AFTER_BELL);
