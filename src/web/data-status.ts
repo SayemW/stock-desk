@@ -3,7 +3,8 @@
 import type { Market } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { doneAfter, signOf, type Known, type Sign } from "./arriving.ts";
-import { asOf, cardOf, lineOf, type State } from "./data-line.ts";
+import { asOf, cardOf, isNear, lineOf, type State } from "./data-line.ts";
+import { lookOften } from "./files.ts";
 import { el } from "./format.ts";
 import { opensUnder } from "./menu.ts";
 import { pastDay } from "./past.ts";
@@ -126,7 +127,10 @@ export function makeStatus(box: HTMLButtonElement) {
 
   function lineNow(): Sign | null {
     const now = Date.now(), plain = lineOf(state!, now);
-    return plain?.what === "waiting" || plain?.what === "ratings" ? lineOf({ ...state!, ...timesOf(state!.day) }, now) : plain;
+    if (plain?.what !== "waiting" && plain?.what !== "ratings") return plain;
+    const known = { ...state!, ...timesOf(state!.day) };
+    lookOften(isNear(known, now));
+    return lineOf(known, now);
   }
 
   function look() {

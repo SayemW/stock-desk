@@ -47,11 +47,14 @@ const CLICK = "What the prices, ratings and company figures are from";
 const hourOf = (at: number) => clock(at).replace(":00", "");
 const dayIfOther = (at: number, now: number) => (dayHere(at) === dayHere(now) ? "" : `${nameOf(dayHere(at))} `);
 
-/** "around 6 PM", and in the last hour "in about 10 min"; null once that time has passed. */
+/** About half of all evenings come after the middle one, and an open page sees a new night some minutes later. */
+const GRACE = 10 * MINUTE;
+
+/** "around 6 PM", and in the last hour "in about 10 min"; null once that time has well passed. */
 function whenOf(due: number, now: number): string | null {
-  if (now >= due) return null;
+  if (now >= due + GRACE) return null;
   if (due - now > 60 * MINUTE) return `${dayIfOther(due, now)}around ${hourOf(due)}`;
-  return `in about ${Math.ceil((due - now) / (5 * MINUTE)) * 5} min`;
+  return `in about ${Math.max(1, Math.ceil((due - now) / (5 * MINUTE))) * 5} min`;
 }
 
 const SLOW = "Taking longer than usual";
@@ -64,6 +67,12 @@ function waiting({ day, times, busy }: State & { day: string }, session: string,
   if (!due) return { what: "ratings", text: from, short: from, title: CLICK };
   const when = whenOf(due, now);
   return { what: "waiting", text: when ? `New ratings ${when}` : SLOW, short: when ? `Ratings ${when.replace(/(around|about) /, "")}` : "Taking longer", title: CLICK };
+}
+
+/** Whether new ratings may come any minute: from five before their time on, for an hour. */
+export function isNear({ day, times }: State, now: number): boolean {
+  const session = begunBy(now), due = !isOpen(now) && day && day < session ? dueAt(session, times?.ratings) : null;
+  return due !== null && now >= due - 5 * MINUTE && now < due + 60 * MINUTE;
 }
 
 /** The line, while nothing is on its way; null while there are no ratings. */
