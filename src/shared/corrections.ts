@@ -1,5 +1,6 @@
 // What is wrong in Yahoo's daily prices and no rule can find: looked up by hand, with a source each.
 import type { Bar, History, Split } from "./types.ts";
+import { wholeShares } from "./volume.ts";
 
 interface Correction extends Split {
   symbol: string;
@@ -49,7 +50,7 @@ const round = (x: number) => Math.round(x * 10_000) / 10_000;
 /** `bar` as it would be on the share count after a split of `ratio`. */
 function onCountAfter(bar: Bar, ratio: number): Bar {
   const price = (x: number) => round(x / ratio);
-  return { ...bar, open: price(bar.open), high: price(bar.high), low: price(bar.low), close: price(bar.close), volume: Math.round(bar.volume * ratio) };
+  return { ...bar, open: price(bar.open), high: price(bar.high), low: price(bar.low), close: price(bar.close), volume: wholeShares(bar.volume * ratio) };
 }
 
 /** New listings can start with a day without trades, at a price that nobody paid. */
