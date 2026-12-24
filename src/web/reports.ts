@@ -5,7 +5,7 @@ import { reportRow, ROW_MEASURES } from "../shared/report-rows.ts";
 import type { Report, Row } from "../shared/types.ts";
 import { evaluateScreen, scarce } from "./run-screen.ts";
 import { describe } from "./screen-rules.ts";
-import type { SavedScreen } from "./stored-screens.ts";
+import { goneFrom, readScreens, type SavedScreen } from "./stored-screens.ts";
 import { api } from "./api.ts";
 import { loadLater } from "./build.ts";
 import { el } from "./format.ts";
@@ -13,11 +13,13 @@ import { enc } from "./kept.ts";
 
 const KEPT = "report";
 
-async function runScreen({ id, name, rules }: SavedScreen, active: () => boolean): Promise<Report & { scarce: string }> {
+async function runScreen(screen: SavedScreen, active: () => boolean): Promise<Report & { scarce: string }> {
+  const { id, name, rules } = screen, gone = goneFrom(screen, readScreens());
+  if (!rules.length) throw new Error(gone);
   const result = await evaluateScreen(rules, ROW_MEASURES, active, [id]);
   const few = [...scarce(result)].map((i) => describe(rules[i]!));
   const there = result.waiting && (await loadLater()).stillComing(result, rules);
-  return { scarce: there || (few.length ? `Hardly any stock has a figure for: ${few.join("; ")}` : ""), title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.expected ?? result.total, complete: !!result.asOf && !result.expected };
+  return { scarce: [gone, there || (few.length && `Hardly any stock has a figure for: ${few.join("; ")}`)].filter(Boolean).join(" · "), title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.expected ?? result.total, complete: !!result.asOf && !result.expected };
 }
 
 async function load(name: string, screen: ReturnType<ReturnType<typeof setupScreens>>, active: () => boolean): Promise<Report> {
@@ -38,47 +40,52 @@ function offerStocksOf(picker: HTMLSelectElement, report: string) {
   picker.querySelector(":scope > option:last-of-type")!.after(el("option", about.name, { value: report, "data-stocks-of": "" }));
 }
 
-/** `own` are those that need no server: each fills the table itself and gives the line that says what it is. */
-export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[], column?: string) => void, leave: () => void, own: Readonly<Record<string, () => string | Promise<string>>> = {}) {
+/** The line is cut short where there is no room; pointing at it shows the rest. */
+const sayer = (title: HTMLElement) => (text: string, full = text) => {
+  title.textContent = text;
+  title.title = full;
+  title.setAttribute("aria-label", full);
+};
+
+/** `own` are those that need no server: each fills the table itself and gives the line that says what it is. `again` where only its figures are newer. */
+export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[], column?: string, again?: boolean) => void, leave: () => void, own: Readonly<Record<string, (again: boolean) => string | Promise<string>>> = {}) {
   const findScreen = setupScreens(picker);
-  let request = 0;
-  // The line is cut short where there is no room; pointing at it shows the rest.
-  const say = (text: string, full = text) => {
-    title.textContent = text;
-    title.title = full;
-    title.setAttribute("aria-label", full);
-  };
+  let request = 0, isThere = false;
+  const say = sayer(title);
   const close = () => {
     request++;
     picker.value = "";
     localStorage.removeItem(KEPT);
     say("");
   };
-  const run = async () => {
+  /** Newer ratings are there. What is shown stays until its successor is, and where that can't be had. */
+  const follow = () => { if (picker.value) void run(isThere); };
+  const run = async (again = false) => {
     const name = picker.value;
-    if (!name) {
-      close();
-      return leave();
-    }
+    if (!name) { close(); return leave(); }
     localStorage.setItem(KEPT, name);
     const current = ++request;
     const screen = findScreen(name);
-    if (!own[name]) show([]);
-    say("Loading…");
+    if (!again) {
+      isThere = false;
+      if (!own[name]) show([]);
+      say("Loading…");
+    }
     try {
-      const line = await own[name]?.();
-      if (line !== undefined) return current === request ? say(line) : undefined;
-      const report = await load(name, screen, () => current === request);
+      const line = await own[name]?.(again);
+      const report = line === undefined ? await load(name, screen, () => current === request) : null;
       if (current !== request) return;
-      show(report.rows, report.column);
+      isThere = true;
+      if (!report) return say(line!);
+      show(report.rows, report.column, again);
       say(...caption(report, !!screen));
     } catch (error) {
-      if (current !== request) return;
+      if (current !== request || again) return;
       show([]);
       say((error as Error).message);
     }
   };
-  picker.onchange = run;
+  picker.onchange = () => run();
   return {
     close,
     /** What was in the table when the page was left, if it's still there. */
@@ -97,6 +104,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
     /** Any report, or the one named. */
     showing: (name = picker.value) => name !== "" && picker.value === name,
     run,
+    follow,
   };
 }
 
@@ -109,8 +117,10 @@ export function caption(report: Report & { scarce?: string }, screen: boolean): 
         : `among ${eligible} with all required values · ${part} with prices`;
   const waiting = report.rows.filter((r) => r.awaiting).length;
   const without = waiting ? `${waiting} without the new figures yet` : "";
+  // Said in the longer one too, as the line can be cut short.
+  const more = [without, report.scarce].filter(Boolean);
   return [
-    [complete ? "" : `Partial${covered < expected ? `: ${part} stocks` : ""}`, without, report.scarce].filter(Boolean).join(" · "),
-    `${report.title}: ${report.rows.length} found ${coverage}${without && ` · ${without}`} · ${report.asOf}`,
+    [complete ? "" : `Partial${covered < expected ? `: ${part} stocks` : ""}`, ...more].filter(Boolean).join(" · "),
+    [`${report.title}: ${report.rows.length} found ${coverage}`, ...more, report.asOf].join(" · "),
   ];
 }

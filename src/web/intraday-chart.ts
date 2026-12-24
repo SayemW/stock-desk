@@ -1,7 +1,8 @@
 // The chart of prices within the day. It is one of its own, as its bars go by the minute, not the day.
 import { makeAlertLines, type ChartAlerts } from "./alert-lines.ts";
-import { BarSeries, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi, type ISeriesApi, type LineData, type Time, type UTCTimestamp } from "lightweight-charts";
+import { BarSeries, HistogramSeries, LineSeries, PriceScaleMode, type IChartApi, type ISeriesApi, type LineData, TickMarkType, type Time, type UTCTimestamp } from "lightweight-charts";
 import { newYork } from "../shared/calendar.ts";
+import { timeOfDay } from "../shared/eastern.ts";
 import type { Indicator } from "../shared/indicators.ts";
 import { withTrades, type Intraday, type IntradayBar } from "../shared/intraday.ts";
 import type { Trade } from "../shared/trades.ts";
@@ -13,9 +14,9 @@ import { averageText, openChart, paler, QUIET } from "./chart-series.ts";
 import { keepHeights, topRoom, underTools } from "./chart-heights.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, rose, type ChartType } from "./chart-type.ts";
-import { amount, axisFormat, el, price, signed } from "./format.ts";
+import { amount, axisFormat, el, minutesOf, momentText, price, signed } from "./format.ts";
 import { makeIndicators } from "./indicators.ts";
-import type { makeRuler } from "./measure.ts";
+import type { makeRuler } from "./ruler.ts";
 
 /** One average, of so many bars. */
 const AVERAGE = 50;
@@ -70,7 +71,8 @@ export function anotherDay(held: readonly IntradayBar[], newer: readonly Intrada
   return last !== undefined && (before === undefined || newYork(last.at * 1000).day > newYork(before.at * 1000).day);
 }
 
-const when = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** Along the axis, where "ET" stands once at its end. Days, months and years are left to the library. */
+const tickText = (time: Time, kind: TickMarkType) => (kind >= TickMarkType.Time ? timeOfDay(minutesOf(time as number)) : null);
 
 export class IntradayChart {
   #box = el("div", "", { class: "intraday" });
@@ -100,7 +102,8 @@ export class IntradayChart {
     this.#chart = openChart(this.#box, colors);
     this.#view = new ChartView(this.#chart, "scrolled-within");
     // Within days, equal steps in price say more than equal percentages.
-    this.#chart.applyOptions({ rightPriceScale: { mode: PriceScaleMode.Normal, scaleMargins: { top: 0.08, bottom: 0.08 } }, timeScale: { timeVisible: true, secondsVisible: false } });
+    this.#chart.applyOptions({ rightPriceScale: { mode: PriceScaleMode.Normal, scaleMargins: { top: 0.08, bottom: 0.08 } }, timeScale: { timeVisible: true, secondsVisible: false, tickMarkFormatter: tickText }, localization: { timeFormatter: (time: Time) => momentText(time as number) } });
+    this.#box.append(el("span", "ET", { class: "zone", title: "Eastern time, as on New York's clock" }));
     this.#bars = this.#chart.addSeries(BarSeries, { upColor: colors.up, downColor: colors.down, thinBars: false, priceLineVisible: false });
     this.#typed = makeTypeSeries(this.#chart, this.#bars, colors);
     ruler.over({ chart: this.#chart, series: this.#bars, bars: () => (this.#shown?.bars ?? []).map(({ volume }, i) => ({ time: this.#times[i]!, volume })) });
@@ -199,7 +202,7 @@ export class IntradayChart {
     const before = this.#before[at] ?? null;
     const change = before === null ? "" : `  ${signed(percentChange(bar.close, before))} from the close before`;
     this.#legend.replaceChildren(
-      el("span", `${when.format(this.#times[at]! * 1000)} in New York  O\u00a0${price(bar.open)}  H\u00a0${price(bar.high)}  L\u00a0${price(bar.low)}  C\u00a0${price(bar.close)}${change}  Vol ${amount(bar.volume)}   `),
+      el("span", `${momentText(this.#times[at]!)}  O\u00a0${price(bar.open)}  H\u00a0${price(bar.high)}  L\u00a0${price(bar.low)}  C\u00a0${price(bar.close)}${change}  Vol ${amount(bar.volume)}   `),
       ...averageText(AVERAGE, (this.#average.dataByIndex(at) as LineData | null)?.value, this.#colors.short),
       ...this.#indicators.describe(at),
     );

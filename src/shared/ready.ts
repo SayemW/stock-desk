@@ -6,7 +6,7 @@ import type { TableValues } from "./measure-types.ts";
 import { allFigures, type ShortFigures } from "./older-figures.ts";
 import type { OwnersShown } from "./owners.ts";
 import type { Rated } from "./strength.ts";
-import type { Company, Financials, History, Market, SymbolInfo } from "./types.ts";
+import type { Bar, Company, Financials, History, Market, SymbolInfo } from "./types.ts";
 
 /** How the name of a set begins that one's own computer makes. */
 export const HOME = "home-";
@@ -54,8 +54,11 @@ export function stockFile(file: Omit<StockFile, "bars"> & { bars: History["bars"
   return { ...file, bars: shortBars(file.bars) };
 }
 
+/** A price of 0 at the open says that it isn't known, as for a day from the short answer. The page takes NaN for that, and draws no line from 0. */
+const opened = (bar: Bar): Bar => (bar.open ? bar : { ...bar, open: NaN });
+
 export const historyOf = ({ symbol, bars, splits, dividends, firstTrade }: StockFile, fetchedAt: string): History =>
-  ({ symbol, bars: readBars(bars), splits, ...(dividends && { dividends }), firstTradeDate: firstTrade, fetchedAt });
+  ({ symbol, bars: readBars(bars).map(opened), splits, ...(dividends && { dividends }), firstTradeDate: firstTrade, fetchedAt });
 
 /** All quarters and years, as the panel shows them. Null where the older ones aren't stored yet: then the server is asked. */
 export function financialsOf({ company, older }: Pick<StockFile, "company" | "older">): Financials | null {

@@ -1,6 +1,7 @@
 // The most that one person, or one address, may ask for. The free host's calls are for everybody
 // together, and nobody is to download the whole price store. A refused call still counts at the host:
 // this keeps out what is too much of one, not a flood.
+import { easternTime } from "../shared/eastern.ts";
 import { HTTPException } from "hono/http-exception";
 import { rows, type Database, type Row, type Statement } from "./d1.ts";
 
@@ -94,7 +95,7 @@ export function makeLimits(db: Database, limiter: Limiter | undefined, { now = D
   async function minute(key: string) {
     if (limiter && !(await limiter.limit({ key })).success) tooMuch("Too many requests. Please wait a minute.", 60);
   }
-  const dayIsOver = (what: string) => tooMuch(`${what} It goes on at midnight UTC.`, Math.ceil((DAY - (now() % DAY)) / 1000));
+  const dayIsOver = (what: string) => tooMuch(`${what} It goes on at ${easternTime(now() - (now() % DAY) + DAY)}.`, Math.ceil((DAY - (now() % DAY)) / 1000));
 
   return {
     live: liveCount(db, { minute, dayIsOver, now, random }),

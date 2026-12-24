@@ -6,6 +6,7 @@ import { isGroup } from "../shared/industry.ts";
 import { NAMES } from "../shared/names.ts";
 import type { Outside } from "../shared/outside-hours.ts";
 import { closesAt, isOpen, newYork } from "../shared/calendar.ts";
+import { eastern, easternTime } from "../shared/eastern.ts";
 import { percentChange } from "../shared/series.ts";
 import type { Bar, History } from "../shared/types.ts";
 import { amount, dayText, direction, el, moved, price, shortDay, signed } from "./format.ts";
@@ -65,18 +66,17 @@ export const aboutText = ({ name, exchange, firstTrade }: Named) =>
   [name, exchange, firstTrade && `first traded ${firstTrade}`].filter(Boolean).join(" · ");
 
 const NAMED = { after: "After hours", night: "Overnight", before: "Pre-market" };
-const clock = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
 /** The day where it isn't today's, with its year where that is another. */
 const dayBefore = (day: string, today: string) => (day === today ? [] : [day.slice(0, 4) === today.slice(0, 4) ? shortDay(day) : dayText(day)]);
 
 /** When a price outside regular trading is from. */
 export const outsideText = ({ when, at, untimed }: Outside, now: number) =>
-  (untimed ? NAMED[when] : [NAMED[when], ...dayBefore(newYork(at).day, newYork(now).day), `${clock.format(at)} ET`].join(", "));
+  (untimed ? NAMED[when] : [NAMED[when], ...dayBefore(newYork(at).day, newYork(now).day), easternTime(at)].join(", "));
 
 /** What the last price of regular trading is: today's so far, or the close of a day. */
 export function closeText({ time, partial }: Pick<Bar, "time" | "partial">, now: number): string {
   if (partial) return "Today so far";
-  return ["At the close", ...dayBefore(time, newYork(now).day), `${closesAt(time) / 60 - 12} PM ET`.replace(/^(\d+)/, "$1:00")].join(", ");
+  return ["At the close", ...dayBefore(time, newYork(now).day), eastern(closesAt(time))].join(", ");
 }
 
 interface Priced { price: number; /** In the price's own unit; null where that says nothing. */ change: number | null; percent: number | null; when: string }
@@ -90,7 +90,7 @@ function priceBlock(tag: "b" | "strong", { price: now, change, percent, when }: 
   return block;
 }
 
-const BESIDE = "Outside regular trading, against the last close, in New York's time. Ratings, screens, the chart, the table and alerts stay with regular trading.";
+const BESIDE = "Outside regular trading, against the last close, in Eastern time. Ratings, screens, the chart, the table and alerts stay with regular trading.";
 
 /** The price outside regular trading, and beside it the last one of it. While there can be one of the first, it has its room, so that nothing moves from stock to stock. */
 function lastPrices(history: History | null, percent: number | null, symbol: string): HTMLElement[] {
