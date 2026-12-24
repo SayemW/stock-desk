@@ -14,6 +14,8 @@ export interface PastFile {
   reports: ListedReports;
   /** The splits after its day that were known when it was made: its prices have them already. */
   splits: SplitsFile;
+  /** What its after-tax margin is of. The days made before this was named have the last fiscal year's. */
+  marginOf?: "quarter";
 }
 
 /** At the host a day is given out in this form, named in the header `x-form`: zipped, and that as text. */
@@ -43,8 +45,10 @@ const sharesSince = (splits: SplitsFile, symbol: string, day: string) =>
   (Object.hasOwn(splits, symbol) ? splits[symbol]! : []).reduce((product, [date, ratio]) => (date > day ? product * ratio : product), 1);
 
 /** `splits` is the current night's list. By what was known then and is known now, one that was learned of late or put right counts too. */
-export function readPast({ table, splits: then }: PastFile, splits: SplitsFile): Table {
+export function readPast({ table, splits: then, marginOf }: PastFile, splits: SplitsFile): Table {
   const read = readTable(table), day = read.asOf;
+  // Under the name it has now, the year's would be taken for the quarter's.
+  if (marginOf !== "quarter") delete read.columns.netMargin;
   const ratios = read.symbols.map((symbol) => sharesSince(splits, symbol, day) / sharesSince(then, symbol, day));
   if (ratios.every((ratio) => ratio === 1)) return read;
   const columns = Object.entries(read.columns).map(([key, values]) => {

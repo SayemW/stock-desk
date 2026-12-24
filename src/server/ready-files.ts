@@ -116,7 +116,7 @@ export function pastFile(stocks: Stocks, reports: ListedReports, splits: SplitsF
   const table = columnsOf(stocks, [...new Set([...FIRST, ...EVERY, ...PAST_LENGTHS])], true);
   const { columns: all } = table, needed = new Set(Object.values(all).flatMap((column) => ("like" in column ? [column.like] : [])));
   const columns = Object.entries(all).filter(([key, column]) => needed.has(key) || !Array.isArray(column) || column.some((value) => value !== null));
-  return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splits };
+  return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splits, marginOf: "quarter" };
 }
 
 /** One measure over one length, by its key. */

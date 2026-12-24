@@ -88,7 +88,7 @@ const ALL: Measure[] = [
   number("price", ...named("range"), percent),
   number("price", "beta", "Beta against the S&P 500", "Beta"),
 
-  number("margins", "netMargin", "After-tax margin, last fiscal year", "Net margin", percent),
+  number("margins", "netMargin", "After-tax margin, latest quarter", "Net margin", percent),
   number("margins", "operatingMargin", "Operating margin, last fiscal year", "Op margin", percent),
   number("margins", "grossMargin", "Gross margin, last fiscal year", "Gross margin", percent),
   number("margins", "returnOnEquity", "Return on equity", "ROE", percent),
