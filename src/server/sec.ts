@@ -4,7 +4,7 @@ import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
-import { factsIn, filesOf, ownFile, type OwnFile } from "./filing-facts.ts";
+import { factsIn, filesOf, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
@@ -35,11 +35,15 @@ interface Submissions {
   tickers: string[];
   sic: string;
   sicDescription: string;
-  filings: { recent: Filings };
+  filings: { recent: Filings; /** Lists of what is older, a thousand filings each. */ files?: { name: string; filingTo: string }[] };
 }
 
 /** Of a quarter or a year; companies abroad file only yearly ones, by names of their own. */
 const REPORTS = new Set(["10-Q", "10-K", "20-F", "40-F"]);
+
+/** Reports of a quarter or a half from abroad: those of a list that have their figures in a file of their own. Most 6-Ks are only news. */
+const interimsIn = ({ form, filingDate, reportDate, accessionNumber, primaryDocument, isInlineXBRL }: Filings, cik: number): Report[] => form.flatMap((f, i) =>
+  f === "6-K" && isInlineXBRL[i] ? [{ form: f, accn: accessionNumber[i]!, end: reportDate[i] || filingDate[i]!, filed: filingDate[i]!, file: ownFile(cik, accessionNumber[i]!, primaryDocument[i]!) }] : []);
 
 const submissions = (cik: number) =>
   cached(`submissions:5:${cik}`, 6 * HOUR, async () => {
@@ -55,8 +59,10 @@ const submissions = (cik: number) =>
     );
     // An 8-K12B is how a company announces that it has taken another's place.
     const succeeded = filingDate[form.findIndex((f) => f === "8-K12B" || f === "8-K12G3")] ?? null;
-    const { tickers, sic, sicDescription } = all;
-    return { tickers, sic, industry: sicDescription, announcements: announcements.sort(), reports, succeeded };
+    const { tickers, sic, sicDescription } = all, interims = interimsIn(all.filings.recent, cik);
+    // Beyond this list only where it's too short: banks file some thousand papers a year for the notes they sell.
+    const older = form.includes("6-K") && filingDate.at(-1)! > oldestRead() ? (all.filings.files ?? []).filter((f) => f.filingTo >= oldestRead() && /^CIK[\w-]+\.json$/.test(f.name)).map((f) => f.name) : [];
+    return { tickers, sic, industry: sicDescription, announcements: announcements.sort(), reports, interims, older, succeeded };
   });
 
 export function companyKey(name: string): string {
@@ -170,13 +176,26 @@ export async function fetchFacts(cik: number): Promise<CompanyFacts> {
 /** Kept for the stocks looked at. The pass over all stocks doesn't keep them: they're megabytes each. */
 const companyFacts = (cik: number) => cached(`facts:${cik}`, 12 * HOUR, () => fetchFacts(cik));
 
+/** So many older lists at most. */
+const MOST_LISTS = 4;
+
+/** A company's reports of a quarter or a half from abroad. SEC's collected data has lacked most of them since the spring of 2026, so they are never called missing. */
+async function interimsOf(cik: number): Promise<Report[]> {
+  // What was kept before these were read has none.
+  const { interims = [], older = [] } = await submissions(cik), found = [...interims];
+  for (const name of older.slice(0, MOST_LISTS)) {
+    found.push(...await cached(`interims:1:${name}`, 7 * 24 * HOUR, async () => interimsIn(await json<Filings>(`https://data.sec.gov/submissions/${name}`), cik)));
+  }
+  return found;
+}
+
 /**
  * A new holding company gets a new number and leaves its history under the old one. Finds the old
  * one by name, among companies that no longer list a ticker, and checks that the figures agree.
  */
 async function withPredecessor(cik: number, symbol: string, facts: CompanyFacts) {
   const current = await submissions(cik);
-  const alone = { facts, announcements: current.announcements, reports: current.reports };
+  const alone = { facts, announcements: current.announcements, reports: current.reports, interims: await interimsOf(cik) };
   if (!current.succeeded) return alone;
   const name = (await allSymbols()).find((s) => s.symbol === symbol)?.name;
   if (!name) return alone;
@@ -202,6 +221,7 @@ async function withPredecessor(cik: number, symbol: string, facts: CompanyFacts)
     facts: match.joined,
     announcements: [...new Set([...match.former.announcements.filter((a) => a < day), ...current.announcements])].sort(),
     reports: [...match.former.reports.filter((r) => r.end <= day), ...current.reports],
+    interims: alone.interims,
   };
 }
 
@@ -282,9 +302,9 @@ async function cikOf(symbol: string): Promise<number | null> {
 export async function companyFinancials(symbol: string, splits: Split[], factsOf = companyFacts): Promise<Financials> {
   const cik = await cikOf(symbol);
   if (cik === null) return NOT_FOUND;
-  const { facts, announcements, reports } = await withPredecessor(cik, symbol, await factsOf(cik));
+  const { facts, announcements, reports, interims } = await withPredecessor(cik, symbol, await factsOf(cik));
   // The company's own figures still show if the other lists can't be had.
-  const all = await withJointReports(facts, reports, factsOf).then((joint) => withOwnFiles(joint, reports).catch(() => joint)).catch(() => facts);
+  const all = await withJointReports(facts, reports, factsOf).then((joint) => withOwnFiles(joint, [...reports, ...interims]).catch(() => joint)).catch(() => facts);
   return financials(all, splits, announcements, reports);
 }
 
@@ -292,8 +312,9 @@ export async function companyFinancials(symbol: string, splits: Split[], factsOf
 export async function filingState(symbol: string) {
   const cik = await cikOf(symbol);
   if (cik === null) return null;
-  const { sic, industry, reports, announcements } = await submissions(cik);
-  return { cik, sic, industry, latest: `${reports[0]?.accn ?? ""} ${announcements.at(-1) ?? ""}` };
+  const { sic, industry, reports, interims = [], announcements } = await submissions(cik), [report] = reports, [interim] = interims;
+  const newest = interim && interim.filed > (report?.filed ?? "") ? interim : report;
+  return { cik, sic, industry, latest: `${newest?.accn ?? ""} ${announcements.at(-1) ?? ""}` };
 }
 
 /** How many quarters and years every rating and screen reads. Those before them are kept apart. */
@@ -301,8 +322,8 @@ const QUARTERS = 9, YEARS = 6;
 
 /** Everything kept about a company, worked out the same way as the panel's figures. `since`: splits before that day aren't known. */
 export async function companyRecord(symbol: string, cik: number, splits: Split[], since?: string) {
-  const { facts: own, announcements, reports } = await withPredecessor(cik, symbol, await fetchFacts(cik));
-  const all = await withOwnFiles(await withJointReports(own, reports, fetchFacts), reports), facts = since ? withoutShares(all, since) : all;
+  const { facts: own, announcements, reports, interims } = await withPredecessor(cik, symbol, await fetchFacts(cik));
+  const all = await withOwnFiles(await withJointReports(own, reports, fetchFacts), [...reports, ...interims]), facts = since ? withoutShares(all, since) : all;
   const { quarters, years, currency, missing } = financials(facts, splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {
