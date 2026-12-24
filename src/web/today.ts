@@ -11,7 +11,7 @@ const dayOf = (quote: LiveQuote | undefined) => quote?.whole ?? quote?.soFar;
 /** The day's bar as it was last seen, at the row's price where that is later. */
 function atRow(seen: Today, quote: LiveQuote | undefined): Today {
   const { bar } = seen, day = dayOf(quote);
-  if (!quote || !day || !isLater(quote, seen.at) || newYork(quote.at).day !== bar.time) return seen;
+  if (!quote || !day || !(bar.partial ? isLater(quote, seen.at) : quote.at > seen.at) || newYork(quote.at).day !== bar.time) return seen;
   const { price: close, at } = quote, { high, low, volume } = day;
   return { ...seen, at, bar: { ...bar, close, high: Math.max(bar.high, high, close), low: Math.min(bar.low, low, close), volume: Math.max(bar.volume, volume) } };
 }

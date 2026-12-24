@@ -85,11 +85,17 @@ test("a trade at a new high, and then an answer from just before it: the bar rea
   assert.deepEqual([again.of("A")!.bar.low, again.of("A")!.bar.close], [97, 97]);
 });
 
-test("in the opening second the stock's own answer doesn't take its bar back from a trade of the row", () => {
+test("the stock's own answer of the same second doesn't take its bar back from a trade of the row", () => {
   const today = makeToday(), opening = Date.parse("2026-12-22T14:30:00Z");
   today.hear({ today: seen(opening), quotes: { A: quote(105, opening, { traded: true, soFar: { high: 104, low: 99, volume: 500 } }) } });
   const { close, high, open } = today.of("A")!.bar;
   assert.deepEqual({ close, high, open }, { close: 105, high: 105, open: 101 });
   today.hear({ today: null, quotes: { A: quote(105, opening) } });
   assert.equal(today.of("A")!.bar.close, 103, "an answer about the rows is no later than its own");
+});
+
+test("once the day is over a row's trade of the same second doesn't change its bar", () => {
+  const today = makeToday(), day = seen(TRADING);
+  today.hear({ today: { ...day, bar: { ...day.bar, partial: undefined } }, quotes: { A: quote(105, TRADING, { traded: true, soFar: { high: 104, low: 99, volume: 500 } }) } });
+  assert.equal(today.of("A")!.bar.close, 103);
 });

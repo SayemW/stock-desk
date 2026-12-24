@@ -97,7 +97,7 @@ test("a trade keeps the day so far that the server last said, and stretches it; 
   assert.deepEqual(later, { price: 50.5, change: 1, at: NOON + 2000, traded: true, soFar: { high: 52, low: 49, volume: 1200 } });
 });
 
-test("in the opening second, whose time many trades carry, a trade stays over an answer of the same second; in any other the answer counts", () => {
+test("a trade stays over an answer of the same second, but not at the close", () => {
   const opening = Date.parse("2026-12-22T14:30:00Z"), soFar = { high: 51, low: 50, volume: 10 };
   const answer = (at: number, price = 50.1) => ({ OPN: { price, change: 1, at, soFar } });
   const traded = (at: number, price = 50.7) => ({ OPN: { price, change: 1, at, soFar, traded: true as const } });
@@ -107,7 +107,12 @@ test("in the opening second, whose time many trades carry, a trade stays over an
   assert.equal(newestOf(traded(opening, 50.8)).OPN!.price, 50.8, "the next trade counts");
   assert.equal(newestOf(answer(opening + 1000)).OPN!.price, 50.1);
   newestOf(traded(opening + 2000));
-  assert.equal(newestOf(answer(opening + 2000)).OPN!.price, 50.1);
+  assert.equal(newestOf(answer(opening + 2000)).OPN!.price, 50.7);
+  // Also where the day is short.
+  for (const close of ["2026-12-22T21:00:00Z", "2026-12-24T18:00:00Z"].map((at) => Date.parse(at))) for (const at of [close - 1000, close]) {
+    newestOf(traded(at));
+    assert.equal(newestOf(answer(at)).OPN!.price, 50.1);
+  }
 });
 
 test("what waits for a stock is there for when it's opened, and its row still gets it", () => {
