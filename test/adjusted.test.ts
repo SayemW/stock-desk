@@ -4,7 +4,7 @@ import { beforeEach, test } from "node:test";
 import type { Pair } from "../src/shared/release-eps.ts";
 import type { Company, Period, Split } from "../src/shared/types.ts";
 
-const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows } = await import("../src/server/adjusted.ts");
+const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows, withoutGrowth } = await import("../src/server/adjusted.ts");
 const { db } = await import("../src/server/db.ts");
 beforeEach(() => { db.exec("DELETE FROM adjusted; DELETE FROM prices"); });
 
@@ -229,6 +229,7 @@ test("a quarter that a release a year later gives with the other sign isn't take
   assert.deepEqual([there.includes(ends[17]!), there.includes(ends[16]!), there.includes(ends[13]!), there.includes(ends[12]!)], [false, true, false, true]);
   assert.equal(growth, null);
   assert.equal(growthRows()[0]!.growth.how, "not sure: a year later it has the other sign");
+  assert.deepEqual(withoutGrowth().map((one) => [one.symbol, one.how]), [["ONE", "not sure: a year later it has the other sign"]]);
   await bringUpToDate("TWO", one.source);
   assert.notEqual(adjustedOf("TWO")!.growth, null);
 });

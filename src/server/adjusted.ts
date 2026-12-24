@@ -362,3 +362,9 @@ export const allAdjusted = (): Map<string, AdjustedEps> => new Map([...all()].fl
   const found = shown(sure(kept, bulkSplits(symbol)));
   return found ? [[symbol, found] as const] : [];
 }));
+
+/** The companies with adjusted earnings, but no growth over three years, and why. */
+export const withoutGrowth = (): { symbol: string; newest: string; how: string }[] => [...all()].flatMap(([symbol, kept]) => {
+  const one = sure(kept, bulkSplits(symbol)), found = shown(one);
+  return found && !found.growth ? [{ symbol, newest: found.quarters[0]!.end, how: one.growth.how }] : [];
+});

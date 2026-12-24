@@ -34,7 +34,8 @@ export function behind(newest: ReadonlyMap<string, string>, shown: ReadonlyMap<s
   });
 }
 
-const named = (list: readonly string[]) => `${list.length}${list.length ? ` (${list.slice(0, NAMED).join(", ")}${list.length > NAMED ? ", …" : ""})` : ""}`;
+/** How many, and the first of them by name. */
+export const named = (list: readonly string[]) => `${list.length}${list.length ? ` (${list.slice(0, NAMED).join(", ")}${list.length > NAMED ? ", …" : ""})` : ""}`;
 
 export function behindSummary(all: readonly Behind[], companies: number): string {
   const of = (why: Behind["why"]) => `  ${WHY[why]}: ${named(all.filter((b) => b.why === why).map((b) => b.symbol))}`;
