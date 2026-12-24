@@ -1,13 +1,14 @@
 // Publishes the files that daily.ts wrote as the day's release, with the `gh` command:
 //   node scripts/daily-publish.ts needed    says whether the last session is still to be published
 //   node scripts/daily-publish.ts DIR       publishes, all at once
+//   node scripts/daily-publish.ts fill DIR  puts the newest day that is out into the lasting release too, by way of DIR
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lastClosedSession } from "../src/shared/calendar.ts";
 import { readManifest, releaseTag } from "../src/shared/manifest.ts";
 import { putData } from "./data-release.ts";
-import { replaceable, surplus, unlike, type Asset, type Release } from "./daily-releases.ts";
+import { newestDay, replaceable, surplus, unlike, type Asset, type Release } from "./daily-releases.ts";
 
 const gh = (...args: string[]) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 const releases = () => JSON.parse(gh("release", "list", "--limit", "100", "--json", "tagName,isDraft")) as Release[];
@@ -46,7 +47,18 @@ function publish(dir: string) {
   }
 }
 
-const what = process.argv[2];
+/** The very files that are out, so that both places have the same. */
+function fill(dir: string) {
+  const day = newestDay(releases());
+  if (!day) throw new Error("No day is out");
+  gh("release", "download", releaseTag(day), "--dir", dir);
+  const manifest = readManifest(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")));
+  if (manifest?.day !== day) throw new Error("The manifest isn't whole, or of another day");
+  putData(dir, manifest, gh);
+}
+
+const [what, into] = process.argv.slice(2);
 if (!what) throw new Error("Say `needed`, or the folder to publish");
 if (what === "needed") needed();
+else if (what === "fill") fill(into ?? "out");
 else publish(what);
