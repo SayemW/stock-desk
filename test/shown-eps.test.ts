@@ -46,6 +46,13 @@ test("without a figure for the year before, both are official", () => {
   assert.equal(yearBeforeEps(shown[1]!, shown[0]), 0.43);
 });
 
+test("from an adjusted 0.00 a year before both are official, as in the rating", () => {
+  const figures = { quarters: [period("2026-06-30", 0.02, 100)], years: [] };
+  assert.deepEqual(withAdjusted(figures, adjusted([said("2026-06-30", 0.03, 0)])), figures);
+  // Also where the 0 is what the company first gave, and the new release has another.
+  assert.deepEqual(withAdjusted(figures, adjusted([said("2026-06-30", 0.03, 0.01)], { older: [said("2025-06-30", 0, 0.05)] })), figures);
+});
+
 test("the year before is what the company first gave for it, on the page as in the rating", () => {
   // PLTR's releases say nothing of the year before. AT&T gave its 2024 anew without DirecTV: 0.43 for December, first 0.54.
   for (const [end, now, before, was, first, change] of [["2026-09-30", 0.44, null, "2025-09-30", 0.21, 110], ["2025-12-31", 0.52, 0.43, "2024-12-31", 0.54, -4]] as const) {

@@ -26,11 +26,11 @@ export function besideYearBefore<R extends Pick<AdjustedQuarter, "end" | "now" |
   });
 }
 
-/** A period's figure, and the one a year before. */
+/** A period's figure, and the one a year before. From 0 there is no change to give, so it counts as none, as in the rating: then both are official. */
 function pairFor(rows: readonly AdjustedQuarter[], end: string): Pair | null {
   const [own] = rows.filter((r) => Math.abs(daysBetween(r.end, end)) <= NEAR)
     .sort((x, y) => Math.abs(daysBetween(x.end, end)) - Math.abs(daysBetween(y.end, end)));
-  return own && own.before !== null ? { now: own.now, before: own.before, filed: own.filed } : null;
+  return own?.before ? { now: own.now, before: own.before, filed: own.filed } : null;
 }
 
 function shownPeriod(period: Period, rows: readonly AdjustedQuarter[]): Period {
