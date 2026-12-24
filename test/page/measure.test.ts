@@ -20,6 +20,7 @@ before(async () => {
   await page.open(`${desk.site}#${first}`);
   await page.tab.waitForFunction((s) => document.querySelector("#title")?.textContent?.startsWith(`${s} `) && /Composite\s*\d/.test(document.querySelector("#ratings")!.textContent!), first);
 });
+const isReady = () => page.tab.waitForFunction(() => document.querySelector<HTMLElement>("#chartside")!.style.getPropertyValue("--block"));
 after(async () => {
   await page?.close();
   desk?.close();
@@ -38,6 +39,14 @@ async function places(of = "#chart") {
   const { x, y, width, height } = (await page.tab.locator(of).boundingBox())!;
   return { low: [x + width * 0.55, y + height * 0.5] as const, high: [x + width * 0.75, y + height * 0.3] as const };
 }
+
+test("the button measures on a page that has only just opened", async () => {
+  await page.tab.locator("#ruler button").click();
+  await page.tab.waitForFunction(() => document.querySelector("#ruler span")!.textContent === "Click where to begin");
+  await page.tab.keyboard.press("Escape");
+  assert.equal(await hint(), "");
+  await isReady();
+});
 
 test("Shift and a click begins, a second one keeps the box, the next takes it away, and the chart stays", async () => {
   const { mouse, keyboard } = page.tab, { low, high } = await places(), before = await look();
