@@ -53,13 +53,14 @@ export interface BulkStatus {
   complete: boolean;
 }
 
-export function bulkStatus(symbols: string[], running: boolean): BulkStatus {
-  const wanted = new Set(symbols);
+/** `lacking`: how many of them have prices whose newest day is still to come. */
+export function bulkStatus(symbols: string[], running: boolean, lacking = 0): BulkStatus {
+  const wanted = new Set(symbols), now = Date.now(), settled = closedAt(lastClosedSession(now, SETTLED)) + SETTLED * 60_000;
   const count = { ok: 0, none: 0, failed: 0 };
   for (const row of db.prepare("SELECT symbol, outcome, fetched_at FROM prices").all()) {
     // Old prices not yet refreshed count as neither loaded nor failed.
-    // With no refresh to wait for, stored prices are used whatever their age.
-    if (BULK && row.outcome === "ok" && Date.now() - Number(row.fetched_at) > STALE) continue;
+    // With no refresh to wait for, stored prices are used whatever their age. Over a weekend there are no newer ones to be had.
+    if (BULK && row.outcome === "ok" && now - Number(row.fetched_at) > STALE && Number(row.fetched_at) < settled) continue;
     if (wanted.has(String(row.symbol))) count[row.outcome as keyof typeof count]++;
   }
   return {
@@ -68,7 +69,7 @@ export function bulkStatus(symbols: string[], running: boolean): BulkStatus {
     noData: count.none,
     failed: count.failed,
     running,
-    complete: !running && covers(count.ok + count.none, wanted.size),
+    complete: !running && covers(count.ok + count.none - lacking, wanted.size),
   };
 }
 

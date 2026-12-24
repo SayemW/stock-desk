@@ -1,9 +1,9 @@
 // The app at home after days off: which prices it asks for, and what it stores.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { catchUp, fillLost, lostAmong } from "../src/server/catch-up.ts";
+import { catchUp, fillLost, lacking, lostAmong } from "../src/server/catch-up.ts";
 import { hasCloses } from "../src/server/closes.ts";
-import { barsOf, saveBars, storedExtras } from "../src/server/bulk.ts";
+import { barsOf, bulkStatus, saveBars, storedExtras } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { HttpError } from "../src/server/fetch.ts";
 import { PRICE_READING } from "../src/server/yahoo.ts";
@@ -77,7 +77,7 @@ function store(day: string) {
 beforeEach(() => {
   asked = [];
   aloneFails = 404;
-  db.exec("DELETE FROM closes; DELETE FROM fetched; DELETE FROM prices; DELETE FROM without_hours");
+  db.exec("DELETE FROM closes; DELETE FROM fetched; DELETE FROM prices; DELETE FROM without_hours; DELETE FROM untraded");
   NAMES.forEach((symbol, n) => yahoo.set(symbol, DAYS.map((time, i) => ({ time, open: 50 + n, high: 52 + n + i / 10, low: 49 + n, close: 50 + n + i / 10, volume: 1000 + i }))));
   hourly = new Map(yahoo);
 });
@@ -232,4 +232,74 @@ test("a payer near its next dividend is asked for by itself", async () => {
   db.prepare("UPDATE prices SET dividends = ? WHERE symbol = 'C39'").run(JSON.stringify(["2026-03-24", "2026-06-23", "2026-09-22"].map((date) => ({ date, amount: 1 }))));
   await catchUp(NAMES, steps);
   assert.deepEqual(asked.filter((a) => a.startsWith("month")), ["month C39"]);
+});
+
+/** Yahoo in the night: the answers for one stock leave the newest day out, and `still` last traded the day before. */
+const atNight = (still: readonly string[], heads = true) => {
+  const without = (symbol: string) => yahoo.get(symbol)!.slice(0, -1);
+  const one = (kind: string) => async (symbol: string) => { asked.push(`${kind} ${symbol}`); return history(symbol, without(symbol)); };
+  const short = async (url: string) => {
+    const answer = (await (await client(url)).json()) as { spark: { result: { symbol: string; response: { timestamp?: number[]; meta: Record<string, number> }[] }[] } };
+    for (const { symbol, response: [entry] } of answer.spark.result) {
+      if (!heads) Object.assign(entry!, { timestamp: undefined, meta: {} });
+      else if (still.includes(symbol)) Object.assign(entry!, { timestamp: undefined, meta: { ...entry!.meta, regularMarketTime: at("2026-12-22") } });
+    }
+    return Response.json(answer);
+  };
+  return { client: short, whole: one("whole"), month: one("month") };
+};
+const lastDays = (symbols: readonly string[]) => [...new Set(symbols.map((s) => barsOf(s).at(-1)!.time))];
+
+test("what came without the newest day in the night gets it in the short form at once", async () => {
+  store("2026-12-18");
+  assert.equal(await catchUp(NAMES, { ...steps, ...atNight([]) }), true);
+  assert.deepEqual([count("month") + count("whole"), count("latest"), lastDays(NAMES), lacking()], [40, 2, [DUE], 0]);
+});
+
+test("a stock whose day came empty is asked for again at each look, and it isn't complete until then", async () => {
+  store("2026-12-18");
+  await catchUp(NAMES, { ...steps, ...atNight([], false) });
+  assert.deepEqual([lastDays(NAMES), lacking()], [["2026-12-22"], 40]);
+  assert.deepEqual([bulkStatus(NAMES, false).complete, bulkStatus(NAMES, false, lacking()).complete], [true, false]);
+  // Two have their turn to be fetched whole.
+  asked = [];
+  await catchUp(NAMES, { ...steps, ...atNight([], false), now: NOW + 3_600_000 });
+  assert.deepEqual([count("month"), count("whole"), lacking()], [0, 2, 40], "not one by one");
+  assert.equal(await catchUp(NAMES, { ...steps, ...atNight([], false), now: NOW + 3_600_000 }), false);
+  asked = [];
+  assert.equal(await catchUp(NAMES, { ...steps, now: NOW + 2 * 3_600_000 }), true);
+  assert.deepEqual([asked, lastDays(NAMES), lacking()], [["latest 20", "latest 20"], [DUE], 0]);
+});
+
+test("one that didn't trade is known by its last trade, asked about once more, and then left alone", async () => {
+  store("2026-12-22");
+  const night = atNight(["C7"]), look = async (hours: number) => {
+    asked = [];
+    await catchUp(NAMES, { ...steps, ...night, now: NOW + hours * 3_600_000 });
+    return asked;
+  };
+  await look(0);
+  assert.deepEqual([barsOf("C7").at(-1)!.time, lacking()], ["2026-12-22", 0]);
+  assert.deepEqual(await look(1), ["latest 1"]);
+  assert.deepEqual(await look(2), []);
+});
+
+test("a last trade that Yahoo named too late is put right an hour later", async () => {
+  store("2026-12-22");
+  await catchUp(NAMES, { ...steps, ...atNight(["C7"]) });
+  assert.equal(await catchUp(NAMES, { ...steps, now: NOW + 3_600_000 }), true);
+  isRight("C7");
+});
+
+test("once the next session has begun, a stock without the day is asked for by itself, and only once", async (t) => {
+  store("2026-12-22");
+  await catchUp(NAMES, { ...steps, ...atNight([], false) });
+  const noon = closedAt("2026-12-24") - 2 * 3_600_000, given = { ...steps, ...atNight([]), now: noon };
+  t.mock.method(Date, "now", () => noon);
+  asked = [];
+  await catchUp(NAMES, given);
+  assert.deepEqual([count("month") + count("whole"), count("latest")], [40, 0]);
+  asked = [];
+  await catchUp(NAMES, given);
+  assert.deepEqual([count("month"), count("latest"), lacking()], [0, 0, 0]);
 });
