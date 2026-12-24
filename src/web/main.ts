@@ -333,6 +333,7 @@ loadAhead(({ makeLayouts, makeLegendRoom, makeStatus, setupPrinting, showAppUpda
     now: arrangement, arrange,
   }));
   makeLegendRoom();
+  void chart.complete();
   showAppUpdate();
   const say = makeStatus($("#late"));
   (tellStatus = () => say(known, newest))();

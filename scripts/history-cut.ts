@@ -8,6 +8,7 @@ import { loadEvening, loadKept, saveKept } from "./history-file.ts";
 import { sessionBefore } from "../src/shared/calendar.ts";
 import type { RawStock } from "../src/shared/kept.ts";
 import type { Found } from "../src/server/found-splits.ts";
+import { wholeShares } from "../src/shared/volume.ts";
 
 const round = (x: number) => Math.round(x * 10_000) / 10_000;
 
@@ -17,7 +18,7 @@ function before(stock: RawStock, session: string): RawStock {
   return {
     ...stock, whole: sessionBefore(session),
     bars: stock.bars.filter((b) => b.time < session).map((b) => ({
-      time: b.time, open: b.open && price(b.open), high: price(b.high), low: price(b.low), close: price(b.close), volume: by === 1 ? b.volume : Math.round(b.volume / by),
+      time: b.time, open: b.open && price(b.open), high: price(b.high), low: price(b.low), close: price(b.close), volume: by === 1 ? b.volume : wholeShares(b.volume / by),
     })),
     splits: stock.splits.filter((s) => s.date < session), dividends: stock.dividends.filter((d) => d.date < session),
   };
