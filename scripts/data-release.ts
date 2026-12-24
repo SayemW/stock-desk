@@ -1,5 +1,5 @@
 // Puts a day's files into the one release that the app reads them from, with the `gh` command. It is never the "latest":
-// that word is for what people download. Nothing that is up ever changes but the two manifests, and those come last.
+// that word is for what people download, and as a pre-release GitHub doesn't choose it by itself where the app's is taken back. Nothing that is up ever changes but the two manifests, and those come last.
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -79,7 +79,7 @@ export function putData(dir: string, manifest: Manifest, ask: Gh) {
       return join(folder, name);
     }) as [string, string, string];
     if (!assets(ask)) {
-      ask("release", "create", DATA_TAG, "--target", FIRST_COMMIT, "--latest=false", "--title", "What Stock Desk reads each day",
+      ask("release", "create", DATA_TAG, "--target", FIRST_COMMIT, "--prerelease", "--latest=false", "--title", "What Stock Desk reads each day",
         "--notes", "Company figures and ratings. Stock Desk fetches them by itself: there's nothing here to download or install.");
     }
     upload(ask, [...files, own]);

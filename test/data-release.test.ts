@@ -45,7 +45,7 @@ function github() {
     if (what === "list") return JSON.stringify([{ tagName: "data-2026-12-22" }, ...(state.there ? [{ tagName: "data" }] : [])]);
     if (what === "view") return JSON.stringify({ assets: [...files].map(([name, text]) => ({ name, size: text.length, digest: `sha256:${sha(text)}` })) });
     const paths = rest.filter((one) => /\.(gz|json)$/.test(one)), names = paths.map((path) => path.split(/[\\/]/).at(-1)!);
-    const said = [what, ...(what === "create" ? rest.filter((one) => one.startsWith("--latest")) : names)].join(" ");
+    const said = [what, ...(what === "create" ? rest.filter((one) => /^--(latest|prerelease)/.test(one)) : names)].join(" ");
     did.push(said);
     if (state.cut && said.startsWith(state.cut)) throw new Error("cut off");
     if (what === "create") state.there = true;
@@ -65,7 +65,7 @@ test("a day's files get names of their own, and the manifests come last, one aft
   const { files, did, ask, manifest } = github(), { dir, manifest: made } = evening(23);
   putData(dir, made, ask);
   const [companies, ratings] = ["companies-2026-12-23-20261224004818.sqlite.gz", "ratings-2026-12-23-20261224004818.json.gz"];
-  assert.deepEqual(did.slice(0, 4), ["create --latest=false", `upload ${companies} ${ratings} manifest-2026-12-23-20261224004818.json`, "upload manifest-spare.json", "upload manifest.json"]);
+  assert.deepEqual(did.slice(0, 4), ["create --prerelease --latest=false", `upload ${companies} ${ratings} manifest-2026-12-23-20261224004818.json`, "upload manifest-spare.json", "upload manifest.json"]);
   for (const name of MANIFESTS) assert.deepEqual(manifest(name).files.map((f) => f.name), [companies, ratings]);
   for (const file of manifest().files) assert.equal(sha(files.get(file.name)!), file.sha256, "each is what the manifest says");
 });
