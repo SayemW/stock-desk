@@ -16,9 +16,6 @@ export interface State extends Known {
 const MINUTE = 60_000, DAY = 86_400_000;
 /** So long after the last trade prices still count as coming in. */
 const LIVE = 3 * MINUTE;
-/** Later than usual by so much, something is late. */
-const GRACE = 60 * MINUTE;
-
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 const nameOf = (day: string) => weekday.format(Date.parse(day));
 /** "Tue"; a day more than six days back by its date, as there's a nearer Tuesday. */
@@ -41,24 +38,41 @@ function begunBy(now: number): string {
 
 const isLive = (newest: number, now: number) => isOpen(now) && now - newest < LIVE;
 
-/** Whether that session's day is today for the exchange and for whoever reads it. */
-const isToday = (session: string, now: number) => session === newYork(now).day && dayHere(now) === dayHere(closedAt(session));
-
 /** When data of a session is there, by the last evenings, rounded up to ten minutes; null where nothing is measured. */
 const dueAt = (session: string, minutes: number | null | undefined) => (minutes ? Math.ceil((closedAt(session) + minutes * MINUTE) / (10 * MINUTE)) * 10 * MINUTE : null);
 
 const CLICK = "What the prices, ratings and company figures are from";
 
+/** "6 PM", "2:30 PM"; where that's another day for whoever reads it, with the day before it. */
+const hourOf = (at: number) => clock(at).replace(":00", "");
+const dayIfOther = (at: number, now: number) => (dayHere(at) === dayHere(now) ? "" : `${nameOf(dayHere(at))} `);
+
+/** About half of all evenings come after the middle one, and an open page sees a new night some minutes later. */
+const GRACE = 10 * MINUTE;
+
+/** "around 6 PM", and in the last hour "in about 10 min"; null once that time has well passed. */
+function whenOf(due: number, now: number): string | null {
+  if (now >= due + GRACE) return null;
+  if (due - now > 60 * MINUTE) return `${dayIfOther(due, now)}around ${hourOf(due)}`;
+  return `in about ${Math.max(1, Math.ceil((due - now) / (5 * MINUTE))) * 5} min`;
+}
+
+const SLOW = "Taking longer than usual";
+
 /** After the close, before that session's ratings are there. */
 function waiting({ day, times, busy }: State & { day: string }, session: string, now: number): Sign {
   const due = dueAt(session, times?.ratings), from = `Ratings from ${dayName(day, session)}`;
   if (!busy && day < sessionBefore(session)) return { what: "ratings", text: `${from}, newer ones are late`, short: from, title: CLICK };
-  const isHere = isToday(session, now), whose = isHere ? "today" : nameOf(session);
-  if (!busy && (due ? now > due + GRACE : missingDay(day, now))) return { what: "ratings", text: `${from}, ${whose}'s are late`, short: from, title: CLICK };
-  const what = `${isHere ? "Today" : whose}'s ratings`;
-  if (due && now <= due) return { what: "waiting", text: `${what} around ${clock(due)}`, short: `Ratings ${clock(due)}`, title: CLICK };
-  const unmeasured = isHere ? "later today" : "still to come";
-  return { what: "waiting", text: `${what} ${due ? "soon" : unmeasured}`, short: from, title: CLICK };
+  if (!busy && missingDay(day, now)) return { what: "ratings", text: `${from}, ${nameOf(session)}'s are late`, short: from, title: CLICK };
+  if (!due) return { what: "ratings", text: from, short: from, title: CLICK };
+  const when = whenOf(due, now);
+  return { what: "waiting", text: when ? `New ratings ${when}` : SLOW, short: when ? `Ratings ${when.replace(/(around|about) /, "")}` : "Taking longer", title: CLICK };
+}
+
+/** Whether new ratings may come any minute: from five before their time on, for an hour. */
+export function isNear({ day, times }: State, now: number): boolean {
+  const session = begunBy(now), due = !isOpen(now) && day && day < session ? dueAt(session, times?.ratings) : null;
+  return due !== null && now >= due - 5 * MINUTE && now < due + 60 * MINUTE;
 }
 
 /** The line, while nothing is on its way; null while there are no ratings. */
@@ -79,9 +93,9 @@ export function lineOf(state: State, now: number): Sign | null {
 /** The day that something is from, and when the next is there. */
 function dated(day: string | null, minutes: number | null | undefined, now: number): string {
   const session = begunBy(now), next = day && day >= session ? sessionAfter(session) : session, due = dueAt(next, minutes);
-  const when = !due ? `after ${isToday(next, now) ? "today" : nameOf(next)}'s close` : due < now ? "soon" : `${dayHere(due) === dayHere(now) ? "" : `${nameOf(dayHere(due))} `}around ${clock(due)}`;
-  // Nothing measured, and the close is over.
-  return [day ? longDay(day) : "Not there yet", !due && closedAt(next) < now ? "newer ones to come" : `next ${when}`].join(" · ");
+  const when = due && whenOf(due, now), from = day ? longDay(day) : "Not there yet";
+  if (day && missingDay(day, now)) return `${from} · the next is late`;
+  return due ? `${from} · ${when ? `next ${when}` : SLOW.toLowerCase()}` : from;
 }
 
 function nextSession(now: number): string {
