@@ -1,6 +1,7 @@
 import { newYork } from "../shared/calendar.ts";
 import { easternTime } from "../shared/eastern.ts";
 import { atPrice, type LiveQuote, type Stored as StoredValues } from "../shared/live.ts";
+import { sayGone } from "./gone-columns.ts";
 import { choices, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
 import type { StockRow } from "../shared/industry.ts";
@@ -19,8 +20,7 @@ import { tint } from "./tint.ts";
 
 type Quote = Omit<LiveQuote, "at">;
 type TimedQuote = Quote & { at: number; day: string };
-type Measured = TableValues["rows"][number];
-type Stored = Pick<Measured, "priceDay" | "partial">;
+type Stored = Pick<TableValues["rows"][number], "priceDay" | "partial">;
 
 export function superseded(day: string, stored?: Stored) {
   if (!stored) return false;
@@ -40,7 +40,7 @@ class StockTable {
   sort: Sort | null = null;
   scores: (symbol: string) => Partial<Scores> = () => ({});
   /** The columns chosen, and those shown: a report can bring one of its own. */
-  view = layout(own.getItem("stock-columns"));
+  view = sayGone(layout(own.getItem("stock-columns")));
   shown = this.view;
   own: string | undefined;
   /** The rows are industry groups, which have columns of their own. */
@@ -86,7 +86,7 @@ class StockTable {
   }
 
   configure(next: Layout) {
-    this.view = next;
+    this.view = sayGone(next);
     this.arrange(this.own);
     this.reload();
     rearranged();
