@@ -24,7 +24,8 @@ after(async () => {
 
 const text = (of: string) => page.tab.locator(of).first().innerText().then((said) => said.replace(/\s+/g, " ").trim());
 const named = (of: string) => page.tab.waitForFunction((s) => document.querySelector("#title")?.textContent?.startsWith(`${s} `) && !document.querySelector("#title")!.textContent.endsWith("…"), of);
-const places = () => page.tab.evaluate(() => ["#chart", "#legend", "#facts", "#last", "#masthead"].map((of) => { const { x, y, width, height } = document.querySelector(of)!.getBoundingClientRect(); return [of, x, y, height, of === "#last" ? "as wide as the price" : width].join(" "); }));
+/** The price is as wide as it is, and moves the figures beside it, as between any two stocks. */
+const places = () => page.tab.evaluate(() => ["#chart", "#legend", "#facts", "#last", "#masthead"].map((of) => { const { x, y, width, height } = document.querySelector(of)!.getBoundingClientRect(); return of === "#facts" || of === "#last" ? [of, y, height].join(" ") : [of, x, y, height, width].join(" "); }));
 const picture = async (called: string) => { if (process.env.PICTURES) await page.tab.screenshot({ path: `${process.env.PICTURES}/${called}.png` }); };
 
 test("it's found by its name, marked, and opens with its price and nothing of a company", async () => {

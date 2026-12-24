@@ -49,7 +49,7 @@ function desk(night: Record<string, unknown> = files) {
     fetched.push(name);
     if (night[name] instanceof Error) throw night[name];
     if (!Object.hasOwn(night, name)) throw new Refused(404, "Not found");
-    return JSON.parse(JSON.stringify(night[name])) as unknown;
+    return JSON.parse(JSON.stringify(await night[name])) as unknown;
   });
   return { ask: <T>(path: string, payload?: unknown) => answer(path, payload) as Promise<T>, fetched };
 }
@@ -70,6 +70,16 @@ test("without a list of the funds the stocks are still found, however it's missi
     assert.deepEqual(await found(ask, "spy"), []);
     await assert.rejects(ask("history/SPY"), (error) => error instanceof Refused && error.status === 404);
   }
+});
+
+test("a list of the funds that is slow holds up no stock, and the funds are there once it is", async () => {
+  const { promise, resolve } = Promise.withResolvers<typeof etfs>(), { ask } = desk({ ...files, etfs: promise });
+  const names = async () => (await found(ask, "s&p")).map(([symbol]) => symbol);
+  assert.deepEqual(await names(), ["SPGI", "^GSPC"]);
+  const waits = found(ask, "spy");
+  resolve(etfs);
+  assert.deepEqual(await waits, [["SPY", "ETF"]], "with no stock of that name it is waited for");
+  assert.ok((await names()).includes("SPY"));
 });
 
 test("a night without the list is asked for it once, and one that didn't answer again", async () => {

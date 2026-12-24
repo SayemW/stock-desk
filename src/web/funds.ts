@@ -29,10 +29,15 @@ export async function fundPrices(symbol: string, now = Date.now()): Promise<Hist
   return found;
 }
 
-/** Stocks and funds by what's typed; the stocks alone where there's no list of funds. */
+/** So many ms may a stock that's there already wait for the list of the funds. */
+const PATIENCE = 300;
+
+/** Stocks and funds by what's typed; the stocks alone where the list of funds is missing or slow. */
 export async function findAll(night: Nightly, stocks: readonly SymbolInfo[], text: string): Promise<SymbolInfo[]> {
-  const file = await night.etfs();
-  return searchAll(stocks, file ? fundsIn(file) : [], text);
+  const asked = night.etfs(), alone = searchAll(stocks, [], text);
+  // With no stock to show it may take its time.
+  const file = await (alone.length ? Promise.race([asked, new Promise<null>((done) => { setTimeout(done, PATIENCE, null); })]) : asked);
+  return file ? searchAll(stocks, fundsIn(file), text) : alone;
 }
 
 /** What the night's files don't have of a stock may be a fund. If it's none either, `error` says why there's nothing. */
