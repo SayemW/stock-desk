@@ -30,6 +30,14 @@ test("two values of one kind, hopes and items give nothing", () => {
   assert.deepEqual([ffoKind("Normalized FAD per share", "", ""), ffoKind("FFO per weighted average common share", "", ""), ffoKind("MFFO per share", "", ""), ffoKind("Core FFO / Wgt Avg Share", "", "")], ["core affo", "plain", "modified", "core"]);
 });
 
+test("a figure without its year before counts against one that has it, but a range is no figure", () => {
+  const quarters = ["|Q3 2026|Q3 2025", "Core FFO per diluted share|0.52|0.48"], alone = (now: string) => ["|Q3 2026", `Core FFO per diluted share|${now}`];
+  const both = (...tables: string[][]) => pairs(ffoIn(readTables(tables.map((rows) => `<table>${rows.map(cells).join("")}</table>`).join("")), "2026-09-30"));
+  assert.deepEqual([both(quarters, alone("0.50")), both(quarters, alone("0.52"))], [{}, { core: [0.52, 0.48] }]);
+  assert.deepEqual(both(quarters, ["|2:Q3 2026", "Core FFO per diluted share|0.54|0.56"]), { core: [0.52, 0.48] });
+  assert.deepEqual(both(["|Q3 2026|Q3 2025", "Core FFO per share - basic|0.52|0.49", "Core FFO per share - diluted|0.52|0.48"]), { core: [0.52, 0.48] });
+});
+
 test("a company goes by the first kind that all its quarters have with the year before", () => {
   const one = (before: number | null) => ({ now: 1, before, label: "" });
   assert.equal(commonKind([{ core: one(1), plain: one(1) }, { plain: one(2) }]), "plain");

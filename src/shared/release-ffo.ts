@@ -56,15 +56,19 @@ type Said = Ffo & { kind: FfoKind; rank: number };
 function saidBy(row: Row, end: string, latest: number, months: number): Said[] {
   const at = (side: "now" | "before") => row.cells.filter((c) => c.amount.step < 1 && sideOf(c.heading, end, latest, months) === side)
     .flatMap((c) => { const kind = ffoKind(row.label, row.above, c.over); return kind ? [{ kind, value: c.amount.value }] : []; });
-  const before = at("before")[0]?.value ?? null;
-  return at("now").slice(0, 1).map(({ kind, value }) => ({ kind, now: value, before, label: row.label || row.above, rank: rankOf(row) }));
+  const before = at("before")[0]?.value ?? null, now = at("now");
+  // "0.45 0.47" is a range of what's hoped for, whatever its heading says.
+  if (before === null && now.some((c) => c.value !== now[0]!.value)) return [];
+  return now.slice(0, 1).map(({ kind, value }) => ({ kind, now: value, before, label: row.label || row.above, rank: rankOf(row) }));
 }
 
-/** The one value of a kind: with the year before if any row has it, and by the best of its rows. */
+const top = (all: readonly Said[]): Said[] => all.filter((s) => all.every((o) => o.rank <= s.rank));
+/** The one value of a kind, by the best of its rows. The year before comes from the best row of that value that has it. */
 function onlyOne(all: readonly Said[]): Ffo | null {
-  const paired = all.filter((s) => s.before !== null), some = paired.length ? paired : all, best = Math.max(...some.map((s) => s.rank));
-  const [first, ...others] = some.filter((s) => s.rank === best);
-  return first && others.every((s) => s.now === first.now && s.before === first.before) ? { now: first.now, before: first.before, label: first.label } : null;
+  const [first, ...others] = top(all);
+  if (!first || others.some((s) => s.now !== first.now)) return null;
+  const paired = top(all.filter((s) => s.now === first.now && s.before !== null)), { now, before, label } = paired[0] ?? first;
+  return paired.some((s) => s.before !== before) ? null : { now, before, label };
 }
 
 const byKind = (said: readonly Said[]): FfoFound =>
