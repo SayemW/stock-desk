@@ -90,7 +90,7 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
   const ratio = last && previousClose ? splitSince(last.close, previousClose) : 1;
   if (ratio === 1) return bars;
   return bars.map((b) => ({
-    ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume / ratio,
+    ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume < 0 ? b.volume : b.volume / ratio,
   }));
 }
 
