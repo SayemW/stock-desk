@@ -2,6 +2,7 @@
 //   DATA_DIR=... node scripts/daily.ts OUT_DIR
 // What DATA_DIR holds from the day before is added to. Ends with an error unless the day is whole.
 import { readNewReleases } from "./daily-adjusted.ts";
+import { farFrom, salesKnown } from "./daily-changes.ts";
 import { changesSince, checkDay, lastKnown } from "./daily-facts.ts";
 import { writePublic } from "./public-files.ts";
 import { modeOf, whomToAsk } from "./sec-due.ts";
@@ -59,11 +60,12 @@ const session = lastClosedSession(Date.now(), SETTLED);
 console.log(`Building ${session}${WITH_PRICES ? ", prices included" : ", without the prices"}.`);
 // Yesterday's list may still be stored, without the day's new listings.
 const symbols = (await allSymbols(3_600_000)).map((s) => s.symbol);
-const wanted = new Set(symbols), before = lastKnown(db, wanted);
+const wanted = new Set(symbols), before = lastKnown(db, wanted), sales = salesKnown(db, wanted);
 // Kept from here on: an hour later Yahoo may have its latest day empty for a while.
 await history("^GSPC");
 await bringUpToDate(symbols, session);
 console.log(changesSince(before, lastKnown(db, wanted)));
+console.log(farFrom(sales, salesKnown(db, wanted)));
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
 // As the website and the app do it, so that the same data gives the same ratings.
 await rank();
