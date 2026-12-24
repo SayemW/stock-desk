@@ -41,7 +41,7 @@ function figuresIn(words: readonly string[]): { values: number[]; isRange: boole
 }
 
 /** The labels in a text with the figures that follow each. Any figure ends a label, so that a row of whole numbers isn't part of the next. */
-function rowsOf(text: string): Row[] {
+export function rowsOf(text: string): Row[] {
   const rows: Row[] = [], all = [...wordsIn(text), "end"];
   let words: string[] = [], figures: string[] = [], ended = false;
   for (const [i, word] of all.entries()) {
