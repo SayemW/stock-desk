@@ -5,6 +5,7 @@ import { collect, days, isYear, round, withDerivedQuarters, type Value } from ".
 import { ACCOUNTS, credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { OwnFile } from "./filing-facts.ts";
 import { withOneFooting } from "./one-footing.ts";
+import { quarterlyEps } from "./quarter-eps.ts";
 import { SALES_TAGS, salesOf } from "./sales.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
 
@@ -47,6 +48,9 @@ const AVERAGE_SHARES_TAGS = [
   "ifrs-full:AdjustedWeightedAverageShares",
   "ifrs-full:WeightedAverageShares",
 ];
+
+/** Those without what may become shares, where they're given. */
+const BASIC_SHARES_TAGS = [AVERAGE_SHARES_TAGS[2]!, AVERAGE_SHARES_TAGS[4]!, AVERAGE_SHARES_TAGS[1]!, AVERAGE_SHARES_TAGS[0]!, AVERAGE_SHARES_TAGS[3]!];
 
 /** An average count below this part of the shares outstanding is of one small class alone. */
 const ALL_CLASSES = 0.2;
@@ -263,7 +267,7 @@ export function financials(
   const sales = salesOf(data, currency);
   const income = collect(data, ANNUAL.netIncome, currency, null);
   const common = commonProfit(data, currency);
-  const quarters = periods(withDerivedQuarters(eps), withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)), withDerivedQuarters(income), common.quarters);
+  const quarters = periods(quarterlyEps(eps, data, splits, currency, { income: COMMON_INCOME_TAGS, basic: BASIC_SHARES_TAGS, diluted: AVERAGE_SHARES_TAGS }), withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)), withDerivedQuarters(income), common.quarters);
   const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear), common.years);
   const none = quarters.length === 0 && years.length === 0;
   const missing = none ? [] : missingReports(data, reports);
