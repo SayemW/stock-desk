@@ -57,6 +57,21 @@ test("up to date from the ratings on until the next opening, holidays included",
   for (const day of ["2026-12-25", "2026-12-27"]) assert.equal(said(at("12:00", day), { day: "2026-12-24" })![0], "fresh");
 });
 
+test("not up to date while some stocks' prices are still to come", () => {
+  const now = at("17:30"), prices = (more: Partial<State>, when = now) => cardOf(state({ day: WED, ...more }), when)[0]![1];
+  assert.deepEqual(said(now, { day: WED, lacking: 1 }), ["waiting", "Prices of 1 stock still to come", "1 stock to come"]);
+  assert.deepEqual(said(now, { day: WED, lacking: 1204 }), ["waiting", "Prices of 1,204 stocks still to come", "1,204 stocks to come"]);
+  assert.equal(prices({ lacking: 12 }), "Wed, 23 Dec, close · 12 stocks to come");
+  for (const lacking of [0, undefined]) {
+    assert.equal(said(now, { day: WED, lacking })![0], "fresh");
+    assert.equal(prices({ lacking }), "Wed, 23 Dec, close");
+  }
+  assert.equal(said(now, { day: WED, lacking: 12, companies: TUE })![1], "Company figures from 22 Dec", "the older thing comes first");
+  assert.equal(said(at("17:20"), { times, lacking: 12 })![1], "New ratings in about 10 min", "nor in the way of what the evening waits for");
+  assert.equal(prices({ day: TUE, lacking: 12 }), "Tue, 22 Dec, close");
+  assert.equal(said(at("11:00", "2026-12-24"), { day: WED, lacking: 12 })![1], "Ratings from Wed", "nor while there is trading");
+});
+
 test("a missing day is told as late, also while trading, and an older day by its date", () => {
   const now = at("11:00");
   assert.equal(said(now, { day: "2026-12-21", newest: now })![1], "Ratings from Mon, newer ones are late");

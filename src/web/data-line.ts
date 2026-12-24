@@ -92,9 +92,11 @@ export function isNear(state: State, now: number): boolean {
   return next !== null && now >= next.due - 5 * MINUTE && now < next.due + 60 * MINUTE;
 }
 
+const stocks = (n: number) => `${n.toLocaleString("en-US")} stock${n === 1 ? "" : "s"}`;
+
 /** The line, while nothing is on its way; null while there are no ratings. */
 export function lineOf(state: State, now: number): Sign | null {
-  const { day, companies, newest, busy } = state, session = begunBy(now);
+  const { day, companies, newest, busy, lacking } = state, session = begunBy(now);
   if (!day) return null;
   const figures: Sign | null = companies ? { what: "ratings", text: `Company figures from ${shortDay(companies)}`, short: `Figures ${shortDay(companies)}`, title: CLICK } : null;
   if (isOpen(now)) {
@@ -104,7 +106,9 @@ export function lineOf(state: State, now: number): Sign | null {
     return isLive(newest, now) ? { what: "live", text: `Live · r${text.slice(1)}`, short: "Live", title: CLICK } : { what: "ratings", text, short: text, title: CLICK };
   }
   if (day < session) return waiting({ ...state, day }, session, now);
-  return figures ?? { what: "fresh", text: "Up to date", short: "Up to date", title: CLICK };
+  if (figures) return figures;
+  if (lacking) return { what: "waiting", text: `Prices of ${stocks(lacking)} still to come`, short: `${stocks(lacking)} to come`, title: CLICK };
+  return { what: "fresh", text: "Up to date", short: "Up to date", title: CLICK };
 }
 
 /** The day that something is from, and when the next is there. */
@@ -121,11 +125,11 @@ function nextSession(now: number): string {
 
 /** The lines of the card: what, and from when. */
 export function cardOf(state: State, now: number): [string, string][] {
-  const { day, companies, newest, figuresDay } = state, traded = newest ? newYork(newest) : null, prices = traded && (!day || traded.day > day) ? traded.day : day;
+  const { day, companies, newest, figuresDay, lacking } = state, traded = newest ? newYork(newest) : null, prices = traded && (!day || traded.day > day) ? traded.day : day;
   // During the day the last trade; once it's over the close.
   const isPart = traded && isOpen(now) && traded.minutes < closesAt(traded.day);
   return [
-    ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(dayHere(newest))}, ${clock(newest)}` : `${longDay(prices)}, close`],
+    ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(dayHere(newest))}, ${clock(newest)}` : `${longDay(prices)}, close${lacking && prices === day && day >= begunBy(now) ? ` · ${stocks(lacking)} to come` : ""}`],
     ["Ratings and screens", dated("ratings", day, state, now)],
     ["Company figures", dated("figures", companies ?? figuresDay ?? day, state, now)],
     ["Next trading day", nextSession(now)],

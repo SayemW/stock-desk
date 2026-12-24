@@ -11,7 +11,7 @@ let desk: Awaited<ReturnType<typeof openDesk>>, page: Page;
 const TUE = "2026-12-22", WED = "2026-12-23", FIRST = STOCKS[0]!.symbol;
 const at = (time: string, day = WED) => Date.parse(`${day}T${time}:00-05:00`);
 /** What the server knows, and the page's own clock. */
-let now = at("11:00"), day = TUE, figures: string | null = null, trades = true, times: DataTimes = { ratings: 86, figures: 93 }, expected = "";
+let now = at("11:00"), day = TUE, figures: string | null = null, trades = true, times: DataTimes = { ratings: 86, figures: 93 }, expected = "", lacking = 0;
 
 before(async () => {
   desk = await openDesk();
@@ -21,7 +21,7 @@ before(async () => {
   await tools.send("Emulation.setTimezoneOverride", { timezoneId: "America/Los_Angeles" });
   await page.tab.route("**/api/ratings", async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()) as RatingReport, date: day } }));
   // The page asks for the ratings again where this answer is another.
-  await page.tab.route("**/api/status", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json(), day } }));
+  await page.tab.route("**/api/status", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json(), day, lacking } }));
   await page.tab.route("**/api/market", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json(), times, figuresDay: figures ?? day } }));
   await page.tab.route("**/n/current", async (route) => { const answer = await route.fetch(); await route.fulfill({ response: answer, headers: { ...answer.headers(), ...(expected && { "x-expected": expected }) } }); });
   await page.tab.route("**/api/live", async (route) => {
@@ -36,10 +36,11 @@ after(async () => {
 
 const line = () => page.tab.locator("#late");
 const opened = (selector: string) => page.tab.locator(selector);
-async function opens(next: { expected?: string; now: number; day: string; trades?: boolean; times?: DataTimes }, width = 1440) {
+async function opens(next: { lacking?: number; expected?: string; now: number; day: string; trades?: boolean; times?: DataTimes }, width = 1440) {
   now = next.now;
   day = next.day;
   expected = next.expected ?? "";
+  lacking = next.lacking ?? 0;
   trades = next.trades ?? false;
   times = next.times ?? { ratings: 86, figures: 93 };
   await page.tab.setViewportSize({ width, height: 900 });
@@ -57,6 +58,7 @@ const ROWS = [
   ["slips", { now: at("17:40"), day: TUE, expected: `${WED} ${at("18:52")} -` }, "Taking longer than usual, now around 4 PM", "Ratings 4 PM"],
   ["fresh", { now: at("18:00"), day: WED }, "Up to date", "Up to date"],
   ["late", { now: at("08:00", "2026-12-24"), day: TUE }, "Ratings from Tue, Wed's are late", "Ratings from Tue"],
+  ["lacking", { now: at("18:30"), day: WED, lacking: 12 }, "Prices of 12 stocks still to come", "12 stocks to come"],
 ] as const;
 
 for (const [name, state, long, short] of ROWS) {
@@ -123,6 +125,18 @@ test("a change to up to date is heard, a page that opens with it isn't", async (
   day = WED;
   // The page's own look at home comes every half minute.
   await page.tab.waitForFunction(() => document.querySelector("#late-said")!.textContent === "Up to date", null, { timeout: 45_000 });
+});
+
+test("the last stocks' prices make it up to date, on the open page too", async () => {
+  await opens(ROWS[7][1]);
+  await says(ROWS[7][2]);
+  await line().click();
+  await opened("#data-card dd").first().waitFor();
+  assert.equal(await opened("#data-card dd").first().textContent(), "Wed, 23 Dec, close · 12 stocks to come");
+  await picture("status-lacking-card", 260);
+  await page.tab.keyboard.press("Escape");
+  lacking = 0;
+  await page.tab.waitForFunction(() => document.querySelector<HTMLElement>("#late")!.innerText.trim() === "Up to date", null, { timeout: 45_000 });
 });
 
 test("on a past day the line stays away", async () => {

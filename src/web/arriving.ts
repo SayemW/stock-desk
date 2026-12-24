@@ -8,6 +8,8 @@ export interface Known {
   day: string | null;
   /** The day of the company figures, where their daily update is late. */
   companies?: string | null;
+  /** How many stocks' prices of the newest session are still to come; missing on the website. */
+  lacking?: number;
   /** Something is being fetched or worked out: nothing counts as late meanwhile. */
   busy?: boolean;
 }

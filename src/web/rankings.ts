@@ -10,7 +10,7 @@ import type { Scores } from "./desk.ts";
 import { fromFiles } from "./files.ts";
 import { pastDay } from "./past.ts";
 
-type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; /** Newer data may still come from a look under way. */ looking: boolean; lateSince: string | null; arriving?: Arriving | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
+type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; /** Newer data may still come from a look under way. */ looking: boolean; lateSince: string | null; lacking?: number; arriving?: Arriving | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
 
 export interface Rankings {
   prices: BulkStatus & { arriving?: Arriving | null } | null;
@@ -91,7 +91,7 @@ export function followRankings(changed: (rankings: Rankings, progress: string, k
       return changed({ prices: status, ...found }, "", { day: found.day });
     }
     const found = await (status.ratingsFrom ? fetchPublished(status.ratingsFrom) : fetchOwn(status)), said = progress(status);
-    changed(withScores(status, found), said, { arriving: status.arriving, day: found.ratings?.date ?? null, companies: status.lateSince, busy: status.looking || !!said });
+    changed(withScores(status, found), said, { arriving: status.arriving, day: found.ratings?.date ?? null, companies: status.lateSince, lacking: status.lacking, busy: status.looking || !!said });
   }
 
   async function look() {
