@@ -20,7 +20,9 @@ Apple and Microsoft check only apps whose makers pay for it. Stock Desk is free 
 
 1. Open Stock Desk. In the warning click **Done**, not *Move to Trash*.
 2. Open **System Settings**, then **Privacy & Security**, and scroll down to *Security*.
-3. Beside Stock Desk click **Open Anyway**, and confirm with your password or your finger.
+3. Click **Open Anyway** beside Stock Desk. It's there for about an hour after you tried to open the app. Confirm with your password.
+
+[Apple's own guide](https://support.apple.com/guide/mac-help/mh40616/mac)
 
 **On Windows**
 
@@ -48,7 +50,7 @@ Apple and Microsoft check only apps whose makers pay for it. Stock Desk is free 
 
 You can look up any stock right away. The prices of all stocks follow after some minutes. Until everything is there it takes about an hour, and the app has to stay open meanwhile. That happens only once. Afterwards it catches up by itself when you open it.
 
-Your lists, notes and alerts stay on your computer.
+Your lists, notes and alerts stay on your computer, and there is no account. The app fetches its data from Yahoo, GitHub and Nasdaq, who see your internet address, as with any page you open. Yahoo also sees which stocks you look at or have set an alert on.
 
 ## Where the numbers come from
 
