@@ -1,5 +1,22 @@
 # Working on Stock Desk
 
+## Run it from the source
+
+With Git and [Node.js](https://nodejs.org) 22.18 or newer installed, run
+
+```sh
+git clone https://github.com/SayemW/stock-desk.git
+cd stock-desk
+./start
+```
+
+Then open [localhost:4600](http://localhost:4600). [Settings and startup details](settings.md) cover Windows, storage and updates.
+
+More to read: [data and daily runs](data.md), [ratings](ratings.md), [owners](owners.md), [speed](speed.md), [hosted files](ready-made.md),
+[the apps' releases](app-releases.md), and [what needs ongoing maintenance](what-ends.md), which says which services can expire.
+
+## Checks and where things are
+
 `npm test`, `npm run typecheck`, `npm run lint`. CI also runs `npm run test:page` in Chromium and `npm run build`. Lint holds each file
 to 400 lines and each function to 60 lines, complexity 15, 5 arguments and nesting 4, and fails on
 any warning. Fix warnings without adding lint exceptions. `src/server` gets and serves the data, `src/web` is the screen, and

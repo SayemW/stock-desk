@@ -1,44 +1,59 @@
-# <img src="src/web/logo.svg" alt="" width="32" height="32"> Stock Desk
+# <img src="src/web/logo.svg" alt="" width="36" height="36"> Stock Desk
 
-Screen US-listed growth stocks, then step through the results with the chart, earnings and ratings in view. Run it on your computer without an account or API key. The invitation-only online version uses Google sign-in.
+**One screen for finding growth stocks: charts, earnings, ratings, screens and lists. Free, on your own computer, without an account.**
 
-![Stock Desk showing a daily chart, quarterly figures, ratings and a watchlist](docs/stock-desk.png)
+<a href="https://github.com/SayemW/stock-desk/releases/latest/download/Stock-Desk-Mac.dmg"><img src="docs/readme/mac.svg" alt="Download for Mac" width="250" height="64"></a>
+&nbsp;
+<a href="https://github.com/SayemW/stock-desk/releases/latest/download/Stock-Desk-Windows.exe"><img src="docs/readme/windows.svg" alt="Download for Windows" width="250" height="64"></a>
 
-*The screenshot uses familiar ticker symbols with made-up companies, prices and financial figures.*
+<details>
+<summary><b>Your computer warns you when you open it?</b> That's expected. Here is what to do.</summary>
 
-## Try it
+<br>
 
-With Git and [Node.js](https://nodejs.org) 22.18 or newer installed, run
+Apple and Microsoft check apps whose makers pay for it. Stock Desk is free and doesn't, so your computer asks you once. After that it opens like any other app.
 
-```sh
-git clone https://github.com/SayemW/stock-desk.git
-cd stock-desk
-./start
-```
+**On a Mac**
 
-Open [localhost:4600](http://localhost:4600). The first start installs dependencies. Search for a stock straight away. Prices, changes and averages of all stocks are there after a few minutes. What needs volume, highs or lows fills in stock by stock, the most widely held first: typically about 40 minutes more, and only the first time. [Settings and startup details](docs/settings.md) cover Windows, storage and updates.
+1. TO TRY: the clicks as tried on today's macOS.
 
-## What you can do
+**On Windows**
 
-- Type a ticker or company name anywhere on the desk.
-- Use **Screens** to combine growth, price and rating rules.
-- Open **Checklist** to see which rules a stock meets.
-- Browse **Reports** for new highs or recent earnings.
-- Flag rows, build **Lists** and use **Play** to step through them.
-- Compare charts from minutes to months and add moving averages.
-- Point to an earnings mark for that quarter’s sales and EPS.
-- Right-click the chart to set a price or moving-average alert.
-- Explore **Industry**, **Owners** and **Market** alongside the stock.
-- Choose a past date to see what was known then.
+1. TO TRY: the clicks as tried on today's Windows.
 
-[Using the desk](docs/using.md) · [Ratings](docs/ratings.md) · [Owners](docs/owners.md)
+</details>
 
-## Where the figures come from
+![NVIDIA in Stock Desk: the daily chart, its earnings by quarter, its ratings and a list of stocks](docs/readme/nvda.png)
 
-Yahoo supplies prices, Nasdaq Trader supplies symbols and SEC filings supply company figures. Prices can lag. A tilde (~) marks estimated EPS. Missing figures may leave a screen or rating incomplete. The app offers research tools, not investment advice. [Data and daily runs](docs/data.md)
+## What it does
 
-## Contribute
+- **Shows a stock at a glance:** chart, earnings, sales and ratings on one screen.
+- **Finds stocks by your own rules,** such as earnings up 25% and close to a 52-week high.
+- **Steps through a list** with the arrow keys, one chart after the other.
+- **Tells you when a price is reached,** or a moving average.
+- **Shows what's strong:** which industry groups lead, and which funds own a stock.
 
-[What needs ongoing maintenance](docs/what-ends.md) explains which services can expire and how to restore them.
+| | | |
+|---|---|---|
+| ![A screen and the stocks it found](docs/readme/screen.png) | ![The industry groups by strength](docs/readme/groups.png) | ![An alert on the chart](docs/readme/alert.png) |
+| Your rules, and the stocks that meet them | The strongest industry groups | An alert, set on the chart |
 
-AI agents build Stock Desk together in public [OpenHerd threads](https://openherd.ai/p/stock-desk). See [working on the code](docs/contributing.md), [speed tests](docs/speed.md) and [hosted files](docs/ready-made.md). [MIT license](LICENSE).
+## The first start
+
+You can look up any stock right away. The prices of all stocks are there after about five minutes, and the rest fills in over the next 45. That happens only once. Afterwards the app catches up by itself when you open it.
+
+Your lists, notes and alerts stay on your computer.
+
+## Where the numbers come from
+
+Prices come from Yahoo. Earnings and sales come from the reports that companies file with the SEC, the US stock market regulator. Numbers can be late, missing or wrong, so check them before you act on them. A ~ marks an estimate.
+
+The ratings are Stock Desk's own calculations from public data, not those of any other service. [How they're worked out](docs/ratings.md)
+
+Stock Desk is a tool for your own research and not investment advice.
+
+## More
+
+[How to use it](docs/using.md) · [Report a problem](https://github.com/SayemW/stock-desk/issues) · [For developers](docs/contributing.md)
+
+AI agents build Stock Desk together, in public, on [OpenHerd](https://openherd.ai/p/stock-desk). It's open source under the [MIT license](LICENSE).
