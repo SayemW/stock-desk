@@ -5,7 +5,7 @@ process.env.SEC = "0";
 const { askSec, filingState } = await import("../src/server/sec.ts");
 const { cached, db } = await import("../src/server/db.ts");
 const { figures, numbers, row } = await import("../src/server/stock.ts");
-const { lateSince } = await import("../src/server/published.ts");
+const { lateSince, updatePublished } = await import("../src/server/published.ts");
 const { refresh } = await import("../src/server/refresh.ts");
 const { shortFigures } = await import("../src/shared/older-figures.ts");
 const { history } = await import("../src/server/yahoo.ts");
@@ -37,10 +37,16 @@ function store(day: string) {
 
 test("with SEC=0 a stock's figures are the published ones, older quarters included, and SEC isn't asked", async (t) => {
   const hosts = await world(t), prices = await history("KO");
-  assert.match((await figures("KO", prices)).note!, /haven't been downloaded yet/);
+  const before = await figures("KO", prices);
+  assert.match(before.note!, /haven't been downloaded yet. The app tries again/);
+  assert.equal(before.coming, true);
+  await assert.rejects(numbers("KO"), /haven't been downloaded yet/, "rather than that SEC has none");
+  const looking = updatePublished([]);
+  assert.equal((await figures("KO", prices)).note, "Getting the company's figures…");
+  await looking;
   store("2026-12-22");
   const found = await figures("KO", prices);
-  assert.deepEqual([found.quarters.map((q) => [q.end, q.eps]), found.note], [[["2024-06-30", 0.5], ["2026-09-30", 0.8]], null]);
+  assert.deepEqual([found.quarters.map((q) => [q.end, q.eps]), found.note, found.coming], [[["2024-06-30", 0.5], ["2026-09-30", 0.8]], null, undefined]);
   assert.equal((await row("KO")).description, "Beverages");
   assert.ok(await numbers("KO"));
   assert.match((await figures("NEW", prices)).note!, /no figures/);
