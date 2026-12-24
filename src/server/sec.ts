@@ -1,6 +1,6 @@
 // Company figures from SEC filings.
 import { SEC, SEC_CONTACT, USER_AGENT } from "./config.ts";
-import { cached } from "./db.ts";
+import { cached, db } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
@@ -41,8 +41,9 @@ interface Submissions {
 /** Of a quarter or a year; companies abroad file only yearly ones, by names of their own. */
 const REPORTS = new Set(["10-Q", "10-K", "20-F", "40-F"]);
 
+const SUBMISSIONS = "submissions:5:";
 const submissions = (cik: number) =>
-  cached(`submissions:5:${cik}`, 6 * HOUR, async () => {
+  cached(`${SUBMISSIONS}${cik}`, 6 * HOUR, async () => {
     const all = await json<Submissions>(`https://data.sec.gov/submissions/CIK${pad(cik)}.json`);
     const { form, filingDate, reportDate, accessionNumber, items, primaryDocument, isInlineXBRL } = all.filings.recent;
     const announcements = form.flatMap((f, i) => (f === "8-K" && items[i]!.includes("2.02") ? [filingDate[i]!] : []));
@@ -58,6 +59,11 @@ const submissions = (cik: number) =>
     const { tickers, sic, sicDescription } = all;
     return { tickers, sic, industry: sicDescription, announcements: announcements.sort(), reports, succeeded };
   });
+
+/** Forgets what companies had filed, where that was asked before a moment. It would also stand in, unnoticed, for an answer that fails. */
+export function forgetFilings(before: number): void {
+  db.prepare("DELETE FROM cache WHERE key GLOB ? AND fetched_at < ?").run(`${SUBMISSIONS}*`, before);
+}
 
 export function companyKey(name: string): string {
   return name
