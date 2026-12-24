@@ -45,9 +45,9 @@ function shownPeriod(period: Period, rows: readonly AdjustedQuarter[]): Period {
 }
 
 /** The growth over three years, where the releases have it for the same four quarters. */
-function shownTrailing(eps: Trailing | null, last: string | undefined, growth: AdjustedEps["growth"]): Trailing | null {
-  if (!growth || !last || Math.abs(daysBetween(growth.end, last)) > NEAR) return eps;
-  return { end: last, now: growth.now, then: growth.then, years: 3, official: eps };
+function shownTrailing(eps: Trailing | null, last: string | undefined, growth: AdjustedEps["growth"], filed: string | undefined): Trailing | null {
+  if (!growth || !filed || !last || Math.abs(daysBetween(growth.end, last)) > NEAR) return eps;
+  return { end: last, now: growth.now, then: growth.then, years: 3, official: eps, filed };
 }
 
 /** The figures as they are shown. With a past `day`, only releases that were out by then count. */
@@ -56,12 +56,12 @@ export function withAdjusted<T extends Figures>(figures: T, adjusted: AdjustedEp
   const out = (rows: readonly AdjustedQuarter[]) => besideYearBefore(day ? rows.filter((r) => r.filed <= day) : rows);
   const quarterly = out([...adjusted.quarters, ...adjusted.older]), yearly = out(adjusted.years);
   const { quarters, trailing } = figures, last = quarters.findLast((q) => q.eps !== null)?.end;
-  const isKnown = quarterly.some((r) => adjusted.growth && Math.abs(daysBetween(r.end, adjusted.growth.end)) <= NEAR);
+  const { growth } = adjusted, [filed] = quarterly.filter((r) => growth && Math.abs(daysBetween(r.end, growth.end)) <= NEAR).map((r) => r.filed).sort();
   return {
     ...figures,
     quarters: quarters.map((q) => shownPeriod(q, quarterly)),
     years: figures.years.map((y) => shownPeriod(y, yearly)),
-    ...(trailing && { trailing: { ...trailing, eps: shownTrailing(trailing.eps, last, isKnown ? adjusted.growth : null) } }),
+    ...(trailing && { trailing: { ...trailing, eps: shownTrailing(trailing.eps, last, growth, filed) } }),
   };
 }
 
@@ -86,10 +86,10 @@ export function officialOnly<T extends Figures>(figures: T): T {
 /** Figures shown by adjusted earnings, as they were on a past `day`: a release from after it doesn't count yet. */
 export function shownOn<T extends Figures>(figures: T, day: string): T {
   const on = (period: Period) => (period.adjusted && period.adjusted.filed > day ? officialPeriod(period) : period);
-  const quarters = figures.quarters.map(on), { trailing } = figures, eps = trailing?.eps, last = eps && quarters.find((q) => q.end === eps.end);
+  const { trailing } = figures, eps = trailing?.eps;
   return {
-    ...figures, quarters, years: figures.years.map(on),
-    ...(trailing && eps?.official !== undefined && !last?.adjusted && { trailing: { ...trailing, eps: eps.official } }),
+    ...figures, quarters: figures.quarters.map(on), years: figures.years.map(on),
+    ...(trailing && eps?.official !== undefined && !(eps.filed && eps.filed <= day) && { trailing: { ...trailing, eps: eps.official } }),
   };
 }
 

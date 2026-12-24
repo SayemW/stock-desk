@@ -243,6 +243,8 @@ export interface Trailing {
   years: number;
   /** There where these are adjusted earnings: the official ones. */
   official?: Trailing | null;
+  /** With `official`: the day the release of the latest of the quarters came out. */
+  filed?: string;
 }
 
 export interface AnnualFigures {
