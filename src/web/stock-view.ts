@@ -15,7 +15,7 @@ import { dayText } from "./format.ts";
 import { $ } from "./dom.ts";
 import { makeHeader } from "./header.ts";
 import { fromFiles } from "./files.ts";
-import { enc, forget, forgetValues, get, getHistory, getIndex, getValues, getWhole, infoOf } from "./kept.ts";
+import { enc, fundOr, forget, forgetValues, get, getHistory, getIndex, getValues, getWhole, infoOf } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
@@ -359,7 +359,7 @@ export class StockView {
     const asked = this.symbol;
     const found = isIndex(asked)
       ? "An index has no ratings."
-      : await getValues(asked).catch((error: Error) => error.message);
+      : await getValues(asked).catch(fundOr(asked, ""));
     if (this.symbol !== asked) return;
     this.#values = found;
     this.#unrated = null;
@@ -374,13 +374,13 @@ export class StockView {
   async #loadTitle({ symbol, firstTradeDate }: History) {
     const info = await infoOf(symbol);
     if (this.symbol !== symbol) return;
-    this.#header.named({ name: info?.name, exchange: info?.exchange, firstTrade: firstTradeDate });
+    this.#header.named({ ...info, firstTrade: firstTradeDate });
   }
 
   async #loadFigures(history: History) {
     const { symbol } = history;
     if (isIndex(symbol)) return showYears($("#years"), "An index has no company figures.");
-    const asked = get<Financials>(`financials/${enc(symbol)}`).catch((error: Error) => error.message);
+    const asked = get<Financials>(`financials/${enc(symbol)}`).catch(fundOr(symbol));
     // Where the older ones aren't in the file, the server may take seconds: meanwhile those there are.
     const day = pastDay(), recent = this.#current?.figures ? null : await fromFiles<Financials>(`recent-financials/${enc(symbol)}`, undefined, day).catch(() => null);
     if (day !== pastDay()) return;

@@ -39,6 +39,8 @@ function readMinutes(symbol: string, answer: MinutesAnswer, query: URLSearchPara
 export async function readYahoo(address: URL, body: unknown): Promise<History | Intraday> {
   const [, , kind, name = ""] = address.pathname.split("/"), symbol = decodeURIComponent(name);
   if (kind === "intraday") return readMinutes(symbol, body as MinutesAnswer, address.searchParams);
+  // Two years of a fund, which no file has.
+  if (address.searchParams.has("recent")) return readHistory(symbol, body as ChartAnswer, null);
   const file = await fromFiles<History>(`history/${name}`).catch(() => null);
   return readHistory(symbol, body as ChartAnswer, file?.answer ?? null);
 }

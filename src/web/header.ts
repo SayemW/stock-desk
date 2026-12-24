@@ -14,7 +14,7 @@ import { pastDay } from "./past.ts";
 import { tintChanges } from "./tint.ts";
 
 export interface Fact { label: string; text: string; hint: string }
-export interface Named { name?: string; exchange?: string; firstTrade: string | null }
+export interface Named { name?: string; exchange?: string; fund?: string; firstTrade: string | null }
 
 type Values = Record<string, Value>;
 
@@ -31,7 +31,7 @@ export function together({ values, asOf }: Pick<StockValues, "values" | "asOf">,
 }
 
 /** The figures between name and price: three of the company and its price, then three of its volume. One that isn't known, or not yet, keeps its place with a dash. */
-export function facts(values: Values, { index = false, group = false, partial = false } = {}): Fact[][] {
+export function facts(values: Values, { index = false, group = false, fund = false, partial = false } = {}): Fact[][] {
   const fact = (id: string, label: string, hint: string, write: (x: number) => string): Fact => {
     const x = number(values, id);
     return { label, hint, text: x === null ? "—" : write(x) };
@@ -44,7 +44,7 @@ export function facts(values: Values, { index = false, group = false, partial = 
   if (group) return [[offHigh]];
   if (index) return [[offHigh, range], [volume]];
   return [
-    [fact("marketValue", "Market value", "Price times shares outstanding", (x) => `$${amount(x)}`), offHigh, range],
+    [...(fund ? [] : [fact("marketValue", "Market value", "Price times shares outstanding", (x) => `$${amount(x)}`)]), offHigh, range],
     [
       volume,
       fact("avgVolume", NAMES.avgVolume.name, "Shares a day", amount),
@@ -61,8 +61,8 @@ export function groupText(values: Values): string {
 }
 
 /** What only someone who asks for it sees: it shows while the pointer rests on the name. */
-export const aboutText = ({ name, exchange, firstTrade }: Named) =>
-  [name, exchange, firstTrade && `first traded ${firstTrade}`].filter(Boolean).join(" · ");
+export const aboutText = ({ name, fund, exchange, firstTrade }: Named) =>
+  [name, fund, exchange, firstTrade && `first traded ${firstTrade}`].filter(Boolean).join(" · ");
 
 const NAMED = { after: "After hours", night: "Overnight", before: "Pre-market" };
 const clock = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
@@ -125,14 +125,14 @@ export function makeHeader(box: HTMLElement) {
   box.replaceChildren(company, figures, last);
   let wanted = "";
   let history: History | null = null;
-  let stored = NOTHING, own: Values = {}, called = "";
+  let stored = NOTHING, own: Values = {}, called = "", fund = false;
   const tinted = tintChanges();
 
   function draw() {
     // Without bars there is nothing to say about the price, stored or not.
     const values = history ? together(stored, own, history.bars.at(-1)?.time) : {};
     group.textContent = groupText(stored.values);
-    figures.replaceChildren(...facts(values, { index: wanted.startsWith("^"), group: isGroup(wanted), partial: history?.bars.at(-1)?.partial }).map(column));
+    figures.replaceChildren(...facts(values, { index: wanted.startsWith("^"), group: isGroup(wanted), fund, partial: history?.bars.at(-1)?.partial }).map(column));
     const now = number(values, "price"), change = number(values, "change");
     last.replaceChildren(...lastPrices(history, change, wanted));
     tinted(last.querySelector("b"), wanted, now);
@@ -142,7 +142,10 @@ export function makeHeader(box: HTMLElement) {
   return {
     /** The stock on the chart and its prices, or null while they're on the way. */
     show(symbol: string, next: History | null) {
-      if (symbol !== wanted) stored = NOTHING;
+      if (symbol !== wanted) {
+        stored = NOTHING;
+        fund = false;
+      }
       if (!next) {
         title.replaceChildren(isGroup(symbol) ? "…" : el("b", symbol), " …");
         title.title = "";
@@ -156,6 +159,8 @@ export function makeHeader(box: HTMLElement) {
       called = info.name ?? "";
       title.replaceChildren(...(isGroup(wanted) ? [el("b", info.name ?? "")] : [el("b", wanted), ` ${info.name ?? ""}`]));
       title.title = aboutText(info);
+      fund = !!info.fund;
+      if (fund) draw();
     },
     /** A price outside regular trading, or none: then those there are may have run out. */
     outside(next?: Outside) {

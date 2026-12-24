@@ -9,6 +9,8 @@ header h1 a { display: flex; gap: 8px; align-items: center; color: inherit; text
 #search ul { position: absolute; z-index: 10; top: 100%; left: 0; width: 360px; margin: 2px 0 0; padding: 0; list-style: none; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
 #search li { display: flex; gap: 8px; padding: 4px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; }
 #search li b { width: 52px; flex: none; }
+#search li span { overflow: hidden; text-overflow: ellipsis; }
+#search li small { margin-left: auto; color: var(--dim); }
 #search li[aria-selected="true"] { background: var(--pick); }
 #timeframes { display: flex; gap: 2px; }
 #timeframes > button:not([aria-pressed="true"]), #today, #more-button { border-color: transparent; background: none; }

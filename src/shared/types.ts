@@ -55,6 +55,8 @@ export interface History {
   eventsUntil?: string;
   /** There are bars from before the first one here, to be asked for by themselves. */
   older?: true;
+  /** It's an exchange-traded fund's or note's. */
+  fund?: true;
 }
 
 export interface SymbolInfo {
@@ -65,6 +67,8 @@ export interface SymbolInfo {
   receipt?: boolean;
   /** The exchange calls the listing ordinary, common or registered shares, not just "Common Stock". */
   ordinary?: boolean;
+  /** No company's shares, but a fund's, or a bank's note that follows an index. */
+  fund?: "ETF" | "ETN";
 }
 
 /** An exchange-traded fund or note. It's looked up and charted, and counts nowhere. */

@@ -140,7 +140,7 @@ export function makeFiles(place: Place, changed: () => void, now = Date.now) {
 
 const addressOf = (night: string, name: string) => `/n/${night}/${name.split("/").map(encodeURIComponent).join("/")}`;
 /** None in a private window of some browsers, or at an address without encryption: then each visit fetches what it needs. */
-const store = () => (typeof caches === "undefined" ? Promise.resolve(null) : caches.open(STORE).catch(() => null));
+export const store = () => (typeof caches === "undefined" ? Promise.resolve(null) : caches.open(STORE).catch(() => null));
 
 /** Nights that were here and are over. */
 const gone = new Set<string>();
@@ -212,6 +212,8 @@ export const fromFiles = <T>(path: string, payload?: unknown, day: string | null
 export async function fetchAhead(symbols: readonly string[]) {
   const night = localStorage.getItem(NIGHT), files = night === null ? null : await store();
   if (!files) return;
+  // A fund has no file, and its prices aren't asked for before somebody opens it.
+  symbols = (await fromFiles<string[]>("stocks", symbols))?.answer ?? [];
   const address = (symbol: string) => addressOf(night!, `stock/${symbol}`);
   const held = await Promise.all(symbols.map((symbol) => files.match(address(symbol), { ignoreVary: true })));
   const missing = symbols.filter((symbol, i) => !held[i] && SYMBOL.test(symbol));

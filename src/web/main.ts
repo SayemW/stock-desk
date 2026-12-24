@@ -3,7 +3,7 @@ import { percentChange } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import { newestAt, type LiveAnswer } from "../shared/live.ts";
 import { isGroup } from "../shared/industry.ts";
-import type { Market } from "../shared/types.ts";
+import type { History, Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
 import { areNear, fetchAhead } from "./files.ts";
 import { likely, makeAhead, makePace, onRest } from "./ahead.ts";
@@ -95,6 +95,8 @@ const flags = makeFlags();
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), (symbol) => void stock.select(symbol), flags);
 const rows = makeRowLoader(table.update);
 const frames = makeTimeframes(() => void stock.redraw());
+/** Of a fund only the price, as nobody who checks the alerts knows its averages. */
+const forAlerts = ({ bars, fund }: History) => (fund ? bars.slice(-1) : bars);
 const stock = new StockView({
   chart,
   panels,
@@ -105,10 +107,11 @@ const stock = new StockView({
     live.opened();
     streamOther();
   },
-  moved: ({ symbol, bars }) => { if (!pastDay()) alerts.moved(symbol, bars); },
-  priced({ symbol, bars, fetchedAt }) {
+  moved: (prices) => { if (!pastDay()) alerts.moved(prices.symbol, forAlerts(prices)); },
+  priced(prices) {
+    const { symbol, bars, fetchedAt } = prices;
     lookAhead();
-    if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);
+    if (!pastDay()) alerts.observe(symbol, forAlerts(prices), fetchedAt);
     const last = bars.at(-1), previous = bars.at(-2);
     if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: previous ? percentChange(last.close, previous.close) : null, whole: last.partial ? undefined : last });
   },
