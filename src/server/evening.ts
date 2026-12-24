@@ -12,7 +12,7 @@ import { besideUrl, type BesideAnswer } from "../shared/beside.ts";
 import { canBe, widened, type RawBar, type RawStock } from "../shared/kept.ts";
 import { newYork, sessionBefore } from "../shared/calendar.ts";
 import { KEPT } from "../shared/past-day.ts";
-import { monthUrl, readSpark, SPARK_MOST, yahooName, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
+import { monthUrl, readSpark, SPARK_MOST, yahooName, withHead, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 import { hasVolume } from "../shared/volume.ts";
 
@@ -66,8 +66,8 @@ const isAll = ({ price, high, low, volume }: SparkDay): boolean =>
  * The month of each stock: its closes, the session's day where the answer has all of it, and whether it lists that day. The
  * session is over, so its day is whole also where a stock last traded hours before the bell (`partial` goes by that last trade).
  */
-function readMonth(answer: SparkAnswer, session: string) {
-  const days = readSpark(answer), latest = new Map(answer.spark.result?.map(({ symbol, response }) => [symbol, response?.[0]?.timestamp?.at(-1)]));
+function readMonth(given: SparkAnswer, session: string) {
+  const answer = withHead(given, (at) => newYork(at).day), days = readSpark(answer), latest = new Map(answer.spark.result?.map(({ symbol, response }) => [symbol, response?.[0]?.timestamp?.at(-1)]));
   return new Map([...readCloses(answer)].map(([name, { days: times, close }]) => {
     const now = days.get(name), known = times.flatMap((time, i) => (close[i] == null ? [] : [[time, close[i]] as const]));
     const isWhole = now && newYork(now.at).day === session && isAll(now);
