@@ -28,7 +28,7 @@ test("desktop code does not copy blocks from the page or shared code", () => {
 test("the desktop package contains the same compiled page and no second Node", () => {
   execFileSync(process.execPath, ["desktop/build.mjs"]);
   const app = "desktop/dist/app";
-  assert.deepEqual(readdirSync(app).sort(), ["dist", "icon.png", "main.mjs", "package.json", "src"]);
+  assert.deepEqual(readdirSync(app).sort(), ["dist", "icon.png", "main.mjs", "package.json", "preload.cjs", "src"]);
   const files = readdirSync(join(app, "dist"));
   for (const name of ["index.html", "main.js", "page.css", "build.json"]) assert.ok(files.includes(name));
   for (const name of files) assert.deepEqual(readFileSync(join(app, "dist", name)), readFileSync(join("dist", name)));
