@@ -9,6 +9,8 @@ Nothing is released yet: `desktop/source.json` is empty, so no app looks for a n
 3. *Show* writes on the page of the run what the version is: commit, what's new, sizes and checksums. If something that signs, builds or takes a version has changed since the last one, it stops there and names the files. A second agent reads them, says so in a review on GitHub, and the workflow is started again with that commit in `read`. The first version always needs it. Whoever starts it can fill in `read`, so it's a guard against carelessness and no lock.
 4. *Release* signs the three short descriptions, puts the packages out as `app-v0.2.0`, and last gives the release `apps-1` the new descriptions. That's the one the apps read. If it's cut off on the way, "Re-run failed jobs" goes on from there with the same packages.
 
+Nothing is merged that touches `.github/workflows` while a version goes out: GitHub then refuses to put a release on the older commit, with 403 or 404, and running it again doesn't help. A new start does.
+
 **No agent puts a key into the environment `app-release` or changes it.** With the key at GitHub, whoever can put code into main can bring it onto every computer that has the app. The second reader and the checks are what stands before that.
 
 ## What an app trusts
