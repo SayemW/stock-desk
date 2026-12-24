@@ -15,11 +15,14 @@ export const SALES_LABELS = [
   "us-gaap:RevenuesNetOfInterestExpense",
   // The total of utilities. What customers pay under contracts is a part of it.
   "us-gaap:RegulatedAndUnregulatedOperatingRevenue",
+  "us-gaap:RegulatedOperatingRevenue",
   // The total of most companies until the rules of 2018, and since then what customers pay under contracts.
   "us-gaap:SalesRevenueNet",
   "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
   "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
   "us-gaap:SalesRevenueGoodsNet",
+  // Rent, for landlords that give no total. Others have it on the side.
+  "us-gaap:OperatingLeaseLeaseIncome",
   // Companies from abroad.
   "ifrs-full:Revenue",
   "ifrs-full:RevenueFromContractsWithCustomers",
@@ -60,7 +63,7 @@ export function salesByLabel(data: CompanyFacts, currency: string): Value[] {
   return byOwnLabel(uses(sums, last) ? [...BANK_LABELS.map((tag) => of([tag])), sums] : lines, last);
 }
 
-/** The profit of the company's owners, for margins and the return on equity. Where there's no such line, the whole profit, with what belongs to others in it. */
-export const OWNERS_PROFIT = ["us-gaap:NetIncomeLoss", "us-gaap:ProfitLoss", "ifrs-full:ProfitLossAttributableToOwnersOfParent", "ifrs-full:ProfitLoss"];
+/** The profit of the company's owners, for margins and the return on equity. Some give only that for common shares. Where there's no such line at all, the whole profit, with what belongs to others in it. */
+export const OWNERS_PROFIT = ["us-gaap:NetIncomeLoss", "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic", "us-gaap:ProfitLoss", "ifrs-full:ProfitLossAttributableToOwnersOfParent", "ifrs-full:ProfitLoss"];
 /** The profit for common shares, after dividends on preferred ones: for earnings per share that we work out ourselves. */
-export const COMMON_PROFIT = ["us-gaap:NetIncomeLossAvailableToCommonStockholdersDiluted", "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic", ...OWNERS_PROFIT];
+export const COMMON_PROFIT = ["us-gaap:NetIncomeLossAvailableToCommonStockholdersDiluted", "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic", ...OWNERS_PROFIT.filter((tag) => !tag.includes("CommonStockholders"))];
