@@ -9,6 +9,7 @@ import { archives, PAGE } from "./owner-counts.ts";
 import { uncounted } from "./owner-gate.ts";
 import { counted, missing, outdated, positionsOf } from "./owner-releases.ts";
 import type { Asset } from "./daily-releases.ts";
+import { fetchCompanies } from "./data-release.ts";
 import { askSec } from "../src/server/sec.ts";
 import { isPacked, type Packed } from "../src/shared/manifest.ts";
 import { OWNERS_TAG } from "../src/shared/owners.ts";
@@ -39,7 +40,7 @@ function fetchPositions(dir: string) {
   mkdirSync(dir, { recursive: true });
   const there = counted(assets()?.map((a) => a.name) ?? []);
   if (there.length) gh("release", "download", OWNERS_TAG, ...there.flatMap((day) => ["--pattern", positionsOf(day)]), "--dir", dir);
-  gh("release", "download", "--pattern", "companies.sqlite.gz", "--dir", dir);
+  fetchCompanies(dir, gh);
   console.log(`${there.length} quarters were counted before.`);
 }
 

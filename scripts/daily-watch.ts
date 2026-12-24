@@ -3,8 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { missingDay } from "../src/shared/due.ts";
-import { DATA_TAG, MANIFESTS, readManifest } from "../src/shared/manifest.ts";
-import { newestDay, type Release } from "./daily-releases.ts";
+import { dataNow } from "./data-release.ts";
 
 /** Only someone who may write here can give an issue a label, so nobody else's is ever touched. */
 const LABEL = "daily-data";
@@ -21,23 +20,10 @@ export function trouble(day: string | null, now: number, run: string): string | 
   return missing && `The data of ${missing} is missing: ${run}`;
 }
 
-/** The same for the one release that all days go into (data-release.ts), once there is one: it has to have the newest day too. */
-export const behind = (day: string | null, inData: string | null, run: string): string | null =>
-  (day && inData !== null && inData < day ? `The release "data" has ${inData || "no whole day"} and not ${day}: ${run}` : null);
-
 /** What to do with the issue there is, if there is one. Later news changes its text, which sends no mail. */
 export function nextStep(open: Issue | undefined, problem: string | null, day: string | null): Step {
   if (problem) return !open ? { do: "open", body: problem } : open.body === problem ? null : { do: "edit", number: open.number, body: problem };
   return open ? { do: "close", number: open.number, body: `All is well again: the data of ${day} is out.` } : null;
-}
-
-/** Empty without a whole day in it, as where the first one was cut off. */
-function dayInData(gh: (args: string[]) => string): string {
-  try {
-    return readManifest(JSON.parse(gh(["release", "download", DATA_TAG, "--pattern", MANIFESTS[0], "--output", "-"])))?.day ?? "";
-  } catch {
-    return "";
-  }
 }
 
 function act(step: NonNullable<Step>, gh: (args: string[], input?: string) => string) {
@@ -53,9 +39,9 @@ function act(step: NonNullable<Step>, gh: (args: string[], input?: string) => st
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const gh = (args: string[], input?: string) => execFileSync("gh", args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "inherit"] });
   const { RUN = "" } = process.env;
-  const releases = JSON.parse(gh(["release", "list", "--limit", "100", "--json", "tagName,isDraft"])) as Release[], day = newestDay(releases);
-  const inData = releases.some((r) => r.tagName === DATA_TAG) ? dayInData(gh) : null;
-  const problem = trouble(day, Date.now(), RUN) ?? behind(day, inData, RUN);
+  // A day that was taken back is missing, too.
+  const day = dataNow((...args) => gh(args))?.day ?? null;
+  const problem = trouble(day, Date.now(), RUN);
   const [open] = JSON.parse(gh(["issue", "list", "--label", LABEL, "--state", "open", "--json", "number,body"])) as Issue[];
   const step = nextStep(open, problem, day);
   console.log(problem ?? `All is well: the newest data is of ${day}.`);

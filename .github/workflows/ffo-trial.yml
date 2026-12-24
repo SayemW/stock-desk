@@ -31,7 +31,7 @@ jobs:
           restore-keys: releases-all-
           fail-on-cache-miss: true
       - name: The companies of the last published day
-        run: mkdir day && gh release download --pattern companies.sqlite.gz --dir day && gunzip day/companies.sqlite.gz
+        run: node scripts/day-companies.ts day && gunzip day/companies.sqlite.gz
         env:
           GH_TOKEN: ${{ github.token }}
       # No packages are installed: the script uses Node alone.

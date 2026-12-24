@@ -24,10 +24,15 @@ invitation-only version. The public release and the hosted files have different 
 See [how the hosted files are built and updated](ready-made.md).
 [Owners](owners.md) uses a separate quarterly dataset.
 
-**The day's release is about to move.** Beside each day's own release, the build puts the same files into one that stays, `data`
-(`scripts/data-release.ts`), so that "Latest" can be the app. Each file there has the day and the time of its build in its name
-and never changes. Only `manifest.json` and `manifest-spare.json` do: both are the newest manifest, exchanged one after the other,
-so that one is always there. The newest seven builds stay. Nothing reads `data` yet; if it couldn't be filled, the log and the morning's watch say so.
+**The figures and ratings are in one release that stays, `data`** (`scripts/data-release.ts`), so that "Latest" can be the app. Each
+file there has the day and the time of its build in its name and never changes. Only `manifest.json` and `manifest-spare.json` do:
+both are the newest manifest, exchanged one after the other, so that one is always there. The newest seven builds stay.
+
+**If a day is wrong,** the workflow [Take a day's data back](../.github/workflows/data-back.yml) puts the build before it in use again.
+It counts as built at that moment, so copies that have the bad day take it too. The day isn't built anew unless "Daily data" is started with `force`,
+and the watch says that it's missing.
+
+Until the first version of the app is out, each day has a release of its own as well, for copies of the app that still read "Latest".
 
 The build asks SEC about every company, each evening. `SEC_LISTS` in the workflow is for asking only those that
 SEC's own lists of filings name. With `compare` everyone is still asked, and the log says which companies with

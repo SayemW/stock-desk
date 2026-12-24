@@ -1,12 +1,12 @@
-// Publishes the files that daily.ts wrote as the day's release, with the `gh` command:
+// Publishes the files that daily.ts wrote, with the `gh` command, in the one release that stays and as the day's own:
 //   node scripts/daily-publish.ts needed    says whether the last session is still to be published
 //   node scripts/daily-publish.ts DIR       publishes, all at once
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lastClosedSession } from "../src/shared/calendar.ts";
-import { readManifest, releaseTag } from "../src/shared/manifest.ts";
-import { putData } from "./data-release.ts";
+import { readManifest, releaseTag, type Manifest } from "../src/shared/manifest.ts";
+import { isOut, putData } from "./data-release.ts";
 import { replaceable, surplus, unlike, type Asset, type Release } from "./daily-releases.ts";
 
 const gh = (...args: string[]) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
@@ -16,15 +16,13 @@ const remove = ({ tagName, isDraft }: Release) => gh("release", "delete", tagNam
 const FORCED = process.env.FORCE === "true";
 
 function needed() {
-  const tag = releaseTag(lastClosedSession(Date.now(), 60));
-  const wanted = FORCED || !releases().some((r) => r.tagName === tag && !r.isDraft);
-  console.log(wanted ? `${tag} is to be built.` : `${tag} is already published.`);
+  const day = lastClosedSession(Date.now(), 60), wanted = FORCED || !isOut(day, gh);
+  console.log(wanted ? `${day} is to be built.` : `${day} is already published.`);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `needed=${wanted}\n`);
 }
 
-function publish(dir: string) {
-  const manifest = readManifest(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")));
-  if (!manifest) throw new Error("The manifest isn't whole");
+/** The day's own release, for copies of the app from before there was the lasting one. */
+function publishAlone(dir: string, manifest: Manifest) {
   const tag = releaseTag(manifest.day);
   const there = replaceable(releases(), tag, FORCED);
   if (there) remove(there);
@@ -38,11 +36,17 @@ function publish(dir: string) {
   gh("release", "edit", tag, "--draft=false", "--latest");
   console.log(`Published ${tag}.`);
   for (const old of surplus(releases())) remove(old);
-  // Beside it into the one release that will take its place. Nobody reads that yet, so the night doesn't wait for it.
+}
+
+function publish(dir: string) {
+  const manifest = readManifest(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")));
+  if (!manifest) throw new Error("The manifest isn't whole");
+  putData(dir, manifest, gh);
   try {
-    putData(dir, manifest, gh);
+    publishAlone(dir, manifest);
   } catch (error) {
-    console.log(`::error::The release "data" doesn't have ${manifest.day}: ${(error as Error).message}`);
+    // The day is out, so the night goes on.
+    console.log(`::error::${releaseTag(manifest.day)} isn't out: ${(error as Error).message}`);
   }
 }
 

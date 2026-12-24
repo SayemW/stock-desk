@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { outworn, putData, stamped } from "../scripts/data-release.ts";
+import { dataNow, fetchCompanies, isOut, outworn, putData, putDataBack, stamped } from "../scripts/data-release.ts";
 import { MANIFESTS, readManifest, type Manifest } from "../src/shared/manifest.ts";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -37,9 +37,15 @@ function github() {
       see();
     }
   }
-  function download(folder: string) {
-    mkdirSync(folder, { recursive: true });
-    for (const [name, text] of files) if (name.startsWith("manifest-2")) writeFileSync(join(folder, name), text);
+  function download(rest: string[]): string {
+    const [pattern, folder, output] = ["--pattern", "--dir", "--output"].map((flag) => (rest.includes(flag) ? rest[rest.indexOf(flag) + 1]! : "")) as [string, string, string];
+    if (output === "-") return files.get(pattern)!;
+    if (output) writeFileSync(output, files.get(pattern)!);
+    else {
+      mkdirSync(folder, { recursive: true });
+      for (const [name, text] of files) if (name.startsWith(pattern.replace("*.json", ""))) writeFileSync(join(folder, name), text);
+    }
+    return "";
   }
   const ask = (...[, what, , ...rest]: string[]): string => {
     if (what === "list") return JSON.stringify([{ tagName: "data-2026-12-22" }, ...(state.there ? [{ tagName: "data" }] : [])]);
@@ -51,8 +57,7 @@ function github() {
     if (what === "create") state.there = true;
     if (what === "upload") upload(paths, rest.includes("--clobber"));
     if (what === "delete-asset") files.delete(names[0]!);
-    if (what === "download") download(rest[rest.indexOf("--dir") + 1]!);
-    return "";
+    return what === "download" ? download(rest) : "";
   };
   const manifest = (name: string = MANIFESTS[0]) => readManifest(JSON.parse(files.get(name)!))!;
   return { files, did, state, moments, ask, manifest };
@@ -125,4 +130,44 @@ test("the newest seven builds stay, with every file that a kept manifest names, 
   putData(next.dir, next.manifest, ask);
   assert.equal(files.size, count + 3);
   assert.match(String(said.mock.calls.at(-1)!.arguments[0]), /^::warning::.*can't be read/);
+});
+
+test("a day is taken back by an older build, which counts as built now, and again by one before that", (t) => {
+  quiet(t);
+  const { files, state, ask, manifest } = github(), at = new Date("2026-12-24T09:00:00Z");
+  assert.throws(() => putDataBack(null, ask), /No day is out/);
+  const [first, second, third] = [21, 22, 23].map((n) => evening(n)) as [ReturnType<typeof evening>, ReturnType<typeof evening>, ReturnType<typeof evening>];
+  putData(first.dir, first.manifest, ask);
+  assert.throws(() => putDataBack(null, ask), /no build before/);
+  for (const { dir, manifest: made } of [second, third]) putData(dir, made, ask);
+  putDataBack(null, ask, at);
+  for (const name of MANIFESTS) assert.deepEqual([manifest(name).day, manifest(name).built], ["2026-12-22", at.toISOString()]);
+  assert.equal(dataNow(ask)!.day, "2026-12-22");
+  assert.ok(isOut("2026-12-23", ask) && !isOut("2026-12-24", ask), "it isn't made anew by itself");
+  putDataBack(null, ask, new Date("2026-12-24T09:05:00Z"));
+  assert.equal(manifest().day, "2026-12-21");
+  assert.throws(() => putDataBack("2026-12-20", ask), /No build of 2026-12-20/);
+  const mended = built("2026-12-23", "2026-12-24T12:00:00.000Z");
+  putData(mended.dir, mended.manifest, ask);
+  assert.equal(manifest().day, "2026-12-23");
+  putDataBack("2026-12-21", ask, new Date("2026-12-24T12:05:00Z"));
+  assert.equal(manifest().day, "2026-12-21");
+  files.delete(stamped(first.manifest).files[0]!.name);
+  const next = evening(24);
+  putData(next.dir, next.manifest, ask);
+  assert.throws(() => putDataBack("2026-12-21", ask), /Not there any more/);
+  state.cut = "upload manifest-spare";
+  assert.throws(() => putDataBack(null, ask), /cut off/);
+  assert.equal(manifest().day, "2026-12-24", "the one in use stays");
+});
+
+test("whoever needs the companies gets the newest day's, whole", (t) => {
+  quiet(t);
+  const { files, ask } = github(), { dir, manifest } = evening(23), to = join(dir, "day");
+  assert.throws(() => fetchCompanies(to, ask), /No day is out/);
+  putData(dir, manifest, ask);
+  fetchCompanies(to, ask);
+  assert.equal(readFileSync(join(to, "companies.sqlite.gz"), "utf8"), "companies 2026-12-23 2026-12-24T00:48:18.250Z");
+  files.set(stamped(manifest).files[0]!.name, "other");
+  assert.throws(() => fetchCompanies(to, ask), /didn't arrive whole/);
 });
