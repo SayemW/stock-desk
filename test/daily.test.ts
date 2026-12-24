@@ -8,7 +8,8 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { problems, type DayFacts } from "../scripts/daily-check.ts";
-import { changesSince, checkDay, lastKnown, newestFigures } from "../scripts/daily-facts.ts";
+import { farFrom, salesKnown } from "../scripts/daily-changes.ts";
+import { changesSince, checkDay, lastKnown, listedSince, newestFigures } from "../scripts/daily-facts.ts";
 import { jsonFile, tableFile, withoutPrices } from "../scripts/daily-files.ts";
 import { replaceable, surplus, unlike } from "../scripts/daily-releases.ts";
 
@@ -52,6 +53,25 @@ function stored(all: Record<string, object[] | null>, filed = "7 0000000001-26-0
 }
 const quarter = (end: string, eps: number | null, sales: number | null) => ({ start: "", end, eps, sales });
 
+test("a stock listed since the release was made has no figures yet, and only a few can be so", () => {
+  const db = new DatabaseSync(":memory:"), old = Array.from({ length: 300 }, (_, i) => `S${i}`);
+  db.exec("CREATE TABLE companies (symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT)");
+  db.exec("CREATE TABLE prices (symbol TEXT PRIMARY KEY, outcome TEXT, bars TEXT)");
+  for (const symbol of old) db.prepare("INSERT INTO companies VALUES (?, 'ok', NULL, NULL, 1, NULL)").run(symbol);
+  const reached = (symbols: string[]) => {
+    try { checkDay(db, { session: "2026-12-23", symbols, index: [], rankings: null }); } catch (error) { return !/Company figures: \d+ of \d+ stocks weren't reached/.test((error as Error).message); }
+  };
+  // Three have left the list.
+  const some = [...old.slice(3), "NEW1", "NEW2"], many = [...old, "A", "B", "C", "D"];
+  assert.equal(reached(some), false);
+  assert.throws(() => listedSince(db, many), /4 of 304 listed stocks aren't in the release/);
+  assert.equal(reached(many), false);
+  assert.deepEqual(listedSince(db, some), ["NEW1", "NEW2"]);
+  assert.equal(reached(some), true);
+  assert.deepEqual(db.prepare("SELECT outcome, data FROM companies WHERE symbol = 'NEW1'").all().map((row) => ({ ...row })), [{ outcome: "none", data: null }]);
+  assert.deepEqual(listedSince(db, some), []);
+});
+
 test("of each company with quarterly reports the newest quarter with figures counts, if it's recent", () => {
   const all = {
     WHOLE: [quarter("2026-09-30", 1, 2)], RENAMED: [quarter("2026-06-30", 1, 2), quarter("2026-09-30", 1, null)],
@@ -70,6 +90,22 @@ test("the log names who lost the newest earnings or sales since the day before",
   assert.equal(changesSince(before, before), "Companies that lost their newest earnings since the day before: 0; their newest sales: 0");
   const many = new Map(Array.from({ length: 30 }, (_, i) => [`S${i}`, { eps: "2026-09-30", sales: "" }]));
   assert.match(changesSince(many, new Map()), /before: 30 \(S0, .*S19, …\)/);
+});
+
+test("the log names companies whose past sales are suddenly far off", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE companies (symbol TEXT PRIMARY KEY, data TEXT)");
+  const put = (symbol: string, ...sales: (number | null)[]) => db.prepare("INSERT OR REPLACE INTO companies VALUES (?, ?)")
+    .run(symbol, JSON.stringify({ quarters: [], years: sales.map((val, i) => ({ start: `${2023 + i}-01-01`, end: `${2023 + i}-12-31`, sales: val })) }));
+  const wanted = new Set(["A", "B", "C", "D"]);
+  for (const symbol of ["A", "B", "C", "D", "OTHER"]) put(symbol, 100, 110);
+  const before = salesKnown(db, wanted);
+  assert.match(farFrom(before, before), /: 0$/);
+  put("A", 100_000, 110);
+  put("B", 90, null, 120);
+  put("C", 100, 0);
+  put("OTHER", 1, 1);
+  assert.match(farFrom(before, salesKnown(db, wanted)), /: 2 \(A, C\)$/);
 });
 
 test("a table goes into a file of its own, with checksums that hold", async () => {

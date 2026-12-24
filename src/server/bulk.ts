@@ -155,6 +155,11 @@ export function saveBars(symbol: string, bars: readonly Bar[]): void {
   db.prepare("UPDATE prices SET bars = ?, outcome = 'ok', fetched_at = ? WHERE symbol = ?").run(JSON.stringify(bars), Date.now(), symbol);
 }
 
+/** A stock's days with earlier ones filled in. When it was asked for and how that went stays: this says nothing of its newest day. */
+export function saveFilled(symbol: string, bars: readonly Bar[]): void {
+  db.prepare("UPDATE prices SET bars = ? WHERE symbol = ?").run(JSON.stringify(bars), symbol);
+}
+
 interface Options {
   // More than one has requests already waiting their turn, which a pause can't call back.
   workers?: number;

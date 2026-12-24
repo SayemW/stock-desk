@@ -1,4 +1,4 @@
-// When an evening's data was there, on the last evenings: for the top bar's "around 2:30 PM".
+// When an evening's data was there, on the last evenings: for the top bar's "New ratings around 2:30 PM".
 import { closedAt, lastClosedSession } from "../shared/calendar.ts";
 import type { DataTimes } from "../shared/types.ts";
 import { db } from "./db.ts";
@@ -26,3 +26,12 @@ function middle(kind: keyof DataTimes): number | null {
 }
 
 export const dataTimes = (): DataTimes => ({ ratings: middle("ratings"), figures: middle("figures") });
+
+/** Worked out and not measured: prices are asked for 75 minutes after the close, and the release is out after about 100. For an app's first evening. */
+const USUAL = { ratings: 90, figures: 110 };
+
+/** For the app at home, which has always a time to name. The night's files say their own. */
+export function homeTimes(): DataTimes {
+  const { ratings, figures } = dataTimes();
+  return { ratings: ratings ?? USUAL.ratings, figures: figures ?? USUAL.figures };
+}

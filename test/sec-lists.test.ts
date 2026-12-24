@@ -7,7 +7,7 @@ import { beforeEach, test } from "node:test";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "sec-lists-"));
 const { db } = await import("../src/server/db.ts");
-const { downloadCompanies, knownState } = await import("../src/server/companies.ts");
+const { downloadCompanies, knownState, READING } = await import("../src/server/companies.ts");
 const { annualFigures } = await import("../src/server/financials.ts");
 const { filedSince, inFeed, inIndex, isWorkday } = await import("../scripts/sec-lists.ts");
 const { modeOf, whomToAsk } = await import("../scripts/sec-due.ts");
@@ -63,7 +63,7 @@ beforeEach(() => {
   store(names);
 });
 function store(symbols: string[], at = Date.parse("2026-12-22T22:30:00Z"), outcome = "ok") {
-  for (const s of symbols) db.prepare("INSERT OR REPLACE INTO companies (symbol, outcome, filed, data, checked_at) VALUES (?, ?, '8 old 2026-11-01 []', ?, ?)")
+  for (const s of symbols) db.prepare(`INSERT OR REPLACE INTO companies (symbol, outcome, filed, data, checked_at) VALUES (?, ?, '${READING} old 2026-11-01 []', ?, ?)`)
     .run(s, outcome, JSON.stringify({ symbol: s, sic: "1", industry: "Tools", quarters: [], years: [] }), at);
 }
 
@@ -101,7 +101,7 @@ test("without a filing a new split still brings new figures, from what is known"
   const { asked } = await evening(QUIET);
   db.exec("DELETE FROM prices");
   assert.deepEqual(asked, ["DDD"]);
-  assert.match(String(db.prepare("SELECT filed FROM companies WHERE symbol = 'AAA'").get()!.filed), /^8 old 2026-11-01 .*"ratio":2/);
+  assert.match(String(db.prepare("SELECT filed FROM companies WHERE symbol = 'AAA'").get()!.filed), new RegExp(`^${READING} old 2026-11-01 .*"ratio":2`));
   assert.equal(knownState("AAA")!.latest, "old 2026-11-01");
 });
 

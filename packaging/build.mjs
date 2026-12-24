@@ -1,7 +1,7 @@
 import {packager} from '@electron/packager';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {appendFileSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {ICON, checkMac, checkWindows} from './own-icon.mjs';
@@ -10,9 +10,17 @@ const mac = process.platform === 'darwin';
 const arch = process.argv[2] ?? process.arch;
 const name = 'Stock Desk';
 const dir = 'desktop/dist/app';
+// Electron's own archives, from the SHASUMS256.txt of its release. Another is refused, wherever it came from.
+const electron = '45.8.2', checksums = Object.fromEntries(Object.entries({
+  'darwin-arm64':'4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e',
+  'darwin-x64':'5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f',
+  'win32-x64':'995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3',
+  'linux-arm64':'95495383472fad0dd0ad369db46ec53b59ec74b47ce44efc3f67011b8b31eecc',
+  'linux-x64':'fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3',
+}).map(([system,sum])=>[`electron-v${electron}-${system}.zip`,sum]));
 const [root] = await packager({
   name, dir, out:'packaging/dist', arch, platform:process.platform, overwrite:true,
-  electronVersion:'45.8.2', asar:false, prune:false, appBundleId:'org.stockdesk.app',
+  electronVersion:electron, download:{checksums}, asar:false, prune:false, appBundleId:'org.stockdesk.app',
   icon:ICON, osxSign:false, osxNotarize:false,
 });
 const app = join(root,name+'.app');
@@ -33,6 +41,7 @@ if (mac) {
   execFileSync('7z',['a','-tzip',zip,'.'],{cwd:root});
 }
 if (mac || process.platform==='win32') {
-  const bytes = readFileSync(zip);
-  console.log(process.platform,arch,bytes.length,'bytes, SHA-256',createHash('sha256').update(bytes).digest('hex'));
+  const bytes = readFileSync(zip), sum = createHash('sha256').update(bytes).digest('hex');
+  console.log(process.platform,arch,bytes.length,'bytes, SHA-256',sum);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,`${process.platform}-${arch}=${sum}\n`);
 }

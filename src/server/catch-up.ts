@@ -1,6 +1,6 @@
 // Brings the stored prices of the app at home up to date with few requests. What a stock lacks is read from its stored
 // days each time, so it doesn't matter where the last run stopped.
-import { barsOf, download, isNone, keptPrices, saveBars, SETTLED } from "./bulk.ts";
+import { barsOf, download, isNone, keptPrices, saveBars, saveFilled, SETTLED } from "./bulk.ts";
 import { downloadCloses, knownCloses } from "./closes.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
@@ -20,9 +20,14 @@ type Client = (url: string) => Promise<Response>;
 /** The session that all stocks should reach by now. */
 export const dueSession = (now: number) => lastClosedSession(now, SETTLED);
 
+const settledAt = (due: string) => closedAt(due) + SETTLED * 60_000;
+
+/** The stocks asked for since the session `due` was final: what they lack of it the source hasn't got, as they didn't trade. */
+export const askedSince = (due: string) => new Set(db.prepare("SELECT symbol FROM prices WHERE outcome = 'ok' AND fetched_at >= ?").all(settledAt(due)).map((r) => String(r.symbol)));
+
 /** What each stored stock lacks. Unless `evenAsked`, not those that were asked for since the session's end: what they lack then, the source hasn't got. */
 async function lacksOf(due: string, evenAsked = false): Promise<Map<string, Lack>> {
-  const sessions = lastSessions(due), found = new Map<string, Lack>(), pause = giveWay(), settled = closedAt(due) + SETTLED * 60_000;
+  const sessions = lastSessions(due), found = new Map<string, Lack>(), pause = giveWay(), settled = settledAt(due);
   for (const row of db.prepare("SELECT symbol, outcome, bars, reading, fetched_at FROM prices").iterate()) {
     const lack = row.bars && row.reading === PRICE_READING ? lackOf(JSON.parse(String(row.bars)) as Bar[], sessions) : { behind: Infinity, gaps: [] };
     if (lack && (evenAsked || row.outcome === "failed" || Number(row.fetched_at) < settled)) found.set(String(row.symbol), lack);
@@ -156,7 +161,7 @@ async function fillSome(some: readonly [string, string[]][], client: Client): Pr
     const { hours, closes } = its, all: History = { symbol, bars: barsOf(symbol), splits: [], firstTradeDate: null, fetchedAt: "" }, had = new Set(all.bars.map((b) => b.time));
     const lost = missing.filter((day) => !had.has(day)), made = fromHours(all, lost, hours, closes), has = new Set(made.map((b) => b.time));
     if (made.length) {
-      saveBars(symbol, withDays(all, made).bars.slice(-KEPT));
+      saveFilled(symbol, withDays(all, made).bars.slice(-KEPT));
       filled++;
     }
     for (const day of lost) if (!has.has(day)) NO_HOURS.run(symbol, day);

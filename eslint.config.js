@@ -34,6 +34,11 @@ export default tseslint.config(
     },
   },
   {
+    // Electron runs what stands between app and page in a closed room, which knows no other way to import.
+    files: ["desktop/preload.cjs"],
+    rules: { "no-undef": "off", "@typescript-eslint/no-require-imports": "off" },
+  },
+  {
     files: ["scripts/**/*.js", "packaging/*.mjs", "eslint.config.js"],
     rules: { "no-undef": "off" },
   },

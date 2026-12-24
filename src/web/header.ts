@@ -71,12 +71,12 @@ const dayBefore = (day: string, today: string) => (day === today ? [] : [day.sli
 
 /** When a price outside regular trading is from. */
 export const outsideText = ({ when, at, untimed }: Outside, now: number) =>
-  (untimed ? NAMED[when] : [NAMED[when], ...dayBefore(newYork(at).day, newYork(now).day), clock.format(at)].join(", "));
+  (untimed ? NAMED[when] : [NAMED[when], ...dayBefore(newYork(at).day, newYork(now).day), `${clock.format(at)} ET`].join(", "));
 
 /** What the last price of regular trading is: today's so far, or the close of a day. */
 export function closeText({ time, partial }: Pick<Bar, "time" | "partial">, now: number): string {
   if (partial) return "Today so far";
-  return ["At the close", ...dayBefore(time, newYork(now).day), `${closesAt(time) / 60 - 12} PM`.replace(/^(\d+)/, "$1:00")].join(", ");
+  return ["At the close", ...dayBefore(time, newYork(now).day), `${closesAt(time) / 60 - 12} PM ET`.replace(/^(\d+)/, "$1:00")].join(", ");
 }
 
 interface Priced { price: number; /** In the price's own unit; null where that says nothing. */ change: number | null; percent: number | null; when: string }

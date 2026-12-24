@@ -8,7 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { checkDay, takeIndexes } from "./daily-facts.ts";
+import { checkDay, listedSince, takeIndexes } from "./daily-facts.ts";
 import { loadKept, saveEvening } from "./history-file.ts";
 import { mustBeNew, writeSet } from "./ready.ts";
 import { readCount, writePast } from "./ready-past.ts";
@@ -102,6 +102,8 @@ const isEarly = await takeRelease(session, stage === "early");
 await takeIndexes(session, history);
 await takePublishedOwners();
 const all = await allSymbols(), symbols = all.map((s) => s.symbol);
+const fresh = listedSince(db, symbols);
+if (fresh.length) console.log(`Listed since the release was made, so without figures yet: ${fresh.join(", ")}`);
 const saveLean = historyFolder ? await takeLean(symbols, session, historyFolder) : await takePrices(symbols, session);
 await downloadShareCounts(all, { progress: progress("Share counts") });
 await rank();
