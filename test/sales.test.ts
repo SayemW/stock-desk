@@ -175,6 +175,8 @@ test("a year that's off while those on both sides agree is left out", () => {
   assert.deepEqual(years(500e6, 40e6, 450e6), [500e6, 40e6, 450e6], "a year with hardly any travel");
   const beside: [string, string, number][] = [["2024-01-01", "2024-12-31", 915e6], ["2026-01-01", "2026-12-31", 371e6]], year = [...YEAR, 1.2e6] as [string, string, number];
   assert.deepEqual(filedSales(...beside, year, [...FIRST, 0.94e6], [...HALF, 1.1e6], [...NINE, 1.19e6]), [915e6, 0.94e6, 1.1e6, 1.19e6, 1.2e6, 371e6], "its own quarters bear it out");
+  const small = [...beside, year, [...FIRST, 0.94e6], [...HALF, 1.1e6], [...NINE, 1.19e6]].map(([start, end, val]): [string, string, number, string, string] => [start as string, end as string, val as number, "10-K", "2027-02-20"]);
+  assert.ok(!salesOf(reports({ Revenues: small, CostOfGoodsSold: [[...YEAR, 700e6, "10-K", "2027-02-20"]] }), "USD").some((v) => v.val === 1.2e6), "but not if what was sold cost far more");
   assert.deepEqual(filedSales(...beside, year, [...FIRST, 200e6], [...HALF, 400e6], [...NINE, 600e6]), [915e6, 200e6, 400e6, 600e6, 371e6]);
   assert.deepEqual(years(537e6, 6.3e6), [537e6, 6.3e6], "with nothing after it, nothing tells");
 });
