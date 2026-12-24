@@ -205,3 +205,21 @@ test("a night made while the next session trades has its own day all the same", 
   assert.equal(whole.size, names.length);
   assert.ok(names.every((s) => barsOf(s).at(-1)!.time === SESSION));
 });
+
+test("a latest close that Yahoo has only in the head of its answer is taken from there, and doesn't have all fetched whole", async () => {
+  const bare = <T extends { close?: (number | null)[] }>(row: T): T => ({ ...row, close: row.close!.with(-1, null) });
+  const night = (head: (s: string) => number): Source => ({
+    ...source,
+    month: async (symbols) => ({ spark: { result: (await source.month(symbols)).spark.result!.map(({ symbol, response }) => ({ symbol, response: response!.map((r) => ({
+      ...r, meta: { ...r.meta, regularMarketPrice: head(symbol) }, indicators: { quote: r.indicators!.quote!.map(bare) },
+    })) })) } }),
+    five: async (symbols) => ({ chart: { result: (await source.five(symbols)).chart.result!.map((r) => ({ ...r, comparisons: r.comparisons!.map(bare) })) } }),
+  });
+  const closeOf = (s: string) => yahoo.get(s)!.bars.at(-1)!.close;
+  const { whole, changed } = await takeEvening(names, SESSION, keptOf(), false, night(closeOf));
+  assert.deepEqual([whole.size, changed.size], [5, 95]);
+  for (const s of names) assert.deepEqual(barsOf(s), yahoo.get(s)!.bars, s);
+  // One whose head can't be that day's is asked for by itself.
+  const odd = await takeEvening(names, SESSION, keptOf(), false, night((s) => (s === "SBC" ? 2 : 1) * closeOf(s)));
+  assert.ok(odd.whole.has("SBC") && !odd.whole.has("SBD"));
+});
