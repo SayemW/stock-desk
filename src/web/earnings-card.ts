@@ -22,7 +22,7 @@ export function reported(q: ShownPeriod, all: readonly Period[], currency = "", 
   const [eps, sales] = cellsOf(q, yearBefore(all, q)), unit = currency && ` ${currency}`;
   const line = (name: string, { now, then }: NonNullable<typeof eps>, change: number | null, after = ""): CardLine =>
     ({ text: `${name}${unit} ${now}${then && ` ${then}`}`, ...(change !== null && { change: signed(change) + after, way: change }) });
-  const more = q.adjusted ? epsTitle(q) : q.epsEstimated ? "~ Our estimate, from the profit and the number of shares" : "";
+  const more = q.adjusted || q.far ? epsTitle(q) : q.epsEstimated ? "~ Our estimate, from the profit and the number of shares" : "";
   return {
     ...said,
     lines: [

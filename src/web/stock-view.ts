@@ -22,6 +22,7 @@ import type { makePanels } from "./panels.ts";
 import { keepOutside } from "./outside.ts";
 import { addressOf, pastDay } from "./past.ts";
 import { NONE, type Rankings } from "./rankings.ts";
+import { withoutFar } from "../shared/far-eps.ts";
 import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
 import { makeToday } from "./today.ts";
 
@@ -373,8 +374,7 @@ export class StockView {
 
   async #loadTitle({ symbol, firstTradeDate }: History) {
     const info = await infoOf(symbol);
-    if (this.symbol !== symbol) return;
-    this.#header.named({ name: info?.name, exchange: info?.exchange, firstTrade: firstTradeDate });
+    if (this.symbol === symbol) this.#header.named({ name: info?.name, exchange: info?.exchange, firstTrade: firstTradeDate });
   }
 
   async #loadFigures(history: History) {
@@ -384,9 +384,9 @@ export class StockView {
     // Where the older ones aren't in the file, the server may take seconds: meanwhile those there are.
     const day = pastDay(), recent = this.#current?.figures ? null : await fromFiles<Financials>(`recent-financials/${enc(symbol)}`, undefined, day).catch(() => null);
     if (day !== pastDay()) return;
-    if (recent) this.#showFigures(symbol, recent.answer);
+    if (recent) this.#showFigures(symbol, withoutFar(recent.answer, history.splits));
     const figures = await asked;
-    if (!recent || typeof figures !== "string") this.#showFigures(symbol, figures);
+    if (!recent || typeof figures !== "string") this.#showFigures(symbol, withoutFar(figures, history.splits));
   }
 
   #showFigures(symbol: string, figures: Financials | string) {
