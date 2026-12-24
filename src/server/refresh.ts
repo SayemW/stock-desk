@@ -194,7 +194,9 @@ async function rankStored() {
   const sessions = lastSessions(from), lost = waits ? lostAmong(sessions) : [], never = withoutHours(), asked = askedSince(dueSession(Date.now()));
   function aside(symbol: string, bars: Bar[]): boolean {
     if (!catching && !lost.length) return false;
-    const isOld = catching && !asked.has(symbol) && (bars.findLast((b) => !b.partial)?.time ?? "") < from;
+    const last = bars.findLast((b) => !b.partial)?.time ?? "";
+    // One that was asked for since and has no newer close either didn't trade: what it has is the newest there is.
+    const isOld = catching && last < from && (!asked.has(symbol) || [...knownCloses(symbol).keys()].some((day) => day > last));
     const lacking = isOld ? null : withKnownCloses(bars, sessions, knownCloses(symbol), lost.filter((day) => !never.has(`${symbol} ${day}`)));
     if (lacking) measures.add(symbol, lacking, knownRange(symbol));
     else if (isOld) measures.addOld(symbol, bars);

@@ -1,6 +1,6 @@
 // Brings the stored prices of the app at home up to date with few requests. What a stock lacks is read from its stored
 // days each time, so it doesn't matter where the last run stopped.
-import { barsOf, download, isNone, keptPrices, saveBars, SETTLED } from "./bulk.ts";
+import { barsOf, download, isNone, keptPrices, saveBars, saveFilled, SETTLED } from "./bulk.ts";
 import { downloadCloses, knownCloses } from "./closes.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
@@ -161,7 +161,7 @@ async function fillSome(some: readonly [string, string[]][], client: Client): Pr
     const { hours, closes } = its, all: History = { symbol, bars: barsOf(symbol), splits: [], firstTradeDate: null, fetchedAt: "" }, had = new Set(all.bars.map((b) => b.time));
     const lost = missing.filter((day) => !had.has(day)), made = fromHours(all, lost, hours, closes), has = new Set(made.map((b) => b.time));
     if (made.length) {
-      saveBars(symbol, withDays(all, made).bars.slice(-KEPT));
+      saveFilled(symbol, withDays(all, made).bars.slice(-KEPT));
       filled++;
     }
     for (const day of lost) if (!has.has(day)) NO_HOURS.run(symbol, day);

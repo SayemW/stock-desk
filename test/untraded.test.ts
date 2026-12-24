@@ -15,14 +15,16 @@ test("a stock asked for since the close isn't taken for one whose days are still
   const due = dueSession(Date.now()), days = [due];
   while (days.length < 60) days.unshift(sessionBefore(days[0]!));
   const bars = days.map((time, i) => ({ time, open: 10, high: 12, low: 9, close: 10 + i / 100, volume: 1000 }));
-  await cached("symbols:3", 3_600_000, async () => ["AAA", "OLD", "REST"].map((symbol) => ({ symbol, name: symbol, exchange: "NYSE" })));
+  await cached("symbols:3", 3_600_000, async () => ["AAA", "LATE", "OLD", "REST"].map((symbol) => ({ symbol, name: symbol, exchange: "NYSE" })));
   await cached("history:2:^GSPC", 3_600_000, async () => ({ symbol: "^GSPC", bars, splits: [], firstTradeDate: null, fetchedAt: "" }));
   const store = (symbol: string, upTo: number, at: number) => db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, dividends, reading) VALUES (?, 'ok', ?, ?, '[]', '[]', ?)")
     .run(symbol, JSON.stringify(bars.slice(0, upTo)), at, PRICE_READING);
   store("REST", 57, Date.now());
   store("OLD", 57, 1);
-  db.prepare("INSERT INTO closes VALUES ('AAA', ?, ?)").run(JSON.stringify({ days, close: bars.map((b) => b.close), firstTrade: null, partial: false }), Date.now());
+  // Its days end early too, but of the newest one the close is known.
+  store("LATE", 57, Date.now());
+  for (const symbol of ["AAA", "LATE"]) db.prepare("INSERT INTO closes VALUES (?, ?, ?)").run(symbol, JSON.stringify({ days, close: bars.map((b) => b.close), firstTrade: null, partial: false }), Date.now());
   await rank();
   const stocks = stocksOf(ranks()), price = (symbol: string) => stocks.value(stocks.symbols.indexOf(symbol), "price") ?? null;
-  assert.deepEqual([price("AAA"), price("REST"), price("OLD")], [bars[59]!.close, bars[56]!.close, null]);
+  assert.deepEqual([price("AAA"), price("REST"), price("OLD"), price("LATE")], [bars[59]!.close, bars[56]!.close, null, bars[59]!.close]);
 });
