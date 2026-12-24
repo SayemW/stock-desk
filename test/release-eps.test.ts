@@ -129,7 +129,8 @@ test("without an official figure, the right number of the fiscal quarter is enou
 
 test("a fourth quarter that was only worked out can differ from the release's", () => {
   const html = table("|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|2.40|1.70", "Adjusted diluted EPS|4.15|3.26"), expected = { end: END, official: { now: 2.5, before: 1.72 } };
-  assert.match(releaseEps(html, expected).how, /^not sure: its official EPS/);
+  // Without a day over the columns nothing says that they are of this quarter.
+  assert.match(releaseEps(html.replace("Three Months Ended September 30,", "Third quarter"), expected).how, /^not sure: its official EPS/);
   const { adjusted, how } = releaseEps(html, { ...expected, derived: true });
   assert.deepEqual([adjusted, how], [{ now: 4.15, before: 3.26 }, "Unchecked: Adjusted diluted EPS"]);
 });
