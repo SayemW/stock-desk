@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { checksum } from "../desktop/description.ts";
 import { putOut } from "../scripts/app-publish.ts";
-import { appsOf, readKey, seal, signedOf, signTexts, systems, tagOf, writeTexts, type ReleaseSource } from "../scripts/app-release.ts";
+import { appsOf, DOWNLOADS, readKey, seal, signedOf, signTexts, systems, tagOf, writeTexts, zipOf, type ReleaseSource } from "../scripts/app-release.ts";
 
 const VERSION = "0.0.1", MINE = [tagOf(VERSION), appsOf(1)];
 const gh = (...args: string[]) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
@@ -30,6 +31,7 @@ function draftsOnly(...args: string[]): string {
   return gh(...args, ...(args.includes("--draft") ? [] : ["--draft"]));
 }
 
+const sums = Object.fromEntries([...systems.map((system) => [system, zipOf(system)]), ...Object.entries(DOWNLOADS)].map(([name, file]) => [name, checksum(readFileSync(join(process.argv[2], file)))]));
 const base = mkdtempSync(join(tmpdir(), "whole-way-")), packages = process.argv[2], signed = join(base, "signed");
 mkdirSync(signed);
 const pair = () => generateKeyPairSync("ed25519"), first = pair(), open = (key: typeof first) => key.publicKey.export({ format: "der", type: "spki" }).toString("base64");
@@ -39,10 +41,10 @@ const before = await latest();
 try {
   const texts = writeTexts(VERSION, 1, packages, base), key = first.privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
   signTexts(texts, seal(texts), VERSION, readKey(key, source)).forEach((one, i) => writeFileSync(join(signed, signedOf(systems[i])), JSON.stringify(one)));
-  putOut({ packages, signed, version: VERSION, news: "A trial, removed at once.", commit: process.env.GITHUB_SHA! }, draftsOnly, source);
+  putOut({ packages, signed, version: VERSION, news: "A trial, removed at once.", commit: process.env.GITHUB_SHA!, sums }, draftsOnly, source);
   const mine = names().filter(({ tagName }) => MINE.includes(tagName));
   assert.deepEqual(mine.map(({ isDraft }) => isDraft), [true, true]);
-  assert.throws(() => putOut({ packages, signed, version: VERSION, news: "Again.", commit: process.env.GITHUB_SHA! }, draftsOnly, source), /already/);
+  assert.throws(() => putOut({ packages, signed, version: VERSION, news: "Again.", commit: process.env.GITHUB_SHA!, sums }, draftsOnly, source), /already/);
   console.log("Put out as drafts, and whole");
 } finally {
   // Only what this very run made, by its two names, and only as a draft.

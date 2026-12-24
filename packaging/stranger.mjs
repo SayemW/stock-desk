@@ -1,6 +1,7 @@
-// The first download as a stranger has it: marked as coming from the internet, unpacked by the system's own means and
-// opened by a double click. Takes pictures of what the system says. Nothing is clicked.
-// Yahoo is cut off on this machine first, for good: the pictures are open to all, and no price may be in them. node packaging/stranger.mjs ZIP
+// The first download as a stranger has it: node packaging/stranger.mjs Stock-Desk-Mac.dmg | Stock-Desk-Windows.exe
+// Marked as coming from the internet, opened by a double click, and then the clicks past what the system says, as far
+// as they go without a password. Takes pictures of what the system and the installer say, never of the app.
+// Yahoo is cut off on this machine first, for good: the pictures are open to all, and no price may be in them.
 import {execFileSync, spawnSync} from 'node:child_process';
 import {appendFileSync, copyFileSync, existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {homedir, tmpdir} from 'node:os';
@@ -40,39 +41,59 @@ async function picture(name) {
   if(mac) say('screencapture','-x',file);
   else ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $p=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $p.Save('${file}')`);
 }
+/** Presses what has this name in a window of that program. */
+const press=(process,name)=>say('osascript','-e',`with timeout of 50 seconds
+tell application "System Events" to tell process "${process}"
+  repeat with one in (entire contents of window 1)
+    try
+      if role of one is "AXButton" and (name of one is "${name}" or description of one is "${name}") then
+        click one
+        return "pressed"
+      end if
+    end try
+  end repeat
+end tell
+end timeout
+return "not found"`);
 if(mac) {
   say('sw_vers');
   execFileSync('xattr',['-w','com.apple.quarantine',`0083;${Math.floor(Date.now()/1000).toString(16)};Safari;`,zip]);
-  say('open','-a','Archive Utility',zip);
-  const app=join(downloads,'Stock Desk.app');
+  say('open',zip);
+  for(let i=0;i<60&&!existsSync('/Volumes/Stock Desk');i++) await sleep(1000);
+  await sleep(6000);
+  await picture('1-the-file-opened');
+  // As a person drags it. The mark goes along.
+  say('osascript','-e','with timeout of 55 seconds\ntell application "Finder" to duplicate item "Stock Desk.app" of disk "Stock Desk" to folder "Applications" of startup disk\nend timeout');
+  const app='/Applications/Stock Desk.app';
   for(let i=0;i<60&&!existsSync(app);i++) await sleep(1000);
-  await sleep(8000);
   say('xattr','-p','com.apple.quarantine',app);
-  say('spctl','--status');
-  say('spctl','-a','-vv',app);
-  say('codesign','-dv',app);
+  say('codesign','--verify','--deep','--strict',app);
   say('open',app);
   await sleep(12000);
-  await picture('1-first-double-click');
-  say('osascript','-e','tell application "System Events" to get name of every process whose visible is true');
-  say('pgrep','-lf','Stock Desk');
+  await picture('2-first-double-click');
+  press('CoreServicesUIAgent','Done');
+  await sleep(2000);
   say('open','x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security');
   await sleep(10000);
-  await picture('2-privacy-and-security');
+  await picture('3-privacy-and-security');
+  press('System Settings','Open Anyway');
+  await sleep(5000);
+  await picture('4-open-anyway');
+  press('CoreServicesUIAgent','Open Anyway');
+  await sleep(5000);
+  await picture('5-after-that');
 } else {
+  const find=name=>`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $c=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty,'${name}'); $e=[System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$c); if($e){ $p=$null; if($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$p)){ $p.Invoke(); 'pressed' } else { 'there, but not to be pressed' } } else { 'not found' }`;
   ps('(Get-CimInstance Win32_OperatingSystem).Caption');
   ps(`Set-Content -Path '${zip}' -Stream Zone.Identifier -Value "[ZoneTransfer]\`r\`nZoneId=3"`);
-  const folder=join(downloads,'Stock Desk');
-  mkdirSync(folder,{recursive:true});
-  // Explorer's own unpacking hands the mark on.
-  ps(`$s=New-Object -ComObject Shell.Application; $s.NameSpace('${folder}').CopyHere($s.NameSpace('${zip}').Items(),20)`);
-  const exe=join(folder,'Stock Desk.exe');
-  for(let i=0;i<60&&!existsSync(exe);i++) await sleep(1000);
-  ps(`Get-Content -Path '${exe}' -Stream Zone.Identifier`);
-  ps(`Get-AuthenticodeSignature '${exe}' | Format-List Status`);
-  ps(`Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer' | Select-Object SmartScreenEnabled | Format-List`);
-  say('explorer.exe',exe);
+  say('explorer.exe',zip);
   await sleep(20000);
   await picture('1-first-double-click');
-  ps(`Get-Process | Where-Object { $_.MainWindowTitle -or $_.ProcessName -match 'smartscreen|Stock' } | Format-Table ProcessName`);
+  ps(find('More info'));
+  await sleep(3000);
+  await picture('2-more-info');
+  ps(find('Run anyway'));
+  await sleep(10000);
+  await picture('3-the-installer');
+  ps(`Get-Process | Where-Object { $_.ProcessName -match 'smartscreen|Stock' } | Format-Table ProcessName`);
 }
