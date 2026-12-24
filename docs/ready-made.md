@@ -49,7 +49,7 @@ allows on a first call. Google is asked for no e-mail address.
 | own things | by person and time, asked for on coming back and every five minutes |
 | live prices | 20 stocks a request to Yahoo, one answer for everybody: while the market trades the open stock every 5 seconds and the rows in view every 20, otherwise once a minute, at most 30 requests at once and then one a second, of which the rows leave ten to the open stock; with the rows in view go at least the next twenty, so that somebody going fast through a list has each stock's price without a call for each, as a person has 120 a minute; while the market is closed the prices outside regular trading (`shared/outside-hours.ts`), of the open stock by itself and of the same rows, 20 a request. While the rows' trades come by themselves, the rows are asked for once a minute. The open stock's new trades, and in regular hours those of the rows in view, come by Yahoo's stream, which the browser opens itself (`web/stream.ts`), in a sandboxed frame: the page's own rules allow no connection elsewhere, only `stream.html` has one, and Yahoo sees no address of ours |
 | long history, minutes, news | the answer handed on unread; the browser reads it |
-| alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked |
+| alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked. ETFs are in no night: two years of days are asked of Yahoo once a day for each that an alert waits for, two in a minute |
 
 ## What it has to keep to
 

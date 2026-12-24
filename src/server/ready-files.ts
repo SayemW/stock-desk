@@ -1,9 +1,9 @@
 // Makes the ready-made files from what is stored: at home when one is asked for, for the host all of them each night.
 import { allBars, bulkSplits, storedExtras, storedHistory } from "./bulk.ts";
-import { knownFrom } from "./alert-check.ts";
 import { announcedDays, olderFigures, storedCompany } from "./companies.ts";
 import type { Ranks } from "./measures.ts";
 import { namesakes, ownersOf } from "./owners.ts";
+import { knownFrom } from "../shared/alert-check.ts";
 import { adjustedShown } from "./shown.ts";
 import { changed } from "../shared/older-figures.ts";
 import { withAdjusted } from "../shared/shown-eps.ts";
