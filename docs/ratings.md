@@ -41,6 +41,10 @@ Each company’s position on each measure contributes to its EPS Rating.
 | Annualized growth over five years | 1 |
 | Earnings Stability | 2 |
 
+Quarterly changes and three-year growth go by the company's adjusted earnings
+where its releases give them for both sides, and else by the official (GAAP)
+ones. Five-year growth and Earnings Stability always use the official ones.
+
 A missing three-year growth rate receives the tenth percentile. Other missing
 inputs drop out. After a loss, the denominator for quarterly change is the
 absolute value of the earlier EPS. A move from −$0.28 to $0.07 is a 125%
