@@ -188,3 +188,18 @@ test("a report filed again wholly in thousands gives way to the first one, by th
   assert.deepEqual(read(reports({ Revenues: [...years, again(410_000_000)] })), right, "or a thousand times too large");
   assert.deepEqual(read(reports({ Revenues: [...years, again(395_000)] })).toSorted((a, b) => a - b), [390_000, 395_000, 400_000, 420_000], "another figure is news");
 });
+
+test("of two figures far apart in one report, the one nearer to costs and profit is all of the sales", () => {
+  type Line = [year: number, val: number, accn: string];
+  const inReports = (lines: Record<string, Line[]>) => ({ facts: { "us-gaap": Object.fromEntries(Object.entries(lines).map(([tag, list]) => [tag, { units: { USD: list.map(([year, val, accn]) =>
+    ({ start: `${year}-01-01`, end: `${year}-12-31`, val, filed: `20${accn}-04-28`, accn, form: "20-F" })) } }])) } }) as unknown as CompanyFacts;
+  const read = (lines: Record<string, Line[]>) => salesOf(inReports(lines), "USD").sort((a, b) => a.end.localeCompare(b.end)).map((v) => v.val / 1e6), ALL = "RevenueFromContractWithCustomerIncludingAssessedTax";
+  // One business line under the usual name, and zeros for the years before.
+  const part = { Revenues: [[2024, 41.48e6, "25"], [2023, 0, "26"], [2024, 0, "26"], [2025, 0.81e6, "26"]] as Line[], [ALL]: [[2023, 34e6, "26"], [2024, 41.48e6, "26"], [2025, 24.52e6, "26"]] as Line[], OperatingExpenses: [[2025, 27.21e6, "26"]] as Line[] };
+  assert.deepEqual(read(part), [34, 41.48, 24.52]);
+  assert.deepEqual(read({ Revenues: [[2025, 1235e6, "26"]], [ALL]: [[2025, 11.13e6, "26"]], NetIncomeLoss: [[2025, -48.5e6, "26"]] }), [11.13], "or far too large");
+  // A lender or landlord that gives no line of costs keeps more than its fees.
+  assert.deepEqual(read({ Revenues: [[2025, 100e6, "26"]], [ALL]: [[2025, 4e6, "26"]], NetIncomeLoss: [[2025, 12e6, "26"]] }), [100]);
+  // After most of the business was sold, a later report gives the year without it.
+  assert.deepEqual(read({ Revenues: [[2024, 43.21e6, "25"], [2024, 0.69e6, "26"]], [ALL]: [[2024, 43.21e6, "25"]], OperatingExpenses: [[2024, 13.53e6, "26"]] }), [0.69]);
+});

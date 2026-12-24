@@ -84,7 +84,7 @@ test("a company with a report missing is fetched again, one without isn't", asyn
 test("the panel shows a company's own figures when SEC's lists fail, and the stored record waits for them", async (t) => {
   const put = db.prepare("INSERT INTO cache (key, value, fetched_at) VALUES (?, ?, ?)");
   put.run("cik:2:OWN", "5", Date.now());
-  put.run("submissions:5:5", JSON.stringify({ tickers: ["OWN"], sic: "", industry: "", announcements: [], succeeded: null,
+  put.run("submissions:6:5", JSON.stringify({ tickers: ["OWN"], sic: "", industry: "", announcements: [], interims: [], older: [], succeeded: null,
     reports: [{ form: "10-Q", accn: "b", end: day(400), filed: day(360) }, { form: "10-Q", accn: "a", end: q1, filed: day(110) }] }), Date.now());
   put.run("facts:5", JSON.stringify(facts(sales("a", q1, 10))), Date.now());
   t.mock.method(globalThis, "fetch", async (url: string) =>
