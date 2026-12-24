@@ -3,7 +3,7 @@
 import { readTables, textOf, type Cell, type Table } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
 import { perShareOnly } from "./release-doubt.ts";
-import { columnBasis, completed, isOf, isPerShare, kindByColumn, readHeading, rowKind, speaksOfAdjusted, speaksOfDistributable, type Heading, type RowKind } from "./release-periods.ts";
+import { columnBasis, completed, isOf, isPerShare, kindByColumn, mayEndOn, readHeading, rowKind, speaksOfAdjusted, speaksOfDistributable, type Heading, type RowKind } from "./release-periods.ts";
 import { joined } from "./release-tables.ts";
 import { pairInText } from "./release-text.ts";
 
@@ -269,12 +269,10 @@ function sideOf({ months, day, year, number }: Heading, { end, months: asked = 3
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0151;
 
 /** The fiscal quarter the release is of, by its number: the one with the official EPS that's known, or the newest. */
-function latestOf(figures: readonly Figure[], known: number | null, { months = 3, number: asked }: Expected): Latest {
-  const named = figures.filter(({ heading: h }) => isOf(h.months, months) && h.day === null && h.year !== null);
+function latestOf(figures: readonly Figure[], known: number | null, expected: Expected): Latest {
+  const named = figures.filter(({ heading: h }) => isOf(h.months, expected.months ?? 3) && h.day === null && h.year !== null);
   const numbered = named.filter((f) => f.heading.number).map(({ heading: h }) => h.year! * 4 + h.number!), number = numbered.length ? (Math.max(...numbered) - 1) % 4 + 1 : 0;
-  // A quarter before can have the same figure by chance, so where the one that's asked for is there, none but its number will do.
-  const right = months === 3 && asked != null && numbered.some((at) => (at - 1) % 4 + 1 === asked) ? named.filter((f) => f.heading.number === asked) : named;
-  const best = prefer(right, (f) => f.basis === "official" && known !== null && near(f.value, known));
+  const best = prefer(prefer(named, (f) => mayEndOn(f.heading, expected)), (f) => f.basis === "official" && known !== null && near(f.value, known));
   return { at: Math.max(...best.map(({ heading: h }) => h.year! * 4 + (h.number ?? number))), number };
 }
 

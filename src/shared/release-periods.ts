@@ -1,4 +1,5 @@
 // What the headings over a column of a results release say: which period it is of, and on which basis.
+import { daysAfter } from "./periods.ts";
 
 export interface Heading {
   /** Null where the words say neither, or both. */
@@ -87,6 +88,19 @@ export function readHeading(text: string): Heading | null {
     months: quarter === longer ? null : quarter ? 3 : monthsOf(text),
     day: only(found.days), year: only([...years(text), ...found.years]), number: fiscalNumber(text),
   };
+}
+
+/** A fiscal year is named for the year it ends in, or, ending this many days into one at most, for the one before. */
+const NAMED_BEFORE = 155, QUARTER_DAYS = 91;
+
+/**
+ * Whether a column without a day can be of the quarter that ends on `end`, the fiscal year's `number`th, or of the year
+ * so far. An older one may have the same official earnings by chance, or since the company has restated its own.
+ */
+export function mayEndOn(heading: Pick<Heading, "year" | "number">, { end, number, months = 3 }: { end: string; number?: number | null; months?: number }): boolean {
+  if (number == null || heading.year === null) return true;
+  const yearEnd = daysAfter(end, (4 - number) * QUARTER_DAYS);
+  return heading.year >= Number(daysAfter(yearEnd, -NAMED_BEFORE).slice(0, 4)) && (months !== 3 || (heading.number ?? number) === number);
 }
 
 /** `heading` with what it lacks taken from the text beside or before the table. */
