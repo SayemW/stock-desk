@@ -31,8 +31,8 @@ those not asked about for the longest. A list that is missing or looks wrong has
 
 ## Reading the numbers
 
-Where a company's earnings release has a table with adjusted earnings per share, the app uses those and
-marks them "adj."; the official figure stands in the hint. Elsewhere it's diluted GAAP earnings per share
+Where a company's earnings release at SEC gives adjusted earnings per share, the app uses those and marks
+them "adj."; the official figure stands in the hint. Elsewhere it's diluted GAAP earnings per share
 from SEC filings, including one-off items.
 An asterisk marks an amount derived from a full year and earlier quarters. A tilde marks
 an estimate from profit attributable to common shares and the share count.
