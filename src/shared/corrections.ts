@@ -10,6 +10,8 @@ interface Correction extends Split {
    * and share counts need it too.
    */
   jump: number | null;
+  /** Its split is still to come: the days before are put back on the shares they traded on, and earnings and share counts stay. */
+  isAhead?: true;
   source: string;
 }
 
@@ -71,7 +73,7 @@ function isJump(bars: readonly Bar[], at: number, jump: number): boolean {
 /** Yahoo's prices with the table applied. Doing it again changes nothing. */
 export function corrected(all: History, table: readonly Omit<Correction, "source">[] = CORRECTIONS): History {
   let { bars, splits } = all;
-  for (const { symbol, date, ratio, jump } of table) {
+  for (const { symbol, date, ratio, jump, isAhead } of table) {
     if (symbol !== all.symbol) continue;
     const at = bars.findIndex((b) => b.time === date);
     if (at < 1) continue;
@@ -79,7 +81,7 @@ export function corrected(all: History, table: readonly Omit<Correction, "source
       if (!isJump(bars, at, jump)) continue;
       bars = bars.map((b, i) => i < at ? onCountAfter(b, ratio) : b);
     }
-    if (!splits.some((s) => s.date === date)) {
+    if (!isAhead && !splits.some((s) => s.date === date)) {
       splits = [...splits, { date, ratio }].sort((a, b) => a.date.localeCompare(b.date));
     }
   }
