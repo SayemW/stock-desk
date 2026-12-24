@@ -102,7 +102,7 @@ test("so many a day from one network and from everybody, and then nothing goes t
   for (let i = 0; i < MOST_ONE; i++) assert.equal((await send(report(`One ${i}`), { ip: `2001:db8:1:2::${i}` })).status, 200);
   const over = await send(report("One more"), { ip: "2001:db8:1:2:ffff::1" });
   assert.equal(over.status, 429);
-  assert.match(over.error!, /from your network.*midnight UTC.*GitHub/);
+  assert.match(over.error!, /from your network.*goes on at [78] PM ET.*GitHub/);
   for (let i = MOST_ONE; i < MOST_ALL; i++) assert.equal((await send(report(`All ${i}`), { ip: `198.51.100.${i}` })).status, 200);
   const all = await send(report("Too many"), { ip: "203.0.113.1" });
   assert.equal(all.status, 429);

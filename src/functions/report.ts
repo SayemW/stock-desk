@@ -7,6 +7,7 @@ import type { Env } from "./app.ts";
 import { headersFor, type Ask } from "./build-start.ts";
 import type { Database, Row, Statement } from "./d1.ts";
 import { dayOf } from "./limits.ts";
+import { easternHour } from "../shared/eastern.ts";
 import { areDetails, faultOf, issueOf, MOST_BYTES, type Report } from "../shared/report.ts";
 
 /** Reports a day from one network address, and from everybody. */
@@ -47,8 +48,9 @@ async function putIn(db: Database, { day, id, sender, now }: { day: string; id: 
   if (put.length) return "go";
   if (Number(found?.sent) === 1) return { status: 200 };
   if (found?.sent === 0) return { status: 409, error: "It's being sent already. Please look again in a minute." };
-  const who = Number(found?.n) >= MOST_ONE ? "from your network" : "from everybody together";
-  return { status: 429, error: `That's all the reports we take in a day ${who}. It goes on at midnight UTC. ${ELSEWHERE}` };
+  // The host's days begin at midnight UTC.
+  const on = easternHour(Date.parse(day) + 86_400_000), who = Number(found?.n) >= MOST_ONE ? "from your network" : "from everybody together";
+  return { status: 429, error: `That's all the reports we take in a day ${who}. It goes on at ${on}. ${ELSEWHERE}` };
 }
 
 /** Whether GitHub took it. The log gets a number or the name of a fault, never what GitHub says or somebody wrote. */
