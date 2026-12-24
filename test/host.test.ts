@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { testD1 } from "./d1.ts";
 import { gzipSync } from "node:zlib";
 import { Hono } from "hono";
 import { fileRoutes } from "../src/functions/files.ts";
@@ -34,7 +35,7 @@ function open(isIn: boolean) {
     return pathname.includes("GONE") ? new Response(null, { status: 404 }) : new Response(pathname === "/n/current" ? `${NIGHT}\n` : pathname.includes("ZIP") ? gzipSync(pathname) : pathname, { status: pathname.includes("FAULT") ? 500 : 200 });
   } });
   const isNight = (path: string) => path.startsWith("/n/");
-  const app = new Hono().route("/", fileRoutes({ ASSETS: files((path) => !isNight(path)), NIGHT: files(isNight), ADDRESS }, checks, limits));
+  const app = new Hono().route("/", fileRoutes({ ASSETS: files((path) => !isNight(path)), NIGHT: files(isNight), ADDRESS, DB: testD1().d1 }, checks, limits));
   return { opened, counted, ask: (path: string) => app.request(ADDRESS + path) };
 }
 

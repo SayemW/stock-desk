@@ -2,6 +2,7 @@
 // also holds what only the check of the alerts may read, the last close of every stock.
 import { Hono, type Context } from "hono";
 import type { Env } from "./app.ts";
+import { EXPECTED, makeExpected } from "./evening.ts";
 import type { Limits } from "./limits.ts";
 import type { Asking, whoAsks } from "./who.ts";
 import { joinFiles, MOST_AT_ONCE, readSeveral } from "../shared/several.ts";
@@ -30,9 +31,9 @@ function decoded(path: string): string | undefined {
   }
 }
 
-export function fileRoutes({ ASSETS, NIGHT, ADDRESS }: Pick<Env, "ASSETS" | "NIGHT" | "ADDRESS">, { byTicket, isIn }: ReturnType<typeof whoAsks>, limits: Limits) {
+export function fileRoutes({ ASSETS, NIGHT, ADDRESS, DB }: Pick<Env, "ASSETS" | "NIGHT" | "ADDRESS" | "DB">, { byTicket, isIn }: ReturnType<typeof whoAsks>, limits: Limits) {
   const page = (path: string) => ASSETS.fetch(new URL(path, ADDRESS).href), ready = (path: string) => NIGHT.fetch(new URL(path, ADDRESS).href);
-  const routes = new Hono<Asking>();
+  const routes = new Hono<Asking>(), expected = makeExpected({ DB });
 
   // One call for a visitor who isn't signed in, and none for the files of that page.
   routes.get("/", async (c) => {
@@ -41,8 +42,8 @@ export function fileRoutes({ ASSETS, NIGHT, ADDRESS }: Pick<Env, "ASSETS" | "NIG
   });
 
   routes.get("/n/current", byTicket, async (c) => {
-    const name = await ready("/n/current");
-    return name.ok ? c.text((await name.text()).trim(), 200, { "cache-control": "no-store" }) : notHere(c);
+    const [name, when] = await Promise.all([ready("/n/current"), expected()]);
+    return name.ok ? c.text((await name.text()).trim(), 200, { "cache-control": "no-store", ...(when && { [EXPECTED]: when }) }) : notHere(c);
   });
 
   // Loading ahead: one call, and each stock counted.
