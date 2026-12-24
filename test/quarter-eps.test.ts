@@ -6,12 +6,15 @@ import { financials } from "../src/server/financials.ts";
 const ENDS = ["2026-09-30", "2026-12-31"], FILED = ["2026-11-01", "2027-02-20"];
 
 /** The fourth quarter of a company by the earnings per share and the average shares it filed for nine months and for the year. */
-function fourth(eps: [number, number], shares: [number, number] | null, splits: { date: string; ratio: number }[] = []) {
+function fourth(eps: [number, number], shares: [number, number] | null, splits: { date: string; ratio: number }[] = [], profit: Record<string, [number, number]> = {}) {
   const of = (unit: string, vals: [number, number]) => ({ units: { [unit]: vals.map((val, i) => ({ start: "2026-01-01", end: ENDS[i]!, val, filed: FILED[i]!, accn: `r${i}`, form: i ? "10-K" : "10-Q" })) } });
-  const data: CompanyFacts = { facts: { "us-gaap": { EarningsPerShareDiluted: of("USD/shares", eps), ...(shares && { WeightedAverageNumberOfSharesOutstandingBasic: of("shares", shares) }) } } };
+  const data: CompanyFacts = { facts: { "us-gaap": { EarningsPerShareDiluted: of("USD/shares", eps), ...(shares && { WeightedAverageNumberOfSharesOutstandingBasic: of("shares", shares) }),
+    ...Object.fromEntries(Object.entries(profit).map(([tag, vals]) => [tag, of("USD", vals)])) } } };
+  data.facts!["us-gaap"]!.EarningsPerShareDiluted!.units["USD/shares"]!.push({ start: "2026-07-01", end: ENDS[0]!, val: eps[0] / 3, filed: FILED[0]!, accn: "r0", form: "10-Q" });
   const quarter = financials(data, splits).quarters.find((q) => q.end === "2026-12-31")!;
+  if (quarter.eps === null) return null;
   assert.equal(quarter.epsDerived, true);
-  return Math.round(quarter.eps! * 100) / 100;
+  return Math.round(quarter.eps * 100) / 100;
 }
 
 test("a loss after many shares were sold stays a loss in the fourth quarter", () => {
@@ -26,4 +29,10 @@ test("with as many shares all year it's the plain difference, and without their 
 
 test("a split between the two reports is no change in the shares", () => {
   assert.equal(fourth([3, 0.4], [10e6, 100e6], [{ date: "2026-12-01", ratio: 10 }]), 0.1);
+});
+
+test("a gain worked out for a quarter with a loss is left out, and the quarter keeps its place", () => {
+  assert.equal(fourth([-3, -1.3], null, [], { NetIncomeLoss: [-90e6, -99e6] }), null);
+  assert.equal(fourth([1.4, 1.82], null, [], { NetIncomeLoss: [19.9e6, 26.5e6], NetIncomeLossAvailableToCommonStockholdersBasic: [19.9e6, 19.7e6] }), 0.42, "but not where the profit has a gain under another name");
+  assert.equal(fourth([1, 0.9], null, [], { NetIncomeLoss: [30e6, 31e6] }), -0.1, "after dividends on preferred shares a small profit can be a loss a share");
 });

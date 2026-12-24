@@ -11,7 +11,7 @@ const period = (v: { start: string; end: string }) => `${v.start} ${v.end}`;
  * averages in the same way. With as many shares all year it's the plain difference, and so it is where a report gives no
  * number. Held against 3,800 quarters that companies do give: 92% are within two cents, and 88% by the difference alone.
  */
-export function quarterlyEps(eps: Value[], data: CompanyFacts, splits: Split[], sharesTags: string[]): Value[] {
+function overOwnShares(eps: Value[], data: CompanyFacts, splits: Split[], sharesTags: string[]): Value[] {
   // Dividing by the ratio, as for amounts per share, is the wrong way round for a count.
   const counts = new Map(collect(data, sharesTags, "shares", splits.map((s) => ({ ...s, ratio: 1 / s.ratio }))).map((v) => [period(v), v.val]));
   return withDerivedQuarters(eps).map((q) => {
@@ -24,4 +24,20 @@ export function quarterlyEps(eps: Value[], data: CompanyFacts, splits: Split[], 
     }
     return q;
   });
+}
+
+/** The quarters with a loss by the owners' profit as filed: by at least one of the names it has, and with a gain by none. */
+function lossesIn(data: CompanyFacts, currency: string, tags: readonly string[]): Set<string> {
+  const owned = tags.flatMap((tag) => withDerivedQuarters(collect(data, [tag], currency, null))), gains = new Set(owned.filter((v) => v.val > 0).map((v) => v.end));
+  return new Set(owned.filter((v) => v.val < 0 && !gains.has(v.end)).map((v) => v.end));
+}
+
+/**
+ * The quarters of `eps`, those that no report gives worked out. Where our sum comes to a gain and the company had a loss,
+ * the sum is wrong and there is none. What a company filed always stands. A loss a share beside a small profit can be
+ * right: dividends on preferred shares are taken off first.
+ */
+export function quarterlyEps(eps: Value[], data: CompanyFacts, splits: Split[], currency: string, tags: { income: string[]; shares: string[] }): Value[] {
+  const losses = lossesIn(data, currency, tags.income);
+  return overOwnShares(eps, data, splits, tags.shares).filter((q) => !(q.derived && q.val > 0 && losses.has(q.end)));
 }
