@@ -1,6 +1,6 @@
 // Two years of closes for 20 stocks in one answer of Yahoo's. It has no open, high, low, volume, splits or dividends.
 import { newYork, sessionBefore } from "./calendar.ts";
-import { SPARK, type SparkAnswer, type SparkEntry } from "./spark.ts";
+import { SPARK, withHead, type SparkAnswer, type SparkEntry } from "./spark.ts";
 import { monthsBefore, percentChange } from "./series.ts";
 import type { Bar } from "./types.ts";
 
@@ -66,9 +66,12 @@ function closesOf({ meta, timestamp = [], indicators }: SparkEntry, now: number)
   };
 }
 
-/** By Yahoo's symbol; a stock without closes is left out. */
-export const readCloses = ({ spark }: SparkAnswer, now = Date.now()): Map<string, Closes> => new Map((spark.result ?? []).flatMap(({ symbol, response }) => {
-  const closes = response?.[0] && closesOf(response[0], now);
+/**
+ * By Yahoo's symbol; a stock without closes is left out. For some hours of the night the latest close is only in the answer's
+ * head: it's taken from there once that day's session is over, as before that the head's price is no close.
+ */
+export const readCloses = (answer: SparkAnswer, now = Date.now()): Map<string, Closes> => new Map((withHead(answer, (at) => newYork(at).day).spark.result ?? []).flatMap(({ symbol, response }, i) => {
+  const read = response?.[0] && closesOf(response[0], now), closes = read?.partial ? closesOf(answer.spark.result![i]!.response![0]!, now) : read;
   return closes ? [[symbol, closes] as const] : [];
 }));
 
