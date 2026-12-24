@@ -64,11 +64,13 @@ export async function addressesOf(): Promise<Addresses> {
   return { app: `https://stock-desk.${name}.workers.dev`, night: `https://stock-desk-night.${name}.workers.dev` };
 }
 
-type Get = (url: string) => Promise<{ status: number; location: string; text: string } | null>;
+/** With `origin` it sends something empty, as a page of that website would. */
+type Get = (url: string, origin?: string) => Promise<{ status: number; location: string; text: string } | null>;
 /** Null where nothing answers. */
-const get: Get = async (url) => {
+const get: Get = async (url, origin) => {
   try {
-    const answer = await fetch(url, { redirect: "manual", headers: { "sec-fetch-site": "same-origin" }, signal: AbortSignal.timeout(20_000) });
+    const way: RequestInit = origin ? { method: "POST", headers: { origin } } : { headers: { "sec-fetch-site": "same-origin" } };
+    const answer = await fetch(url, { ...way, redirect: "manual", signal: AbortSignal.timeout(20_000) });
     return { status: answer.status, location: answer.headers.get("location") ?? "", text: await answer.text() };
   } catch {
     return null;
@@ -87,7 +89,10 @@ async function openTo(app: string, from: Get): Promise<string | null> {
     const status = (await from(app + path))?.status ?? "no answer";
     if (status !== 401) return `a stranger isn't refused at ${path} (${status})`;
   }
-  return null;
+  // The one door for bug reports takes nothing from another website, and gives nothing out. Neither of these is a report.
+  const other = (await from(`${app}/report`, "https://example.com"))?.status ?? "no answer", read = (await from(`${app}/report`))?.status ?? "no answer";
+  if (other !== 403) return `another website isn't refused at /report (${other})`;
+  return read === 401 || read === 404 ? null : `/report can be read (${read})`;
 }
 
 /** The first thing that isn't as it should be; null where all is well. `script` is the page's own, if this upload brought it. */

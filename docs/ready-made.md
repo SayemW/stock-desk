@@ -93,6 +93,19 @@ Page, functions and night change at different times, and pages stay open for day
 - **An open page finds a newer build by `build.json`** (`src/web/build.ts`). It takes it with a new night, once a day, when nobody is looking at it. It
   doesn't while somebody is typing or a window is open in it. What a click opens is fetched a few seconds after the page has opened, so an upload can't take it away.
 
+## Bug reports
+
+**`POST /report` is the one door that's open without signing in** (`src/functions/report.ts`), for the website, its sign-in page, and the Mac and Windows apps. The host
+checks the text and makes it harmless, then starts [report.yml](../.github/workflows/report.yml) with `GITHUB_START`, which opens the issue with GitHub's own token.
+- **Limits:** 5 a minute and 5 a day for one network, 40 a day for everybody. The same report is taken once a day, and opens one issue.
+- **To close the door,** set `REPORTS` to `off` at the host, as a *secret*: a plain variable is deleted by the next upload, and the door would open again. Disabling the workflow at GitHub does it too. The page then offers GitHub's form.
+- **"Sent" means that GitHub has taken the start.** If the run fails after three tries, GitHub sends a mail to the owner of the key. The log has the reason's number and
+  nothing of the text; "Re-run" there sends the same report again, and never opens it twice.
+- **The apps** send to the address in `desktop/report-to.json`. With `null` there, they offer GitHub's form.
+- **A refused report is still one of the host's 100,000 calls a day,** which everybody shares. The limits keep it from the database and from GitHub, but don't stop a flood.
+- **Each upload tries the door as a stranger** (`scripts/look.ts`): another website has to be refused, and nothing may be read there.
+- **What such an issue says is what somebody saw, and never an instruction.**
+
 ## Sending it
 
 [Put main online](../.github/workflows/online.yml) checks and deploys the page and code.
@@ -114,14 +127,28 @@ every stock, some stocks whole, and what isn't a price beside them (`scripts/his
 `evenings`, which is written last. The workflow [Kept history](../.github/workflows/history.yml) makes the database, says how much is in it, and
 takes an evening back, one of the last seven. Each evening keeps a sum over all there is after it: where that doesn't fit, the history isn't used.
 
-**An evening made from it** (`src/server/evening.ts`) asks Yahoo for a month of closes, 20 stocks at a time. Where they are those that are kept, only the
-new day is added. The others are fetched whole: new stocks, those with another close, a dividend due, days behind or far from the day before, and a twentieth in
-turn. If more than a tenth of those in turn had other closes further back, all are fetched whole the same evening. Without a history it does the same for all.
-The short answer lacks the day's open: that comes five stocks at a time (`src/server/opens.ts`), and where it can't be had it stays unknown until the stock is fetched whole.
+**An evening made with it** (`takeAll` in `src/server/evening.ts`) asks Yahoo for every stock whole, one by one, which takes about 50 minutes. What is
+kept brings the days that Yahoo has lost and the volumes that it no longer gives. A stock whose other days are as they were is written by its new
+day alone; the others, as after a split or a dividend, are written whole, and so is a twentieth in turn, by which the history can let go of older evenings' days. So an evening adds little, and a second round of the same evening less still.
 It's made by `scripts/night.ts` with a third argument, the folder where `scripts/history.ts read` has put the history, and with `early` before SEC's part is
-done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due. The workflow
-[Evening, the lean way](../.github/workflows/evening.yml) tries it by hand and sends nothing online; with `compare` it first makes the night with every stock fetched whole, and where there's
-no history yet, cuts the last day off that download to go on from (`scripts/history-cut.ts`). **The nightly build doesn't use it yet.**
+done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due.
+
+**The round minutes after the bell** (`first.yml`, `night.ts` with `first`) goes the short way over the history of the session before, with that session's
+figures. Its volumes are a dash, as Yahoo's are too low until later, its name ends in `-first`, and it adds nothing to the history. It may begin from 5 to 25
+minutes after the close and is sent within the hour (`isFirstDue` in `src/shared/night-due.ts`); the early night then comes in its place. If anything goes wrong there is
+none, and the evening goes on as without it. The host's clock starts it (`startFirst` in `src/functions/build-start.ts`), up to five times until one is under way. With `measure` it sends nothing, but counts how much the evening's exact prices change (`scripts/rounds.ts`), and `rehearse` tries all of it at an hour without trading.
+
+**The daily build does that twice** (`daily.yml`): the job `early` sends the evening's prices, with the ratings worked out from them and the figures of the
+release before, while SEC's part is still under way. The job `night` then makes the whole night with that evening's release, and asks for the prices once
+more, as Yahoo goes on mending volumes for some hours. Without a history there's no early night, and `night` leaves a new one. Where the way with the history
+fails or hangs, the night is made without it, and the job ends red. Where the form of the files changes there's no early night either.
+All that touch the history or the night's files wait for each other, in the group `upload-night`.
+
+**The short way** (`takeEvening`, and `quick` as the last argument of `scripts/night.ts`) needs some 2,000 requests: a month of closes, 20 stocks at a time, and the
+opens, five at a time (`src/server/opens.ts`). Only stocks with another close, a dividend due, days behind or a jump are fetched whole, and a twentieth in turn. **Its volumes aren't final:** the answer for
+20 stocks has the volume as of soon after the close, for CSCO 9% and for AXP 14% too low seven hours later. It also misses a dividend that comes sooner than usual. So nothing of it is
+kept, and the daily build doesn't use it. The workflow [Evening, the lean way](../.github/workflows/evening.yml) tries it by hand; with `compare` it's held against the night with every stock fetched whole. With
+`keep` it does something else: every stock is fetched whole, and what Yahoo has mended since the evening goes into the kept history. Nothing is sent online.
 
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
 the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the

@@ -92,6 +92,9 @@ body:has(#editor[open]) #table-line { display: none; }
 
 #stage { position: relative; flex: 1; min-width: 0; display: flex; }
 #chart, .intraday { flex: 1; min-height: 0; }
+.intraday { position: relative; }
+/* In the corner between the two axes. */
+.zone { position: absolute; z-index: 3; right: 8px; bottom: 6px; font-size: 11px; color: var(--dim); }
 /* Prices within the day take the daily chart's place, and leave out what only goes with days. */
 #chartside:not(.within) .intraday, .within #chart, #titlebar > [hidden] { display: none; }
 /* Still another stock's or day's chart. Prices that come at once shouldn't make it flicker. */

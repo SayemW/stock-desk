@@ -19,9 +19,9 @@ test("live only while prices do come in", () => {
 });
 
 test("after the close about when, in the last hour in how many minutes, and then that it takes longer", () => {
-  assert.deepEqual(said(at("16:05"), { times }), ["waiting", "New ratings around 2:30 PM", "Ratings 2:30 PM"]);
-  assert.equal(said(at("16:05"), { times: { ratings: 118, figures: 200 } })![1], "New ratings around 3 PM", "a full hour without its zeros");
-  assert.equal(said(at("16:29"), { times })![1], "New ratings around 2:30 PM");
+  assert.deepEqual(said(at("16:05"), { times }), ["waiting", "New ratings around 5:30 PM ET", "Ratings 5:30 PM ET"]);
+  assert.equal(said(at("16:05"), { times: { ratings: 118, figures: 200 } })![1], "New ratings around 6 PM ET", "a full hour without its zeros");
+  assert.equal(said(at("16:29"), { times })![1], "New ratings around 5:30 PM ET");
   assert.deepEqual(said(at("16:30"), { times }), ["waiting", "New ratings in about 60 min", "Ratings in 60 min"]);
   assert.equal(said(at("17:19"), { times })![1], "New ratings in about 15 min");
   assert.deepEqual(said(at("17:20"), { times }), ["waiting", "New ratings in about 10 min", "Ratings in 10 min"]);
@@ -39,7 +39,7 @@ test("an evening that failed is late from twelve hours after the close on, but n
 
 test("a short day's come three hours earlier", () => {
   const thursday = (time: string) => said(at(time, "2026-12-24"), { day: WED, times })![1];
-  assert.equal(thursday("13:05"), "New ratings around 11:30 AM");
+  assert.equal(thursday("13:05"), "New ratings around 2:30 PM ET");
   assert.equal(thursday("14:21"), "New ratings in about 10 min");
   assert.equal(thursday("14:40"), "Taking longer than usual");
 });
@@ -66,43 +66,32 @@ test("a missing day is told as late, also while trading, and an older day by its
 
 test("the card says of each what it is from, and when the next is there", () => {
   const card = (now: number, more: Partial<State> = {}) => cardOf(state(more), now).map(([, text]) => text);
-  assert.deepEqual(card(at("11:00"), { times, newest: at("11:00") }), ["Live", "Tue, 22 Dec · next around 2:30 PM", "Tue, 22 Dec · next around 2:40 PM", "Thu, 24 Dec · closes early, 10:00 AM"]);
-  assert.deepEqual(card(at("16:05"), { times, newest: at("15:59") }).slice(0, 2), ["Wed, 23 Dec, close", "Tue, 22 Dec · next around 2:30 PM"]);
-  assert.deepEqual(card(at("18:00"), { times, day: WED, figuresDay: TUE }).slice(1, 3), ["Wed, 23 Dec · next Thu around 11:30 AM", "Tue, 22 Dec · taking longer than usual"]);
+  assert.deepEqual(card(at("11:00"), { times, newest: at("11:00") }), ["Live", "Tue, 22 Dec · next around 5:30 PM ET", "Tue, 22 Dec · next around 5:40 PM ET", "Thu, 24 Dec · closes early, 1:00 PM ET"]);
+  assert.deepEqual(card(at("16:05"), { times, newest: at("15:59") }).slice(0, 2), ["Wed, 23 Dec, close", "Tue, 22 Dec · next around 5:30 PM ET"]);
+  assert.deepEqual(card(at("18:00"), { times, day: WED, figuresDay: TUE }).slice(1, 3), ["Wed, 23 Dec · next Thu around 2:30 PM ET", "Tue, 22 Dec · taking longer than usual"]);
   assert.deepEqual(card(at("17:20"), { times }).slice(1, 3), ["Tue, 22 Dec · next in about 10 min", "Tue, 22 Dec · next in about 20 min"]);
-  assert.equal(card(at("11:00"), { newest: at("10:40") })[0], "Wed, 23 Dec, 7:40 AM", "a trade during the day isn't its close");
+  assert.equal(card(at("11:00"), { newest: at("10:40") })[0], "Wed, 23 Dec, 10:40 AM ET", "a trade during the day isn't its close");
   assert.equal(card(at("08:00", "2026-12-25"), { day: "2026-12-24" })[3], "Mon, 28 Dec");
   assert.equal(card(at("08:00"))[3], "Wed, 23 Dec", "before the opening it's this day");
 });
 
 test("the printed page names both days", () => {
-  assert.equal(asOf({ day: TUE, newest: at("11:00") }), "Prices 23 Dec 2026, 8:00 AM · ratings 22 Dec 2026");
+  assert.equal(asOf({ day: TUE, newest: at("11:00") }), "Prices 23 Dec 2026, 11:00 AM ET · ratings 22 Dec 2026");
   assert.equal(asOf({ day: TUE, newest: 0 }), "Ratings 22 Dec 2026");
 });
 
-test("beside an hour stands the day where the person is", () => {
-  process.env.TZ = "Asia/Tokyo";
+test("the words are the same wherever the reader is, and a day beside an hour is New York's", () => {
+  const evening = { times: { ratings: 551, figures: 600 } }, now = at("16:30");
+  const all = () => [said(now, evening), said(at("00:20", "2026-12-24"), evening), cardOf(state({ times, newest: at("13:10") }), at("13:20")), asOf({ day: TUE, newest: at("13:10") })];
   try {
-    const now = at("13:20"), [prices, ratings, , next] = cardOf(state({ times, newest: at("13:10") }), now).map(([, text]) => text);
-    assert.equal(prices, "Thu, 24 Dec, 3:10 AM");
-    assert.equal(ratings, "Tue, 22 Dec · next around 7:30 AM");
-    assert.equal(next, "Thu, 24 Dec · closes early, Fri 3:00 AM");
-    assert.match(cardOf(state({ day: WED, times }), at("09:00", "2026-12-24"))[1]![1], /next Fri around 4:30 AM$/);
-    assert.equal(asOf({ day: TUE, newest: at("13:10") }), "Prices 24 Dec 2026, 3:10 AM · ratings 22 Dec 2026");
-  } finally {
-    process.env.TZ = "America/Los_Angeles";
-  }
-});
-
-test("the same evening in Berlin and Tokyo", () => {
-  const evening = { times: { ratings: 351, figures: 400 } }, now = at("16:30");
-  const there = (zone: string, when = now) => { process.env.TZ = zone; return said(when, evening)!.slice(1); };
-  try {
-    assert.deepEqual(there("America/New_York"), ["New ratings around 10 PM", "Ratings 10 PM"]);
-    assert.deepEqual(there("Europe/Berlin"), ["New ratings Thu around 4 AM", "Ratings Thu 4 AM"]);
-    assert.deepEqual(there("Europe/Berlin", at("18:30")), ["New ratings around 4 AM", "Ratings 4 AM"], "past midnight there it's today");
-    assert.deepEqual(there("Asia/Tokyo"), ["New ratings around 12 PM", "Ratings 12 PM"]);
-    assert.deepEqual(there("Asia/Tokyo", at("21:50")), ["New ratings in about 10 min", "Ratings in 10 min"]);
+    for (const zone of ["America/Los_Angeles", "Europe/Berlin", "Asia/Tokyo"]) {
+      process.env.TZ = zone;
+      const [first, second, card, printed] = all();
+      assert.deepEqual(first!.slice(1), ["New ratings Thu around 1:20 AM ET", "Ratings Thu 1:20 AM ET"], zone);
+      assert.deepEqual(second!.slice(1), ["New ratings in about 60 min", "Ratings in 60 min"], zone);
+      assert.deepEqual((card as [string, string][]).map(([, text]) => text), ["Wed, 23 Dec, 1:10 PM ET", "Tue, 22 Dec · next around 5:30 PM ET", "Tue, 22 Dec · next around 5:40 PM ET", "Thu, 24 Dec · closes early, 1:00 PM ET"], zone);
+      assert.equal(printed, "Prices 23 Dec 2026, 1:10 PM ET · ratings 22 Dec 2026", zone);
+    }
   } finally {
     process.env.TZ = "America/Los_Angeles";
   }
@@ -110,7 +99,10 @@ test("the same evening in Berlin and Tokyo", () => {
 
 test("a newer night is asked for often only from shortly before its time, for an hour", () => {
   const near = (time: string, more: Partial<State> = {}) => isNear(state({ times, ...more }), at(time));
-  assert.deepEqual(["16:05", "17:24", "17:25", "18:29", "18:30", "11:00"].map((time) => near(time)), [false, false, true, true, false, false]);
+  assert.deepEqual(["16:05", "16:14", "16:15", "18:59", "19:00", "11:00"].map((time) => near(time)), [false, false, true, true, false, false]);
   assert.equal(near("17:30", { day: WED }), false, "it's there");
-  assert.equal(near("17:30", { times: undefined }), false);
+  assert.equal(near("17:30", { day: WED, round: "first" }), true, "the next round is still to come");
+  assert.equal(near("17:30", { times: undefined }), true, "also where no time is known");
+  assert.equal(near("20:30", { times: { ratings: 270, figures: 280 } }), true, "an evening that usually takes longer");
+  assert.deepEqual(["13:14", "13:15", "15:59", "16:00"].map((time) => isNear(state({ day: WED }), at(time, "2026-12-24"))), [false, true, true, false], "a short day");
 });

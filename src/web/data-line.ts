@@ -1,8 +1,9 @@
 // What the data is from, in one line of the top bar and in the card behind it. Only what is really there is said.
 import { closedAt, closesAt, isHalfDay, isOpen, isSession, newYork, OPENS, sessionBefore } from "../shared/calendar.ts";
 import { missingDay } from "../shared/due.ts";
+import { easternHour, easternTime } from "../shared/eastern.ts";
 import type { DataTimes } from "../shared/types.ts";
-import { clock, type Known, type Sign } from "./arriving.ts";
+import type { Known, Sign } from "./arriving.ts";
 import { dayText, shortDay } from "./format.ts";
 
 export interface State extends Known {
@@ -20,8 +21,7 @@ const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "
 const nameOf = (day: string) => weekday.format(Date.parse(day));
 /** "Tue"; a day more than six days back by its date, as there's a nearer Tuesday. */
 const dayName = (day: string, today: string) => (Date.parse(today) - Date.parse(day) > 6 * DAY ? shortDay(day) : nameOf(day));
-/** The day where the person is: a trade on Tuesday afternoon in New York is on Wednesday in Tokyo. */
-const dayHere = (at: number) => new Date(at).toLocaleDateString("en-CA");
+const dayOf = (at: number) => newYork(at).day;
 const longDay = (day: string) => `${nameOf(day)}, ${shortDay(day)}`;
 
 function sessionAfter(day: string): string {
@@ -43,17 +43,16 @@ const dueAt = (session: string, minutes: number | null | undefined) => (minutes 
 
 const CLICK = "What the prices, ratings and company figures are from";
 
-/** "6 PM", "2:30 PM"; where that's another day for whoever reads it, with the day before it. */
-const hourOf = (at: number) => clock(at).replace(":00", "");
-const dayIfOther = (at: number, now: number) => (dayHere(at) === dayHere(now) ? "" : `${nameOf(dayHere(at))} `);
+/** Before a time that isn't today's. */
+const dayIfOther = (at: number, now: number) => (dayOf(at) === dayOf(now) ? "" : `${nameOf(dayOf(at))} `);
 
 /** About half of all evenings come after the middle one, and an open page sees a new night some minutes later. */
 const GRACE = 10 * MINUTE;
 
-/** "around 6 PM", and in the last hour "in about 10 min"; null once that time has well passed. */
+/** "around 6 PM ET", and in the last hour "in about 10 min"; null once that time has well passed. */
 function whenOf(due: number, now: number): string | null {
   if (now >= due + GRACE) return null;
-  if (due - now > 60 * MINUTE) return `${dayIfOther(due, now)}around ${hourOf(due)}`;
+  if (due - now > 60 * MINUTE) return `${dayIfOther(due, now)}around ${easternHour(due)}`;
   return `in about ${Math.max(1, Math.ceil((due - now) / (5 * MINUTE))) * 5} min`;
 }
 
@@ -69,9 +68,14 @@ function waiting({ day, times, busy }: State & { day: string }, session: string,
   return { what: "waiting", text: when ? `New ratings ${when}` : SLOW, short: when ? `Ratings ${when.replace(/(around|about) /, "")}` : "Taking longer", title: CLICK };
 }
 
-/** Whether new ratings may come any minute: from five before their time on, for an hour. */
-export function isNear({ day, times }: State, now: number): boolean {
-  const session = begunBy(now), due = !isOpen(now) && day && day < session ? dueAt(session, times?.ratings) : null;
+/** An evening's rounds, without a word of when they are there: from the first one's on, in minutes after the close. */
+const ROUNDS = { from: 15, to: 180 };
+
+/** Whether new ratings may come any minute: while an evening's rounds do, and from five before their usual time on, for an hour. */
+export function isNear({ day, times, round }: State, now: number): boolean {
+  const session = begunBy(now), since = (now - closedAt(session)) / MINUTE;
+  if (day && (day < session || round) && since >= ROUNDS.from && since < ROUNDS.to) return true;
+  const due = !isOpen(now) && day && day < session ? dueAt(session, times?.ratings) : null;
   return due !== null && now >= due - 5 * MINUTE && now < due + 60 * MINUTE;
 }
 
@@ -99,8 +103,8 @@ function dated(day: string | null, minutes: number | null | undefined, now: numb
 }
 
 function nextSession(now: number): string {
-  const { day, minutes } = newYork(now), next = isSession(day) && minutes < OPENS ? day : sessionAfter(day), closes = closedAt(next);
-  return [longDay(next), isHalfDay(next) && `closes early, ${dayHere(closes) === next ? "" : `${nameOf(dayHere(closes))} `}${clock(closes)}`].filter(Boolean).join(" · ");
+  const { day, minutes } = newYork(now), next = isSession(day) && minutes < OPENS ? day : sessionAfter(day);
+  return [longDay(next), isHalfDay(next) && `closes early, ${easternTime(closedAt(next))}`].filter(Boolean).join(" · ");
 }
 
 /** The lines of the card: what, and from when. */
@@ -109,7 +113,7 @@ export function cardOf({ day, companies, newest, times, figuresDay }: State, now
   // During the day the last trade; once it's over the close.
   const isPart = traded && isOpen(now) && traded.minutes < closesAt(traded.day);
   return [
-    ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(dayHere(newest))}, ${clock(newest)}` : `${longDay(prices)}, close`],
+    ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(traded.day)}, ${easternTime(newest)}` : `${longDay(prices)}, close`],
     ["Ratings and screens", dated(day, times?.ratings, now)],
     ["Company figures", dated(companies ?? figuresDay ?? day, times?.figures, now)],
     ["Next trading day", nextSession(now)],
@@ -118,4 +122,4 @@ export function cardOf({ day, companies, newest, times, figuresDay }: State, now
 
 /** For the printed page. */
 export const asOf = ({ day, newest }: Pick<State, "day" | "newest">) =>
-  [newest ? `Prices ${dayText(dayHere(newest))}, ${clock(newest)}` : "", day && `${newest ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");
+  [newest ? `Prices ${dayText(dayOf(newest))}, ${easternTime(newest)}` : "", day && `${newest ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");

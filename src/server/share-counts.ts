@@ -77,7 +77,7 @@ export function unequalClasses(symbols: readonly SymbolInfo[], price: (symbol: s
 function usualVolume(symbol: string): number {
   const row = db.prepare(`SELECT avg(json_extract(value, '$.volume')) AS volume FROM prices, json_each(prices.bars)
     WHERE symbol = ? AND key >= json_array_length(prices.bars) - 50
-    AND (json_extract(value, '$.volume') > 0 OR json_extract(value, '$.high') <= json_extract(value, '$.low'))`).get(symbol);
+    AND (json_extract(value, '$.volume') > 0 OR json_extract(value, '$.volume') = 0 AND json_extract(value, '$.high') <= json_extract(value, '$.low'))`).get(symbol);
   return Number(row?.volume ?? 0);
 }
 

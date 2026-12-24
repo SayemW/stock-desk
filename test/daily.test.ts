@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { problems, type DayFacts } from "../scripts/daily-check.ts";
 import { farFrom, salesKnown } from "../scripts/daily-changes.ts";
-import { changesSince, checkDay, lastKnown, newestFigures } from "../scripts/daily-facts.ts";
+import { changesSince, checkDay, lastKnown, listedSince, newestFigures, withoutDay } from "../scripts/daily-facts.ts";
 import { jsonFile, tableFile, withoutPrices } from "../scripts/daily-files.ts";
 import { replaceable, surplus, unlike } from "../scripts/daily-releases.ts";
 
@@ -52,6 +52,25 @@ function stored(all: Record<string, object[] | null>, filed = "7 0000000001-26-0
   return db;
 }
 const quarter = (end: string, eps: number | null, sales: number | null) => ({ start: "", end, eps, sales });
+
+test("a stock listed since the release was made has no figures yet, and only a few can be so", () => {
+  const db = new DatabaseSync(":memory:"), old = Array.from({ length: 300 }, (_, i) => `S${i}`);
+  db.exec("CREATE TABLE companies (symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT)");
+  db.exec("CREATE TABLE prices (symbol TEXT PRIMARY KEY, outcome TEXT, bars TEXT)");
+  for (const symbol of old) db.prepare("INSERT INTO companies VALUES (?, 'ok', NULL, NULL, 1, NULL)").run(symbol);
+  const reached = (symbols: string[]) => {
+    try { checkDay(db, { session: "2026-12-23", symbols, index: [], rankings: null }); } catch (error) { return !/Company figures: \d+ of \d+ stocks weren't reached/.test((error as Error).message); }
+  };
+  // Three have left the list.
+  const some = [...old.slice(3), "NEW1", "NEW2"], many = [...old, "A", "B", "C", "D"];
+  assert.equal(reached(some), false);
+  assert.throws(() => listedSince(db, many), /4 of 304 listed stocks aren't in the release/);
+  assert.equal(reached(many), false);
+  assert.deepEqual(listedSince(db, some), ["NEW1", "NEW2"]);
+  assert.equal(reached(some), true);
+  assert.deepEqual(db.prepare("SELECT outcome, data FROM companies WHERE symbol = 'NEW1'").all().map((row) => ({ ...row })), [{ outcome: "none", data: null }]);
+  assert.deepEqual(listedSince(db, some), []);
+});
 
 test("of each company with quarterly reports the newest quarter with figures counts, if it's recent", () => {
   const all = {
@@ -150,4 +169,15 @@ test("what is kept is emptied of prices also after a run that has fetched none",
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("the log says which stocks lack the day, and shouts where many of them trade every day", () => {
+  const days = ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"], bar = (time: string, volume = 100) => ({ time, open: 1, high: 1, low: 1, close: 1, volume });
+  const whole = days.map((d) => bar(d)), late = whole.slice(0, -1), rare = late.toSpliced(2, 1), still = late.with(1, bar(days[1]!, 0));
+  assert.deepEqual(withoutDay([["AAA", whole], ["BBB", late], ["CCC", rare], ["DDD", still], ["EEE", []]], "2026-12-23"), [
+    "1 stocks have 2026-12-23, 4 don't: BBB, CCC, DDD, EEE", "1 of those traded on each of the 5 sessions before: BBB",
+  ]);
+  const many = Array.from({ length: 60 }, (_, i) => [`S${i}`, late] as const), [all, odd] = withoutDay(many, "2026-12-23");
+  assert.match(all!, /^0 stocks have 2026-12-23, 60 don't: S0, .*, S49 …$/);
+  assert.match(odd!, /^::warning::60 of those traded/);
 });

@@ -1,6 +1,7 @@
 // The one place through which the page keeps things. Without sign-in it is the browser's storage and
 // nothing else. For someone signed in, the browser holds a copy under the person's number, so that the
 // page is there at once, and every change also goes to the server, whose copy counts.
+import { easternTime } from "../shared/eastern.ts";
 import { apart, changed, isOwn, joined, keyOf, staysHere, together, type ItemId, type Items } from "./own-items.ts";
 
 export interface ServerItem { kind: string; item: string; value: unknown; changed?: number }
@@ -22,8 +23,7 @@ export class Refused extends Error {
 export class UsedUp extends Refused {
   forToday = true;
   constructor() {
-    const from = new Date(new Date().setUTCHours(24, 0, 0, 0)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    super(429, `Today's free visits are used up for everybody. It goes on at ${from}.`);
+    super(429, `Today's free visits are used up for everybody. It goes on at ${easternTime(new Date().setUTCHours(24, 0, 0, 0))}.`);
   }
 }
 
