@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { problems, type DayFacts } from "../scripts/daily-check.ts";
 import { farFrom, salesKnown } from "../scripts/daily-changes.ts";
-import { changesSince, checkDay, lastKnown, listedSince, newestFigures } from "../scripts/daily-facts.ts";
+import { changesSince, checkDay, lastKnown, listedSince, newestFigures, withoutDay } from "../scripts/daily-facts.ts";
 import { jsonFile, tableFile, withoutPrices } from "../scripts/daily-files.ts";
 import { replaceable, surplus, unlike } from "../scripts/daily-releases.ts";
 
@@ -169,4 +169,15 @@ test("what is kept is emptied of prices also after a run that has fetched none",
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("the log says which stocks lack the day, and shouts where many of them trade every day", () => {
+  const days = ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"], bar = (time: string, volume = 100) => ({ time, open: 1, high: 1, low: 1, close: 1, volume });
+  const whole = days.map((d) => bar(d)), late = whole.slice(0, -1), rare = late.toSpliced(2, 1), still = late.with(1, bar(days[1]!, 0));
+  assert.deepEqual(withoutDay([["AAA", whole], ["BBB", late], ["CCC", rare], ["DDD", still], ["EEE", []]], "2026-12-23"), [
+    "1 stocks have 2026-12-23, 4 don't: BBB, CCC, DDD, EEE", "1 of those traded on each of the 5 sessions before: BBB",
+  ]);
+  const many = Array.from({ length: 60 }, (_, i) => [`S${i}`, late] as const), [all, odd] = withoutDay(many, "2026-12-23");
+  assert.match(all!, /^0 stocks have 2026-12-23, 60 don't: S0, .*, S49 …$/);
+  assert.match(odd!, /^::warning::60 of those traded/);
 });
