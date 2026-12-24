@@ -288,10 +288,19 @@ export async function bringUpToDate(symbol: string, source: Source = FROM_SEC, t
   return outcomeOf(kept);
 }
 
-/** Without what is on other shares than the rest, with a split between them. */
+/** By the full year's figure the newest twelve months can be another than by their four quarters: what the company leaves out has changed meanwhile. */
+function isOtherSum({ rows, growth: { quarters: { end, now } } }: Kept): boolean {
+  const four = rows.slice(0, QUARTERS), sum = four.reduce((all, r) => all + (r.adjusted.now ?? NaN), 0);
+  if (now === null || four.length < QUARTERS || four[0]!.quarter !== end || daysBetween(four.at(-1)!.quarter!, end!) > YEAR * 0.8) return false;
+  // Where one of the four isn't known, it can't be told.
+  return Math.abs(sum - now) > Math.max(0.1, 0.1 * Math.abs(now)) + 1e-9;
+}
+
+/** Without what is on other shares than the rest, with a split between them, and without a growth that the quarters don't bear out. */
 export function sure(kept: Kept, splits: readonly Split[]): Kept {
   const { isOff, ...rows } = onSameShares(splits, { rows: kept.rows, older: kept.older ?? [], years: kept.years ?? [] });
-  return { ...kept, ...rows, ...(isOff && { growth: noGrowth("not sure: before a split it's on other shares") }) };
+  const why = isOff ? "not sure: before a split it's on other shares" : isOtherSum(kept) ? "not sure: its four quarters add up to another sum" : null;
+  return { ...kept, ...rows, ...(why && { growth: noGrowth(why) }) };
 }
 
 /** Each company whose readings are still good, as it was stored. */

@@ -93,3 +93,17 @@ test("figures from before a split that was counted twice are neither published n
   assert.deepEqual([quarters.length, older.length, growth], [1, 0, null]);
   assert.deepEqual([adjustedOf("ONE")!.older.length, adjustedOf("ONE")!.growth, allAdjusted().get("ONE")!.older.length], [0, null, 0]);
 });
+
+test("a growth over three years goes only with four quarters that add up to it", () => {
+  const four = (last: number | null) => ["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31"].map((q, i) => row(q, i === 3 ? last : 1));
+  const growthOf = (rows: unknown[]) => {
+    db.exec("DELETE FROM adjusted");
+    store("ONE", { rows, older: [], years: [], growth: { quarters: { end: "2026-09-30", now: 4, then: 2 }, year: nothing, filings: [], how: "" } });
+    return [(sent(["ONE"]).ONE as { growth: unknown }).growth, adjustedOf("ONE")!.growth?.now ?? null];
+  };
+  assert.deepEqual(growthOf(four(1.3)), [["2026-09-30", 4, 2], 4]);
+  assert.deepEqual(growthOf(four(2)), [null, null]);
+  // Without all four there is nothing to hold it against.
+  assert.deepEqual(growthOf(four(null)), [["2026-09-30", 4, 2], 4]);
+  assert.deepEqual(growthOf(four(2).slice(0, 3)), [["2026-09-30", 4, 2], 4]);
+});
