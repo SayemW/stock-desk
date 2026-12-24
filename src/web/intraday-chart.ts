@@ -16,7 +16,7 @@ import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, rose, type ChartType } from "./chart-type.ts";
 import { amount, axisFormat, el, minutesOf, momentText, price, signed } from "./format.ts";
 import { makeIndicators } from "./indicators.ts";
-import type { makeRuler } from "./measure.ts";
+import type { makeRuler } from "./ruler.ts";
 
 /** One average, of so many bars. */
 const AVERAGE = 50;
