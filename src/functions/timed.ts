@@ -126,7 +126,7 @@ export function makeTimed(source: Pick<Source, "days" | "minutes" | "others"> = 
     const met = inTurns(found.met), first = met.slice(0, MOST_MET), failed = await tell(env, first, now);
     // Without any prices nothing was compared. In the evening it goes on until all is looked at and told.
     const isWhole = file !== null || alerts.every((a) => a.kind === "price");
-    const isDone = phaseAt(now) === "open" || (first.length === met.length && !failed && isWhole);
+    const isDone = phaseAt(now) === "open" || (first.length === met.length && !failed && isWhole && !found.later.length);
     if (found.failed.length < alerts.length && isDone) await saveChecked(env.DB, now);
     return { stocks: stocks.length, met: first.length - failed, later: met.length - first.length, failed: found.failed.length + failed };
   }
