@@ -179,16 +179,27 @@ function tell(session: string, alone: ReadonlyMap<string, Reason>, { whole, chan
   console.log(`Prices up to ${session}: the day added to ${added} stocks; ${whole.size} fetched whole: ${[...counts].map(([why, all]) => `${all.length} ${REASONS[why]}`).join(", ") || "none"}`);
 }
 
+type Way = "evening" | "again" | "first";
+/** Some 200 on an ordinary day, for a dividend that may be due or a day that the short answer lacks. This many take six minutes. */
+const MOST_ALONE = 900;
+
+/** Only the evening itself has a round. Ends with an error where the first one would take too long. */
+function turnOf(way: Way, asked: readonly string[], alone: ReadonlyMap<string, Reason>, kept: ReadonlyMap<string, RawStock>, session: string): string[] {
+  if (way === "first" && alone.size > MOST_ALONE) throw new Error(`${alone.size} stocks would have to be fetched whole, too many for minutes after the bell`);
+  return way === "evening" ? onTurn(asked.filter((s) => !alone.has(s)), new Map([...kept].map(([s, k]) => [s, k.whole])), session) : [];
+}
+
 /**
  * Brings the prices of `symbols` up to `session`: into the store of this machine, put right, and gives what the kept
  * history takes, as Yahoo has it. `kept` is what there was before, empty for none. Where the history has the session
- * already (`isThere`), as in the evening's second stage, only stocks without that day are asked for: some didn't trade, and some couldn't be had before.
+ * already (`again`), as in the evening's second stage, only stocks without that day are asked for: some didn't trade, and some couldn't be had before.
+ * `first` is for minutes after the bell: nobody's turn comes, and where many would have to be fetched whole it ends with an error.
  */
-export async function takeEvening(symbols: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, isThere = false, source: Source = YAHOO): Promise<Prices> {
+export async function takeEvening(symbols: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, way: Way = "evening", source: Source = YAHOO): Promise<Prices> {
   const asked = symbols.filter((s) => kept.has(s)), whole: Prices["whole"] = new Map();
-  const { alone, changed } = await lookAtAll(isThere ? asked.filter((s) => kept.get(s)!.bars.at(-1)?.time !== session) : asked, session, kept, patient(source.month));
+  const { alone, changed } = await lookAtAll(way === "again" ? asked.filter((s) => kept.get(s)!.bars.at(-1)?.time !== session) : asked, session, kept, patient(source.month));
   for (const symbol of symbols) if (!kept.has(symbol)) alone.set(symbol, "new");
-  const turn = isThere ? [] : onTurn(asked.filter((s) => !alone.has(s)), new Map([...kept].map(([s, k]) => [s, k.whole])), session);
+  const turn = turnOf(way, asked, alone, kept, session);
   for (const symbol of turn) alone.set(symbol, "turn");
   await takeWhole([...alone.keys()], session, kept, source, whole);
   if (turn.length && judgeRound(turn, kept, whole)) {

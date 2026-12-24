@@ -153,7 +153,8 @@ jobs:
         if: steps.history.outputs.there == 'true'
         # Its own, below the job's: a job that reaches its limit counts as cancelled.
         timeout-minutes: 120
-        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night" 0 "$RUNNER_TEMP/history" early
+        # The past days are written only where the release is out already, as after a night that failed: then this one is whole.
+        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night" 10 "$RUNNER_TEMP/history" early
         env:
           DATA_DIR: ${{ github.workspace }}/data
       # Right before it is sent: it never goes over one of the same session.
