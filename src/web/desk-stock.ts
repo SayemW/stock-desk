@@ -87,7 +87,7 @@ export function makeAbout(ask: Ask) {
         const [bars, { day }] = await Promise.all([indexBars(night, symbol), night.file<MarketFile>("market")]);
         return { symbol, name, ...indexFigures(bars, day), epsChange: null, salesChange: null };
       }),
-    /** Null where it can't be had. The averages stay blank, as whoever checks the alerts knows none of a fund. */
+    /** Null where it can't be had. */
     fundQuote: (night: Nightly, symbol: string): Promise<Quote> =>
       fund(night, symbol).then(({ quote }) => quote(), () => null),
     /** Of a fund, as no stock is called so. */

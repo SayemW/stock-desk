@@ -55,8 +55,6 @@ export interface History {
   eventsUntil?: string;
   /** There are bars from before the first one here, to be asked for by themselves. */
   older?: true;
-  /** It's an exchange-traded fund's or note's. */
-  fund?: true;
 }
 
 export interface SymbolInfo {

@@ -40,13 +40,13 @@ export async function fundOf(night: Nightly, symbol: string, error: unknown = ne
   const file = error instanceof Refused && error.status === 404 ? await night.etfs() : null;
   const about = file && fundsIn(file).find((one) => one.symbol === symbol);
   if (!about) throw error;
-  const { day } = night, all = await fundPrices(symbol), prices: History = { ...(day === null ? all : historyOn(all, day)), fund: true };
+  const { day } = night, all = await fundPrices(symbol), prices = day === null ? all : historyOn(all, day);
   if (!prices.bars.length) throw new Refused(404, `${symbol} wasn't traded yet`);
   return {
     prices,
     /** For a list. What goes by the price alone is worked out here, as no night has it; the rest stays blank. */
     row: () => ({ symbol, name: about.name, ...priceFigures(prices.bars), epsChange: null, salesChange: null, values: priceValues(pack(prices.bars), new Map()) }) satisfies Row & { values: unknown },
-    /** For an alert. The averages stay blank, as whoever checks the alerts knows none of a fund. */
-    quote: () => quote(prices.bars.slice(-1), Date.parse(prices.fetchedAt)),
+    /** For an alert. */
+    quote: () => quote(prices.bars, Date.parse(prices.fetchedAt)),
   };
 }

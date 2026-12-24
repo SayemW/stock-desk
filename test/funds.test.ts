@@ -90,14 +90,13 @@ test("a stock's name is looked up without the funds", async () => {
 
 test("a fund opens with two years, says that there are older ones, and has a row by its price", async () => {
   const { ask } = desk(), prices = await ask<History>("history/SPY");
-  assert.deepEqual([prices.bars.length, prices.older, prices.fund], [730, true, true]);
+  assert.deepEqual([prices.bars.length, prices.older], [730, true]);
   assert.deepEqual(asked, ["/api/history/SPY?recent=1"]);
   const row = await ask<Row & { values: Record<string, unknown> }>("row/SPY");
   assert.deepEqual([row.name, row.price, row.epsChange, row.salesChange, row.values.avgVolume], [etfs.names[0], 829, null, null, 1000]);
   assert.ok(row.yearChange! > 0 && !("strength12" in row.values) && !("combined" in row.values));
-  // An alert may wait for its price, but not for an average.
   const quotes = await ask<Record<string, unknown>>("alert-quotes?symbol=SPY&symbol=NOPE");
-  assert.deepEqual(quotes, { SPY: { fetchedAt: Date.parse(spy.fetchedAt), date: END, price: 829, sma50: null, sma200: null }, NOPE: null });
+  assert.deepEqual(quotes, { SPY: { fetchedAt: Date.parse(spy.fetchedAt), date: END, price: 829, sma50: 804.5, sma200: 729.5 }, NOPE: null });
 });
 
 test("nothing that is of companies is there for a fund, and it's no stock to be fetched ahead", async () => {

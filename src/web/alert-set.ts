@@ -21,7 +21,7 @@ export function refusal(alerts: readonly StockAlert[], next: StockAlert, latest:
   if (next.target !== null && !(next.target > 0)) return "Enter a positive price.";
   const same = (a: StockAlert) => a.symbol === next.symbol && a.kind === next.kind && a.above === next.above && a.target === next.target && !a.met;
   if (alerts.some(same)) return THERE;
-  if (latest && next.kind !== "price" && evaluate(next, latest).target === null) return `${next.symbol} has no ${levels[next.kind].toLowerCase()} to wait for. It takes a stock, and one that has traded for long enough.`;
+  if (latest && next.kind !== "price" && evaluate(next, latest).target === null) return `${next.symbol} has no ${levels[next.kind].toLowerCase()} yet: it hasn't traded for long enough.`;
   return evaluate(next, latest).met ? `${next.symbol} is there already, at ${price(latest!.price)}. Choose another level.` : "";
 }
 
