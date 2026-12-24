@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { problems, type DayFacts } from "../scripts/daily-check.ts";
 import { farFrom, salesKnown } from "../scripts/daily-changes.ts";
-import { changesSince, checkDay, lastKnown, newestFigures } from "../scripts/daily-facts.ts";
+import { changesSince, checkDay, lastKnown, listedSince, newestFigures } from "../scripts/daily-facts.ts";
 import { jsonFile, tableFile, withoutPrices } from "../scripts/daily-files.ts";
 import { replaceable, surplus, unlike } from "../scripts/daily-releases.ts";
 
@@ -52,6 +52,24 @@ function stored(all: Record<string, object[] | null>, filed = "7 0000000001-26-0
   return db;
 }
 const quarter = (end: string, eps: number | null, sales: number | null) => ({ start: "", end, eps, sales });
+
+test("a stock listed since the release was made has no figures yet, and only a few can be so", () => {
+  const db = new DatabaseSync(":memory:"), old = Array.from({ length: 300 }, (_, i) => `S${i}`);
+  db.exec("CREATE TABLE companies (symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT)");
+  db.exec("CREATE TABLE prices (symbol TEXT PRIMARY KEY, outcome TEXT, bars TEXT)");
+  for (const symbol of old) db.prepare("INSERT INTO companies VALUES (?, 'ok', NULL, NULL, 1, NULL)").run(symbol);
+  const reached = (symbols: string[]) => {
+    try { checkDay(db, { session: "2026-12-23", symbols, index: [], rankings: null }); } catch (error) { return !/Company figures: \d+ of \d+ stocks weren't reached/.test((error as Error).message); }
+  };
+  const some = [...old.slice(3), "NEW1", "NEW2"], many = [...old, "A", "B", "C", "D"];
+  assert.equal(reached(some), false);
+  assert.deepEqual(listedSince(db, many), [], "the release isn't whole then");
+  assert.equal(reached(many), false);
+  assert.deepEqual(listedSince(db, some), ["NEW1", "NEW2"]);
+  assert.equal(reached(some), true);
+  assert.deepEqual(db.prepare("SELECT outcome, data FROM companies WHERE symbol = 'NEW1'").all().map((row) => ({ ...row })), [{ outcome: "none", data: null }]);
+  assert.deepEqual(listedSince(db, some), []);
+});
 
 test("of each company with quarterly reports the newest quarter with figures counts, if it's recent", () => {
   const all = {
