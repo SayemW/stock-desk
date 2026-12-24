@@ -111,8 +111,10 @@ export function caption(report: Report & { scarce?: string }, screen: boolean): 
         : `among ${eligible} with all required values · ${part} with prices`;
   const waiting = report.rows.filter((r) => r.awaiting).length;
   const without = waiting ? `${waiting} without the new figures yet` : "";
+  // Said in the longer one too, as the line can be cut short.
+  const more = [without, report.scarce].filter(Boolean);
   return [
-    [complete ? "" : `Partial${covered < expected ? `: ${part} stocks` : ""}`, without, report.scarce].filter(Boolean).join(" · "),
-    `${report.title}: ${report.rows.length} found ${coverage}${without && ` · ${without}`} · ${report.asOf}`,
+    [complete ? "" : `Partial${covered < expected ? `: ${part} stocks` : ""}`, ...more].filter(Boolean).join(" · "),
+    [`${report.title}: ${report.rows.length} found ${coverage}`, ...more, report.asOf].join(" · "),
   ];
 }
