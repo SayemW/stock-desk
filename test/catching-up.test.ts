@@ -314,3 +314,19 @@ test("where the last trades of very many are of the day before, Yahoo itself is 
   await catchUp(NAMES, { ...steps, now: NOW + 2 * 3_600_000 });
   assert.deepEqual([lastDays(NAMES), lacking()], [[DUE], 0]);
 });
+
+test("a stock with its last days alone though it has traded for years is fetched whole, at each look where that fails", async () => {
+  store("2026-12-22");
+  const last = (symbol: string, first: string) => {
+    saveBars(symbol, [yahoo.get(symbol)!.at(-1)!]);
+    db.prepare("UPDATE prices SET fetched_at = 1, first_trade = ? WHERE symbol = ?").run(first, symbol);
+  };
+  last("C7", "2019-05-01");
+  last("C8", DUE);
+  const wholeOf = async (given: object) => { asked = []; await catchUp(["C7", "C8"], { ...steps, ...given }); return asked.filter((a) => a === "whole C7").length; };
+  assert.equal(await wholeOf({ whole: async (symbol: string) => { asked.push(`whole ${symbol}`); throw new Error("Only the last days came"); } }), 1);
+  assert.equal(barsOf("C7").length, 1, "what was there stays");
+  assert.equal(await wholeOf({}), 1);
+  isRight("C7");
+  assert.equal(barsOf("C8").length, 1, "this one is new");
+});

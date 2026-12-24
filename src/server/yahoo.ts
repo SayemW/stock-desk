@@ -6,6 +6,7 @@ import { foundSplits, isLarge, judgeJump, openSince } from "./found-splits.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { lastClosedSession } from "../shared/calendar.ts";
+import { isCut } from "../shared/catch-up.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
@@ -22,12 +23,16 @@ const getInBulk = politeClient(400);
 /** For anything else asked about all stocks: they share one pace. */
 export const bulk = getInBulk;
 
-/** `stored`: the prices kept from before, for days that Yahoo has lost since. */
-async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true } = {}): Promise<History> {
+/** Yahoo gave the last days of a stock that has traded for long: at times it has no more of one for some hours, above all when it has just split. */
+class CutShort extends Error {}
+
+/** `ofYears`: an answer without the older days is an error. `stored`: the prices kept from before, for days that Yahoo has lost since. */
+async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true, ofYears = false } = {}): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
   const answer = (await (await client(url)).json()) as ChartAnswer, read = parseChart(symbol, answer), missing = emptyDay(answer);
   if (interval !== "1d") return read;
+  if (ofYears && isCut(read.bars, read.firstTradeDate)) throw new CutShort(`Only the days since ${read.bars[0]!.time} came for ${symbol}`);
   const all = await withLostDays(client, answer, read, { stored, hours });
   // A session that isn't over has no close yet, and needn't be asked for.
   if (!missing || missing > lastClosedSession(Date.now())) return all;
@@ -76,13 +81,20 @@ async function looked(client: typeof get, raw: History): Promise<History> {
 /** How far back the splits go that come with a stock's prices. */
 export const SPLIT_YEARS = 5;
 
-/** Five years as Yahoo gives them. `stored` as in `fetchChart`. */
-export const rawRecent = (symbol: string, stored: readonly Bar[]): Promise<History> => fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored });
+/** Five years as Yahoo gives them. `stored` and `hours` as in `fetchChart`. Cut short, they're asked for once more by their dates, and are an error if that is, too. */
+export async function rawRecent(symbol: string, stored?: readonly Bar[], hours = true): Promise<History> {
+  const ask = (range: string) => fetchChart(getInBulk, symbol, range, { stored, hours, ofYears: true });
+  return ask(`range=${SPLIT_YEARS}y`).catch((error: unknown) => {
+    if (!(error instanceof CutShort)) throw error;
+    const now = new Date(), since = Date.UTC(now.getUTCFullYear() - SPLIT_YEARS, now.getUTCMonth(), now.getUTCDate());
+    return ask(`period1=${since / 1000}&period2=9999999999`);
+  });
+}
 export const putRight = (raw: History): Promise<History> => looked(getInBulk, raw);
 
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. Without `hours`, a day that Yahoo has lost is left out, for `fillLost` to bring. */
 export async function recentHistory(symbol: string, kept: Pick<Kept, "bars"> | null = null, hours = true): Promise<History> {
-  const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored: kept?.bars, hours }));
+  const all = await looked(getInBulk, await rawRecent(symbol, kept?.bars, hours));
   return { ...all, bars: all.bars.slice(-KEPT) };
 }
 

@@ -73,7 +73,7 @@ export function madeUpYahoo(count: number) {
     const { bars, splits } = whole(symbol), some = range === "1d" ? bars.slice(-1) : bars, before = bars.at(-2);
     const of = (key: "open" | "high" | "low" | "close" | "volume") => some.map((b) => (state.lost.has(b.time) ? null : b[key]));
     return { chart: { result: [{
-      meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: seconds("1990-01-02"), chartPreviousClose: before?.close ?? null },
+      meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: seconds(DAYS[0]!), chartPreviousClose: before?.close ?? null },
       timestamp: some.map((b) => seconds(b.time)),
       events: { splits: Object.fromEntries(splits.map((s) => [s.date, { date: seconds(s.date), numerator: s.ratio, denominator: 1 }])) },
       indicators: { quote: [{ open: of("open"), high: of("high"), low: of("low"), close: of("close"), volume: of("volume") }] },

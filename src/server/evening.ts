@@ -6,7 +6,7 @@ import { bulk, putRight, rawRecent, repaired } from "./yahoo.ts";
 import { pack, unpack } from "./packed.ts";
 import { isLarge, openOn } from "./found-splits.ts";
 import { takeOpens, type AskFive } from "./opens.ts";
-import { firstDifference, keepWhole, mayHavePaid, onTurn } from "../shared/catch-up.ts";
+import { firstDifference, isCut, keepWhole, mayHavePaid, onTurn } from "../shared/catch-up.ts";
 import { readCloses } from "../shared/closes.ts";
 import { besideUrl, type BesideAnswer } from "../shared/beside.ts";
 import { canBe, widened, type RawBar, type RawStock } from "../shared/kept.ts";
@@ -33,7 +33,7 @@ const YAHOO: Source = {
 };
 
 /** Why a stock is fetched whole. */
-const REASONS = { new: "new", silent: "without an answer", differs: "with another close", behind: "days behind", jumped: "far from the day before", paid: "with a dividend due", turn: "in their turn", all: "as many of those differed" };
+const REASONS = { new: "new", silent: "without an answer", differs: "with another close", behind: "days behind", cut: "without their older days", jumped: "far from the day before", paid: "with a dividend due", turn: "in their turn", all: "as many of those differed" };
 type Reason = keyof typeof REASONS;
 
 /** An unknown open is 0 where bars are shown and measured, as for a volume. */
@@ -46,6 +46,7 @@ const COMMON = 5;
 function look(kept: RawStock, answer: { closes: ReadonlyMap<string, number>; day: RawBar | null; isListed: boolean }, session: string): { add: RawBar | null } | Reason {
   const bars = kept.bars.map(shown), had = new Set(bars.map((b) => b.time)), last = bars.at(-1);
   const common = bars.filter((b) => b.time < session && answer.closes.has(b.time));
+  if (isCut(bars, kept.firstTrade)) return "cut";
   // Before the closes: those from before such a jump aren't read at all, as it may be a split.
   const { day } = answer, isJump = day && isLarge([...bars.filter((b) => b.time < session), { ...shown(day), open: day.close }]);
   if (isJump) return "jumped";
