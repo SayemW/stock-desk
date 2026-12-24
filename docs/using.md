@@ -44,7 +44,7 @@ drawn as a bar.
   back as the data goes: about a week, two months and, by the hour, three years.
   The chart reopens on the timeframe last used, and another stock or timeframe shows with bars as wide
   and as far from the latest one as you left them.
-  Under the volume, a box for each quarter: its GAAP EPS and sales against the same quarter a year before,
+  Under the volume, a box for each quarter: its EPS and sales against the same quarter a year before,
   with the change and the after-tax margin (fiscal years on the monthly chart).
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
   the view.
@@ -75,7 +75,7 @@ drawn as a bar.
 ## The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
 - [Ratings](ratings.md) compare the stock’s price performance, earnings and business results with other companies. [Data and estimates](data.md) explains when EPS is estimated.
-- Growth over 3 years, Earnings Stability, margins, return on equity, cash flow, debt, price to
+- Growth over 3 years, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
 - Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by

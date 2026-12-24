@@ -26,3 +26,11 @@
   #legend::before { display: none; }
   .charttools-away #legend { top: 7px; }
 }
+/* On a phone the ratings go under the years where both don't fit, so that no number is cut off; and the line about the bar goes under the block. */
+@container (max-width: 640px) {
+  #block { max-width: calc(100% - 12px); }
+  #figures { flex-wrap: wrap; gap: 0 8px; padding-inline: 8px; }
+  #years { min-width: 0; }
+  #chartside #legend { top: calc(34px + var(--high, 107px)); left: 6px; }
+  .charttools-away #chartside #legend { top: calc(6px + var(--high, 107px)); }
+}

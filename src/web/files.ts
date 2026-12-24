@@ -11,6 +11,7 @@ import { Refused } from "./own.ts";
 import { NotKept } from "./past-night.ts";
 import { untilMoved } from "./past.ts";
 import { mustBeginAnew } from "./build.ts";
+import type { Round } from "./arriving.ts";
 import { NIGHT, STORE } from "./place.ts";
 
 /** A new night comes once a day, and each look is one of the calls that a day has for everybody. */
@@ -232,6 +233,10 @@ async function fetchThese(night: string, missing: readonly string[], files: Cach
   await Promise.all([...found].map(([symbol, text]) => text === null ? null : files.put(addressOf(night, `stock/${symbol}`), new Response(text, { headers: { "content-type": "application/json" } }))));
   if (gone.has(night)) await Promise.all(missing.map((symbol) => files.delete(addressOf(night, `stock/${symbol}`))));
 }
+
+/** A night made before its evening is over says so at the end of its name. */
+export const roundOf = (night: string | null) => /-(first|early)$/.exec(night ?? "")?.[1] as Round | undefined;
+export const roundNow = () => roundOf(localStorage.getItem(NIGHT));
 
 /** Whether the files come from this computer, where fetching many costs nobody anything. */
 export const areNear = () => atHome(localStorage.getItem(NIGHT));

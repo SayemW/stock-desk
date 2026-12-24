@@ -132,7 +132,7 @@ test("nothing is kept that isn't a price of a whole day, and no name can end a s
     evening(3, good, {}, { symbols: [] }), evening(3, good, {}, { made: "2026-12-03" }), evening(3, good, {}, { beside: { symbols: [] } }),
     evening(3, good, {}, { beside: { "a'b": 1 } }), evening(3, good, {}, { symbols: ["AAA", "BRK.B", "x');"] }),
       evening(3, { ...good, AAA: { ...stock(3), bars: [] } }), evening(3, { ...good, AAA: { ...stock(3), bars: stock(3).bars.toReversed() } }),
-    ...[{ close: 0 }, { low: 0 }, { open: 0 }, { high: 9 }, { low: 10.2 }, { volume: -1 }, { time: "2026-12-3" }].map((part) => evening(3, { ...good, AAA: { ...stock(3), bars: [{ ...bar(DAYS[0]!, 10), ...part }] } })),
+    ...[{ close: 0 }, { low: 0 }, { open: 0 }, { high: 9 }, { low: 10.2 }, { volume: -2 }, { time: "2026-12-3" }].map((part) => evening(3, { ...good, AAA: { ...stock(3), bars: [{ ...bar(DAYS[0]!, 10), ...part }] } })),
     evening(3, { AAA: stock(3) }), evening(3, good, {}, { beside: { sum: [] } }),
   ]) assert.throws(() => eveningSql(wrong, null));
   assert.doesNotThrow(() => eveningSql(evening(3, good), null));

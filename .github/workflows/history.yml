@@ -17,7 +17,7 @@ permissions:
   contents: read
 concurrency:
   # The evening's build has the same: nothing is taken back while one is being written.
-  group: history
+  group: upload-night
   queue: max
 jobs:
   history:

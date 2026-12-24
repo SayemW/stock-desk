@@ -1,4 +1,6 @@
 // Yahoo's answer about a day of up to 20 stocks at once. Its older address, as only that has the day's volume, high and low.
+import { isOfRange } from "./day-range.ts";
+
 export const SPARK = "https://query1.finance.yahoo.com/v7/finance/spark";
 /** Yahoo refuses more than this in one request. */
 export const SPARK_MOST = 20;
@@ -56,11 +58,22 @@ export const readSpark = ({ spark }: SparkAnswer): Map<string, SparkDay> => new 
   return day ? [[symbol, day] as const] : [];
 }));
 
-/** The price in an answer's head where that is about its latest day, by `dayOf`, and within the day's range but for Yahoo's rounding. */
+/**
+ * The day of each stock's last trade, by the answer's head. Those are left out of which it doesn't say, or whose list has a
+ * later day than that, with a price or without.
+ */
+export function lastTrades({ spark }: SparkAnswer, dayOf: (at: number) => string): Map<string, string> {
+  return new Map((spark.result ?? []).flatMap(({ symbol, response }) => {
+    const { meta, timestamp } = response?.[0] ?? {}, at = meta?.regularMarketTime, day = at && dayOf(at * 1000), listed = timestamp?.at(-1);
+    return day && !(listed && dayOf(listed * 1000) > day) ? [[symbol, day] as const] : [];
+  }));
+}
+
+/** The price in an answer's head where that is about its latest day, by `dayOf`, and of the day's range. */
 function closeInHead({ meta, timestamp }: SparkEntry, dayOf: (at: number) => string): number | null {
   const { regularMarketPrice: price, regularMarketTime: at, regularMarketDayHigh: high, regularMarketDayLow: low } = meta, last = timestamp?.at(-1);
   if (!last || !price || !at || !high || !low || dayOf(at * 1000) !== dayOf(last * 1000)) return null;
-  return price <= high * 1.0001 && price >= low * 0.9999 ? price : null;
+  return isOfRange(price, high, low) ? price : null;
 }
 
 /**

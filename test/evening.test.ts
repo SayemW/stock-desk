@@ -1,11 +1,12 @@
 // The lean evening against a Yahoo with made-up stocks, of which something is wrong: each has to come right by itself.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { barsOf } from "../src/server/bulk.ts";
+import { barsOf, withoutVolumes } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { takeEvening, type Source } from "../src/server/evening.ts";
 import { HttpError } from "../src/server/fetch.ts";
 import { repaired } from "../src/server/yahoo.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 import type { BesideAnswer } from "../src/shared/beside.ts";
 import { sessionBefore } from "../src/shared/calendar.ts";
 import type { RawStock } from "../src/shared/kept.ts";
@@ -66,8 +67,22 @@ beforeEach((t) => {
   (t as unknown as { mock?: { method(on: object, name: string, by: () => void): void } }).mock?.method(console, "log", () => {});
 });
 
+test("minutes after the bell nobody's turn comes, and where many would have to be fetched whole there's no round", async () => {
+  const { whole, changed } = await takeEvening(names, SESSION, keptOf(), "first", source);
+  assert.deepEqual([asked.whole, whole.size, changed.size], [[], 0, 100]);
+  withoutVolumes(SESSION);
+  const [now, then] = barsOf(names[0]!).toReversed();
+  assert.deepEqual([now, then], [{ ...yahoo.get(names[0]!)!.bars.at(-1)!, volume: NOT_KNOWN }, yahoo.get(names[0]!)!.bars.at(-2)!]);
+  // None of the closes agree with what is kept, as if it were another day's.
+  const many = Array.from({ length: 1000 }, (_, i) => `T${i}`), kept = new Map(many.map((s) => [s, keptOf().get(names[0]!)!]));
+  for (const s of many) yahoo.set(s, { bars: bars(500), splits: [] });
+  asked.whole = [];
+  await assert.rejects(takeEvening(many, SESSION, kept, "first", source), /1000 stocks would have to be fetched whole/);
+  assert.deepEqual(asked.whole, []);
+});
+
 test("an ordinary evening: a day for each stock by a few questions, and a twentieth whole", async () => {
-  const { whole, changed } = await takeEvening(names, SESSION, keptOf(), false, source);
+  const { whole, changed } = await takeEvening(names, SESSION, keptOf(), "evening", source);
   assert.deepEqual([asked.months, asked.fives, asked.whole.length, whole.size, changed.size], [5, 19, 5, 5, 95]);
   const one = [...changed.keys()][0]!;
   assert.deepEqual(changed.get(one), [yahoo.get(one)!.bars.at(-1)!]);
@@ -75,7 +90,7 @@ test("an ordinary evening: a day for each stock by a few questions, and a twenti
 });
 
 test("without a history every stock is fetched whole, the long way", async () => {
-  const { whole, changed } = await takeEvening(names, SESSION, new Map(), false, source);
+  const { whole, changed } = await takeEvening(names, SESSION, new Map(), "evening", source);
   assert.deepEqual([asked.months, whole.size, changed.size], [0, 100, 0]);
   assert.deepEqual(barsOf("SAA"), yahoo.get("SAA")!.bars);
   assert.equal(whole.get("SAA")!.whole, SESSION);
@@ -84,7 +99,7 @@ test("without a history every stock is fetched whole, the long way", async () =>
 test("a day that Yahoo has lost stays, for a stock whole too, and nobody is asked for it", async () => {
   const kept = keptOf();
   for (const s of names) change(s, (all) => all.filter((b) => b.time !== lost));
-  const { whole, changed } = await takeEvening(names, SESSION, kept, false, { ...source, whole: async (symbol, stored) => {
+  const { whole, changed } = await takeEvening(names, SESSION, kept, "evening", { ...source, whole: async (symbol, stored) => {
     // As withLostDays does it.
     const got = await source.whole(symbol, stored), day = stored.find((b) => b.time === lost)!;
     return { ...got, bars: [...got.bars, day].sort((a, b) => a.time.localeCompare(b.time)) };
@@ -104,7 +119,7 @@ test("a wrong old close, a split, a left out day, a new stock and one without an
   kept.delete("SBD");
   const gone = yahoo.get("SBE")!;
   yahoo.delete("SBE");
-  const { whole, changed } = await takeEvening(names, SESSION, kept, false, source);
+  const { whole, changed } = await takeEvening(names, SESSION, kept, "evening", source);
   for (const s of ["SBA", "SBB", "SBC", "SBD"]) assert.ok(whole.has(s) && !changed.has(s), s);
   assert.equal(day("SBA", DAYS.at(-5)!)!.close, yahoo.get("SBA")!.bars.at(-5)!.close);
   assert.deepEqual([day("SBB", lost)!.volume, day("SBB", lost)!.close], [2 * keptOf(["SBC"]).get("SBC")!.bars.at(-2)!.volume, yahoo.get("SBB")!.bars.at(-3)!.close], "the kept volume, on the new shares");
@@ -120,7 +135,7 @@ test("a stock that didn't trade gets no day, and one that jumped is asked for wh
   change("SBB", (all) => all.with(-1, { ...all.at(-1)!, high: 200, close: 190 }));
   // No stock can have had such a day: it isn't kept, and the stock is looked at whole.
   change("SBC", (all) => all.with(-1, { ...all.at(-1)!, low: 0 }));
-  const { whole, changed } = await takeEvening(names, SESSION, kept, false, source);
+  const { whole, changed } = await takeEvening(names, SESSION, kept, "evening", source);
   assert.deepEqual([whole.get("SBC")!.bars.at(-1)!.time, barsOf("SBC").at(-1)!.time], [before, before]);
   assert.deepEqual(changed.get("SBA"), []);
   assert.equal(barsOf("SBA").at(-1)!.time, before);
@@ -133,18 +148,18 @@ test("where many of the round had other closes, all are fetched whole the same e
   const kept = keptOf(more);
   // Older than the month that is compared each evening.
   for (const s of more) change(s, (all) => all.with(5, { ...all[5]!, low: 39, close: 40 }));
-  const { whole, changed } = await takeEvening(more, SESSION, kept, false, source);
+  const { whole, changed } = await takeEvening(more, SESSION, kept, "evening", source);
   assert.deepEqual([whole.size, changed.size], [200, 0]);
   assert.ok(more.every((s) => barsOf(s)[5]!.close === 40));
 });
 
 test("the second stage takes the evening's prices out of the history, and asks only for what it lacks", async () => {
-  await takeEvening(names, SESSION, keptOf(), false, source);
+  await takeEvening(names, SESSION, keptOf(), "evening", source);
   const first = names.map((s) => barsOf(s)), kept = new Map([...keptOf()].map(([s, k]) => [s, { ...k, bars: yahoo.get(s)!.bars }]));
   kept.delete("SAA");
   db.exec("DELETE FROM prices");
   asked = { months: 0, fives: 0, whole: [] };
-  const { whole, changed } = await takeEvening(names, SESSION, kept, true, source);
+  const { whole, changed } = await takeEvening(names, SESSION, kept, "again", source);
   assert.deepEqual([asked, [...whole.keys()], changed.size], [{ months: 0, fives: 0, whole: ["SAA"] }, ["SAA"], 0]);
   assert.deepEqual(names.map((s) => barsOf(s)), first);
 });
@@ -154,7 +169,7 @@ test("a close outside the day's range, as Yahoo gives some on the evening itself
   change("SBA", (all) => all.with(-1, { ...last, low: last.close * 1.02 }));
   // This far off it isn't that day's price.
   change("SBB", (all) => all.with(-1, { ...all.at(-1)!, low: all.at(-1)!.close * 1.2, high: all.at(-1)!.close * 1.3 }));
-  const { whole } = await takeEvening(names, SESSION, kept, false, source);
+  const { whole } = await takeEvening(names, SESSION, kept, "evening", source);
   assert.deepEqual(whole.get("SBA")!.bars.at(-1), { ...last, low: Math.min(last.open, last.close) });
   assert.ok(whole.get("SBA")!.whole < DAYS[0]!);
   assert.equal(whole.get("SBB")!.bars.at(-1)!.time, before);
@@ -172,12 +187,12 @@ test("an open that isn't surely that day's stays unknown, and the evening goes o
     }
     return answer;
   } };
-  const kept = keptOf(), { changed } = await takeEvening(names, SESSION, kept, false, other), openOf = (s: string) => changed.get(s)!.at(-1)!.open;
+  const kept = keptOf(), { changed } = await takeEvening(names, SESSION, kept, "evening", other), openOf = (s: string) => changed.get(s)!.at(-1)!.open;
   assert.deepEqual(["SBC", "SBD", "SBE"].map(openOf), [null, null, null]);
   const wide = changed.get("SBB")!.at(-1)!;
   assert.ok(wide.open! > yahoo.get("SBB")!.bars.at(-1)!.high && wide.high === wide.open);
   let times = 0;
-  const refused = await takeEvening(names, SESSION, kept, false, { ...source, five: () => (times++, Promise.reject(new HttpError(429, "too many"))) });
+  const refused = await takeEvening(names, SESSION, kept, "evening", { ...source, five: () => (times++, Promise.reject(new HttpError(429, "too many"))) });
   assert.deepEqual([times, refused.changed.size], [1, 95]);
   assert.ok([...refused.changed.values()].every(([day]) => day!.open === null));
 });
@@ -186,7 +201,7 @@ test("an old day with its close outside the range, which Yahoo leaves so, puts n
   const kept = keptOf();
   kept.delete("SBA");
   change("SBA", (all) => all.with(5, { ...all[5]!, low: all[5]!.close * 1.02 }));
-  const { whole } = await takeEvening(names, SESSION, kept, false, source);
+  const { whole } = await takeEvening(names, SESSION, kept, "evening", source);
   assert.equal(whole.get("SBA")!.whole, SESSION);
 });
 
@@ -194,14 +209,14 @@ test("a stock whose next dividend is due is fetched whole, as the short answer n
   const kept = keptOf(), paid = ["2026-03-23", "2026-06-23", "2026-09-22"].map((date) => ({ date, amount: 0.5 }));
   kept.set("SBC", { ...kept.get("SBC")!, dividends: paid });
   kept.set("SBD", { ...kept.get("SBD")!, dividends: paid.map(({ amount }, i) => ({ amount, date: ["2026-05-10", "2026-08-10", "2026-11-10"][i]! })) });
-  const { whole, changed } = await takeEvening(names, SESSION, kept, false, source);
+  const { whole, changed } = await takeEvening(names, SESSION, kept, "evening", source);
   assert.ok(whole.has("SBC") && !whole.has("SBD") && changed.has("SBD"));
 });
 
 test("a night made while the next session trades has its own day all the same", async () => {
   const kept = keptOf();
   for (const s of names) change(s, (all) => [...all, { ...all.at(-1)!, time: "2026-12-24", close: all.at(-1)!.close + 0.1 }]);
-  const { whole } = await takeEvening(names, SESSION, kept, false, source);
+  const { whole } = await takeEvening(names, SESSION, kept, "evening", source);
   assert.equal(whole.size, names.length);
   assert.ok(names.every((s) => barsOf(s).at(-1)!.time === SESSION));
 });
@@ -216,10 +231,10 @@ test("a latest close that Yahoo has only in the head of its answer is taken from
     five: async (symbols) => ({ chart: { result: (await source.five(symbols)).chart.result!.map((r) => ({ ...r, comparisons: r.comparisons!.map(bare) })) } }),
   });
   const closeOf = (s: string) => yahoo.get(s)!.bars.at(-1)!.close;
-  const { whole, changed } = await takeEvening(names, SESSION, keptOf(), false, night(closeOf));
+  const { whole, changed } = await takeEvening(names, SESSION, keptOf(), "evening", night(closeOf));
   assert.deepEqual([whole.size, changed.size], [5, 95]);
   for (const s of names) assert.deepEqual(barsOf(s), yahoo.get(s)!.bars, s);
   // One whose head can't be that day's is asked for by itself.
-  const odd = await takeEvening(names, SESSION, keptOf(), false, night((s) => (s === "SBC" ? 2 : 1) * closeOf(s)));
+  const odd = await takeEvening(names, SESSION, keptOf(), "evening", night((s) => (s === "SBC" ? 2 : 1) * closeOf(s)));
   assert.ok(odd.whole.has("SBC") && !odd.whole.has("SBD"));
 });
