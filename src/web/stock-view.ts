@@ -1,6 +1,4 @@
 // The stock being looked at: its name, chart, header, ratings, fiscal years and side panel.
-import { isGroup } from "../shared/industry.ts";
-import { INDEXES } from "../shared/market.ts";
 import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import type { Rated } from "../shared/strength.ts";
 import type { StockValues } from "../shared/measure-types.ts";
@@ -9,7 +7,7 @@ import type { Outside } from "../shared/outside-hours.ts";
 import { percentChange } from "../shared/series.ts";
 import type { Trade } from "../shared/trades.ts";
 import { joined, onDailyShares, withTrades, type Every, type Intraday } from "../shared/intraday.ts";
-import type { Bar, Financials, History, SymbolInfo } from "../shared/types.ts";
+import type { Bar, Financials, History } from "../shared/types.ts";
 import { api } from "./api.ts";
 import type { Frame } from "./arrangement.ts";
 import type { makeChart } from "./chart.ts";
@@ -17,7 +15,7 @@ import { dayText } from "./format.ts";
 import { $ } from "./dom.ts";
 import { makeHeader } from "./header.ts";
 import { fromFiles } from "./files.ts";
-import { enc, forgetValues, get, getGroups, getHistory, getIndex, getValues, getWhole } from "./kept.ts";
+import { enc, forget, forgetValues, get, getHistory, getIndex, getValues, getWhole, infoOf } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
@@ -41,14 +39,6 @@ interface Parts {
 
 const isIndex = (symbol: string) => symbol.startsWith("^");
 
-
-const infoOf = async (symbol: string) => {
-  if (isGroup(symbol)) return { name: (await getGroups().catch(() => null))?.groups.find((g) => g.symbol === symbol)?.name ?? "", exchange: "industry group" };
-  const index = INDEXES.find((i) => i.symbol === symbol);
-  if (index) return { name: index.name, exchange: "index" };
-  const found = await get<SymbolInfo[]>(`search?q=${enc(symbol)}`).catch(() => []);
-  return found.find((s) => s.symbol === symbol);
-};
 
 interface Current {
   history: History;
@@ -303,7 +293,18 @@ export class StockView {
     this.#rankings = next;
     forgetValues();
     this.#showRanks();
-    if (this.#current?.history.symbol === this.symbol) void this.#loadRanks();
+    if (this.#current?.history.symbol !== this.symbol) return;
+    void this.#loadRanks();
+    if (this.#current.figures?.coming) void this.#lookAgain(this.#current);
+  }
+
+  /** At the very first start the companies' figures arrive after the page, which asks how far everything is anyway. */
+  async #lookAgain(asked: Current) {
+    await this.#loadFigures(asked.history);
+    if (asked !== this.#current || asked.figures?.coming) return;
+    // What else was answered without them.
+    forget();
+    for (const id of ["numbers", "industry"]) this.#parts.panels.refresh(id);
   }
 
   /** The S&P 500's latest price: it comes with the rows' answers. */

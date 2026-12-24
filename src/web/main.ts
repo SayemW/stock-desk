@@ -325,7 +325,7 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
-loadAhead(({ makeLayouts, makeLegendRoom, makeStatus, setupPrinting, startTrades }) => {
+loadAhead(({ makeLayouts, makeLegendRoom, makeStatus, setupPrinting, showAppUpdate, startTrades }) => {
   document.addEventListener("arrangement-changed", makeLayouts($("#table-menu"), {
     known: {
       panel: ["", ...panels.ids], timeframe: FRAMES.map(String), type: NAMES,
@@ -333,6 +333,7 @@ loadAhead(({ makeLayouts, makeLegendRoom, makeStatus, setupPrinting, startTrades
     now: arrangement, arrange,
   }));
   makeLegendRoom();
+  showAppUpdate();
   const say = makeStatus($("#late"));
   (tellStatus = () => say(known, newest))();
   setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });

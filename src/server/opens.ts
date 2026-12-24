@@ -10,6 +10,21 @@ import { isSame } from "../shared/yahoo-chart.ts";
 export type AskFive = (names: readonly string[]) => Promise<BesideAnswer>;
 
 /**
+ * For some hours of the night the longer answer lacks the latest close, too. It's the known one then, and the day's range has
+ * to be the known one as well, but for Yahoo's rounding: that says that both are on the same shares.
+ */
+function withKnown(answer: BesideAnswer, session: string, known: ReadonlyMap<string, RawBar>): BesideAnswer {
+  const result = answer.chart.result?.[0], last = result?.timestamp?.at(-1);
+  if (!result?.comparisons || !last || newYork(last * 1000).day !== session) return answer;
+  return { chart: { result: [{ ...result, comparisons: result.comparisons.map((its) => {
+    const day = known.get(its.symbol), high = its.high?.at(-1), low = its.low?.at(-1);
+    if (!day || !its.close || its.close.at(-1) != null || !high || !low) return its;
+    const isIts = isSame(Math.max(high, day.close), day.high) && isSame(Math.min(low, day.close), day.low);
+    return isIts ? { ...its, close: its.close.with(-1, day.close) } : its;
+  }) }] } };
+}
+
+/**
  * `day` as the longer answer has it, with its open: the range is that of the same day at another moment, and a price under
  * a dollar has more digits there. As it was where the closes don't agree, or that can't be: they may be on different shares.
  */
@@ -24,12 +39,12 @@ function withOpen(day: RawBar, found: Beside | undefined): RawBar {
 const UNANSWERED = 3;
 
 /** Asks for five at a time, and gives why it stopped, if it did: Yahoo wants fewer questions, or doesn't answer. */
-async function askAll(symbols: readonly string[], ask: AskFive, take: (symbol: string, found: Beside | undefined) => void): Promise<string | null> {
+async function askAll(symbols: readonly string[], ask: (some: readonly string[]) => Promise<BesideAnswer>, take: (symbol: string, found: Beside | undefined) => void): Promise<string | null> {
   let unanswered = 0;
   for (let at = 0; at < symbols.length; at += BESIDE) {
     const some = symbols.slice(at, at + BESIDE);
     try {
-      const found = readBeside(await ask(some.map(yahooName)));
+      const found = readBeside(await ask(some));
       for (const symbol of some) take(symbol, found.get(yahooName(symbol)));
       unanswered = 0;
     } catch (error) {
@@ -47,7 +62,8 @@ export async function takeOpens(changed: Map<string, RawBar[]>, session: string,
   const open = [...changed].flatMap(([symbol, days]) => (days.at(-1)?.time === session && !days.at(-1)!.open ? [symbol] : []));
   if (!open.length) return;
   let had = 0;
-  const why = await askAll(open, ask, (symbol, found) => {
+  const five = async (some: readonly string[]) => withKnown(await ask(some.map(yahooName)), session, new Map(some.map((s) => [yahooName(s), changed.get(s)!.at(-1)!])));
+  const why = await askAll(open, five, (symbol, found) => {
     const days = changed.get(symbol)!, day = withOpen(days.at(-1)!, found);
     if (day.open) had++;
     changed.set(symbol, [...days.slice(0, -1), day]);

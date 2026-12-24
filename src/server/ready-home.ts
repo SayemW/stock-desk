@@ -42,7 +42,10 @@ function newName(day: string): string {
 async function current() {
   const now = ranks(), { updated } = stocksOf(now);
   if (held && held.makers.updated === updated && held.ranks.grades === now.grades && held.ranks.prices === now.prices) return held;
-  const [all, status, indexes] = await Promise.all([allSymbols(), priceStatus(), Promise.all(INDEXES.map((i) => history(i.symbol)))]);
+  // During the first download the page asks every few seconds, and the rest would be worked out for nothing.
+  const status = await priceStatus();
+  if (!status.complete) throw new Error("The prices aren't all there");
+  const [all, indexes] = await Promise.all([allSymbols(), Promise.all(INDEXES.map((i) => history(i.symbol)))]);
   const makers = makersOf({ ranks: now, market: { ...market(status), times: homeTimes() }, reports: listedReports(), indexes });
   held = { name: newName(makers.day), ranks: now, makers, infos: new Map(all.map((s) => [s.symbol, s])), alike: namesakes(all) };
   return held;
