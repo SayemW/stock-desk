@@ -1,6 +1,7 @@
 // Downloads one session's data for all stocks, works out the ratings and writes the files to publish:
 //   DATA_DIR=... node scripts/daily.ts OUT_DIR
 // What DATA_DIR holds from the day before is added to. Ends with an error unless the day is whole.
+import { behind, behindSummary, newestQuarters } from "./adjusted-behind.ts";
 import { readNewReleases } from "./daily-adjusted.ts";
 import { farFrom, salesKnown } from "./daily-changes.ts";
 import { changesSince, checkDay, lastKnown } from "./daily-facts.ts";
@@ -66,6 +67,8 @@ await history("^GSPC");
 await bringUpToDate(symbols, session);
 console.log(changesSince(before, lastKnown(db, wanted)));
 console.log(farFrom(sales, salesKnown(db, wanted)));
+const shown = adjusted.allAdjusted();
+console.log(behindSummary(behind(newestQuarters(db, wanted), shown, adjusted.quarterRows()), shown.size));
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
 // As the website and the app do it, so that the same data gives the same ratings.
 await rank();
