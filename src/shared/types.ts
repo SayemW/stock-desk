@@ -67,6 +67,9 @@ export interface SymbolInfo {
   ordinary?: boolean;
 }
 
+/** An exchange-traded fund or note. It's looked up and charted, and counts nowhere. */
+export type Etf = Pick<SymbolInfo, "symbol" | "name" | "exchange">;
+
 /** One fiscal quarter or year. A value is null where the filings don't give it. */
 export interface Period {
   start: string;

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { companyKey, namedLike } from "../src/server/sec.ts";
 import { KNOWN_NUMBERS } from "../src/server/sec-numbers.ts";
 import { parseChart } from "../src/server/yahoo.ts";
-import { parseSymbols } from "../src/server/symbols.ts";
+import { parseEtfs, parseSymbols } from "../src/server/symbols.ts";
 import { pack, priceValues } from "../src/shared/measures.ts";
 import { search } from "../src/shared/search.ts";
 import { aggregate, averageVolume, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
@@ -65,6 +65,20 @@ test("the symbol file gives stocks only, and search ranks the symbol first", () 
   assert.deepEqual(list.map((s) => [s.symbol, s.name]), [["A", "Agilent Technologies, Inc."], ["AAPL", "Apple Inc."]]);
   assert.equal(search(list, "a")[0]!.symbol, "A");
   assert.equal(search(list, "apple")[0]!.symbol, "AAPL");
+});
+
+test("ETFs and ETNs are a list of their own, and none is in both", () => {
+  const rows = [
+    ["SPY", "State Street SPDR S&P 500 ETF Trust", "Y", "N"], ["VXX", "iPath Series B S&P 500 VIX Short-Term Futures ETN", "N", "N"], ["ETN", "Eaton Corporation, PLC Ordinary Shares", "N", "N"],
+    ["AIQU", "MicroSectors 3? Long Artificial Intelligence (AI) ETNs", "Y", "N"], ["BAVA", "Common Shares of Beneficial Interest of Bitwise Avalanche ETF", "Y", "N"],
+    ["ZZZ", "A trial of the exchange's ETF", "Y", "Y"], ["CICB", "CION Investment Corporation 7.50% Notes due 2029", "N", "N"],
+  ];
+  const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n, etf, trial]) => `${s}|${n}|P|${etf}|${trial}`)].join("\n");
+  assert.deepEqual(parseEtfs(file).map((e) => [e.symbol, e.name, e.exchange]), [
+    ["SPY", "State Street SPDR S&P 500 ETF Trust", "NYSE Arca"], ["VXX", "iPath Series B S&P 500 VIX Short-Term Futures ETN", "NYSE Arca"],
+    ["AIQU", "MicroSectors 3x Long Artificial Intelligence (AI) ETNs", "NYSE Arca"], ["BAVA", "Bitwise Avalanche ETF", "NYSE Arca"],
+  ]);
+  assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["ETN"]);
 });
 
 test("receipts are told from ordinary shares, however the exchange writes it", () => {

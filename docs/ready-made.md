@@ -24,6 +24,7 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
 | `NIGHT/period/MEASURE-LENGTH` | one of the two measures that take a period, for one length, all stocks | about 45 KB |
 | `NIGHT/group/SYMBOL` | two years of one industry group's index, by its symbol: `^G-PAYMENTS` | about 130 files of 3 KB |
 | `past/DAY` | the table of one past day; never changed | about 0.6 MB |
+| `NIGHT/etfs` | symbol, name and exchange of every exchange-traded fund, for the search: they're in no other file and have no price here | about 65 KB |
 | `NIGHT/splits` | splits since each past day, which the browser applies | small |
 
 - **Two years and not five** in a stock's file, until we know how long the upload takes: it is 24 MB a night instead of 60. The rest of
