@@ -29,7 +29,7 @@ Blank-check companies, stocks below $16 million in market value and stocks with
 no trade for 21 sessions have no displayed RS Rating. Nor does a stock whose
 stored prices cover less than a year though it has traded for longer.
 
-## EPS Rating and Earnings Stability
+## EPS Rating
 
 Each company’s position on each measure contributes to its EPS Rating.
 
@@ -40,16 +40,16 @@ Each company’s position on each measure contributes to its EPS Rating.
 | Quarter before that | 2 |
 | Annualized growth over three years | 5 |
 | Annualized growth over five years | 1 |
-| Earnings Stability | 2 |
+| How steadily earnings have run | 2 |
 
 A missing three-year growth rate receives the tenth percentile. Other missing
 inputs drop out. After a loss, the denominator for quarterly change is the
 absolute value of the earlier EPS. A move from −$0.28 to $0.07 is a 125%
 improvement. A zero denominator leaves the change blank.
 
-Earnings Stability measures how closely consecutive four-quarter EPS totals
-follow a straight line. A higher rating means a closer fit. Even declining
-earnings can be steady. The calculation needs at least five totals and at
+The last one is how closely consecutive four-quarter EPS totals follow a
+straight line. It counts inside the EPS Rating only and isn't shown by
+itself. Even declining earnings can be steady. The calculation needs at least five totals and at
 least one positive total. See [data and estimates](data.md).
 
 ## Sales, margins and return on equity
