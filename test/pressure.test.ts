@@ -25,7 +25,7 @@ test("a stock of 360 days or fewer gets C at most", () => {
 
 test("a day with an impossible price is left out", () => {
   const bars = turning(500, 470);
-  for (const wrong of [{ volume: -1 }, { volume: NaN }, { close: 0 }, { high: 1, low: 2 }]) {
+  for (const wrong of [{ volume: -2 }, { volume: NaN }, { close: 0 }, { high: 1, low: 2 }]) {
     assert.deepEqual(volumePressure(bars.toSpliced(300, 0, { ...bars[300]!, ...wrong })), volumePressure(bars));
   }
 });

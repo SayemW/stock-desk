@@ -7,6 +7,7 @@ import { parseSymbols } from "../src/server/symbols.ts";
 import { pack, priceValues } from "../src/shared/measures.ts";
 import { search } from "../src/shared/search.ts";
 import { aggregate, averageVolume, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 
 const bar = (time: string, close: number, volume = 100) => ({ time, open: close, high: close + 1, low: close - 1, close, volume });
 
@@ -23,7 +24,7 @@ test("moving average starts when there is enough", () => {
 test("a volume that isn't known makes none for its week, and averages go by the other days", () => {
   const lost = bar("2026-12-22", 10, 0), quiet = { ...lost, high: 10, low: 10 };
   const week = (day: typeof lost) => [bar("2026-12-18", 10), bar("2026-12-21", 10, 300), day, bar("2026-12-23", 10, 500)];
-  assert.deepEqual(aggregate(week(lost), "W").map((b) => b.volume), [100, 0]);
+  assert.deepEqual(aggregate(week(lost), "W").map((b) => b.volume), [100, NOT_KNOWN]);
   assert.deepEqual(aggregate(week(quiet), "W").map((b) => b.volume), [100, 800], "nobody traded: that's a volume, too");
   assert.deepEqual(averageVolume(week(lost), 3).map((v) => v && Math.round(v)), [null, null, 200, 400]);
   assert.deepEqual(averageVolume(week(quiet), 3).map((v) => v && Math.round(v)), [null, null, 133, 267]);
