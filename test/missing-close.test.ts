@@ -22,6 +22,9 @@ test("a close that only the head has is taken for its own day", () => {
     { time: "2026-12-22", open: 103, high: 104, low: 100, close: 102.5, volume: 600 });
   // At the day's high, which Yahoo rounds differently.
   assert.deepEqual(days(answer({ regularMarketPrice: 104.0002, regularMarketTime: CLOSED })).at(-1), ["2026-12-22", 104.0002]);
+  // The last trade, at the bell, a little above or below it: the range takes it in.
+  const range = (regularMarketPrice: number) => { const { high, low, close } = parseChart("X", answer({ regularMarketPrice, regularMarketTime: CLOSED })).bars.at(-1)!; return [high, low, close]; };
+  assert.deepEqual([range(104.5), range(99.5)], [[104.5, 100, 104.5], [104, 99.5, 99.5]]);
 });
 
 test("the day stays away where the head's price isn't its close", () => {
@@ -30,6 +33,8 @@ test("the day stays away where the head's price isn't its close", () => {
   assert.deepEqual(days(answer({ regularMarketPrice: 102.5, regularMarketTime: CLOSED - 86_400 })), before, "of the day before");
   assert.deepEqual(days(answer({ regularMarketPrice: 102.5, regularMarketTime: CLOSED + 86_400 })), before, "of the day after");
   assert.deepEqual(days(answer({ regularMarketPrice: 51.25, regularMarketTime: CLOSED })), before, "outside the day's range, as after a split");
+  // The smallest split there is, 21 for 20, of a price at its high and at its low.
+  for (const moved of [104 * 21 / 20, 100 * 20 / 21]) assert.deepEqual(days(answer({ regularMarketPrice: moved, regularMarketTime: CLOSED })), before);
 });
 
 test("a close that is there stays as it is, and an older one that's missing isn't made up", () => {
@@ -52,5 +57,6 @@ test("two years of closes for many stocks are read the same way, once the sessio
   assert.deepEqual(read({ currentTradingPeriod: { regular: { end: end / 1000 + 86_400 } } }, end + 16 * 3_600_000), whole, "the next morning, when the head names the session to come");
   assert.deepEqual(read({}, end - 1000), before, "still trading");
   assert.deepEqual(read({ regularMarketTime: CLOSED - 86_400 }), before, "of the day before");
+  assert.deepEqual(read({ regularMarketPrice: 104.5 })[1], ["2026-12-22", 104.5], "a little above the day's high");
   assert.deepEqual(read({ regularMarketPrice: 51.25 }), before, "outside the day's range, as after a split");
 });

@@ -49,6 +49,13 @@ export function eachOnce(splits: Split[]): Split[] {
 }
 
 /**
+ * So far outside the day's range may a price in the head be: the last trade of all, at the bell, is now and then some cents
+ * above or below, and Yahoo adds it to the range later. The smallest split, 21 for 20, moves it by five in a hundred.
+ */
+const BESIDE_RANGE = 0.02;
+export const isOfRange = (price: number, high: number, low: number) => price <= high * (1 + BESIDE_RANGE) && price >= low * (1 - BESIDE_RANGE);
+
+/**
  * The closes as they are, but for the latest day. For some hours of the evening Yahoo leaves out the close
  * there and nothing else, and has it only in the answer's head, with the time of that day.
  */
@@ -56,9 +63,7 @@ function closesOf({ meta, timestamp = [], indicators }: Result, day: (seconds: n
   const { close, high, low } = indicators.quote[0]!, last = timestamp.length - 1;
   const { regularMarketPrice: price, regularMarketTime: at } = meta, most = high[last], least = low[last];
   if (close[last] != null || price == null || at == null || most == null || least == null) return close;
-  // Yahoo rounds the day's range and its price differently, by less than this.
-  const isWithin = price <= most * 1.0001 && price >= least * 0.9999;
-  return isWithin && day(at) === day(timestamp[last]!) ? close.with(last, price) : close;
+  return isOfRange(price, most, least) && day(at) === day(timestamp[last]!) ? close.with(last, price) : close;
 }
 
 export const dayIn = ({ meta }: Result) => {
@@ -104,8 +109,10 @@ export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()
     if (open == null || high == null || low == null || close == null) return;
     const round = (x: number) => Math.round(x * 10_000) / 10_000;
     const time = day(t);
+    // A close from the head was a price of the day, so the range takes it in.
+    const isHeads = quote.close[i] == null, top = isHeads ? Math.max(high, close) : high, bottom = isHeads ? Math.min(low, close) : low;
     bars.set(time, {
-      time, open: round(open), high: round(high), low: round(low), close: round(close), volume: quote.volume[i] ?? 0,
+      time, open: round(open), high: round(top), low: round(bottom), close: round(close), volume: quote.volume[i] ?? 0,
     });
   });
   const end = result.meta.currentTradingPeriod?.regular?.end;
