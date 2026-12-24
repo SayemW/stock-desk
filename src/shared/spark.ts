@@ -8,7 +8,7 @@ export const yahooName = (symbol: string) => symbol.replace(".", "-");
 
 export interface SparkEntry {
   meta: { chartPreviousClose?: number | null; regularMarketVolume?: number | null; regularMarketDayHigh?: number | null; regularMarketDayLow?: number | null;
-    fiftyTwoWeekHigh?: number | null; fiftyTwoWeekLow?: number | null; firstTradeDate?: number | null; regularMarketTime?: number; currentTradingPeriod?: { regular?: { end: number } } };
+    fiftyTwoWeekHigh?: number | null; fiftyTwoWeekLow?: number | null; firstTradeDate?: number | null; regularMarketTime?: number; regularMarketPrice?: number | null; currentTradingPeriod?: { regular?: { end: number } } };
   timestamp?: number[];
   indicators?: { quote?: { close?: (number | null)[] }[] };
 }
@@ -55,3 +55,24 @@ export const readSpark = ({ spark }: SparkAnswer): Map<string, SparkDay> => new 
   const day = response?.[0] && dayOf(response[0]);
   return day ? [[symbol, day] as const] : [];
 }));
+
+/** The price in an answer's head where that is about its latest day, by `dayOf`, and within the day's range but for Yahoo's rounding. */
+function closeInHead({ meta, timestamp }: SparkEntry, dayOf: (at: number) => string): number | null {
+  const { regularMarketPrice: price, regularMarketTime: at, regularMarketDayHigh: high, regularMarketDayLow: low } = meta, last = timestamp?.at(-1);
+  if (!last || !price || !at || !high || !low || dayOf(at * 1000) !== dayOf(last * 1000)) return null;
+  return price <= high * 1.0001 && price >= low * 0.9999 ? price : null;
+}
+
+/**
+ * With the latest day's close out of the answer's head where the list lacks it, as Yahoo has it for some hours of the night
+ * (`closesOf` in yahoo-chart.ts does the same for the full answer).
+ */
+export function withHead({ spark }: SparkAnswer, dayOf: (at: number) => string): SparkAnswer {
+  const filled = (entry: SparkEntry): SparkEntry => {
+    const close = entry.indicators?.quote?.[0]?.close;
+    if (!close || close.length !== entry.timestamp?.length || close.at(-1) != null) return entry;
+    const price = closeInHead(entry, dayOf);
+    return price === null ? entry : { ...entry, indicators: { quote: [{ close: close.with(-1, price) }] } };
+  };
+  return { spark: { result: (spark.result ?? []).map(({ symbol, response }) => ({ symbol, response: response?.map(filled) })) } };
+}
