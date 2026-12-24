@@ -28,7 +28,7 @@ const NAMED = 200;
  * The numbers whose difference may be said in points, by the last word of their kind. Never a price: its difference and
  * the percent together would give it away.
  */
-const RATINGS = new Set(["combined", "earnings", "strength12", "strength6", "strength3", "steadiness", "groupRank", "groupRankGain", "rank"]);
+const RATINGS = new Set(["combined", "earnings", "strength12", "strength6", "strength3", "groupRank", "groupRankGain", "rank"]);
 
 const isBars = (value: object): value is ShortBars => "later" in value && "close" in value;
 const isTable = (value: object): value is ShortTable => "columns" in value && "symbols" in value;

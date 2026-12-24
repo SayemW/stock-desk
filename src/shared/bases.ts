@@ -2,7 +2,7 @@
 // Each day is judged from the days before it, so the answer for a past day never depends on what
 // came later. The thresholds are a first choice, not a standard.
 import type { Bar } from "./types.ts";
-import { hasVolume } from "./volume.ts";
+import { hasVolume, shares } from "./volume.ts";
 
 export type BaseType = "flat base" | "cup with handle" | "cup" | "double bottom";
 
@@ -145,7 +145,7 @@ function describe(bars: Bar[], [start, end]: [number, number], s: Shape, status:
 /** Volume only grows through a day: heavy so far is heavy, but light so far says nothing. */
 function breakoutVolume(bar: Bar, average: number | null): number | null {
   // A price that broke out was traded: a volume of 0 isn't known.
-  const ratio = average ? bar.volume / average || null : null;
+  const ratio = average ? shares(bar.volume) / average || null : null;
   return bar.partial && ratio !== null && isLight(ratio) ? null : ratio;
 }
 
@@ -177,7 +177,7 @@ export function findBases(bars: Bar[]): Base[] {
 
   for (const [i, bar] of bars.entries()) {
     const average = i >= 50 ? volume / known : null, gone = bars[i - 50];
-    volume += bar.volume - (gone?.volume ?? 0);
+    volume += shares(bar.volume) - shares(gone?.volume ?? 0);
     known += countOf(bar) - countOf(gone);
 
     const last = found.at(-1);

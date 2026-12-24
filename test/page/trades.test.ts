@@ -176,7 +176,7 @@ test("within the day the last bar moves too, without asking for minutes each tim
   fetched = await page.tab.evaluate(() => Date.now());
   await page.tab.locator("#minutes-button").click();
   await page.tab.locator('#minutes button[data-t="5"]').click();
-  await until(async () => (await legend()).includes("in New York"));
+  await until(async () => (await legend()).includes(" ET O"));
   const count = minutes, before = questions.length;
   assert.equal(count, 1);
   // The next answer about the stock comes within seconds, and doesn't fetch them once more.

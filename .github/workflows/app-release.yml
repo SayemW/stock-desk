@@ -21,16 +21,20 @@ jobs:
       darwin-arm64: ${{ steps.pack.outputs.darwin-arm64 }}
       darwin-x64: ${{ steps.pack.outputs.darwin-x64 }}
       win32-x64: ${{ steps.pack.outputs.win32-x64 }}
+      mac: ${{ steps.first.outputs.mac }}
+      windows: ${{ steps.first.outputs.windows }}
     strategy:
       matrix:
         # Each on a computer of its own kind, so that each has been opened before anybody gets it.
         include:
           - os: macos-15
             system: darwin-arm64
+            first: Stock-Desk-Mac.dmg
           - os: macos-15-intel
             system: darwin-x64
           - os: windows-latest
             system: win32-x64
+            first: Stock-Desk-Windows.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -43,9 +47,15 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts --prefix packaging
       - run: node desktop/build.mjs
+      - if: matrix.system == 'darwin-arm64'
+        run: node packaging/build.mjs universal
       # Its checksum goes on as this job's output, not beside the package.
       - id: pack
         run: node packaging/build.mjs
+      # What a person takes first: one for both kinds of Mac, and the installer for Windows.
+      - id: first
+        if: matrix.first
+        run: node packaging/download.mjs
       # Before the first start, so that nothing of it can get into a package.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -54,13 +64,43 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
+      - if: matrix.first
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: package-first-${{ matrix.system }}
+          path: packaging/dist/${{ matrix.first }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
       - run: node packaging/measure.mjs --window-only
+      - if: matrix.first
+        run: node packaging/first.mjs packaging/dist/${{ matrix.first }}
       # Packages of its own, with a key made for the moment: taken by itself, opened, and back from a broken one.
       - run: node packaging/updates.mjs
 
+  # The one for both kinds of Mac was made and opened on one with Apple silicon.
+  intel:
+    name: First download on an Intel Mac
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: package-first-darwin-arm64
+          path: packages
+      - run: node packaging/first.mjs packages/Stock-Desk-Mac.dmg
+
   show:
     name: Show
-    needs: build
+    needs: [build, intel]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -95,7 +135,7 @@ jobs:
 
   release:
     name: Release
-    needs: show
+    needs: [build, show]
     # As long as the apps have no key there is nothing to sign with.
     if: needs.show.outputs.ready == 'true'
     runs-on: ubuntu-latest
@@ -134,5 +174,6 @@ jobs:
         run: node scripts/app-publish.ts out packages texts signed "$VERSION" "$GITHUB_SHA"
         env:
           VERSION: ${{ needs.show.outputs.version }}
+          SUMS: ${{ toJSON(needs.build.outputs) }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -6,9 +6,10 @@ import { pastDays } from "./limits.ts";
 import { days, minutes } from "./prices.ts";
 import { ruleOf } from "../server/online.ts";
 import { tagOf } from "../shared/alerts.ts";
+import { pastReports } from "./report.ts";
 import { pastPush, inLine, sendNext, type Message, type Sent } from "./push.ts";
 import { checkAlerts, turn, type Known, type Met, type Source } from "../shared/alert-check.ts";
-import { newYork } from "../shared/calendar.ts";
+import { easternTime } from "../shared/eastern.ts";
 import { phaseAt, settledAt } from "../shared/live.ts";
 import { FORM, formOf, type KnownFile } from "../shared/ready.ts";
 
@@ -56,8 +57,7 @@ const AVERAGES = { sma50: "50-day average", sma200: "200-day average" };
 /** Says little: which stock, which level and when. */
 export function messageOf({ symbol, kind, above }: Waiting, { at, level }: Pick<Met<unknown>, "at" | "level">): Message {
   const way = above ? "above" : "below", price = level.toFixed(2);
-  const { minutes: past } = newYork(at), clock = `${Math.floor(past / 60)}:${String(past % 60).padStart(2, "0")}`;
-  return { symbol, tag: tagOf({ symbol, kind, above }, { at, level }), title: `${symbol} ${way} ${kind === "price" ? price : `its ${AVERAGES[kind]}, ${price}`}`, body: `At ${clock}, New York time` };
+  return { symbol, tag: tagOf({ symbol, kind, above }, { at, level }), title: `${symbol} ${way} ${kind === "price" ? price : `its ${AVERAGES[kind]}, ${price}`}`, body: `At ${easternTime(at)}` };
 }
 
 /** The earliest first, by turns: each person's first, then each one's second. Nobody's many hold up the others. */
@@ -145,7 +145,7 @@ export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, min
     /** Once a day: ended sessions, the limits of the days before, and what is left of devices. */
     async daily(env: Env, now = Date.now()): Promise<void> {
       const { DB } = env;
-      await DB.batch([DB.prepare("DELETE FROM sessions WHERE ends <= ? OR rule <> ?").bind(now, ruleOf(onlineOf(env))), pastDays(DB, now), ...pastPush(DB, now)]);
+      await DB.batch([DB.prepare("DELETE FROM sessions WHERE ends <= ? OR rule <> ?").bind(now, ruleOf(onlineOf(env))), pastDays(DB, now), ...pastPush(DB, now), ...pastReports(DB, now)]);
     },
   };
 }

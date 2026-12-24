@@ -2,6 +2,7 @@
 import { countBelow, RANKED, ratingAmong, SHOWN, STRENGTH, type Weighted } from "./formulas.ts";
 import type { Listed } from "./company-shares.ts";
 import { countRated } from "./ratings.ts";
+import { daysBetween } from "./periods.ts";
 import { hasVolume } from "./volume.ts";
 import type { Bar } from "./types.ts";
 
@@ -87,6 +88,11 @@ export function ranksOn({ close, volume, first }: Days, last: number, shares: nu
 /** Whether it has traded for long enough on a day for others to be placed against it. */
 export const isGrown = ({ first }: Pick<Days, "first">, last: number) => last - first >= RANKED.sessions;
 
+/** Its first days may have come without a trade, or on another date by the source's clock. */
+const LATE = 10;
+/** Whether days are missing from the front: the oldest one there is comes well after the first day of trading. */
+const isCut = (bars: readonly PriceBar[], begun: string | undefined) => !!begun && !!bars[0] && daysBetween(begun, bars[0].time) > LATE;
+
 /** Whether its rating would mislead: a halted stock's is about an old price. Others are still placed against it. */
 function isUnshown(symbol: string, { close, volume }: Days, { blankChecks, outstanding }: Listed): boolean {
   const value = (outstanding.get(symbol) ?? Infinity) * close.at(-1)!;
@@ -104,16 +110,18 @@ export function strengthBuilder(benchmark: readonly { time: string }[], listed: 
   function add(symbol: string, bars: readonly PriceBar[]) {
     const own = onDays(bars, days);
     if (!own) return;
-    if (isUnshown(symbol, own, listed)) unshown.add(symbol);
+    // Without its older days it would count as unchanged over the longer periods, as a young stock does.
+    const cut = isCut(bars, listed.begun?.get(symbol)), isShort = (last: number) => cut && !isGrown(own, last);
+    if (isUnshown(symbol, own, listed) || isShort(calendar.length - 1)) unshown.add(symbol);
     const company = listed.companies.has(symbol) && !listed.blankChecks.has(symbol);
     const row = (last: number, rule: Weighted): Changes => {
-      const ranked = company && last >= own.first && ranksOn(own, last, listed.outstanding.get(symbol));
+      const ranked = company && last >= own.first && !isShort(last) && ranksOn(own, last, listed.outstanding.get(symbol));
       return { key: symbol, changes: changesOver(own, last, rule), ranked, placed: ranked && isGrown(own, last) };
     };
     const today = calendar.length - 1;
     PERIODS.forEach((period, i) => now[i]!.push(row(today, STRENGTH[period])));
     priorSessions.forEach((back, i) => {
-      if (today - back >= own.first) before[i]!.push(row(today - back, STRENGTH.months12));
+      if (today - back >= own.first && !isShort(today - back)) before[i]!.push(row(today - back, STRENGTH.months12));
     });
   }
 

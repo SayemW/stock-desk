@@ -1,5 +1,6 @@
 // The page before signing in: why someone is here, if there's a reason, and the way to Google.
 import { MESSAGES } from "../shared/sign-in-messages.ts";
+import { reportBug } from "./bug.ts";
 import { ENDED, forgetFiles, goSignIn } from "./place.ts";
 
 const url = new URL(location.href), why = url.searchParams.get("sign-in");
@@ -20,3 +21,5 @@ document.querySelector<HTMLAnchorElement>("#go")!.onclick = (event) => {
   event.preventDefault();
   goSignIn();
 };
+
+document.querySelector<HTMLButtonElement>("#report")!.onclick = () => void reportBug("sign-in");

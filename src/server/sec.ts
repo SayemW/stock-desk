@@ -242,7 +242,7 @@ async function withJointReports(facts: CompanyFacts, reports: Report[], factsOf:
 export const ownFiles = { read: 0, absent: 0 };
 
 /** The file goes by the name of the document with the figures, which in a 40-F is an attachment. Then the filing's list has it. */
-async function textOfOwnFile(url: string): Promise<string> {
+export async function textOfOwnFile(url: string): Promise<string> {
   const text = async (from: string) => (await askSec(from, 120_000)).text();
   try {
     return await text(url).catch(async (error) => {

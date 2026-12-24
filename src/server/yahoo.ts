@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "../shared/corrections.ts";
 import { withLostDays } from "./lost-day.ts";
-import { foundSplits, isLarge, judgeJump, openSince } from "./found-splits.ts";
+import { foundSplits, isLarge, judgeJump, openSince, type DayAsked } from "./found-splits.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { lastClosedSession } from "../shared/calendar.ts";
@@ -56,13 +56,14 @@ export function repaired(raw: History): History {
   return { ...all, bars: since ? bars.filter((b) => b.time >= since) : bars, splits };
 }
 
-/** The close before `day` on that day's shares; null once Yahoo's latest day is another one, or has no prices. */
-async function closeBefore(client: typeof get, symbol: string, day: string): Promise<number | null> {
+/** The close before `day` on that day's shares, and its volume by the head; null once Yahoo's latest day is another one, or has no prices. */
+async function closeBefore(client: typeof get, symbol: string, day: string): Promise<DayAsked | null> {
   const answer = await oneDay(client, symbol);
   const [result] = answer.chart.result ?? [];
   // Without this, `parseChart` would say that the stock has no prices at all.
   if (!result?.timestamp) return null;
-  return parseChart(symbol, answer).bars.at(-1)?.time === day ? result.meta.chartPreviousClose ?? null : null;
+  const { chartPreviousClose: close, regularMarketVolume: volume = null } = result.meta;
+  return close && parseChart(symbol, answer).bars.at(-1)?.time === day ? { close, volume } : null;
 }
 
 /** `repaired`; but where the latest day is far from the one before, or alone, Yahoo is asked whether it began with a split. */

@@ -2,6 +2,7 @@
 import { isOfRange } from "./day-range.ts";
 import { sessionBefore } from "./calendar.ts";
 import type { Bar, History, Split } from "./types.ts";
+import { NOT_KNOWN } from "./volume.ts";
 
 /** Yahoo's answer about daily prices. */
 export interface ChartAnswer {
@@ -15,6 +16,8 @@ export interface ChartAnswer {
         /** The latest price of regular trading, and its time in seconds: after the close, that day's close. */
         regularMarketPrice?: number;
         regularMarketTime?: number;
+        /** The volume so far, and for good that of soon after the close. */
+        regularMarketVolume?: number;
         /** Today's session, or the last one, in seconds. */
         currentTradingPeriod?: { regular?: { end: number } };
       };
@@ -51,7 +54,8 @@ export function eachOnce(splits: Split[]): Split[] {
 
 /**
  * The closes as they are, but for the latest day. For some hours of the evening Yahoo leaves out the close
- * there and nothing else, and has it only in the answer's head, with the time of that day.
+ * there, and has it only in the answer's head, with the time of that day. The volume beside it isn't the day's then, but
+ * what the head had soon after the close, up to 14% too low.
  */
 function closesOf({ meta, timestamp = [], indicators }: Result, day: (seconds: number) => string): (number | null)[] {
   const { close, high, low } = indicators.quote[0]!, last = timestamp.length - 1;
@@ -92,6 +96,14 @@ export function withDay(all: History, day: string, one: ChartAnswer, isFar: (bar
   return isRight ? { ...all, bars } : all;
 }
 
+/** Says of the latest day that it's still trading, or else that its volume isn't known where its close `isHeads`. */
+function markLast(bars: ReadonlyMap<string, Bar>, { meta, timestamp = [] }: Result, { day, now, isHeads }: { day: (seconds: number) => string; now: number; isHeads: boolean }): void {
+  const end = meta.currentTradingPeriod?.regular?.end, today = end && now < end * 1000 ? bars.get(day(end)) : undefined;
+  if (today) today.partial = true;
+  const last = isHeads ? bars.get(day(timestamp.at(-1)!)) : undefined;
+  if (last && !last.partial) last.volume = NOT_KNOWN;
+}
+
 export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()): History {
   const result = answer.chart.result?.[0];
   if (!result?.timestamp) throw new Error(`No prices for ${symbol}`);
@@ -109,11 +121,7 @@ export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()
       time, open: round(open), high: round(top), low: round(bottom), close: round(close), volume: quote.volume[i] ?? 0,
     });
   });
-  const end = result.meta.currentTradingPeriod?.regular?.end;
-  if (end && now < end * 1000) {
-    const today = bars.get(day(end));
-    if (today) today.partial = true;
-  }
+  markLast(bars, result, { day, now, isHeads: closes !== quote.close });
   const splits = eachOnce(Object.values(result.events?.splits ?? {})
     .filter((s) => isShareSplit(s.numerator, s.denominator))
     .map((s) => ({ date: day(s.date), ratio: s.numerator / s.denominator }))
