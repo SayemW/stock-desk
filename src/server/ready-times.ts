@@ -7,15 +7,15 @@ db.exec("CREATE TABLE IF NOT EXISTS evenings (kind TEXT, day TEXT, minutes INTEG
 
 /** So many evenings count. */
 const EVENINGS = 5;
-/** Prices are final an hour and a quarter after the close; an app started later than that shows nothing of the pace. */
-const FINAL = 75 * 60_000;
+/** The ratings go by the prices of some minutes after the close, and the figures come after the final ones; an app started later than that shows nothing of the pace. */
+const BEGUN = { ratings: 5 * 60_000, figures: 75 * 60_000 };
 /** Ready later than that, something was in the way. */
 const MOST = 6 * 60;
 
 /** That day's data is in use here from now on. Counts only for the latest session, and where the app has been running since its prices were due. */
 export function noteReady(kind: keyof DataTimes, day: string, now = Date.now(), started = now - process.uptime() * 1000): void {
   const minutes = Math.round((now - closedAt(day)) / 60_000);
-  if (day !== lastClosedSession(now) || started > closedAt(day) + FINAL || minutes > MOST) return;
+  if (day !== lastClosedSession(now) || started > closedAt(day) + BEGUN[kind] || minutes > MOST) return;
   db.prepare("INSERT OR IGNORE INTO evenings VALUES (?, ?, ?)").run(kind, day, minutes);
 }
 
@@ -27,8 +27,8 @@ function middle(kind: keyof DataTimes): number | null {
 
 export const dataTimes = (): DataTimes => ({ ratings: middle("ratings"), figures: middle("figures") });
 
-/** Worked out and not measured: prices are asked for 75 minutes after the close, and the release is out after about 100. For an app's first evening. */
-const USUAL = { ratings: 90, figures: 110 };
+/** Worked out and not measured: all prices are asked for from 5 minutes after the close on, which takes some minutes, and the release is out after about 100. For an app's first evening. */
+const USUAL = { ratings: 15, figures: 110 };
 
 /** For the app at home, which has always a time to name. The night's files say their own. */
 export function homeTimes(): DataTimes {

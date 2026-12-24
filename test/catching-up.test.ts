@@ -1,7 +1,7 @@
 // The app at home after days off: which prices it asks for, and what it stores.
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
-import { catchUp, fillLost, lacking, lostAmong } from "../src/server/catch-up.ts";
+import { beforeEach, test, type TestContext } from "node:test";
+import { catchUp, dueSession, fillLost, lacking, lostAmong } from "../src/server/catch-up.ts";
 import { hasCloses } from "../src/server/closes.ts";
 import { barsOf, bulkStatus, saveBars, storedExtras } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
@@ -130,12 +130,13 @@ test("a day that Yahoo has lost for all is asked for with a few stocks, until it
   const whole = new Map(yahoo), lose = (b: Bar) => (b.time === "2026-12-21" ? { ...b, volume: 0 } : b);
   for (const [symbol, bars] of yahoo) yahoo.set(symbol, bars.map(lose));
   store(DUE);
-  db.exec("UPDATE prices SET fetched_at = 1");
+  const failed = db.prepare("UPDATE prices SET outcome = 'failed', fetched_at = ?"), final = closedAt(DUE) + 80 * 60_000;
+  failed.run(final);
   db.exec(`INSERT INTO fetched SELECT symbol, '${DUE}', '${DUE}' FROM prices`);
   await catchUp(NAMES, steps);
   assert.equal(count("month"), 20);
   for (const [symbol, bars] of whole) yahoo.set(symbol, bars);
-  db.exec("UPDATE prices SET fetched_at = 1");
+  failed.run(final);
   await catchUp(NAMES, steps);
   assert.ok(NAMES.every((s) => barsOf(s).every(hasVolume)));
 });
@@ -329,4 +330,57 @@ test("a stock with its last days alone though it has traded for years is fetched
   assert.equal(await wholeOf({}), 1);
   isRight("C7");
   assert.equal(barsOf("C8").length, 1, "this one is new");
+});
+
+/** Minutes after the close. */
+const past = (minutes: number) => closedAt(DUE) + minutes * 60_000;
+/** Looks so long after the close, with the clock of the store there too. Gives what was asked. */
+async function lookAt(t: TestContext, minutes: number, given: object = {}) {
+  t.mock.method(Date, "now", () => past(minutes));
+  asked = [];
+  await catchUp(NAMES, { ...steps, now: past(minutes), ...given });
+  return asked;
+}
+/** The closing auction of some comes late. */
+const moveCloses = () => { for (const symbol of NAMES.slice(0, 10)) yahoo.set(symbol, yahoo.get(symbol)!.map((b) => (b.time === DUE ? { ...b, close: b.close + 0.5, volume: b.volume * 2 } : b))); };
+
+test("some minutes after the close the new day comes in the short form alone, and all of it once more when it's final", async (t) => {
+  store("2026-12-22");
+  // One that may have paid, too.
+  db.prepare("UPDATE prices SET dividends = ? WHERE symbol = 'C39'").run(JSON.stringify(["2026-03-24", "2026-06-23", "2026-09-22"].map((date) => ({ date, amount: 1 }))));
+  assert.equal(dueSession(past(4)), "2026-12-22");
+  assert.deepEqual([await lookAt(t, 6), lastDays(NAMES), lacking()], [["latest 20", "latest 20"], [DUE], 0]);
+  assert.deepEqual(await lookAt(t, 66), [], "not again before it's final");
+  moveCloses();
+  const second = await lookAt(t, 76);
+  assert.deepEqual([second.filter((a) => a.startsWith("latest")).length, second.includes("month C39"), second.filter((a) => a.startsWith("whole")).length], [2, true, 2]);
+  NAMES.forEach(isRight);
+  assert.deepEqual(await lookAt(t, 140), []);
+});
+
+test("where the final prices can't be had, those from right after the close stay, count, and are asked for again", async (t) => {
+  store("2026-12-22");
+  await lookAt(t, 6);
+  moveCloses();
+  await assert.rejects(lookAt(t, 76, { client: async () => { throw new HttpError(429, "refused"); } }), /refused/);
+  assert.deepEqual([lastDays(NAMES), lacking(), bulkStatus(NAMES, false, lacking()).complete], [[DUE], 0, true]);
+  await lookAt(t, 91);
+  NAMES.forEach(isRight);
+});
+
+test("what was fetched whole before the prices were final is asked for once more, too", async (t) => {
+  store(DUE);
+  db.prepare("UPDATE prices SET fetched_at = ?").run(past(30));
+  moveCloses();
+  const got = await lookAt(t, 80);
+  assert.equal(got.filter((a) => a.startsWith("latest")).length, 2);
+  NAMES.forEach(isRight);
+});
+
+test("one that didn't trade is left alone right after the close, and one that split comes by itself", async (t) => {
+  store("2026-12-22");
+  yahoo.set("C7", yahoo.get("C7")!.map((b) => ({ ...b, close: b.close / 4, high: b.high / 4, low: b.low / 4 })));
+  const night = atNight(["C8"]);
+  assert.deepEqual(await lookAt(t, 6, { client: night.client }), ["latest 20", "latest 20", "month C7"]);
+  assert.equal(lacking(), 0);
 });
