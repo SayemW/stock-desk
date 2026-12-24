@@ -103,11 +103,18 @@ test("one that was cut off leaves what is in use, and goes on from there", (t) =
 
 test("files that don't arrive as they were sent never come into use", (t) => {
   quiet(t);
-  const { state, ask, manifest } = github(), first = evening(22), next = evening(23);
+  const { files, state, ask, manifest } = github(), first = evening(22), next = evening(23);
   putData(first.dir, first.manifest, ask);
   state.spoilt = "ratings-2026-12-23";
   assert.throws(() => putData(next.dir, next.manifest, ask), /Didn't arrive whole: ratings-2026-12-23/);
   assert.equal(manifest().day, "2026-12-22");
+  // As after an upload that was cut off half way: the next try takes that one away first.
+  state.spoilt = "";
+  putData(next.dir, next.manifest, ask);
+  assert.equal(manifest().day, "2026-12-23");
+  const [ratings] = manifest().files.filter((f) => f.kind === "ratings");
+  files.set(ratings!.name, "half");
+  assert.throws(() => putData(next.dir, next.manifest, ask), /in use and isn't what it should be/, "but none that somebody may be reading");
 });
 
 test("the newest seven builds stay, with every file that a kept manifest names, and nothing of another kind goes", (t) => {

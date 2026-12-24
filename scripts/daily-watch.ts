@@ -20,6 +20,10 @@ export function trouble(day: string | null, now: number, run: string): string | 
   return missing && `The data of ${missing} is missing: ${run}`;
 }
 
+/** A build by hand to mend a day that is out: where it fails, the day is there all the same, and nothing else would tell. */
+export const unmended = (forced: boolean, result: string, run: string): string | null =>
+  (forced && result !== "success" ? `A day was to be built once more, and that failed: ${run}` : null);
+
 /** What to do with the issue there is, if there is one. Later news changes its text, which sends no mail. */
 export function nextStep(open: Issue | undefined, problem: string | null, day: string | null): Step {
   if (problem) return !open ? { do: "open", body: problem } : open.body === problem ? null : { do: "edit", number: open.number, body: problem };
@@ -38,10 +42,10 @@ function act(step: NonNullable<Step>, gh: (args: string[], input?: string) => st
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const gh = (args: string[], input?: string) => execFileSync("gh", args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "inherit"] });
-  const { RUN = "" } = process.env;
+  const { RUN = "", FORCE = "", RESULT = "" } = process.env;
   // A day that was taken back is missing, too.
   const day = dataNow((...args) => gh(args))?.day ?? null;
-  const problem = trouble(day, Date.now(), RUN);
+  const problem = trouble(day, Date.now(), RUN) ?? unmended(FORCE === "true", RESULT, RUN);
   const [open] = JSON.parse(gh(["issue", "list", "--label", LABEL, "--state", "open", "--json", "number,body"])) as Issue[];
   const step = nextStep(open, problem, day);
   console.log(problem ?? `All is well: the newest data is of ${day}.`);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newestDay } from "../scripts/daily-releases.ts";
-import { nextStep, trouble } from "../scripts/daily-watch.ts";
+import { nextStep, trouble, unmended } from "../scripts/daily-watch.ts";
 
 const at = Date.parse;
 
@@ -23,4 +23,10 @@ test("one issue is opened, changed and closed, and nothing is done where nothing
   assert.deepEqual(nextStep({ number: 7, body: first }, later, "2026-12-21"), { do: "edit", number: 7, body: later });
   assert.deepEqual(nextStep({ number: 7, body: first }, null, "2026-12-22"), { do: "close", number: 7, body: "All is well again: the data of 2026-12-22 is out." });
   assert.equal(nextStep(undefined, null, "2026-12-22"), null);
+});
+
+test("a build by hand that was to mend a day and failed is told, any other failure only by the missing day", () => {
+  assert.equal(unmended(true, "failure", "run"), "A day was to be built once more, and that failed: run");
+  assert.equal(unmended(true, "success", "run"), null);
+  assert.equal(unmended(false, "failure", "run"), null);
 });

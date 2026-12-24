@@ -71,10 +71,25 @@ function tidy(ask: Gh, folder: string, inUse: Manifest) {
   for (const name of outworn((assets(ask) ?? []).map((a) => a.name), manifests, inUse)) ask("release", "delete-asset", DATA_TAG, name, "--yes");
 }
 
+/** The two manifests that readers ask for, in their order; fewer where one is missing. */
+function inUse(ask: Gh): (Manifest | null)[] {
+  const names = new Set(assets(ask)?.map((a) => a.name));
+  return MANIFESTS.filter((one) => names.has(one)).map((name) => readManifest(JSON.parse(ask("release", "download", DATA_TAG, "--pattern", name, "--output", "-"))));
+}
+
 /** The manifest in use; null without one. */
-export function dataNow(ask: Gh): Manifest | null {
-  const names = new Set(assets(ask)?.map((a) => a.name)), name = MANIFESTS.find((one) => names.has(one));
-  return name ? readManifest(JSON.parse(ask("release", "download", DATA_TAG, "--pattern", name, "--output", "-"))) : null;
+export const dataNow = (ask: Gh): Manifest | null => inUse(ask)[0] ?? null;
+
+/** Takes away what an upload that was cut off left half there of these files: GitHub refuses the name a second time. Never one that somebody may be reading. */
+function clearHalf(ask: Gh, paths: readonly string[]) {
+  const there = assets(ask) ?? [], names = new Set(there.map((a) => a.name));
+  const half = unlike(paths, there).map((path) => path.split(/[\\/]/).at(-1)!).filter((name) => names.has(name));
+  if (!half.length) return;
+  const read = new Set(inUse(ask).flatMap((m) => m?.files.map((f) => f.name) ?? []));
+  for (const name of half) {
+    if (read.has(name)) throw new Error(`${name} is in use and isn't what it should be`);
+    ask("release", "delete-asset", DATA_TAG, name, "--yes");
+  }
 }
 
 /** Whether a day was put out, also where it was taken back since: it isn't made again by itself then. */
@@ -107,10 +122,10 @@ const filesFrom = ({ files }: Manifest) => OWN.exec(files[0]!.name)?.[1] ?? "";
  * has the bad one would keep it.
  */
 export function putDataBack(day: string | null, ask: Gh, now = new Date()): Manifest {
-  const folder = mkdtempSync(join(tmpdir(), "stock-desk-data-")), inUse = dataNow(ask);
+  const folder = mkdtempSync(join(tmpdir(), "stock-desk-data-")), bad = dataNow(ask);
   try {
-    if (!inUse) throw new Error("No day is out");
-    const before = [...kept(ask, join(folder, "old")).values()].filter((m) => filesFrom(m) < filesFrom(inUse) && (!day || m.day === day));
+    if (!bad) throw new Error("No day is out");
+    const before = [...kept(ask, join(folder, "old")).values()].filter((m) => filesFrom(m) < filesFrom(bad) && (!day || m.day === day));
     const good = before.sort((a, b) => filesFrom(b).localeCompare(filesFrom(a)))[0];
     if (!good) throw new Error(day ? `No build of ${day} from before the one in use is kept` : "There is no build before the one in use");
     const there = new Set(assets(ask)?.map((a) => a.name)), lost = good.files.filter((f) => !there.has(f.name));
@@ -139,6 +154,7 @@ export function putData(dir: string, manifest: Manifest, ask: Gh) {
       ask("release", "create", DATA_TAG, "--target", FIRST_COMMIT, "--prerelease", "--latest=false", "--title", "What Stock Desk reads each day",
         "--notes", "Company figures and ratings. Stock Desk fetches them by itself: there's nothing here to download or install.");
     }
+    clearHalf(ask, [...files, own]);
     upload(ask, [...files, own]);
     // Until here nobody sees any of it.
     exchange(ask, folder, named);

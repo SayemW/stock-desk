@@ -99,6 +99,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FORCE: ${{ inputs.force || false }}
+          RESULT: ${{ needs.build.result }}
   # Makes the night's files anew from the release and Yahoo's prices, and sends them: nothing with prices in it
   # is handed from one job to the other. After a build that had nothing to do it looks all the same, so that a
   # night that couldn't be sent is made up for.
