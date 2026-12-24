@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { told } from "../scripts/host-tool.ts";
-import { faultOf, lookOnce, shut } from "../scripts/look.ts";
+import { faultOf, lookOnce, shut, nightsSent } from "../scripts/look.ts";
 import { isDue, isEarlyDue } from "../src/shared/night-due.ts";
 import { putBack } from "../scripts/put-back.ts";
 import { send, steps, waitsFor } from "../scripts/upload.ts";
@@ -95,6 +95,13 @@ test("an address that mustn't be there is an error, however well the app looks, 
     assert.deepEqual(sent, ["POST", night, { enabled: false, previews_enabled: false }]);
   }
   assert.deepEqual((await closed("code", { enabled: true, previews_enabled: true })).sent, ["POST", code, { enabled: true, previews_enabled: false }]);
+});
+
+test("when the last nights went online comes from the host's own list, and only names of nights get out of it", async (t) => {
+  const deployments = [["a", "2026-12-24T01:00:00Z", 100], ["b", "2026-12-23T22:50:00Z", 100], ["c", "2026-12-22T01:00:00Z", 50], ["d", "2026-12-21T01:00:00Z", 100]].map(([version_id, created_on, percentage]) => ({ created_on, versions: [{ version_id, percentage }] }));
+  const messages: Record<string, string> = { a: "2026-12-23-f1-0055", b: "2026-12-23-f1-2245-early", d: "somebody's own words" };
+  t.mock.method(globalThis, "fetch", async (url: string) => Response.json({ result: url.endsWith("/deployments") ? { deployments } : { annotations: { "workers/message": messages[url.split("/").at(-1)!] } } }));
+  assert.deepEqual(await nightsSent(), [{ name: messages.a, at: Date.parse("2026-12-24T01:00:00Z") }, { name: messages.b, at: Date.parse("2026-12-23T22:50:00Z") }]);
 });
 
 test("the code waits for a night that it can read", () => {

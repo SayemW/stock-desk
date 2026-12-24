@@ -128,6 +128,9 @@ history. It looks at each stock's month once more, for
 what Yahoo has mended since. Without a history there's no early night, and `night` fetches every stock whole and leaves a new one. Where that way fails or hangs, it's made as before there was a history, and the job ends red. Where the form
 of the files changes there's no early night either. All that touch the history or the night's files wait for each other, in the group `upload-night`.
 
+**When the next evening's data can be expected** is in the market's file, in minutes after the close. The step that looks which night is online also asks when
+the last ones went online, and `scripts/night-times.ts` takes the middle one of up to five evenings that went the same way. With fewer than three it's a fixed number.
+
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
 the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the
 code put back, the other one has to go back too.

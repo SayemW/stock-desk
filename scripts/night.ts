@@ -3,6 +3,7 @@
 // It leaves there `files/`, the night's `name`, and `past.sql` with the latest PAST_DAYS (see ready-past.ts).
 // With HISTORY_FOLDER it goes on from the kept history there, and leaves there what the evening adds (history.ts).
 // With `early` the figures may be those of the release before, as SEC's part takes longer: the night's name says so then.
+// With SENT, the file that night-due.ts leaves, it says when the next evening's data can be expected.
 // It asks SEC nothing and needs no key. All of it holds prices: it goes to the host and nowhere else.
 // Ends with an error unless the night is whole, and then nothing is to be sent.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -11,11 +12,13 @@ import { setTimeout } from "node:timers/promises";
 import { checkDay, takeIndexes } from "./daily-facts.ts";
 import { loadKept, saveEvening } from "./history-file.ts";
 import { mustBeNew, writeSet } from "./ready.ts";
+import { loadSent, timesOf } from "./night-times.ts";
 import { readCount, writePast } from "./ready-past.ts";
 import { allBars, download } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { takeEvening } from "../src/server/evening.ts";
 import { allFound, isLarge, openOn, takeFound, type Found } from "../src/server/found-splits.ts";
+import { setTimes } from "../src/server/ready-times.ts";
 import { takeOwners } from "../src/server/owners.ts";
 import { publishedState, updatePublished } from "../src/server/published.ts";
 import { ownRanks, rank, storedIndex } from "../src/server/refresh.ts";
@@ -107,6 +110,9 @@ await downloadShareCounts(all, { progress: progress("Share counts") });
 await rank();
 const { failed } = checkDay(db, { session, symbols, index: await storedIndex(), rankings: ownRanks() });
 console.log(`${session} is whole; ${failed.length} stocks keep older prices or figures.`);
+// By the way that this night was made, as the next one goes the same.
+const sent = loadSent(process.env.SENT);
+if (sent) setTimes(session, timesOf(sent, !!historyFolder));
 mkdirSync(folder, { recursive: true });
 await writeSet(join(folder, "files"));
 if (howMany) await writePast(join(folder, "past.sql"), howMany);

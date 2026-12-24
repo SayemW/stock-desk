@@ -26,3 +26,9 @@ function middle(kind: keyof DataTimes): number | null {
 }
 
 export const dataTimes = (): DataTimes => ({ ratings: middle("ratings"), figures: middle("figures") });
+
+/** In place of what was measured here, as where the night's files are made: that machine is a new one each time. */
+export function setTimes(day: string, { ratings, figures }: DataTimes): void {
+  db.exec("DELETE FROM evenings");
+  for (const [kind, minutes] of Object.entries({ ratings, figures })) if (minutes !== null) db.prepare("INSERT INTO evenings VALUES (?, ?, ?)").run(kind, day, minutes);
+}

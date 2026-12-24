@@ -6,6 +6,8 @@ export const WORKERS = { code: { name: "stock-desk", config: "wrangler.jsonc" },
 
 const API = process.env.CLOUDFLARE_API_BASE_URL ?? "https://api.cloudflare.com/client/v4";
 const WAIT = 5_000, TRIES = 24;
+/** Two an evening, for the last five and some made once more. */
+const NIGHTS = 12;
 
 /** The host's numbers for a Worker that isn't there. Any other 404, as for a wrong account, is an error. */
 const NO_WORKER = /"code":\s*(10007|10090)\b/;
@@ -26,6 +28,14 @@ export async function versionsOf(worker: string): Promise<string[]> {
   const found = await ask<{ deployments: { created_on: string; versions: { version_id: string; percentage: number }[] }[] }>(`scripts/${worker}/deployments`);
   const all = [...found?.deployments ?? []].sort((a, b) => b.created_on.localeCompare(a.created_on));
   return all.map(({ versions }) => versions.find((v) => v.percentage === 100)?.version_id ?? "");
+}
+
+/** The nights that the host still lists, by name, with the moment each went online. */
+export async function nightsSent(): Promise<{ name: string; at: number }[]> {
+  const found = await ask<{ deployments: { created_on: string; versions: { version_id: string; percentage: number }[] }[] }>(`scripts/${WORKERS.night.name}/deployments`);
+  const all = (found?.deployments ?? []).filter(({ versions }) => versions[0]?.percentage === 100).slice(0, NIGHTS);
+  return (await Promise.all(all.map(async ({ created_on: at, versions }) => ({ name: await messageOf(WORKERS.night.name, versions[0]!.version_id) ?? "", at: Date.parse(at) }))))
+    .filter(({ name }) => /^[\w-]+$/.test(name));
 }
 
 /** What the upload of a version was given to carry. */
