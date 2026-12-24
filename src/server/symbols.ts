@@ -12,8 +12,10 @@ function notStock(security: string): boolean {
   if (/\b(warrants?|rights?|notes|debentures?)\b/i.test(security)) return true;
   // A bank's debt that follows an index. The exchange doesn't mark it as a fund.
   if (/\bETNs?\b/.test(security)) return true;
+  // Bonds, also those a trust has wrapped up in shares of its own. SEC knows them by the company that issued them.
+  if (/\bmortgage bonds\b|\bSTRATS\b|\bCorTS\b|\bABS\b.*\bcerts\b|\basset-backed\b/i.test(security)) return true;
   // Not just "preferred": Preferred Bank's common stock is a stock.
-  if (/\bpreferred (stock|shares?|securities|units?|class)\b|\bpreferred\b.*\bfund\b/i.test(security)) return true;
+  if (/\bpreference shares\b|\bpreferred (stock|shares?|securities|units?|class)\b|\bpreferred\b.*\bfund\b/i.test(security)) return true;
   // Partnerships' units are their shares; a blank-check company's unit is a bundle.
   return /\bunits?\b/i.test(security) && !/common units|depositary units|limited partner/i.test(security);
 }
