@@ -191,6 +191,16 @@ stock.dividends: null
 stock.dividends[].amount: number
 stock.dividends[].date: string
 stock.exchange: string
+stock.filed?.quarters[].end: string
+stock.filed?.quarters[].eps: null | number
+stock.filed?.quarters[].epsChange: null | number
+stock.filed?.quarters[].epsDerived: boolean
+stock.filed?.quarters[].epsFromLoss?: boolean
+stock.filed?.years[].end: string
+stock.filed?.years[].eps: null | number
+stock.filed?.years[].epsChange: null | number
+stock.filed?.years[].epsDerived: boolean
+stock.filed?.years[].epsFromLoss?: boolean
 stock.firstTrade: null | string
 stock.fund?: string
 stock.measured.before.close: number
@@ -260,3 +270,5 @@ stock.strengthBefore[].rank: null | number
 stock.symbol: string
 stock.unrated?: string
 stock.updated: null | string
+stock.yahooCount?.day: string
+stock.yahooCount?.shares: number

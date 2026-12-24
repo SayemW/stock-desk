@@ -31,6 +31,8 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
   the history is asked for when somebody looks further back.
 - **One file holds the last close of every stock: `first`,** as the list sorts and screens by it. Past days hold that day's.
 - A length nobody made a file for is said to be missing, not guessed.
+- **A stock's file also has what only a past day needs:** Yahoo's count of the shares (`yahooCount`), and the filed earnings per share where today estimates stand in their
+  place (`filed`). The company of a past day is made from what was filed by then, not cut from today's: `src/shared/past-company.ts`, for the app at home and the page alike.
 - **Every file with a price goes through the sign-in check,** `first`, `table`, `period` and `past` too. A new kind of file is closed until somebody opens it.
 - Files are zipped the night before and handed on unread.
 - **`past/DAY` is in a database of its own (D1, `migrations-past`), not among the files,** which are sent anew each night. A day is 11 rows of zipped text, about 1 MB; 250 days are about 240 MB of the 500 that a free database holds. A person can open 40 different ones a day, as each has a price of every stock.
