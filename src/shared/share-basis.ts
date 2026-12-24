@@ -28,6 +28,7 @@ function pairsOver<R extends Said>({ date, ratio }: Split, rows: readonly R[]): 
 /**
  * Without the figures that are on other shares than the rest. Where nothing from before a split fits what was said after it, all from
  * before it is left out, and `isOff`: a growth over that time is none. Where only one release doesn't fit, its year before is.
+ * That takes in DuPont (DD), whose shares are right: a part went off by about the size of the split, and the figures from before are another company's.
  */
 export function onSameShares<R extends Said>(splits: readonly Split[], all: Rows<R>): Rows<R> & { isOff: boolean } {
   let { rows, older, years } = all, isOff = false;
