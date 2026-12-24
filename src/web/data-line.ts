@@ -4,7 +4,7 @@ import { missingDay } from "../shared/due.ts";
 import { easternHour, easternTime } from "../shared/eastern.ts";
 import type { DataTimes } from "../shared/types.ts";
 import type { Known, Sign } from "./arriving.ts";
-import type { Expected } from "./files.ts";
+import type { Expected } from "./expected.ts";
 import { dayText, shortDay } from "./format.ts";
 
 export interface State extends Known {

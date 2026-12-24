@@ -4,7 +4,8 @@ import type { Market } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { doneAfter, signOf, type Known, type Sign } from "./arriving.ts";
 import { asOf, cardOf, isNear, lineOf, type State } from "./data-line.ts";
-import { expectedNow, lookOftenWhile } from "./files.ts";
+import { expectedNow, readExpected } from "./expected.ts";
+import { lookOftenWhile } from "./files.ts";
 import { el } from "./format.ts";
 import { opensUnder } from "./menu.ts";
 import { pastDay } from "./past.ts";
@@ -151,7 +152,8 @@ export function makeStatus(box: HTMLButtonElement) {
     if (done) timer = window.setTimeout(() => { timer = undefined; look(); }, SHOWN);
     fillCard();
   }
-  document.addEventListener("expected", look);
+  readExpected();
+  document.addEventListener("expected", () => { readExpected(); look(); });
   addEventListener("online", look);
   addEventListener("offline", () => setTimeout(look, MOMENT));
   setInterval(look, LOOK);
