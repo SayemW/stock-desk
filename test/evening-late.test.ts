@@ -54,6 +54,13 @@ test("the clock keeps it, once a look, and the answer about the night carries it
   assert.match((await makeExpected({ DB })(at("20:00")))!, /^2026-12-24 - /);
 });
 
+test("a build by hand of a session that's online already announces nothing", async () => {
+  const { d1: DB } = testD1(), asked: string[] = [], NIGHT = { fetch: async () => new Response("2026-12-24-f1-2115") };
+  const env = { DB, NIGHT, ADDRESS: "https://desk.example.com", GITHUB_START: "the-key" } as unknown as Env;
+  assert.equal(await startBuild(env, at("22:17"), async (address) => { asked.push(address); return Response.json({}); }), null);
+  assert.deepEqual([asked, await makeExpected({ DB })(at("22:18"))], [[], null]);
+});
+
 test("without its table the night's name is answered all the same", async () => {
   assert.equal(await makeExpected({ DB: { prepare: () => { throw new Error("no such table"); } } as never })(at("19:38")), null);
 });
