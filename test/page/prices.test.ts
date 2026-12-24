@@ -106,14 +106,20 @@ test("in the night the rows next to those in view are asked for as well", async 
 });
 
 test("with less room the figures go first, and both prices stay whole", async () => {
-  for (const width of [1100, 900, 390]) {
+  // On a phone also in a wide font, and with the day before both times, as in the morning.
+  const wide = async () => {
+    await page.tab.addStyleTag({ content: "#last { font-family: 'DejaVu Sans', Verdana, sans-serif; letter-spacing: 0.4px; }" });
+    await page.tab.evaluate(() => { document.querySelector("#last small")!.textContent = "After hours, 22 Dec, 5:57 PM ET"; });
+  };
+  for (const [width, isWide] of [[1100], [900], [390], [390, true], [320, true]] as const) {
     await page.tab.setViewportSize({ width, height: 900 });
+    if (isWide) await wide();
     const whole = await page.tab.evaluate(() => [...document.querySelectorAll("#last > div")].every((block) => {
       const { left, right, bottom } = block.getBoundingClientRect(), band = document.querySelector("#masthead")!.getBoundingClientRect();
       return left >= 0 && right <= innerWidth && bottom <= band.bottom && block.scrollWidth <= block.clientWidth + 1;
     }));
-    await picture(`night-${width}`);
-    assert.ok(whole, `at ${width}`);
+    await picture(`night-${width}${isWide ? "-wide" : ""}`);
+    assert.ok(whole, `at ${width}${isWide ? ", in a wide font" : ""}`);
   }
   assert.deepEqual(page.errors, []);
 });
