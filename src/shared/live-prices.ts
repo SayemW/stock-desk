@@ -8,6 +8,7 @@ import { HttpError } from "./http-error.ts";
 import { allowance } from "./allowance.ts";
 import { HOST, stale, type Patient } from "./patient.ts";
 import { withoutPartVolumes } from "./unknown-days.ts";
+import { NOT_KNOWN } from "./volume.ts";
 import { parseChart } from "./yahoo-chart.ts";
 
 /** How old the open stock's price may be, and the others', in ms: just under the page's own pace. */
@@ -24,11 +25,11 @@ const isIndex = (symbol: string) => symbol.startsWith("^");
 
 /**
  * What a day has beside its price, where Yahoo has all of it: a whole day's once it's over. The volume in an answer about
- * many stocks stays provisional then, for hours and by up to a tenth or more: 0, for "not known".
+ * many stocks stays provisional then, for hours and by a tenth or more for some.
  */
 function rest({ price: close, high, low, volume }: SparkDay, over: boolean): Pick<LiveQuote, "whole" | "soFar"> {
   if (high === null || low === null) return {};
-  if (over) return { whole: { close, high, low, volume: 0 } };
+  if (over) return { whole: { close, high, low, volume: NOT_KNOWN } };
   return volume === null ? {} : { soFar: { high, low, volume } };
 }
 

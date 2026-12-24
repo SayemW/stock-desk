@@ -8,6 +8,7 @@ import { sparkUrl } from "../src/shared/spark.ts";
 import { atPrice, newestAt, phaseAt, settledAt, splitSince, withPrice, withToday, type LiveAnswer, type Phase } from "../src/shared/live.ts";
 import { sessionBefore } from "../src/shared/calendar.ts";
 import { easternTime } from "../src/shared/eastern.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -58,7 +59,7 @@ test("reads a price and its change, and leaves out what has none", () => {
   const answer = { spark: { result: [spark("BRK-B", 110, TRADING), empty] } };
   const quote = { price: 110, change: 10, at: TRADING };
   assert.deepEqual([...parseSpark(["BRK.B", "GONE", "EMPTY"], answer, false)], [["BRK.B", { ...quote, soFar: { high: 112, low: 99, volume: 7000 } }]]);
-  assert.deepEqual([...parseSpark(["BRK.B"], answer, true)], [["BRK.B", { ...quote, whole: { close: 110, high: 112, low: 99, volume: 0 } }]], "its volume is provisional then");
+  assert.deepEqual([...parseSpark(["BRK.B"], answer, true)], [["BRK.B", { ...quote, whole: { close: 110, high: 112, low: 99, volume: NOT_KNOWN } }]], "its volume is provisional then");
   assert.equal(parseSpark(["A"], { spark: { result: null } }, true).size, 0);
 });
 
@@ -190,7 +191,7 @@ test("once the day is over a row's volume isn't known, but for the open stock's,
   const { state, live } = fake(at("2026-12-22T21:10:20Z"));
   state.traded = at("2026-12-22T21:00:00Z");
   const { quotes, today } = await live({ symbols: ["AAPL", "AXP"], open: "AAPL" });
-  assert.deepEqual(quotes.AXP!.whole, { close: 105, high: 112, low: 99, volume: 0 });
+  assert.deepEqual(quotes.AXP!.whole, { close: 105, high: 112, low: 99, volume: NOT_KNOWN });
   assert.equal(today!.bar.partial, undefined);
   assert.deepEqual(quotes.AAPL!.whole, { close: 103, high: 104, low: 99, volume: 5000 });
   assert.equal(quotes.AAPL!.price, 103);
