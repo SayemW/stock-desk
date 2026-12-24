@@ -82,3 +82,9 @@ test("where tables disagree, those with the official figure that's known count",
   assert.deepEqual(read(all + part, 1.06, 0.9).adjusted, { now: 1.56, before: 1.4 });
   assert.match(read(all + part, null, null).how, /^not sure: several/);
 });
+
+test("in a text a comparable figure counts only where there's no plainly adjusted one", () => {
+  const official = "Diluted earnings per share $ 1.06 $ 0.90 18", comparable = "Comparable non-GAAP diluted earnings per share $ 1.56 $ 1.40 11";
+  assert.deepEqual(read(`<div>${official} ${comparable} end</div>`, 1.06, 0.9).adjusted, { now: 1.56, before: 1.4 });
+  assert.deepEqual(read(`<div>${official} ${comparable} Adjusted diluted earnings per share $ 1.60 $ 1.44 11 end</div>`, 1.06, 0.9).adjusted, { now: 1.6, before: 1.44 });
+});
