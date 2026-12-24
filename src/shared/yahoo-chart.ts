@@ -1,4 +1,5 @@
 // Reads Yahoo's answer about daily prices: on the server, and in the page where a function only hands it on.
+import { isOfRange } from "./day-range.ts";
 import { sessionBefore } from "./calendar.ts";
 import type { Bar, History, Split } from "./types.ts";
 import { NOT_KNOWN } from "./volume.ts";
@@ -60,9 +61,7 @@ function closesOf({ meta, timestamp = [], indicators }: Result, day: (seconds: n
   const { close, high, low } = indicators.quote[0]!, last = timestamp.length - 1;
   const { regularMarketPrice: price, regularMarketTime: at } = meta, most = high[last], least = low[last];
   if (close[last] != null || price == null || at == null || most == null || least == null) return close;
-  // Yahoo rounds the day's range and its price differently, by less than this.
-  const isWithin = price <= most * 1.0001 && price >= least * 0.9999;
-  return isWithin && day(at) === day(timestamp[last]!) ? close.with(last, price) : close;
+  return isOfRange(price, most, least) && day(at) === day(timestamp[last]!) ? close.with(last, price) : close;
 }
 
 export const dayIn = ({ meta }: Result) => {
@@ -116,8 +115,10 @@ export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()
     if (open == null || high == null || low == null || close == null) return;
     const round = (x: number) => Math.round(x * 10_000) / 10_000;
     const time = day(t);
+    // A close from the head was a price of the day, so the range takes it in.
+    const isHeads = quote.close[i] == null, top = isHeads ? Math.max(high, close) : high, bottom = isHeads ? Math.min(low, close) : low;
     bars.set(time, {
-      time, open: round(open), high: round(high), low: round(low), close: round(close), volume: quote.volume[i] ?? 0,
+      time, open: round(open), high: round(top), low: round(bottom), close: round(close), volume: quote.volume[i] ?? 0,
     });
   });
   markLast(bars, result, { day, now, isHeads: closes !== quote.close });
