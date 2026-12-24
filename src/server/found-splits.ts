@@ -5,6 +5,7 @@ import { lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { splitSince } from "../shared/live.ts";
 import { median } from "../shared/split-repair.ts";
 import type { Bar, History } from "../shared/types.ts";
+import { hasVolume } from "../shared/volume.ts";
 import { db } from "./db.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS found_splits
@@ -59,11 +60,17 @@ export function isLarge(bars: readonly Bar[]): boolean {
   return !!last && !!before && [last.open, last.close].some((x) => Math.abs(Math.log(x / before.close)) >= LARGE);
 }
 
-/** A real rise of that size comes with more trades than usual. One that doesn't looks like a split that Yahoo hasn't heard of. */
-function isCalmRise(bars: readonly Bar[]): boolean {
-  const last = bars.at(-1)!, rise = Math.log(Math.max(last.open, last.close) / bars.at(-2)!.close);
+/** What Yahoo's answer for the latest day alone says: the close before it, and the day's volume so far as its head has that. */
+export interface DayAsked { close: number; volume: number | null }
+
+/**
+ * A real rise of that size comes with more trades than usual. One that doesn't looks like a split that Yahoo hasn't heard of.
+ * Where the day's volume isn't known, `least` of it is: too low, but what is much even so is much.
+ */
+function isCalmRise(bars: readonly Bar[], least: number | null): boolean {
+  const last = bars.at(-1)!, volume = hasVolume(last) ? last.volume : least, rise = Math.log(Math.max(last.open, last.close) / bars.at(-2)!.close);
   const usual = median(bars.slice(-1 - WEEK, -1).map((b) => b.volume).filter((v) => v > 0));
-  return rise >= LARGE && (!usual || last.volume <= usual * Math.exp(rise / 2));
+  return rise >= LARGE && (!usual || volume === null || volume <= usual * Math.exp(rise / 2));
 }
 
 /** How many of the days' prices before make one of the new, by the close before that Yahoo gives; null where that's no split. */
@@ -83,13 +90,13 @@ const weekAfter = (day: string) => new Date(Date.parse(day) + LATE * 86_400_000)
 
 /**
  * For prices as Yahoo gave them, with a large jump on their latest day: remembers whether it's a split,
- * real or unexplained. `previousClose` asks Yahoo for the close before that day.
+ * real or unexplained. `ask` asks Yahoo for that day alone.
  * True if anything was found or is unexplained.
  */
-export async function judgeJump({ symbol, bars }: History, previousClose: () => Promise<number | null>, now = Date.now()): Promise<boolean> {
+export async function judgeJump({ symbol, bars }: History, ask: () => Promise<DayAsked | null>, now = Date.now()): Promise<boolean> {
   const last = bars.at(-1), before = bars.at(-2);
   if (!last || !before || last.partial || last.time !== lastClosedSession(now)) return false;
-  const close = await previousClose(), jump = Number(jumpInto(bars, bars.length - 1).toPrecision(3));
+  const asked = await ask(), close = asked?.close, jump = Number(jumpInto(bars, bars.length - 1).toPrecision(3));
   const forget = () => db.prepare("DELETE FROM open_jumps WHERE symbol = ? AND date = ?").run(symbol, last.time);
   const open = (until: string) => {
     db.prepare("INSERT OR REPLACE INTO open_jumps VALUES (?, ?, ?, ?)").run(symbol, last.time, jump, until);
@@ -97,7 +104,7 @@ export async function judgeJump({ symbol, bars }: History, previousClose: () => 
   };
   // Without an answer, as once the next session has begun, what was found before holds. Otherwise it's asked again while the day is the latest.
   if (!close) return !isKnown(symbol, last.time, jump) && open(weekAfter(last.time));
-  if (Math.abs(Math.log(close / before.close)) < SAME) return open(isCalmRise(bars) ? weekAfter(last.time) : REAL);
+  if (Math.abs(Math.log(close / before.close)) < SAME) return open(isCalmRise(bars, asked!.volume) ? weekAfter(last.time) : REAL);
   // With a day missing between, the two closes are of different days, and a ratio would be wrong.
   if (before.time !== sessionBefore(last.time)) return open(close > 1.9 * before.close ? EVER : weekAfter(last.time));
   const shares = sharesBy(before.close, close, jump);
