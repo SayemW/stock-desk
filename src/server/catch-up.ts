@@ -66,6 +66,8 @@ let missing: Set<string> | undefined;
 /** How many stocks' newest day is still to come; undefined before the first look. Those that didn't trade aren't among them. */
 export const lacking = () => missing?.size;
 
+const awaitNone = (untraded: Iterable<string>) => { for (const symbol of untraded) missing?.delete(symbol); };
+
 /** The stocks among `symbols` whose newest day is still to come. */
 function stillLacking(symbols: Iterable<string>, due: string, now: number): string[] {
   const sessions = lastSessions(due), without = withoutDay(due, now);
@@ -104,7 +106,6 @@ function tradedOn(due: string, last: string | undefined, symbol: string, now: nu
   const stored = barsOf(symbol).findLast((b) => !b.partial)?.time ?? "";
   if (last > stored) return true;
   noteUntraded(symbol, due, now);
-  missing?.delete(symbol);
   return false;
 }
 
@@ -130,6 +131,8 @@ async function takeLatest(symbols: readonly string[], { due, now, client, progre
     }
     if (symbols.length >= MANY) progress?.("closes", at + some.length, symbols.length);
   }
+  // Only now it shows whether so many are said not to have traded that it can't be.
+  awaitNone(untradedOn(due));
   return taken;
 }
 

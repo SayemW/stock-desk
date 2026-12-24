@@ -303,3 +303,14 @@ test("once the next session has begun, a stock without the day is asked for by i
   await catchUp(NAMES, given);
   assert.deepEqual([count("month"), count("latest"), lacking()], [0, 0, 0]);
 });
+
+test("where the last trades of very many are of the day before, Yahoo itself is behind, and none is believed", async () => {
+  store("2026-12-22");
+  const late = atNight(NAMES.slice(0, 30)), look = (hours: number) => catchUp(NAMES, { ...steps, ...late, now: NOW + hours * 3_600_000 });
+  await look(0);
+  assert.equal(lacking(), 30);
+  await look(1);
+  assert.equal(lacking(), 30, "nor when it says so again");
+  await catchUp(NAMES, { ...steps, now: NOW + 2 * 3_600_000 });
+  assert.deepEqual([lastDays(NAMES), lacking()], [[DUE], 0]);
+});
