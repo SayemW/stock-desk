@@ -8,8 +8,8 @@ import { test } from "node:test";
 import { checksum, newestOf, packageOf, readTrust, trusted } from "../desktop/description.ts";
 import { makeKeys, placeOf } from "../scripts/app-keys.ts";
 import { putBack, putOut } from "../scripts/app-publish.ts";
-import { appsOf, newsOf, readKey, seal, signedOf, signTexts, sourceNow, systems, tagOf, versionNow, writeTexts, zipOf, type ReleaseSource } from "../scripts/app-release.ts";
-import { about, checkSums, GUARDED, unread } from "../scripts/app-show.ts";
+import { appsOf, checkSums, downloads, DOWNLOADS, newsOf, readKey, seal, signedOf, signTexts, sourceNow, systems, tagOf, versionNow, writeTexts, zipOf, type ReleaseSource } from "../scripts/app-release.ts";
+import { about, GUARDED, unread } from "../scripts/app-show.ts";
 import { newestDay, surplus } from "../scripts/daily-releases.ts";
 
 const FEED = "https://updates.test/", SHA = "0123abc";
@@ -18,14 +18,17 @@ const text = (key: ReturnType<typeof pair>, half: "publicKey" | "privateKey") =>
   ? key.publicKey.export({ format: "der", type: "spki" }).toString("base64") : key.privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
 const own = pair(), spare = pair(), source: ReleaseSource = { generation: 1, first: text(own, "publicKey"), spare: text(spare, "publicKey"), feed: FEED }, APPS = appsOf(1);
 
+const sumsOf = (packages: string) => Object.fromEntries([...systems.map((system) => [system, zipOf(system)]), ...Object.entries(DOWNLOADS)]
+  .map(([name, file]) => [name, checksum(readFileSync(join(packages, file)))]));
 /** The packages of a version, described and signed as the workflow does it. */
 function made(version: string, by = own, from = source) {
   const base = mkdtempSync(join(tmpdir(), "stock-desk-release-")), [packages, signed] = ["packages", "signed"].map((name) => join(base, name));
   for (const folder of [packages, signed]) mkdirSync(folder);
   for (const system of systems) writeFileSync(join(packages, zipOf(system)), `${system} ${version}`);
+  for (const file of downloads) writeFileSync(join(packages, file), `${file} ${version}`);
   const texts = writeTexts(version, from.generation, packages, base), done = signTexts(texts, seal(texts), version, readKey(text(by, "privateKey"), from));
   done.forEach((one, i) => writeFileSync(join(signed, signedOf(systems[i])), JSON.stringify(one)));
-  return { base, packages, signed, texts, version, news: "News.", commit: SHA };
+  return { base, packages, signed, texts, version, news: "News.", commit: SHA, sums: sumsOf(packages) };
 }
 
 /** GitHub's releases, as far as `gh` is asked here; `spoil` changes what arrives. */
@@ -34,7 +37,7 @@ function github(spoil = (content: string) => content) {
   const put = (tag: string, files: string[]) => { for (const file of files) releases.get(tag)!.files.set(file.split(/[\\/]/).at(-1)!, spoil(readFileSync(file, "utf8"))); };
   const title = (rest: string[]) => (rest.includes("--title") ? rest[rest.indexOf("--title") + 1] : null);
   const ask = (...[, what, tag, ...rest]: string[]): string => {
-    const files = rest.filter((one) => /\.(zip|json)$/.test(one));
+    const files = rest.filter((one) => /\.(zip|json|dmg|exe)$/.test(one));
     if (what === "list") return JSON.stringify([...releases].map(([tagName, { isDraft, name }]) => ({ tagName, isDraft, name })));
     if (what === "view") return JSON.stringify({ assets: [...releases.get(tag)!.files].map(([name, content]) => ({ name, size: content.length, digest: `sha256:${checksum(Buffer.from(content))}` })) });
     did.push(`${what} ${tag}`);
@@ -88,6 +91,9 @@ test("nothing is out that didn't arrive whole, or isn't what was signed", () => 
   writeFileSync(join(other.packages, zipOf("win32-x64")), "win32-x64 0.2.9");
   assert.throws(() => putOut(other, github().ask, source), /isn't the one described/);
   assert.throws(() => putOut(made("0.2.0"), github().ask, null), /no key/);
+  const third = made("0.2.0");
+  writeFileSync(join(third.packages, DOWNLOADS.windows), "another");
+  assert.throws(() => putOut(third, github().ask, source), /Not what was made: windows/);
 });
 
 test("a bad version is taken back with what was signed before, without a key", () => {
@@ -154,11 +160,11 @@ test("what signs, builds or takes a version goes out only once a second one has 
 });
 
 test("a version says what it is and brings its news", () => {
-  const { texts } = made("0.2.0"), sums = Object.fromEntries(systems.map((system) => [system, checksum(Buffer.from(`${system} 0.2.0`))]));
+  const { texts, packages, sums } = made("0.2.0");
   assert.match(about("Faster.", texts, SHA), /Faster\.[^]*Mac with Intel[^]*0123abc/);
-  checkSums(texts, sums);
-  assert.throws(() => checkSums(texts, { ...sums, "win32-x64": sums["darwin-x64"] }), /win32-x64/);
-  assert.throws(() => checkSums(texts, {}), /Not the packages/);
+  checkSums(packages, sums);
+  assert.throws(() => checkSums(packages, { ...sums, windows: sums.mac }), /windows/);
+  assert.throws(() => checkSums(packages, {}), /Not what was made/);
   assert.equal(newsOf("0.2.0", "# N\n\n## 0.2.0\n\nNew.\n\n## 0.1.0\n\nOld.\n"), "New.");
   assert.throws(() => newsOf("0.2.0", "## 0.2.0\n\n## 0.1.0\n\nOld."), /nothing/);
   assert.ok(newsOf(versionNow(), readFileSync("desktop/news.md", "utf8")), "the version of now has its news");

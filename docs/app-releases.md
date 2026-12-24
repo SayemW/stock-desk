@@ -5,7 +5,7 @@ Nothing is released yet: `desktop/source.json` is empty, so no app looks for a n
 ## A new version
 
 1. In a pull request, raise the number in `desktop/package.json` and write in `desktop/news.md` what's new, in plain words. Another agent reads it, and the five checks are green, as with every change.
-2. Start the workflow "Release the apps" on main. *Build* makes the three packages, opens each on a computer of its own kind, and tries a whole update there with packages and keys made for that moment. If one trial fails, nothing goes out, and no input changes that.
+2. Start the workflow "Release the apps" on main. *Build* makes the three packages that the app fetches, and what a person takes first: `Stock-Desk-Mac.dmg` for both kinds of Mac, and `Stock-Desk-Windows.exe`, which installs without admin rights. It opens each on a computer of its own kind, and tries a whole update there with packages and keys made for that moment. If one trial fails, nothing goes out, and no input changes that.
 3. *Show* writes on the page of the run what the version is: commit, what's new, sizes and checksums. If something that signs, builds or takes a version has changed since the last one, it stops there and names the files. A second agent reads them, says so in a review on GitHub, and the workflow is started again with that commit in `read`. The first version always needs it. Whoever starts it can fill in `read`, so it's a guard against carelessness and no lock.
 4. *Release* signs the three short descriptions, puts the packages out as `app-v0.2.0`, and last gives the release `apps-1` the new descriptions. That's the one the apps read. If it's cut off on the way, "Re-run failed jobs" goes on from there with the same packages.
 
