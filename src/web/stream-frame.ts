@@ -15,9 +15,9 @@ if (parent !== window) {
     const said = readMessage(data);
     if (said) tell(said);
   };
-  addEventListener("message", ({ source, data }: MessageEvent<{ leave: string; follow: string }>) => {
+  addEventListener("message", ({ source, data }: MessageEvent<{ leave: string[]; follow: string[] }>) => {
     if (source !== parent || socket.readyState !== WebSocket.OPEN) return;
-    if (data.leave) socket.send(JSON.stringify({ unsubscribe: [data.leave] }));
-    socket.send(JSON.stringify({ subscribe: [data.follow] }));
+    if (data.leave.length) socket.send(JSON.stringify({ unsubscribe: data.leave }));
+    if (data.follow.length) socket.send(JSON.stringify({ subscribe: data.follow }));
   });
 }

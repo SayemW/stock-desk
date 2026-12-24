@@ -1,12 +1,14 @@
 // The open stock's trades while the market is open, on top of what the server last said of its day.
 import { newYork } from "./calendar.ts";
-import { phaseAt, type Today } from "./live.ts";
+import { tradeLeads, phaseAt, type Today } from "./live.ts";
 
 /** `at` is in ms, `day` the day of it in New York. */
-export interface Trade { symbol: string; price: number; at: number; day: string }
+export interface Trade { symbol: string; price: number; at: number; day: string; /** The close before, where it came with the trade. */ before?: number }
 
 /** A trade so far from the last price, as a part of it, only counts once the next one says about the same. */
 const ODD = 0.05, ABOUT = 0.01;
+/** So long after it one that was far off is still remembered, in ms. */
+const DOUBTED = 60_000;
 /** Clocks differ a little. One from further ahead is a mistake. */
 const AHEAD = 60_000;
 /** So many are held while the server has nothing newer. */
@@ -26,27 +28,27 @@ const lowest = (trades: readonly Trade[]) => trades.reduce((a, b) => (b.price < 
 
 const closeOf = (today: Today | null, { symbol, day }: Trade) => (today?.symbol === symbol && today.bar.time === day ? today.bar.close : null);
 
-/**
- * Whether it's the first second of the regular hours. Yahoo dates all trades of the first 15 seconds or so with it, so
- * one of the same second may be newer than the answer. In any other the answer is right: at the close it has the last trade.
- */
-const isOpening = (at: number) => phaseAt(at) === "open" && phaseAt(at - 1000) !== "open";
+/** Tells which trades count, given the last price of each stock: one that's far off waits for the next. */
+export function makeDoubts() {
+  const odd = new Map<string, Pick<Trade, "price" | "at">>();
+  return ({ symbol, price, at }: Trade, last: number | null): boolean => {
+    const doubted = odd.get(symbol), isLikely = last === null || isNear(price, last, ODD) || (!!doubted && at - doubted.at < DOUBTED && isNear(price, doubted.price, ABOUT));
+    if (isLikely) odd.delete(symbol);
+    else odd.set(symbol, { price, at });
+    return isLikely;
+  };
+}
 
 export function makeTrades() {
-  let held: Trade[] = [], odd: Trade | null = null;
+  let held: Trade[] = [];
+  const isLikely = makeDoubts();
   return {
     /** Whether it counts. `today` is what the server last said, whatever stock that is of. */
     add(trade: Trade, today: Today | null): boolean {
       if (held[0]?.symbol !== trade.symbol) held = [];
-      if (odd?.symbol !== trade.symbol) odd = null;
-      const last = held.at(-1), before = last?.price ?? closeOf(today, trade), doubted = odd;
+      const last = held.at(-1), before = last?.price ?? closeOf(today, trade);
       if (last && trade.at < last.at) return false;
-      const isLikely = before === null || isNear(trade.price, before, ODD) || (!!doubted && isNear(trade.price, doubted.price, ABOUT));
-      if (!isLikely) {
-        odd = trade;
-        return false;
-      }
-      odd = null;
+      if (!isLikely(trade, before)) return false;
       held.push(trade);
       if (held.length > MOST) held = [highest(held), lowest(held), ...held.slice(-MOST / 2)];
       return true;
@@ -54,7 +56,8 @@ export function makeTrades() {
     /** The day with the trades since put on, and the same where there are none. The volume stays the server's. */
     onto(today: Today): Today {
       if (held[0]?.symbol !== today.symbol) return today;
-      const from = isOpening(today.at) ? today.at : today.at + 1;
+      // Once the day is over the server's answer is final.
+      const from = today.bar.partial && tradeLeads(today.at) ? today.at : today.at + 1;
       held = held.filter(({ at, day }) => at >= from && day >= today.bar.time);
       const later = held.filter(({ day }) => day === today.bar.time), last = later.at(-1);
       if (!last) return today;

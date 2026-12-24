@@ -149,6 +149,9 @@ test("without earnings per share they are worked out from profit for common shar
   // Only after the last figure that the company gave itself.
   assert.deepEqual(financials(data([f("2025-01-01", "2025-03-31", 2.9, "2025-05-01")]), split).quarters.map((q) => q.eps), [1.45, 4.5]);
   assert.deepEqual(financials(data([f("2026-01-01", "2026-03-31", 4.4, "2026-05-01")]), split).quarters.map((q) => q.eps), [4.4]);
+  // An average of one of two classes, or profit of another kind than it gave, would go on with other earnings per share.
+  assert.deepEqual(financials(data([f("2025-01-01", "2025-03-31", 1.5, "2025-05-01")]), split).quarters.map((q) => q.eps), [0.75]);
+  assert.deepEqual(financials(data([f("2025-01-01", "2025-03-31", 0.02, "2025-05-01")]), split).quarters.map((q) => q.eps), [0.01, 4.5], "a few cents say too little");
 });
 
 test("a company's figures are read in the currency it reports in", () => {

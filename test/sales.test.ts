@@ -137,3 +137,54 @@ test("quarters in thousands are read from the line that has them in full", () =>
   });
   assert.deepEqual(salesOf(data, "USD").map((v) => v.val), [1_069_852_000, 4_964_957_000]);
 });
+
+test("a figure filed a thousand times too large gives way to the same one in full, by the company's costs", () => {
+  const half = ["2026-01-01", "2026-06-30"] as const, of = (year: number, val: number): [string, string, number, string, string][] => [[...YEAR, year, "10-K", "2026-03-19"], [...half, val, "10-Q", "2026-08-04"]], read = (data: CompanyFacts) => salesOf(data, "USD").sort((a, b) => a.end.localeCompare(b.end)).map((v) => v.val);
+  const lines = { Revenues: of(103_536_000, 50_603_000), [FEES]: of(103_536_000_000, 50_603_000), CostOfRevenue: of(59_185_000, 29_813_000) };
+  assert.deepEqual(read(reports(lines)), [103_536_000, 50_603_000]);
+  // The other way round, the right one is the larger.
+  const larger = { Revenues: of(103_536, 50_603_000), [FEES]: of(103_536_000, 50_603_000), CostOfRevenue: of(59_185_000, 29_813_000) };
+  assert.deepEqual(read(reports(larger)), [103_536_000, 50_603_000]);
+});
+
+test("fees beside a finance company's own total aren't its sales", () => {
+  assert.deepEqual(sales({ [FEES]: [5, 5, 6], RevenuesNetOfInterestExpense: [430, 440, 630] }), [430, 440, 630]);
+});
+
+test("a line that is small twice gives way where the other is as large in more periods", () => {
+  assert.deepEqual(sales({ Revenues: [1.7, 1.2, null], RevenueFromContractWithCustomerIncludingAssessedTax: [76, 84, 74] }), [76, 84, 74]);
+  assert.deepEqual(sales({ [FEES]: [950, 960, 970], RevenueFromContractWithCustomerIncludingAssessedTax: [null, 107000, 107000] }), [950, 960, 970], "the same slip twice says nothing");
+});
+
+test("a zero goes where another line has sales, and stays where none has", () => {
+  assert.deepEqual(sales({ Revenues: [0, null, null], [FEES]: [50, 60, 70] }), [50, 60, 70]);
+  assert.deepEqual(sales({ Revenues: [0, 0, 0] }), [0, 0, 0]);
+});
+
+test("a year with less than its first three quarters stands where the reports of two years give it", () => {
+  const quarters: [string, string, number, string][] = [[...FIRST, 350, "2025-05-01"], [...HALF, 687, "2025-08-01"], [...NINE, 994, "2025-11-01"]];
+  assert.deepEqual(filedSales(...quarters, [...YEAR, 872, "2026-02-20"], [...YEAR, 872, "2027-02-20"]), [350, 687, 994, 872]);
+  assert.deepEqual(filedSales(...quarters, [...YEAR, 872, "2026-02-20"], [...YEAR, 872, "2026-04-20"]), [350, 687, 994], "the same report filed twice is one");
+});
+
+test("a year that's off while those on both sides agree is left out", () => {
+  const years = (...vals: number[]) => filedSales(...vals.map((val, i): [string, string, number] => [`${2021 + i}-01-01`, `${2021 + i}-12-31`, val]));
+  assert.deepEqual(years(537e6, 6.3e6, 461e6), [537e6, 461e6]);
+  assert.deepEqual(years(15e6, 10815e6, 2.6e6), [15e6, 2.6e6]);
+  assert.deepEqual(years(2e6, 700e6, 3e6), [2e6, 700e6, 3e6], "a drug maker's one good year");
+  assert.deepEqual(years(500e6, 40e6, 450e6), [500e6, 40e6, 450e6], "a year with hardly any travel");
+  const beside: [string, string, number][] = [["2024-01-01", "2024-12-31", 915e6], ["2026-01-01", "2026-12-31", 371e6]], year = [...YEAR, 1.2e6] as [string, string, number];
+  assert.deepEqual(filedSales(...beside, year, [...FIRST, 0.94e6], [...HALF, 1.1e6], [...NINE, 1.19e6]), [915e6, 0.94e6, 1.1e6, 1.19e6, 1.2e6, 371e6], "its own quarters bear it out");
+  const small = [...beside, year, [...FIRST, 0.94e6], [...HALF, 1.1e6], [...NINE, 1.19e6]].map(([start, end, val]): [string, string, number, string, string] => [start as string, end as string, val as number, "10-K", "2027-02-20"]);
+  assert.ok(!salesOf(reports({ Revenues: small, CostOfGoodsSold: [[...YEAR, 700e6, "10-K", "2027-02-20"]] }), "USD").some((v) => v.val === 1.2e6), "but not if what was sold cost far more");
+  assert.deepEqual(filedSales(...beside, year, [...FIRST, 200e6], [...HALF, 400e6], [...NINE, 600e6]), [915e6, 200e6, 400e6, 600e6, 371e6]);
+  assert.deepEqual(years(537e6, 6.3e6), [537e6, 6.3e6], "with nothing after it, nothing tells");
+});
+
+test("a report filed again wholly in thousands gives way to the first one, by the line's other periods", () => {
+  const years = [2021, 2022, 2023, 2024].map((y, i): [string, string, number, string, string] => [`${y}-01-01`, `${y}-12-31`, 390_000 + 10_000 * i, "10-K", `${y + 1}-03-01`]), read = (data: CompanyFacts) => salesOf(data, "USD").map((v) => v.val);
+  const right = years.map(([, , val]) => val), again = (val: number): [string, string, number, string, string] => ["2023-01-01", "2023-12-31", val, "10-K", "2025-03-01"];
+  assert.deepEqual(read(reports({ Revenues: [...years, again(410)] })), right);
+  assert.deepEqual(read(reports({ Revenues: [...years, again(410_000_000)] })), right, "or a thousand times too large");
+  assert.deepEqual(read(reports({ Revenues: [...years, again(395_000)] })).toSorted((a, b) => a - b), [390_000, 395_000, 400_000, 420_000], "another figure is news");
+});

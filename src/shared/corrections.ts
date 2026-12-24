@@ -4,7 +4,7 @@ import type { Bar, History, Split } from "./types.ts";
 interface Correction extends Split {
   symbol: string;
   /**
-   * The day's open over the close before it, as Yahoo has them. Once Yahoo puts its prices right the
+   * The day's open over the close of the last day with trades before it, as Yahoo has them. Once Yahoo puts its prices right the
    * jump is another one, and the row no longer applies. Later splits don't change it.
    * Null where the prices are right already and only the split isn't listed: older earnings per share
    * and share counts need it too.
@@ -18,8 +18,8 @@ export const CORRECTIONS: readonly Correction[] = [
   // It was Rallybio, and also paid out $13.90 a share that day, which stays in the prices as a drop.
   { symbol: "AVZO", date: "2026-11-23", ratio: 1 / 2, jump: 0.3135, source: "https://www.sec.gov/Archives/edgar/data/0001739410/000119312526478423/d128039d8k.htm" },
   { symbol: "CCG", date: "2026-07-20", ratio: 1 / 35, jump: 33, source: "https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-508" },
-  // The jump is only half of 80, as Yahoo has no prices for the 17th, when it halved to about $0.01.
-  // Should Yahoo add that day, the jump becomes about 77 and has to be changed here.
+  // The jump is only half of 80, as Yahoo has no prices for the 17th, when it halved to about $0.01. By its hours that day
+  // is put in, but without a volume, so the jump is still from the 16th. Should Yahoo add it, it becomes about 77 and has to be changed here.
   { symbol: "COOT", date: "2026-12-18", ratio: 1 / 80, jump: 38.3, source: "https://www.sec.gov/Archives/edgar/data/1959994/000121390026130009/ea0315223-6k_australian.htm" },
   { symbol: "DKI", date: "2026-05-11", ratio: 1 / 16, jump: 15.54, source: "https://www.manilatimes.net/2026/05/07/tmt-newswire/globenewswire/darkiris-inc-announces-16-for-1-share-consolidation/2338369" },
   { symbol: "DUKR", date: "2026-03-06", ratio: 1 / 25, jump: 25.53, source: "https://www.sec.gov/Archives/edgar/data/1638911/000121390026024093/ea0279505-8k_duke.htm" },
@@ -59,6 +59,15 @@ function withoutFalseStart(bars: Bar[]): Bar[] {
   return Math.abs(Math.log(second.open / first.close)) > FAR ? bars.slice(1) : bars;
 }
 
+/**
+ * Whether the jump into day `at` is the one in the table. A day that Yahoo listed without a price can stand before it, put
+ * together from its hours and without a volume (lost-day.ts): then the jump is from the day before that one.
+ */
+function isJump(bars: readonly Bar[], at: number, jump: number): boolean {
+  const before = [bars[at - 1], bars.slice(0, at).findLast((b) => b.volume > 0)];
+  return before.some((b) => b && Math.abs(bars[at]!.open / b.close / jump - 1) <= SAME);
+}
+
 /** Yahoo's prices with the table applied. Doing it again changes nothing. */
 export function corrected(all: History, table: readonly Omit<Correction, "source">[] = CORRECTIONS): History {
   let { bars, splits } = all;
@@ -67,7 +76,7 @@ export function corrected(all: History, table: readonly Omit<Correction, "source
     const at = bars.findIndex((b) => b.time === date);
     if (at < 1) continue;
     if (jump !== null) {
-      if (Math.abs(bars[at]!.open / bars[at - 1]!.close / jump - 1) > SAME) continue;
+      if (!isJump(bars, at, jump)) continue;
       bars = bars.map((b, i) => i < at ? onCountAfter(b, ratio) : b);
     }
     if (!splits.some((s) => s.date === date)) {
