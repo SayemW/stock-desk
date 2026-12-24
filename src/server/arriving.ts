@@ -11,9 +11,9 @@ type Step = "first" | "behind" | "days";
 let run: { what: Step; from: string | null; since: number; begun: number; done: number; of: number } | null = null;
 let trouble: Pick<Arriving, "what" | "from" | "again"> | null = null;
 
-/** A step begins or goes on; each has a pace of its own. */
+/** A step begins or goes on; each has a pace of its own, and so has a second round of the same one, which counts from the start again. */
 export function coming(what: Step, from: string | null, done: number, of: number, now = Date.now()): void {
-  if (run?.what === what) Object.assign(run, { done, of });
+  if (run?.what === what && done >= run.done) Object.assign(run, { done, of });
   else run = { what, from, since: now, begun: run?.begun ?? now, done, of };
   trouble = null;
 }

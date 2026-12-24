@@ -20,9 +20,14 @@ type Client = (url: string) => Promise<Response>;
 /** The session that all stocks should reach by now. */
 export const dueSession = (now: number) => lastClosedSession(now, SETTLED);
 
+const settledAt = (due: string) => closedAt(due) + SETTLED * 60_000;
+
+/** The stocks asked for since the session `due` was final: what they lack of it the source hasn't got, as they didn't trade. */
+export const askedSince = (due: string) => new Set(db.prepare("SELECT symbol FROM prices WHERE outcome = 'ok' AND fetched_at >= ?").all(settledAt(due)).map((r) => String(r.symbol)));
+
 /** What each stored stock lacks. Unless `evenAsked`, not those that were asked for since the session's end: what they lack then, the source hasn't got. */
 async function lacksOf(due: string, evenAsked = false): Promise<Map<string, Lack>> {
-  const sessions = lastSessions(due), found = new Map<string, Lack>(), pause = giveWay(), settled = closedAt(due) + SETTLED * 60_000;
+  const sessions = lastSessions(due), found = new Map<string, Lack>(), pause = giveWay(), settled = settledAt(due);
   for (const row of db.prepare("SELECT symbol, outcome, bars, reading, fetched_at FROM prices").iterate()) {
     const lack = row.bars && row.reading === PRICE_READING ? lackOf(JSON.parse(String(row.bars)) as Bar[], sessions) : { behind: Infinity, gaps: [] };
     if (lack && (evenAsked || row.outcome === "failed" || Number(row.fetched_at) < settled)) found.set(String(row.symbol), lack);
