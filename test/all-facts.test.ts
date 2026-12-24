@@ -15,8 +15,8 @@ test("of SEC's archive, each company with a ticker keeps its facts for the label
   const dir = mkdtempSync(join(tmpdir(), "all-facts-")), file = (cik: string, text: string) => { writeFileSync(join(dir, `CIK${cik}.json`), text); return join(dir, `CIK${cik}.json`); };
   t.after(() => rmSync(dir, { recursive: true }));
   const files = [
-    file("0000000001", JSON.stringify({ cik: 1, entityName: "ONE", facts: { "us-gaap": { Revenues: amounts("EUR", 100), Assets: amounts("EUR", 7) } } })),
-    file("0000000002", JSON.stringify({ cik: 2, entityName: "TWO", facts: { "us-gaap": { Assets: amounts("USD", 7) } } })),
+    file("0000000001", JSON.stringify({ cik: 1, entityName: "ONE", facts: { "us-gaap": { Revenues: amounts("EUR", 100), Goodwill: amounts("EUR", 7) } } })),
+    file("0000000002", JSON.stringify({ cik: 2, entityName: "TWO", facts: { "us-gaap": { Goodwill: amounts("USD", 7) } } })),
     file("0000000003", "{ cut"),
     file("0000000005", JSON.stringify({ cik: 5, entityName: "NO TICKER", facts: { "us-gaap": { Revenues: amounts("USD", 5) } } })),
   ];

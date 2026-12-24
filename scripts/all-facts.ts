@@ -1,4 +1,4 @@
-// What all companies filed for their sales, costs, profit and shares, from SEC's one archive with the collected facts of
+// What all companies filed for the figures that the app reads, from SEC's one archive with the collected facts of
 // every company. So a list of labels can be tried on all of them without a further question to SEC.
 // A trial by hand; the app and the builds don't use it.
 //   SEC_CONTACT=<address> node scripts/all-facts.ts get DIR     one download
@@ -19,13 +19,15 @@ const ARCHIVE = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfact
 /** A company's file has some megabytes, a bank's some dozens. */
 const LARGEST = 1024 ** 3;
 
-/** The labels kept: those that the app reads for sales, costs, profit and shares, and further ones for sales that a list could take. */
+/** The labels kept: all that the app reads of a company's accounts, and further ones for sales that a list could take. */
 export const LABELS: Record<string, readonly string[]> = {
   "us-gaap": [
     "Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax",
     "RegulatedAndUnregulatedOperatingRevenue", "RegulatedOperatingRevenue", "SalesRevenueNet", "SalesRevenueGoodsNet", "SalesRevenueServicesNet",
     "RevenuesNetOfInterestExpense", "GrossInvestmentIncomeOperating", "InvestmentBankingRevenue", "OperatingLeaseLeaseIncome",
     "OperatingLeasesIncomeStatementLeaseRevenue", "RealEstateRevenueNet", "PremiumsEarnedNet",
+    "RevenueNotFromContractWithCustomer", "RevenuesAndOtherIncome",
+    "CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold", "GrossProfit", "OperatingIncomeLoss",
     "NoninterestIncome", "InterestIncomeExpenseNet", "InterestRevenueExpenseNet", "InterestAndDividendIncomeOperating",
     "CostsAndExpenses", "OperatingExpenses", "NoninterestExpense", "InterestExpense", "InterestExpenseOperating",
     "NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic", "NetIncomeLossAvailableToCommonStockholdersDiluted",
@@ -34,12 +36,16 @@ export const LABELS: Record<string, readonly string[]> = {
     "EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted", "EarningsPerShareBasic", "NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted",
     "IncomeLossFromContinuingOperationsPerDilutedShare",
     "WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfShareOutstandingBasicAndDiluted", "WeightedAverageNumberOfSharesOutstandingBasic",
+    "StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "Assets",
+    "NetCashProvidedByUsedInOperatingActivities", "LongTermDebtNoncurrent", "LongTermDebt",
   ],
   "ifrs-full": [
     "Revenue", "RevenueFromContractsWithCustomers", "RevenueAndOperatingIncome",
     "ProfitLoss", "ProfitLossAttributableToOwnersOfParent", "ProfitLossAttributableToNoncontrollingInterests",
     "DilutedEarningsLossPerShare", "BasicAndDilutedEarningsLossPerShare", "BasicEarningsLossPerShare", "DilutedEarningsLossPerShareFromContinuingOperations",
     "AdjustedWeightedAverageShares", "WeightedAverageShares",
+    "GrossProfit", "ProfitLossFromOperatingActivities", "EquityAttributableToOwnersOfParent", "Equity",
+    "CashFlowsFromUsedInOperatingActivities", "NoncurrentPortionOfNoncurrentBorrowings",
   ],
   dei: ["EntityCommonStockSharesOutstanding"],
 };
