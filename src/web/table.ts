@@ -1,6 +1,5 @@
 import { newYork } from "../shared/calendar.ts";
 import { easternTime } from "../shared/eastern.ts";
-import { atPrice, type LiveQuote, type Stored as StoredValues } from "../shared/live.ts";
 import { sayGone } from "./gone-columns.ts";
 import { choices, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
@@ -15,23 +14,9 @@ import { loadLater } from "./build.ts";
 import { dayText, el } from "./format.ts";
 import { pastDay } from "./past.ts";
 import { columns, compare, earnedOf, fill, groupColumns, read, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
+import { superseded, withQuote, type Quote, type TimedQuote } from "./table-quotes.ts";
 import { BUFFER, HEIGHT, rowWindow, spacer } from "./table-window.ts";
 import { tint } from "./tint.ts";
-
-type Quote = Omit<LiveQuote, "at">;
-type TimedQuote = Quote & { at: number; day: string };
-type Stored = Pick<TableValues["rows"][number], "priceDay" | "partial">;
-
-export function superseded(day: string, stored?: Stored) {
-  if (!stored) return false;
-  return stored.priceDay > day || (stored.priceDay === day && !stored.partial);
-}
-
-/** Always worked out from what is stored, so that putting in a second quote starts afresh. */
-export function withQuote(row: Rated, stored?: StoredValues, quote?: Quote & { day: string }): Rated {
-  if (!quote) return row;
-  return { ...row, values: { ...row.values, ...(stored ? atPrice(stored, quote) : { price: quote.price, change: quote.change }) } };
-}
 
 class StockTable {
   entries: Entry[] = [];
@@ -345,14 +330,26 @@ class StockTable {
   }
 
   /** Industry groups in place of stocks, in the order given. */
-  setGroups(rows: readonly StockRow[]) {
+  setGroups(rows: readonly StockRow[], again = false) {
+    if (again) return this.renew(rows);
     this.groups = true;
     this.fillWith(rows);
   }
 
-  setRows(rows: Row[], own?: string) {
+  /** `again` where the same report was only worked out anew. */
+  setRows(rows: Row[], own?: string, again = false) {
+    if (again) return this.renew(rows);
     this.groups = false;
     this.fillWith(rows, own);
+  }
+
+  /** Newer rows for what is shown: the order by a column, the picked ones and the row at the top stay. */
+  renew(rows: readonly Entry[]) {
+    const { scrollTop } = this.wrap, at = Math.floor(scrollTop / HEIGHT), top = this.ordered[at]?.symbol;
+    this.entries = [...rows];
+    this.reload();
+    const now = scrollTop ? this.ordered.findIndex((row) => row.symbol === top) : -1;
+    if (now >= 0) this.wrap.scrollTop = scrollTop + (now - at) * HEIGHT;
   }
 
   fillWith(rows: readonly Entry[], own?: string) {
