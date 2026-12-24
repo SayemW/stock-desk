@@ -41,6 +41,14 @@ async function picture(name) {
   if(mac) say('screencapture','-x',file);
   else ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $p=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $p.Save('${file}')`);
 }
+/** The mouse itself, from the app's place in the window to that of the folder. */
+const DRAG=`ObjC.import('CoreGraphics');
+const post=(kind,x,y)=>{ $.CGEventPost($.kCGHIDEventTap,$.CGEventCreateMouseEvent(null,kind,{x,y},$.kCGMouseButtonLeft)); delay(0.03); };
+post($.kCGEventMouseMoved,350,378); delay(0.5);
+post($.kCGEventLeftMouseDown,350,378); delay(0.7);
+for(let i=1;i<=60;i++) post($.kCGEventLeftMouseDragged,350+5*i,378);
+delay(1.2);
+post($.kCGEventLeftMouseUp,650,378); 'dragged'`;
 /** Presses what has this name in a window of that program. */
 const press=(process,name)=>say('osascript','-e',`with timeout of 50 seconds
 tell application "System Events" to tell process "${process}"
@@ -63,9 +71,17 @@ if(mac) {
   await sleep(6000);
   await picture('1-the-file-opened');
   // As a person drags it. The mark goes along.
-  say('osascript','-e','with timeout of 55 seconds\ntell application "Finder" to duplicate item "Stock Desk.app" of disk "Stock Desk" to folder "Applications" of startup disk\nend timeout');
+  say('osascript','-l','JavaScript','-e',DRAG);
   const app='/Applications/Stock Desk.app';
-  for(let i=0;i<60&&!existsSync(app);i++) await sleep(1000);
+  for(let i=0;i<45&&!existsSync(app);i++) await sleep(1000);
+  await sleep(8000);
+  await picture('1b-after-the-drag');
+  if(existsSync(app)) console.log('PASS: dragged onto Applications');
+  else {
+    console.log('The drag did nothing here: copied and marked by hand');
+    execFileSync('ditto',['/Volumes/Stock Desk/Stock Desk.app',app]);
+    execFileSync('xattr',['-w','com.apple.quarantine',`0083;${Math.floor(Date.now()/1000).toString(16)};Safari;`,app]);
+  }
   say('xattr','-p','com.apple.quarantine',app);
   say('codesign','--verify','--deep','--strict',app);
   say('open',app);

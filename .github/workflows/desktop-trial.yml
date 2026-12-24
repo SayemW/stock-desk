@@ -1,87 +1,17 @@
 name: Desktop trial
-# For a trial only, on a branch: the release's own Build and Show, the first download as a stranger has it, and the
-# release's scripts at the real GitHub with throwaway keys and drafts, which are removed at once. Nothing gets public.
+# For a trial only, on a branch: the disk image of the run before, on two kinds of macOS, as a stranger opens it.
+# Yahoo is cut off first. Nothing is built, released or changed anywhere.
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    name: Build
-    timeout-minutes: 30
-    outputs:
-      darwin-arm64: ${{ steps.pack.outputs.darwin-arm64 }}
-      darwin-x64: ${{ steps.pack.outputs.darwin-x64 }}
-      win32-x64: ${{ steps.pack.outputs.win32-x64 }}
-      mac: ${{ steps.first.outputs.mac }}
-      windows: ${{ steps.first.outputs.windows }}
+  stranger:
     strategy:
+      fail-fast: false
       matrix:
-        # Each on a computer of its own kind, so that each has been opened before anybody gets it.
-        include:
-          - os: macos-15
-            system: darwin-arm64
-            first: Stock-Desk-Mac.dmg
-          - os: macos-15-intel
-            system: darwin-x64
-          - os: windows-latest
-            system: win32-x64
-            first: Stock-Desk-Windows.exe
+        os: [macos-15-intel, macos-26-intel]
     runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-      # No package runs a script of its own.
-      - run: npm ci --ignore-scripts
-      - run: npm ci --ignore-scripts --prefix packaging
-      - run: node desktop/build.mjs
-      - if: matrix.system == 'darwin-arm64'
-        run: node packaging/build.mjs universal
-      # Its checksum goes on as this job's output, not beside the package.
-      - id: pack
-        run: node packaging/build.mjs
-      # What a person takes first: one for both kinds of Mac, and the installer for Windows.
-      - id: first
-        if: matrix.first
-        run: node packaging/download.mjs
-      # Before the first start, so that nothing of it can get into a package.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: package-${{ matrix.system }}
-          path: packaging/dist/Stock-Desk-${{ matrix.system }}.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-      - if: matrix.first
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: package-first-${{ matrix.system }}
-          path: packaging/dist/${{ matrix.first }}
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-      - run: node packaging/measure.mjs --window-only
-      - if: matrix.first
-        run: node packaging/first.mjs packaging/dist/${{ matrix.first }}
-      # Packages of its own, with a key made for the moment: taken by itself, opened, and back from a broken one.
-      - run: node packaging/updates.mjs
-      - if: always() && matrix.first
-        run: node packaging/stranger.mjs packaging/dist/${{ matrix.first }}
-      - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: pictures-${{ matrix.system }}
-          path: pictures
-          retention-days: 1
-
-  # The one for both kinds of Mac was made and opened on one with Apple silicon.
-  intel:
-    name: First download on an Intel Mac
-    needs: build
-    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -90,90 +20,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: package-first-darwin-arm64
           path: packages
-      - run: node packaging/first.mjs packages/Stock-Desk-Mac.dmg
-
-  show:
-    name: Show
-    needs: [build, intel]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      version: ${{ steps.show.outputs.version }}
-      shown: ${{ steps.show.outputs.shown }}
-      ready: ${{ steps.show.outputs.ready }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          # With the tags of the versions before, to say what has changed.
-          fetch-depth: 0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: package-*
-          path: packages
-          merge-multiple: true
-      - id: show
-        run: node scripts/app-show.ts packages texts
-        env:
-          SUMS: ${{ toJSON(needs.build.outputs) }}
-          READ: ${{ inputs.read }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: texts
-          path: texts
-          if-no-files-found: error
-          retention-days: 5
-
-  windows-11:
-    needs: build
-    runs-on: windows-11-arm
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: package-first-win32-x64
-          path: packages
-      - run: node packaging/stranger.mjs packages/Stock-Desk-Windows.exe
+          run-id: 51496819577
+          github-token: ${{ github.token }}
+      - run: node packaging/stranger.mjs packages/Stock-Desk-Mac.dmg
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: pictures-windows-11
+          name: pictures-${{ matrix.os }}
           path: pictures
           retention-days: 1
-
-  whole-way:
-    needs: show
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: package-*
-          path: packages
-          merge-multiple: true
-      - run: node packaging/whole-way.ts packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
