@@ -2,6 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { problems, type DayFacts, type Newest } from "./daily-check.ts";
 import type { Rankings } from "../src/server/refresh.ts";
+import { sessionBefore } from "../src/shared/calendar.ts";
 import { hasFigures, isRecent } from "../src/shared/periods.ts";
 import { INDEXES } from "../src/shared/market.ts";
 import type { Bar, History, Period } from "../src/shared/types.ts";
@@ -61,6 +62,32 @@ function lastDays(db: DatabaseSync, wanted: ReadonlySet<string>, session: string
     if (row.partial) partial++;
   }
   return { upToDate, partial };
+}
+
+/** So many of the last sessions tell a stock that trades every day, and so many of those without the day are odd. */
+const LAST = 5, ODD = 10;
+
+/**
+ * For the log: how many stocks end on `session`, and which don't. One that failed isn't the same as one that came without the
+ * day: some didn't trade, and at some hours Yahoo leaves a day out. One that traded on each day before should have it.
+ */
+export function withoutDay(all: Iterable<readonly [string, readonly Bar[]]>, session: string): string[] {
+  const days = [sessionBefore(session)];
+  while (days.length < LAST) days.unshift(sessionBefore(days[0]!));
+  const without: string[] = [], odd: string[] = [];
+  let count = 0;
+  for (const [symbol, bars] of all) {
+    count++;
+    if (bars.at(-1)?.time === session) continue;
+    without.push(symbol);
+    const last = bars.slice(-LAST);
+    if (last.length === LAST && last.every((b, i) => b.time === days[i] && b.volume > 0)) odd.push(symbol);
+  }
+  const named = (symbols: string[]) => (symbols.length ? `: ${symbols.slice(0, 50).join(", ")}${symbols.length > 50 ? " …" : ""}` : "");
+  return [
+    `${count - without.length} stocks have ${session}, ${without.length} don't${named(without)}`,
+    `${odd.length > ODD ? "::warning::" : ""}${odd.length} of those traded on each of the ${LAST} sessions before${named(odd)}`,
+  ];
 }
 
 /** Days since the end of a quarter within which the next report has come: a year's last takes longest. */
