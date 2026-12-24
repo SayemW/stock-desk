@@ -6,7 +6,7 @@ import { stocksOf, type Ranks } from "./measures.ts";
 import { firstTable, knownFile, lengthTable, marketFile, restTable, stockFiles } from "./ready-files.ts";
 import { readBars, shortBars } from "../shared/files.ts";
 import { INDEX } from "./refresh.ts";
-import { LENGTH_FILES } from "../shared/ready.ts";
+import { LENGTH_FILES, type StockFile } from "../shared/ready.ts";
 import type { Groups } from "../shared/industry.ts";
 import { INDEXES } from "../shared/market.ts";
 import { splitsFile, type ListedReports } from "../shared/ready-past.ts";
@@ -68,13 +68,14 @@ export function makersOf({ ranks, market, reports, indexes }: Omit<Night, "symbo
   return { day, updated: stocks.updated, stocks, made };
 }
 
-/** One file at a time, as all of them together are large. It throws where the night isn't whole. */
-export function* readyFiles(night: Night): Generator<MadeFile> {
+/** One file at a time, as all of them together are large. It throws where the night isn't whole. `look` sees each stock's. */
+export function* readyFiles(night: Night, look?: (file: StockFile) => void): Generator<MadeFile> {
   const { day, stocks, made } = makersOf(night);
   for (const [path, make] of made) yield zip(path, make());
   const known: { symbol: string; bars: Bar[]; splits: Split[] }[] = [];
   for (const file of stockFiles(night.symbols, stocks, night.ranks)) {
     known.push({ symbol: file.symbol, bars: readBars(file.bars).slice(-199), splits: file.splits });
+    look?.(file);
     yield zip(`stock/${file.symbol}`, file);
   }
   if (known.length !== stocks.symbols.length) throw new Error(`${known.length} stocks have a file, and ${stocks.symbols.length} are in the table`);

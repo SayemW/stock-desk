@@ -9,7 +9,7 @@ import type { AdjustedEps, AdjustedQuarter, Company, Period, Trailing } from "./
 export const NEAR = 11;
 
 type Figures = Pick<Company, "quarters" | "years"> & Pick<Partial<Company>, "trailing">;
-type Pair = Pick<NonNullable<Period["adjusted"]>, "before"> & { now: number };
+type Pair = Pick<NonNullable<Period["adjusted"]>, "before" | "filed"> & { now: number };
 
 /**
  * A period's figure and the one a year before, both from its own release. They aren't put together from two:
@@ -18,7 +18,7 @@ type Pair = Pick<NonNullable<Period["adjusted"]>, "before"> & { now: number };
 function pairFor(rows: readonly AdjustedQuarter[], end: string): Pair | null {
   const [own] = rows.filter((r) => Math.abs(daysBetween(r.end, end)) <= NEAR)
     .sort((x, y) => Math.abs(daysBetween(x.end, end)) - Math.abs(daysBetween(y.end, end)));
-  return own && own.before !== null ? { now: own.now, before: own.before } : null;
+  return own && own.before !== null ? { now: own.now, before: own.before, filed: own.filed } : null;
 }
 
 function shownPeriod(period: Period, rows: readonly AdjustedQuarter[]): Period {
@@ -28,7 +28,7 @@ function shownPeriod(period: Period, rows: readonly AdjustedQuarter[]): Period {
   return {
     ...rest, eps: pair.now,
     ...epsChangeFrom(pair.now, pair.before),
-    adjusted: { before: pair.before, eps: period.eps, epsChange: period.epsChange, ...(epsFromLoss && { epsFromLoss }), ...(epsEstimated && { epsEstimated }) },
+    adjusted: { before: pair.before, filed: pair.filed, eps: period.eps, epsChange: period.epsChange, ...(epsFromLoss && { epsFromLoss }), ...(epsEstimated && { epsEstimated }) },
   };
 }
 
@@ -68,6 +68,16 @@ export function officialOnly<T extends Figures>(figures: T): T {
   return {
     ...figures, quarters: figures.quarters.map(officialPeriod), years: figures.years.map(officialPeriod),
     ...(trailing && { trailing: { ...trailing, eps: eps?.official === undefined ? eps ?? null : eps.official } }),
+  };
+}
+
+/** Figures shown by adjusted earnings, as they were on a past `day`: a release from after it doesn't count yet. */
+export function shownOn<T extends Figures>(figures: T, day: string): T {
+  const on = (period: Period) => (period.adjusted && period.adjusted.filed > day ? officialPeriod(period) : period);
+  const quarters = figures.quarters.map(on), { trailing } = figures, eps = trailing?.eps, last = eps && quarters.find((q) => q.end === eps.end);
+  return {
+    ...figures, quarters, years: figures.years.map(on),
+    ...(trailing && eps?.official !== undefined && !last?.adjusted && { trailing: { ...trailing, eps: eps.official } }),
   };
 }
 

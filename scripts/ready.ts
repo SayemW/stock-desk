@@ -4,8 +4,10 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { faults, type ReadyFile } from "./goals.ts";
+import { stocksOf } from "../src/server/measures.ts";
 import { pastDays } from "../src/server/past.ts";
 import { priceStatus, rank, ranks } from "../src/server/refresh.ts";
+import { lookAt } from "../src/server/ready-look.ts";
 import { readyFiles } from "../src/server/ready-set.ts";
 import { listedReports, market } from "../src/server/reports.ts";
 import { allSymbols } from "../src/server/symbols.ts";
@@ -31,9 +33,9 @@ export function judge(files: readonly ReadyFile[]): { wrong: string[]; large: st
 export async function writeSet(out: string) {
   mustBeNew(out);
   const indexes = await Promise.all(INDEXES.map((i) => history(i.symbol)));
-  const files: ReadyFile[] = [];
+  const files: ReadyFile[] = [], look = lookAt(stocksOf(ranks()).asOf ?? "");
   const night = { symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), reports: listedReports(), firstDay: (await pastDays()).first, indexes };
-  for (const { path, bytes, body } of readyFiles(night)) {
+  for (const { path, bytes, body } of readyFiles(night, look.see)) {
     const at = join(out, path);
     mkdirSync(dirname(at), { recursive: true });
     writeFileSync(at, body);
@@ -44,6 +46,9 @@ export async function writeSet(out: string) {
   console.log(`${files.length} files, ${(sum / 1e6).toFixed(1)} MB zipped`);
   // Of these only names and sizes, as a night's log is public.
   if (large.length) console.warn([`${large.length} of ${files.length} files are larger than their goal, and sent all the same:`, ...large.slice(0, 20)].join("\n"));
+  for (const line of look.lines()) console.log(line);
+  // The night is sent all the same: old prices would be worse. At GitHub the line stands at the top of the run.
+  if (look.isWrong()) console.log("::warning::Stocks are rated by adjusted earnings that their own pages lack");
   if (wrong.length) throw new Error(wrong.join("\n"));
 }
 
