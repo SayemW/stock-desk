@@ -39,7 +39,6 @@ interface Parts {
 
 const isIndex = (symbol: string) => symbol.startsWith("^");
 
-
 interface Current {
   history: History;
   figures: Financials | null;
@@ -162,6 +161,7 @@ export class StockView {
     const { symbol } = asked.history, now = Date.now();
     const [found, later] = await Promise.all([get<Intraday>(intradayPath(symbol, every)).catch((error: Error) => error.message), loadLater().catch(() => null)]);
     if (asked !== this.#current || every !== this.#parts.timeframe()) return;
+    if (!later) setTimeout(() => void (asked === this.#current && this.#drawIntraday(asked, every)), 10_000);
     if (!later) return void ($("#status").textContent = "The chart by minutes can't be had now");
     const none = { symbol, every, previousClose: null, bars: [], fetchedAt: "" };
     $("#status").textContent = typeof found === "string" ? found : "";

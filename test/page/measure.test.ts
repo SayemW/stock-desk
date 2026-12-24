@@ -121,3 +121,30 @@ test("within the day, and by two touches", async () => {
   assert.equal(await look(".intraday"), before);
   assert.deepEqual(page.errors, []);
 });
+
+const minutes = () => page.tab.locator(".intraday canvas").count();
+const status = () => page.tab.locator("#status").textContent();
+
+test("a page left at five minutes opens with that chart", async () => {
+  assert.equal(await page.tab.evaluate(() => localStorage.getItem("timeframe")), "5");
+  await page.tab.reload();
+  await page.tab.waitForFunction(() => document.querySelector("#chartside:not(.waiting) .intraday canvas") && /[AP]M ET/.test(document.querySelector("#legend")!.textContent!));
+  assert.equal(await status(), "");
+  assert.deepEqual(page.errors, []);
+});
+
+test("where its script can't be had, the page says so and shows it by itself once it can", async () => {
+  let refused = 0;
+  await page.tab.route("**/part-*.js", async (route) => {
+    const response = await route.fetch();
+    if (refused || !(await response.text()).includes(" as setupPrinting")) return route.fulfill({ response });
+    refused++;
+    return route.abort();
+  });
+  await page.tab.reload();
+  await page.tab.waitForFunction(() => document.querySelector("#status")!.textContent === "The chart by minutes can't be had now");
+  assert.equal(refused, 1);
+  assert.equal(await minutes(), 0);
+  await page.tab.waitForFunction(() => document.querySelector("#chartside:not(.waiting) .intraday canvas"));
+  assert.equal(await status(), "");
+});
