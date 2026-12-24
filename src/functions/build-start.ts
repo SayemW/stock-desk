@@ -50,7 +50,7 @@ function isEnough({ status, conclusion, created_at: made }: Run, now: number): b
 /** Starts a workflow unless `isEnoughOf` says of its latest runs that there's no need. What it returns goes into the log: always words of ours, as GitHub's could hold anything. It never throws. */
 async function startAt(file: "daily.yml" | "first.yml", what: string, key: string | undefined, isEnoughOf: (runs: readonly Run[]) => boolean, ask: Ask): Promise<string | null> {
   if (!key) return `${what}: GITHUB_START isn't set`;
-  const headers = { authorization: `Bearer ${key}`, accept: "application/vnd.github+json", "user-agent": "stock-desk", "x-github-api-version": "2022-11-28" };
+  const headers = headersFor(key);
   // Another address must never get the key.
   const call = (path: string, init: RequestInit = {}) => ask(WORKFLOWS + file + path, { ...init, headers, redirect: "manual", signal: AbortSignal.timeout(20_000) });
   try {
