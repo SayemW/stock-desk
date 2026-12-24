@@ -14,22 +14,40 @@ test("live only while prices do come in", () => {
   assert.deepEqual(said(now, { newest: now - 60_000 }), ["live", "Live · ratings from Tue", "Live"]);
   assert.deepEqual(said(now, { newest: now - 10 * 60_000 }), ["ratings", "Ratings from Tue", "Ratings from Tue"]);
   assert.deepEqual(said(now), ["ratings", "Ratings from Tue", "Ratings from Tue"]);
-  assert.equal(said(at("16:00"), { newest: at("16:00") - 1000 })![0], "waiting");
-  assert.equal(said(at("13:01", "2026-12-24"), { day: WED, newest: at("13:00", "2026-12-24") })![0], "waiting", "a half day is over at one");
+  assert.equal(said(at("16:00"), { times, newest: at("16:00") - 1000 })![0], "waiting");
+  assert.equal(said(at("13:01", "2026-12-24"), { times, day: WED, newest: at("13:00", "2026-12-24") })![0], "waiting", "a half day is over at one");
 });
 
-test("after the close the measured time, rounded up to ten minutes, then soon, then late", () => {
-  assert.deepEqual(said(at("16:05"), { times }), ["waiting", "Today's ratings around 2:30 PM", "Ratings 2:30 PM"]);
-  assert.equal(said(at("17:30"), { times })![1], "Today's ratings around 2:30 PM");
-  assert.equal(said(at("17:31"), { times })![1], "Today's ratings soon");
-  assert.deepEqual(said(at("18:31"), { times }), ["ratings", "Ratings from Tue, today's are late", "Ratings from Tue"]);
-  assert.equal(said(at("18:31"), { times, busy: true })![1], "Today's ratings soon", "not late while it's being worked out");
+test("after the close about when, in the last hour in how many minutes, and then that it takes longer", () => {
+  assert.deepEqual(said(at("16:05"), { times }), ["waiting", "New ratings around 2:30 PM", "Ratings 2:30 PM"]);
+  assert.equal(said(at("16:05"), { times: { ratings: 118, figures: 200 } })![1], "New ratings around 3 PM", "a full hour without its zeros");
+  assert.equal(said(at("16:29"), { times })![1], "New ratings around 2:30 PM");
+  assert.deepEqual(said(at("16:30"), { times }), ["waiting", "New ratings in about 60 min", "Ratings in 60 min"]);
+  assert.equal(said(at("17:19"), { times })![1], "New ratings in about 15 min");
+  assert.deepEqual(said(at("17:20"), { times }), ["waiting", "New ratings in about 10 min", "Ratings in 10 min"]);
+  assert.equal(said(at("17:29"), { times })![1], "New ratings in about 5 min");
+  for (const now of [at("17:30"), at("23:00"), at("03:59", "2026-12-24")]) assert.deepEqual(said(now, { times }), ["waiting", "Taking longer than usual", "Taking longer"]);
 });
 
-test("with nothing measured no time is named", () => {
-  for (const none of [undefined, { ratings: null, figures: null }]) assert.equal(said(at("16:05"), { times: none })![1], "Today's ratings later today");
-  assert.equal(said(at("03:30", "2026-12-24"))![1], "Wed's ratings still to come");
-  assert.equal(said(at("04:01", "2026-12-24"))![1], "Ratings from Tue, Wed's are late");
+test("an evening that failed is late from twelve hours after the close on, but not while it's being worked out", () => {
+  const morning = at("04:01", "2026-12-24");
+  assert.deepEqual(said(morning, { times }), ["ratings", "Ratings from Tue, Wed's are late", "Ratings from Tue"]);
+  assert.equal(said(morning, { times, busy: true })![1], "Taking longer than usual");
+  assert.equal(cardOf(state({ times }), morning)[1]![1], "Tue, 22 Dec · the next is late");
+});
+
+test("a short day's come three hours earlier", () => {
+  const thursday = (time: string) => said(at(time, "2026-12-24"), { day: WED, times })![1];
+  assert.equal(thursday("13:05"), "New ratings around 11:30 AM");
+  assert.equal(thursday("14:21"), "New ratings in about 10 min");
+  assert.equal(thursday("14:30"), "Taking longer than usual");
+});
+
+test("where no time is known none is named", () => {
+  for (const none of [undefined, { ratings: null, figures: null }]) {
+    assert.equal(said(at("16:05"), { times: none })![1], "Ratings from Tue");
+    assert.equal(cardOf(state({ times: none }), at("16:05"))[1]![1], "Tue, 22 Dec");
+  }
 });
 
 test("up to date from the ratings on until the next opening, holidays included", () => {
@@ -49,7 +67,8 @@ test("the card says of each what it is from, and when the next is there", () => 
   const card = (now: number, more: Partial<State> = {}) => cardOf(state(more), now).map(([, text]) => text);
   assert.deepEqual(card(at("11:00"), { times, newest: at("11:00") }), ["Live", "Tue, 22 Dec · next around 2:30 PM", "Tue, 22 Dec · next around 2:40 PM", "Thu, 24 Dec · closes early, 10:00 AM"]);
   assert.deepEqual(card(at("16:05"), { times, newest: at("15:59") }).slice(0, 2), ["Wed, 23 Dec, close", "Tue, 22 Dec · next around 2:30 PM"]);
-  assert.deepEqual(card(at("18:00"), { day: WED, figuresDay: TUE }).slice(1, 3), ["Wed, 23 Dec · next after Thu's close", "Tue, 22 Dec · newer ones to come"]);
+  assert.deepEqual(card(at("18:00"), { times, day: WED, figuresDay: TUE }).slice(1, 3), ["Wed, 23 Dec · next Thu around 11:30 AM", "Tue, 22 Dec · taking longer than usual"]);
+  assert.deepEqual(card(at("17:20"), { times }).slice(1, 3), ["Tue, 22 Dec · next in about 10 min", "Tue, 22 Dec · next in about 20 min"]);
   assert.equal(card(at("11:00"), { newest: at("10:40") })[0], "Wed, 23 Dec, 7:40 AM", "a trade during the day isn't its close");
   assert.equal(card(at("08:00", "2026-12-25"), { day: "2026-12-24" })[3], "Mon, 28 Dec");
   assert.equal(card(at("08:00"))[3], "Wed, 23 Dec", "before the opening it's this day");
@@ -69,6 +88,20 @@ test("beside an hour stands the day where the person is", () => {
     assert.equal(next, "Thu, 24 Dec · closes early, Fri 3:00 AM");
     assert.match(cardOf(state({ day: WED, times }), at("09:00", "2026-12-24"))[1]![1], /next Fri around 4:30 AM$/);
     assert.equal(asOf({ day: TUE, newest: at("13:10") }), "Prices 24 Dec 2026, 3:10 AM · ratings 22 Dec 2026");
+  } finally {
+    process.env.TZ = "America/Los_Angeles";
+  }
+});
+
+test("the same evening in Berlin and Tokyo", () => {
+  const evening = { times: { ratings: 351, figures: 400 } }, now = at("16:30");
+  const there = (zone: string, when = now) => { process.env.TZ = zone; return said(when, evening)!.slice(1); };
+  try {
+    assert.deepEqual(there("America/New_York"), ["New ratings around 10 PM", "Ratings 10 PM"]);
+    assert.deepEqual(there("Europe/Berlin"), ["New ratings Thu around 4 AM", "Ratings Thu 4 AM"]);
+    assert.deepEqual(there("Europe/Berlin", at("18:30")), ["New ratings around 4 AM", "Ratings 4 AM"], "past midnight there it's today");
+    assert.deepEqual(there("Asia/Tokyo"), ["New ratings around 12 PM", "Ratings 12 PM"]);
+    assert.deepEqual(there("Asia/Tokyo", at("21:50")), ["New ratings in about 10 min", "Ratings in 10 min"]);
   } finally {
     process.env.TZ = "America/Los_Angeles";
   }
