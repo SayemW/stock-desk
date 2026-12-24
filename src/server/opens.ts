@@ -1,0 +1,56 @@
+// The new day's open, which the short answer for 20 stocks doesn't have: five stocks at a time out of Yahoo's daily prices.
+import { HttpError } from "./fetch.ts";
+import { BESIDE, readBeside, type Beside, type BesideAnswer } from "../shared/beside.ts";
+import { newYork } from "../shared/calendar.ts";
+import { canBe, widened, type RawBar } from "../shared/kept.ts";
+import { yahooName } from "../shared/spark.ts";
+import { isSame } from "../shared/yahoo-chart.ts";
+
+/** Asks for the latest days of up to five stocks, by Yahoo's symbols. */
+export type AskFive = (names: readonly string[]) => Promise<BesideAnswer>;
+
+/**
+ * `day` as the longer answer has it, with its open: the range is that of the same day at another moment, and a price under
+ * a dollar has more digits there. As it was where the closes don't agree, or that can't be: they may be on different shares.
+ */
+function withOpen(day: RawBar, found: Beside | undefined): RawBar {
+  const its = found?.entries.findLast((e) => newYork(e.at * 1000).day === day.time);
+  if (!its?.open || !isSame(its.close, day.close)) return day;
+  const { open, high, low, close } = its, all = widened({ ...day, open, high, low, close });
+  return canBe(all) && open <= all.high && open >= all.low ? all : day;
+}
+
+/** So many questions in a row may stay without an answer. */
+const UNANSWERED = 3;
+
+/** Asks for five at a time, and gives why it stopped, if it did: Yahoo wants fewer questions, or doesn't answer. */
+async function askAll(symbols: readonly string[], ask: AskFive, take: (symbol: string, found: Beside | undefined) => void): Promise<string | null> {
+  let unanswered = 0;
+  for (let at = 0; at < symbols.length; at += BESIDE) {
+    const some = symbols.slice(at, at + BESIDE);
+    try {
+      const found = readBeside(await ask(some.map(yahooName)));
+      for (const symbol of some) take(symbol, found.get(yahooName(symbol)));
+      unanswered = 0;
+    } catch (error) {
+      if ((error instanceof HttpError && error.status === 429) || ++unanswered > UNANSWERED) return (error as Error).message;
+    }
+  }
+  return null;
+}
+
+/**
+ * Puts the open into each new day in `changed`. A day goes without where it can't be had, and it isn't shown then: an
+ * evening doesn't end for it.
+ */
+export async function takeOpens(changed: Map<string, RawBar[]>, session: string, ask: AskFive): Promise<void> {
+  const open = [...changed].flatMap(([symbol, days]) => (days.at(-1)?.time === session && !days.at(-1)!.open ? [symbol] : []));
+  if (!open.length) return;
+  let had = 0;
+  const why = await askAll(open, ask, (symbol, found) => {
+    const days = changed.get(symbol)!, day = withOpen(days.at(-1)!, found);
+    if (day.open) had++;
+    changed.set(symbol, [...days.slice(0, -1), day]);
+  });
+  console.log(`Opens: ${had} of ${open.length}${why ? `; no more were asked for: ${why}` : ""}`);
+}

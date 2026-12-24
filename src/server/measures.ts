@@ -15,6 +15,7 @@ import { listingShares } from "../shared/groups.ts";
 import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { daysBefore } from "../shared/full-day.ts";
+import { fromRange, type YearRange } from "../shared/closes.ts";
 import { fullDay, growthValues, isOnItsWay, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
 import type { Standing } from "../shared/published-groups.ts";
 import { rankMetrics } from "../shared/ratings.ts";
@@ -175,10 +176,10 @@ function withoutPrices(stock: Stock): Stock {
 
 /** What came from a price or volume that isn't known is NaN, and null from here on. */
 const known = (value: Value): Value => (Number.isNaN(value) ? null : value);
-
+const allKnown = (values: Stock["values"]): Stock["values"] => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, known(value)]));
 /** A stock measured by its closes alone. They begin some days later than what beta goes by, so it would come out a little different. */
-function ofCloses(stock: Stock): Stock {
-  const values: Stock["values"] = { ...Object.fromEntries(Object.entries(stock.values).map(([key, value]) => [key, known(value)])), beta: null, ...Object.fromEntries(ON_SHARES.map((key) => [key, null])) };
+function ofCloses(stock: Stock, range: Stock["values"]): Stock {
+  const values: Stock["values"] = { ...allKnown(stock.values), beta: null, ...range, ...Object.fromEntries(ON_SHARES.map((key) => [key, null])) };
   delete values[officialKey("priceEarnings")];
   return { ...stock, closesOnly: true, values };
 }
@@ -225,24 +226,26 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
   const common = commonFrom(index, allAdjustedShown(), day);
   const next = new Map<string, Stock>(), old = new Map<string, Stock>();
 
-  function add(symbol: string, bars: Bar[]) {
+  /** `range`: of some day only the close is known, and this is the year's range by the source. What else needs that day's is still on its way. */
+  function add(symbol: string, bars: Bar[], range?: YearRange) {
     if (!bars.length) return;
     const own: Extras = { firstTradeDate: null, ...extras.get(symbol), announced: announced.get(symbol) };
     if (day) {
       own.dividends = own.dividends?.filter((d) => d.date <= day);
       own.announced = announcedBy(own.announced, day);
     }
-    next.set(symbol, measure(infos.get(symbol)!, bars, companies.get(symbol), own, common));
+    const stock = measure(infos.get(symbol)!, bars, companies.get(symbol), own, common);
+    next.set(symbol, range ? { ...stock, closesOnly: true, values: { ...allKnown(stock.values), ...fromRange(range, bars) } } : stock);
   }
 
   /**
    * For a stock whose whole days weren't there when they were read; where they were, these change nothing: `bars` have only closes, and NaN for the rest and for closes that aren't known.
    * They don't tell of splits, and after one the price is on other shares than the figures: what rests on both waits.
    */
-  function addCloses(symbol: string, bars: Bar[], firstTradeDate: string | null) {
+  function addCloses(symbol: string, bars: Bar[], firstTradeDate: string | null, range: YearRange = {}) {
     const info = infos.get(symbol);
     if (!info || next.has(symbol) || Number.isNaN(bars.at(-1)?.close ?? NaN)) return;
-    next.set(symbol, ofCloses(measure(info, bars, companies.get(symbol), { firstTradeDate, announced: announced.get(symbol) }, common)));
+    next.set(symbol, ofCloses(measure(info, bars, companies.get(symbol), { firstTradeDate, announced: announced.get(symbol) }, common), fromRange(range, bars)));
   }
 
   /**

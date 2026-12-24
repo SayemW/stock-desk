@@ -1,7 +1,8 @@
 // Yahoo's own stream of prices, which the browser is connected to itself: the open stock's trades as they happen, in regular
-// hours and outside them. It only adds to the ordinary answers, as a quiet stock has nothing to say here for minutes.
+// hours and outside them, and in regular hours those of the rows in view. It only adds to the ordinary answers, as a quiet stock has nothing to say here for minutes.
 // The connection is in a frame of its own (stream-frame.ts), so that Yahoo isn't told the address of the site.
 import { isOpen } from "../shared/calendar.ts";
+import { phaseAt } from "../shared/live.ts";
 import { sideOf, type Outside } from "../shared/outside-hours.ts";
 import { STREAM_PAGE } from "../shared/page-rules.ts";
 import { yahooName } from "../shared/spark.ts";
@@ -20,6 +21,10 @@ const LOOK = 30_000;
 /** Prices are shown this many ms apart at the least. */
 const DRAWN = 300;
 const DAY = 86_400_000;
+/** The most stocks followed at once, the open one among them. */
+export const MOST_FOLLOWED = 60;
+/** ms after which another stock is followed, and other rows once they've come to rest. */
+const OPENED = 250, SETTLED = 600;
 
 /** A trade of the stock outside regular hours; null for any other. What the frame says is a stranger's word, so all of it is looked at. */
 export function tradeOf(symbol: string, said: unknown): Outside | null {
@@ -33,20 +38,25 @@ export function tradeOf(symbol: string, said: unknown): Outside | null {
 
 /** The same for a trade of today's regular hours. */
 export function regularOf(symbol: string, said: unknown, now: number): Trade | null {
-  const { name, price, at, isRegular } = (said ?? {}) as Partial<Said>;
+  const { name, price, close, at, isRegular } = (said ?? {}) as Partial<Said>;
   if (name !== yahooName(symbol) || isRegular !== true || ![price, at].every(Number.isFinite)) return null;
-  return regularTrade(symbol, toCent(price!), at!, now);
+  const trade = regularTrade(symbol, toCent(price!), at!, now), before = Number.isFinite(close) ? toCent(close!) : 0;
+  return trade && before > 0 ? { ...trade, before } : trade;
 }
 
 export interface StreamOptions {
   /** The stock whose trades are wanted, or "" for none. */
   open: () => string;
-  /** The latest trade outside regular hours, a few times a second at most. */
+  /** The rows whose trades are wanted too, in regular hours, the most important first. */
+  rows: () => string[];
+  /** The open stock's latest trade outside regular hours, a few times a second at most. */
   heard: (trade: Outside) => void;
-  /** Each trade in regular hours. */
+  /** Each trade in regular hours, of any stock followed. */
   traded: (trade: Trade) => void;
   /** Called now and then: trading outside regular hours may have begun or ended. */
   look: () => void;
+  /** A connection that was there has ended. */
+  ended: () => void;
 }
 
 /** The hidden frame, a stranger to the page, and where the browser can also without the cookies it has of Yahoo. */
@@ -93,12 +103,42 @@ function lookOnTime(look: () => void) {
 
 const isTrading = (now: number) => isOpen(now) || !!sideOf(now);
 
-/** One connection for the page, while someone can see it and there is trading. */
-export function startStream({ open, heard, traded, look }: StreamOptions) {
-  let frame: HTMLIFrameElement | null = null, isConnected = false, begun = 0, on = "", timer: number | undefined, soon: number | undefined;
-  const trades = fewerOf(heard), waits = makeWaits();
+/** The stocks to follow now, by Yahoo's names for them. */
+function wantedOf({ open, rows }: Pick<StreamOptions, "open" | "rows">): Map<string, string> {
+  const now = Date.now(), first = open();
+  if (document.hidden || !isTrading(now)) return new Map();
+  // Outside regular hours the table stands still. The closing prices come some minutes after the close.
+  const all = [...(first ? [first] : []), ...(phaseAt(now) === "open" ? rows() : [])];
+  return new Map([...new Set(all)].slice(0, MOST_FOLLOWED).map((symbol) => [yahooName(symbol), symbol]));
+}
 
-  const wanted = () => (document.hidden || !isTrading(Date.now()) ? "" : open());
+/** Those followed, and what has to be said to go over to others: only what differs. */
+function makeFollowed() {
+  let on = new Map<string, string>();
+  return {
+    symbolOf: (said: unknown) => on.get((said as Partial<Said> | null)?.name ?? ""),
+    forget: () => void on.clear(),
+    change(next: Map<string, string>) {
+      const leave = [...on.keys()].filter((name) => !next.has(name)), follow = [...next.keys()].filter((name) => !on.has(name));
+      on = next;
+      return leave.length || follow.length ? { leave, follow } : null;
+    },
+  };
+}
+
+/** Calls `act` once it hasn't been called for so many ms. */
+function settled(act: () => void, ms: number) {
+  let timer: number | undefined;
+  return () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(act, ms);
+  };
+}
+
+/** One connection for the page, while someone can see it and there is trading. */
+export function startStream({ heard, traded, look, ended, ...what }: StreamOptions) {
+  let frame: HTMLIFrameElement | null = null, isConnected = false, begun = 0, timer: number | undefined;
+  const trades = fewerOf(heard), waits = makeWaits(), followed = makeFollowed();
 
   /** With the frame its connection ends. */
   function close() {
@@ -106,13 +146,15 @@ export function startStream({ open, heard, traded, look }: StreamOptions) {
     frame?.remove();
     frame = null;
     isConnected = false;
-    on = "";
+    followed.forget();
     trades.forget();
   }
   function lost() {
-    waits.lost(isConnected ? Date.now() - begun : 0);
+    const was = isConnected;
+    waits.lost(was ? Date.now() - begun : 0);
     close();
     follow();
+    if (was) ended();
   }
   function connect() {
     clearTimeout(timer);
@@ -121,36 +163,35 @@ export function startStream({ open, heard, traded, look }: StreamOptions) {
     frame = makeFrame();
     timer = window.setTimeout(lost, OPENS_WITHIN);
   }
-  /** Goes over to the stock that is wanted now, or to none. */
+  /** Goes over to the stocks that are wanted now, or to none. */
   function follow() {
-    const next = wanted();
-    if (!next) return close();
+    const next = wantedOf(what);
+    if (!next.size) return close();
     if (!frame) return connect();
-    if (!isConnected || next === on) return;
+    if (!isConnected) return;
+    const change = followed.change(next);
     // To any origin, as the frame has none that could be named.
-    frame.contentWindow?.postMessage({ leave: on && yahooName(on), follow: yahooName(next) }, "*");
-    on = next;
-    trades.forget();
+    if (change) frame.contentWindow?.postMessage(change, "*");
+  }
+  function said(data: unknown) {
+    const symbol = followed.symbolOf(data);
+    if (!symbol) return;
+    const trade = symbol === what.open() && tradeOf(symbol, data), regular = regularOf(symbol, data, Date.now());
+    if (trade) trades.add(trade);
+    if (regular) traded(regular);
   }
   window.addEventListener("message", ({ source, data }: MessageEvent<unknown>) => {
     if (!frame || source !== frame.contentWindow) return;
     if (data === "closed") return lost();
-    if (data === "open") {
-      clearTimeout(timer);
-      isConnected = true;
-      return follow();
-    }
-    const trade = on && tradeOf(on, data), regular = on && regularOf(on, data, Date.now());
-    if (trade) trades.add(trade);
-    if (regular) traded(regular);
+    if (data !== "open") return said(data);
+    clearTimeout(timer);
+    isConnected = true;
+    follow();
   });
 
   document.addEventListener("visibilitychange", follow);
   lookOnTime(() => { follow(); look(); });
   follow();
-  /** For when another stock is open; going through many asks only for the last. */
-  return () => {
-    clearTimeout(soon);
-    soon = window.setTimeout(follow, 250);
-  };
+  /** For when another stock is open, where going through many asks only for the last, and when other rows are in view. */
+  return { opened: settled(follow, OPENED), scrolled: settled(follow, SETTLED) };
 }

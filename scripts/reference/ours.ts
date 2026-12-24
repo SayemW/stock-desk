@@ -3,7 +3,7 @@ import { allBars, storedDay } from "../../src/server/bulk.ts";
 import { listed } from "../../src/server/company-shares.ts";
 import { allCompanies } from "../../src/server/companies.ts";
 import { currentGroups } from "../../src/server/groups.ts";
-import { rankAll } from "../../src/server/rankings.ts";
+import { ownRanks, rank } from "../../src/server/refresh.ts";
 import { allSymbols } from "../../src/server/symbols.ts";
 import { history } from "../../src/server/yahoo.ts";
 import { priceParts } from "../../src/shared/combined.ts";
@@ -24,7 +24,8 @@ export async function ourSide() {
   if (!day) throw new Error("No stored prices. Set DATA_DIR to the folder with the comparison data.");
   const index = (await history("^GSPC")).bars.filter((b) => b.time <= day);
   if (index.at(-1)?.time !== day) throw new Error(`The stored S&P 500 ends before ${day}, the day of the stocks' prices.`);
-  const rankings = await rankAll(symbols, index);
+  await rank();
+  const rankings = ownRanks();
   if (!rankings) throw new Error("The stored prices can't be ranked.");
   const companies = new Map([...allCompanies(symbols)].map((c) => [c.symbol, c]));
   const calendar = index.slice(-(RANKED.sessions + 253)).map((b) => b.time), last = calendar.length - 1;
