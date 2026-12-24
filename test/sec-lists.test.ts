@@ -86,6 +86,11 @@ test("a filing in the feed, one in the index, and a report that has settled are 
   store(names);
   db.exec("DELETE FROM cache WHERE key LIKE 'sec:index:%'");
   assert.equal((await evening(quieter)).asked.length, 1, "an old announcement and a corrected report change nothing");
+  store(names);
+  db.exec("DELETE FROM cache WHERE key LIKE 'sec:index:%'");
+  const abroad: Lists = { indexes: { ...QUIET.indexes, "2026-12-15": [[2, "6-K", "2026-12-15"]], [LAST]: [[50, "8-K", LAST], [3, "6-K", LAST]] }, feeds: { ...QUIET.feeds, "6-K": [[4, "6-K", "2026-12-23"], [3, "6-K", LAST]] } };
+  const { asked } = await evening(abroad);
+  assert.deepEqual([asked.includes("CCC"), asked.includes("DDD"), asked.length <= 3], [true, true, true], "a 6-K counts at once, and needs no settling");
 });
 
 test("one that failed, is new, was read the old way or has become another company's is asked about", async () => {
