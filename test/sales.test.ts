@@ -175,3 +175,11 @@ test("a year that's off while those on both sides agree is left out", () => {
   assert.deepEqual(years(500e6, 40e6, 450e6), [500e6, 40e6, 450e6], "a year with hardly any travel");
   assert.deepEqual(years(537e6, 6.3e6), [537e6, 6.3e6], "with nothing after it, nothing tells");
 });
+
+test("a report filed again wholly in thousands gives way to the first one, by the line's other periods", () => {
+  const years = [2021, 2022, 2023, 2024].map((y, i): [string, string, number, string, string] => [`${y}-01-01`, `${y}-12-31`, 390_000 + 10_000 * i, "10-K", `${y + 1}-03-01`]), read = (data: CompanyFacts) => salesOf(data, "USD").map((v) => v.val);
+  const right = years.map(([, , val]) => val), again = (val: number): [string, string, number, string, string] => ["2023-01-01", "2023-12-31", val, "10-K", "2025-03-01"];
+  assert.deepEqual(read(reports({ Revenues: [...years, again(410)] })), right);
+  assert.deepEqual(read(reports({ Revenues: [...years, again(410_000_000)] })), right, "or a thousand times too large");
+  assert.deepEqual(read(reports({ Revenues: [...years, again(395_000)] })).toSorted((a, b) => a - b), [390_000, 395_000, 400_000, 420_000], "another figure is news");
+});
