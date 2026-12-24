@@ -39,18 +39,30 @@ export function withoutDay(due: string, now: number): Set<string> {
 
 const LATEST: Lack = { behind: 1, gaps: [] };
 
-/** What each stored stock lacks. A day `due` that came before `from` counts as lacking, and its stock is `early`. `cut` are those without their older days. */
-async function allLacks(due: string, from = 0): Promise<{ found: Map<string, Lack>; early: Set<string>; cut: Set<string> }> {
-  const sessions = lastSessions(due), found = new Map<string, Lack>(), early = new Set<string>(), cut = new Set<string>(), pause = giveWay();
+/** Whether a stock's last day was fetched before its prices were final, or before `from` where it's the session `due`. An older one stayed so where the app was closed after the first round. */
+const isUnsettled = (last: string, fetched: number, due: string, from: number) => from > 0 && (last === due ? fetched < from : last < due && !isFinal(last, fetched));
+
+interface Lacks {
+  found: Map<string, Lack>;
+  /** The stocks whose last day is unsettled, which counts as lacking: that day, and when they were fetched. */
+  open: Map<string, { last: string; fetched: number }>;
+  /** Those without their older days. */
+  cut: Set<string>;
+}
+
+/** What each stored stock lacks. */
+async function allLacks(due: string, from = 0): Promise<Lacks> {
+  const sessions = lastSessions(due), found = new Map<string, Lack>(), open: Lacks["open"] = new Map(), cut = new Set<string>(), pause = giveWay();
   for (const row of db.prepare("SELECT symbol, bars, reading, first_trade, fetched_at FROM prices").iterate()) {
     const bars = row.bars && row.reading === PRICE_READING ? (JSON.parse(String(row.bars)) as Bar[]) : [], symbol = String(row.symbol);
-    const isEarly = Number(row.fetched_at) < from && bars.some((b) => b.time === due && !b.partial), lack = lackOf(isEarly ? bars.filter((b) => b.time < due) : bars, sessions);
+    const last = bars.findLast((b) => !b.partial)?.time, isOpen = !!last && isUnsettled(last, Number(row.fetched_at), due, from);
+    const lack = lackOf(isOpen ? bars.filter((b) => b.time < last) : bars, sessions);
     if (lack) found.set(symbol, lack);
-    if (isEarly) early.add(symbol);
+    if (isOpen) open.set(symbol, { last, fetched: Number(row.fetched_at) });
     if (isCut(bars, row.first_trade as string | null)) cut.add(symbol);
     await pause();
   }
-  return { found, early, cut };
+  return { found, open, cut };
 }
 
 /**
@@ -58,8 +70,8 @@ async function allLacks(due: string, from = 0): Promise<{ found: Map<string, Lac
  * these are `again`. Earlier days that it lacks then, the source hasn't got.
  * One without its older days is fetched whole, and at each look where that failed.
  */
-async function lacksOf(due: string, now: number): Promise<{ lacks: Map<string, Lack>; again: Set<string>; early: ReadonlySet<string> }> {
-  const from = askedFrom(due, now), { found: lacks, early, cut } = await allLacks(due, from), again = new Set<string>(), sure = surelyUntraded(due), without = wholeSince(due, now) === Infinity ? sure : withoutDay(due, now);
+async function lacksOf(due: string, now: number): Promise<Pick<Lacks, "open"> & { lacks: Map<string, Lack>; again: Set<string> }> {
+  const from = askedFrom(due, now), { found: lacks, open, cut } = await allLacks(due, from), again = new Set<string>(), sure = surelyUntraded(due), without = wholeSince(due, now) === Infinity ? sure : withoutDay(due, now);
   for (const row of db.prepare("SELECT symbol, outcome FROM prices WHERE outcome <> 'failed' AND fetched_at >= ?").all(from)) {
     const symbol = String(row.symbol);
     cut.delete(symbol);
@@ -70,7 +82,7 @@ async function lacksOf(due: string, now: number): Promise<{ lacks: Map<string, L
     }
   }
   for (const symbol of cut) lacks.set(symbol, { behind: Infinity, gaps: [] });
-  return { lacks, again, early };
+  return { lacks, again, open };
 }
 
 let missing: Set<string> | undefined;
@@ -155,6 +167,10 @@ function payersOf(due: string): Set<string> {
   const rows = db.prepare("SELECT p.symbol, p.dividends, coalesce(f.events, date(p.fetched_at / 1000, 'unixepoch')) AS known FROM prices p LEFT JOIN fetched f USING (symbol) WHERE p.dividends IS NOT NULL AND p.dividends != '[]'").all();
   return new Set(rows.flatMap((r) => (mayHavePaid(JSON.parse(String(r.dividends)) as { date: string }[], String(r.known), due) ? [String(r.symbol)] : [])));
 }
+
+const OPEN = db.prepare("UPDATE prices SET fetched_at = ? WHERE symbol = ? AND outcome = 'failed'");
+/** Where a stock couldn't be had, its days stay as they were, and an unsettled one mustn't pass for one fetched now. */
+const stillOpen = (open: Lacks["open"]) => { for (const [symbol, { fetched }] of open) OPEN.run(fetched, symbol); };
 
 /** So many of the most looked at say whether the source has a lost day again. */
 const ASKED_FIRST = 20;
@@ -285,11 +301,11 @@ export async function fillLost(symbols: readonly string[], { progress, now = Dat
 
 /** What to ask for of the session `due`. `left` aren't asked for by themselves where the short form says nothing of the day. `isQuick`: right after the close, before the prices are final. */
 async function askingFor(symbols: readonly string[], due: string, now: number) {
-  const { lacks, again, early } = await lacksOf(due, now), isQuick = !isFinal(due, now), noted = untradedOn(due);
+  const { lacks, again, open } = await lacksOf(due, now), isQuick = !isFinal(due, now), noted = untradedOn(due);
   const known = new Set(db.prepare("SELECT symbol FROM prices").all().map((r) => String(r.symbol)));
   for (const symbol of symbols) if (!known.has(symbol)) lacks.set(symbol, { behind: Infinity, gaps: [] });
   const plan = planOf(symbols, lacks, currentSession(now) === due);
-  const wanted = new Set(symbols.filter((s) => lacks.get(s)?.behind && !noted.has(s) && !early.has(s)));
+  const wanted = new Set(symbols.filter((s) => lacks.get(s)?.behind && !noted.has(s) && open.get(s)?.last !== due));
   missing = wanted;
   // Then it's the newest day alone, and quickly: who may have paid, the turn and the lost days wait for the final prices.
   if (isQuick) plan.waiting = [];
@@ -298,7 +314,7 @@ async function askingFor(symbols: readonly string[], due: string, now: number) {
     plan.month.push(...plan.latest.filter((s) => paying.has(s)));
     plan.latest = plan.latest.filter((s) => !paying.has(s));
   }
-  return { plan, wanted, left: isQuick ? new Set(plan.latest) : again, isQuick, noted };
+  return { plan, wanted, open, left: isQuick ? new Set(plan.latest) : again, isQuick, noted };
 }
 
 /**
@@ -306,12 +322,12 @@ async function askingFor(symbols: readonly string[], due: string, now: number) {
  * ends it with an error, and the next look goes on from what is there then. Says whether there was anything to fetch.
  */
 export async function catchUp(symbols: readonly string[], { progress, held, ready, now = Date.now(), ...given }: Steps = {}): Promise<boolean> {
-  const { client, ...single } = { ...fromYahoo, ...given }, due = dueSession(now), { plan, wanted, left, isQuick, noted } = await askingFor(symbols, due, now);
+  const { client, ...single } = { ...fromYahoo, ...given }, due = dueSession(now), { plan, wanted, open, left, isQuick, noted } = await askingFor(symbols, due, now);
   const { got, others, silent } = await takeLatest(plan.latest, { due, now, client, progress });
   // One asked for before by itself gave nothing, so that isn't done again before the answer names the day.
   const alone = new Set([...plan.month, ...plan.all, ...others, ...silent.filter((s) => !left.has(s))]);
   const turn = isQuick ? [] : onTurn(symbols.filter((s) => !alone.has(s)), wholeDays(), newYork(now).day);
-  const all = new Set([...plan.all, ...turn]), ask = (some: readonly string[]) => takeEach(some, all, { ...single, now }, { held, ...(alone.size >= MANY && { progress }) });
+  const all = new Set([...plan.all, ...turn]), ask = (some: readonly string[]) => takeEach(some, all, { ...single, now }, { held, ...(alone.size >= MANY && { progress }) }).finally(() => stillOpen(open));
   // Many are days behind: their closes are there in minutes, and the days follow.
   if (alone.size >= MANY) await downloadCloses(symbols.filter((s) => alone.has(s)), { client, progress: (done, of) => progress?.("closes", done, of) });
   if (got || alone.size) ready?.();
