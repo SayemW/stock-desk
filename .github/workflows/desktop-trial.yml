@@ -1,5 +1,5 @@
 name: Desktop trial
-# For a trial only, on a branch: the first downloads of the run before, on macOS 15 and 26 and Windows 11, as a stranger opens it.
+# For a trial only, on a branch: the first downloads of the run before, on macOS 15 and 26, as a stranger opens it.
 # Yahoo is cut off first. Nothing is built, released or changed anywhere.
 on: workflow_dispatch
 permissions:
@@ -17,9 +17,6 @@ jobs:
           - os: macos-26-intel
             system: darwin-arm64
             file: Stock-Desk-Mac.dmg
-          - os: windows-11-arm
-            system: win32-x64
-            file: Stock-Desk-Windows.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:

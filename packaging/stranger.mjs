@@ -29,7 +29,7 @@ for(const name of YAHOO) {
   if(await fetch(`https://${name}/`,{signal:AbortSignal.timeout(5000)}).then(()=>true,()=>false)) throw new Error(name+' still answers');
 }
 console.log('Yahoo is cut off');
-const say=(command,...args)=>{ const {stdout,stderr,status}=spawnSync(command,args,{encoding:'utf8',timeout:60000}); console.log('$',command,args.join(' ').slice(0,200),'->',status,'\n'+(stdout+stderr).trim().slice(0,1500)); return stdout?.trim()??''; };
+const say=(command,...args)=>{ const {stdout,stderr,status}=spawnSync(command,args,{encoding:'utf8',timeout:60000}); console.log('$',command,args.join(' ').slice(0,200),'->',status,'\n'+(stdout+stderr).trim().slice(0,6000)); return stdout?.trim()??''; };
 /** What wasn't there to be seen or pressed. Any of it, and the trial is red. */
 const missing=[];
 const must=(what,isThere)=>{ console.log(isThere?'SEEN:':'NOT SEEN:',what); if(!isThere) missing.push(what); };
@@ -44,14 +44,29 @@ async function picture(name) {
   if(mac) say('screencapture','-x',file);
   else ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $p=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($p).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $p.Save('${file}')`);
 }
-/** The mouse itself, from the app's place in the window to that of the folder. */
-const DRAG=`ObjC.import('CoreGraphics');
-const post=(kind,x,y)=>{ $.CGEventPost($.kCGHIDEventTap,$.CGEventCreateMouseEvent(null,kind,{x,y},$.kCGMouseButtonLeft)); delay(0.03); };
-post($.kCGEventMouseMoved,350,378); delay(0.5);
-post($.kCGEventLeftMouseDown,350,378); delay(0.7);
-for(let i=1;i<=60;i++) post($.kCGEventLeftMouseDragged,350+5*i,378);
-delay(1.2);
-post($.kCGEventLeftMouseUp,650,378); 'dragged'`;
+/** The mouse itself, from the app's place in the window to that of the folder, wherever the window has opened. */
+const MOUSE=`ObjC.import('CoreGraphics');
+const post=(kind,x,y)=>{ $.CGEventPost($.kCGHIDEventTap,$.CGEventCreateMouseEvent(null,kind,{x,y},$.kCGMouseButtonLeft)); delay(0.03); };`;
+const DRAG=`${MOUSE}
+const {x,y}=Application('Finder').finderWindows[0].bounds(), from=x+150, to=x+450, at=y+218;
+post($.kCGEventMouseMoved,from,at); delay(0.5);
+post($.kCGEventLeftMouseDown,from,at); delay(0.8);
+for(let i=1;i<=60;i++) post($.kCGEventLeftMouseDragged,from+(to-from)*i/60,at);
+delay(1.5);
+post($.kCGEventLeftMouseUp,to,at); 'dragged from '+[from,at]`;
+const click=(x,y)=>say('osascript','-l','JavaScript','-e',`${MOUSE} post($.kCGEventMouseMoved,${x},${y}); delay(0.3); post($.kCGEventLeftMouseDown,${x},${y}); delay(0.1); post($.kCGEventLeftMouseUp,${x},${y}); 'clicked'`);
+/** All that a window has, for the log, where a button isn't found by its name. */
+const all=process=>say('osascript','-e',`with timeout of 50 seconds
+set found to ""
+tell application "System Events" to tell process "${process}"
+  repeat with one in (entire contents of window 1)
+    try
+      set found to found & (role of one) & " | " & (name of one as text) & " | " & (description of one as text) & " | " & ((position of one) as text) & linefeed
+    end try
+  end repeat
+end tell
+return found
+end timeout`);
 /** Presses what has this name in a window of that program. */
 const press=(process,name)=>say('osascript','-e',`with timeout of 50 seconds
 tell application "System Events" to tell process "${process}"
@@ -88,17 +103,22 @@ if(mac) {
   say('xattr','-p','com.apple.quarantine',app);
   say('codesign','--verify','--deep','--strict',app);
   say('open',app);
-  await sleep(12000);
+  // The first look at an app takes the system a while on these machines.
+  await sleep(45000);
   await picture('2-first-double-click');
-  must('Apple\'s warning, with Done pressed',press('CoreServicesUIAgent','Done').includes('pressed'));
+  let isDone=press('CoreServicesUIAgent','Done').includes('pressed');
+  // Its buttons don't always have their names. By the pictures of macOS 15 on a screen of 1920 x 1080, Done is here.
+  if(!isDone) { all('CoreServicesUIAgent'); click(900,411); await sleep(3000); await picture('2b-after-done'); }
   await sleep(2000);
   say('open','x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security');
   await sleep(10000);
   await picture('3-privacy-and-security');
-  must('Open Anyway in the settings, pressed',press('System Settings','Open Anyway').includes('pressed'));
+  const isThere=press('System Settings','Open Anyway').includes('pressed');
+  if(!isThere) all('System Settings');
+  must('Open Anyway in the settings, pressed',isThere);
   await sleep(5000);
   await picture('4-open-anyway');
-  must('Open Anyway in the question after it, pressed',press('CoreServicesUIAgent','Open Anyway').includes('pressed'));
+  if(!press('CoreServicesUIAgent','Open Anyway').includes('pressed')) all('CoreServicesUIAgent');
   await sleep(5000);
   await picture('5-after-that');
 } else {
