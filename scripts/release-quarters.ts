@@ -3,8 +3,9 @@
 //   DATA_DIR=... node scripts/release-quarters.ts COMPANIES.sqlite OUT.csv
 import { writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { behind, behindLines, behindSummary, newestQuarters } from "./adjusted-behind.ts";
 import { againLines, againSummary, compared, givenAgain, linesOf, summary, type Again, type Compared } from "./release-quarters-share.ts";
-import type { Kept } from "../src/server/adjusted.ts";
+import { allAdjusted, quarterRows, type Kept } from "../src/server/adjusted.ts";
 import { db } from "../src/server/db.ts";
 import { statementsIn } from "../src/server/release-statements.ts";
 import type { Company } from "../src/shared/types.ts";
@@ -32,4 +33,6 @@ for (const row of db.prepare("SELECT symbol, data FROM adjusted ORDER BY symbol"
 console.log(`Quarters with a release of which no tables are kept: ${without}`);
 console.log(summary(all));
 console.log(againSummary(again));
-writeFileSync(out, [...linesOf(all), ...others].join("\n") + "\n");
+const shown = allAdjusted(), late = behind(newestQuarters(stored), shown, quarterRows());
+console.log(behindSummary(late, shown.size));
+writeFileSync(out, [...linesOf(all), ...others, ...behindLines(late)].join("\n") + "\n");
