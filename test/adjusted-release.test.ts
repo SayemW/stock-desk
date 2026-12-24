@@ -84,3 +84,12 @@ test("a release without any, or with something else there, leaves alone what is 
   takeAdjusted({ BAD: bad[0], TWO: good });
   assert.deepEqual([...allAdjusted().keys()], ["TWO"], "a broken one doesn't cost the others theirs");
 });
+
+test("figures from before a split that was counted twice are neither published nor shown", () => {
+  const filed = (quarter: string, day: string, now: number, before: number) => ({ ...row(quarter, now, before), filed: day });
+  db.prepare("INSERT INTO prices (symbol, outcome, bars, splits, fetched_at) VALUES ('ONE', 'ok', '[]', ?, 1)").run(JSON.stringify([{ date: "2026-01-02", ratio: 2 }]));
+  store("ONE", { splits: ["2026-01-02"], rows: [filed("2026-09-30", "2026-10-20", 1.1, 1)], older: [filed("2025-09-30", "2025-10-20", 0.5, 0.45)], years: [] });
+  const { quarters, older, growth } = sent(["ONE"]).ONE as { quarters: unknown[]; older: unknown[]; growth: unknown };
+  assert.deepEqual([quarters.length, older.length, growth], [1, 0, null]);
+  assert.deepEqual([adjustedOf("ONE")!.older.length, adjustedOf("ONE")!.growth, allAdjusted().get("ONE")!.older.length], [0, null, 0]);
+});
