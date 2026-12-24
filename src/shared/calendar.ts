@@ -110,6 +110,9 @@ export function lastClosedSession(now: number, settle = 0): string {
   return isSession(day) && minutes >= closesAt(day) + settle ? day : sessionBefore(day);
 }
 
+/** The moment a session's trading begins, in ms. */
+export const openedAt = (day: string) => closedAt(day) - (closesAt(day) - OPENS) * 60_000;
+
 /** The moment a session's trading ends, in ms. */
 export function closedAt(day: string): number {
   // New York is four or five hours behind UTC: try the first, and correct by what the clock there says.
