@@ -229,9 +229,13 @@ test("a quarter that a release a year later gives with the other sign isn't take
   assert.deepEqual([there.includes(ends[17]!), there.includes(ends[16]!), there.includes(ends[13]!), there.includes(ends[12]!)], [false, true, false, true]);
   assert.equal(growth, null);
   assert.equal(growthRows()[0]!.growth.how, "not sure: a year later it has the other sign");
-  assert.deepEqual(withoutGrowth().map((one) => [one.symbol, one.how]), [["ONE", "not sure: a year later it has the other sign"]]);
+  assert.deepEqual(withoutGrowth().map((one) => [one.symbol, one.how, one.eight]), [["ONE", "not sure: a year later it has the other sign", false]]);
   await bringUpToDate("TWO", one.source);
   assert.notEqual(adjustedOf("TWO")!.growth, null);
+  const row = db.prepare("SELECT data FROM adjusted WHERE symbol = 'TWO'").get()!, kept = JSON.parse(String(row.data)) as { growth: object };
+  Object.assign(kept.growth, { quarters: { end: null, now: null, then: null }, how: "no results release of late" });
+  db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'TWO'").run(JSON.stringify(kept));
+  assert.deepEqual(withoutGrowth()[1], { symbol: "TWO", newest: ends[17], how: "no results release of late", eight: true });
 });
 
 test("what was read in a text gives way where the release a year apart is far from it", async () => {

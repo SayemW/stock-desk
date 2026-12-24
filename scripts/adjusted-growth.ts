@@ -20,7 +20,9 @@ function reasonOf({ newest, how }: { newest: string; how: string }): string {
   return how.startsWith("not sure: ") ? `held back: ${how.slice("not sure: ".length)}` : how || "no reason kept";
 }
 
-export function growthSummary(all: readonly { symbol: string; newest: string; how: string }[]): string {
+export function growthSummary(all: readonly { symbol: string; newest: string; how: string; eight: boolean }[]): string {
   const by = [...Map.groupBy(all, reasonOf)].sort((a, b) => b[1].length - a[1].length);
-  return [`Adjusted earnings without a growth over three years: ${all.length} companies`, ...by.map(([why, of]) => `  ${why}: ${named(of.map((one) => one.symbol))}`)].join("\n");
+  const eight = (of: typeof all) => of.filter((one) => one.eight).map((one) => one.symbol);
+  const lines = by.map(([why, of]) => `  ${why}: ${of.length}, with all eight quarters ${named(eight(of))}`);
+  return [`Adjusted earnings without a growth over three years: ${all.length} companies, ${eight(all).length} with all eight quarters`, ...lines].join("\n");
 }
