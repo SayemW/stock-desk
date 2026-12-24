@@ -5,8 +5,10 @@ import { FRESH, makeLive, parseSpark, readRequest } from "../src/server/live.ts"
 import { patient } from "../src/server/patient.ts";
 import { outsidesUrl } from "../src/shared/outside-hours.ts";
 import { sparkUrl } from "../src/shared/spark.ts";
-import { atPrice, clockTime, newestAt, phaseAt, settledAt, splitSince, withPrice, withToday, type LiveAnswer, type Phase } from "../src/shared/live.ts";
+import { atPrice, newestAt, phaseAt, settledAt, splitSince, withPrice, withToday, type LiveAnswer, type Phase } from "../src/shared/live.ts";
 import { sessionBefore } from "../src/shared/calendar.ts";
+import { easternTime } from "../src/shared/eastern.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -57,7 +59,7 @@ test("reads a price and its change, and leaves out what has none", () => {
   const answer = { spark: { result: [spark("BRK-B", 110, TRADING), empty] } };
   const quote = { price: 110, change: 10, at: TRADING };
   assert.deepEqual([...parseSpark(["BRK.B", "GONE", "EMPTY"], answer, false)], [["BRK.B", { ...quote, soFar: { high: 112, low: 99, volume: 7000 } }]]);
-  assert.deepEqual([...parseSpark(["BRK.B"], answer, true)], [["BRK.B", { ...quote, whole: { close: 110, high: 112, low: 99, volume: 7000 } }]]);
+  assert.deepEqual([...parseSpark(["BRK.B"], answer, true)], [["BRK.B", { ...quote, whole: { close: 110, high: 112, low: 99, volume: NOT_KNOWN } }]], "its volume is provisional then");
   assert.equal(parseSpark(["A"], { spark: { result: null } }, true).size, 0);
 });
 
@@ -79,7 +81,7 @@ test("in the evening an index's volume that is only a part comes as not known, b
     return [today!.bar.time, today!.bar.volume, today!.previousClose, quotes["^GSPC"]!.whole!.volume, quotes["^GSPC"]!.change];
   };
   assert.deepEqual(await look(2130), ["2026-12-23", 0, 100, 0, 3]);
-  assert.deepEqual(await look(3600), ["2026-12-23", 3600, 100, 0, 3], "a quiet day");
+  assert.deepEqual(await look(3600), ["2026-12-23", 3600, 100, 3600, 3], "a quiet day");
   assert.deepEqual(await look(2130, true), ["2026-12-23", 0, null, 0, 3], "after a lost day the close before isn't there to compare with");
 });
 
@@ -183,6 +185,25 @@ test("asks for no price of the day while the market is closed, and once after th
   state.now = at("2026-12-23T02:00:00Z");
   assert.equal((await live({ symbols: ["AAPL"], open: null })).quotes.AAPL?.price, 105);
   assert.equal(ofDay().length, 2);
+});
+
+test("once the day is over a row's volume isn't known, but for the open stock's, whose own bar has it", async () => {
+  const { state, live } = fake(at("2026-12-22T22:00:20Z"));
+  state.traded = at("2026-12-22T21:00:00Z");
+  const { quotes, today } = await live({ symbols: ["AAPL", "AXP"], open: "AAPL" });
+  assert.deepEqual(quotes.AXP!.whole, { close: 105, high: 112, low: 99, volume: NOT_KNOWN });
+  assert.equal(today!.bar.partial, undefined);
+  assert.deepEqual(quotes.AAPL!.whole, { close: 103, high: 104, low: 99, volume: 5000 });
+  assert.equal(quotes.AAPL!.price, 103);
+});
+
+test("the open stock's volume isn't known in the first hour after the close, and is asked for again then", async () => {
+  const { state, live } = fake(at("2026-12-22T21:02:00Z")), ask = async () => (await live({ symbols: ["AAPL"], open: "AAPL" })).today!.bar.volume;
+  state.traded = at("2026-12-22T21:00:00Z");
+  const found = [await ask()];
+  for (const time of ["21:10:20", "21:40:00", "22:00:10", "23:00:00"]) { state.now = at(`2026-12-22T${time}Z`); found.push(await ask()); }
+  assert.deepEqual(found, [NOT_KNOWN, NOT_KNOWN, NOT_KNOWN, 5000, 5000]);
+  assert.equal(state.urls.filter((url) => url.includes("/chart/AAPL?range=1d&interval=1d")).length, 3);
 });
 
 test("a stock that hasn't traded today has no live price", async () => {
@@ -310,7 +331,7 @@ test("on a split's first day the older bars are put on today's shares, once", ()
 test("the time shown is the newest price's, and a quiet stock's answer doesn't set it back", () => {
   const answer = (phase: Phase, ...times: number[]): LiveAnswer => ({ phase, quotes: Object.fromEntries(times.map((when, i) => [`S${i}`, { price: 1, change: null, at: when }])), today: null });
   const newest = newestAt(answer("open", TRADING - 60_000, TRADING), 0);
-  assert.equal(clockTime(newest), "12:40");
+  assert.equal(easternTime(newest), "12:40 PM ET");
   assert.deepEqual([newestAt(answer("open", TRADING - 3_600_000), newest), newestAt(answer("open"), newest), newestAt(answer("closed"), newest)], [TRADING, TRADING, 0]);
 });
 
@@ -339,4 +360,10 @@ test("each round of the rows asks Yahoo under a new address, as its own store ke
   const start = Math.ceil(TRADING / 15_000) * 15_000 - TRADING;
   assert.equal(at(start), at(start + 14_999));
   assert.notEqual(at(start), at(start + 15_000));
+});
+
+test("a split of today leaves a volume before it that isn't known as it is", () => {
+  const before: Bar[] = [{ ...bar("2026-12-18", 100), volume: 300 }, { ...bar("2026-12-21", 100), volume: NOT_KNOWN }];
+  const joined = withToday({ ...prices(), bars: before }, { bar: bar("2026-12-22", 10), previousClose: 10 })!;
+  assert.deepEqual(joined.bars.map((b) => [b.close, Math.round(b.volume)]), [[10, 3000], [10, NOT_KNOWN], [10, 1]]);
 });

@@ -9,16 +9,20 @@ export function menuPlace(button: { left: number; right: number; top: number; bo
   return { left, top: under ? button.bottom : button.top - menu.height };
 }
 
+/** Once more where the menu has become larger. */
+export function putUnder(button: HTMLElement, list: HTMLElement) {
+  const { left, top } = menuPlace(button.getBoundingClientRect(), list.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
+  list.style.left = `${left}px`;
+  list.style.top = `${top}px`;
+}
+
 /** Opens `list`, a popover, under its button and within the window. `opening` is called just before. */
 export function opensUnder(button: HTMLButtonElement, list: HTMLElement, opening?: () => void) {
   list.popover = "auto";
   button.popoverTargetElement = list;
   list.addEventListener("beforetoggle", (event) => { if ((event as ToggleEvent).newState === "open") opening?.(); });
   list.addEventListener("toggle", (event) => {
-    if ((event as ToggleEvent).newState !== "open") return;
-    const { left, top } = menuPlace(button.getBoundingClientRect(), list.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
-    list.style.left = `${left}px`;
-    list.style.top = `${top}px`;
+    if ((event as ToggleEvent).newState === "open") putUnder(button, list);
   });
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { companyNumbers } from "../src/shared/company-numbers.ts";
-import { alike, isMarked, officialOnly, officialPeriod, withAdjusted, yearBeforeEps } from "../src/shared/shown-eps.ts";
+import { alike, isMarked, officialOnly, officialPeriod, shownOn, withAdjusted, yearBeforeEps } from "../src/shared/shown-eps.ts";
 import type { AdjustedEps, AdjustedQuarter, Company, History, Period } from "../src/shared/types.ts";
 import { stripOf } from "../src/web/figures-strip.ts";
 import { readTable, shortTable } from "../src/shared/files.ts";
@@ -29,7 +29,7 @@ const RELEASES: [symbol: string, end: string, release: [number, number], change:
 test("a quarter shows what its release says, and keeps the official figures", () => {
   for (const [symbol, end, [now, before], change, [eps, epsChange]] of RELEASES) {
     const { quarters: [q] } = withAdjusted({ quarters: [period(end, eps, epsChange)], years: [] }, adjusted([said(end, now, before)]));
-    assert.deepEqual([q!.eps, rounded(q!.epsChange), q!.adjusted], [now, change, { before, eps, epsChange }], symbol);
+    assert.deepEqual([q!.eps, rounded(q!.epsChange), q!.adjusted], [now, change, { before, filed: "2026-12-01", eps, epsChange }], symbol);
     assert.ok(isMarked(q!));
   }
 });
@@ -59,6 +59,9 @@ test("on a past day only the releases of then count", () => {
   const figures = { quarters: [period("2026-06-30", 0.25, 127.3)], years: [] }, eps = adjusted([said("2026-06-30", 0.51, 0.41, "2026-08-06")]);
   assert.equal(withAdjusted(figures, eps, "2026-08-05").quarters[0]!.eps, 0.25);
   assert.equal(withAdjusted(figures, eps, "2026-08-06").quarters[0]!.eps, 0.51);
+  // The same from a stock's file, which has the adjusted ones in it already.
+  const growth = { end: "2026-09-30", now: 1.98, then: 1.5, how: "" }, later = four.map((q, i) => ({ ...q, filed: i ? q.filed : "2026-12-05" }));
+  for (const day of ["2026-12-04", "2026-12-05"]) assert.deepEqual(shownOn(withAdjusted(cars, adjusted(later, { growth })), day), withAdjusted(cars, adjusted(later, { growth }), day), day);
 });
 
 const ENDS = ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"];

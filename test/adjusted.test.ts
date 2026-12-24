@@ -115,15 +115,15 @@ test("read before SEC had the official figure, a release is checked once it has 
   assert.doesNotMatch(adjustedOf("ONE")!.quarters[0]!.how, /Unchecked/);
 });
 
-test("the earnings rating takes them only when told to, and the official figure where one side is missing", async () => {
+test("the earnings rating takes them unless told not to, and the official figure where one side is missing", async () => {
   const { companyGrades } = await import("../src/server/company-grades.ts");
   const stock = (symbol: string): Company => ({
     symbol, sic: "", industry: "", shares: null, quarters: ends.map((_, i) => period(i)), years: [],
     annual: { netIncome: 1, equity: 1, grossProfit: null, operatingIncome: null, operatingCashFlow: null, longTermDebt: null },
   });
   await bringUpToDate("ONE", company(17).source);
-  const grade = (uses?: boolean) => companyGrades([stock("ONE"), stock("TWO")], undefined, uses).ranks;
-  assert.equal(grade().ONE!.adjusted, undefined);
+  const grade = (uses: boolean) => companyGrades([stock("ONE"), stock("TWO")], undefined, uses).ranks;
+  assert.equal(grade(false).ONE!.adjusted, undefined);
   assert.deepEqual([grade(true).ONE!.adjusted, grade(true).TWO!.adjusted], [["latest", "before", "earlier", "years3"], undefined]);
   // Its official growth is from a smaller amount, so faster.
   assert.ok(grade(true).ONE!.earnings! < grade(true).TWO!.earnings!);
