@@ -49,9 +49,11 @@ const picture = async (name: string, height = 96) => { if (process.env.PICTURES)
 
 const ROWS = [
   ["live", { now: at("11:00"), day: TUE, trades: true }, "Live · ratings from Tue", "Live"],
-  ["waiting", { now: at("16:20"), day: TUE }, "Today's ratings around 2:30 PM", "Ratings 2:30 PM"],
+  ["waiting", { now: at("16:20"), day: TUE }, "New ratings around 5:30 PM ET", "Ratings 5:30 PM ET"],
+  ["soon", { now: at("17:20"), day: TUE }, "New ratings in about 10 min", "Ratings in 10 min"],
+  ["slow", { now: at("19:00"), day: TUE }, "Taking longer than usual", "Taking longer"],
   ["fresh", { now: at("18:00"), day: WED }, "Up to date", "Up to date"],
-  ["late", { now: at("19:00"), day: TUE }, "Ratings from Tue, today's are late", "Ratings from Tue"],
+  ["late", { now: at("08:00", "2026-12-24"), day: TUE }, "Ratings from Tue, Wed's are late", "Ratings from Tue"],
 ] as const;
 
 for (const [name, state, long, short] of ROWS) {
@@ -80,8 +82,8 @@ test("a click opens the card, and Escape closes it", async () => {
   await says(ROWS[0][2]);
   await line().click();
   const card = opened("#data-card");
-  await card.locator("dd", { hasText: "around 2:40 PM" }).waitFor();
-  assert.deepEqual(await card.locator("dd").allTextContents(), ["Live", "Tue, 22 Dec · next around 2:30 PM", "Tue, 22 Dec · next around 2:40 PM", "Thu, 24 Dec · closes early, 10:00 AM"]);
+  await card.locator("dd", { hasText: "around 5:40 PM ET" }).waitFor();
+  assert.deepEqual(await card.locator("dd").allTextContents(), ["Live", "Tue, 22 Dec · next around 5:30 PM ET", "Tue, 22 Dec · next around 5:40 PM ET", "Thu, 24 Dec · closes early, 1:00 PM ET"]);
   await picture("status-card", 260);
   await page.tab.keyboard.press("Escape");
   await card.waitFor({ state: "hidden" });
@@ -95,7 +97,7 @@ test("a click opens the card, and Escape closes it", async () => {
 
 test("company figures that come after the ratings are in the card the next time it's opened", async () => {
   figures = TUE;
-  await opens(ROWS[2][1]);
+  await opens(ROWS[4][1]);
   await says("Up to date");
   const figuresAre = (text: string) => page.tab.waitForFunction((wanted) => document.querySelectorAll("#data-card dd")[2]?.textContent!.startsWith(wanted), text);
   await line().click();
@@ -109,7 +111,7 @@ test("company figures that come after the ratings are in the card the next time 
 
 test("a change to up to date is heard, a page that opens with it isn't", async () => {
   const heard = () => opened("#late-said").textContent();
-  await opens(ROWS[2][1]);
+  await opens(ROWS[4][1]);
   await says("Up to date");
   assert.equal(await heard(), "");
   await opens(ROWS[1][1]);

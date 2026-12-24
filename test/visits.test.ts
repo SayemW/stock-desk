@@ -40,8 +40,8 @@ test("several requests at once are one visit, and within ten minutes nothing is 
   assert.equal(seenOf("1"), NOON + 11 * MINUTE);
 });
 
-test("who is here over midnight is active on both days, in one visit", async () => {
-  const { ask, d1 } = open("1"), midnight = Date.parse("2026-12-23");
+test("who is here over New York's midnight is active on both days, in one visit", async () => {
+  const { ask, d1 } = open("1"), midnight = Date.parse("2026-12-23T05:00:00Z");
   for (const minutes of [-4, 1, 12]) await ask("1", midnight + minutes * MINUTE);
   const [second, first] = (await readNumbers(d1, midnight + HOUR)).days;
   assert.deepEqual([first!.active, first!.visits, second!.active, second!.visits], [1, 1, 1, 0]);

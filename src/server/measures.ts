@@ -16,9 +16,8 @@ import { companyNumbers, type EpsNumbers } from "../shared/company-numbers.ts";
 import type { Grades } from "../shared/combined.ts";
 import { daysBefore } from "../shared/full-day.ts";
 import { fromRange, type YearRange } from "../shared/closes.ts";
-import { fullDay, growthValues, isOnItsWay, MEASURES, overPeriod, parseKey, priceValues, unsteadiness, type Series } from "../shared/measures.ts";
+import { fullDay, growthValues, isOnItsWay, MEASURES, overPeriod, parseKey, priceValues, type Series } from "../shared/measures.ts";
 import type { Standing } from "../shared/published-groups.ts";
-import { rankMetrics } from "../shared/ratings.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
 import { percentChange } from "../shared/series.ts";
@@ -57,15 +56,13 @@ export interface Measured {
   snapshot: Snapshot;
   /** The P/E of the 500 largest companies together, losses and all. */
   marketMultiple: Twice<number | null>;
-  /** How steady each company's earnings are, ranked among all of them. */
-  steadiness: ReadonlyMap<string, number | null>;
 }
 
-/** Whether nearly all stocks' prices, and all companies' figures, are there: what ranks or sums them up is left empty without. */
-export interface Whole { prices: boolean; companies: boolean }
+/** Whether nearly all stocks' prices are there: what sums them up is left empty without. */
+export interface Whole { prices: boolean }
 
 /** The latest, which everything below reads unless it's given another. */
-let latest: Measured = { stocks: new Map(), snapshot: { asOf: null, updated: null }, marketMultiple: NOTHING, steadiness: new Map() };
+let latest: Measured = { stocks: new Map(), snapshot: { asOf: null, updated: null }, marketMultiple: NOTHING };
 
 /** How many of the largest companies stand for the market. */
 const LARGEST = 500;
@@ -206,20 +203,10 @@ function multipleOf(all: Stock[], part: ReadonlyMap<string, number>, by: keyof E
 }
 
 /**
- * How steady each company's earnings are, 99 for the steadiest. It needs no prices, so it's right from the start of a
- * first download on. By the official earnings: it takes more quarters than are ever all adjusted.
- */
-function steadinessOf(companies: Iterable<Company>): Measured["steadiness"] {
-  const found = [...companies].map(({ symbol, quarters }) => ({ symbol, strays: unsteadiness(quarters) }));
-  const ranked = rankMetrics(found.map(({ symbol, strays }) => ({ symbol, steady: strays === null ? null : -strays })), ["steady"]);
-  return new Map([...ranked].map(([symbol, { steady }]) => [symbol, steady]));
-}
-
-/**
  * Every stock's measures, from the bars of each: `result` gives them, and `finish` puts them in place of
  * the latest. For a past `day` the bars, companies and index have to be those of then; the rest is seen to here.
  */
-export function measuresBuilder(symbols: readonly SymbolInfo[], companies: ReadonlyMap<string, Company>, index: readonly Bar[], day?: string, whole: Whole = { prices: true, companies: true }) {
+export function measuresBuilder(symbols: readonly SymbolInfo[], companies: ReadonlyMap<string, Company>, index: readonly Bar[], day?: string, whole: Whole = { prices: true }) {
   const infos = new Map(symbols.map((s) => [s.symbol, s]));
   const extras = storedExtras();
   const announced = announcedDays();
@@ -263,18 +250,15 @@ export function measuresBuilder(symbols: readonly SymbolInfo[], companies: Reado
     for (const [symbol, stock] of old) if (!next.has(symbol)) next.set(symbol, stock);
     // Which quarter's were known on a past day isn't stored.
     const funds: ReturnType<typeof fundCounts> = day ? new Map() : fundCounts();
-    // On a past day, only those that were traded by then.
-    const steadiness = whole.companies ? steadinessOf([...companies.values()].filter((c) => !day || next.has(c.symbol))) : new Map<string, number | null>();
     const all = [...next.values()], part = listingShares([...next.keys()].flatMap((s) => companies.get(s) ?? []));
     const multiple = whole.prices ? { shown: multipleOf(all, part, "shown"), official: multipleOf(all, part, "official") } : NOTHING;
     for (const stock of next.values()) {
       Object.assign(stock.values, againstMarket(stock.values, multiple), {
-        steadiness: steadiness.get(stock.symbol) ?? null,
         funds: funds.get(stock.symbol)?.funds ?? null,
         fundsChange: funds.get(stock.symbol)?.change ?? null,
       });
     }
-    return { stocks: next, snapshot: { asOf, updated: new Date().toISOString() }, marketMultiple: multiple, steadiness };
+    return { stocks: next, snapshot: { asOf, updated: new Date().toISOString() }, marketMultiple: multiple };
   }
 
   return { add, addCloses, addOld, result, finish: () => { latest = result(); } };
@@ -366,7 +350,7 @@ export async function stockValues(symbol: string, ranks: Ranks,
     if (!latest.stocks.has(symbol)) throw error;
     return null;
   });
-  const { stocks, snapshot, marketMultiple, steadiness } = latest;
+  const { stocks, snapshot, marketMultiple } = latest;
   const built = stocks.get(symbol);
   const fresh = own ? remeasured(own) : built!;
 
@@ -375,7 +359,6 @@ export async function stockValues(symbol: string, ranks: Ranks,
     const adjusted = adjustedShown(symbol, history.splits);
     const stock = measure(info, history.bars, company ?? undefined, extras, commonFrom(index, new Map(adjusted && [[symbol, adjusted]])));
     Object.assign(stock.values, againstMarket(stock.values, marketMultiple), {
-      steadiness: steadiness.get(symbol) ?? null,
       funds: built?.values.funds ?? null,
       fundsChange: built?.values.fundsChange ?? null,
     });

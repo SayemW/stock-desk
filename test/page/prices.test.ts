@@ -61,14 +61,14 @@ const picture = async (name: string) => { if (process.env.PICTURES) await page.t
 test("a trade of the night comes in beside the last close, and nothing moves", async () => {
   const empty = await boxes();
   assert.equal(await says(1), "");
-  assert.match(await says(2), /^\d+\.\d\d [+-]\d+\.\d\d \([+-]?\d+\.\d%\) At the close, .*4:00 PM$/);
+  assert.match(await says(2), /^\d+\.\d\d [+-]\d+\.\d\d \([+-]?\d+\.\d%\) At the close, .*4:00 PM ET$/);
   await page.tab.clock.runFor(300);
   await page.tab.waitForFunction(() => document.querySelectorAll("iframe[sandbox='allow-scripts'][credentialless]").length === 1);
   await until(() => asked.length > 0);
   assert.deepEqual(asked, [JSON.stringify({ subscribe: [first] })]);
   stream!.send(message({ name: first, price: 10.5, change: 0.5, at: NIGHT, hours: 4 }));
   await soon(/11:27/);
-  assert.equal(await says(1), "10.50 +0.50 (+5.0%) Overnight, 11:27 PM");
+  assert.equal(await says(1), "10.50 +0.50 (+5.0%) Overnight, 11:27 PM ET");
   assert.deepEqual(await boxes(), empty);
   await picture("night-1440");
 });
@@ -82,7 +82,7 @@ test("another stock has its own, also where the ordinary answer gave no time, an
   assert.deepEqual(asked.slice(1), [JSON.stringify({ unsubscribe: [first] }), JSON.stringify({ subscribe: [second] })]);
   await page.tab.locator(`#tablewrap tr[data-symbol="${first}"]`).click();
   await page.tab.waitForFunction(() => /11:27 PM/.test(document.querySelector("#last")!.firstElementChild!.textContent!));
-  assert.equal(await says(1), "10.50 +0.50 (+5.0%) Overnight, 11:27 PM");
+  assert.equal(await says(1), "10.50 +0.50 (+5.0%) Overnight, 11:27 PM ET");
 });
 
 test("a stock opened from the list has its price at once, from the answer about the rows", async () => {
@@ -90,7 +90,7 @@ test("a stock opened from the list has its price at once, from the answer about 
   await page.tab.locator(`#tablewrap tr[data-symbol="${third}"]`).click();
   // No clock runs here: nothing is asked for in between.
   await page.tab.waitForFunction((name) => document.querySelector("#title")!.textContent!.includes(name) && document.querySelector("#last")!.textContent, third);
-  assert.equal(await says(1), "31.00 +1.00 (+3.3%) Overnight, 11:22 PM");
+  assert.equal(await says(1), "31.00 +1.00 (+3.3%) Overnight, 11:22 PM ET");
   await page.tab.locator(`#tablewrap tr[data-symbol="${first}"]`).click();
 });
 
@@ -106,14 +106,20 @@ test("in the night the rows next to those in view are asked for as well", async 
 });
 
 test("with less room the figures go first, and both prices stay whole", async () => {
-  for (const width of [1100, 900, 390]) {
+  // On a phone also in a wide font, and with the day before both times, as in the morning.
+  const wide = async () => {
+    await page.tab.addStyleTag({ content: "#last { font-family: 'DejaVu Sans', Verdana, sans-serif; letter-spacing: 0.4px; }" });
+    await page.tab.evaluate(() => { document.querySelector("#last small")!.textContent = "After hours, 22 Dec, 5:57 PM ET"; });
+  };
+  for (const [width, isWide] of [[1100], [900], [390], [390, true], [320, true]] as const) {
     await page.tab.setViewportSize({ width, height: 900 });
+    if (isWide) await wide();
     const whole = await page.tab.evaluate(() => [...document.querySelectorAll("#last > div")].every((block) => {
       const { left, right, bottom } = block.getBoundingClientRect(), band = document.querySelector("#masthead")!.getBoundingClientRect();
       return left >= 0 && right <= innerWidth && bottom <= band.bottom && block.scrollWidth <= block.clientWidth + 1;
     }));
-    await picture(`night-${width}`);
-    assert.ok(whole, `at ${width}`);
+    await picture(`night-${width}${isWide ? "-wide" : ""}`);
+    assert.ok(whole, `at ${width}${isWide ? ", in a wide font" : ""}`);
   }
   assert.deepEqual(page.errors, []);
 });

@@ -11,5 +11,7 @@ test("the title row says only what is out of the ordinary, and all of it when po
   ]);
   assert.match(caption(report, true)[1], /5911 with prices/);
   assert.equal(caption(report, false)[0], "");
+  const gone = "Earnings Stability is gone: found without that rule.", both = caption({ ...report, scarce: gone }, true);
+  assert.ok(both.every((text) => text.includes(gone)), "also where the line is cut short and one points at it");
   assert.equal(caption({ ...report, asOf: null }, false)[0], "No prices yet");
 });

@@ -6,11 +6,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { allBars, storedDay } from "../src/server/bulk.ts";
 import { listed } from "../src/server/company-shares.ts";
 import { allCompanies } from "../src/server/companies.ts";
+import { companyGrades } from "../src/server/company-grades.ts";
 import { buildGroups, currentGroups } from "../src/server/groups.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
 import { combine, priceParts } from "../src/shared/combined.ts";
-import { companyRatings } from "../src/shared/company-ratings.ts";
 import { unsteadiness } from "../src/shared/measures.ts";
 import { volumePressure } from "../src/shared/pressure.ts";
 import { rankMetrics } from "../src/shared/ratings.ts";
@@ -24,7 +24,7 @@ async function allRatings(): Promise<{ day: string; ratings: Saved }> {
   const index = (await history("^GSPC")).bars.filter((b) => b.time <= day);
   // As of the prices' day, so that running it later changes nothing.
   const stored = [...allCompanies(symbols)];
-  const companies = companyRatings(stored, day);
+  const companies = companyGrades(stored, day);
   const steady = rankMetrics(stored.map(({ symbol, quarters }) => {
     const strays = unsteadiness(quarters);
     return { symbol, steadiness: strays === null ? null : -strays };

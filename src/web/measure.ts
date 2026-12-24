@@ -4,7 +4,7 @@ import type { IChartApi, ISeriesApi, ISeriesPrimitive, ISeriesPrimitiveAxisView,
 import { toCent } from "./alert-set.ts";
 import { loadLater } from "./build.ts";
 import type { ChartColors } from "./chart-colours.ts";
-import { el, price, shortDay } from "./format.ts";
+import { el, momentText, price, shortDay } from "./format.ts";
 import { iconButton } from "./icons.ts";
 import { overlay } from "./overlay.ts";
 
@@ -44,8 +44,8 @@ export const placeOf = ({ chart, series }: Face, { time, price: at }: Point): Sp
 
 /** Written as the scale writes the time under the pointer. */
 const whenText = (time: When) => {
-  const at = new Date(seconds(time) * 1000).toISOString();
-  return `${shortDay(at.slice(0, 10))} '${at.slice(2, 4)}${typeof time === "number" ? ` ${at.slice(11, 16)}` : ""}`;
+  if (typeof time === "number") return momentText(time);
+  return `${shortDay(time)} '${time.slice(2, 4)}`;
 };
 
 /** Both prices on the price scale and both times on the time scale, while `span` gives them. */
