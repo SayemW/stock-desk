@@ -47,7 +47,18 @@ test("a 6-K with data that SEC's collected data lacks is read from its own file,
   assert.deepEqual(asked.filter((name) => name.endsWith("_htm.xml")), ["k3_htm.xml", "k2_htm.xml"]);
 });
 
-test("one that can't be had or has no accounts leaves no gap, as nobody can say that it's a report", async (t) => {
+test("one that can't be had this time has the company asked again, as nothing else would tell that it's missing", async (t) => {
+  const rows = (filed: string) => [interim("k3", q3, filed), YEAR];
+  sec(t, rows(day(2)), {});
+  await assert.rejects(quarters(), /404/, "a file can come some days after its report");
+  db.exec("DELETE FROM cache WHERE key LIKE 'submissions:%'");
+  sec(t, rows(day(20)), {});
+  const answer = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", (url: string) => (url.includes("/k3/") ? Promise.reject(new TypeError("fetch failed")) : answer(url)));
+  await assert.rejects(quarters(), /couldn't be reached/);
+});
+
+test("one that isn't there or has no accounts leaves no gap, as nobody can say that it's a report", async (t) => {
   sec(t, [interim("k3", q3, day(10)), interim("k2", "", day(100)), interim("k1", q1, day(200)), YEAR], { k2: "<xbrl></xbrl>" });
   const record = await companyRecord("ABR", 7, []);
   assert.deepEqual([record.quarters.map((q) => q.end), record.older.missing], [[q1], []]);
@@ -61,8 +72,8 @@ test("a new 6-K with data has the company read again, one without doesn't", asyn
   };
   assert.equal(await latest([YEAR]), "y ");
   assert.equal(await latest([interim("news", day(1), day(1), false), YEAR]), "y ");
-  assert.equal(await latest([interim("news", day(1), day(1), false), interim("k2", q2, day(100)), YEAR]), "k2 ");
-  assert.equal(await latest([{ ...YEAR, accn: "y2", filed: day(30) }, interim("k2", q2, day(100))]), "y2 ", "the newer of the two");
+  assert.equal(await latest([interim("news", day(1), day(1), false), interim("k2", q2, day(100)), YEAR]), "y+k2 ");
+  assert.equal(await latest([{ ...YEAR, accn: "y2", filed: day(30) }, interim("k2", q2, day(30))]), "y2+k2 ", "both of one day");
 });
 
 test("where a bank's many papers have pushed its reports out of the list, the older lists are read, as far as they matter", async (t) => {

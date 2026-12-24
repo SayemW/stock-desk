@@ -2,9 +2,9 @@
 import { SEC, SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
-import { shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
+import { ACCOUNTS, shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
-import { factsIn, filesOf, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
+import { factsIn, filesOf, MOST_ABROAD, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
@@ -258,8 +258,8 @@ async function withJointReports(facts: CompanyFacts, reports: Report[], factsOf:
   return facts;
 }
 
-/** How many reports' own files were asked for, for the log of a build, and how many of them couldn't be had. */
-export const ownFiles = { read: 0, absent: 0 };
+/** For the log of a build: how many reports' own files were asked for, how many of them couldn't be had or had no accounts, and how many companies had as many as are read. */
+export const ownFiles = { read: 0, absent: 0, empty: 0, full: 0 };
 
 /** The file goes by the name of the document with the figures, which in a 40-F is an attachment. Then the filing's list has it. */
 export async function textOfOwnFile(url: string): Promise<string> {
@@ -282,13 +282,17 @@ export async function textOfOwnFile(url: string): Promise<string> {
 const readOwnFile = (report: Report, { cik, url }: OwnFile) =>
   cached(`report:1:${report.accn}`, 90 * 24 * HOUR, async () => {
     ownFiles.read++;
-    return factsIn(await textOfOwnFile(url), cik, report);
+    const found = factsIn(await textOfOwnFile(url), cik, report);
+    if (!ACCOUNTS.some((names) => found.facts?.[names])) ownFiles.empty++;
+    return found;
   });
 
 /** Adds the reports that are filed and that SEC's data has under no number, from their own files. */
 async function withOwnFiles(facts: CompanyFacts, reports: Report[]): Promise<CompanyFacts> {
   const missing = missingReports(facts, reports), accns = new Set(missing.map((r) => r.accn));
-  for (const more of await filesOf(missing, readOwnFile)) facts = withReports(facts, more, accns);
+  const found = await filesOf(missing, readOwnFile);
+  if (found.length === MOST_ABROAD) ownFiles.full++;
+  for (const more of found) facts = withReports(facts, more, accns);
   return facts;
 }
 
@@ -313,8 +317,9 @@ export async function filingState(symbol: string) {
   const cik = await cikOf(symbol);
   if (cik === null) return null;
   const { sic, industry, reports, interims = [], announcements } = await submissions(cik), [report] = reports, [interim] = interims;
-  const newest = interim && interim.filed > (report?.filed ?? "") ? interim : report;
-  return { cik, sic, industry, latest: `${newest?.accn ?? ""} ${announcements.at(-1) ?? ""}` };
+  // Both, as they can be of one day.
+  const newest = [report, interim].flatMap((r) => (r ? [r.accn] : [])).join("+");
+  return { cik, sic, industry, latest: `${newest} ${announcements.at(-1) ?? ""}` };
 }
 
 /** How many quarters and years every rating and screen reads. Those before them are kept apart. */
