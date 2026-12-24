@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Build and publish again a day that is already published
+        description: Build and publish again a day that is already published, and send its night again
         type: boolean
         default: false
 permissions:
@@ -209,6 +209,7 @@ jobs:
         id: look
         run: node scripts/night-due.ts
         env:
+          FORCE: ${{ inputs.force || false }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # No package runs a script of its own, here or in host/.

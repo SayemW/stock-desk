@@ -169,6 +169,9 @@ test("the whole night comes also where the early one failed, and the long way wh
   const minutes = (text: string) => [...(/timeout-minutes: (.+)/.exec(text)?.[1] ?? "").matchAll(/\b\d+\b/g)].map(([n]) => Number(n));
   assert.ok(minutes(early.head)[0]! >= minutes(step(early, "Make the early night"))[0]! + 20);
   assert.ok(minutes(night.head)[0]! >= Math.max(...minutes(step(night, "Make the night from it"))) + 180);
+  // A day built once more by hand has its night sent once more, and never an early one.
+  assert.match(step(night, "Look which night is online"), /FORCE: \$\{\{ inputs\.force \|\| false \}\}\n/);
+  assert.ok(!early.all.includes("FORCE"));
   // Somebody hears of it, once the night is sent.
   assert.match(step(night, "Say that the short way failed"), /steps\.lean\.outcome != 'success'\n.*exit 1/);
   assert.ok(night.steps.findIndex((s) => s.startsWith("name: Say that")) > night.steps.findIndex((s) => s.startsWith("name: Send\n")));
