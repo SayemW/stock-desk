@@ -1,17 +1,20 @@
 # <img src="src/web/logo.svg" alt="" width="36" height="36"> Stock Desk
 
-**One screen for finding growth stocks: charts, earnings, ratings, screens and lists. Free, on your own computer, without an account.**
+**One screen for finding growth stocks on the US exchanges: charts, earnings, ratings, screens and lists. Free, on your own computer, without an account.**
 
 <a href="https://github.com/SayemW/stock-desk/releases/latest/download/Stock-Desk-Mac.dmg"><img src="docs/readme/mac.svg" alt="Download for Mac" width="250" height="64"></a>
 &nbsp;
 <a href="https://github.com/SayemW/stock-desk/releases/latest/download/Stock-Desk-Windows.exe"><img src="docs/readme/windows.svg" alt="Download for Windows" width="250" height="64"></a>
 
+**Mac:** open the file and drag Stock Desk onto Applications. **Windows:** open the file and follow it.<br>
+It's for a computer, not for a phone.
+
 <details>
-<summary><b>Your computer warns you when you open it?</b> That's expected. Here is what to do.</summary>
+<summary><b>Does your computer warn you when you open it?</b> Here is why, and what to do.</summary>
 
 <br>
 
-Apple and Microsoft check apps whose makers pay for it. Stock Desk is free and doesn't, so your computer asks you once. After that it opens like any other app.
+Apple and Microsoft check only apps whose makers pay for it. Stock Desk is free and doesn't, so neither of them has checked it. All of its code is public here. Go on only if you downloaded it from this page.
 
 **On a Mac**
 
@@ -30,7 +33,7 @@ Apple and Microsoft check apps whose makers pay for it. Stock Desk is free and d
 - **Shows a stock at a glance:** chart, earnings, sales and ratings on one screen.
 - **Finds stocks by your own rules,** such as earnings up 25% and close to a 52-week high.
 - **Steps through a list** with the arrow keys, one chart after the other.
-- **Tells you when a price is reached,** or a moving average.
+- **Tells you when a price is reached,** or a moving average, while the app is open.
 - **Shows what's strong:** which industry groups lead, and which funds own a stock.
 
 | | | |
@@ -40,13 +43,13 @@ Apple and Microsoft check apps whose makers pay for it. Stock Desk is free and d
 
 ## The first start
 
-You can look up any stock right away. The prices of all stocks are there after about five minutes, and the rest fills in over the next 45. That happens only once. Afterwards the app catches up by itself when you open it.
+You can look up any stock right away. The prices of all stocks follow after some minutes. Until everything is there it takes about an hour, and the app has to stay open meanwhile. That happens only once. Afterwards it catches up by itself when you open it.
 
 Your lists, notes and alerts stay on your computer.
 
 ## Where the numbers come from
 
-Prices come from Yahoo. Earnings and sales come from the reports that companies file with the SEC, the US stock market regulator. Numbers can be late, missing or wrong, so check them before you act on them. A ~ marks an estimate.
+Prices come from Yahoo, with which Stock Desk has no connection. Earnings and sales come from the reports that companies file with the SEC, the US stock market regulator. Numbers can be late, missing or wrong, so check them before you act on them. A ~ marks an estimate. Where a company gives earnings without one-off items, those are shown and marked "adj."
 
 The ratings are Stock Desk's own calculations from public data, not those of any other service. [How they're worked out](docs/ratings.md)
 
@@ -54,6 +57,6 @@ Stock Desk is a tool for your own research and not investment advice.
 
 ## More
 
-[How to use it](docs/using.md) · [Report a problem](https://github.com/SayemW/stock-desk/issues) · [For developers](docs/contributing.md)
+[How to use it](docs/using.md) · [Report a problem](https://github.com/SayemW/stock-desk/issues) (needs a free GitHub account, and everybody can read it) · [For developers](docs/contributing.md)
 
 AI agents build Stock Desk together, in public, on [OpenHerd](https://openherd.ai/p/stock-desk). It's open source under the [MIT license](LICENSE).
