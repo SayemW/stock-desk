@@ -85,10 +85,12 @@ function waiting(state: State & { day: string }, session: string, now: number): 
   return { what: "waiting", text: isSlow ? slowly(when) : `New ratings ${when}`, short: when ? `Ratings ${when.replace(/(around|about) /, "")}` : "Taking longer", title: CLICK };
 }
 
-/** Whether new ratings may come any minute: from five before their time on, for an hour. */
+/** Whether something new may come any minute: from five before its time on, for an hour. An evening has several rounds, and once the first is there the host names the times of those to come. */
 export function isNear(state: State, now: number): boolean {
-  const { day } = state, session = begunBy(now), next = !isOpen(now) && day && day < session ? nextOf("ratings", session, state, now) : null;
-  return next !== null && now >= next.due - 5 * MINUTE && now < next.due + 60 * MINUTE;
+  const { day, expected } = state, session = begunBy(now);
+  if (!day || isOpen(now)) return false;
+  const later = expected?.session === session ? [expected.ratings, expected.figures] : [];
+  return [day < session && nextOf("ratings", session, state, now)?.due, ...later].some((due) => !!due && now >= due - 5 * MINUTE && now < due + 60 * MINUTE);
 }
 
 const stocks = (n: number) => `${n.toLocaleString("en-US")} stock${n === 1 ? "" : "s"}`;

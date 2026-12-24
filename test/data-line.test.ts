@@ -148,3 +148,15 @@ test("a newer night is asked for often only from shortly before its time, for an
   const expected = { session: WED, ratings: at("20:00"), figures: null };
   assert.deepEqual(["17:45", "19:55", "20:15", "20:55", "21:00"].map((time) => near(time, { expected })), [false, true, true, true, false], "by the new time where it slips, also once that has passed");
 });
+
+test("once the evening's first round is there, the page looks often around the later ones", () => {
+  const near = (now: number, ratings: number | null, figures: number | null, more: Partial<State> = {}) => isNear(state({ day: WED, times, expected: { session: WED, ratings, figures }, ...more }), now);
+  const second = at("17:15"), third = at("20:30");
+  assert.deepEqual(["16:40", "17:09", "17:10", "18:14", "18:15", "20:24", "20:25", "21:29", "21:30"].map((time) => near(at(time), second, third)), [false, false, true, true, false, false, true, true, false]);
+  assert.equal(near(at("17:20"), null, third), false, "the second is there");
+  assert.equal(near(at("20:40"), null, null), false, "nothing more is to come");
+  assert.equal(near(at("17:20"), second, third, { expected: { session: TUE, ratings: second, figures: third } }), false, "another evening's");
+  assert.equal(near(at("17:20"), second, third, { expected: null }), false);
+  assert.equal(near(at("10:00", "2026-12-24"), at("10:00", "2026-12-24"), null), false, "not while there is trading");
+  assert.equal(near(at("20:30"), null, third, { day: TUE }), true, "where the first two failed, the third brings the ratings");
+});
