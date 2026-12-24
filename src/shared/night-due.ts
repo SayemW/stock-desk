@@ -25,7 +25,7 @@ const against = (online: string, session: string) => Math.sign(online.slice(0, 1
 
 /**
  * Yes unless those of the last session are online, whole and in the form that this code makes. In the morning also where a
- * price's jump was unexplained. `online` is the night's name. Nothing goes over one of a later day.
+ * price's jump was unexplained or many volumes weren't settled. `online` is the night's name. Nothing goes over one of a later day.
  */
 export function isDue(online: string | null, now: number): boolean {
   if (online === null || formOf(online) !== FORM) return true;

@@ -53,6 +53,10 @@ test("a stock's file has the earnings that the table goes by, in the older quart
   good.see(file);
   bad.see({ ...file, company: company as never, bars: shortBars(bars.with(-1, { ...bars.at(-1)!, volume: NOT_KNOWN })) });
   assert.deepEqual([good.isWrong(), bad.isWrong()], [false, true]);
+  assert.deepEqual([good.isLate(), bad.isLate()], [false, true]);
+  // One stock in a hundred is what a settled night leaves over.
+  for (let i = 0; i < 99; i++) bad.see(file);
+  assert.equal(bad.isLate(), false);
   assert.match(bad.lines().join("; "), /table: 1 stocks; without them in their own file: 1 \(AAA\); Without the volume of 2026-12-21: 1 of 1 stocks \(AAA\)/);
   assert.match(good.lines().join("; "), /own file: 0; Without the volume of 2026-12-21: 0 of 1 stocks$/);
 });
