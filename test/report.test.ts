@@ -234,3 +234,9 @@ test("the app sends the three texts alone, to that door alone", async () => {
   assert.deepEqual([null, "", "http://desk.example.com", `${DESK}/x`, 5].map(doorOf), [null, null, null, null, null]);
   assert.ok(areDetails(DETAILS.replace("Online", nameOf("win32", "0.4.0"))));
 });
+
+test("the address the apps have, if any, is one they can send to", () => {
+  const to = JSON.parse(readFileSync("desktop/report-to.json", "utf8")) as unknown;
+  // Without its value in the message, as a slash or a path too many would only bring back GitHub's form.
+  assert.ok(to === null || doorOf(to) !== null, "desktop/report-to.json is null or an address like https://desk.example.com");
+});
