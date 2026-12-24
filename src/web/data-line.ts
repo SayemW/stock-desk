@@ -64,12 +64,13 @@ const SLOW = "Taking longer than usual";
 
 /**
  * When data of a session is there: by the last evenings, and where the host knows how far this one is, by that. `when` is null
- * once that has well passed, and `isSlow` says that the usual time has. Null where nothing is known.
+ * once both have well passed, and `isSlow` says that the usual time has. Null where nothing is known.
  */
 function nextOf(kind: keyof DataTimes, session: string, { times, expected }: Pick<State, "times" | "expected">, now: number): { due: number; when: string | null; isSlow: boolean } | null {
-  const minutes = times?.[kind], usual = minutes ? upToTen(closedAt(session) + minutes * MINUTE) : null, isSlow = usual !== null && now >= usual + GRACE;
-  const known = expected?.session === session ? expected[kind] : null, better = known && upToTen(known), due = better && now < better + GRACE ? better : usual;
-  return due ? { due, when: whenOf(due, now), isSlow } : null;
+  const minutes = times?.[kind], usual = minutes ? upToTen(closedAt(session) + minutes * MINUTE) : 0;
+  const known = (expected?.session === session && expected[kind]) || 0, better = upToTen(known);
+  const due = now < better + GRACE ? better : Math.max(usual, better);
+  return due ? { due, when: whenOf(due, now), isSlow: now >= (usual || better) + GRACE } : null;
 }
 
 const slowly = (when: string | null) => SLOW + (when ? `, now ${when}` : "");

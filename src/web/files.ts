@@ -175,12 +175,15 @@ export function expectedOf(said: string | null): Expected | null {
   return session ? { session, ratings: at(ratings!), figures: at(figures!) } : null;
 }
 
+/** The host names a time no longer once it has passed. It still says until when the evening was thought to take. */
+export const passed = (known: Expected | null, now: number) => (known?.ratings && known.ratings <= now ? known : null);
+
 const place: Place = {
   misfit: mustBeginAnew,
   past: pastFile,
   async current() {
     const response = await fetch("/n/current", { cache: "no-store" });
-    expected = expectedOf(response.headers.get("x-expected"));
+    expected = expectedOf(response.headers.get("x-expected")) ?? passed(expected, Date.now());
     if (expected) document.dispatchEvent(new Event("expected"));
     if (response.status === 404) return null;
     return response.ok ? (await response.text()).trim() : answered<never>(response);
