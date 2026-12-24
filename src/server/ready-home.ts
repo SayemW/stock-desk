@@ -9,6 +9,7 @@ import { past, pastDay, pastDays } from "./past.ts";
 import { pastFile, oneStockFile } from "./ready-files.ts";
 import { makersOf } from "./ready-set.ts";
 import { priceStatus, ranks } from "./refresh.ts";
+import { homeTimes } from "./ready-times.ts";
 import { listedReports, market } from "./reports.ts";
 import { allSymbols } from "./symbols.ts";
 import { history } from "./yahoo.ts";
@@ -45,7 +46,7 @@ async function current() {
   const status = await priceStatus();
   if (!status.complete) throw new Error("The prices aren't all there");
   const [all, indexes] = await Promise.all([allSymbols(), Promise.all(INDEXES.map((i) => history(i.symbol)))]);
-  const makers = makersOf({ ranks: now, market: market(status), reports: listedReports(), indexes });
+  const makers = makersOf({ ranks: now, market: { ...market(status), times: homeTimes() }, reports: listedReports(), indexes });
   held = { name: newName(makers.day), ranks: now, makers, infos: new Map(all.map((s) => [s.symbol, s])), alike: namesakes(all) };
   return held;
 }

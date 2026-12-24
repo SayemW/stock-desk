@@ -3,7 +3,8 @@
 import type { Market } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { doneAfter, signOf, type Known, type Sign } from "./arriving.ts";
-import { asOf, cardOf, lineOf, type State } from "./data-line.ts";
+import { asOf, cardOf, isNear, lineOf, type State } from "./data-line.ts";
+import { lookOftenWhile } from "./files.ts";
 import { el } from "./format.ts";
 import { opensUnder } from "./menu.ts";
 import { pastDay } from "./past.ts";
@@ -124,9 +125,15 @@ export function makeStatus(box: HTMLButtonElement) {
   const timesOf = makeTimes(() => look());
   const fillCard = makeCard(box, (isOpening) => (state ? cardOf({ ...state, ...timesOf(state.day, isOpening) }, Date.now()) : []));
 
+  let times: ReturnType<typeof timesOf> = {};
+  // Not on a past day, and no longer once the new ratings are there.
+  lookOftenWhile(() => !!state && isNear({ ...state, ...times }, Date.now()));
+
   function lineNow(): Sign | null {
     const now = Date.now(), plain = lineOf(state!, now);
-    return plain?.what === "waiting" || plain?.what === "ratings" ? lineOf({ ...state!, ...timesOf(state!.day) }, now) : plain;
+    if (plain?.what !== "waiting" && plain?.what !== "ratings") return plain;
+    times = timesOf(state!.day);
+    return lineOf({ ...state!, ...times }, now);
   }
 
   function look() {

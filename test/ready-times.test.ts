@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { closedAt } from "../src/shared/calendar.ts";
-import { dataTimes, noteReady } from "../src/server/ready-times.ts";
+import { dataTimes, homeTimes, noteReady } from "../src/server/ready-times.ts";
 
 const MINUTE = 60_000;
 const after = (day: string, minutes: number) => closedAt(day) + minutes * MINUTE;
 
-test("nothing is known before the first evening", () => assert.deepEqual(dataTimes(), { ratings: null, figures: null }));
+test("before the first evening nothing is measured, and the app at home goes by the usual pace", () => {
+  assert.deepEqual(dataTimes(), { ratings: null, figures: null });
+  assert.deepEqual(homeTimes(), { ratings: 90, figures: 110 });
+});
 
 test("the middle one of the last five evenings counts, and each only once", () => {
   const evenings: [string, number][] = [["2026-12-14", 300], ["2026-12-15", 80], ["2026-12-16", 84], ["2026-12-17", 200], ["2026-12-18", 82], ["2026-12-21", 90]];
@@ -22,6 +25,7 @@ test("an app started later, an older day and a long wait show nothing of the pac
   noteReady("ratings", "2026-12-22", after("2026-12-22", 500), after("2026-12-22", -60));
   noteReady("figures", "2026-12-22", after("2026-12-22", 700), after("2026-12-22", -60));
   assert.deepEqual(dataTimes(), { ratings: 84, figures: null });
+  assert.deepEqual(homeTimes(), { ratings: 84, figures: 110 });
   noteReady("figures", "2026-12-22", after("2026-12-22", 93), after("2026-12-22", -60));
   assert.equal(dataTimes().figures, 93);
 });
