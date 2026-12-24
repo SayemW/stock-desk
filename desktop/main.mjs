@@ -48,7 +48,8 @@ function show(port) {
     width: 1440, height: 900, autoHideMenuBar: true, title: "Stock Desk", show: !trial,
     // A Mac shows the app's own icon and Windows the one in the .exe, in every size. Linux knows only this one.
     ...(process.platform === "linux" && { icon: join(import.meta.dirname, "icon.png") }),
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(import.meta.dirname, "preload.cjs") },
+    // On Windows the spell checker would fetch its dictionaries from a Google server.
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, preload: join(import.meta.dirname, "preload.cjs") },
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
     const target = new URL(url);
