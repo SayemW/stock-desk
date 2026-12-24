@@ -10,6 +10,8 @@ function notStock(security: string): boolean {
   // An American depositary share stands for the foreign company's shares, whatever their kind.
   if (/\bamerican depositary (shares?|receipts?)/i.test(security)) return false;
   if (/\b(warrants?|rights?|notes|debentures?)\b/i.test(security)) return true;
+  // A bank's debt that follows an index. The exchange doesn't mark it as a fund.
+  if (/\bETNs?\b/.test(security)) return true;
   // Not just "preferred": Preferred Bank's common stock is a stock.
   if (/\bpreferred (stock|shares?|securities|units?|class)\b|\bpreferred\b.*\bfund\b/i.test(security)) return true;
   // Partnerships' units are their shares; a blank-check company's unit is a bundle.

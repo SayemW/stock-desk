@@ -88,7 +88,7 @@ test("company names match however they are punctuated", () => {
   assert.equal(companyKey("American Tower Corporation (REIT)"), companyKey("AMERICAN TOWER CORP /MA/"));
 });
 
-test("preferred shares and notes are left out, but not Preferred Bank or partnerships", () => {
+test("preferred shares, notes and ETNs are left out, but not Preferred Bank, partnerships or Eaton", () => {
   const rows = [
     ["PFBC", "Preferred Bank - Common Stock"],
     ["ET", "Energy Transfer LP Common Units"],
@@ -97,9 +97,12 @@ test("preferred shares and notes are left out, but not Preferred Bank or partner
     ["FFC", "Flaherty & Crumrine Preferred and Income Securities Fund"],
     ["BLUU", "Blue Water Acquisition Corp. III - Unit."],
     ["CICB", "CION Investment Corporation 7.50% Notes due 2029"],
+    ["VXX", "iPath Series B S&P 500 VIX Short-Term Futures ETN"],
+    ["FNGO", "MicroSectors FANG  Index 2X Leveraged ETNs due January 8, 2038"],
+    ["ETN", "Eaton Corporation, PLC Ordinary Shares"],
   ];
   const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|N|N|N`)].join("\n");
-  assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["PFBC", "ET", "ITUB"]);
+  assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["PFBC", "ET", "ITUB", "ETN"]);
 });
 
 test("spin-offs that Yahoo lists as splits aren't counted", () => {
