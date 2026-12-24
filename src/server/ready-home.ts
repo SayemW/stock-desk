@@ -11,13 +11,13 @@ import { makersOf } from "./ready-set.ts";
 import { priceStatus, ranks } from "./refresh.ts";
 import { homeTimes } from "./ready-times.ts";
 import { listedReports, market } from "./reports.ts";
-import { allSymbols } from "./symbols.ts";
+import { allEtfs, allSymbols } from "./symbols.ts";
 import { history } from "./yahoo.ts";
 import { lastClosedSession, newYork, sessionBefore } from "../shared/calendar.ts";
 import { phaseAt } from "../shared/live.ts";
 import { INDEXES } from "../shared/market.ts";
 import { splitsFile, type SplitsFile } from "../shared/ready-past.ts";
-import { HOME, nameOfNight } from "../shared/ready.ts";
+import { etfsFile, HOME, nameOfNight } from "../shared/ready.ts";
 import { joinFiles, MOST_AT_ONCE, readSeveral } from "../shared/several.ts";
 import type { SymbolInfo } from "../shared/types.ts";
 
@@ -95,6 +95,7 @@ export async function homeFile(night: string, path: string): Promise<unknown> {
   if (night !== name) throw notHere();
   const make = makers.made.get(path);
   if (make) return make();
+  if (path === "etfs") return etfsFile(await allEtfs());
   if (path === "splits") return splitsAfter((await pastDays()).first);
   if (path.startsWith("stocks/")) return severalOf(set, path.slice("stocks/".length));
   const info = path.startsWith("stock/") ? set.infos.get(path.slice("stock/".length)) : undefined;

@@ -1,17 +1,18 @@
-// Every US-listed stock, from Nasdaq Trader's daily file.
+// Every US-listed stock, and by themselves the funds that trade like one, from Nasdaq Trader's daily file.
 import { cached, db } from "./db.ts";
 import { politeClient } from "./fetch.ts";
-import type { SymbolInfo } from "../shared/types.ts";
+import type { Etf, SymbolInfo } from "../shared/types.ts";
 
 const get = politeClient(1000);
 const EXCHANGES: Record<string, string> = { Q: "Nasdaq", N: "NYSE", A: "NYSE American", P: "NYSE Arca", Z: "Cboe", V: "IEX" };
+/** A bank's debt that follows an index. The exchange doesn't mark it as a fund. */
+const isNote = (security: string) => /\bETNs?\b/.test(security);
+
 /** Whether a listing is something other than a company's (or partnership's) own shares. */
 function notStock(security: string): boolean {
   // An American depositary share stands for the foreign company's shares, whatever their kind.
   if (/\bamerican depositary (shares?|receipts?)/i.test(security)) return false;
-  if (/\b(warrants?|rights?|notes|debentures?)\b/i.test(security)) return true;
-  // A bank's debt that follows an index. The exchange doesn't mark it as a fund.
-  if (/\bETNs?\b/.test(security)) return true;
+  if (isNote(security) || /\b(warrants?|rights?|notes|debentures?)\b/i.test(security)) return true;
   // Not just "preferred": Preferred Bank's common stock is a stock.
   if (/\bpreferred (stock|shares?|securities|units?|class)\b|\bpreferred\b.*\bfund\b/i.test(security)) return true;
   // Partnerships' units are their shares; a blank-check company's unit is a bundle.
@@ -23,27 +24,43 @@ function isReceipt(security: string): boolean {
   return /\bdeposit[ao]ry (shares?|receipts?)|\beach representing/i.test(security) || /\b(AD[RS]s?|SNATS)\b(?!-)/.test(security);
 }
 
-export function parseSymbols(file: string): SymbolInfo[] {
+interface Listing { symbol: string; security: string; exchange: string; isEtf: boolean }
+
+/** All that trades under a symbol we can write, but the exchanges' own trials. */
+function listings(file: string): Listing[] {
   const [head, ...lines] = file.trim().split(/\r?\n/);
   const columns = head!.split("|");
-  const at = (cells: string[], name: string) => cells[columns.indexOf(name)] ?? "";
   return lines.flatMap((line) => {
-    const cells = line.split("|");
-    const symbol = at(cells, "Symbol");
-    const security = at(cells, "Security Name").trim();
-    if (at(cells, "Test Issue") !== "N" || at(cells, "ETF") === "Y" || !/^[A-Z]+(\.[A-Z])?$/.test(symbol)) return [];
-    if (notStock(security)) return [];
+    const cells = line.split("|"), at = (name: string) => cells[columns.indexOf(name)] ?? "";
+    const symbol = at("Symbol");
+    if (at("Test Issue") !== "N" || !/^[A-Z]+(\.[A-Z])?$/.test(symbol)) return [];
+    return [{ symbol, security: at("Security Name").trim(), exchange: EXCHANGES[at("Listing Exchange")] ?? "", isEtf: at("ETF") === "Y" }];
+  });
+}
+
+/** Their names nearly as they're written: the exchange's file has a question mark for the sign of "3×". */
+const fundName = (security: string) => security.replace(/\s+/g, " ").replace(/^Common (Shares|Units) of Beneficial Interest of /, "").replace(/(\d)\?(?= |$)/g, "$1x");
+
+/** Funds and ETNs. Eaton has the symbol ETN, but not in its name. */
+export const parseEtfs = (file: string): Etf[] =>
+  listings(file).filter((l) => l.isEtf || isNote(l.security)).map(({ symbol, security, exchange }) => ({ symbol, name: fundName(security), exchange }));
+
+export function parseSymbols(file: string): SymbolInfo[] {
+  return listings(file).flatMap(({ symbol, security, exchange, isEtf }) => {
+    if (isEtf || notStock(security)) return [];
     const name = security
       .replace(/\s+-\s+.*$/, "")
       .replace(/\s+(Class [A-Z] )?(Common Stock|Common Shares|Ordinary Shares|American Depositary Shares|Common Units|Depositary Units).*$/i, "")
       .replace(/(Inc\.|Corporation|Company) New$/, "$1");
     const receipt = isReceipt(security);
     const ordinary = !receipt && /\b(ordinary|common|registered|registry|voting) shares?\b/i.test(security);
-    return [{ symbol, name, exchange: EXCHANGES[at(cells, "Listing Exchange")] ?? "", ...(receipt && { receipt }), ...(ordinary && { ordinary }) }];
+    return [{ symbol, name, exchange, ...(receipt && { receipt }), ...(ordinary && { ordinary }) }];
   });
 }
 
-const LIST = "symbols:3";
+const LIST = "symbols:3", ETFS = "etfs:1";
+const fetchFile = async () => (await get("https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt")).text();
+
 /** The list as last read, by when it was fetched: it's asked for several times in most answers, and has thousands of stocks. */
 let held: { at: number; list: SymbolInfo[] } | null = null;
 const fetchedAt = () => Number(db.prepare("SELECT fetched_at FROM cache WHERE key = ?").get(LIST)?.fetched_at ?? 0);
@@ -52,11 +69,22 @@ export async function allSymbols(maxAge = 24 * 3_600_000): Promise<SymbolInfo[]>
   const at = fetchedAt();
   if (held && held.at === at && Date.now() - at < maxAge) return held.list;
   const list = await cached(LIST, maxAge, async () => {
-    const res = await get("https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt");
-    const found = parseSymbols(await res.text());
+    const file = await fetchFile(), found = parseSymbols(file), etfs = parseEtfs(file);
     if (found.length < 3000) throw new Error("The symbol file looks cut short");
+    // They come with it, so they needn't be asked for by themselves.
+    if (etfs.length) db.prepare("INSERT OR REPLACE INTO cache VALUES (?, ?, ?)").run(ETFS, JSON.stringify(etfs), Date.now());
     return found;
   });
   held = { at: fetchedAt(), list };
   return list;
 }
+
+/**
+ * The exchange-traded funds, to be looked up and charted. Whatever rates, ranks, screens or counts goes by `allSymbols`,
+ * so nothing they do can move a stock's number.
+ */
+export const allEtfs = (maxAge = 24 * 3_600_000): Promise<Etf[]> => cached(ETFS, maxAge, async () => {
+  const found = parseEtfs(await fetchFile());
+  if (found.length < 1000) throw new Error("The symbol file looks cut short");
+  return found;
+});

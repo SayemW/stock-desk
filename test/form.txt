@@ -1,4 +1,7 @@
 form 1
+etfs.exchanges[]: string
+etfs.names[]: string
+etfs.symbols[]: string
 first, table, period.asOf: string
 first, table, period.columns.*.at[]: null | number
 first, table, period.columns.*.but[][0]: number
