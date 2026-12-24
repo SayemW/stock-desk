@@ -26,6 +26,12 @@ test("a stock's history comes back from its file as it was stored, and a stock w
   assert.match(financialsOf(file)!.note!, /no figures/);
 });
 
+test("an opening price that isn't known doesn't come out as 0", async () => {
+  await download(["AAA"], async () => ({ ...stored, bars: bars.with(-1, { ...bars.at(-1)!, open: 0 }) }), { since: Date.now() + 1000 });
+  const [file] = stockFiles(INFOS, stocks, { grades: null, prices: null });
+  assert.deepEqual(historyOf(JSON.parse(JSON.stringify(file)) as typeof file & object, "").bars, bars.with(-1, { ...bars.at(-1)!, open: NaN }));
+});
+
 test("dividends that weren't fetched aren't none", async () => {
   await download(["AAA"], async () => ({ ...stored, dividends: undefined }), { since: Date.now() + 1000 });
   const [file] = stockFiles(INFOS, stocks, { grades: null, prices: null });

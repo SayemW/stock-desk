@@ -26,9 +26,9 @@ import { makeFiguresStrip, whyNone } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
 import { own } from "./keep.ts";
 import { makeIndicators } from "./indicators.ts";
-import { IntradayChart } from "./intraday-chart.ts";
+import type { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
-import { makeRuler } from "./measure.ts";
+import { makeRuler } from "./ruler.ts";
 import { makePriceMarks } from "./price-marks.ts";
 
 /** Bars drawn at first, ten years of days: the library takes as long as there are bars, seen or not. */
@@ -215,11 +215,14 @@ class StockChart {
     this.#drawFigures(this.#now);
   }
 
-  /** Prices within the day, in place of the daily chart until `show` is called. */
-  showIntraday(prices: Intraday, daily: readonly Bar[]) {
+  /** What is only loaded once the page has opened. */
+  complete = () => this.#ruler.load().catch(() => {});
+
+  /** Prices within the day, in place of the daily chart until `show` is called. What draws them is only loaded for that. */
+  showIntraday(Within: typeof IntradayChart, prices: Intraday, daily: readonly Bar[]) {
     const wasWithin = this.#within;
     this.#setWithin(true);
-    this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors, { alerts: this.#asked, ruler: this.#ruler });
+    this.#intraday ??= new Within(this.#place, this.#legend, this.#colors, { alerts: this.#asked, ruler: this.#ruler });
     if (!wasWithin || !this.#intraday.isOf(prices)) this.#ruler.end();
     this.#intraday.show({ prices, daily }, this.#type(), this.#chosen());
   }

@@ -6,6 +6,7 @@ import { pastDays } from "./limits.ts";
 import { days, minutes } from "./prices.ts";
 import { ruleOf } from "../server/online.ts";
 import { tagOf } from "../shared/alerts.ts";
+import { pastReports } from "./report.ts";
 import { pastPush, inLine, sendNext, type Message, type Sent } from "./push.ts";
 import { checkAlerts, turn, type Known, type Met, type Source } from "../shared/alert-check.ts";
 import { easternTime } from "../shared/eastern.ts";
@@ -144,7 +145,7 @@ export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, min
     /** Once a day: ended sessions, the limits of the days before, and what is left of devices. */
     async daily(env: Env, now = Date.now()): Promise<void> {
       const { DB } = env;
-      await DB.batch([DB.prepare("DELETE FROM sessions WHERE ends <= ? OR rule <> ?").bind(now, ruleOf(onlineOf(env))), pastDays(DB, now), ...pastPush(DB, now)]);
+      await DB.batch([DB.prepare("DELETE FROM sessions WHERE ends <= ? OR rule <> ?").bind(now, ruleOf(onlineOf(env))), pastDays(DB, now), ...pastPush(DB, now), ...pastReports(DB, now)]);
     },
   };
 }

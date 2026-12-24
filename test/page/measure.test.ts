@@ -20,6 +20,7 @@ before(async () => {
   await page.open(`${desk.site}#${first}`);
   await page.tab.waitForFunction((s) => document.querySelector("#title")?.textContent?.startsWith(`${s} `) && /Composite\s*\d/.test(document.querySelector("#ratings")!.textContent!), first);
 });
+const isReady = () => page.tab.waitForFunction(() => document.querySelector<HTMLElement>("#chartside")!.style.getPropertyValue("--block"));
 after(async () => {
   await page?.close();
   desk?.close();
@@ -38,6 +39,14 @@ async function places(of = "#chart") {
   const { x, y, width, height } = (await page.tab.locator(of).boundingBox())!;
   return { low: [x + width * 0.55, y + height * 0.5] as const, high: [x + width * 0.75, y + height * 0.3] as const };
 }
+
+test("the button measures on a page that has only just opened", async () => {
+  await page.tab.locator("#ruler button").click();
+  await page.tab.waitForFunction(() => document.querySelector("#ruler span")!.textContent === "Click where to begin");
+  await page.tab.keyboard.press("Escape");
+  assert.equal(await hint(), "");
+  await isReady();
+});
 
 test("Shift and a click begins, a second one keeps the box, the next takes it away, and the chart stays", async () => {
   const { mouse, keyboard } = page.tab, { low, high } = await places(), before = await look();
@@ -111,4 +120,31 @@ test("within the day, and by two touches", async () => {
   await tap(low);
   assert.equal(await look(".intraday"), before);
   assert.deepEqual(page.errors, []);
+});
+
+const minutes = () => page.tab.locator(".intraday canvas").count();
+const status = () => page.tab.locator("#status").textContent();
+
+test("a page left at five minutes opens with that chart", async () => {
+  assert.equal(await page.tab.evaluate(() => localStorage.getItem("timeframe")), "5");
+  await page.tab.reload();
+  await page.tab.waitForFunction(() => document.querySelector("#chartside:not(.waiting) .intraday canvas") && /[AP]M ET/.test(document.querySelector("#legend")!.textContent!));
+  assert.equal(await status(), "");
+  assert.deepEqual(page.errors, []);
+});
+
+test("where its script can't be had, the page says so and shows it by itself once it can", async () => {
+  let refused = 0;
+  await page.tab.route("**/part-*.js", async (route) => {
+    const response = await route.fetch();
+    if (refused || !(await response.text()).includes(" as setupPrinting")) return route.fulfill({ response });
+    refused++;
+    return route.abort();
+  });
+  await page.tab.reload();
+  await page.tab.waitForFunction(() => document.querySelector("#status")!.textContent === "The chart by minutes can't be had now");
+  assert.equal(refused, 1);
+  assert.equal(await minutes(), 0);
+  await page.tab.waitForFunction(() => document.querySelector("#chartside:not(.waiting) .intraday canvas"));
+  assert.equal(await status(), "");
 });
