@@ -39,12 +39,18 @@ function mended(year: Value, first: readonly number[], lists: readonly Fact[][])
   return larger.flat().length || years.size > 1 ? [{ ...year, apart: true }] : [];
 }
 
+/** Whether a year's first three quarters, as filed, are a good part of it and not more: then it's right, whatever stands beside it. */
+function isBorneOut(year: Value, quarters: readonly Value[]): boolean {
+  const own = inOrder(year, quarters), sum = own.slice(0, 3).reduce((all, q) => all + q.val, 0);
+  return own.length >= 3 && sum <= year.val && sum >= year.val / 3;
+}
+
 /** Whether a year is a slip by the ones on both sides, which agree: a small part of both, or some thousand times both. A new medicine's one good year isn't. */
-function isAlone(year: Value, years: readonly Value[]): boolean {
+function isAlone(year: Value, years: readonly Value[], quarters: readonly Value[]): boolean {
   const near = (end: string, start: string) => Math.abs(days(end, start)) <= BESIDE + 1;
   const before = years.find((v) => near(v.end, year.start))?.val ?? 0, after = years.find((v) => near(year.end, v.start))?.val ?? 0;
   const [little, much] = [Math.min(before, after), Math.max(before, after)];
-  if (little < LEAST || year.val <= 0) return false;
+  if (little < LEAST || year.val <= 0 || isBorneOut(year, quarters)) return false;
   return (much < 3 * little && year.val < little / 50) || (much < 10 * little && year.val > THOUSAND[0] * much);
 }
 
@@ -52,8 +58,8 @@ function isAlone(year: Value, years: readonly Value[]): boolean {
  * The sales without what can't be, for a company that has no negative ones as a bank can: quarters a thousand times too small for their year, and those after the last such year, and a year too small for its quarters.
  */
 export function withoutSlips(sales: readonly Value[], data: CompanyFacts, tags: readonly string[], currency: string): Value[] {
-  const lists = credible(data, tags, currency), all = sales.filter((v) => !isYear(v) || !isAlone(v, sales.filter(isYear)));
-  const years = all.filter(isYear), parts = all.filter((v) => !isYear(v)), quarters = withDerivedQuarters([...parts]);
+  const lists = credible(data, tags, currency), parts = sales.filter((v) => !isYear(v)), quarters = withDerivedQuarters([...parts]);
+  const years = sales.filter(isYear).filter((v, _, all) => !isAlone(v, all, quarters));
   const own = new Map(years.map((year) => [year, inOrder(year, quarters)]));
   const small = years.filter((year) => own.get(year)!.length >= 3 && isThousandfold(year.val, 4 * Math.max(...own.get(year)!.map((q) => q.val))));
   const last = years.toSorted((a, b) => a.end.localeCompare(b.end)).at(-1);
