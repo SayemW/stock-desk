@@ -64,7 +64,9 @@ export function quarterlyEps(eps: Value[], data: CompanyFacts, splits: Split[], 
     if (diluted > MANY * basic) return null;
     return off <= Math.max(CENT, FITS * Math.abs(v.val)) ? { profit, basic, diluted, days: days(v.start, v.end) + 1 } : null;
   };
-  const losses = new Set(withDerivedQuarters(collect(data, tags.income, currency, null)).filter((v) => v.val < 0).map((v) => v.end));
+  // One of the owners' figures can count others too, or not be of one kind all year: a gain by any of them leaves it open.
+  const owned = tags.income.flatMap((tag) => withDerivedQuarters(collect(data, [tag], currency, null))), gains = new Set(owned.filter((v) => v.val > 0).map((v) => v.end));
+  const losses = new Set(owned.filter((v) => v.val < 0 && !gains.has(v.end)).map((v) => v.end));
   const own = (q: Value): Value => {
     if (!q.derived) return q;
     for (const before of eps.filter((v) => days(v.end, q.start) === 1)) {

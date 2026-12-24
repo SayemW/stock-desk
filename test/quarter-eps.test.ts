@@ -3,13 +3,13 @@ import { test } from "node:test";
 import type { CompanyFacts } from "../src/server/facts.ts";
 import { financials } from "../src/server/financials.ts";
 
-interface Filed { eps: [number, number]; profit: [number, number]; basic: [number, number]; diluted?: [number, number] }
+interface Filed { eps: [number, number]; profit: [number, number]; basic: [number, number]; diluted?: [number, number]; common?: [number, number] }
 const ENDS = ["2026-09-30", "2026-12-31"], FILED = ["2026-11-01", "2027-02-20"];
 
 /** The fourth quarter of a company by what it filed for nine months and for the year. */
-function fourth({ eps, profit, basic, diluted = basic }: Filed, splits: { date: string; ratio: number }[] = []) {
+function fourth({ eps, profit, basic, diluted = basic, common = profit }: Filed, splits: { date: string; ratio: number }[] = []) {
   const of = (unit: string, vals: [number, number]) => ({ units: { [unit]: vals.map((val, i) => ({ start: "2026-01-01", end: ENDS[i]!, val, filed: FILED[i]!, accn: `r${i}`, form: i ? "10-K" : "10-Q" })) } });
-  const data: CompanyFacts = { facts: { "us-gaap": { EarningsPerShareDiluted: of("USD/shares", eps), NetIncomeLoss: of("USD", profit),
+  const data: CompanyFacts = { facts: { "us-gaap": { EarningsPerShareDiluted: of("USD/shares", eps), NetIncomeLoss: of("USD", profit), NetIncomeLossAvailableToCommonStockholdersBasic: of("USD", common),
     WeightedAverageNumberOfSharesOutstandingBasic: of("shares", basic), WeightedAverageNumberOfDilutedSharesOutstanding: of("shares", diluted) } } };
   data.facts!["us-gaap"]!.EarningsPerShareDiluted!.units["USD/shares"]!.push({ start: "2026-07-01", end: ENDS[0]!, val: eps[0] / 3, filed: FILED[0]!, accn: "r0", form: "10-Q" });
   const quarter = financials(data, splits).quarters.find((q) => q.end === "2026-12-31")!;
@@ -43,5 +43,6 @@ test("where the shares aren't those of the earnings per share, the difference st
 
 test("a gain worked out for a quarter with a loss is left out, and the quarter keeps its place", () => {
   assert.equal(fourth({ eps: [-3, -1.3], profit: [-90e6, -99e6], basic: [10e6, 30.16e6] }), null);
+  assert.equal(fourth({ eps: [1.4, 1.82], profit: [19.9e6, 26.5e6], common: [19.9e6, 19.7e6], basic: [10e6, 10e6] }), 0.42, "but not where another figure of the profit is a gain");
   assert.equal(fourth({ eps: [1, 0.9], profit: [30e6, 31e6], basic: [10e6, 10e6] }), -0.1, "after dividends on preferred shares a small profit can be a loss a share");
 });
