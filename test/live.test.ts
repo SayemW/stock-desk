@@ -352,3 +352,9 @@ test("each round of the rows asks Yahoo under a new address, as its own store ke
   assert.equal(at(start), at(start + 14_999));
   assert.notEqual(at(start), at(start + 15_000));
 });
+
+test("a split of today leaves a volume before it that isn't known as it is", () => {
+  const before: Bar[] = [{ ...bar("2026-12-18", 100), volume: 300 }, { ...bar("2026-12-21", 100), volume: NOT_KNOWN }];
+  const joined = withToday({ ...prices(), bars: before }, { bar: bar("2026-12-22", 10), previousClose: 10 })!;
+  assert.deepEqual(joined.bars.map((b) => [b.close, Math.round(b.volume)]), [[10, 3000], [10, NOT_KNOWN], [10, 1]]);
+});

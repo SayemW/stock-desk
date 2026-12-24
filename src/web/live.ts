@@ -12,12 +12,16 @@ export const INDEX = "^GSPC";
 const newest = new Map<string, LiveQuote>();
 export const latestOf = (symbol: string) => newest.get(symbol);
 
+/** The rows' answers don't know a whole day's volume; the open stock's does, and it stays known. */
+const withVolume = (quote: LiveQuote, had?: LiveQuote): LiveQuote =>
+  quote.whole && had?.whole && quote.whole.volume < 0 && quote.at - had.at < 43_200_000 ? { ...quote, whole: { ...quote.whole, volume: had.whole.volume } } : quote;
+
 /** Each stock's newest price so far: an answer can be older than the one before, as several servers keep one each. Those of a whole day are final. */
 export function newestOf(quotes: Record<string, LiveQuote>): Record<string, LiveQuote> {
   return Object.fromEntries(Object.entries(quotes).map(([symbol, quote]) => {
     const had = newest.get(symbol), isOlder = had && !quote.whole && (quote.at < had.at || (!quote.traded && isLater(had, quote.at)));
     // A trade from the stream may be newer, but the answer has the newer day so far, its volume above all.
-    const now = !isOlder ? quote : quote.soFar && !had.whole ? { ...had, soFar: quote.soFar } : had;
+    const now = !isOlder ? withVolume(quote, had) : quote.soFar && !had.whole ? { ...had, soFar: quote.soFar } : had;
     newest.set(symbol, now);
     return [symbol, now];
   }));
