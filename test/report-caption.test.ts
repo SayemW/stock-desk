@@ -7,7 +7,7 @@ const report = { title: "Volume leaders", rows: [], covered: 5911, expected: 600
 
 test("no stock with more volume than usual means that the volumes aren't known yet", () => {
   const leaders = { ...report, title: REPORTS["volume-leaders"] };
-  assert.equal(caption(leaders, false)[0], "The day's volumes aren't known yet");
+  assert.equal(caption(leaders, false)[0], "The day's volumes aren't known");
   assert.equal(caption({ ...leaders, title: REPORTS["new-highs"] }, false)[0], "");
 });
 

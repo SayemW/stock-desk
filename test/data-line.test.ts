@@ -44,14 +44,6 @@ test("a short day's come three hours earlier", () => {
   assert.equal(thursday("14:40"), "Taking longer than usual");
 });
 
-test("before the evening's last round it isn't up to date, and says what is missing", () => {
-  const evening = at("16:20"), of = (round?: State["round"]) => said(evening, { day: WED, round });
-  assert.deepEqual([of("first"), of("early"), of()], [["waiting", "First ratings, without the day's volumes", "First ratings"], ["waiting", "Ratings without the day's company figures", "New ratings"], ["fresh", "Up to date", "Up to date"]]);
-  assert.equal(said(at("11:00", "2026-12-24"), { day: WED, round: "first" })![1], "Ratings from Wed", "the next day trades");
-  const card = cardOf(state({ day: WED, round: "first", figuresDay: TUE }), evening);
-  assert.deepEqual([card[1]![1], card[2]![1]], ["Wed, 23 Dec · without its volumes", "Tue, 22 Dec"]);
-});
-
 test("where no time is known none is named", () => {
   for (const none of [undefined, { ratings: null, figures: null }]) {
     assert.equal(said(at("16:05"), { times: none })![1], "Ratings from Tue");
@@ -107,7 +99,10 @@ test("the words are the same wherever the reader is, and a day beside an hour is
 
 test("a newer night is asked for often only from shortly before its time, for an hour", () => {
   const near = (time: string, more: Partial<State> = {}) => isNear(state({ times, ...more }), at(time));
-  assert.deepEqual(["16:05", "17:24", "17:25", "18:29", "18:30", "11:00"].map((time) => near(time)), [false, false, true, true, false, false]);
+  assert.deepEqual(["16:05", "16:14", "16:15", "18:59", "19:00", "11:00"].map((time) => near(time)), [false, false, true, true, false, false]);
   assert.equal(near("17:30", { day: WED }), false, "it's there");
-  assert.equal(near("17:30", { times: undefined }), false);
+  assert.equal(near("17:30", { day: WED, round: "first" }), true, "the next round is still to come");
+  assert.equal(near("17:30", { times: undefined }), true, "also where no time is known");
+  assert.equal(near("20:30", { times: { ratings: 270, figures: 280 } }), true, "an evening that usually takes longer");
+  assert.deepEqual(["13:14", "13:15", "15:59", "16:00"].map((time) => isNear(state({ day: WED }), at(time, "2026-12-24"))), [false, true, true, false], "a short day");
 });

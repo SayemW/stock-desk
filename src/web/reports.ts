@@ -9,6 +9,7 @@ import { describe } from "./screen-rules.ts";
 import { goneFrom, readScreens, type SavedScreen } from "./stored-screens.ts";
 import { api } from "./api.ts";
 import { loadLater } from "./build.ts";
+import { laterVolume } from "./day-volume.ts";
 import { el } from "./format.ts";
 import { enc } from "./kept.ts";
 
@@ -18,9 +19,9 @@ async function runScreen(screen: SavedScreen, active: () => boolean): Promise<Re
   const { id, name, rules } = screen, gone = goneFrom(screen, readScreens());
   if (!rules.length) throw new Error(gone);
   const result = await evaluateScreen(rules, ROW_MEASURES, active, [id]);
-  const few = [...scarce(result)].map((i) => describe(rules[i]!));
+  const missing = [...scarce(result)].map((i) => rules[i]!), later = missing.map((rule) => laterVolume(rule.measure)).find(Boolean), few = missing.map(describe);
   const there = result.waiting && (await loadLater()).stillComing(result, rules);
-  return { scarce: [gone, there || (few.length && `Hardly any stock has a figure for: ${few.join("; ")}`)].filter(Boolean).join(" · "), title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.expected ?? result.total, complete: !!result.asOf && !result.expected };
+  return { scarce: [gone, there || later || (few.length && `Hardly any stock has a figure for: ${few.join("; ")}`)].filter(Boolean).join(" · "), title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.expected ?? result.total, complete: !!result.asOf && !result.expected };
 }
 
 async function load(name: string, screen: ReturnType<ReturnType<typeof setupScreens>>, active: () => boolean): Promise<Report> {
@@ -114,7 +115,7 @@ export function caption(report: Report & { scarce?: string }, screen: boolean): 
   const without = waiting ? `${waiting} without the new figures yet` : "";
   // Said in the longer one too, as the line can be cut short.
   // On no evening do all stocks trade less than usual.
-  const unknown = report.title === REPORTS["volume-leaders"] && covered && !report.rows.length ? "The day's volumes aren't known yet" : "";
+  const unknown = report.title === REPORTS["volume-leaders"] && covered && !report.rows.length ? laterVolume("volume") ?? "The day's volumes aren't known" : "";
   const more = [without, unknown, report.scarce].filter(Boolean);
   return [
     [complete ? "" : `Partial${covered < expected ? `: ${part} stocks` : ""}`, ...more].filter(Boolean).join(" · "),
