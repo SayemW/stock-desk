@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { told } from "../scripts/host-tool.ts";
 import { faultOf, lookOnce, shut } from "../scripts/look.ts";
-import { isDue, isEarlyDue } from "../src/shared/night-due.ts";
+import { isDue, isEarlyDue, isFirstDue } from "../src/shared/night-due.ts";
 import { putBack } from "../scripts/put-back.ts";
 import { send, steps, waitsFor } from "../scripts/upload.ts";
 import { FORM } from "../src/shared/ready.ts";
@@ -154,6 +154,38 @@ test("an early night has its place only while none of the session is online, and
   assert.equal(isEarlyDue(`2026-12-23-f${FORM}-0159`, Date.parse("2026-12-24T18:50:00Z")), false);
 });
 
+const named = (day: string, ending = "") => `${day}-f${FORM}-2107${ending}`;
+
+test("the first round has its place soon after the bell, and only over a night of a day before", () => {
+  // An ordinary day closes at 21:00 UTC, the 24th at 18:00.
+  const old = named("2026-12-22"), at = (time: string, what: "begin" | "send" = "begin", online: string | null = old) => isFirstDue(online, Date.parse(`2026-12-23T${time}:00Z`), what);
+  assert.deepEqual(["20:59", "21:04", "21:05", "21:24", "21:25", "21:59"].map((time) => at(time)), [false, false, true, true, false, false]);
+  assert.deepEqual([at("21:59", "send"), at("22:00", "send")], [true, false]);
+  assert.deepEqual([null, named("2026-12-23", "-first"), named("2026-12-23", "-early"), named("2026-12-23"), `2026-12-22-f${FORM + 1}-0159`, named("2026-12-22", "-again")].map((online) => at("21:06", "begin", online)), [false, false, false, false, false, true]);
+  const short = (time: string) => isFirstDue(named("2026-12-23"), Date.parse(`2026-12-24T${time}:00Z`), "begin");
+  assert.deepEqual(["18:04", "18:05", "18:24", "18:25", "21:05"].map(short), [false, true, true, false, false]);
+  assert.equal(isFirstDue(named("2026-12-24"), Date.parse("2026-12-25T21:06:00Z"), "begin"), false, "a day without trading");
+});
+
+test("the first round counts as none of the evening's own, and nothing of the day before goes over it", () => {
+  const first = named("2026-12-24", "-first"), hour = Date.parse("2026-12-24T18:30:00Z"), evening = Date.parse("2026-12-24T19:17:00Z");
+  assert.deepEqual([isDue(first, evening), isEarlyDue(first, evening)], [true, true]);
+  // Before the day is final, the last session is the one before.
+  assert.deepEqual([isDue(first, hour), isEarlyDue(first, hour)], [false, false]);
+  assert.equal(isDue(named("2026-12-23"), evening), true);
+});
+
+test("the first round holds nobody up: it's over before the evening's own begins, leaves nothing for the history and ends well", () => {
+  const [{ head, steps: its, all }] = holding("first.yml") as [ReturnType<typeof holding>[number]], step = (name: string) => its.find((one) => one.startsWith(`name: ${name}\n`))!;
+  assert.match(head, /\n {4}continue-on-error: true\n/);
+  assert.match(head, /timeout-minutes: \$\{\{ inputs\.measure && 350 \|\| 50 \}\}/);
+  assert.match(step("Make the first round"), /timeout-minutes: 40\n/);
+  assert.doesNotMatch(all, /history\.ts write/);
+  assert.match(step("Look once more"), /if: \$\{\{ !inputs\.measure && .*night-due\.ts first-sent\n/s);
+  assert.match(step("Send"), /if: steps\.still\.outputs\.due == 'true'\n/);
+  assert.equal(all.split("upload.ts").length, 2, "the measuring sends nothing");
+});
+
 test("the whole night comes also where the early one failed, and without the history where the way with it did", () => {
   const [early, night] = holding("daily.yml") as [ReturnType<typeof holding>[number], ReturnType<typeof holding>[number]];
   const step = (job: typeof early, name: string) => job.steps.find((one) => one.startsWith(`name: ${name}\n`))!;
@@ -197,16 +229,16 @@ function holding(file: string) {
 
 test("the host's key: on main only, behind the environment, and only for our own scripts", () => {
   const having = readdirSync(".github/workflows").filter((file) => /CLOUDFLARE|environment: host/.test(workflow(file)));
-  assert.deepEqual(having, ["daily.yml", "evening.yml", "history.yml", "online.yml", "put-back.yml", "upload.yml"]);
-  assert.deepEqual(having.map((file) => holding(file).length), [2, 1, 1, 1, 1, 1]);
+  assert.deepEqual(having, ["daily.yml", "evening.yml", "first.yml", "history.yml", "online.yml", "put-back.yml", "upload.yml"]);
+  assert.deepEqual(having.map((file) => holding(file).length), [2, 1, 1, 1, 1, 1, 1]);
   for (const file of having) for (const { text, head, steps: its, all } of holding(file)) {
     assert.doesNotMatch(text, /pull_request|workflow_run/, file);
     assert.match(head, /\n {4}if: github\.ref == 'refs\/heads\/main'(?: && !cancelled\(\) && needs\.build\.result == 'success')?\n/, file);
-    assert.match(`${text.slice(0, text.indexOf("\njobs:"))}\n${head}\n`, /concurrency:\n(?: +#.*\n)* +group: upload-(night|code|\$\{\{ inputs\.what \}\})\n +queue: max\n/, file);
+    assert.match(`${text.slice(0, text.indexOf("\njobs:"))}\n${head}\n`, /concurrency:\n(?: +#.*\n)* +group: (?:upload-(?:night|code|\$\{\{ inputs\.what \}\})|\$\{\{ inputs\.measure && 'measure-first' \|\| 'upload-night' \}\})\n +queue: max\n/, file);
     assert.equal(text.split("secrets.CLOUDFLARE").length, holding(file).reduce((sum, job) => sum + job.all.split("secrets.CLOUDFLARE").length - 1, 1), "in no other job");
     for (const step of its.filter((one) => one.includes("secrets."))) assert.match(step, /\n {8}run: node scripts\/(history|night-due|put-back|upload)\.ts\b/, file);
-    // The trial of the short way only reads: a script of ours comes last there, without the key.
-    assert.match(its.at(-1)!, file === "evening.yml" ? /\n {8}run: node scripts\/same-night\.ts\b/ : /secrets\.CLOUDFLARE_API_TOKEN/, "nothing runs after it");
+    // The trial and the measuring of the short way only read: a script of ours comes last there, without the key.
+    assert.match(its.at(-1)!, /^(evening|first)\.yml$/.test(file) ? /\n {8}run: node scripts\/(same-night|rounds)\.ts\b/ : /secrets\.CLOUDFLARE_API_TOKEN/, "nothing runs after it");
     assert.doesNotMatch(all, /artifact@|actions\/cache|cache:|SEC_CONTACT|contents: write/);
     assert.ok([...all.matchAll(/uses: (\S+)/g)].every(([, used]) => /@[\da-f]{40}$/.test(used!)), "a version's name can be given to other code");
     assert.ok(its.filter((step) => /npm (ci|i)\b/.test(step)).every((step) => step.includes("--ignore-scripts")));

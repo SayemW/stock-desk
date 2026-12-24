@@ -7,6 +7,7 @@ import { lookTogether, sayLost } from "./lost-day.ts";
 import { PRICE_READING, type Kept } from "./yahoo.ts";
 import { closedAt, lastClosedSession } from "../shared/calendar.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
+import { NOT_KNOWN } from "../shared/volume.ts";
 import { eachOnce } from "../shared/yahoo-chart.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS prices (
@@ -149,6 +150,10 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", history: Histor
 }
 
 /** One that didn't come by `download`. */
+/** Takes the volume of `session` away from all that are stored: for an hour after the bell Yahoo's is too low, and there's no telling whose. */
+export const withoutVolumes = (session: string): void =>
+  void db.prepare("UPDATE prices SET bars = json_set(bars, '$[#-1].volume', ?) WHERE bars IS NOT NULL AND json_extract(bars, '$[#-1].time') = ?").run(NOT_KNOWN, session);
+
 export const saveHistory = (history: History): void => save(history.symbol, "ok", history);
 
 /** A stock's days with a later one put after them. What came with its history stays. */

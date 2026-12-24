@@ -1,0 +1,102 @@
+name: First round
+# The evening's prices and ratings some 20 minutes after the bell, by few questions to Yahoo: over the kept history of the session
+# before, with that session's figures and without the day's volumes. An hour after the bell the job `early` of the daily build
+# comes in its place. It adds nothing to the history, and whatever becomes of it, the evening goes on as without it.
+# By hand only for now: from the bell until 25 minutes after it. With `measure` nothing is sent: it waits for the evening's exact prices
+# and says how much they change. That log gets counts only: no price, no symbol, and not who is in a list.
+on:
+  workflow_dispatch:
+    inputs:
+      measure:
+        description: Send nothing, but wait for the evening's exact prices and count what they change
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  first:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Begun 25 minutes after the bell at the latest, it's over when the daily build begins. The measuring waits for that one's evening.
+    timeout-minutes: ${{ inputs.measure && 350 || 50 }}
+    # The next round mends it, so nobody needs a mail.
+    continue-on-error: true
+    environment: host
+    concurrency:
+      # The measuring mustn't hold up the evening that it waits for.
+      group: ${{ inputs.measure && 'measure-first' || 'upload-night' }}
+      queue: max
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      WRANGLER_SEND_ERROR_REPORTS: "false"
+    steps:
+      # By their commit: a version's name can be given to other code, and the key is used beside it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Look whether it has its place
+        id: look
+        run: node scripts/night-due.ts first
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # No package runs a script of its own, here or in host/.
+      - if: steps.look.outputs.due == 'true'
+        run: npm ci --ignore-scripts
+      - if: steps.look.outputs.due == 'true'
+        run: npm ci --ignore-scripts
+        working-directory: host
+      - name: Look whether Yahoo has the day
+        id: yahoo
+        if: steps.look.outputs.due == 'true'
+        run: node --disable-warning=ExperimentalWarning scripts/day-there.ts first
+        env:
+          DATA_DIR: ${{ github.workspace }}/data
+      - name: Read the kept history
+        id: history
+        if: steps.yahoo.outputs.there == 'true'
+        run: node scripts/history.ts read "$RUNNER_TEMP/history"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Make the first round
+        id: made
+        if: steps.history.outputs.there == 'true'
+        # Its own, below the job's: a job that reaches its limit counts as cancelled.
+        timeout-minutes: 40
+        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/first" 0 "$RUNNER_TEMP/history" first
+        env:
+          DATA_DIR: ${{ github.workspace }}/data
+      # Right before it is sent: it never goes over one of the same session, nor into the time of the next round.
+      - name: Look once more
+        id: still
+        if: ${{ !inputs.measure && steps.made.outcome == 'success' }}
+        run: node scripts/night-due.ts first-sent
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Send
+        if: steps.still.outputs.due == 'true'
+        run: node scripts/upload.ts night "$RUNNER_TEMP/first"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Wait for the evening's exact prices
+        id: exact
+        if: ${{ inputs.measure && steps.made.outcome == 'success' }}
+        run: node scripts/history.ts after "$RUNNER_TEMP/history" "$RUNNER_TEMP/after"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Out of the history, which has them all: Yahoo is asked only for the few stocks without the day.
+      - name: Make the night from them
+        if: steps.exact.outputs.there == 'true'
+        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/exact" 0 "$RUNNER_TEMP/after" quick
+        env:
+          DATA_DIR: ${{ github.workspace }}/data-exact
+      - name: Count what changed
+        if: steps.exact.outputs.there == 'true'
+        run: node scripts/rounds.ts "$RUNNER_TEMP/first/files" "$RUNNER_TEMP/exact/files"

@@ -119,6 +119,11 @@ day alone; the others, as after a split or a dividend, are written whole, and so
 It's made by `scripts/night.ts` with a third argument, the folder where `scripts/history.ts read` has put the history, and with `early` before SEC's part is
 done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due.
 
+**The round minutes after the bell** (`first.yml`, `night.ts` with `first`) goes the short way over the history of the session before, with that session's
+figures. Its volumes are a dash, as Yahoo's are too low until later, its name ends in `-first`, and it adds nothing to the history. It may begin from 5 to 25
+minutes after the close and is sent within the hour (`isFirstDue` in `src/shared/night-due.ts`); the early night then comes in its place. If anything goes wrong there is
+none, and the evening goes on as without it. By hand only for now. With `measure` it sends nothing, but counts how much the evening's exact prices change (`scripts/rounds.ts`).
+
 **The daily build does that twice** (`daily.yml`): the job `early` sends the evening's prices, with the ratings worked out from them and the figures of the
 release before, while SEC's part is still under way. The job `night` then makes the whole night with that evening's release, and asks for the prices once
 more, as Yahoo goes on mending volumes for some hours. Without a history there's no early night, and `night` leaves a new one. Where the way with the history
