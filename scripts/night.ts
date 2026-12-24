@@ -9,7 +9,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { checkDay, takeIndexes } from "./daily-facts.ts";
+import { checkDay, takeIndexes, withoutDay } from "./daily-facts.ts";
 import { loadKept, saveEvening } from "./history-file.ts";
 import { mustBeNew, writeSet } from "./ready.ts";
 import { loadSent, timesOf } from "./night-times.ts";
@@ -110,9 +110,7 @@ await downloadShareCounts(all, { progress: progress("Share counts") });
 await rank();
 const { failed } = checkDay(db, { session, symbols, index: await storedIndex(), rankings: ownRanks() });
 console.log(`${session} is whole; ${failed.length} stocks keep older prices or figures.`);
-// One that failed isn't the same as one that came without the day: some didn't trade, and at some hours Yahoo leaves a day out.
-const without = [...allBars(symbols)].flatMap(([symbol, bars]) => (bars.at(-1)?.time === session ? [] : [symbol]));
-console.log(`${symbols.length - without.length} stocks have that day, ${without.length} don't: ${without.slice(0, 50).join(", ")}${without.length > 50 ? " …" : ""}`);
+for (const line of withoutDay(allBars(symbols), session)) console.log(line);
 // By the way that this night was made, as the next one goes the same.
 const sent = loadSent(process.env.SENT);
 if (sent) setTimes(session, timesOf(sent, !!historyFolder));
