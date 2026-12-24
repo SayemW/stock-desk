@@ -146,7 +146,8 @@ All that touch the history or the night's files wait for each other, in the grou
 **The short way** (`takeEvening`, and `quick` as the last argument of `scripts/night.ts`) needs some 2,000 requests: a month of closes, 20 stocks at a time, and the
 opens, five at a time (`src/server/opens.ts`). Only stocks with another close, a dividend due, days behind or a jump are fetched whole, and a twentieth in turn. **Its volumes aren't final:** the answer for
 20 stocks has the volume as of soon after the close, for CSCO 9% and for AXP 14% too low seven hours later. It also misses a dividend that comes sooner than usual. So nothing of it is
-kept, and the daily build doesn't use it. The workflow [Evening, the lean way](../.github/workflows/evening.yml) tries it by hand; with `compare` it's held against the night with every stock fetched whole.
+kept, and the daily build doesn't use it. The workflow [Evening, the lean way](../.github/workflows/evening.yml) tries it by hand; with `compare` it's held against the night with every stock fetched whole. With
+`keep` it does something else: every stock is fetched whole, and what Yahoo has mended since the evening goes into the kept history. Nothing is sent online.
 
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
 the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the
