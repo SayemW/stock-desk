@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { closedAt } from "../src/shared/calendar.ts";
 import { currentSession, firstDifference, keepWhole, lackOf, lastSessions, mayHavePaid, onTurn, planOf, withKnownCloses, withShortDay, type Lack } from "../src/shared/catch-up.ts";
 import type { Bar } from "../src/shared/types.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 
 const DUE = "2026-12-23", DAYS = lastSessions(DUE, 60), SESSIONS = lastSessions(DUE);
 const bar = (time: string, i: number): Bar => ({ time, open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i, volume: 1000 });
@@ -49,8 +50,8 @@ test("a day that most stocks lack isn't asked for with each of them", () => {
 test("the short form's day goes on only after the session before, at the close it names", () => {
   const stored = upTo("2026-12-22"), last = stored.at(-1)!.close, short = { price: 170, at: 0, previousClose: last, high: 171.004, low: 168, volume: 5000 };
   const bars = withShortDay(stored, DUE, DUE, short)!;
-  assert.deepEqual(bars.at(-1), { time: DUE, open: 0, high: 171.004, low: 168, close: 170, volume: 5000 });
-  assert.equal(lackOf(bars, SESSIONS), null, "a missing open is left to the round");
+  assert.deepEqual(bars.at(-1), { time: DUE, open: 0, high: 171.004, low: 168, close: 170, volume: NOT_KNOWN });
+  assert.equal(lackOf(bars, SESSIONS), null, "a missing open is left to the round, and the volume comes later");
   assert.deepEqual(withShortDay([...stored, { ...bar(DUE, 9), partial: true }], DUE, DUE, short), bars, "in place of the half day");
   assert.equal(withShortDay(stored, DUE, DUE, { ...short, previousClose: last / 2 }), null, "a split");
   assert.equal(withShortDay(stored, DUE, "2026-12-24", short), null, "another day");

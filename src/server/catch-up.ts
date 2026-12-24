@@ -203,7 +203,7 @@ export async function downloadAll(symbols: readonly string[], fetchHistory: (sym
 }
 
 /** Asks for each stock by itself. A day that comes with less than what is stored doesn't take its place. */
-async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, { progress, held }: Pick<Steps, "progress" | "held"> = {}) {
+export async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, { progress, held }: Pick<Steps, "progress" | "held"> = {}) {
   await downloadAll(symbols, async (symbol) => {
     const stored = keptPrices(symbol)?.bars ?? [], isWhole = all.has(symbol), history = await (isWhole ? whole(symbol) : month(symbol)), today = newYork(now).day;
     FETCHED.run(symbol, isWhole ? today : "", today);

@@ -10,6 +10,7 @@ import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { isFirst, isStep, likelyFirst, unsettled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
+import { settleVolumes } from "./settle-volumes.ts";
 import { arrived, arriving, coming, stopped } from "./arriving.ts";
 import { catchUp, downloadAll, dueSession, fillLost, isFinal, lacking, lostAmong, takeMissing, withoutDay, withoutHours } from "./catch-up.ts";
 import { readPrices } from "./pass.ts";
@@ -269,6 +270,7 @@ export async function refresh() {
     looking = false;
     // Last, as it goes by the stocks' whole days. The first time it takes some minutes, and the published ratings stay until then.
     if (await downloadShareCounts(await allSymbols())) await rank();
+    if (!covered("prices") && await settleVolumes(likelyFirst(await stockSymbols()), { some: rankSoon })) await rank();
   } catch (error) {
     console.error("Couldn't bring the data up to date:", (error as Error).message);
   } finally {
