@@ -3,6 +3,7 @@ import { closedAt, closesAt, isHalfDay, isOpen, isSession, newYork, OPENS, sessi
 import { missingDay } from "../shared/due.ts";
 import type { DataTimes } from "../shared/types.ts";
 import { clock, type Known, type Sign } from "./arriving.ts";
+import type { Expected } from "./files.ts";
 import { dayText, shortDay } from "./format.ts";
 
 export interface State extends Known {
@@ -11,6 +12,8 @@ export interface State extends Known {
   times?: DataTimes;
   /** The day of the company figures, where it isn't that of the ratings. */
   figuresDay?: string;
+  /** What the host knows of the evening under way. */
+  expected?: Expected | null;
 }
 
 const MINUTE = 60_000, DAY = 86_400_000;
@@ -38,8 +41,7 @@ function begunBy(now: number): string {
 
 const isLive = (newest: number, now: number) => isOpen(now) && now - newest < LIVE;
 
-/** When data of a session is there, by the last evenings, rounded up to ten minutes; null where nothing is measured. */
-const dueAt = (session: string, minutes: number | null | undefined) => (minutes ? Math.ceil((closedAt(session) + minutes * MINUTE) / (10 * MINUTE)) * 10 * MINUTE : null);
+const upToTen = (at: number) => Math.ceil(at / (10 * MINUTE)) * 10 * MINUTE;
 
 const CLICK = "What the prices, ratings and company figures are from";
 
@@ -56,14 +58,29 @@ function whenOf(due: number, now: number): string | null {
 
 const SLOW = "Taking longer than usual";
 
+/**
+ * When data of a session is there: by the last evenings, and where the host knows how far this one is, by that. `when` is null
+ * once that has passed, and `isSlow` says that the usual time has. Null where nothing is known.
+ */
+function nextOf(kind: keyof DataTimes, session: string, { times, expected }: Pick<State, "times" | "expected">, now: number): { when: string | null; isSlow: boolean } | null {
+  const minutes = times?.[kind], usual = minutes ? upToTen(closedAt(session) + minutes * MINUTE) : null;
+  const known = expected?.session === session ? expected[kind] : null, better = known && upToTen(known);
+  const isSlow = usual !== null && now >= usual;
+  if (better && better > now) return { when: whenOf(better, now), isSlow };
+  return usual ? { when: whenOf(usual, now), isSlow } : null;
+}
+
+const slowly = (when: string | null) => SLOW + (when ? `, now ${when}` : "");
+
 /** After the close, before that session's ratings are there. */
-function waiting({ day, times, busy }: State & { day: string }, session: string, now: number): Sign {
-  const due = dueAt(session, times?.ratings), from = `Ratings from ${dayName(day, session)}`;
+function waiting(state: State & { day: string }, session: string, now: number): Sign {
+  const { day, busy } = state, next = nextOf("ratings", session, state, now), from = `Ratings from ${dayName(day, session)}`;
   if (!busy && day < sessionBefore(session)) return { what: "ratings", text: `${from}, newer ones are late`, short: from, title: CLICK };
-  if (!busy && missingDay(day, now)) return { what: "ratings", text: `${from}, ${nameOf(session)}'s are late`, short: from, title: CLICK };
-  if (!due) return { what: "ratings", text: from, short: from, title: CLICK };
-  const when = whenOf(due, now);
-  return { what: "waiting", text: when ? `New ratings ${when}` : SLOW, short: when ? `Ratings ${when.replace(/(around|about) /, "")}` : "Taking longer", title: CLICK };
+  // A time that is still ahead then is one that the host knows.
+  if (!busy && missingDay(day, now) && !next?.when) return { what: "ratings", text: `${from}, ${nameOf(session)}'s are late`, short: from, title: CLICK };
+  if (!next) return { what: "ratings", text: from, short: from, title: CLICK };
+  const { when, isSlow } = next;
+  return { what: "waiting", text: isSlow ? slowly(when) : `New ratings ${when}`, short: when ? `Ratings ${when.replace(/(around|about) /, "")}` : "Taking longer", title: CLICK };
 }
 
 /** The line, while nothing is on its way; null while there are no ratings. */
@@ -82,11 +99,10 @@ export function lineOf(state: State, now: number): Sign | null {
 }
 
 /** The day that something is from, and when the next is there. */
-function dated(day: string | null, minutes: number | null | undefined, now: number): string {
-  const session = begunBy(now), next = day && day >= session ? sessionAfter(session) : session, due = dueAt(next, minutes);
-  const when = due && whenOf(due, now), from = day ? longDay(day) : "Not there yet";
-  if (day && missingDay(day, now)) return `${from} · the next is late`;
-  return due ? `${from} · ${when ? `next ${when}` : SLOW.toLowerCase()}` : from;
+function dated(kind: keyof DataTimes, day: string | null, state: State, now: number): string {
+  const session = begunBy(now), next = nextOf(kind, day && day >= session ? sessionAfter(session) : session, state, now), from = day ? longDay(day) : "Not there yet";
+  if (day && missingDay(day, now) && !next?.when) return `${from} · the next is late`;
+  return next ? `${from} · ${next.isSlow ? slowly(next.when).replace("T", "t") : `next ${next.when}`}` : from;
 }
 
 function nextSession(now: number): string {
@@ -95,14 +111,14 @@ function nextSession(now: number): string {
 }
 
 /** The lines of the card: what, and from when. */
-export function cardOf({ day, companies, newest, times, figuresDay }: State, now: number): [string, string][] {
-  const traded = newest ? newYork(newest) : null, prices = traded && (!day || traded.day > day) ? traded.day : day;
+export function cardOf(state: State, now: number): [string, string][] {
+  const { day, companies, newest, figuresDay } = state, traded = newest ? newYork(newest) : null, prices = traded && (!day || traded.day > day) ? traded.day : day;
   // During the day the last trade; once it's over the close.
   const isPart = traded && isOpen(now) && traded.minutes < closesAt(traded.day);
   return [
     ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(dayHere(newest))}, ${clock(newest)}` : `${longDay(prices)}, close`],
-    ["Ratings and screens", dated(day, times?.ratings, now)],
-    ["Company figures", dated(companies ?? figuresDay ?? day, times?.figures, now)],
+    ["Ratings and screens", dated("ratings", day, state, now)],
+    ["Company figures", dated("figures", companies ?? figuresDay ?? day, state, now)],
     ["Next trading day", nextSession(now)],
   ];
 }

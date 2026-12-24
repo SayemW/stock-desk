@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { expectedOf } from "../src/web/files.ts";
 import { asOf, cardOf, lineOf, type State } from "../src/web/data-line.ts";
 
 process.env.TZ = "America/Los_Angeles";
@@ -105,4 +106,22 @@ test("the same evening in Berlin and Tokyo", () => {
   } finally {
     process.env.TZ = "America/Los_Angeles";
   }
+});
+
+test("what the host knows of the evening goes before the usual time, and gives the new one when it slips", () => {
+  const expected = (ratings: number | null, session = WED) => ({ times, expected: { session, ratings, figures: at("19:15") } });
+  assert.deepEqual(said(at("16:05"), expected(at("17:52"))), ["waiting", "New ratings around 3 PM", "Ratings 3 PM"], "known before it slips");
+  assert.deepEqual(said(at("17:40"), expected(at("18:52"))), ["waiting", "Taking longer than usual, now around 4 PM", "Ratings 4 PM"]);
+  assert.deepEqual(said(at("18:32"), expected(at("18:52"))), ["waiting", "Taking longer than usual, now in about 30 min", "Ratings in 30 min"]);
+  assert.equal(cardOf(state(expected(null)), at("17:41"))[2]![1], "Tue, 22 Dec · taking longer than usual, now around 4:20 PM");
+  for (const none of [expected(at("17:52")), expected(null), expected(at("20:00"), TUE)]) assert.equal(said(at("18:05"), none)![1], "Taking longer than usual", "passed, not known, or of another evening");
+  assert.equal(said(at("16:05"), { expected: { session: WED, ratings: at("20:41"), figures: null } })![1], "New ratings around 5:50 PM", "also without a usual time");
+  const morning = at("05:00", "2026-12-24");
+  assert.equal(said(morning, expected(at("07:00", "2026-12-24")))![1], "Taking longer than usual, now around 4 AM", "not late while a time is known");
+  assert.equal(said(morning, expected(at("04:00", "2026-12-24")))![1], "Ratings from Tue, Wed's are late");
+});
+
+test("the host's word is read only where all of it is as agreed", () => {
+  assert.deepEqual(expectedOf("2026-12-24 1798142000000 -"), { session: "2026-12-24", ratings: 1798142000000, figures: null });
+  for (const said of [null, "", "2026-12-24", "2026-12-24 soon -", "2026-12-24 1798142000000 - <b>", "24 Dec 1798142000000 -"]) assert.equal(expectedOf(said), null, `${said}`);
 });

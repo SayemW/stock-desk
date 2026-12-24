@@ -11,7 +11,7 @@ let desk: Awaited<ReturnType<typeof openDesk>>, page: Page;
 const TUE = "2026-12-22", WED = "2026-12-23", FIRST = STOCKS[0]!.symbol;
 const at = (time: string, day = WED) => Date.parse(`${day}T${time}:00-05:00`);
 /** What the server knows, and the page's own clock. */
-let now = at("11:00"), day = TUE, figures: string | null = null, trades = true, times: DataTimes = { ratings: 86, figures: 93 };
+let now = at("11:00"), day = TUE, figures: string | null = null, trades = true, times: DataTimes = { ratings: 86, figures: 93 }, expected = "";
 
 before(async () => {
   desk = await openDesk();
@@ -23,6 +23,7 @@ before(async () => {
   // The page asks for the ratings again where this answer is another.
   await page.tab.route("**/api/status", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json(), day } }));
   await page.tab.route("**/api/market", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json(), times, figuresDay: figures ?? day } }));
+  await page.tab.route("**/n/current", async (route) => { const answer = await route.fetch(); await route.fulfill({ response: answer, headers: { ...answer.headers(), ...(expected && { "x-expected": expected }) } }); });
   await page.tab.route("**/api/live", async (route) => {
     const answer = await (await route.fetch()).json() as LiveAnswer;
     await route.fulfill({ json: { ...answer, phase: trades ? "open" : "closed", quotes: trades ? { [FIRST]: { price: 100, change: 1, at: now - 5000 } } : {} } });
@@ -35,9 +36,10 @@ after(async () => {
 
 const line = () => page.tab.locator("#late");
 const opened = (selector: string) => page.tab.locator(selector);
-async function opens(next: { now: number; day: string; trades?: boolean; times?: DataTimes }, width = 1440) {
+async function opens(next: { expected?: string; now: number; day: string; trades?: boolean; times?: DataTimes }, width = 1440) {
   now = next.now;
   day = next.day;
+  expected = next.expected ?? "";
   trades = next.trades ?? false;
   times = next.times ?? { ratings: 86, figures: 93 };
   await page.tab.setViewportSize({ width, height: 900 });
@@ -52,6 +54,7 @@ const ROWS = [
   ["waiting", { now: at("16:20"), day: TUE }, "New ratings around 2:30 PM", "Ratings 2:30 PM"],
   ["soon", { now: at("17:20"), day: TUE }, "New ratings in about 10 min", "Ratings in 10 min"],
   ["slow", { now: at("19:00"), day: TUE }, "Taking longer than usual", "Taking longer"],
+  ["slips", { now: at("17:40"), day: TUE, expected: `${WED} ${at("18:52")} -` }, "Taking longer than usual, now around 4 PM", "Ratings 4 PM"],
   ["fresh", { now: at("18:00"), day: WED }, "Up to date", "Up to date"],
   ["late", { now: at("08:00", "2026-12-24"), day: TUE }, "Ratings from Tue, Wed's are late", "Ratings from Tue"],
 ] as const;
@@ -97,7 +100,7 @@ test("a click opens the card, and Escape closes it", async () => {
 
 test("company figures that come after the ratings are in the card the next time it's opened", async () => {
   figures = TUE;
-  await opens(ROWS[4][1]);
+  await opens(ROWS[5][1]);
   await says("Up to date");
   const figuresAre = (text: string) => page.tab.waitForFunction((wanted) => document.querySelectorAll("#data-card dd")[2]?.textContent!.startsWith(wanted), text);
   await line().click();
@@ -111,7 +114,7 @@ test("company figures that come after the ratings are in the card the next time 
 
 test("a change to up to date is heard, a page that opens with it isn't", async () => {
   const heard = () => opened("#late-said").textContent();
-  await opens(ROWS[4][1]);
+  await opens(ROWS[5][1]);
   await says("Up to date");
   assert.equal(await heard(), "");
   await opens(ROWS[1][1]);
