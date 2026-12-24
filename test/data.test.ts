@@ -102,7 +102,7 @@ test("company names match however they are punctuated", () => {
   assert.equal(companyKey("American Tower Corporation (REIT)"), companyKey("AMERICAN TOWER CORP /MA/"));
 });
 
-test("preferred shares, notes and ETNs are left out, but not Preferred Bank, partnerships or Eaton", () => {
+test("preferred shares, notes, bonds and ETNs are left out, but not Preferred Bank, partnerships, mortgage companies or Eaton", () => {
   const rows = [
     ["PFBC", "Preferred Bank - Common Stock"],
     ["ET", "Energy Transfer LP Common Units"],
@@ -114,9 +114,17 @@ test("preferred shares, notes and ETNs are left out, but not Preferred Bank, par
     ["VXX", "iPath Series B S&P 500 VIX Short-Term Futures ETN"],
     ["FNGO", "MicroSectors FANG  Index 2X Leveraged ETNs due January 8, 2038"],
     ["ETN", "Eaton Corporation, PLC Ordinary Shares"],
+    ["EAI", "Entergy Arkansas, LLC First Mortgage Bonds, 4.875% Series Due September 1, 2066"],
+    ["GJH", "Synthetic Fixed-Income Securities Inc 6.375% (STRATS) Cl A-1"],
+    ["GJT", "Synthetic Fixed-Income Securities, Inc. Floating Rate Structured Repackaged Asset-Backed Trust Securities Certificates, Series 2006-3"],
+    ["JBK", "Lehman ABS 3.50 3.50% Adjustable Corp Backed Tr Certs GS Cap I"],
+    ["KTN", "Structured Products Corp 8.205% CorTS 8.205% Corporate Backed Trust Securities (CorTS)"],
+    ["LILAP", "Liberty Latin America Ltd. - 9.0% Fixed Rate Cumulative Perpetual Redeemable Series A Preference Shares"],
+    ["AGM", "Federal Agricultural Mortgage Corporation Common Stock"],
+    ["OBA", "Our Bond, Inc. - Common Stock"],
   ];
   const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|N|N|N`)].join("\n");
-  assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["PFBC", "ET", "ITUB", "ETN"]);
+  assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["PFBC", "ET", "ITUB", "ETN", "AGM", "OBA"]);
 });
 
 test("spin-offs that Yahoo lists as splits aren't counted", () => {
