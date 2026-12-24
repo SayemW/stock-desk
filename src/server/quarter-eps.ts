@@ -44,7 +44,11 @@ export interface EpsTags {
   diluted: string[];
 }
 
-/** The quarters of `eps`: those that are a difference by their own profit and shares, where the number of shares has moved. */
+/**
+ * The quarters of `eps`: those that are a difference by their own profit and shares, where the number of shares has
+ * moved. A gain worked out for a quarter with a loss is no figure, and left out. The other way round it can be
+ * right: dividends on preferred shares turn a small profit into a loss per common share.
+ */
 export function quarterlyEps(eps: Value[], data: CompanyFacts, splits: Split[], currency: string, tags: EpsTags): Value[] {
   const quarters = withDerivedQuarters(eps);
   if (!quarters.some((q) => q.derived)) return quarters;
@@ -60,12 +64,14 @@ export function quarterlyEps(eps: Value[], data: CompanyFacts, splits: Split[], 
     if (diluted > MANY * basic) return null;
     return off <= Math.max(CENT, FITS * Math.abs(v.val)) ? { profit, basic, diluted, days: days(v.start, v.end) + 1 } : null;
   };
-  return quarters.map((q) => {
+  const losses = new Set(withDerivedQuarters(collect(data, tags.income, currency, null)).filter((v) => v.val < 0).map((v) => v.end));
+  const own = (q: Value): Value => {
     if (!q.derived) return q;
     for (const before of eps.filter((v) => days(v.end, q.start) === 1)) {
       const to = eps.find((v) => v.start === before.start && v.end === q.end), first = to && total(before), all = to && total(to);
       if (first && all) return { ...q, val: between(first, all) ?? q.val };
     }
     return q;
-  });
+  };
+  return quarters.map(own).filter((q) => !(q.derived && q.val > 0 && losses.has(q.end)));
 }

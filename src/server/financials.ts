@@ -267,15 +267,18 @@ export function financials(
   const sales = salesOf(data, currency);
   const income = collect(data, ANNUAL.netIncome, currency, null);
   const common = commonProfit(data, currency);
-  const quarters = periods(quarterlyEps(eps, data, splits, currency, { income: COMMON_INCOME_TAGS, basic: BASIC_SHARES_TAGS, diluted: AVERAGE_SHARES_TAGS }), withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)), withDerivedQuarters(income), common.quarters);
+  const own = quarterlyEps(eps, data, splits, currency, { income: COMMON_INCOME_TAGS, basic: BASIC_SHARES_TAGS, diluted: AVERAGE_SHARES_TAGS });
+  const quarters = periods(own, withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)), withDerivedQuarters(income), common.quarters);
   const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear), common.years);
   const none = quarters.length === 0 && years.length === 0;
+  // A quarter without sales whose earnings can't be told keeps its place: the ones beside it don't follow each other.
+  const told = new Set(own.map((v) => v.end)), untold = withDerivedQuarters(eps).map((v) => v.end).filter((end) => !told.has(end));
   const missing = none ? [] : missingReports(data, reports);
   const annual = (r: Report) => r.form !== "10-Q";
   const dated = (list: Period[]) => list.map((p) => ({ ...p, announced: resultsDay(p.end, announcements, reports) }));
   return {
     // A year's report is also where the fourth quarter comes from.
-    quarters: dated(withGaps(quarters, missing.filter((r) => r.form.startsWith("10-")).map((r) => r.end))),
+    quarters: dated(withGaps(quarters, [...missing.filter((r) => r.form.startsWith("10-")).map((r) => r.end), ...untold])),
     years: dated(withGaps(years, missing.filter(annual).map((r) => r.end))),
     missing: missing.map((r) => ({ end: r.end, filed: r.filed, form: r.form })),
     note: none ? "SEC's filings give no earnings or sales for this company." : null,
