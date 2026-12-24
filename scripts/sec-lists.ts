@@ -4,13 +4,13 @@ import { cached } from "../src/server/db.ts";
 
 export interface Filing { cik: number; form: string; /** The day, YYYY-MM-DD. */ filed: string }
 
-/** What a company's figures go by: its reports, its announcements, and that it has taken another's place. */
+/** What a company's figures go by: its reports, its announcements, and that it has taken another's place. From abroad a 6-K can be any of these. */
 const REPORTS: ReadonlySet<string> = new Set(["10-Q", "10-K", "20-F", "40-F"]);
-const WANTED: ReadonlySet<string> = new Set([...REPORTS, "8-K", "8-K12B", "8-K12G3"]);
+const WANTED: ReadonlySet<string> = new Set([...REPORTS, "8-K", "8-K12B", "8-K12G3", "6-K"]);
 export const isReport = ({ form }: Filing) => REPORTS.has(form);
 
 /** The feed gives those whose form begins so: 8-K12B comes with 8-K. */
-const FEEDS = ["8-K", "10-Q", "10-K", "20-F", "40-F"];
+const FEEDS = ["8-K", "10-Q", "10-K", "20-F", "40-F", "6-K"];
 const PAGE = 100;
 /** On the busiest days some 800 of one form are filed. */
 const PAGES = 30;
@@ -85,7 +85,7 @@ async function indexedDays(from: string, today: string, get: Get): Promise<strin
   return [...new Set(days)].filter((d) => d >= from && d <= today).sort();
 }
 
-const indexOf = (day: string, get: Get) => cached(`sec:index:1:${day}`, KEPT, async () =>
+const indexOf = (day: string, get: Get) => cached(`sec:index:2:${day}`, KEPT, async () =>
   inIndex(await get(`${folderOf(day)}/master.${day.replaceAll("-", "")}.idx`), day));
 
 /** What the feed has of one form from after the day `last`, whose index is there. */

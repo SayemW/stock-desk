@@ -92,8 +92,8 @@ const written = (check: Check): Check => (value, at) => {
     return [`${at} can't be read`];
   }
 };
-/** What the stored figures were read from: the reader's number, the filing's, its day and the splits known. */
-const basis = text("a mark of what was read", /^\d+ [\d-]* [\d-]* \[[\d.,:{}"a-z-]*\]( and older ones)?$/);
+/** What the stored figures were read from: the reader's number, the filing's (of a company abroad also that of its latest quarter), its day and the splits known. */
+const basis = text("a mark of what was read", /^\d+ (?:[\d-]+(?:\+[\d-]+)?)? [\d-]* \[[\d.,:{}"a-z-]*\]( and older ones)?$/);
 
 /** A row of the table `companies`. */
 export const companyRow = fields({
