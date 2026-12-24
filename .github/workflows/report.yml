@@ -32,7 +32,7 @@ jobs:
           at="repos/$GITHUB_REPOSITORY" label="from the app"
           id=$(jq -r .inputs.id "$GITHUB_EVENT_PATH")
           if [[ ! "$id" =~ ^[0-9a-f]{16}$ ]]; then echo "Not a report"; exit 1; fi
-          jq --arg label "$label" '{title: .inputs.title, body: .inputs.body, labels: [$label]}' "$GITHUB_EVENT_PATH" > issue.json
+          jq --arg name "$label" '{title: .inputs.title, body: .inputs.body, labels: [$name]}' "$GITHUB_EVENT_PATH" > issue.json
           # Fails where the label is there already.
           gh api "$at/labels" -f name="$label" -f color=5d6470 -f description="Written in Stock Desk without a GitHub account" > /dev/null 2>&1 || true
           for wait in 10 45 0; do
