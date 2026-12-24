@@ -233,6 +233,12 @@ export interface ShareCount {
   shares: number;
 }
 
+/** Yahoo's count of a company's shares, on today's shares, and the day it is of. */
+export interface YahooCount {
+  shares: number;
+  day: string;
+}
+
 /** Four quarters' total, and the total of the same four `years` before. */
 export interface Trailing {
   /** The last day of the latest of the quarters. */
