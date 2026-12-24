@@ -13,6 +13,26 @@ function largestBeside(data: CompanyFacts, currency: string): Map<string, number
   return largest;
 }
 
+/** Two lines this many times apart for the same days aren't both sales of the whole company: one is a slip or a small part. */
+const FAR_APART = 20;
+
+/**
+ * The first line that has each period, unless the same report gives another one that far from it for the same days, and
+ * that one is nearer to what the company spent or kept in them. In a later report alone, the small one can be right: the
+ * company without what it sold.
+ */
+export function nearerToCosts(lines: readonly (readonly Value[])[], tags: readonly string[], data: CompanyFacts, currency: string): Value[] {
+  const beside = largestBeside(data, currency), facts = Map.groupBy(credible(data, tags, currency).flat(), (f) => `${f.start} ${f.end}`);
+  const reportsWith = (v: Value) => facts.get(periodOf(v))?.flatMap((f) => (f.val === v.val && f.accn ? [f.accn] : [])) ?? [];
+  return [...Map.groupBy(lines.flat(), periodOf)].map(([period, all]) => {
+    const [first] = all as [Value], measure = beside.get(period);
+    if (!measure || first.val <= 0) return first;
+    const off = (v: Value) => Math.abs(Math.log(v.val / measure));
+    const others = all.filter((v) => v.val > 0 && Math.max(v.val / first.val, first.val / v.val) >= FAR_APART && reportsWith(v).some((accn) => reportsWith(first).includes(accn)));
+    return others.reduce((best, v) => (off(v) < off(best) ? v : best), first);
+  });
+}
+
 /** So many other periods of a line say how large its figures are. */
 const ENOUGH = 3;
 const isThousandfold = (much: number, little: number) => Math.abs(much / little - 1000) < 1;

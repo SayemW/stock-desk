@@ -11,13 +11,13 @@ export interface Fact {
 }
 
 // Proxy statements repeat some figures, at times rounded to millions and tagged as dollars.
-const isProxy = (f: Fact) => /14[AC]/.test(f.form ?? "");
+export const isProxy = (f: Fact) => /14[AC]/.test(f.form ?? "");
 
 // Foreign companies' yearly reports, and what they file in between.
 const isForeign = (f: Fact) => /^(20-F|40-F|6-K)/.test(f.form ?? "");
 
 /** The unit of an amount of money, unlike "USD/shares". */
-const CURRENCY = /^[A-Z]{3}$/;
+export const CURRENCY = /^[A-Z]{3}$/;
 
 export interface CompanyFacts {
   facts?: Record<string, Record<string, { units: Record<string, Fact[]> }>>;

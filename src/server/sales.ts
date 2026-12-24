@@ -1,7 +1,7 @@
 // A company's sales: which line of its reports they are depends on the kind of company.
 import { collect, type Value } from "./fact-values.ts";
 import type { CompanyFacts } from "./facts.ts";
-import { onOneScale } from "./sales-scale.ts";
+import { nearerToCosts, onOneScale } from "./sales-scale.ts";
 import { withoutSlips } from "./sales-slips.ts";
 
 /** Tags in order of preference: for each period the first that has it wins. */
@@ -112,7 +112,7 @@ const latest = (list: readonly Value[]) => list.reduce((day, v) => (v.end > day 
  */
 function usualSales(data: CompanyFacts, currency: string, lines: readonly Value[][], costs: readonly Value[][]): Value[] {
   const of = (tag: string) => collect(data, [tag], currency, null);
-  const usual = lines.reduce(filledIn, []), own = OWN_LINE_TAGS.map(of).find((line) => latest(line) > latest(usual) && coversCosts(line, costs));
+  const usual = nearerToCosts(lines, SALES_TAGS, data, currency), own = OWN_LINE_TAGS.map(of).find((line) => latest(line) > latest(usual) && coversCosts(line, costs));
   if (!own) return usual;
   const first = own.map((v) => v.start).sort()[0]!;
   return [...usual.filter((v) => v.end < first), ...own];
