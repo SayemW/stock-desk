@@ -188,6 +188,7 @@ stock.dividends[].amount: number
 stock.dividends[].date: string
 stock.exchange: string
 stock.firstTrade: null | string
+stock.fund?: string
 stock.measured.before.close: number
 stock.measured.before.day: string
 stock.measured.before.fifty.average: number

@@ -59,11 +59,17 @@ export const getIndex = () => getHistory("^GSPC").catch(() => null);
 export const getGroups = () => get<Groups>("groups");
 export const ALL_GROUPS = "all-groups";
 
+/** What stands where a stock's figures would, once they couldn't be had: a fund has none, else it's the error. */
+export const fundOr = (symbol: string, said?: string) => async (error: Error) => {
+  const fund = (await infoOf(symbol))?.fund;
+  return fund ? said ?? fund : error.message;
+};
+
 /** What a stock, an index or an industry group is called, and where it's traded. */
-export const infoOf = async (symbol: string) => {
+export const infoOf = async (symbol: string): Promise<Pick<SymbolInfo, "name" | "exchange" | "fund"> | undefined> => {
   if (isGroup(symbol)) return { name: (await getGroups().catch(() => null))?.groups.find((g) => g.symbol === symbol)?.name ?? "", exchange: "industry group" };
   const index = INDEXES.find((i) => i.symbol === symbol);
   if (index) return { name: index.name, exchange: "index" };
-  const found = await get<SymbolInfo[]>(`search?q=${enc(symbol)}`).catch(() => []);
+  const found = await get<SymbolInfo[]>(`search?q=${enc(symbol)}&one=1`).catch(() => []);
   return found.find((s) => s.symbol === symbol);
 };

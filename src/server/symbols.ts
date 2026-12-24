@@ -44,8 +44,8 @@ function listings(file: string): Listing[] {
   });
 }
 
-/** Their names nearly as they're written: the exchange's file has a question mark for the sign of "3×". */
-const fundName = (security: string) => security.replace(/\s+/g, " ").replace(/^Common (Shares|Units) of Beneficial Interest of /, "").replace(/(\d)\?(?= |$)/g, "$1x");
+/** Their names nearly as they're written: the exchange's file has a question mark for the sign of "3×", and "1a??10" for "1–10". */
+const fundName = (security: string) => security.replace(/\s+/g, " ").replace(/^Common (Shares|Units) of Beneficial Interest of /, "").replace(/(\d)\?(?= |$)/g, "$1x").replace(/(\d)a\?\?(?=\d)/g, "$1–");
 
 /** Funds and ETNs. Eaton has the symbol ETN, but not in its name. */
 export const parseEtfs = (file: string): Etf[] =>
