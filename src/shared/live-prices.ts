@@ -23,27 +23,31 @@ export type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: {
 const isIndex = (symbol: string) => symbol.startsWith("^");
 
 /**
- * What a day has beside its price, where Yahoo has all of it: a whole day's once it's over. An index's volume may be only
- * a part by then, which doesn't show without the days before: 0, for "not known".
+ * What a day has beside its price, where Yahoo has all of it: a whole day's once it's over. The volume in an answer about
+ * many stocks stays provisional then, for hours and by up to a tenth or more: 0, for "not known".
  */
-function rest(symbol: string, { price: close, high, low, volume }: SparkDay, over: boolean): Pick<LiveQuote, "whole" | "soFar"> {
-  if (high === null || low === null || volume === null) return {};
-  return over ? { whole: { close, high, low, volume: isIndex(symbol) ? 0 : volume } } : { soFar: { high, low, volume } };
+function rest({ price: close, high, low, volume }: SparkDay, over: boolean): Pick<LiveQuote, "whole" | "soFar"> {
+  if (high === null || low === null) return {};
+  if (over) return { whole: { close, high, low, volume: 0 } };
+  return volume === null ? {} : { soFar: { high, low, volume } };
 }
 
-/** The latest price of each symbol that Yahoo has one for. `over`: the day is, so its volume is a whole day's. */
+/** The latest price of each symbol that Yahoo has one for. `over`: the day is, so its high and low are a whole day's. */
 export function parseSpark(symbols: string[], answer: SparkAnswer, over: boolean): Map<string, LiveQuote> {
   const days = readSpark(answer);
   return new Map(symbols.flatMap((symbol) => {
     const day = days.get(yahooName(symbol));
     if (!day) return [];
     const { price, previousClose, at } = day;
-    return [[symbol, { price, change: previousClose ? percentChange(price, previousClose) : null, at, ...rest(symbol, day, over) }] as const];
+    return [[symbol, { price, change: previousClose ? percentChange(price, previousClose) : null, at, ...rest(day, over) }] as const];
   }));
 }
 
-const withBar = (quote: LiveQuote, { bar: { close }, previousClose, at }: Today): LiveQuote =>
-  ({ ...quote, price: close, at: at || quote.at, change: previousClose ? percentChange(close, previousClose) : quote.change });
+/** The day's own bar also has its volume, once the day is over. */
+const withBar = (quote: LiveQuote, { bar: { close, high, low, volume, partial }, previousClose, at }: Today): LiveQuote => ({
+  ...quote, price: close, at: at || quote.at, change: previousClose ? percentChange(close, previousClose) : quote.change,
+  ...(quote.whole && !partial && { whole: { close, high, low, volume } }),
+});
 
 /** What the row of the open stock shows, from its bar while that still moves. */
 const rowOf = ({ bar: { close: price, high, low, volume }, previousClose, at }: Today): LiveQuote =>
