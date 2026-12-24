@@ -38,20 +38,29 @@ function bankSums(of: (tags: string[]) => Value[]): Value[] {
   return of(INTEREST).flatMap((v) => (other.has(period(v)) ? [{ ...v, val: v.val + other.get(period(v))! }] : []));
 }
 
-/** A company is judged by the label it uses now: over the last three years, with all quarters and years in them. */
+/** A company is judged by what it uses now: over the last three years, with all quarters and years in them. */
 const LATELY = 3 * 366;
 
+const latest = (lines: readonly (readonly Value[])[]) => lines.flat().reduce((day, v) => (v.end > day ? v.end : day), "");
+/** How many of a line's periods are lately. */
+const uses = (line: readonly Value[], last: string) => line.filter((v) => v.val !== 0 && days(v.end, last) <= LATELY).length;
+
 /** One label for a company all through: the one that has the most of its latest periods, and of several the first on the list. The others only where it has none. */
-function byOwnLabel(lines: readonly Value[][]): Value[] {
-  const last = lines.flat().reduce((day, v) => (v.end > day ? v.end : day), "");
-  const count = (line: readonly Value[]) => line.filter((v) => v.val !== 0 && days(v.end, last) <= LATELY).length;
-  const most = Math.max(...lines.map(count)), own = lines.find((line) => count(line) === most)!;
+function byOwnLabel(lines: readonly Value[][], last: string): Value[] {
+  const most = Math.max(...lines.map((line) => uses(line, last))), own = lines.find((line) => uses(line, last) === most)!;
   const found = new Map<string, Value>();
   for (const v of [own, ...lines].flat()) if (!found.has(period(v))) found.set(period(v), v);
   return [...found.values()];
 }
 
 export function salesByLabel(data: CompanyFacts, currency: string): Value[] {
-  const of = (tags: string[]) => collect(data, tags, currency, null), sums = bankSums(of);
-  return byOwnLabel(sums.length ? [...BANK_LABELS.map((tag) => of([tag])), sums] : SALES_LABELS.map((tag) => of([tag])));
+  const of = (tags: string[]) => collect(data, tags, currency, null), sums = bankSums(of), lines = SALES_LABELS.map((tag) => of([tag]));
+  const last = latest([sums, ...lines]);
+  // One that was a bank long ago is none now.
+  return byOwnLabel(uses(sums, last) ? [...BANK_LABELS.map((tag) => of([tag])), sums] : lines, last);
 }
+
+/** The profit of the company's owners, for margins and the return on equity. Where there's no such line, the whole profit, with what belongs to others in it. */
+export const OWNERS_PROFIT = ["us-gaap:NetIncomeLoss", "us-gaap:ProfitLoss", "ifrs-full:ProfitLossAttributableToOwnersOfParent", "ifrs-full:ProfitLoss"];
+/** The profit for common shares, after dividends on preferred ones: for earnings per share that we work out ourselves. */
+export const COMMON_PROFIT = ["us-gaap:NetIncomeLossAvailableToCommonStockholdersDiluted", "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic", ...OWNERS_PROFIT];
