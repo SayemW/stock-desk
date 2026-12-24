@@ -125,7 +125,7 @@ function goesOn(line: readonly Value[], data: CompanyFacts, currency: string): b
 }
 
 export function salesOf(data: CompanyFacts, currency: string): Value[] {
-  const scaled = onOneScale(SALES_TAGS.map((tag) => collect(data, [tag], currency, null)), data, currency);
+  const scaled = onOneScale(SALES_TAGS, data, currency);
   const line = (tag: string) => scaled[SALES_TAGS.indexOf(tag)] ?? collect(data, [tag], currency, null), costs = COST_TAGS.map(line), rent = line(RENT);
   // Rent on the side says nothing about how large the other lines have to be.
   const parts = [...USUAL_PARTS.map(line), ...(coversCosts(rent, costs) ? [rent] : [])].map(byPeriod);
