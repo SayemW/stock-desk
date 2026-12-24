@@ -87,3 +87,26 @@ test("it makes way for a new session", async () => {
   const later = () => (asked.length >= 20 ? closedAt("2026-12-24") + 6 * 60_000 : now());
   assert.equal(await settleVolumes(NAMES, { month: yahoo(), now: later }), 20);
 });
+
+test("a price from right after the close doesn't pass for a final one, whatever goes wrong here", async () => {
+  const early = closedAt(DUE) + 6 * 60_000;
+  db.prepare("UPDATE prices SET fetched_at = ?").run(early);
+  const month = async (symbol: string) => { if (symbol === "S0") return answer(symbol, days().slice(0, -1)); throw new Error("no connection"); };
+  await assert.rejects(settleVolumes(NAMES.slice(0, 30), { month, now }).then((got) => { if (!got) throw new Error("no connection"); }), /no connection/);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM prices WHERE fetched_at = ? AND outcome = 'ok'").get(early)!.n, 200);
+});
+
+test("while the next session trades, its half day isn't stored, and one that is there doesn't stand in the way", async () => {
+  const half: Bar = { time: "2026-12-24", open: 10, high: 11, low: 9, close: 10.5, volume: 90, partial: true };
+  db.prepare("UPDATE prices SET bars = ? WHERE symbol = 'S7'").run(JSON.stringify([...days([DUE]), half]));
+  const month = async (symbol: string) => answer(symbol, [...days(), half]);
+  assert.equal(await settleVolumes(NAMES, { month, now: () => closedAt("2026-12-24") - 2 * 3_600_000 }), 200);
+  assert.ok(NAMES.every((s) => barsOf(s).at(-1)!.time === DUE));
+});
+
+test("what came before a stop by an error is taken in at once", async () => {
+  let left = 50, told = 0;
+  const month = async (symbol: string) => { if (left-- <= 0) throw new Error("no connection"); return yahoo()(symbol); };
+  await assert.rejects(settleVolumes(NAMES, { month, now, some: () => { told++; } }), /no connection/);
+  assert.equal(told, 1);
+});

@@ -31,16 +31,22 @@ const isOpen = (symbol: string, from: string): boolean =>
 
 /** Those asked for by themselves today. */
 const askedOn = (day: string) => new Set(db.prepare("SELECT symbol FROM fetched WHERE events >= ?").all(day).map((r) => String(r.symbol)));
-const STAYS = db.prepare("UPDATE prices SET outcome = 'ok' WHERE symbol = ? AND outcome = 'failed'");
+const FETCHED = db.prepare("SELECT fetched_at FROM prices WHERE symbol = ?");
+const STAYS = db.prepare("UPDATE prices SET outcome = 'ok', fetched_at = ? WHERE symbol = ? AND outcome = 'failed'");
 
-/** Asks for each of them. Its price is there already, so whatever goes wrong, that stays, and it doesn't count as failed. */
+/**
+ * Asks for each of them. Its price is there already, so whatever goes wrong, that stays: it neither counts as failed nor as
+ * fetched now, by which one from right after the close would pass for final. A day still trading is left out, or the
+ * ratings of all stocks would move on to it.
+ */
 async function ask(symbols: readonly string[], month: NonNullable<Steps["month"]>, now: number): Promise<void> {
   const careful = async (symbol: string) => {
-    const last = barsOf(symbol).at(-1)!, got = await month(symbol).catch((error: unknown) => { throw isNone(error) ? new Error("Nothing came of it", { cause: error }) : error; });
-    if ((got.bars.at(-1)?.time ?? "") < last.time) throw new Error("Its newest day didn't come");
-    return got;
-  };
-  await takeEach(symbols, new Set(), { whole: careful, month: careful, now }).finally(() => { for (const symbol of symbols) STAYS.run(symbol); });
+    const last = barsOf(symbol).findLast((b) => !b.partial)!, got = await month(symbol).catch((error: unknown) => { throw isNone(error) ? new Error("Nothing came of it", { cause: error }) : error; });
+    const bars = got.bars.filter((b) => !b.partial);
+    if ((bars.at(-1)?.time ?? "") < last.time) throw new Error("Its newest day didn't come");
+    return { ...got, bars };
+  }, fetched = symbols.map((symbol) => [Number(FETCHED.get(symbol)?.fetched_at ?? 0), symbol] as const);
+  await takeEach(symbols, new Set(), { whole: careful, month: careful, now }).finally(() => { for (const one of fetched) STAYS.run(...one); });
 }
 
 /**
@@ -56,16 +62,18 @@ export async function settleVolumes(symbols: readonly string[], { some, month = 
   }
   const before = askedOn(newYork(now()).day);
   let got = 0, told = 0;
+  const tell = (least: number) => {
+    if (got - told < least) return;
+    told = got;
+    some?.();
+  };
   for (const queue of [open.filter((s) => !before.has(s)), open.filter((s) => before.has(s))]) {
     for (let at = 0, size = FIRST; at < queue.length && dueSession(now()) === due; at += size, size = MORE) {
       const part = queue.slice(at, at + size);
-      await ask(part, month, now());
+      await ask(part, month, now()).catch((error: unknown) => { got += part.filter((s) => !isOpen(s, from)).length; tell(1); throw error; });
       const settled = part.filter((s) => !isOpen(s, from)).length;
       got += settled;
-      if (got - told >= STEP) {
-        told = got;
-        some?.();
-      }
+      tell(STEP);
       if (settled < ENOUGH * part.length) return said(got, open.length);
     }
   }
