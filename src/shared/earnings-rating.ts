@@ -29,7 +29,8 @@ function changeOverYear(quarters: readonly Reported[], now: Reported | undefined
 function adjustedGrowth({ quarters, growth }: AdjustedEarnings, last: string): Partial<Growth> {
   const change = (ago: number, leeway: number) => {
     const found = quarters.find((q) => Math.abs(daysBetween(q.end, last) - ago) <= leeway);
-    return found?.before ? { is: (found.now - found.before) / Math.abs(found.before) } : null;
+    // From zero there is no change, as on the page; the official one would be another figure than the one shown.
+    return found ? { is: found.before ? (found.now - found.before) / Math.abs(found.before) : null } : null;
   };
   const latest = change(0, NEAR), before = change(91, 25), earlier = change(182, 25);
   // As the page shows it: growth up to another quarter than the newest one gives way to the official figure.

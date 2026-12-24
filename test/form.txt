@@ -136,6 +136,7 @@ stock.company.shares: null | number
 stock.company.sic: string
 stock.company.symbol: string
 stock.company.trailing5?.eps.end: string
+stock.company.trailing5?.eps.filed?: string
 stock.company.trailing5?.eps.now: number
 stock.company.trailing5?.eps.official?: as above
 stock.company.trailing5?.eps.official?: null
@@ -143,6 +144,7 @@ stock.company.trailing5?.eps.then: number
 stock.company.trailing5?.eps.years: number
 stock.company.trailing5?.eps: null
 stock.company.trailing5?.sales.end: string
+stock.company.trailing5?.sales.filed?: string
 stock.company.trailing5?.sales.now: number
 stock.company.trailing5?.sales.official?: as above
 stock.company.trailing5?.sales.official?: null
@@ -150,6 +152,7 @@ stock.company.trailing5?.sales.then: number
 stock.company.trailing5?.sales.years: number
 stock.company.trailing5?.sales: null
 stock.company.trailing?.eps.end: string
+stock.company.trailing?.eps.filed?: string
 stock.company.trailing?.eps.now: number
 stock.company.trailing?.eps.official?: as above
 stock.company.trailing?.eps.official?: null
@@ -157,6 +160,7 @@ stock.company.trailing?.eps.then: number
 stock.company.trailing?.eps.years: number
 stock.company.trailing?.eps: null
 stock.company.trailing?.sales.end: string
+stock.company.trailing?.sales.filed?: string
 stock.company.trailing?.sales.now: number
 stock.company.trailing?.sales.official?: as above
 stock.company.trailing?.sales.official?: null

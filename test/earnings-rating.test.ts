@@ -53,9 +53,9 @@ test("adjusted earnings go before official ones, each where it's there, and only
   } };
   const used = earningsGrowth(c, today, true);
   assert.ok(typeof used !== "string");
-  // Nothing can be said on a quarter before of zero, so that one stays official.
-  assert.deepEqual([used.latest, used.before, used.earlier, used.years3, used.years5], [0.5, 0.5, 0, 1, 0]);
-  assert.deepEqual(adjustedParts(c, true), ["latest", "before", "years3"]);
+  // Nothing can be said on a quarter before of zero, as on the page.
+  assert.deepEqual([used.latest, used.before, used.earlier, used.years3, used.years5], [0.5, 0.5, null, 1, 0]);
+  assert.deepEqual(adjustedParts(c, true), ["latest", "before", "earlier", "years3"]);
   assert.deepEqual(earningsGrowth(c, today, false), earningsGrowth({ ...c, adjusted: undefined }, today, true));
   assert.deepEqual(adjustedParts(c, false), []);
 });
