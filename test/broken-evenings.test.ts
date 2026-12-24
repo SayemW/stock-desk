@@ -215,14 +215,14 @@ test("a stock that can't be had goes on as it was, and is whole again the next e
   assert.deepEqual(wrong(), []);
 });
 
-test("a stock that the first stage couldn't have is asked for in the second, and nothing else comes whole", async () => {
+test("a stock that the first stage couldn't have is asked for in the second, and nothing else is", async () => {
   await evenings(2, 1);
   yahoo.instead = (kind, symbols) => (kind === "month" ? Response.json({ spark: { result: [] } }) : symbols[0] === "MAB" ? new Response("", { status: 500 }) : undefined);
   await evening(day(0));
   assert.deepEqual(wrong(), ["MAB"]);
   yahoo.instead = undefined;
   await evening(day(0), 50);
-  assert.deepEqual([wrong(), yahoo.asked.month, yahoo.asked.whole, yahoo.asked.other], [[], COUNT / 20, [], 0]);
+  assert.deepEqual([wrong(), yahoo.asked.month, yahoo.asked.whole, yahoo.asked.other], [[], 1, [], 0]);
 });
 
 test("a day that can't be is not kept", async () => {
@@ -232,15 +232,4 @@ test("a day that can't be is not kept", async () => {
   await evening(day(0));
   assert.deepEqual(wrong(), []);
   assert.deepEqual(yahoo.asked.whole.filter((s) => s.startsWith("MB")), ["MBA", "MBB", "MBC", "MBD", "MBE"]);
-});
-
-test("what Yahoo mends in the day between the two stages is in the second, and so are opens that it refused", async () => {
-  await evenings(5, 1);
-  yahoo.instead = (kind) => (kind === "five" ? new Response("", { status: 429 }) : undefined);
-  await evening(day(0));
-  for (const stock of yahoo.stocks.values()) stock.bars = stock.bars.with(-1, { ...stock.bars.at(-1)!, volume: stock.bars.at(-1)!.volume + 9000, close: stock.bars.at(-1)!.close + 0.01 });
-  yahoo.instead = undefined;
-  await evening(day(0), 50);
-  assert.deepEqual([wrong(), yahoo.asked.whole], [[], []]);
-  assert.ok([...read()!.stocks.values()].every(({ bars }) => bars.at(-1)!.open !== null));
 });

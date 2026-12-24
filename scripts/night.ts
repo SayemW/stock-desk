@@ -1,7 +1,8 @@
 // Makes all that a night sends to the host, from the day's release and from Yahoo's prices:
-//   DATA_DIR=... node scripts/night.ts NEW_FOLDER [PAST_DAYS] [HISTORY_FOLDER] [early]
+//   DATA_DIR=... node scripts/night.ts NEW_FOLDER [PAST_DAYS] [HISTORY_FOLDER] [early|quick]
 // It leaves there `files/`, the night's `name`, and `past.sql` with the latest PAST_DAYS (see ready-past.ts).
 // With HISTORY_FOLDER it goes on from the kept history there, and leaves there what the evening adds (history.ts).
+// Every stock is fetched whole. With `quick` the prices come by few requests, for a try: nothing of that is left for the history.
 // With `early` the figures may be those of the release before, as SEC's part takes longer: the night's name says so then.
 // It asks SEC nothing and needs no key. All of it holds prices: it goes to the host and nowhere else.
 // Ends with an error unless the night is whole, and then nothing is to be sent.
@@ -14,7 +15,7 @@ import { mustBeNew, writeSet } from "./ready.ts";
 import { readCount, writePast } from "./ready-past.ts";
 import { allBars, download } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
-import { takeEvening } from "../src/server/evening.ts";
+import { takeAll, takeEvening } from "../src/server/evening.ts";
 import { allFound, isLarge, openOn, takeFound, type Found } from "../src/server/found-splits.ts";
 import { takeOwners } from "../src/server/owners.ts";
 import { publishedState, updatePublished } from "../src/server/published.ts";
@@ -69,14 +70,19 @@ async function takePrices(symbols: string[], session: string) {
   console.log(`${jumped.size} stocks jumped and were asked for again; nothing explains it for ${openOn(session).length}: ${openOn(session).join(", ")}`);
 }
 
-/** The lean way: from the history that is kept, or the long way by itself where there is none. Gives what leaves there what it adds. */
-async function takeLean(symbols: string[], session: string, historyFolder: string): Promise<() => void> {
+/** From the history that is kept, or without one where there is none yet. Gives what leaves there what the evening adds. */
+async function takeKept(symbols: string[], session: string, historyFolder: string): Promise<() => void> {
   const made = new Date().toISOString().slice(0, 16), kept = loadKept(historyFolder);
   // One that is ahead, as when an older night is made again, can't be gone on from.
   const had = kept && kept.day <= session ? kept : null, isThere = had?.day === session;
   takeFound(had?.beside.found as Partial<Found> | undefined);
   takeCounts(had?.beside.counts as KeptCount[] | undefined);
-  const prices = await takeEvening(symbols, session, had?.stocks ?? new Map(), isThere);
+  const stocks = had?.stocks ?? new Map();
+  if (stage === "quick") {
+    await takeEvening(symbols, session, stocks, isThere);
+    return () => console.log("By few requests: nothing of it is kept");
+  }
+  const prices = await takeAll(symbols, session, stocks);
   const there = symbols.filter((s) => prices.whole.has(s) || had?.stocks.has(s)), before = JSON.stringify(allCounts());
   return () => {
     const counts = allCounts();
@@ -91,7 +97,7 @@ const nameOf = (session: string, now = new Date()) =>
   nameOfNight(session, now.toISOString().slice(11, 16).replace(":", "")) + (isEarly ? EARLY : openOn(session).length && !inMorning ? AGAIN : "");
 
 const [folder, pastDays = "0", historyFolder, stage] = process.argv.slice(2);
-if (!folder || (stage && stage !== "early")) throw new Error("Say where to put the night, and of its stage only `early`");
+if (!folder || (stage && stage !== "early" && stage !== "quick")) throw new Error("Say where to put the night, and of its stage only `early` or `quick`");
 // Before an hour of downloads.
 const howMany = pastDays === "0" ? 0 : readCount(pastDays);
 mustBeNew(folder);
@@ -104,7 +110,7 @@ await takePublishedOwners();
 const all = await allSymbols(), symbols = all.map((s) => s.symbol);
 const fresh = listedSince(db, symbols);
 if (fresh.length) console.log(`Listed since the release was made, so without figures yet: ${fresh.join(", ")}`);
-const saveLean = historyFolder ? await takeLean(symbols, session, historyFolder) : await takePrices(symbols, session);
+const saveLean = historyFolder ? await takeKept(symbols, session, historyFolder) : await takePrices(symbols, session);
 await downloadShareCounts(all, { progress: progress("Share counts") });
 await rank();
 const { failed } = checkDay(db, { session, symbols, index: await storedIndex(), rankings: ownRanks() });

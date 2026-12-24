@@ -154,7 +154,7 @@ test("an early night has its place only while none of the session is online, and
   assert.equal(isEarlyDue(`2026-12-23-f${FORM}-0159`, Date.parse("2026-12-24T18:50:00Z")), false);
 });
 
-test("the whole night comes also where the early one failed, and the long way where the short one did", () => {
+test("the whole night comes also where the early one failed, and without the history where the way with it did", () => {
   const [early, night] = holding("daily.yml") as [ReturnType<typeof holding>[number], ReturnType<typeof holding>[number]];
   const step = (job: typeof early, name: string) => job.steps.find((one) => one.startsWith(`name: ${name}\n`))!;
   assert.doesNotMatch(early.head, /needs:/);
@@ -164,19 +164,19 @@ test("the whole night comes also where the early one failed, and the long way wh
   assert.match(step(early, "Make the early night"), /if: steps\.history\.outputs\.there == 'true'\n/);
   assert.ok(early.steps.findIndex((s) => s.startsWith("name: Send\n")) === early.steps.findIndex((s) => s.startsWith("name: Look once more\n")) + 1);
   assert.match(step(early, "Send"), /if: steps\.still\.outputs\.due == 'true'\n/);
-  assert.match(step(night, "Make the night from it"), /if: steps\.yahoo\.outputs\.there == 'true'\n {8}continue-on-error: true\n/);
-  // What each step may take leaves the long way its time, and no job reaches its own limit.
+  assert.match(step(night, "Make the night with it"), /if: steps\.yahoo\.outputs\.there == 'true'\n {8}continue-on-error: true\n/);
+  // What each step may take leaves the other way its time, and no job reaches its own limit.
   const minutes = (text: string) => [...(/timeout-minutes: (.+)/.exec(text)?.[1] ?? "").matchAll(/\b\d+\b/g)].map(([n]) => Number(n));
   assert.ok(minutes(early.head)[0]! >= minutes(step(early, "Make the early night"))[0]! + 20);
-  assert.ok(minutes(night.head)[0]! >= Math.max(...minutes(step(night, "Make the night from it"))) + 180);
+  assert.ok(minutes(night.head)[0]! >= Math.max(...minutes(step(night, "Make the night with it"))) + 180);
   // A day built once more by hand has its night sent once more, and never an early one.
   assert.match(step(night, "Look which night is online"), /FORCE: \$\{\{ inputs\.force \|\| false \}\}\n/);
   assert.ok(!early.all.includes("FORCE"));
   // Somebody hears of it, once the night is sent.
-  assert.match(step(night, "Say that the short way failed"), /steps\.lean\.outcome != 'success'\n.*exit 1/);
+  assert.match(step(night, "Say that the history couldn't be used"), /steps\.kept\.outcome != 'success'\n.*exit 1/);
   assert.ok(night.steps.findIndex((s) => s.startsWith("name: Say that")) > night.steps.findIndex((s) => s.startsWith("name: Send\n")));
-  assert.match(step(night, "Make the night with every stock fetched whole"), /if: steps\.yahoo\.outputs\.there == 'true' && steps\.lean\.outcome != 'success'\n/);
-  assert.match(step(night, "Send"), /if: steps\.yahoo\.outputs\.there == 'true'\n[^]*'lean' \|\| 'long'/);
+  assert.match(step(night, "Make the night without the history"), /if: steps\.yahoo\.outputs\.there == 'true' && steps\.kept\.outcome != 'success'\n/);
+  assert.match(step(night, "Send"), /if: steps\.yahoo\.outputs\.there == 'true'\n[^]*'kept' \|\| 'alone'/);
 });
 
 test("the version before, or one named in full, is put back, and nothing else gets into the command", () => {
@@ -205,7 +205,8 @@ test("the host's key: on main only, behind the environment, and only for our own
     assert.match(`${text.slice(0, text.indexOf("\njobs:"))}\n${head}\n`, /concurrency:\n(?: +#.*\n)* +group: upload-(night|code|\$\{\{ inputs\.what \}\})\n +queue: max\n/, file);
     assert.equal(text.split("secrets.CLOUDFLARE").length, holding(file).reduce((sum, job) => sum + job.all.split("secrets.CLOUDFLARE").length - 1, 1), "in no other job");
     for (const step of its.filter((one) => one.includes("secrets."))) assert.match(step, /\n {8}run: node scripts\/(history|night-due|put-back|upload)\.ts\b/, file);
-    assert.match(its.at(-1)!, /secrets\.CLOUDFLARE_API_TOKEN/, "nothing runs after it");
+    // The trial of the short way only reads: a script of ours comes last there, without the key.
+    assert.match(its.at(-1)!, file === "evening.yml" ? /\n {8}run: node scripts\/same-night\.ts\b/ : /secrets\.CLOUDFLARE_API_TOKEN/, "nothing runs after it");
     assert.doesNotMatch(all, /artifact@|actions\/cache|cache:|SEC_CONTACT|contents: write/);
     assert.ok([...all.matchAll(/uses: (\S+)/g)].every(([, used]) => /@[\da-f]{40}$/.test(used!)), "a version's name can be given to other code");
     assert.ok(its.filter((step) => /npm (ci|i)\b/.test(step)).every((step) => step.includes("--ignore-scripts")));

@@ -48,7 +48,7 @@ test("without the day nothing is made, kept or sent, and a missing day is still 
   const steps = `${daily}${read("upload")}`.split("\n      - ");
   const [builds, nights, sends, keeps, publishes] = ["scripts/daily.ts out", "scripts/night.ts", "upload.ts night", "scripts/daily-keep.ts", "daily-publish.ts out"].map((what) => steps.filter((step) => step.includes(what)));
   assert.deepEqual([builds, nights, sends, keeps, publishes].map((all) => all!.length), [1, 4, 3, 1, 1]);
-  for (const step of [builds, nights, sends, keeps, publishes].flat()) assert.match(step!, /if: (always\(\) && )?steps\.(yahoo|history)\.outputs\.there == 'true'( && steps\.lean\.outcome != 'success')?\n|if: steps\.still\.outputs\.due == 'true'\n/);
+  for (const step of [builds, nights, sends, keeps, publishes].flat()) assert.match(step!, /if: (always\(\) && )?steps\.(yahoo|history)\.outputs\.there == 'true'( && steps\.kept\.outcome != 'success')?\n|if: steps\.still\.outputs\.due == 'true'\n/);
   // Those that go by another step hang on the day by that one.
   const goesBy = (id: string, by: string) => {
     const its = steps.filter((step) => step.includes(`\n        id: ${id}\n`));

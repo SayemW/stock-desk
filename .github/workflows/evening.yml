@@ -1,7 +1,7 @@
 name: Evening, the lean way
-# By hand only, and it sends nothing online: it makes the last session's night from the kept history, with few questions to
-# Yahoo, and adds the evening to that history. The first one has no history yet and fetches every stock whole. With `compare`
-# the same night is first made with every stock fetched whole, and the log says what differs: counts, percent and symbols, no price.
+# By hand only, and it neither sends anything online nor adds to the kept history: it makes the last session's night from that
+# history, with few questions to Yahoo. The volumes of that way aren't final (src/server/evening.ts). With `compare` the same
+# night is first made with every stock fetched whole, and the log says what differs: counts, percent and symbols, no price.
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  # As for "Kept history": nothing is taken back while an evening is being added.
+  # As for "Kept history": nothing is taken back while it's being read.
   group: upload-night
   queue: max
 jobs:
@@ -54,22 +54,13 @@ jobs:
           DATA_DIR: ${{ github.workspace }}/data-long
       # Without a history yet, the lean way goes on from the long way's own download without its last day.
       - name: Make a history to go on from
-        id: cut
         if: inputs.compare && steps.yahoo.outputs.there == 'true'
         run: node scripts/history-cut.ts "$RUNNER_TEMP/whole" "$RUNNER_TEMP/history"
       - name: Make the night from it
         if: steps.yahoo.outputs.there == 'true'
-        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/lean" 10 "$RUNNER_TEMP/history"
+        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/lean" 10 "$RUNNER_TEMP/history" quick
         env:
           DATA_DIR: ${{ github.workspace }}/data
       - name: Hold the two against each other
         if: inputs.compare && steps.yahoo.outputs.there == 'true'
         run: node scripts/same-night.ts "$RUNNER_TEMP/lean" "$RUNNER_TEMP/long"
-      - name: Add the evening to the history
-        if: steps.yahoo.outputs.there == 'true'
-        run: node scripts/history.ts write "$RUNNER_TEMP/$EVENING"
-        env:
-          # After such a cut, the evening that is kept is the one that fetched all.
-          EVENING: ${{ steps.cut.outputs.cut == 'true' && 'whole' || 'history' }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
