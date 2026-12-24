@@ -9,7 +9,7 @@ const today = Date.parse("2026-12-22");
 const period = (end: string, eps: number, sales: number) => ({ end, eps, sales }) as Company["quarters"][number];
 const company: Company = {
   symbol: "AAA", sic: "", industry: "", shares: 100,
-  quarters: ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map((end) => period(end, 1, 250)),
+  quarters: ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map((end, i) => ({ ...period(end, 1, 250), margin: 10 + i })),
   years: [period("2022-12-31", 1, 500), period("2023-12-31", 2, 600), period("2024-12-31", 1.5, 700), period("2025-12-31", 8, 1000)],
   annual: { netIncome: 100, grossProfit: 400, operatingIncome: null, equity: 500, operatingCashFlow: 120, longTermDebt: 250 },
 };
@@ -23,7 +23,7 @@ test("value, growth, margins and debt come from the last four quarters and the f
   const n = companyNumbers(company, history, [], false, today);
   assert.deepEqual(
     [n.marketValue, n.priceEarnings, n.priceSales, n.dividendYield, n.grossMargin, n.operatingMargin, n.netMargin, n.returnOnEquity, n.debtToEquity, n.beta],
-    [4000, 10, 4, 2.5, 40, null, 10, 20, 0.5, null],
+    [4000, 10, 4, 2.5, 40, null, 13, 20, 0.5, null],
   );
   assert.ok(Math.abs(n.epsGrowth! - 100) < 1e-9);
   assert.deepEqual(n.yearsUp, { up: 2, of: 3 });
@@ -39,7 +39,16 @@ test("a receipt has no market value, and old figures say nothing", () => {
 test("figures in another currency aren't set against a price in dollars", () => {
   const n = companyNumbers({ ...company, currency: "EUR" }, history, [], false, today);
   assert.deepEqual([n.currency, n.priceEarnings, n.priceSales], ["EUR", null, null]);
-  assert.deepEqual([n.marketValue, n.netMargin, n.returnOnEquity], [4000, 10, 20]);
+  assert.deepEqual([n.marketValue, n.netMargin, n.returnOnEquity], [4000, 13, 20]);
+});
+
+test("without a recent quarter the after-tax margin is the last fiscal year's and says so, and there's none without that either", () => {
+  const margin = (more: Partial<Company>) => { const { netMargin, isYearMargin } = companyNumbers({ ...company, ...more }, history, [], false, today); return [netMargin, isYearMargin]; };
+  assert.deepEqual(margin({}), [13, undefined]);
+  assert.deepEqual(margin({ quarters: [] }), [10, true], "one that reports by the year alone");
+  assert.deepEqual(margin({ quarters: company.quarters.slice(0, 2) }), [10, true], "its latest quarter ended in March");
+  assert.deepEqual(margin({ quarters: [period("2026-09-30", 1, 0)] }), [null, undefined], "a quarter without sales isn't filled with a year");
+  assert.deepEqual(margin({ quarters: [], years: [period("2024-12-31", 1, 700)] }), [null, undefined], "too long ago");
 });
 
 test("beta is two for a stock that moves twice as far as the index", () => {

@@ -13,7 +13,7 @@ const files: Record<string, Table> = {
     price: [380, 70, 12], change: [-2.7, 0.1, 4], combined: [97, 60, null], strength12: [85, 40, null], earnings: [98, 55, null],
     avgVolume: [3e7, 1e7, 2e6], offHigh: [-21, -5, 0], volumeVsAverage: [-20, 5, 90], epsChange0: [84, null, null], salesChange0: [96, 5, null], vsAverage: [12, -1, null],
   } },
-  table: { ...base, columns: { "changeOver:12:m": [60, 10, null], reported: ["2026-12-17", null, null], sinceResults: [4, null, null], resultsFiled: [true, null, null], netMargin: [40, 23, null], beforeDay: [null, DAY, null], beforeClose: [null, 69, null], beforeRanges: [null, null, null] } },
+  table: { ...base, columns: { "changeOver:12:m": [60, 10, null], reported: ["2026-12-17", null, null], sinceResults: [4, null, null], resultsFiled: [true, null, null], netMargin: [40, 23, null], "year:netMargin": [null, null, null], beforeDay: [null, DAY, null], beforeClose: [null, 69, null], beforeRanges: [null, null, null] } },
   "period/vsAverage-200d": { ...base, columns: { "vsAverage:200:d": [25, null, null] } },
   "period/changeOver-20d": { ...base, columns: { "changeOver:20:d": [15, 2, null] } },
 };

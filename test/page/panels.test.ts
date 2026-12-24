@@ -66,6 +66,44 @@ test("the checklist says what a screen goes without also where the figures can't
   await page.tab.evaluate(() => { localStorage.removeItem("stock-desk:screens"); localStorage.removeItem("checklist"); });
 });
 
+test("a margin of the fiscal year is named as such in the table, the numbers and the checklist, and one of the quarter isn't", async () => {
+  const [first, second] = STOCKS.map((s) => s.symbol) as [string, string], ofYear = "year:netMargin";
+  await page.tab.route("**/api/values", async (route) => {
+    const answer = await (await route.fetch()).json() as { rows: { symbol: string; values: Record<string, unknown> }[] };
+    for (const { symbol, values } of answer.rows) Object.assign(values, { netMargin: 44.6 }, symbol === first && { [ofYear]: true });
+    await route.fulfill({ json: answer });
+  });
+  await page.tab.route("**/api/values/*", async (route) => {
+    const answer = await (await route.fetch()).json() as { values: object };
+    await route.fulfill({ json: { ...answer, values: { ...answer.values, netMargin: 44.6, ...(route.request().url().endsWith(first) && { [ofYear]: true }) } } });
+  });
+  await page.tab.route("**/api/company/*", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json() as object, netMargin: 44.6, ...(route.request().url().endsWith(first) && { isYearMargin: true }) } }));
+  await page.tab.evaluate(() => {
+    localStorage.setItem("stock-columns", JSON.stringify({ visible: ["symbol", "netMargin", "price"], locked: ["symbol"] }));
+    localStorage.setItem("stock-desk:screens", JSON.stringify([{ id: "mine", name: "Mine", folder: "F", rules: [{ measure: "netMargin", min: 10 }] }]));
+    localStorage.setItem("checklist", "mine");
+  });
+  const panel = page.tab.locator("#panel");
+  // A click on the one that is open would close it.
+  const opens = async (id: string) => { if (!(await panel.innerText()).toLowerCase().startsWith(id)) await page.tab.locator(`#strip [data-panel="${id}"]`).click(); };
+  for (const [symbol, text, under] of [[first, "FY 44.6%", "Last fiscal year"], [second, "44.6%", "Latest quarter"]] as const) {
+    await page.open(`${desk.site}?${symbol}#${symbol}`);
+    const cell = page.tab.locator(`#tablewrap tr[data-symbol="${symbol}"] > *`).filter({ hasText: "44.6" });
+    await cell.waitFor();
+    assert.deepEqual([await cell.innerText(), /fiscal year/.test((await cell.getAttribute("title"))!)], [text, symbol === first]);
+    await opens("checklist");
+    await panel.filter({ hasText: "1 of 1 met" }).waitFor();
+    assert.equal(await panel.locator(".checks b").innerText(), text);
+    await opens("numbers");
+    await panel.filter({ hasText: "Net margin" }).waitFor();
+    const heads = await panel.locator("h3").evaluateAll((all) => all.filter((h) => /Net margin/.test(h.nextElementSibling!.textContent!)).map((h) => h.textContent));
+    assert.deepEqual(heads, [under]);
+    if (process.env.PICTURES) await page.tab.screenshot({ path: `${process.env.PICTURES}/margin-${under.slice(0, 4)}.png` });
+  }
+  for (const path of ["values", "values/*", "company/*"]) await page.tab.unroute(`**/api/${path}`);
+  await page.tab.evaluate(() => { for (const key of ["stock-columns", "stock-desk:screens", "checklist"]) localStorage.removeItem(key); });
+});
+
 test("an alert on a group, from when one could be set, says that it isn't checked", async () => {
   const alert = { symbol: groupSymbol("Computers and hardware"), kind: "price", above: true, target: 500, since: 1 };
   await page.tab.evaluate((all) => localStorage.setItem("stock-desk:alerts", all), JSON.stringify([alert, { ...alert, symbol: STOCKS[0]!.symbol, target: 1e6 }]));

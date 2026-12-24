@@ -9,6 +9,9 @@ export const ADJ = "adj. ";
 export const LOSS = "L ";
 export const FROM_LOSS = "From a loss: in percent of the loss a year before";
 
+/** What stands before a figure of the last fiscal year, where others have the latest quarter's. */
+export const YEAR = "FY ";
+
 /** A period's change in earnings as it is written. */
 export const changeText = ({ epsChange, epsFromLoss }: Pick<Period, "epsChange" | "epsFromLoss">) => (epsFromLoss ? LOSS : "") + signed(epsChange);
 

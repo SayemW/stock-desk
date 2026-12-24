@@ -2,7 +2,7 @@
 // run on the server from its memory, and in the browser from a ready-made table.
 import type { Table } from "./files.ts";
 import type { Before } from "./full-day.ts";
-import { lossKey, officialKey, shownKey, type Rule, type ScreenResult, type Snapshot, type TableValues, type Value } from "./measure-types.ts";
+import { lossKey, officialKey, shownKey, yearKey, type Rule, type ScreenResult, type Snapshot, type TableValues, type Value } from "./measure-types.ts";
 import { IN, isOnItsWay, MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
 import { MIN_PRICE, MIN_VOLUME, TOP } from "./reports.ts";
 import { isComing, justOut } from "./results.ts";
@@ -14,7 +14,7 @@ export interface Stocks extends Snapshot {
   names: readonly string[];
   /**
    * A measure by "id" or "id:n:unit", or what is known beside them: "priceDay", "partial",
-   * "closesOnly" and "epsEstimated"; under `officialKey` the official value, where the one shown is by adjusted earnings. Under `lossKey` true, where a change is from a loss. Undefined where it isn't known yet, while null says that there is none.
+   * "closesOnly" and "epsEstimated"; under `officialKey` the official value, where the one shown is by adjusted earnings. Under `lossKey` true, where a change is from a loss, and under `yearKey`, where a figure is of the last fiscal year. Undefined where it isn't known yet, while null says that there is none.
    */
   value(i: number, key: string): Value | undefined;
   /** What today's whole-day figures are worked out from, once the day is over. */
@@ -58,9 +58,12 @@ export function fromTable({ asOf, updated, symbols, names, columns }: Table, clo
     const asked = parseKey(key), own = asked?.measure.period && closes(symbol);
     return own ? overPeriod(own, asked!.measure.id, asked!.n, asked!.unit) : undefined;
   }
+  /** Tables from before this was named have the year's margin for every company. */
+  const isOfYear = (i: number, own: readonly Value[] | null) => (own ? own[i] === true : (column("netMargin")?.[i] ?? null) !== null);
   function value(i: number, key: string) {
     const own = column(key), shown = shownKey(key);
     if (key.startsWith(lossKey(""))) return own?.[i] || undefined;
+    if (key === yearKey("netMargin")) return isOfYear(i, own) || undefined;
     if (!own) return overOwnPeriod(symbols[i]!, key);
     const unread = own[i] === null && COMPANY_ONLY.has(key) && columns.companyRead?.[i] === false;
     // A table has the shown value itself where it isn't by adjusted earnings.
@@ -72,11 +75,11 @@ export function fromTable({ asOf, updated, symbols, names, columns }: Table, clo
 const areKeys = (keys: unknown): keys is string[] =>
   Array.isArray(keys) && keys.length <= 200 && keys.every((k) => typeof k === "string" && parseKey(k));
 
-/** These of a stock's values, and what the page has to know of them: that they are estimates, from a loss, or the official ones. */
+/** These of a stock's values, and what the page has to know of them: that they are estimates, from a loss, of a year, or the official ones. */
 export function pick(stocks: Stocks, i: number, keys: readonly string[]): Record<string, Value> {
   const values: Record<string, Value> = Object.fromEntries(keys.map((k) => [k, stocks.value(i, k) ?? null]));
   if (stocks.value(i, "epsEstimated")) values.epsEstimated = true;
-  for (const key of keys.flatMap((k) => [officialKey(k), lossKey(k)])) {
+  for (const key of keys.flatMap((k) => [officialKey(k), lossKey(k), yearKey(k)])) {
     const more = stocks.value(i, key);
     if (more !== undefined) values[key] = more;
   }

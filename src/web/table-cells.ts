@@ -1,9 +1,9 @@
 // What the table's cells say: which value a column shows, how it is written and sorted.
 import { GRADES, isOnItsWay } from "../shared/measures.ts";
-import { lossKey, officialKey, type Value } from "../shared/measure-types.ts";
+import { lossKey, officialKey, yearKey, type Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { choices, GROUP_COLUMNS } from "./columns.ts";
-import { ADJ, FROM_LOSS, LOSS, officially } from "./eps-mark.ts";
+import { ADJ, FROM_LOSS, LOSS, officially, YEAR } from "./eps-mark.ts";
 import { amount, direction, price, signed } from "./format.ts";
 
 /** A stock's ratings from 1 to 99; null where there is none. */
@@ -71,6 +71,8 @@ export interface Earned {
   estimated?: boolean;
   /** A change from a loss. */
   fromLoss?: boolean;
+  /** Of the last fiscal year, where others have the latest quarter's. */
+  ofYear?: boolean;
   /** The value by the official figures; only there where the one shown is by adjusted ones. */
   official?: Value;
   /** Without a value, it's still on its way. */
@@ -86,12 +88,13 @@ export function earnedOf({ values, epsEstimated, epsFromLoss, epsOfficial, close
   const stored = values?.[officialKey(key)], official = stored === undefined && key === "epsChange0" ? epsOfficial : stored;
   // The values asked for go before the row's own.
   const fromLoss = values && key in values ? values[lossKey(key)] === true : key === "epsChange0" && !!epsFromLoss;
-  return { estimated: !!(values?.epsEstimated ?? epsEstimated), fromLoss, ...(isLoading(key, closesOnly, values) && { loading: true }), ...(official !== undefined && { official }) };
+  return { estimated: !!(values?.epsEstimated ?? epsEstimated), fromLoss, ofYear: values?.[yearKey(key)] === true, ...(isLoading(key, closesOnly, values) && { loading: true }), ...(official !== undefined && { official }) };
 }
 
 /** A cell's text, and what it says for the pointer. */
-function written(c: Column, value: Value | undefined, { estimated, fromLoss, official, loading }: Earned): { text: string; title: string } {
+function written(c: Column, value: Value | undefined, { estimated, fromLoss, ofYear, official, loading }: Earned): { text: string; title: string } {
   if (value == null && official === undefined) return { text: "—", title: loading ? "Still loading" : "—" };
+  if (ofYear) return { text: YEAR + format(c, value), title: `${format(c, value)}, of the last fiscal year: there's no recent quarter` };
   const text = (fromLoss && value != null ? LOSS : "") + format(c, value), about = fromLoss ? `. ${FROM_LOSS}` : "";
   if (official !== undefined) return { text: ADJ + text, title: officially(format(c, official)) + about };
   const guess = c.key === "expected";
