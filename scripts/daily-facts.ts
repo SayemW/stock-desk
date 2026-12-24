@@ -38,13 +38,13 @@ const MOST_NEW = 1;
 
 /**
  * The exchange's list goes on after a release was made: the next morning, or a day later for an early night. A stock
- * that has come since gets its prices, and has no figures yet. With many of them it's the release that isn't whole:
- * then nothing is filled in, and `checkDay` says so.
+ * that has come since gets its prices, and has no figures yet. With many of them it's the release that isn't whole, which
+ * is better known before an hour of downloads. One that has left the list since is asked for nowhere.
  */
 export function listedSince(db: DatabaseSync, symbols: string[]): string[] {
   const known = new Set(db.prepare("SELECT symbol FROM companies").all().map((row) => String(row.symbol)));
   const fresh = symbols.filter((symbol) => !known.has(symbol));
-  if (fresh.length > symbols.length * MOST_NEW / 100) return [];
+  if (fresh.length > symbols.length * MOST_NEW / 100) throw new Error(`${fresh.length} of ${symbols.length} listed stocks aren't in the release`);
   const add = db.prepare("INSERT INTO companies (symbol, outcome, checked_at) VALUES (?, 'none', ?)");
   for (const symbol of fresh) add.run(symbol, Date.now());
   return fresh;

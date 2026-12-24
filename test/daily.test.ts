@@ -61,9 +61,10 @@ test("a stock listed since the release was made has no figures yet, and only a f
   const reached = (symbols: string[]) => {
     try { checkDay(db, { session: "2026-12-23", symbols, index: [], rankings: null }); } catch (error) { return !/Company figures: \d+ of \d+ stocks weren't reached/.test((error as Error).message); }
   };
+  // Three have left the list.
   const some = [...old.slice(3), "NEW1", "NEW2"], many = [...old, "A", "B", "C", "D"];
   assert.equal(reached(some), false);
-  assert.deepEqual(listedSince(db, many), [], "the release isn't whole then");
+  assert.throws(() => listedSince(db, many), /4 of 304 listed stocks aren't in the release/);
   assert.equal(reached(many), false);
   assert.deepEqual(listedSince(db, some), ["NEW1", "NEW2"]);
   assert.equal(reached(some), true);
