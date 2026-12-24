@@ -99,7 +99,10 @@ test("the words are the same wherever the reader is, and a day beside an hour is
 
 test("a newer night is asked for often only from shortly before its time, for an hour", () => {
   const near = (time: string, more: Partial<State> = {}) => isNear(state({ times, ...more }), at(time));
-  assert.deepEqual(["16:05", "17:24", "17:25", "18:29", "18:30", "11:00"].map((time) => near(time)), [false, false, true, true, false, false]);
+  assert.deepEqual(["16:05", "16:14", "16:15", "18:59", "19:00", "11:00"].map((time) => near(time)), [false, false, true, true, false, false]);
   assert.equal(near("17:30", { day: WED }), false, "it's there");
-  assert.equal(near("17:30", { times: undefined }), false);
+  assert.equal(near("17:30", { day: WED, round: "first" }), true, "the next round is still to come");
+  assert.equal(near("17:30", { times: undefined }), true, "also where no time is known");
+  assert.equal(near("20:30", { times: { ratings: 270, figures: 280 } }), true, "an evening that usually takes longer");
+  assert.deepEqual(["13:14", "13:15", "15:59", "16:00"].map((time) => isNear(state({ day: WED }), at(time, "2026-12-24"))), [false, true, true, false], "a short day");
 });
