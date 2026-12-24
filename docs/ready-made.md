@@ -126,14 +126,22 @@ every stock, some stocks whole, and what isn't a price beside them (`scripts/his
 `evenings`, which is written last. The workflow [Kept history](../.github/workflows/history.yml) makes the database, says how much is in it, and
 takes an evening back, one of the last seven. Each evening keeps a sum over all there is after it: where that doesn't fit, the history isn't used.
 
-**An evening made from it** (`src/server/evening.ts`) asks Yahoo for a month of closes, 20 stocks at a time. Where they are those that are kept, only the
-new day is added. The others are fetched whole: new stocks, those with another close, a dividend due, days behind or far from the day before, and a twentieth in
-turn. If more than a tenth of those in turn had other closes further back, all are fetched whole the same evening. Without a history it does the same for all.
-The short answer lacks the day's open: that comes five stocks at a time (`src/server/opens.ts`), and where it can't be had it stays unknown until the stock is fetched whole.
+**An evening made with it** (`takeAll` in `src/server/evening.ts`) asks Yahoo for every stock whole, one by one, which takes about 50 minutes. What is
+kept brings the days that Yahoo has lost and the volumes that it no longer gives. A stock whose other days are as they were is written by its new
+day alone; the others, as after a split or a dividend, are written whole, and so is a twentieth in turn, by which the history can let go of older evenings' days. So an evening adds little, and a second round of the same evening less still.
 It's made by `scripts/night.ts` with a third argument, the folder where `scripts/history.ts read` has put the history, and with `early` before SEC's part is
-done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due. The workflow
-[Evening, the lean way](../.github/workflows/evening.yml) tries it by hand and sends nothing online; with `compare` it first makes the night with every stock fetched whole, and where there's
-no history yet, cuts the last day off that download to go on from (`scripts/history-cut.ts`). **The nightly build doesn't use it yet.**
+done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due.
+
+**The daily build does that twice** (`daily.yml`): the job `early` sends the evening's prices, with the ratings worked out from them and the figures of the
+release before, while SEC's part is still under way. The job `night` then makes the whole night with that evening's release, and asks for the prices once
+more, as Yahoo goes on mending volumes for some hours. Without a history there's no early night, and `night` leaves a new one. Where the way with the history
+fails or hangs, the night is made without it, and the job ends red. Where the form of the files changes there's no early night either.
+All that touch the history or the night's files wait for each other, in the group `upload-night`.
+
+**The short way** (`takeEvening`, and `quick` as the last argument of `scripts/night.ts`) needs some 2,000 requests: a month of closes, 20 stocks at a time, and the
+opens, five at a time (`src/server/opens.ts`). Only stocks with another close, a dividend due, days behind or a jump are fetched whole, and a twentieth in turn. **Its volumes aren't final:** the answer for
+20 stocks has the volume as of soon after the close, for CSCO 9% and for AXP 14% too low seven hours later. It also misses a dividend that comes sooner than usual. So nothing of it is
+kept, and the daily build doesn't use it. The workflow [Evening, the lean way](../.github/workflows/evening.yml) tries it by hand; with `compare` it's held against the night with every stock fetched whole.
 
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
 the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the

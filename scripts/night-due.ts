@@ -1,10 +1,16 @@
 // Whether the night's files still have to be sent (src/shared/night-due.ts). So a night that failed is made up
 // for at the build's next start. For GitHub's own steps, as `due=true`.
-//   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/night-due.ts
+//   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/night-due.ts [early]
+// With `early`: whether one has its place that comes before the whole one.
 import { appendFileSync } from "node:fs";
 import { nightOnline } from "./look.ts";
-import { isDue } from "../src/shared/night-due.ts";
+import { isDue, isEarlyDue } from "../src/shared/night-due.ts";
 
-const online = await nightOnline(), due = isDue(online, Date.now());
-console.log(due ? "The last session's files aren't online yet, or have to be made once more." : "The last session's files are online.");
+const [stage] = process.argv.slice(2), online = await nightOnline();
+if (stage && stage !== "early") throw new Error("Say of the stage only `early`");
+// A day that is built once more by hand has its night made once more too.
+const isForced = !stage && process.env.FORCE === "true", due = isForced || (stage ? isEarlyDue : isDue)(online, Date.now());
+if (stage) console.log(due ? "None of the last session is online yet." : "No early night: one of the last session is online, or the next is of another form.");
+else if (isForced) console.log("By hand: the last session's files are made once more.");
+else console.log(due ? "The last session's files aren't online yet, or have to be made once more." : "The last session's files are online.");
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `due=${due}\n`);

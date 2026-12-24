@@ -1,8 +1,7 @@
 // A history as the evening before would have left it, out of an evening that fetched every stock whole: so the lean way can be
 // tried and held against that same download, on a day when there is no history yet.
 //   node scripts/history-cut.ts FROM_FOLDER TO_FOLDER
-// Where TO_FOLDER has a history, it does nothing. It holds prices, and goes nowhere: what's kept at the host is FROM_FOLDER's evening.
-import { appendFileSync } from "node:fs";
+// Where TO_FOLDER has a history, it does nothing. It holds prices, and goes nowhere.
 import type { Evening, Kept } from "./history-form.ts";
 import { loadEvening, loadKept, saveKept } from "./history-file.ts";
 import { sessionBefore } from "../src/shared/calendar.ts";
@@ -44,6 +43,5 @@ if (import.meta.main) {
     const kept = cut(evening);
     saveKept(to, kept);
     console.log(`Cut to ${kept.day}: ${kept.stocks.size} of ${evening.whole.size} stocks`);
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "cut=true\n");
   }
 }

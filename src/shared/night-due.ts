@@ -21,3 +21,10 @@ export function isMorning(now: number): boolean {
  */
 export const isDue = (online: string | null, now: number) =>
   !online?.startsWith(`${lastClosedSession(now, SETTLED)}-`) || formOf(online) !== FORM || online.endsWith(EARLY) || (online.endsWith(AGAIN) && isMorning(now));
+
+/**
+ * Whether an early night has its place: only where none of the last session is online, early or whole. Where this code makes
+ * another form, page and night change over together, and that waits for the whole night.
+ */
+export const isEarlyDue = (online: string | null, now: number) =>
+  online !== null && formOf(online) === FORM && !online.startsWith(`${lastClosedSession(now, SETTLED)}-`);
