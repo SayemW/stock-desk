@@ -10,6 +10,8 @@ export interface Listed {
   blankChecks: ReadonlySet<string>;
   /** Shares outstanding, where known. */
   outstanding: ReadonlyMap<string, number>;
+  /** Each one's first day of trading, where known. */
+  begun?: ReadonlyMap<string, string>;
 }
 
 /** SEC's industry code for blank-check companies. */
