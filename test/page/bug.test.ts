@@ -124,6 +124,8 @@ test("in the app it goes through the app where that has the address, and else Gi
     Object.assign(window, { stockDeskApp: { look: async () => state, howFar: async () => state, restart: async () => {}, reports: async () => ({ open: await appOpen(), name: "Mac app 0.4.0" }), report: appTakes } });
   });
   await page.open(desk.site);
+  // Before the page's script has run, a click does nothing.
+  await tab.waitForSelector("#years tbody td", { state: "attached" });
   await tab.click("#bug");
   const dialog = tab.locator("#bug-dialog"), send = dialog.locator(".send"), said = dialog.getByRole("status");
   await dialog.getByLabel("What went wrong?").fill("Chart blank");
