@@ -22,12 +22,14 @@ async function latest(): Promise<string> {
 }
 /** The two names, each once this run has made it. */
 const made = new Set<string>();
+let creations = 0;
 /** Whatever is asked, it stays a draft: nothing gets a tag, and nobody else sees it. */
 function draftsOnly(...args: string[]): string {
   if (args[1] === "edit") { console.log("Not done here:", args.join(" ")); return ""; }
   if (args[1] !== "create") return gh(...args);
   assert.ok(MINE.includes(args[2]), args[2]);
   made.add(args[2]);
+  creations++;
   return gh(...args, ...(args.includes("--draft") ? [] : ["--draft"]));
 }
 
@@ -44,7 +46,11 @@ try {
   putOut({ packages, signed, version: VERSION, news: "A trial, removed at once.", commit: process.env.GITHUB_SHA!, sums }, draftsOnly, source);
   const mine = names().filter(({ tagName }) => MINE.includes(tagName));
   assert.deepEqual(mine.map(({ isDraft }) => isDraft), [true, true]);
-  assert.throws(() => putOut({ packages, signed, version: VERSION, news: "Again.", commit: process.env.GITHUB_SHA!, sums }, draftsOnly, source), /already/);
+  // As "Re-run" would after a cut: it goes on with what's there, and makes nothing a second time.
+  creations = 0;
+  putOut({ packages, signed, version: VERSION, news: "Again.", commit: process.env.GITHUB_SHA!, sums }, draftsOnly, source);
+  assert.equal(creations, 0);
+  assert.equal(names().filter(({ tagName }) => MINE.includes(tagName)).length, 2);
   console.log("Put out as drafts, and whole");
 } finally {
   // Only what this very run made, by its two names, and only as a draft.
