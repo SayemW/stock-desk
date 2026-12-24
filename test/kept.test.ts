@@ -50,3 +50,17 @@ test("a stock's ratings that were asked for ahead are used, and asked for again 
   await Promise.all([getValues("B"), getHistory("B")]);
   assert.deepEqual(asked.slice(3), ["/api/values/B"], "the prices are still kept");
 });
+
+test("figures that are only for until the real ones are there aren't kept", async (t) => {
+  let coming: true | undefined = true, asked = 0;
+  t.mock.method(globalThis, "fetch", (url: string) => {
+    if (url === "/n/current") return Promise.resolve(new Response("", { status: 404 }));
+    asked++;
+    return Promise.resolve(Response.json({ quarters: [], years: [], note: null, coming }));
+  });
+  await get("financials/C");
+  coming = undefined;
+  await get("financials/C");
+  await get("financials/C");
+  assert.equal(asked, 2);
+});
