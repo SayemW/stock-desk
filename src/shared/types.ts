@@ -108,6 +108,8 @@ export interface Financials {
   currency?: string;
   /** Why figures are missing, for the screen to show. */
   note: string | null;
+  /** They come by themselves with the first published data: this answer is only for until then. */
+  coming?: true;
 }
 export type ShownFinancials = Omit<Financials, "quarters"> & { quarters: ShownPeriod[] };
 

@@ -1,4 +1,4 @@
-// When an evening's data was there, on the last evenings: for the top bar's "around 2:30 PM".
+// When an evening's data was there, on the last evenings: for the top bar's "New ratings around 2:30 PM".
 import { closedAt, lastClosedSession } from "../shared/calendar.ts";
 import type { DataTimes } from "../shared/types.ts";
 import { db } from "./db.ts";
@@ -31,4 +31,13 @@ export const dataTimes = (): DataTimes => ({ ratings: middle("ratings"), figures
 export function setTimes(day: string, { ratings, figures }: DataTimes): void {
   db.exec("DELETE FROM evenings");
   for (const [kind, minutes] of Object.entries({ ratings, figures })) if (minutes !== null) db.prepare("INSERT INTO evenings VALUES (?, ?, ?)").run(kind, day, minutes);
+}
+
+/** Worked out and not measured: prices are asked for 75 minutes after the close, and the release is out after about 100. For an app's first evening. */
+const USUAL = { ratings: 90, figures: 110 };
+
+/** For the app at home, which has always a time to name. The night's files say their own. */
+export function homeTimes(): DataTimes {
+  const { ratings, figures } = dataTimes();
+  return { ratings: ratings ?? USUAL.ratings, figures: figures ?? USUAL.figures };
 }

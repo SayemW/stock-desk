@@ -4,6 +4,7 @@ export { companyNumbers } from "../shared/company-numbers.ts";
 export { deleteAccount, noRoomFor, signOut } from "./account-actions.ts";
 export { offerAlerts } from "./alert-offer.ts";
 export { makeStatus } from "./data-status.ts";
+export { showAppUpdate } from "./app-update.ts";
 export { currentBase, findBases } from "../shared/bases.ts";
 export { basesPanel } from "./bases-panel.ts";
 export { editColumns } from "./column-editor.ts";
