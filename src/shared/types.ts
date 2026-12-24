@@ -95,6 +95,8 @@ export interface Period {
 
 /** As the chart has it, in no file. */
 export interface ShownPeriod extends Period {
+  /** Its earnings per share are left out: see `far-eps.ts`. */
+  far?: true;
   /** The results are out, but SEC's data doesn't have them yet: only the days are known. */
   awaited?: true;
 }

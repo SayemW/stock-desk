@@ -1,6 +1,7 @@
 // The small mark on earnings per share that are a company's adjusted ones, and what the official ones say.
+import { WHY_FAR } from "../shared/far-eps.ts";
 import { isMarked } from "../shared/shown-eps.ts";
-import type { Period } from "../shared/types.ts";
+import type { Period, ShownPeriod } from "../shared/types.ts";
 import { signed } from "./format.ts";
 
 export const ADJ = "adj. ";
@@ -19,7 +20,8 @@ export const markOf = (p: Period) => (isMarked(p) ? ADJ : p.epsEstimated ? "~" :
 export const officially = (official: string, shown = "") => `Adjusted by the company${shown}. Official (GAAP): ${official}`;
 
 /** For pointing at a period's earnings; "" where there is nothing to say of them. */
-export function epsTitle(p: Period): string {
+export function epsTitle(p: ShownPeriod): string {
+  if (p.far) return WHY_FAR;
   if (!isMarked(p)) return p.epsFromLoss ? FROM_LOSS : "";
   const { before, eps, epsChange, epsEstimated } = p.adjusted!;
   const official = eps === null ? "none" : `${epsEstimated ? "~" : ""}${eps.toFixed(2)}${epsChange === null ? "" : `, ${changeText(p.adjusted!)}`}`;
