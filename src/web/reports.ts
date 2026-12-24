@@ -5,7 +5,7 @@ import { reportRow, ROW_MEASURES } from "../shared/report-rows.ts";
 import type { Report, Row } from "../shared/types.ts";
 import { evaluateScreen, scarce } from "./run-screen.ts";
 import { describe } from "./screen-rules.ts";
-import type { SavedScreen } from "./stored-screens.ts";
+import { goneFrom, readScreens, type SavedScreen } from "./stored-screens.ts";
 import { api } from "./api.ts";
 import { loadLater } from "./build.ts";
 import { el } from "./format.ts";
@@ -13,11 +13,13 @@ import { enc } from "./kept.ts";
 
 const KEPT = "report";
 
-async function runScreen({ id, name, rules }: SavedScreen, active: () => boolean): Promise<Report & { scarce: string }> {
+async function runScreen(screen: SavedScreen, active: () => boolean): Promise<Report & { scarce: string }> {
+  const { id, name, rules } = screen, gone = goneFrom(screen, readScreens());
+  if (!rules.length) throw new Error(gone);
   const result = await evaluateScreen(rules, ROW_MEASURES, active, [id]);
   const few = [...scarce(result)].map((i) => describe(rules[i]!));
   const there = result.waiting && (await loadLater()).stillComing(result, rules);
-  return { scarce: there || (few.length ? `Hardly any stock has a figure for: ${few.join("; ")}` : ""), title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.expected ?? result.total, complete: !!result.asOf && !result.expected };
+  return { scarce: [gone, there || (few.length && `Hardly any stock has a figure for: ${few.join("; ")}`)].filter(Boolean).join(" · "), title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.expected ?? result.total, complete: !!result.asOf && !result.expected };
 }
 
 async function load(name: string, screen: ReturnType<ReturnType<typeof setupScreens>>, active: () => boolean): Promise<Report> {

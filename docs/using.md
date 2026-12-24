@@ -75,7 +75,7 @@ drawn as a bar.
 ## The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
 - [Ratings](ratings.md) compare the stock’s price performance, earnings and business results with other companies. [Data and estimates](data.md) explains when EPS is estimated.
-- Growth over 3 years, Earnings Stability, margins, return on equity, cash flow, debt, price to
+- Growth over 3 years, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
 - Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
