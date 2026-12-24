@@ -3,7 +3,7 @@
 // as they go without a password. Takes pictures of what the system and the installer say, never of the app.
 // Yahoo is cut off on this machine first, for good: the pictures are open to all, and no price may be in them.
 import {execFileSync, spawnSync} from 'node:child_process';
-import {appendFileSync, copyFileSync, existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import {appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir, tmpdir} from 'node:os';
 import {basename, join, resolve} from 'node:path';
 import {lookup} from 'node:dns/promises';
@@ -29,7 +29,10 @@ for(const name of YAHOO) {
   if(await fetch(`https://${name}/`,{signal:AbortSignal.timeout(5000)}).then(()=>true,()=>false)) throw new Error(name+' still answers');
 }
 console.log('Yahoo is cut off');
-const say=(command,...args)=>{ const {stdout,stderr,status}=spawnSync(command,args,{encoding:'utf8',timeout:60000}); console.log('$',command,args.join(' ').slice(0,200),'->',status,'\n'+(stdout+stderr).trim().slice(0,1500)); };
+const say=(command,...args)=>{ const {stdout,stderr,status}=spawnSync(command,args,{encoding:'utf8',timeout:60000}); console.log('$',command,args.join(' ').slice(0,200),'->',status,'\n'+(stdout+stderr).trim().slice(0,1500)); return stdout?.trim()??''; };
+/** What wasn't there to be seen or pressed. Any of it, and the trial is red. */
+const missing=[];
+const must=(what,isThere)=>{ console.log(isThere?'SEEN:':'NOT SEEN:',what); if(!isThere) missing.push(what); };
 const ps=text=>say('powershell','-NoProfile','-Command',text);
 const isOpen=()=>mac?spawnSync('pgrep',['-f','Stock Desk Helper']).status===0
   :/Stock Desk/.test(spawnSync('tasklist',['/FI','IMAGENAME eq Stock Desk.exe'],{encoding:'utf8'}).stdout);
@@ -87,29 +90,36 @@ if(mac) {
   say('open',app);
   await sleep(12000);
   await picture('2-first-double-click');
-  press('CoreServicesUIAgent','Done');
+  must('Apple\'s warning, with Done pressed',press('CoreServicesUIAgent','Done').includes('pressed'));
   await sleep(2000);
   say('open','x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security');
   await sleep(10000);
   await picture('3-privacy-and-security');
-  press('System Settings','Open Anyway');
+  must('Open Anyway in the settings, pressed',press('System Settings','Open Anyway').includes('pressed'));
   await sleep(5000);
   await picture('4-open-anyway');
-  press('CoreServicesUIAgent','Open Anyway');
+  must('Open Anyway in the question after it, pressed',press('CoreServicesUIAgent','Open Anyway').includes('pressed'));
   await sleep(5000);
   await picture('5-after-that');
 } else {
   const find=name=>`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $c=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty,'${name}'); $e=[System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$c); if($e){ $p=$null; if($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$p)){ $p.Invoke(); 'pressed' } else { 'there, but not to be pressed' } } else { 'not found' }`;
   ps('(Get-CimInstance Win32_OperatingSystem).Caption');
+  // Windows 11 greets a new person with questions of its own, over everything else.
+  for(const name of ['Next','Next','Next','Accept','Accept']) { ps(find(name)); await sleep(2500); }
+  await picture('0-before');
   ps(`Set-Content -Path '${zip}' -Stream Zone.Identifier -Value "[ZoneTransfer]\`r\`nZoneId=3"`);
   say('explorer.exe',zip);
   await sleep(20000);
   await picture('1-first-double-click');
-  ps(find('More info'));
+  must('More info, pressed',ps(find('More info'))==='pressed');
   await sleep(3000);
   await picture('2-more-info');
-  ps(find('Run anyway'));
+  must('Run anyway, pressed',ps(find('Run anyway'))==='pressed');
   await sleep(10000);
   await picture('3-the-installer');
   ps(`Get-Process | Where-Object { $_.ProcessName -match 'smartscreen|Stock' } | Format-Table ProcessName`);
 }
+const files=readdirSync(out).map(name=>readFileSync(join(out,name)));
+must('A change from picture to picture',files.every((one,i)=>!files.some((other,j)=>j<i&&one.equals(other))));
+if(missing.length) throw new Error('Not seen: '+missing.join('; '));
+console.log('PASS: every step was seen');

@@ -1,5 +1,5 @@
 name: Desktop trial
-# For a trial only, on a branch: the disk image of the run before, on two kinds of macOS, as a stranger opens it.
+# For a trial only, on a branch: the first downloads of the run before, on macOS 15 and 26 and Windows 11, as a stranger opens it.
 # Yahoo is cut off first. Nothing is built, released or changed anywhere.
 on: workflow_dispatch
 permissions:
@@ -10,7 +10,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-26-intel]
+        include:
+          - os: macos-15-intel
+            system: darwin-arm64
+            file: Stock-Desk-Mac.dmg
+          - os: macos-26-intel
+            system: darwin-arm64
+            file: Stock-Desk-Mac.dmg
+          - os: windows-11-arm
+            system: win32-x64
+            file: Stock-Desk-Windows.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -22,11 +31,11 @@ jobs:
           node-version: 22
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: package-first-darwin-arm64
+          name: package-first-${{ matrix.system }}
           path: packages
           run-id: 51496819577
           github-token: ${{ github.token }}
-      - run: node packaging/stranger.mjs packages/Stock-Desk-Mac.dmg
+      - run: node packaging/stranger.mjs packages/${{ matrix.file }}
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
