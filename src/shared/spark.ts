@@ -1,5 +1,5 @@
 // Yahoo's answer about a day of up to 20 stocks at once. Its older address, as only that has the day's volume, high and low.
-import { isOfRange } from "./yahoo-chart.ts";
+import { isOfRange } from "./day-range.ts";
 
 export const SPARK = "https://query1.finance.yahoo.com/v7/finance/spark";
 /** Yahoo refuses more than this in one request. */

@@ -1,4 +1,5 @@
 // Reads Yahoo's answer about daily prices: on the server, and in the page where a function only hands it on.
+import { isOfRange } from "./day-range.ts";
 import { sessionBefore } from "./calendar.ts";
 import type { Bar, History, Split } from "./types.ts";
 
@@ -47,13 +48,6 @@ export function eachOnce(splits: Split[]): Split[] {
     return !next || next.ratio !== s.ratio || days(s.date, next.date) > 7;
   });
 }
-
-/**
- * So far outside the day's range may a price in the head be: the last trade of all, at the bell, is now and then some cents
- * above or below, and Yahoo adds it to the range later. The smallest split, 21 for 20, moves it by five in a hundred.
- */
-const BESIDE_RANGE = 0.02;
-export const isOfRange = (price: number, high: number, low: number) => price <= high * (1 + BESIDE_RANGE) && price >= low * (1 - BESIDE_RANGE);
 
 /**
  * The closes as they are, but for the latest day. For some hours of the evening Yahoo leaves out the close
