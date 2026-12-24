@@ -269,10 +269,12 @@ function sideOf({ months, day, year, number }: Heading, { end, months: asked = 3
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0151;
 
 /** The fiscal quarter the release is of, by its number: the one with the official EPS that's known, or the newest. */
-function latestOf(figures: readonly Figure[], known: number | null, months = 3): Latest {
+function latestOf(figures: readonly Figure[], known: number | null, { months = 3, number: asked }: Expected): Latest {
   const named = figures.filter(({ heading: h }) => isOf(h.months, months) && h.day === null && h.year !== null);
   const numbered = named.filter((f) => f.heading.number).map(({ heading: h }) => h.year! * 4 + h.number!), number = numbered.length ? (Math.max(...numbered) - 1) % 4 + 1 : 0;
-  const best = prefer(named, (f) => f.basis === "official" && known !== null && near(f.value, known));
+  // A quarter before can have the same figure by chance, so where the one that's asked for is there, none but its number will do.
+  const right = months === 3 && asked != null && numbered.some((at) => (at - 1) % 4 + 1 === asked) ? named.filter((f) => f.heading.number === asked) : named;
+  const best = prefer(right, (f) => f.basis === "official" && known !== null && near(f.value, known));
   return { at: Math.max(...best.map(({ heading: h }) => h.year! * 4 + (h.number ?? number))), number };
 }
 
@@ -356,7 +358,7 @@ export function releaseEps(html: string, expected: Expected): ReleaseEps {
     return found;
   });
   const known = expected.official.now ?? datedOfficial(figures, expected);
-  const latest = latestOf(figures, known, expected.months);
+  const latest = latestOf(figures, known, expected);
   const placed = asOfficial(figures.flatMap((f): Placed[] => { const side = sideOf(f.heading, expected, latest); return side ? [{ ...f, side }] : []; }), known);
   const official = placed.filter((f) => f.basis === "official"), adjusted = prefer(placed.filter((f) => f.basis === "adjusted"), (f) => f.heading.day !== null);
   const match = matches(official, known), ours = meant(official, match ? known : null), theirs = agreed(adjusted);

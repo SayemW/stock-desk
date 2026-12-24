@@ -127,6 +127,14 @@ test("without an official figure, the right number of the fiscal quarter is enou
   assert.match(releaseEps(html, { ...expected, number: 3 }).how, /^not sure: no date/);
 });
 
+test("the quarter before isn't taken for having the official figure by chance", () => {
+  const html = table("|Q1 2025|Q4 2024|Q1 2024", "Diluted loss per share|(0.14)|(0.24)|(0.37)", "Adjusted diluted EPS|(0.10)|0.12|(0.26)");
+  // The figure of the quarter asked for is with a sold business, and the release's is without it.
+  const one = (now: number, number: number) => releaseEps(html, { end: "2025-03-31", official: { now, before: -0.4 }, number });
+  assert.deepEqual([one(-0.24, 1).adjusted, one(-0.24, 1).how], [UNKNOWN, "not sure: its official EPS is not the one in SEC data"]);
+  assert.deepEqual(one(-0.14, 1).adjusted, { now: -0.1, before: -0.26 });
+});
+
 test("a fourth quarter that was only worked out can differ from the release's", () => {
   const html = table("|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|2.40|1.70", "Adjusted diluted EPS|4.15|3.26"), expected = { end: END, official: { now: 2.5, before: 1.72 } };
   assert.match(releaseEps(html, expected).how, /^not sure: its official EPS/);
