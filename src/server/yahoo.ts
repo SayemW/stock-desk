@@ -157,8 +157,10 @@ export function keepingLastDay(before: History | null, now: History): History {
  * fits, and without older days, it stays as it came: days on other shares side by side would be wrong.
  */
 async function withOlder(cut: History, before: History | null): Promise<History> {
-  const older = [before, storedHistory(cut.symbol)].flatMap((h) => (h && !isCut(h.bars, cut.firstTradeDate) ? [h] : []))
-    .sort((a, b) => b.bars.at(-1)!.time.localeCompare(a.bars.at(-1)!.time))[0], day = cut.bars.at(-1)!.time;
+  const { time: day, partial } = cut.bars.at(-1)!;
+  // A day as it was at noon doesn't stand for the whole one that came.
+  const known = [before, storedHistory(cut.symbol)].flatMap((h) => (h ? [{ ...h, bars: partial ? h.bars : h.bars.filter((b) => !b.partial) }] : []));
+  const older = known.filter((h) => h.bars.length && !isCut(h.bars, cut.firstTradeDate)).sort((a, b) => b.bars.at(-1)!.time.localeCompare(a.bars.at(-1)!.time))[0];
   if (!older) return cut;
   const all = older.bars.at(-1)!.time < day ? withDay(older, day, await oneDay(get, cut.symbol), isLarge) : older;
   if (all.bars.at(-1)!.time < day) return cut;

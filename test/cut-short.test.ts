@@ -54,3 +54,21 @@ test("a chart gets its older days from the stored ones, on the shares of the day
   assert.deepEqual(await look("ODD"), [1, undefined, 5.1], "neither the close before nor a jump");
   assert.deepEqual(await look("NONE"), [1, undefined, 5], "nothing is stored");
 });
+
+// Its day is later than the others', as requests are spaced by a clock that mustn't go back.
+test("a chart opened during trading doesn't keep the price of noon when a cut answer has the whole day", async (t) => {
+  const close = closedAt("2026-12-28"), days: string[] = ["2026-12-28"];
+  while (days.length < 505) days.unshift(sessionBefore(days[0]!));
+  t.mock.timers.enable({ apis: ["Date"], now: close - 3 * 3_600_000 });
+  let isOver = false;
+  t.mock.method(globalThis, "fetch", async () => {
+    const given = isOver ? answer(["2026-12-28"], "2020-01-02", 5.4, 5.1) : answer(days, "2020-01-02", 5.1);
+    Object.assign(given.chart.result![0]!.meta, { currentTradingPeriod: { regular: { end: close / 1000 } } });
+    return Response.json(given);
+  });
+  const last = async () => { const { bars } = await history("NOON"); return [bars.length, bars.at(-1)!.close, !!bars.at(-1)!.partial]; };
+  assert.deepEqual(await last(), [505, 5.1, true]);
+  isOver = true;
+  t.mock.timers.setTime(close + 7_200_000);
+  assert.deepEqual(await last(), [505, 5.4, false]);
+});
