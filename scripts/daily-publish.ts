@@ -6,6 +6,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lastClosedSession } from "../src/shared/calendar.ts";
 import { readManifest, releaseTag } from "../src/shared/manifest.ts";
+import { putData } from "./data-release.ts";
 import { replaceable, surplus, unlike, type Asset, type Release } from "./daily-releases.ts";
 
 const gh = (...args: string[]) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
@@ -37,6 +38,12 @@ function publish(dir: string) {
   gh("release", "edit", tag, "--draft=false", "--latest");
   console.log(`Published ${tag}.`);
   for (const old of surplus(releases())) remove(old);
+  // Beside it into the one release that will take its place. Nobody reads that yet, so the night doesn't wait for it.
+  try {
+    putData(dir, manifest, gh);
+  } catch (error) {
+    console.log(`::error::The release "data" doesn't have ${manifest.day}: ${(error as Error).message}`);
+  }
 }
 
 const what = process.argv[2];
