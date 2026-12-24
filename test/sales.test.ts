@@ -198,6 +198,8 @@ test("of two figures far apart in one report, the one nearer to costs and profit
   const part = { Revenues: [[2024, 41.48e6, "25"], [2023, 0, "26"], [2024, 0, "26"], [2025, 0.81e6, "26"]] as Line[], [ALL]: [[2023, 34e6, "26"], [2024, 41.48e6, "26"], [2025, 24.52e6, "26"]] as Line[], OperatingExpenses: [[2025, 27.21e6, "26"]] as Line[] };
   assert.deepEqual(read(part), [34, 41.48, 24.52]);
   assert.deepEqual(read({ Revenues: [[2025, 1235e6, "26"]], [ALL]: [[2025, 11.13e6, "26"]], NetIncomeLoss: [[2025, -48.5e6, "26"]] }), [11.13], "or far too large");
+  // A lender or landlord that gives no line of costs keeps more than its fees.
+  assert.deepEqual(read({ Revenues: [[2025, 100e6, "26"]], [ALL]: [[2025, 4e6, "26"]], NetIncomeLoss: [[2025, 12e6, "26"]] }), [100]);
   // After most of the business was sold, a later report gives the year without it.
   assert.deepEqual(read({ Revenues: [[2024, 43.21e6, "25"], [2024, 0.69e6, "26"]], [ALL]: [[2024, 43.21e6, "25"]], OperatingExpenses: [[2024, 13.53e6, "26"]] }), [0.69]);
 });

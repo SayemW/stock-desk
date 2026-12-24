@@ -3,13 +3,13 @@ import { collect, days, type Value } from "./fact-values.ts";
 import { credible, type CompanyFacts } from "./facts.ts";
 
 /** What sales can be held against: they're spent or kept, so the largest of these is seldom far below them. */
-const BESIDE_SALES = ["CostsAndExpenses", "CostOfRevenue", "CostOfGoodsAndServicesSold", "OperatingExpenses", "GrossProfit", "NoninterestExpense", "NetIncomeLoss", "ProfitLoss"];
+const COSTS = ["CostsAndExpenses", "CostOfRevenue", "CostOfGoodsAndServicesSold", "OperatingExpenses", "GrossProfit", "NoninterestExpense"], BESIDE_SALES = [...COSTS, "NetIncomeLoss", "ProfitLoss"];
 
 const periodOf = (v: Value) => `${v.start} ${v.end}`;
 
-function largestBeside(data: CompanyFacts, currency: string): Map<string, number> {
+function largestBeside(data: CompanyFacts, currency: string, tags = BESIDE_SALES): Map<string, number> {
   const largest = new Map<string, number>();
-  for (const v of BESIDE_SALES.flatMap((tag) => collect(data, [`us-gaap:${tag}`], currency, null))) largest.set(periodOf(v), Math.max(largest.get(periodOf(v)) ?? 0, Math.abs(v.val)));
+  for (const v of tags.flatMap((tag) => collect(data, [`us-gaap:${tag}`], currency, null))) largest.set(periodOf(v), Math.max(largest.get(periodOf(v)) ?? 0, Math.abs(v.val)));
   return largest;
 }
 
@@ -19,16 +19,18 @@ const FAR_APART = 20;
 /**
  * The first line that has each period, unless the same report gives another one that far from it for the same days, and
  * that one is nearer to what the company spent or kept in them. In a later report alone, the small one can be right: the
- * company without what it sold.
+ * company without what it sold. Profit alone is often a small part of what comes in: beside no costs, the smaller figure
+ * counts only where the larger is as far from the profit too.
  */
 export function nearerToCosts(lines: readonly (readonly Value[])[], tags: readonly string[], data: CompanyFacts, currency: string): Value[] {
-  const beside = largestBeside(data, currency), facts = Map.groupBy(credible(data, tags, currency).flat(), (f) => `${f.start} ${f.end}`);
+  const beside = largestBeside(data, currency), costs = largestBeside(data, currency, COSTS), facts = Map.groupBy(credible(data, tags, currency).flat(), (f) => `${f.start} ${f.end}`);
   const reportsWith = (v: Value) => facts.get(periodOf(v))?.flatMap((f) => (f.val === v.val && f.accn ? [f.accn] : [])) ?? [];
   return [...Map.groupBy(lines.flat(), periodOf)].map(([period, all]) => {
     const [first] = all as [Value], measure = beside.get(period);
     if (!measure || first.val <= 0) return first;
     const off = (v: Value) => Math.abs(Math.log(v.val / measure));
-    const others = all.filter((v) => v.val > 0 && Math.max(v.val / first.val, first.val / v.val) >= FAR_APART && reportsWith(v).some((accn) => reportsWith(first).includes(accn)));
+    const isTooLarge = costs.has(period) || first.val >= FAR_APART * measure;
+    const others = all.filter((v) => v.val > 0 && (v.val > first.val || isTooLarge) && Math.max(v.val / first.val, first.val / v.val) >= FAR_APART && reportsWith(v).some((accn) => reportsWith(first).includes(accn)));
     return others.reduce((best, v) => (off(v) < off(best) ? v : best), first);
   });
 }
