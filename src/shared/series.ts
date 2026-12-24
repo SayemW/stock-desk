@@ -1,5 +1,5 @@
 import type { Bar, Period } from "./types.ts";
-import { hasVolume } from "./volume.ts";
+import { hasVolume, NOT_KNOWN, shares } from "./volume.ts";
 
 export type Timeframe = "D" | "W" | "M";
 
@@ -29,7 +29,7 @@ export function aggregate(daily: Bar[], timeframe: Timeframe): Bar[] {
       last.low = Math.min(last.low, bar.low);
       last.close = bar.close;
       isKnown &&= hasVolume(bar);
-      last.volume = isKnown ? last.volume + bar.volume : 0;
+      last.volume = isKnown ? last.volume + bar.volume : NOT_KNOWN;
       if (bar.partial) last.partial = true;
     }
   }
@@ -49,7 +49,7 @@ export function sma(values: number[], length: number): (number | null)[] {
 /** The mean volume of so many bars up to each, over those whose volume is known; null until there are as many, or where none is. */
 export function averageVolume(bars: readonly Bar[], length: number): (number | null)[] {
   const known = sma(bars.map((b) => Number(hasVolume(b))), length);
-  return sma(bars.map((b) => b.volume), length).map((volume, i) => (known[i] ? volume! / known[i] : null));
+  return sma(bars.map((b) => shares(b.volume)), length).map((volume, i) => (known[i] ? volume! / known[i] : null));
 }
 
 /** The stock's close divided by the index's on the same day; days the index lacks are left out. */

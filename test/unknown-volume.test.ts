@@ -8,7 +8,10 @@ import { volumePressure } from "../src/shared/pressure.ts";
 import { judge } from "../src/shared/report-builder.ts";
 import { onDays, ranksOn } from "../src/shared/strength.ts";
 import type { Bar } from "../src/shared/types.ts";
-import { hasVolume } from "../src/shared/volume.ts";
+import { aggregate, averageVolume } from "../src/shared/series.ts";
+import { readBars, shortBars } from "../src/shared/files.ts";
+import { canBe } from "../src/shared/kept.ts";
+import { hasVolume, NOT_KNOWN } from "../src/shared/volume.ts";
 
 /** Days that rise and fall by turns, always the same numbers, with a volume of about a million. */
 function days(count: number): Bar[] {
@@ -80,4 +83,21 @@ test("a breakout's volume isn't known on such a day, and one before it doesn't m
     assert.equal(ratio(lacking(back)), null);
     near(ratio(lacking(back + 5)), base.volumeRatio, 0.02, base.end);
   }
+});
+
+test("said outright, it counts the same as 0 with a range, and on a flat day as well", () => {
+  const told = (bars: Bar[], back: number) => bars.with(-1 - back, { ...bars.at(-1 - back)!, volume: NOT_KNOWN });
+  for (const back of [0, 1, 20, 49, 50]) {
+    const one = told(whole, back), other = lacking(back);
+    assert.deepEqual(figures(one), figures(other), `${back} back`);
+    assert.deepEqual(volumePressure(one), volumePressure(other));
+    assert.deepEqual(findBases(one), findBases(other));
+    assert.deepEqual(averageVolume(one, 50), averageVolume(other, 50));
+    assert.deepEqual(onDays(one, new Map(whole.map((b, i) => [b.time, i]))), onDays(other, new Map(whole.map((b, i) => [b.time, i]))));
+  }
+  const flat = whole.with(-1, { ...whole[last]!, high: 5, low: 5, open: 5, close: 5, volume: NOT_KNOWN }), found = figures(flat);
+  assert.deepEqual([found.volume, found.volumeVsAverage], [null, null]);
+  assert.equal(hasVolume(aggregate(flat, "W").at(-1)!), false);
+  assert.equal(readBars(shortBars(flat)).at(-1)!.volume, NOT_KNOWN, "the files keep it");
+  assert.ok(canBe(flat.at(-1)!), "so does the kept history");
 });
