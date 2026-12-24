@@ -8,15 +8,16 @@ import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
-import { isFirst, isStep, likelyFirst, minutesLeft, settled, unsettled } from "./first-start.ts";
+import { isFirst, isStep, likelyFirst, unsettled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
 import { arrived, arriving, coming, stopped } from "./arriving.ts";
-import { catchUp, downloadAll, dueSession, fillLost, lostAmong, withoutHours } from "./catch-up.ts";
+import { askedSince, catchUp, downloadAll, dueSession, fillLost, lostAmong, withoutHours } from "./catch-up.ts";
 import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, publishedState, updatePublished } from "./published.ts";
 import { closesCount, closesOnly, downloadCloses, forgetCloses, hasCloses, knownCloses, knownRange, wholeFirst } from "./closes.ts";
+import { noteReady } from "./ready-times.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { areCounted, downloadShareCounts } from "./share-counts.ts";
 import { repairStored } from "./stored-repair.ts";
@@ -25,7 +26,6 @@ import { history, recentHistory } from "./yahoo.ts";
 import { sessionBefore } from "../shared/calendar.ts";
 import { isAwaited } from "../shared/due.ts";
 import { currentSession, lastSessions, withKnownCloses } from "../shared/catch-up.ts";
-import { firstWords, type Filling } from "../shared/first-words.ts";
 import type { Bar, Company, SymbolInfo } from "../shared/types.ts";
 
 export const INDEX = "^GSPC";
@@ -37,26 +37,24 @@ export const waitForCounts = () => { waits = true; };
 /** Whether the counts are still to come. What ranks stocks by their size or by the money traded would be off without. */
 export const areCountsDue = (symbols: readonly string[]) => waits && !areCounted(symbols);
 let downloading = false;
-/** How far the first download of all prices is, and since when; null during any other. */
-let first: { phase: Filling["phase"]; since: number; done: number; total: number; before: number } | null = null;
 const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 
 /** The day the stored prices reached when they were last compared; undefined before that. */
 let indexDay: string | null | undefined;
 
+/** Reads every stock's prices for it. Null while closes reach further than most stocks' days. */
+async function lookForDay(catching = false) {
+  indexDay = catching ? null : await storedDay(await stockSymbols());
+  return indexDay;
+}
+
 /**
  * The S&P 500 up to the day the stored prices reach: later days would leave every stock without one.
- * Finding that day reads every stock's prices, so one stock's page uses the day found for the rankings.
+ * Finding that day takes a while, so one stock's page uses the day found for the rankings.
  */
-export async function storedIndex(look = true, catching = false) {
+export async function storedIndex(look = true) {
   const { bars } = await history(INDEX);
-  // The closes reach further than most stocks' days.
-  if (catching) {
-    indexDay = null;
-    return bars;
-  }
-  if (look || indexDay === undefined) indexDay = await storedDay(await stockSymbols());
-  const day = indexDay;
+  const day = look || indexDay === undefined ? await lookForDay() : indexDay;
   return day ? bars.filter((b) => b.time <= day) : bars;
 }
 
@@ -82,24 +80,22 @@ const rankSoon = () => void rank().catch(sayUnranked);
 
 /** The very first download: the closes of all stocks, then their days one by one. */
 async function fillFirst(stocks: readonly SymbolInfo[]) {
-  const symbols = stocks.map((s) => s.symbol), before = settled(symbols), total = symbols.length - before;
-  first = { phase: "closes", since: Date.now(), done: 0, total, before };
+  const symbols = stocks.map((s) => s.symbol);
   // What needs only closes is there for all stocks some minutes from the start, and also after a restart on the way.
   const got = await downloadCloses(likelyFirst(unsettled(symbols)), { progress: (done, of) => {
     coming("first", null, done, of);
     if (SHOWN_EARLY.includes(done)) rankSoon();
   } });
   console.log(`Closes of ${closesCount()} stocks${got === "stopped" ? ", and no more for now" : ""}.`);
-  Object.assign(first, { phase: "days", since: Date.now() });
   rankSoon();
   await downloadAll(wholeFirst(likelyFirst(symbols)), (symbol) => recentHistory(symbol, keptPrices(symbol), false), {
     progress: (done, of) => {
-      Object.assign(first!, { done, total: of, before: symbols.length - of });
       coming("days", null, done, of);
       if (done % 500 === 0 || done === of) console.log(`Prices: ${done} of ${of} stocks.`);
       // It's long: let screens and reports fill as it goes.
       if (isStep(done) && done < of) rankSoon();
     },
+    held: (error, until) => stopped(error, null, until),
   });
   // A second request a stock, so only once all have the first.
   rankSoon();
@@ -119,7 +115,7 @@ async function refreshAll() {
       ratings = null;
       await fillFirst(stocks);
     } else {
-      isNew = await catchUp(likelyFirst(symbols), { ready: rankSoon, progress: (step, done, of) => {
+      isNew = await catchUp(likelyFirst(symbols), { ready: rankSoon, held: (error, until) => stopped(error, from, until), progress: (step, done, of) => {
         coming(step === "closes" ? "behind" : "days", from, done, of);
         if (step === "closes" ? SHOWN_EARLY.includes(done) : isStep(done)) rankSoon();
       } });
@@ -134,7 +130,6 @@ async function refreshAll() {
     stopped(error, from, again);
   } finally {
     downloading = false;
-    first = null;
   }
   // The companies' figures come next, and need no ranking.
   if (isNew) await rank().catch(sayUnranked);
@@ -177,12 +172,14 @@ async function rankStored() {
   const stocks = await allSymbols();
   const symbols = stocks.map((s) => s.symbol);
   const companies = await readCompanies(symbols);
-  // The company ratings need no prices, so a missing S&P 500 mustn't cost them.
-  const next: Grades | null = companyStatus(symbols, false).complete ? companyGrades(companies.values()) : null;
-  grades = next;
   // The day before the current one is the base of today's change. Once closes reach it, days that end earlier are left out.
   const from = sessionBefore(currentSession(Date.now())), catching = hasCloses(from);
-  const index = await storedIndex(true, catching).catch(async (error: unknown) => {
+  // The company ratings are of the prices' day too, or the same figures would give others the next morning. They need
+  // no prices, so a missing S&P 500 mustn't cost them.
+  const day = await lookForDay(catching);
+  const next: Grades | null = companyStatus(symbols, false).complete ? companyGrades(companies.values(), day ?? undefined) : null;
+  grades = next;
+  const index = await storedIndex(false).catch(async (error: unknown) => {
     // Nor the reports, which don't need it either.
     await buildReports(stocks);
     throw error;
@@ -194,10 +191,12 @@ async function rankStored() {
   const groups = groupsBuilder(companies, days, receiptsOf(stocks)), measures = measuresBuilder(stocks, companies, index, undefined, whole);
   let left = 0;
   // Days that Yahoo has lost, whose hours are still to come. The build has them before it ranks.
-  const sessions = lastSessions(from), lost = waits ? lostAmong(sessions) : [], never = withoutHours();
+  const sessions = lastSessions(from), lost = waits ? lostAmong(sessions) : [], never = withoutHours(), asked = askedSince(dueSession(Date.now()));
   function aside(symbol: string, bars: Bar[]): boolean {
     if (!catching && !lost.length) return false;
-    const isOld = catching && (bars.findLast((b) => !b.partial)?.time ?? "") < from;
+    const last = bars.findLast((b) => !b.partial)?.time ?? "";
+    // One that was asked for since and has no newer close either didn't trade: what it has is the newest there is.
+    const isOld = catching && last < from && (!asked.has(symbol) || [...knownCloses(symbol).keys()].some((day) => day > last));
     const lacking = isOld ? null : withKnownCloses(bars, sessions, knownCloses(symbol), lost.filter((day) => !never.has(`${symbol} ${day}`)));
     if (lacking) measures.add(symbol, lacking, knownRange(symbol));
     else if (isOld) measures.addOld(symbol, bars);
@@ -216,7 +215,10 @@ async function rankStored() {
   const prices = whole.prices && bulkStatus(symbols, false).complete ? strength.finish() : null;
   ratings = prices;
   if (whole.prices) groups.finish();
-  if (next && prices && prices.date === days.at(-1)?.time) next.strength = combine(currentGroups(), prices, next, others.parts);
+  if (next && prices && prices.date === days.at(-1)?.time) {
+    next.strength = combine(currentGroups(), prices, next, others.parts);
+    noteReady("ratings", prices.date);
+  }
   measures.finish();
 }
 
@@ -308,8 +310,13 @@ export function keepLooking() {
   setInterval(look, 60_000).unref();
 }
 
+export interface Rankings { prices: NonNullable<RatingReport>; grades: Grades }
+
+/** The ratings worked out here; null until all of them are. What is published is made from these alone. */
+export const ownRanks = (): Rankings | null => (ratings && grades?.strength ? { prices: ratings, grades } : null);
+
 /** The published ratings, while our own aren't all worked out. */
-const standIns = () => (ratings && grades?.strength ? null : publishedRanks());
+const standIns = () => (ownRanks() ? null : publishedRanks());
 
 /** The ratings as they stand; null where there are none. The published are used whole, never mixed with ours. */
 export const ranks = (): Ranks => standIns() ?? { grades, prices: ratings };
@@ -317,14 +324,6 @@ export const ranks = (): Ranks => standIns() ?? { grades, prices: ratings };
 export const priceStatus = async () => bulkStatus(await stockSymbols(), downloading);
 export const figureStatus = async () => companyStatus(await stockSymbols(), fetchingCompanies);
 
-/** How far the first download is: stocks with at least their closes, those with whole days or none to give, and how long the rest takes. */
-const filling = (): Filling | null => first && {
-  phase: first.phase,
-  closes: first.before + first.done + closesCount(), days: first.before + first.done, of: first.before + first.total,
-  minutes: minutesLeft(first.done, first.total, Date.now() - first.since),
-};
-
 export async function status() {
-  const far = filling();
-  return { arriving: arriving(), filling: far, ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), first: far && firstWords(far), ratingsFrom: standIns()?.prices?.date ?? null };
+  return { arriving: arriving(), ...(await priceStatus()), companies: await figureStatus(), ranking: ranking > 0, looking, lateSince: lateSince(), ratingsFrom: standIns()?.prices?.date ?? null };
 }

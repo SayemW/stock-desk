@@ -3,6 +3,7 @@
 export { companyNumbers } from "../shared/company-numbers.ts";
 export { deleteAccount, noRoomFor, signOut } from "./account-actions.ts";
 export { offerAlerts } from "./alert-offer.ts";
+export { makeStatus } from "./data-status.ts";
 export { currentBase, findBases } from "../shared/bases.ts";
 export { basesPanel } from "./bases-panel.ts";
 export { editColumns } from "./column-editor.ts";
@@ -11,6 +12,7 @@ export { saveCsv } from "./csv.ts";
 export { startTrades } from "./live-trades.ts";
 export { makeLegendRoom } from "./legend-room.ts";
 export { industryPanel } from "./industry-panel.ts";
+export { makeLayouts } from "./layouts.ts";
 export { marketPanel } from "./market-panel.ts";
 export { paintMeasured } from "./measure-box.ts";
 export { showMessages } from "./messages.ts";

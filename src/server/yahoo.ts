@@ -1,13 +1,12 @@
 // Daily prices, volume and splits.
 import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "../shared/corrections.ts";
-import { fromItsHours, withLostDays } from "./lost-day.ts";
+import { withLostDays } from "./lost-day.ts";
 import { foundSplits, isLarge, judgeJump, openSince } from "./found-splits.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { lastClosedSession } from "../shared/calendar.ts";
 import { yahooName } from "../shared/spark.ts";
-import { withDays } from "../shared/lost-day.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
 import { withoutPartVolumes } from "../shared/unknown-days.ts";
@@ -81,16 +80,10 @@ export const SPLIT_YEARS = 5;
 export const rawRecent = (symbol: string, stored: readonly Bar[]): Promise<History> => fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored });
 export const putRight = (raw: History): Promise<History> => looked(getInBulk, raw);
 
-/** Two years of bars. Five are asked for, because older splits still matter to older earnings. Without `hours`, a day that Yahoo has lost is left out, for `withHours` to bring. */
+/** Two years of bars. Five are asked for, because older splits still matter to older earnings. Without `hours`, a day that Yahoo has lost is left out, for `fillLost` to bring. */
 export async function recentHistory(symbol: string, kept: Pick<Kept, "bars"> | null = null, hours = true): Promise<History> {
   const all = await looked(getInBulk, await fetchChart(getInBulk, symbol, `range=${SPLIT_YEARS}y`, { stored: kept?.bars, hours }));
   return { ...all, bars: all.bars.slice(-KEPT) };
-}
-
-/** `bars` with the days of `lost` by their hours, where Yahoo has those. */
-export async function withHours(symbol: string, bars: Bar[], lost: readonly string[], closes: ReadonlyMap<string, number>): Promise<Bar[]> {
-  const all: History = { symbol, bars, splits: [], firstTradeDate: null, fetchedAt: "" };
-  return withDays(all, await fromItsHours(getInBulk, all, lost, closes)).bars;
 }
 
 /** All splits since its first day of trading, by a small answer: with a price for each quarter only. */

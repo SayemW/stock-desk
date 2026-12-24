@@ -1,6 +1,7 @@
 /** A day, week or month of trading. `time` is YYYY-MM-DD in New York. Prices are split-adjusted. */
 export interface Bar {
   time: string;
+  /** NaN on the page while only the day's price, high, low and volume are known, as from a row of the table. */
   open: number;
   high: number;
   low: number;
@@ -172,12 +173,18 @@ export interface Breadth {
   stocks: number;
 }
 
+/** When an evening's data is there, in minutes after the close: the middle one of the last evenings, null while nothing is measured. */
+export interface DataTimes { ratings: number | null; figures: number | null }
+
 export interface Market {
   /** Oldest first; empty before there are prices. */
   days: Breadth[];
   expected: number;
   /** False while the download is unfinished or some prices are missing or old. */
   complete: boolean;
+  times?: DataTimes;
+  /** The session that the company figures were brought up to date after, where it's known. */
+  figuresDay?: string;
 }
 
 /**
