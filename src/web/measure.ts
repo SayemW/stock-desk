@@ -2,11 +2,11 @@
 // between them. It is never kept, and gone with the next click, stock or timeframe.
 import type { IChartApi, ISeriesApi, ISeriesPrimitive, ISeriesPrimitiveAxisView, Time } from "lightweight-charts";
 import { toCent } from "./alert-set.ts";
-import { loadLater } from "./build.ts";
 import type { ChartColors } from "./chart-colours.ts";
-import { el, momentText, price, shortDay } from "./format.ts";
-import { iconButton } from "./icons.ts";
+import { momentText, price, shortDay } from "./format.ts";
+import { paintMeasured } from "./measure-box.ts";
 import { overlay } from "./overlay.ts";
+import type { Listen } from "./ruler.ts";
 
 /** A bar's time as the chart has it: a day, or within the day New York's clock in seconds, as if it were UTC. */
 export type When = string | number;
@@ -15,7 +15,7 @@ export interface Point { time: When; price: number }
 export interface Measurable { time: When; volume: number; high?: number; low?: number }
 
 /** A chart that can be measured on. */
-interface Face {
+export interface Face {
   chart: IChartApi;
   series: ISeriesApi<"Bar">;
   bars: () => readonly Measurable[];
@@ -76,45 +76,34 @@ function pointAt({ chart, series }: Face, event: PointerEvent, clamped: boolean)
 
 const HINTS = { begin: "Click where to begin", end: "Click where to end" };
 
-/** The button with what to do next beside it. Escape does what `end` says, if there is something to end. */
-function makeButton(box: HTMLElement, { press, end }: { press: () => void; end: () => boolean }) {
-  const button = iconButton("ruler", "Measure: click two points, or drag. On the chart, Shift and a click does the same");
-  const hint = el("span", "", { role: "status" });
-  box.append(hint, button);
-  button.onclick = press;
+/** The button, with what to do next beside it. */
+export interface Asking { button: HTMLElement; hint: HTMLElement }
+
+/** Escape does what `end` says, if there is something to end. */
+function onEscape(end: () => boolean) {
   document.addEventListener("keydown", (event) => {
     // Used up, or it would also leave the past day.
     if (event.key === "Escape" && end()) event.preventDefault();
   });
-  return (state: State | null) => {
-    const open = state !== null && !state.stands;
-    button.setAttribute("aria-pressed", String(open));
-    hint.textContent = open ? HINTS[state.span ? "end" : "begin"] : "";
-  };
 }
 
-/** The button, and measuring on every chart given to `over`. */
-export function makeRuler(box: HTMLElement, colors: ChartColors) {
+/** Measuring on every chart given to `over`, for ruler.ts. */
+export function makeMeasure({ button, hint }: Asking, colors: ChartColors) {
   let state: State | null = null;
-  let paint: typeof import("./measure-box.ts").paintMeasured | null = null;
   const redraws: (() => void)[] = [];
   const redraw = () => { for (const one of redraws) one(); };
   function set(next: State | null) {
     if (next === state) return;
     state = next;
-    say(state);
+    const open = state !== null && !state.stands;
+    button.setAttribute("aria-pressed", String(open));
+    hint.textContent = open ? HINTS[state!.span ? "end" : "begin"] : "";
     redraw();
-    // It is there already, unless somebody measures in the page's first seconds. The next move asks again.
-    if (state && !paint) loadLater().then((later) => { paint = later.paintMeasured; redraw(); }, () => {});
   }
   const end = () => set(null);
   /** From the first point, or the button, until the second one. */
   const inHand = () => state !== null && !state.stands;
-  const say = makeButton(box, {
-    press: () => set(inHand() ? null : { span: null, stands: false }),
-    end: () => { const had = state !== null; end(); return had; },
-  });
-  say(state);
+  onEscape(() => { const had = state !== null; end(); return had; });
 
   /** Puts the second point where the pointer is. */
   function reach(face: Face, event: PointerEvent, stands = false) {
@@ -122,7 +111,7 @@ export function makeRuler(box: HTMLElement, colors: ChartColors) {
     if (span && to) set({ span: { ...span, to }, stands });
   }
   /** What a press on the prices does; null where it isn't for measuring. */
-  function press(face: Face, event: PointerEvent): "begun" | "taken" | null {
+  function begin(face: Face, event: PointerEvent): "begun" | "taken" | null {
     const at = event.button === 0 && !face.busy?.() ? pointAt(face, event, false) : null;
     if (!at) return null;
     if (inHand() && state!.span) reach(face, event);
@@ -136,12 +125,13 @@ export function makeRuler(box: HTMLElement, colors: ChartColors) {
 
   return {
     end, inHand,
-    /** Has to come before whatever else listens to a press on this chart. */
-    over(face: Face) {
+    press: () => set(inHand() ? null : { span: null, stands: false }),
+    /** What is to hear whatever is done on this chart. */
+    over(face: Face): Listen {
       const span = () => (state?.span?.face === face ? state.span : null);
-      redraws.push(overlay(face.series, (scope) => { const now = span(); if (now) paint?.(scope, now, colors); }, "top", undefined, marksOn(face, span, colors)));
-      listen(face.chart.chartElement(), {
-        press: (event) => press(face, event),
+      redraws.push(overlay(face.series, (scope) => { const now = span(); if (now) paintMeasured(scope, now, colors); }, "top", undefined, marksOn(face, span, colors)));
+      return listener(face.chart.chartElement(), {
+        press: (event) => begin(face, event),
         move: (event) => { if (inHand()) reach(face, event); },
         // A click sets the first point, and the box goes on with the pointer.
         release(event, isFirst) { if (inHand() && !isFirst) reach(face, event, true); },
@@ -160,30 +150,32 @@ interface Hands {
 }
 
 /** While it's measured the chart under it stays. The library listens on elements within, so nothing gets to them. */
-function listen(root: HTMLElement, { press, move, release, isMeasuring }: Hands) {
+function listener(root: HTMLElement, { press, move, release, isMeasuring }: Hands): Listen {
   let down: { x: number; y: number; began: boolean; far: boolean } | null = null;
-  root.addEventListener("pointerdown", (event) => {
-    const done = press(event);
-    if (!done) return;
-    down = { x: event.clientX, y: event.clientY, began: done === "begun", far: false };
-    root.setPointerCapture(event.pointerId);
-    event.stopImmediatePropagation();
-  }, true);
-  root.addEventListener("pointermove", (event) => {
-    if (down) down.far ||= Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAGGED;
-    move(event);
-  }, true);
-  root.addEventListener("pointerup", (event) => {
-    if (!down) return;
-    const { began, far } = down;
-    down = null;
-    release(event, began && !far);
-  }, true);
-  root.addEventListener("pointercancel", () => { down = null; }, true);
+  const on: Record<string, (event: PointerEvent) => void> = {
+    pointerdown(event) {
+      const done = press(event);
+      if (!done) return;
+      down = { x: event.clientX, y: event.clientY, began: done === "begun", far: false };
+      root.setPointerCapture(event.pointerId);
+      event.stopImmediatePropagation();
+    },
+    pointermove(event) {
+      if (down) down.far ||= Math.hypot(event.clientX - down.x, event.clientY - down.y) > DRAGGED;
+      move(event);
+    },
+    pointerup(event) {
+      if (!down) return;
+      const { began, far } = down;
+      down = null;
+      release(event, began && !far);
+    },
+    pointercancel() { down = null; },
+  };
   const keep = (event: Event) => {
     if (!down && !(event.type === "wheel" && isMeasuring())) return;
     event.stopPropagation();
     if (event.cancelable) event.preventDefault();
   };
-  for (const type of ["mousedown", "touchstart", "touchmove", "wheel"]) root.addEventListener(type, keep, { capture: true, passive: false });
+  return (event) => (on[event.type] ?? keep)(event as PointerEvent);
 }
