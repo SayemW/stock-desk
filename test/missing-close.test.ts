@@ -1,6 +1,8 @@
 // In the evening Yahoo leaves out the latest close for some hours, and has it only in the answer's head.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readCloses } from "../src/shared/closes.ts";
+import type { SparkEntry } from "../src/shared/spark.ts";
 import { parseChart } from "../src/shared/yahoo-chart.ts";
 
 const CLOSED = Date.parse("2026-12-22T21:00:01Z") / 1000;
@@ -34,4 +36,21 @@ test("a close that is there stays as it is, and an older one that's missing isn'
   const head = { regularMarketPrice: 102.5, regularMarketTime: CLOSED };
   assert.deepEqual(days(answer(head, [101, 103.5])), [["2026-12-21", 101], ["2026-12-22", 103.5]]);
   assert.deepEqual(days(answer(head, [null, 103.5])), [["2026-12-22", 103.5]]);
+});
+
+test("two years of closes for many stocks are read the same way, once the session is over", () => {
+  const end = Date.parse("2026-12-22T21:00:00Z"), later = end + 3 * 3_600_000;
+  function read(meta: Partial<SparkEntry["meta"]>, now = later, close: (number | null)[] = [101, null]) {
+    const { timestamp } = answer({}).chart.result[0]!;
+    const head = { regularMarketPrice: 102.5, regularMarketTime: CLOSED, regularMarketDayHigh: 104, regularMarketDayLow: 100, currentTradingPeriod: { regular: { end: end / 1000 } }, ...meta };
+    const { days, close: found, partial } = readCloses({ spark: { result: [{ symbol: "X", response: [{ meta: head, timestamp, indicators: { quote: [{ close }] } }] }] } }, now).get("X")!;
+    return [...days.map((day, i) => [day, found[i]]), partial];
+  }
+  const before = [["2026-12-21", 101], false], whole = [["2026-12-21", 101], ["2026-12-22", 102.5], false];
+  assert.deepEqual(read({}), whole);
+  assert.deepEqual(read({}, later, [101, 103.5])[1], ["2026-12-22", 103.5], "one that is there stays");
+  assert.deepEqual(read({ currentTradingPeriod: { regular: { end: end / 1000 + 86_400 } } }, end + 16 * 3_600_000), whole, "the next morning, when the head names the session to come");
+  assert.deepEqual(read({}, end - 1000), before, "still trading");
+  assert.deepEqual(read({ regularMarketTime: CLOSED - 86_400 }), before, "of the day before");
+  assert.deepEqual(read({ regularMarketPrice: 51.25 }), before, "outside the day's range, as after a split");
 });

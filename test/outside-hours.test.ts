@@ -149,15 +149,15 @@ test("two lists asked for at once have a stock they share in one request", async
 
 test("what the band says of when a price is from", () => {
   const evening = { symbol: "A", when: "after", price: 136.11, close: 134.93, at: at("2026-12-22T22:57:52Z") } as const;
-  assert.equal(outsideText(evening, at("2026-12-22T23:00:00Z")), "After hours, 5:57 PM");
-  assert.equal(outsideText(evening, at("2026-12-23T12:00:00Z")), "After hours, 22 Dec, 5:57 PM");
-  assert.equal(outsideText({ ...evening, when: "before", at: at("2026-12-23T13:05:00Z") }, at("2026-12-23T13:06:00Z")), "Pre-market, 8:05 AM");
-  assert.equal(outsideText({ ...evening, when: "night", at: at("2026-12-23T04:27:00Z") }, at("2026-12-23T04:27:10Z")), "Overnight, 11:27 PM");
+  assert.equal(outsideText(evening, at("2026-12-22T23:00:00Z")), "After hours, 5:57 PM ET");
+  assert.equal(outsideText(evening, at("2026-12-23T12:00:00Z")), "After hours, 22 Dec, 5:57 PM ET");
+  assert.equal(outsideText({ ...evening, when: "before", at: at("2026-12-23T13:05:00Z") }, at("2026-12-23T13:06:00Z")), "Pre-market, 8:05 AM ET");
+  assert.equal(outsideText({ ...evening, when: "night", at: at("2026-12-23T04:27:00Z") }, at("2026-12-23T04:27:10Z")), "Overnight, 11:27 PM ET");
   assert.equal(outsideText({ ...evening, when: "night", untimed: true }, at("2026-12-23T04:27:10Z")), "Overnight");
   const said = (time: string, now: string, partial?: true) => closeText({ time, partial }, at(now));
   assert.equal(said("2026-12-22", "2026-12-22T18:00:00Z", true), "Today so far");
-  assert.equal(said("2026-12-22", "2026-12-22T23:00:00Z"), "At the close, 4:00 PM");
-  assert.equal(said("2026-12-22", "2026-12-23T12:00:00Z"), "At the close, 22 Dec, 4:00 PM");
-  assert.equal(said("2026-12-24", "2026-12-24T19:00:00Z"), "At the close, 1:00 PM", "a half day");
-  assert.equal(said("2025-12-22", "2026-12-22T23:00:00Z"), "At the close, 22 Dec 2025, 4:00 PM");
+  assert.equal(said("2026-12-22", "2026-12-22T23:00:00Z"), "At the close, 4:00 PM ET");
+  assert.equal(said("2026-12-22", "2026-12-23T12:00:00Z"), "At the close, 22 Dec, 4:00 PM ET");
+  assert.equal(said("2026-12-24", "2026-12-24T19:00:00Z"), "At the close, 1:00 PM ET", "a half day");
+  assert.equal(said("2025-12-22", "2026-12-22T23:00:00Z"), "At the close, 22 Dec 2025, 4:00 PM ET");
 });

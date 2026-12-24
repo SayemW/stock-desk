@@ -10,6 +10,10 @@ const profile = mkdtempSync(join(tmpdir(),'desk-check-'));
 const args = ['--user-data-dir='+profile];
 const start = Date.now();
 const app = await _electron.launch({executablePath,args,timeout:45000});
+// What the app says, without a digit: no price may get into a log.
+const said = [], masked = text => String(text).replace(/\d/g,'#');
+const note = text => { if (said.length<200) said.push(((Date.now()-start)/1000).toFixed(1)+' s '+masked(text).trim()); };
+for (const stream of [app.process().stdout,app.process().stderr]) stream?.on('data',note);
 try {
   const page = await app.firstWindow({timeout:30000});
   await page.locator('#tree').waitFor({state:'attached',timeout:30000});
@@ -19,8 +23,16 @@ try {
   if (process.argv.includes('--window-only')) {
     console.log('Window smoke test complete');
   } else {
+    page.on('response',r=>{ if (r.status()>=400) note(r.status()+' '+new URL(r.url()).pathname); });
+    page.on('requestfailed',r=>note('failed '+new URL(r.url()).pathname+' '+r.failure()?.errorText));
+    page.on('pageerror',e=>note('page error '+e.message));
     await page.waitForFunction(()=>document.querySelector('#chartside:not(.waiting) #legend span') &&
-      document.querySelector('#years tbody td'),null,{timeout:120000});
+      document.querySelector('#years tbody td'),null,{timeout:120000}).catch(async error=>{
+      const seen = await page.evaluate(()=>({waiting:document.querySelector('#chartside')?.className,legend:document.querySelectorAll('#legend span').length,
+        years:document.querySelectorAll('#years tbody td').length,text:document.body.innerText.slice(0,1500)}));
+      console.log('No first chart. The page:',masked(JSON.stringify(seen)),'\nSaid:\n'+said.join('\n'));
+      throw error;
+    });
     console.log('First chart and figures, ms',Date.now()-start);
     await page.waitForTimeout(10000);
     const rows = await page.evaluate(async ()=>{
