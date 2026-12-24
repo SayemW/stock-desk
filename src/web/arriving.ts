@@ -1,5 +1,6 @@
 // What the top bar says while data is on its way, or can't come. Otherwise the line of `data-line.ts` has the place.
 import type { Arriving } from "../shared/arriving.ts";
+import { easternTime } from "../shared/eastern.ts";
 import { dayText, shortDay } from "./format.ts";
 
 export interface Known {
@@ -35,14 +36,11 @@ function onItsWay({ what, from, minutes, done, of }: Arriving): Sign {
   };
 }
 
-/** In the time zone of whoever reads it. */
-export const clock = (at: string | number) => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-
 function stopped(what: "offline" | "refused", from: string | null, again: string | null): Sign {
   const day = from && shortDay(from), of = from ? `Prices are from ${dayText(from)}. ` : "";
   if (what === "offline") return { what, text: day ? `Offline, prices from ${day}` : "Offline", short: "Offline", title: `${of}There's no connection to the internet. What is here already works, and newer data comes once the connection is back.` };
   const old = day ? `Prices from ${day}` : "No prices yet";
-  return { what, text: old + (again ? `, trying again at ${clock(again)}` : ""), short: old, title: `${of}Yahoo doesn't give out any right now. What is here already works, and the app keeps trying.` };
+  return { what, text: old + (again ? `, trying again at ${easternTime(Date.parse(again))}` : ""), short: old, title: `${of}Yahoo doesn't give out any right now. What is here already works, and the app keeps trying.` };
 }
 
 /** What there is to know now; null where that's nothing. */

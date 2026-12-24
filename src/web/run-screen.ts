@@ -5,7 +5,7 @@ import type { Report, Watchlist } from "../shared/types.ts";
 import { api, post } from "./api.ts";
 import { readFlags } from "./flags.ts";
 import { own } from "./keep.ts";
-import { readScreens, type SavedScreen } from "./stored-screens.ts";
+import { goneFrom, readScreens, type SavedScreen } from "./stored-screens.ts";
 
 /** Where the page has it all from; the test has its own. */
 export interface From {
@@ -30,6 +30,7 @@ export function makeRunner(from: From) {
       const names = [...within.slice(within.indexOf(id)), id].map((one) => `“${all.find((s) => s.id === one)?.name ?? "this screen"}”`);
       throw new Error(`These screens go round in a circle: ${names.join(", ")}. Change one of their rules.`);
     }
+    if (!found.rules.length) throw new Error(`“${found.name}”: ${goneFrom(found, [])}`);
     return (await run(found.rules, [], active, [...within, id])).rows.map((r) => r.symbol);
   }
 

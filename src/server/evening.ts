@@ -14,7 +14,7 @@ import { newYork, sessionBefore } from "../shared/calendar.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { monthUrl, readSpark, SPARK_MOST, yahooName, withHead, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
-import { hasVolume } from "../shared/volume.ts";
+import { hasVolume, wholeShares } from "../shared/volume.ts";
 
 /** Where prices come from; the tests have their own. */
 export interface Source {
@@ -84,7 +84,7 @@ function sinceSplit(kept: RawStock | undefined, now: readonly Split[]): Bar[] {
   const known = new Set(kept?.splits.map((s) => s.date)), later = now.filter((s) => !known.has(s.date));
   return (kept?.bars ?? []).map(shown).map((b) => {
     const by = later.reduce((product, s) => (s.date > b.time ? product * s.ratio : product), 1);
-    return by === 1 ? b : { ...b, open: b.open / by, high: b.high / by, low: b.low / by, close: b.close / by, volume: Math.round(b.volume * by) };
+    return by === 1 ? b : { ...b, open: b.open / by, high: b.high / by, low: b.low / by, close: b.close / by, volume: wholeShares(b.volume * by) };
   });
 }
 

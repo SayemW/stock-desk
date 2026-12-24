@@ -1,5 +1,7 @@
 import { newYork } from "../shared/calendar.ts";
+import { easternTime } from "../shared/eastern.ts";
 import { atPrice, type LiveQuote, type Stored as StoredValues } from "../shared/live.ts";
+import { sayGone } from "./gone-columns.ts";
 import { choices, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
 import type { StockRow } from "../shared/industry.ts";
@@ -10,7 +12,7 @@ import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
 import { rowPicks } from "./picking.ts";
 import { loadLater } from "./build.ts";
-import { el } from "./format.ts";
+import { dayText, el } from "./format.ts";
 import { pastDay } from "./past.ts";
 import { columns, compare, earnedOf, fill, groupColumns, read, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
 import { BUFFER, HEIGHT, rowWindow, spacer } from "./table-window.ts";
@@ -18,8 +20,7 @@ import { tint } from "./tint.ts";
 
 type Quote = Omit<LiveQuote, "at">;
 type TimedQuote = Quote & { at: number; day: string };
-type Measured = TableValues["rows"][number];
-type Stored = Pick<Measured, "priceDay" | "partial">;
+type Stored = Pick<TableValues["rows"][number], "priceDay" | "partial">;
 
 export function superseded(day: string, stored?: Stored) {
   if (!stored) return false;
@@ -39,7 +40,7 @@ class StockTable {
   sort: Sort | null = null;
   scores: (symbol: string) => Partial<Scores> = () => ({});
   /** The columns chosen, and those shown: a report can bring one of its own. */
-  view = layout(own.getItem("stock-columns"));
+  view = sayGone(layout(own.getItem("stock-columns")));
   shown = this.view;
   own: string | undefined;
   /** The rows are industry groups, which have columns of their own. */
@@ -85,7 +86,7 @@ class StockTable {
   }
 
   configure(next: Layout) {
-    this.view = next;
+    this.view = sayGone(next);
     this.arrange(this.own);
     this.reload();
     rearranged();
@@ -144,11 +145,9 @@ class StockTable {
       }
       if (pastDay()) this.counted += " · as of " + result.asOf;
       else if (result.updated && result.rows.length) {
-        const updated = new Date(result.updated);
-        const stamp = updated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        const today = updated.toDateString() === new Date().toDateString();
-        this.counted += " · updated " + (today ? stamp : updated.toLocaleDateString());
-        this.count.title = "Measures updated " + updated.toLocaleString();
+        const updated = Date.parse(result.updated), { day } = newYork(updated), time = easternTime(updated);
+        this.counted += " · updated " + (day === newYork(Date.now()).day ? time : dayText(day));
+        this.count.title = `Measures updated ${dayText(day)}, ${time}`;
       }
       this.draw(hadSome);
     } catch {
