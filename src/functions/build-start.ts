@@ -30,6 +30,8 @@ function isUnderWay(now: number): boolean {
 interface Run { status: string; conclusion: string | null; created_at: string }
 export type Ask = (address: string, init: RequestInit) => Promise<Response>;
 
+export const headersFor = (key: string) => ({ authorization: `Bearer ${key}`, accept: "application/vnd.github+json", "user-agent": "stock-desk", "x-github-api-version": "2022-11-28" });
+
 /** What the night that is online is called; null where that can't be told. */
 async function nightOnline({ NIGHT, ADDRESS }: Env): Promise<string | null> {
   try {
@@ -52,7 +54,7 @@ function isEnough({ status, conclusion, created_at: made }: Run, now: number): b
 export async function startBuild(env: Env, now = Date.now(), ask: Ask = fetch): Promise<string | null> {
   if (isUnderWay(now) || !isDue(await nightOnline(env), now)) return null;
   if (!env.GITHUB_START) return "The build's start: GITHUB_START isn't set";
-  const headers = { authorization: `Bearer ${env.GITHUB_START}`, accept: "application/vnd.github+json", "user-agent": "stock-desk", "x-github-api-version": "2022-11-28" };
+  const headers = headersFor(env.GITHUB_START);
   // Another address must never get the key.
   const call = (path: string, init: RequestInit = {}) => ask(WORKFLOW + path, { ...init, headers, redirect: "manual", signal: AbortSignal.timeout(20_000) });
   try {

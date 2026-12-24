@@ -1,0 +1,48 @@
+name: A report from the app
+# Opens an issue with a bug report that somebody wrote in Stock Desk. The host starts it (src/functions/report.ts), where the
+# text is checked and made harmless. Here it's never part of a command nor printed: the log is public, and stays when an
+# issue is deleted. If a run fails, GitHub sends a mail to the owner, and "Re-run" sends the same report again.
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: Stands for the text, so that the same report is opened once
+        required: true
+      title:
+        description: The issue's title
+        required: true
+      body:
+        description: The issue's text
+        required: true
+permissions: {}
+concurrency:
+  group: report-${{ inputs.id }}
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          at="repos/$GITHUB_REPOSITORY" label="from the app"
+          id=$(jq -r .inputs.id "$GITHUB_EVENT_PATH")
+          if [[ ! "$id" =~ ^[0-9a-f]{16}$ ]]; then echo "Not a report"; exit 1; fi
+          jq --arg label "$label" '{title: .inputs.title, body: .inputs.body, labels: [$label]}' "$GITHUB_EVENT_PATH" > issue.json
+          # Fails where the label is there already.
+          gh api "$at/labels" -f name="$label" -f color=5d6470 -f description="Written in Stock Desk without a GitHub account" > /dev/null 2>&1 || true
+          for wait in 10 45 0; do
+            # Also before another try: the one before may have come through without an answer.
+            if gh api "$at/issues?labels=from%20the%20app&state=all&per_page=100" > had.json 2> said.txt; then
+              if jq -e --arg id "$id" 'any(.[]; (.body // "") | contains($id))' had.json > /dev/null; then echo "It's there already"; exit 0; fi
+              if gh api "$at/issues" --input issue.json > made.json 2> said.txt; then echo "Opened as number $(jq .number made.json)"; exit 0; fi
+            fi
+            # Only the number: the rest may quote the text.
+            grep -o "HTTP [0-9]*" said.txt || echo "No answer"
+            sleep "$wait"
+          done
+          exit 1
