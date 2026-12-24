@@ -56,6 +56,17 @@ export const readSpark = ({ spark }: SparkAnswer): Map<string, SparkDay> => new 
   return day ? [[symbol, day] as const] : [];
 }));
 
+/**
+ * The day of each stock's last trade, by the answer's head. Those are left out of which it doesn't say, or whose list has a
+ * later day than that, with a price or without.
+ */
+export function lastTrades({ spark }: SparkAnswer, dayOf: (at: number) => string): Map<string, string> {
+  return new Map((spark.result ?? []).flatMap(({ symbol, response }) => {
+    const { meta, timestamp } = response?.[0] ?? {}, at = meta?.regularMarketTime, day = at && dayOf(at * 1000), listed = timestamp?.at(-1);
+    return day && !(listed && dayOf(listed * 1000) > day) ? [[symbol, day] as const] : [];
+  }));
+}
+
 /** The price in an answer's head where that is about its latest day, by `dayOf`, and within the day's range but for Yahoo's rounding. */
 function closeInHead({ meta, timestamp }: SparkEntry, dayOf: (at: number) => string): number | null {
   const { regularMarketPrice: price, regularMarketTime: at, regularMarketDayHigh: high, regularMarketDayLow: low } = meta, last = timestamp?.at(-1);
