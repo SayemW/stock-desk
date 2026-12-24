@@ -51,7 +51,7 @@ async function write(folder: string) {
     await atHost.takeBack(evening.made).catch((why: unknown) => void console.log(`::warning::Not taken back: ${(why as Error).message}`));
     throw error;
   });
-  console.log(`Kept: evening ${evening.made}, up to ${evening.day}, ${evening.whole.size} stocks whole and ${evening.changed.size} with their new day`);
+  console.log(`Kept: evening ${evening.made}, up to ${evening.day}, ${evening.whole.size} stocks whole and ${[...evening.changed.values()].filter((days) => days.length).length} with a new or mended day`);
 }
 
 const [what, which = "", into = ""] = process.argv.slice(2);
