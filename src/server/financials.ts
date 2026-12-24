@@ -1,6 +1,7 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
 import { epsChangeFrom, percentChange } from "../shared/series.ts";
 import { commonProfit } from "./common-profit.ts";
+import { withMinus } from "./eps-sign.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
 import { ACCOUNTS, credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { OwnFile } from "./filing-facts.ts";
@@ -103,7 +104,7 @@ function earnings(data: CompanyFacts, splits: Split[], currency: string): Value[
   const differ = continuing.filter((v) => (total.get(key(v)) ?? v.val) !== v.val);
   const given = new Set(usual.map(key));
   const usable = continuing.filter((v) => !given.has(key(v)) && !differ.some((d) => Math.abs(days(d.end, v.end)) <= 380));
-  const reported = [...usual, ...usable];
+  const reported = withMinus([...usual, ...usable], data, splits, currency, { income: COMMON_INCOME_TAGS, shares: AVERAGE_SHARES_TAGS });
   return [...reported, ...workedOut(data, splits, reported, currency)];
 }
 
