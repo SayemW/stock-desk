@@ -18,11 +18,14 @@ Apple and Microsoft check only apps whose makers pay for it. Stock Desk is free 
 
 **On a Mac**
 
-1. TO TRY: the clicks as tried on today's macOS.
+1. Open Stock Desk. In the warning click **Done**, not *Move to Trash*.
+2. Open **System Settings**, then **Privacy & Security**, and scroll down to *Security*.
+3. Beside Stock Desk click **Open Anyway**, and confirm with your password or your finger.
 
 **On Windows**
 
-1. TO TRY: the clicks as tried on today's Windows.
+1. In the blue window click **More info**.
+2. Click **Run anyway**.
 
 </details>
 
