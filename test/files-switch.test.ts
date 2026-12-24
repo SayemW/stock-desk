@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shortTable } from "../src/shared/files.ts";
 import type { Scores } from "../src/web/desk.ts";
-import { lookOften, makeFiles } from "../src/web/files.ts";
+import { isNear } from "../src/web/data-line.ts";
+import { lookOftenWhile, makeFiles } from "../src/web/files.ts";
 import { Refused } from "../src/web/own.ts";
 
 const MINUTE = 60_000;
@@ -167,18 +168,24 @@ test("where a night's files are gone before the next one is there, it's looked f
   assert.ok(looks() > before);
 });
 
-test("while a new night may come any minute it's looked for each time the page asks, every five", async () => {
-  const { files, asked, state, combined } = host("one");
-  await combined();
-  lookOften(true);
+test("while a new night may come any minute it's looked for every five, and no longer once it's there", async () => {
+  const { files, asked, state, combined } = host("one"), start = Date.parse("2026-12-22T17:26:00-05:00");
+  const minute = async (at: number) => { state.time = at * MINUTE; await files("status"); await settled(); };
+  // As the top bar has it: the night's day, and the usual time of half past five.
+  lookOftenWhile(() => isNear({ day: state.held === "two" ? "2026-12-22" : "2026-12-21", newest: 0, times: { ratings: 86, figures: 93 } }, start + state.time));
+  const questions = () => asked.filter((name) => name === "current").length;
   try {
-    for (const minute of [1, 5, 6, 10]) {
-      state.time = minute * MINUTE;
-      await files("status");
-      await settled();
-    }
-    assert.equal(asked.filter((name) => name === "current").length, 3, "at first, and after five and ten minutes");
+    await combined();
+    for (const at of [1, 5, 6, 10]) await minute(at);
+    assert.equal(questions(), 3, "at first, and after five and ten minutes");
+    state.current = "two";
+    await minute(15);
+    assert.deepEqual([await combined(), questions()], [75, 4]);
+    for (const at of [20, 25, 30, 35, 40, 44]) await minute(at);
+    assert.equal(questions(), 4, "it's there");
+    await minute(45);
+    assert.equal(questions(), 5, "every half hour again");
   } finally {
-    lookOften(false);
+    lookOftenWhile(() => false);
   }
 });
