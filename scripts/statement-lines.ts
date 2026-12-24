@@ -42,11 +42,15 @@ const FORMS = String.raw`regexp_matches(form, '^(10-K|10-KT|10-Q|10-QT|20-F|40-F
 /** The days that a report's own figures are for, in quarters: a year, or for a quarter's report that quarter. Abroad, whatever it gives. */
 const LENGTH = String.raw`CASE WHEN form LIKE '10-Q%' THEN qtrs = '1' WHEN form LIKE '6-K%' THEN qtrs IN ('1', '2', '3') ELSE qtrs = '4' END`;
 
+/** What can stand for what comes in, also where a report has it only in its notes: a list of labels meets those in SEC's collected data too. */
+const COMES_IN = "Revenue|Sales|InterestIncome|InvestmentIncome|NoninterestIncome|LeaseIncome|PremiumsEarned";
+
 /**
- * Two files: each line of each income statement in its order, with its label and the value for the report's own period;
- * and earnings per share by class of shares, which SEC's collected data leaves out.
+ * Three files: each line of each income statement in its order, with its label and the value for the report's own period;
+ * what a whole report gives under the labels that can stand for sales; and earnings per share by class of shares, which
+ * SEC's collected data leaves out.
  */
-export async function read(dir: string): Promise<{ reports: number; lines: number; classes: number }> {
+export async function read(dir: string): Promise<Record<"reports" | "lines" | "sales" | "classes", number>> {
   const { DuckDBConnection } = await import("@duckdb/node-api"), conn = await DuckDBConnection.create();
   const quarters = readdirSync(dir).flatMap((name) => /^(20\d\dq[1-4])\.zip$/.exec(name)?.[1] ?? []).sort();
   if (!quarters.length) throw new Error("No archive to read");
@@ -55,8 +59,8 @@ export async function read(dir: string): Promise<{ reports: number; lines: numbe
     for (const quarter of quarters) execFileSync("unzip", ["-q", "-o", join(dir, `${quarter}.zip`), ...TABLES.map((t) => `${t}.txt`), "-d", join(dir, quarter)]);
     for (const table of TABLES) {
       const files = quarters.map((quarter) => quoted(join(dir, quarter, `${table}.txt`))).join(", ");
-      // Every line as it is: a quote in a label is only a quote.
-      await conn.run(`CREATE VIEW ${table} AS FROM read_csv([${files}], delim='\t', header=true, all_varchar=true, quote='', escape='', union_by_name=true)`);
+      // A field with a tab or a quote in it stands in quotes, and its own quotes are doubled.
+      await conn.run(`CREATE VIEW ${table} AS FROM read_csv([${files}], delim='\t', header=true, all_varchar=true, quote='"', escape='"', union_by_name=true)`);
     }
     await conn.run(`CREATE TABLE reports AS SELECT adsh, cik, name, sic, countryba, form, period, fy, fp, filed FROM sub WHERE ${FORMS}`);
     // Of the whole company: no part of it, and no company within it.
@@ -65,14 +69,12 @@ export async function read(dir: string): Promise<{ reports: number; lines: numbe
         f.qtrs, f.uom, f.value::DOUBLE AS value
       FROM pre p JOIN reports r USING (adsh) LEFT JOIN figures f ON f.adsh = p.adsh AND f.tag = p.tag AND f.version = p.version AND coalesce(f.segments, '') = ''
       WHERE p.stmt IN ('IS', 'CI') AND p.inpth = '0' ORDER BY r.cik, r.adsh, p.report::INT, p.line::INT) TO ${quoted(join(dir, "lines.parquet"))} (FORMAT parquet, COMPRESSION zstd)`);
+    await conn.run(`COPY (SELECT adsh, cik, tag, version, qtrs, uom, value::DOUBLE AS value FROM figures JOIN reports USING (adsh)
+      WHERE coalesce(segments, '') = '' AND regexp_matches(tag, '${COMES_IN}') ORDER BY cik, adsh, tag) TO ${quoted(join(dir, "sales.parquet"))} (FORMAT parquet, COMPRESSION zstd)`);
     await conn.run(`COPY (SELECT adsh, cik, name, f.form, period, tag, segments, qtrs, uom, value::DOUBLE AS value FROM figures f JOIN reports USING (adsh)
       WHERE tag LIKE 'EarningsPerShare%' AND segments LIKE '%ClassOfStock=%' ORDER BY cik, adsh, tag) TO ${quoted(join(dir, "classes.parquet"))} (FORMAT parquet, COMPRESSION zstd)`);
-    const count = async (sql: string) => Number((await conn.runAndReadAll(sql)).getRows()[0]![0]);
-    return {
-      reports: await count("SELECT count(*) FROM reports"),
-      lines: await count(`SELECT count(*) FROM read_parquet(${quoted(join(dir, "lines.parquet"))})`),
-      classes: await count(`SELECT count(*) FROM read_parquet(${quoted(join(dir, "classes.parquet"))})`),
-    };
+    const count = async (from: string) => Number((await conn.runAndReadAll(`SELECT count(*) FROM ${from}`)).getRows()[0]![0]), file = (name: string) => count(`read_parquet(${quoted(join(dir, `${name}.parquet`))})`);
+    return { reports: await count("reports"), lines: await file("lines"), sales: await file("sales"), classes: await file("classes") };
   } finally {
     conn.closeSync();
     for (const quarter of quarters) rmSync(join(dir, quarter), { recursive: true, force: true });

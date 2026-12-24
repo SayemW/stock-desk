@@ -13,7 +13,8 @@ test("the archives on SEC's page, the newest first", () => {
   assert.equal(archives(page)[0]!.path, "/files/financial-statement-data-sets/2026q3.zip");
 });
 
-const table = (...rows: string[][]) => rows.map((row) => row.join("\t")).join("\n") + "\n";
+/** As SEC writes them: what has a quote or a tab in it is quoted. */
+const table = (...rows: string[][]) => rows.map((row) => row.map((v) => (/["\t]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v)).join("\t")).join("\n") + "\n";
 
 test("a report's income statement comes line by line, with the values of its own period for the whole company", async () => {
   const dir = mkdtempSync(join(tmpdir(), "statements-"));
@@ -24,12 +25,12 @@ test("a report's income statement comes line by line, with the values of its own
     const num = (tag: string, ddate: string, qtrs: string, segments: string, value: string) => ["a", tag, "us-gaap/2025", ddate, qtrs, "USD", segments, "", value, ""];
     writeFileSync(join(dir, "num.txt"), table(["adsh", "tag", "version", "ddate", "qtrs", "uom", "segments", "coreg", "value", "footnote"],
       num("Revenues", "20251231", "4", "", "100"), num("Revenues", "20241231", "4", "", "90"), num("Revenues", "20251231", "1", "", "30"), num("Revenues", "20251231", "4", "ProductOrService=Goods;", "60"),
-      ["a", "Revenues", "us-gaap/2025", "20251231", "4", "USD", "", "Daughter", "7", ""], num("EarningsPerShareDiluted", "20251231", "4", "ClassOfStock=CommonClassA;", "1.5")));
+      ["a", "Revenues", "us-gaap/2025", "20251231", "4", "USD", "", "Daughter", "7", "A note\twith a tab"], num("EarningsPerShareDiluted", "20251231", "4", "ClassOfStock=CommonClassA;", "1.5")));
     const pre = (line: string, stmt: string, tag: string, plabel: string, inpth = "0") => ["a", "4", line, stmt, inpth, "H", tag, "us-gaap/2025", plabel, "0"];
     writeFileSync(join(dir, "pre.txt"), table(["adsh", "report", "line", "stmt", "inpth", "rfile", "tag", "version", "plabel", "negating"],
       pre("10", "IS", "EarningsPerShareDiluted", "Diluted"), pre("2", "IS", "Revenues", "Total \"net\" revenue"), pre("3", "BS", "Assets", "Assets"), pre("4", "IS", "Revenues", "In brackets", "1")));
     execFileSync("zip", ["-q", "-j", join(dir, "2026q1.zip"), ...["sub", "num", "pre"].map((t) => join(dir, `${t}.txt`))]);
-    assert.deepEqual(await read(dir), { reports: 1, lines: 2, classes: 1 });
+    assert.deepEqual(await read(dir), { reports: 1, lines: 2, sales: 1, classes: 1 });
     const conn = await DuckDBConnection.create();
     const rows = (await conn.runAndReadAll(`SELECT line, tag, plabel, value FROM read_parquet('${join(dir, "lines.parquet")}')`)).getRows();
     conn.closeSync();
