@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shortTable } from "../src/shared/files.ts";
 import type { Scores } from "../src/web/desk.ts";
-import { makeFiles } from "../src/web/files.ts";
+import { lookOften, makeFiles } from "../src/web/files.ts";
 import { Refused } from "../src/web/own.ts";
 
 const MINUTE = 60_000;
@@ -165,4 +165,20 @@ test("where a night's files are gone before the next one is there, it's looked f
   await settled();
   assert.deepEqual([await combined(), state.held, state.changes], [75, "two", 1]);
   assert.ok(looks() > before);
+});
+
+test("while a new night may come any minute it's looked for each time the page asks, every five", async () => {
+  const { files, asked, state, combined } = host("one");
+  await combined();
+  lookOften(true);
+  try {
+    for (const minute of [1, 5, 6, 10]) {
+      state.time = minute * MINUTE;
+      await files("status");
+      await settled();
+    }
+    assert.equal(asked.filter((name) => name === "current").length, 3, "at first, and after five and ten minutes");
+  } finally {
+    lookOften(false);
+  }
 });

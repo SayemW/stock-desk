@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { asOf, cardOf, isNear, lineOf, type State } from "../src/web/data-line.ts";
 import { expectedOf } from "../src/web/files.ts";
-import { asOf, cardOf, lineOf, type State } from "../src/web/data-line.ts";
 
 process.env.TZ = "America/Los_Angeles";
 // Wednesday 23 December 2026; the 24th closes at 13:00 in New York, the 25th is a holiday.
@@ -27,7 +27,8 @@ test("after the close about when, in the last hour in how many minutes, and then
   assert.equal(said(at("17:19"), { times })![1], "New ratings in about 15 min");
   assert.deepEqual(said(at("17:20"), { times }), ["waiting", "New ratings in about 10 min", "Ratings in 10 min"]);
   assert.equal(said(at("17:29"), { times })![1], "New ratings in about 5 min");
-  for (const now of [at("17:30"), at("23:00"), at("03:59", "2026-12-24")]) assert.deepEqual(said(now, { times }), ["waiting", "Taking longer than usual", "Taking longer"]);
+  for (const now of [at("17:30"), at("17:39")]) assert.equal(said(now, { times })![1], "New ratings in about 5 min", "half of all evenings are a little later");
+  for (const now of [at("17:40"), at("23:00"), at("03:59", "2026-12-24")]) assert.deepEqual(said(now, { times }), ["waiting", "Taking longer than usual", "Taking longer"]);
 });
 
 test("an evening that failed is late from twelve hours after the close on, but not while it's being worked out", () => {
@@ -41,7 +42,7 @@ test("a short day's come three hours earlier", () => {
   const thursday = (time: string) => said(at(time, "2026-12-24"), { day: WED, times })![1];
   assert.equal(thursday("13:05"), "New ratings around 11:30 AM");
   assert.equal(thursday("14:21"), "New ratings in about 10 min");
-  assert.equal(thursday("14:30"), "Taking longer than usual");
+  assert.equal(thursday("14:40"), "Taking longer than usual");
 });
 
 test("where no time is known none is named", () => {
@@ -113,8 +114,9 @@ test("what the host knows of the evening goes before the usual time, and gives t
   assert.deepEqual(said(at("16:05"), expected(at("17:52"))), ["waiting", "New ratings around 3 PM", "Ratings 3 PM"], "known before it slips");
   assert.deepEqual(said(at("17:40"), expected(at("18:52"))), ["waiting", "Taking longer than usual, now around 4 PM", "Ratings 4 PM"]);
   assert.deepEqual(said(at("18:32"), expected(at("18:52"))), ["waiting", "Taking longer than usual, now in about 30 min", "Ratings in 30 min"]);
-  assert.equal(cardOf(state(expected(null)), at("17:41"))[2]![1], "Tue, 22 Dec · taking longer than usual, now around 4:20 PM");
-  for (const none of [expected(at("17:52")), expected(null), expected(at("20:00"), TUE)]) assert.equal(said(at("18:05"), none)![1], "Taking longer than usual", "passed, not known, or of another evening");
+  assert.equal(said(at("18:05"), expected(at("17:52")))![1], "Taking longer than usual, now in about 5 min");
+  assert.equal(cardOf(state(expected(null)), at("17:51"))[2]![1], "Tue, 22 Dec · taking longer than usual, now around 4:20 PM");
+  for (const none of [expected(at("17:52")), expected(null), expected(at("20:00"), TUE)]) assert.equal(said(at("18:10"), none)![1], "Taking longer than usual", "passed, not known, or of another evening");
   assert.equal(said(at("16:05"), { expected: { session: WED, ratings: at("20:41"), figures: null } })![1], "New ratings around 5:50 PM", "also without a usual time");
   const morning = at("05:00", "2026-12-24");
   assert.equal(said(morning, expected(at("07:00", "2026-12-24")))![1], "Taking longer than usual, now around 4 AM", "not late while a time is known");
@@ -124,4 +126,13 @@ test("what the host knows of the evening goes before the usual time, and gives t
 test("the host's word is read only where all of it is as agreed", () => {
   assert.deepEqual(expectedOf("2026-12-24 1798142000000 -"), { session: "2026-12-24", ratings: 1798142000000, figures: null });
   for (const said of [null, "", "2026-12-24", "2026-12-24 soon -", "2026-12-24 1798142000000 - <b>", "24 Dec 1798142000000 -"]) assert.equal(expectedOf(said), null, `${said}`);
+});
+
+test("a newer night is asked for often only from shortly before its time, for an hour", () => {
+  const near = (time: string, more: Partial<State> = {}) => isNear(state({ times, ...more }), at(time));
+  assert.deepEqual(["16:05", "17:24", "17:25", "18:29", "18:30", "11:00"].map((time) => near(time)), [false, false, true, true, false, false]);
+  assert.equal(near("17:30", { day: WED }), false, "it's there");
+  assert.equal(near("17:30", { times: undefined }), false);
+  const expected = { session: WED, ratings: at("20:00"), figures: null };
+  assert.deepEqual([near("17:45", { expected }), near("19:55", { expected })], [false, true], "by the new time where it slips");
 });

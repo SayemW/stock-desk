@@ -19,6 +19,7 @@ export interface State extends Known {
 const MINUTE = 60_000, DAY = 86_400_000;
 /** So long after the last trade prices still count as coming in. */
 const LIVE = 3 * MINUTE;
+
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 const nameOf = (day: string) => weekday.format(Date.parse(day));
 /** "Tue"; a day more than six days back by its date, as there's a nearer Tuesday. */
@@ -49,25 +50,26 @@ const CLICK = "What the prices, ratings and company figures are from";
 const hourOf = (at: number) => clock(at).replace(":00", "");
 const dayIfOther = (at: number, now: number) => (dayHere(at) === dayHere(now) ? "" : `${nameOf(dayHere(at))} `);
 
-/** "around 6 PM", and in the last hour "in about 10 min"; null once that time has passed. */
+/** About half of all evenings come after the middle one, and an open page sees a new night some minutes later. */
+const GRACE = 10 * MINUTE;
+
+/** "around 6 PM", and in the last hour "in about 10 min"; null once that time has well passed. */
 function whenOf(due: number, now: number): string | null {
-  if (now >= due) return null;
+  if (now >= due + GRACE) return null;
   if (due - now > 60 * MINUTE) return `${dayIfOther(due, now)}around ${hourOf(due)}`;
-  return `in about ${Math.ceil((due - now) / (5 * MINUTE)) * 5} min`;
+  return `in about ${Math.max(1, Math.ceil((due - now) / (5 * MINUTE))) * 5} min`;
 }
 
 const SLOW = "Taking longer than usual";
 
 /**
  * When data of a session is there: by the last evenings, and where the host knows how far this one is, by that. `when` is null
- * once that has passed, and `isSlow` says that the usual time has. Null where nothing is known.
+ * once that has well passed, and `isSlow` says that the usual time has. Null where nothing is known.
  */
-function nextOf(kind: keyof DataTimes, session: string, { times, expected }: Pick<State, "times" | "expected">, now: number): { when: string | null; isSlow: boolean } | null {
-  const minutes = times?.[kind], usual = minutes ? upToTen(closedAt(session) + minutes * MINUTE) : null;
-  const known = expected?.session === session ? expected[kind] : null, better = known && upToTen(known);
-  const isSlow = usual !== null && now >= usual;
-  if (better && better > now) return { when: whenOf(better, now), isSlow };
-  return usual ? { when: whenOf(usual, now), isSlow } : null;
+function nextOf(kind: keyof DataTimes, session: string, { times, expected }: Pick<State, "times" | "expected">, now: number): { due: number; when: string | null; isSlow: boolean } | null {
+  const minutes = times?.[kind], usual = minutes ? upToTen(closedAt(session) + minutes * MINUTE) : null, isSlow = usual !== null && now >= usual + GRACE;
+  const known = expected?.session === session ? expected[kind] : null, better = known && upToTen(known), due = better && now < better + GRACE ? better : usual;
+  return due ? { due, when: whenOf(due, now), isSlow } : null;
 }
 
 const slowly = (when: string | null) => SLOW + (when ? `, now ${when}` : "");
@@ -81,6 +83,12 @@ function waiting(state: State & { day: string }, session: string, now: number): 
   if (!next) return { what: "ratings", text: from, short: from, title: CLICK };
   const { when, isSlow } = next;
   return { what: "waiting", text: isSlow ? slowly(when) : `New ratings ${when}`, short: when ? `Ratings ${when.replace(/(around|about) /, "")}` : "Taking longer", title: CLICK };
+}
+
+/** Whether new ratings may come any minute: from five before their time on, for an hour. */
+export function isNear(state: State, now: number): boolean {
+  const { day } = state, session = begunBy(now), next = !isOpen(now) && day && day < session ? nextOf("ratings", session, state, now) : null;
+  return next !== null && now >= next.due - 5 * MINUTE && now < next.due + 60 * MINUTE;
 }
 
 /** The line, while nothing is on its way; null while there are no ratings. */
