@@ -58,7 +58,9 @@ async function client(url: string): Promise<Response> {
 }
 const single = (kind: string, days: number) => async (symbol: string) => {
   asked.push(`${kind} ${symbol}`);
-  return history(symbol, [...barsOf(symbol).filter((b) => b.time < yahoo.get(symbol)!.at(-days)!.time), ...yahoo.get(symbol)!.slice(-days)]);
+  // As the real ones do, with what was stored of a day that Yahoo has lost.
+  const given = yahoo.get(symbol)!.slice(-days), had = new Set(given.map((b) => b.time));
+  return history(symbol, [...barsOf(symbol).filter((b) => b.time <= given.at(-1)!.time && !had.has(b.time)), ...given].sort((a, b) => a.time.localeCompare(b.time)));
 };
 const steps = { client, whole: single("whole", 60), month: single("month", 20), now: NOW };
 const count = (kind: string) => asked.filter((a) => a.startsWith(kind)).length;
@@ -192,6 +194,18 @@ test("a stock that fails by itself takes nobody with it and is asked again, and 
   aloneFails = 429;
   await assert.rejects(fillLost(NAMES, { now: NOW, client }), /none/);
   assert.deepEqual(asked, ["hours C6,C8", "alone C6"]);
+});
+
+test("filling in a lost day doesn't make a stock that failed count as asked for", async () => {
+  store(DUE);
+  for (const symbol of NAMES) saveBars(symbol, barsOf(symbol).filter((b) => b.time !== "2026-12-21"));
+  saveBars("C1", barsOf("C1").slice(0, -1));
+  db.prepare("UPDATE prices SET outcome = 'failed', fetched_at = 5 WHERE symbol = 'C1'").run();
+  await fillLost(NAMES, { now: NOW, client });
+  assert.ok(barsOf("C1").some((b) => b.time === "2026-12-21"));
+  assert.deepEqual({ ...db.prepare("SELECT outcome, fetched_at FROM prices WHERE symbol = 'C1'").get() }, { outcome: "failed", fetched_at: 5 });
+  await catchUp(NAMES, steps);
+  assert.equal(barsOf("C1").at(-1)!.time, DUE);
 });
 
 test("filling in a lost day that was cut off goes on at the next look, also on a later day", async () => {
