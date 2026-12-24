@@ -21,6 +21,9 @@ const gh: Gh = (...args) => execFileSync("gh", args, { encoding: "utf8", stdio: 
 const list = (ask: Gh) => JSON.parse(ask("release", "list", "--limit", "1000", "--json", "tagName,isDraft,name")) as Release[];
 const assets = (ask: Gh, tag: string) => (JSON.parse(ask("release", "view", tag, "--json", "assets")) as { assets: Asset[] }).assets;
 
+const versions = (ask: Gh) => list(ask).filter(({ tagName }) => tagName.startsWith(tagOf("")));
+const newerThan = (version: string, there: Release[]) => there.find(({ tagName, isDraft }) => !isDraft && orderOf(tagName.slice(tagOf("").length), 1) > orderOf(version, 1));
+
 /** In the name of one that was taken back, so that no second try puts it out again. */
 const TAKEN_BACK = "(taken back)";
 
@@ -46,16 +49,17 @@ function pointTo(ask: Gh, signed: string, apps: string) {
 export interface Out { packages: string; signed: string; version: string; news: string; commit: string }
 export function putOut({ packages, signed, version, news, commit }: Out, ask: Gh = gh, source = sourceNow()) {
   checkSigned(signed, version, source, packages);
-  const tag = tagOf(version), there = list(ask).filter((release) => /^app-v/.test(release.tagName));
+  const tag = tagOf(version), there = versions(ask);
   const begun = there.find((release) => release.tagName === tag);
   if (begun?.name.includes(TAKEN_BACK)) throw new Error(`${tag} was taken back. A mended one needs a higher number`);
-  const newer = there.find((release) => !release.isDraft && orderOf(release.tagName.slice("app-v".length), 1) > orderOf(version, 1));
+  const newer = newerThan(version, there);
   if (newer) throw new Error(`${newer.tagName} is newer`);
   const files = systems.flatMap((system) => [join(packages, zipOf(system)), join(signed, signedOf(system))]);
   // One that was cut off goes on from there, as long as what's there is the very same.
   if (!begun) ask("release", "create", tag, ...files, "--draft", "--prerelease", "--latest=false", "--target", commit, "--title", `Stock Desk ${version} for Mac and Windows`, "--notes", news);
   const wrong = amiss(files, assets(ask, tag));
-  if (wrong.length) throw new Error(begun ? `There is another ${tag} already: ${wrong.join(", ")}` : `Nothing is out: ${wrong.join(", ")} didn't arrive whole`);
+  const hint = begun?.isDraft ? ". It's a draft that nobody has seen, so it may be deleted: then run this again" : "";
+  if (wrong.length) throw new Error(begun ? `There is another ${tag} already: ${wrong.join(", ")}${hint}` : `Nothing is out: ${wrong.join(", ")} didn't arrive whole`);
   if (!begun || begun.isDraft) ask("release", "edit", tag, "--draft=false", "--prerelease", "--latest=false");
   pointTo(ask, signed, appsFor(source));
 }
@@ -63,7 +67,10 @@ export function putOut({ packages, signed, version, news, commit }: Out, ask: Gh
 /** Works for the first version too, and for the first after a rescue: neither has an older one that the apps would believe. */
 export function putBack(bad: string, good?: string, ask: Gh = gh, source = sourceNow()) {
   const apps = appsFor(source);
-  if (!list(ask).some((release) => release.tagName === tagOf(bad))) throw new Error(`There is no ${tagOf(bad)}`);
+  const there = versions(ask);
+  if (!there.some((release) => release.tagName === tagOf(bad))) throw new Error(`There is no ${tagOf(bad)}`);
+  const newer = newerThan(bad, there);
+  if (newer) throw new Error(`The apps read of ${newer.tagName} already, not of ${bad}`);
   if (good) {
     if (orderOf(good, 1) >= orderOf(bad, 1)) throw new Error("The good version is the older one");
     const folder = mkdtempSync(join(tmpdir(), "stock-desk-back-"));
