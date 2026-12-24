@@ -4,6 +4,7 @@ import { lossKey, officialKey, type Value } from "../shared/measure-types.ts";
 import type { Row } from "../shared/types.ts";
 import { choices, GROUP_COLUMNS } from "./columns.ts";
 import { ADJ, FROM_LOSS, LOSS, officially } from "./eps-mark.ts";
+import { laterVolume } from "./day-volume.ts";
 import { amount, direction, price, signed } from "./format.ts";
 
 /** A stock's ratings from 1 to 99; null where there is none. */
@@ -91,7 +92,7 @@ export function earnedOf({ values, epsEstimated, epsFromLoss, epsOfficial, close
 
 /** A cell's text, and what it says for the pointer. */
 function written(c: Column, value: Value | undefined, { estimated, fromLoss, official, loading }: Earned): { text: string; title: string } {
-  if (value == null && official === undefined) return { text: "—", title: loading ? "Still loading" : "—" };
+  if (value == null && official === undefined) return { text: "—", title: loading ? "Still loading" : laterVolume(c.key) ?? "—" };
   const text = (fromLoss && value != null ? LOSS : "") + format(c, value), about = fromLoss ? `. ${FROM_LOSS}` : "";
   if (official !== undefined) return { text: ADJ + text, title: officially(format(c, official)) + about };
   const guess = c.key === "expected";

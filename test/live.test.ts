@@ -188,13 +188,22 @@ test("asks for no price of the day while the market is closed, and once after th
 });
 
 test("once the day is over a row's volume isn't known, but for the open stock's, whose own bar has it", async () => {
-  const { state, live } = fake(at("2026-12-22T21:10:20Z"));
+  const { state, live } = fake(at("2026-12-22T22:00:20Z"));
   state.traded = at("2026-12-22T21:00:00Z");
   const { quotes, today } = await live({ symbols: ["AAPL", "AXP"], open: "AAPL" });
   assert.deepEqual(quotes.AXP!.whole, { close: 105, high: 112, low: 99, volume: NOT_KNOWN });
   assert.equal(today!.bar.partial, undefined);
   assert.deepEqual(quotes.AAPL!.whole, { close: 103, high: 104, low: 99, volume: 5000 });
   assert.equal(quotes.AAPL!.price, 103);
+});
+
+test("the open stock's volume isn't known in the first hour after the close, and is asked for again then", async () => {
+  const { state, live } = fake(at("2026-12-22T21:02:00Z")), ask = async () => (await live({ symbols: ["AAPL"], open: "AAPL" })).today!.bar.volume;
+  state.traded = at("2026-12-22T21:00:00Z");
+  const found = [await ask()];
+  for (const time of ["21:10:20", "21:40:00", "22:00:10", "23:00:00"]) { state.now = at(`2026-12-22T${time}Z`); found.push(await ask()); }
+  assert.deepEqual(found, [NOT_KNOWN, NOT_KNOWN, NOT_KNOWN, 5000, 5000]);
+  assert.equal(state.urls.filter((url) => url.includes("/chart/AAPL?range=1d&interval=1d")).length, 3);
 });
 
 test("a stock that hasn't traded today has no live price", async () => {

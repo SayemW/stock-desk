@@ -68,9 +68,14 @@ function waiting({ day, times, busy }: State & { day: string }, session: string,
   return { what: "waiting", text: when ? `New ratings ${when}` : SLOW, short: when ? `Ratings ${when.replace(/(around|about) /, "")}` : "Taking longer", title: CLICK };
 }
 
-/** Whether new ratings may come any minute: from five before their time on, for an hour. */
-export function isNear({ day, times }: State, now: number): boolean {
-  const session = begunBy(now), due = !isOpen(now) && day && day < session ? dueAt(session, times?.ratings) : null;
+/** An evening's rounds, without a word of when they are there: from the first one's on, in minutes after the close. */
+const ROUNDS = { from: 15, to: 180 };
+
+/** Whether new ratings may come any minute: while an evening's rounds do, and from five before their usual time on, for an hour. */
+export function isNear({ day, times, round }: State, now: number): boolean {
+  const session = begunBy(now), since = (now - closedAt(session)) / MINUTE;
+  if (day && (day < session || round) && since >= ROUNDS.from && since < ROUNDS.to) return true;
+  const due = !isOpen(now) && day && day < session ? dueAt(session, times?.ratings) : null;
   return due !== null && now >= due - 5 * MINUTE && now < due + 60 * MINUTE;
 }
 

@@ -1,4 +1,5 @@
 // The band over the chart: the company and its industry group, a few figures, and the price.
+import { laterVolume } from "./day-volume.ts";
 import { pack, priceValues } from "../shared/measures.ts";
 import { atPrice } from "../shared/live.ts";
 import type { StockValues, Value } from "../shared/measure-types.ts";
@@ -35,7 +36,7 @@ export function together({ values, asOf }: Pick<StockValues, "values" | "asOf">,
 export function facts(values: Values, { index = false, group = false, partial = false } = {}): Fact[][] {
   const fact = (id: string, label: string, hint: string, write: (x: number) => string): Fact => {
     const x = number(values, id);
-    return { label, hint, text: x === null ? "—" : write(x) };
+    return x === null ? { label, hint: laterVolume(id) ?? hint, text: "—" } : { label, hint, text: write(x) };
   };
   const offHigh = fact("offHigh", NAMES.offHigh.name, "From the 52-week high", signed);
   const range = fact("range", NAMES.range.name, "The high less the low, in percent of the price", (x) => `${x.toFixed(1)}%`);

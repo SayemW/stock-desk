@@ -1,9 +1,10 @@
 // Prices as they move, for the stocks on the screen. One answer from Yahoo serves everybody who looks at the same stock.
-import { isOpen, newYork, sessionBefore } from "./calendar.ts";
+import { closedAt, isOpen, newYork, sessionBefore } from "./calendar.ts";
 import { MOST_LIVE, phaseAt, type LiveAnswer, type LiveQuote, type Today } from "./live.ts";
 import { outsideStale, outsidesUrl, outsideUrl, readOutside, readOutsides, stillOutside, type Outside, type OutsideAnswer, type OutsidesAnswer } from "./outside-hours.ts";
 import { percentChange } from "./series.ts";
 import { readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer, type SparkDay } from "./spark.ts";
+import type { Bar } from "./types.ts";
 import { HttpError } from "./http-error.ts";
 import { allowance } from "./allowance.ts";
 import { HOST, stale, type Patient } from "./patient.ts";
@@ -54,6 +55,13 @@ const withBar = (quote: LiveQuote, { bar: { close, high, low, volume, partial },
 const rowOf = ({ bar: { close: price, high, low, volume }, previousClose, at }: Today): LiveQuote =>
   ({ price, change: previousClose ? percentChange(price, previousClose) : null, at, soFar: { high, low, volume } });
 
+/** From so long after the close on a day's own bar has all of its volume, in ms: it still grows for a while after the bell. */
+const WHOLE = 60 * 60_000;
+const hasGrown = (bar: Bar, now: number) => now >= closedAt(bar.time) + WHOLE;
+/** The bar is asked for once more then. */
+const stillGrew = (kept: { today: Today | null; fetched: number } | undefined, now: number) =>
+  !!kept?.today && !hasGrown(kept.today.bar, kept.fetched) && hasGrown(kept.today.bar, now);
+
 /** The latest day of an answer, which is of that day alone or, for an index in the evening, of a month. */
 function readDay(symbol: string, answer: DayAnswer, isMonth: boolean, now: number): Today | null {
   const all = parseChart(symbol, answer, now).bars, [before, bar] = isMonth ? withoutPartVolumes(all).slice(-2) : [undefined, all.at(-1)];
@@ -61,6 +69,7 @@ function readDay(symbol: string, answer: DayAnswer, isMonth: boolean, now: numbe
   const { meta, timestamp } = answer.chart.result?.[0] ?? {}, { chartPreviousClose = null, regularMarketTime = timestamp?.at(-1) ?? 0 } = meta ?? {};
   // In a month's answer the head has the close before the month.
   const close = before?.time === sessionBefore(bar.time) ? before.close : null;
+  if (!bar.partial && !hasGrown(bar, now)) bar.volume = NOT_KNOWN;
   return { symbol, bar, previousClose: isMonth ? close : chartPreviousClose, at: regularMarketTime * 1000 };
 }
 
@@ -165,7 +174,7 @@ export function makeLive(client: Patient, clock = Date.now, kept = nothingKept()
     const beside = () => Promise.all([ofOpen, outsidesOf(symbols.filter((s) => s !== open), now)]).then(([one, others]) => ({ ...one, ...others }));
     if (phase === "closed") return { phase, quotes: {}, today: null, ...(await beside()) };
     // The open stock first.
-    const bar = open && stale(bars.get(open), now, FRESH.open) && spare(0) ? askBar(open) : null;
+    const bar = open && (stale(bars.get(open), now, FRESH.open) || stillGrew(bars.get(open), now)) && spare(0) ? askBar(open) : null;
     // While its bar moves, that has what its row needs.
     const rows = askQuotes(symbols.filter((s) => (s !== open || phase === "after") && stale(quotes.get(s), now, FRESH.rows))), outsides = beside();
     await Promise.all([bar, rows]);
