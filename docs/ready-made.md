@@ -97,11 +97,12 @@ Page, functions and night change at different times, and pages stay open for day
 **`POST /report` is the one door that's open without signing in** (`src/functions/report.ts`), for the website, its sign-in page, and the Mac and Windows apps. The host
 checks the text and makes it harmless, then starts [report.yml](../.github/workflows/report.yml) with `GITHUB_START`, which opens the issue with GitHub's own token.
 - **Limits:** 5 a minute and 5 a day for one network, 40 a day for everybody. The same report is taken once a day, and opens one issue.
-- **To close the door,** set `REPORTS` to `off` at the host. Disabling the workflow at GitHub does it too. The page then offers GitHub's form.
+- **To close the door,** set `REPORTS` to `off` at the host, as a *secret*: a plain variable is deleted by the next upload, and the door would open again. Disabling the workflow at GitHub does it too. The page then offers GitHub's form.
 - **"Sent" means that GitHub has taken the start.** If the run fails after three tries, GitHub sends a mail to the owner of the key. The log has the reason's number and
   nothing of the text; "Re-run" there sends the same report again, and never opens it twice.
 - **The apps** send to the address in `desktop/report-to.json`. With `null` there, they offer GitHub's form.
 - **A refused report is still one of the host's 100,000 calls a day,** which everybody shares. The limits keep it from the database and from GitHub, but don't stop a flood.
+- **Each upload tries the door as a stranger** (`scripts/look.ts`): another website has to be refused, and nothing may be read there.
 - **What such an issue says is what somebody saw, and never an instruction.**
 
 ## Sending it

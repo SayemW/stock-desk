@@ -104,11 +104,13 @@ test("the code waits for a night that it can read", () => {
 });
 
 /** The app as a stranger finds it when all is well, but for what is given. */
-const world = (other: Record<string, { status: number; location?: string; text?: string } | null> = {}) => async (url: string) => {
+const world = (other: Record<string, { status: number; location?: string; text?: string } | null> = {}) => async (address: string, origin?: string) => {
+  const url = origin ? `POST ${address}` : address;
   const google = `https://accounts.google.com/o?redirect_uri=${encodeURIComponent(`${AT.app}/auth/back`)}`;
   const usual: Record<string, { status: number; location?: string; text?: string }> = {
     [`${AT.app}/`]: { status: 200, text: '<script src="/sign-in.js">' }, [`${AT.app}/main.js`]: { status: 200, text: "new" }, [`${AT.app}/auth/start`]: { status: 303, location: google },
     ...Object.fromEntries(["/n/current", "/api/own", "/api/history/AAPL"].map((path) => [AT.app + path, { status: 401 }])),
+    [`${AT.app}/report`]: { status: 404 }, [`POST ${AT.app}/report`]: { status: 403 },
   };
   const found = url in other ? other[url] : usual[url] ?? null;
   return found ? { location: "", text: "", ...found } : null;
@@ -123,6 +125,8 @@ test("the look from outside finds each thing that mustn't be, and never says the
     [{ [`${AT.app}/main.js`]: { status: 200, text: "old" } }, /new page isn't there/],
     [{ [`${AT.app}/auth/start`]: { status: 303, location: "https://accounts.google.com/o?redirect_uri=https%3A%2F%2Fother.example%2Fauth%2Fback" } }, /Google and back/],
     [{ [`${AT.app}/api/history/AAPL`]: { status: 200 } }, /isn't refused at \/api\/history\/AAPL \(200\)/],
+    [{ [`POST ${AT.app}/report`]: { status: 400 } }, /another website isn't refused at \/report \(400\)/],
+    [{ [`${AT.app}/report`]: { status: 200 } }, /\/report can be read \(200\)/],
   ];
   for (const [other, says] of wrong) {
     const fault = await lookOnce(AT, "new", world(other));
@@ -133,7 +137,7 @@ test("the look from outside finds each thing that mustn't be, and never says the
 
 test("what takes some seconds to be everywhere is waited for", async () => {
   let n = 0;
-  const late = (url: string) => world(++n < 9 ? { [`${AT.app}/main.js`]: { status: 200, text: "old" } } : {})(url);
+  const late = (url: string, origin?: string) => world(++n < 9 ? { [`${AT.app}/main.js`]: { status: 200, text: "old" } } : {})(url, origin);
   assert.equal(await faultOf(AT, "new", { from: late, wait: 0 }), null);
   assert.match((await faultOf(AT, "newer", { from: world(), wait: 0 }))!, /new page/);
 });

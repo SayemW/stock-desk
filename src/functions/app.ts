@@ -47,7 +47,7 @@ export interface Env {
   GITHUB_START?: string;
   /** Bug reports a minute, by network. */
   REPORTERS?: Limiter;
-  /** "off" closes the door for bug reports. */
+  /** "off" closes the door for bug reports. Set as a secret: an upload deletes a plain variable. */
   REPORTS?: string;
 }
 
