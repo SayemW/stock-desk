@@ -4,6 +4,8 @@ import { days, isYear, round, withDerivedQuarters, type Value } from "./fact-val
 
 /** Quarters filed in thousands beside a year in dollars: so many times too small, as one quarter can be a good part more than a fourth. */
 const THOUSAND = [500, 2000] as const;
+/** Below this, in the company's own money, a year's sales may well grow or shrink a hundredfold. */
+const LEAST = 1_000_000;
 /** A year's first and last quarter may begin or end a few days beside it. */
 const BESIDE = 7;
 
@@ -20,17 +22,12 @@ function inOrder(year: Value, quarters: readonly Value[]): Value[] {
   }
 }
 
-/** Where another line gives a thousand times as much for the same days, this one was filed in thousands. */
-function inFull(v: Value, lists: readonly Fact[][]): Value {
-  const full = v.val > 0 && lists.flat().find((f) => f.start === v.start && f.end === v.end && Math.abs(f.val / v.val - 1000) < 1);
-  return full ? { ...v, val: round(full.val) } : v;
-}
-
 /**
  * A year with less than its first three quarters: another value filed for it, where that is as new. Where
  * the larger one is older, the year was filed anew without a business that was sold or split off: then it's
  * right, but its quarters still have that business. Not where it's just one of its quarters again. With no
- * larger one at all, nothing tells what is right.
+ * larger one at all, it stands where the reports of two years give it, as a fourth quarter can be negative or a
+ * business be gone from the year alone; else nothing tells what is right.
  */
 function mended(year: Value, first: readonly number[], lists: readonly Fact[][]): Value[] {
   const least = first.reduce((sum, val) => sum + val, 0);
@@ -38,15 +35,24 @@ function mended(year: Value, first: readonly number[], lists: readonly Fact[][])
   const since = first.includes(year.val) ? "" : filed.flat().filter((f) => round(f.val) === year.val).map((f) => f.filed).sort().at(-1) ?? "";
   const larger = filed.map((list) => list.filter((f) => f.val >= least && f.val < THOUSAND[0] * least)), newer = larger.flatMap((list) => list.filter((f) => f.filed >= since).slice(-1))[0];
   if (newer) return [{ ...year, val: round(newer.val) }];
-  return larger.flat().length ? [{ ...year, apart: true }] : [];
+  const years = new Set(filed.flat().filter((f) => round(f.val) === year.val && !first.includes(year.val) && !/^10-Q/.test(f.form ?? "")).map((f) => f.filed.slice(0, 4)));
+  return larger.flat().length || years.size > 1 ? [{ ...year, apart: true }] : [];
+}
+
+/** Whether a year is a slip by the ones on both sides, which agree: a small part of both, or some thousand times both. A new medicine's one good year isn't. */
+function isAlone(year: Value, years: readonly Value[]): boolean {
+  const near = (end: string, start: string) => Math.abs(days(end, start)) <= BESIDE + 1;
+  const before = years.find((v) => near(v.end, year.start))?.val ?? 0, after = years.find((v) => near(year.end, v.start))?.val ?? 0;
+  const [little, much] = [Math.min(before, after), Math.max(before, after)];
+  if (little < LEAST || year.val <= 0) return false;
+  return (much < 3 * little && year.val < little / 50) || (much < 10 * little && year.val > THOUSAND[0] * much);
 }
 
 /**
- * The sales without what can't be, for a company that has no negative ones as a bank can: figures in
- * thousands where another line has them in full, quarters a thousand times too small for their year, and those after the last such year, and a year too small for its quarters.
+ * The sales without what can't be, for a company that has no negative ones as a bank can: quarters a thousand times too small for their year, and those after the last such year, and a year too small for its quarters.
  */
 export function withoutSlips(sales: readonly Value[], data: CompanyFacts, tags: readonly string[], currency: string): Value[] {
-  const lists = credible(data, tags, currency), all = sales.map((v) => inFull(v, lists));
+  const lists = credible(data, tags, currency), all = sales.filter((v) => !isYear(v) || !isAlone(v, sales.filter(isYear)));
   const years = all.filter(isYear), parts = all.filter((v) => !isYear(v)), quarters = withDerivedQuarters([...parts]);
   const own = new Map(years.map((year) => [year, inOrder(year, quarters)]));
   const small = years.filter((year) => own.get(year)!.length >= 3 && isThousandfold(year.val, 4 * Math.max(...own.get(year)!.map((q) => q.val))));

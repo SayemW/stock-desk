@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { problems, type DayFacts } from "../scripts/daily-check.ts";
+import { farFrom, salesKnown } from "../scripts/daily-changes.ts";
 import { changesSince, checkDay, lastKnown, newestFigures } from "../scripts/daily-facts.ts";
 import { jsonFile, tableFile, withoutPrices } from "../scripts/daily-files.ts";
 import { replaceable, surplus, unlike } from "../scripts/daily-releases.ts";
@@ -70,6 +71,22 @@ test("the log names who lost the newest earnings or sales since the day before",
   assert.equal(changesSince(before, before), "Companies that lost their newest earnings since the day before: 0; their newest sales: 0");
   const many = new Map(Array.from({ length: 30 }, (_, i) => [`S${i}`, { eps: "2026-09-30", sales: "" }]));
   assert.match(changesSince(many, new Map()), /before: 30 \(S0, .*S19, …\)/);
+});
+
+test("the log names companies whose past sales are suddenly far off", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE companies (symbol TEXT PRIMARY KEY, data TEXT)");
+  const put = (symbol: string, ...sales: (number | null)[]) => db.prepare("INSERT OR REPLACE INTO companies VALUES (?, ?)")
+    .run(symbol, JSON.stringify({ quarters: [], years: sales.map((val, i) => ({ start: `${2023 + i}-01-01`, end: `${2023 + i}-12-31`, sales: val })) }));
+  const wanted = new Set(["A", "B", "C", "D"]);
+  for (const symbol of ["A", "B", "C", "D", "OTHER"]) put(symbol, 100, 110);
+  const before = salesKnown(db, wanted);
+  assert.match(farFrom(before, before), /: 0$/);
+  put("A", 100_000, 110);
+  put("B", 90, null, 120);
+  put("C", 100, 0);
+  put("OTHER", 1, 1);
+  assert.match(farFrom(before, salesKnown(db, wanted)), /: 2 \(A, C\)$/);
 });
 
 test("a table goes into a file of its own, with checksums that hold", async () => {
