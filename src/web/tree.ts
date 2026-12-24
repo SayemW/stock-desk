@@ -124,7 +124,7 @@ function showRules(summary: HTMLButtonElement, open?: Entry) {
   const screen = open?.tab === "Screens" && readScreens().find(s => s.id === open.option.value);
   summary.hidden = !screen;
   if (!screen) return;
-  summary.textContent = screen.rules.map(describe).join("  ·  ");
+  summary.textContent = screen.rules.map(describe).join("  ·  ") || "Add a rule";
   summary.title = "Edit rules · " + summary.textContent;
   summary.onclick = () => openScreen(screen.id);
 }
