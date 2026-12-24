@@ -5,8 +5,9 @@ import { FRESH, makeLive, parseSpark, readRequest } from "../src/server/live.ts"
 import { patient } from "../src/server/patient.ts";
 import { outsidesUrl } from "../src/shared/outside-hours.ts";
 import { sparkUrl } from "../src/shared/spark.ts";
-import { atPrice, clockTime, newestAt, phaseAt, settledAt, splitSince, withPrice, withToday, type LiveAnswer, type Phase } from "../src/shared/live.ts";
+import { atPrice, newestAt, phaseAt, settledAt, splitSince, withPrice, withToday, type LiveAnswer, type Phase } from "../src/shared/live.ts";
 import { sessionBefore } from "../src/shared/calendar.ts";
+import { easternTime } from "../src/shared/eastern.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -310,7 +311,7 @@ test("on a split's first day the older bars are put on today's shares, once", ()
 test("the time shown is the newest price's, and a quiet stock's answer doesn't set it back", () => {
   const answer = (phase: Phase, ...times: number[]): LiveAnswer => ({ phase, quotes: Object.fromEntries(times.map((when, i) => [`S${i}`, { price: 1, change: null, at: when }])), today: null });
   const newest = newestAt(answer("open", TRADING - 60_000, TRADING), 0);
-  assert.equal(clockTime(newest), "12:40");
+  assert.equal(easternTime(newest), "12:40 PM ET");
   assert.deepEqual([newestAt(answer("open", TRADING - 3_600_000), newest), newestAt(answer("open"), newest), newestAt(answer("closed"), newest)], [TRADING, TRADING, 0]);
 });
 
