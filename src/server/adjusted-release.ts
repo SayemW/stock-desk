@@ -1,6 +1,7 @@
 // The adjusted earnings in the published release, for the night and the apps at home, which read no company's
 // releases themselves. Only figures, days and SEC's addresses go in: no words of a company's.
-import { READER, stored, type Kept, type Row } from "./adjusted.ts";
+import { READER, stored, sure, type Kept, type Row } from "./adjusted.ts";
+import { bulkSplits } from "./bulk.ts";
 import { db } from "./db.ts";
 
 /** A quarter or year: its end, the day its release came out, the figure, that of the year before, and the release. */
@@ -24,8 +25,8 @@ const figures = (rows: readonly Row[] = []) => rows.flatMap(({ quarter, filed, a
 /** Of these companies, those that have any. */
 export function adjustedToPublish(symbols: readonly string[]): PublishedAdjusted {
   const wanted = new Set(symbols), all: PublishedAdjusted = {};
-  for (const [symbol, { asOf, splits, rows, older, years, growth: { quarters: sums } }] of stored()) {
-    const quarters = figures(rows), { end, now, then } = sums;
+  for (const [symbol, kept] of stored()) {
+    const { asOf, splits, rows, older, years, growth: { quarters: sums } } = sure(kept, bulkSplits(symbol)), quarters = figures(rows), { end, now, then } = sums;
     if (!wanted.has(symbol) || !quarters.length) continue;
     all[symbol] = { asOf, splits, quarters, older: figures(older), years: figures(years), growth: end !== null && now !== null && then !== null ? [end, now, then] : null };
   }

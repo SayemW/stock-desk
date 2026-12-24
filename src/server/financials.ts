@@ -50,6 +50,19 @@ const AVERAGE_SHARES_TAGS = [
 
 /** An average count below this part of the shares outstanding is of one small class alone. */
 const ALL_CLASSES = 0.2;
+/** Profit through the average count may be so many times the earnings per share given for the same days. Further off it's of one class of shares, or another kind of profit. */
+const SAME_KIND = 1.4;
+/** Below this, cents say too little about how many shares there are. */
+const ROUNDED = 0.05;
+
+/** Whether what is worked out isn't what the company gave, by the last period that has both: Bradesco's average is of one of its two classes, and Main Street gave its investment income. */
+function isOfAnother(given: readonly Value[], incomes: readonly Value[], shares: ReadonlyMap<string, number>): boolean {
+  const known = given.flatMap((eps) => {
+    const count = shares.get(`${eps.start} ${eps.end}`), income = incomes.find((v) => v.start === eps.start && v.end === eps.end);
+    return count && income && Math.abs(eps.val) >= ROUNDED && eps.val * income.val > 0 ? [{ end: eps.end, times: income.val / eps.val / count }] : [];
+  }).sort((a, b) => a.end.localeCompare(b.end)).at(-1);
+  return known !== undefined && (known.times > SAME_KIND || known.times < 1 / SAME_KIND);
+}
 
 /**
  * Earnings per share worked out for a company that gives none, or has stopped: for the periods after
@@ -57,8 +70,7 @@ const ALL_CLASSES = 0.2;
  */
 function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[], currency: string): Value[] {
   const last = given.reduce((day, v) => (v.end > day ? v.end : day), "");
-  const later = (v: Value) => v.end > last;
-  const income = collect(data, COMMON_INCOME_TAGS, currency, null).filter(later);
+  const incomes = collect(data, COMMON_INCOME_TAGS, currency, null), income = incomes.filter((v) => v.end > last);
   // On today's shares, as the averages are.
   const counts = filed(data, "dei:EntityCommonStockSharesOutstanding", "shares").map((f) => ({ end: f.end, val: f.val * sharesSince(splits, f.filed) }));
   /** The shares outstanding nearest to a day: the number can grow many times over in some years. */
@@ -66,6 +78,7 @@ function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[],
   // Dividing by the ratio, as for amounts per share, is the wrong way round for a count.
   const shares = new Map(collect(data, AVERAGE_SHARES_TAGS, "shares", splits.map((s) => ({ ...s, ratio: 1 / s.ratio })))
     .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v.val]));
+  if (isOfAnother(given, incomes, shares)) return [];
   return income.flatMap((v) => {
     const count = shares.get(`${v.start} ${v.end}`);
     return count && count > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count) }] : [];

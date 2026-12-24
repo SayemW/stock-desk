@@ -16,7 +16,7 @@ const company = () => ({
   annuals: [{ end: "2025-12-31", netIncome: 5, equity: null }], shares: 1e8, counts: [{ from: "2026-10-30", shares: 1e8 }],
   annual: { netIncome: 1, grossProfit: null, operatingIncome: 1, equity: 1, operatingCashFlow: 1, longTermDebt: null },
 });
-const older = () => ({ quarters: short, years: short, missing: [{ end: "2020-03-31", filed: "2020-05-01", form: "10-Q" }] });
+const older = () => ({ quarters: short, years: short, missing: [{ end: "2020-03-31", filed: "2020-05-01", form: "10-Q" }, { end: "", filed: "2003-08-08", form: "40-F" }] });
 const months = { months3: 80, months6: null, months12: 99 };
 const ratings = () => ({
   day: DAY,
