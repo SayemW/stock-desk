@@ -81,7 +81,7 @@ const company = fields({
 const numbers = list(maybe(number)), olderPeriods = fields({
   end: list(day), days: numbers, announced: numbers, eps: numbers, sales: numbers, epsChange: numbers, salesChange: numbers, margin: numbers, marks: list(count),
 });
-const older = fields({ quarters: olderPeriods, years: olderPeriods }, { missing: list(fields({ end: day, filed: day, form: text("a form", /^[\w/ -]{1,12}$/) })) });
+const older = fields({ quarters: olderPeriods, years: olderPeriods }, { missing: list(fields({ end: text("a day or nothing", DAY_OR_NOTHING), filed: day, form: text("a form", /^[\w/ -]{1,12}$/) })) });
 
 /** A text in a column, by what it says. */
 const written = (check: Check): Check => (value, at) => {
