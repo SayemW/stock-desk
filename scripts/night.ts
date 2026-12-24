@@ -8,7 +8,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { checkDay, listedSince, takeIndexes } from "./daily-facts.ts";
+import { checkDay, listedSince, takeIndexes, withoutDay } from "./daily-facts.ts";
 import { loadKept, saveEvening } from "./history-file.ts";
 import { mustBeNew, writeSet } from "./ready.ts";
 import { readCount, writePast } from "./ready-past.ts";
@@ -109,6 +109,7 @@ await downloadShareCounts(all, { progress: progress("Share counts") });
 await rank();
 const { failed } = checkDay(db, { session, symbols, index: await storedIndex(), rankings: ownRanks() });
 console.log(`${session} is whole; ${failed.length} stocks keep older prices or figures.`);
+for (const line of withoutDay(allBars(symbols), session)) console.log(line);
 mkdirSync(folder, { recursive: true });
 await writeSet(join(folder, "files"));
 if (howMany) await writePast(join(folder, "past.sql"), howMany);
