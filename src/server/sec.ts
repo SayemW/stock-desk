@@ -46,7 +46,7 @@ const interimsIn = ({ form, filingDate, reportDate, accessionNumber, primaryDocu
   f === "6-K" && isInlineXBRL[i] ? [{ form: f, accn: accessionNumber[i]!, end: reportDate[i] || filingDate[i]!, filed: filingDate[i]!, file: ownFile(cik, accessionNumber[i]!, primaryDocument[i]!) }] : []);
 
 const submissions = (cik: number) =>
-  cached(`submissions:5:${cik}`, 6 * HOUR, async () => {
+  cached(`submissions:6:${cik}`, 6 * HOUR, async () => {
     const all = await json<Submissions>(`https://data.sec.gov/submissions/CIK${pad(cik)}.json`);
     const { form, filingDate, reportDate, accessionNumber, items, primaryDocument, isInlineXBRL } = all.filings.recent;
     const announcements = form.flatMap((f, i) => (f === "8-K" && items[i]!.includes("2.02") ? [filingDate[i]!] : []));
@@ -181,8 +181,7 @@ const MOST_LISTS = 4;
 
 /** A company's reports of a quarter or a half from abroad. SEC's collected data has lacked most of them since the spring of 2026, so they are never called missing. */
 async function interimsOf(cik: number): Promise<Report[]> {
-  // What was kept before these were read has none.
-  const { interims = [], older = [] } = await submissions(cik), found = [...interims];
+  const { interims, older } = await submissions(cik), found = [...interims];
   for (const name of older.slice(0, MOST_LISTS)) {
     found.push(...await cached(`interims:1:${name}`, 7 * 24 * HOUR, async () => interimsIn(await json<Filings>(`https://data.sec.gov/submissions/${name}`), cik)));
   }
@@ -316,7 +315,7 @@ export async function companyFinancials(symbol: string, splits: Split[], factsOf
 export async function filingState(symbol: string) {
   const cik = await cikOf(symbol);
   if (cik === null) return null;
-  const { sic, industry, reports, interims = [], announcements } = await submissions(cik), [report] = reports, [interim] = interims;
+  const { sic, industry, reports, interims, announcements } = await submissions(cik), [report] = reports, [interim] = interims;
   // Both, as they can be of one day.
   const newest = [report, interim].flatMap((r) => (r ? [r.accn] : [])).join("+");
   return { cik, sic, industry, latest: `${newest} ${announcements.at(-1) ?? ""}` };
