@@ -1,19 +1,14 @@
 // A full, separate bundle for both page-only and Electron updates. Never patch a
 // running app or edit files inside a Mac signature. Only the launcher selects a slot.
-import { createHash, verify, type KeyObject } from "node:crypto";
+import type { KeyObject } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { checksum, trusted } from "./description.ts";
 
 export interface Delivery {
-  sequence: number;
+  /** As it was read, with its signature: it's checked here once more. */
+  description: unknown;
   archive: Uint8Array;
-  signature: Uint8Array;
-}
-
-export function signedDescription(sequence: number, archive: Uint8Array) {
-  if (!Number.isSafeInteger(sequence) || sequence < 1) throw Error("Invalid version");
-  const digest = createHash("sha256").update(archive).digest("hex");
-  return Buffer.from(JSON.stringify(["stock-desk-v1", process.platform, process.arch, sequence, digest]));
 }
 
 interface Selection {
@@ -76,15 +71,13 @@ export async function tidy(folder: string, running: string | null = null) {
   for (const name of old) await rm(join(folder, name), { recursive: true, force: true }).catch(() => {});
 }
 
-// Called by one launcher at a time. Its trusted public key is independent of the
+// Called by one launcher at a time. Its trusted public keys are independent of the
 // download. `running` is the slot in use, null for the installed bundle: that one has
 // proved itself, so it's the one to go back to. The probe must use a disposable profile and succeed before selection.
-export async function stage(folder: string, key: KeyObject, delivery: Delivery,
+export async function stage(folder: string, keys: readonly KeyObject[], delivery: Delivery,
   unpackAndCheck: (archive: string, slot: string) => Promise<void>, running?: string | null) {
-  const { sequence, signature } = delivery;
-  const bytes = Buffer.from(delivery.archive);
-  if (key.type !== "public" || key.asymmetricKeyType !== "ed25519" ||
-      !verify(null, signedDescription(sequence, bytes), key, signature)) throw Error("Untrusted update");
+  const { sequence, size, sha256 } = trusted(delivery.description, keys), bytes = Buffer.from(delivery.archive);
+  if (bytes.length !== size || checksum(bytes) !== sha256) throw Error("Untrusted update");
   const old = await selection(folder);
   if (sequence <= old.high) throw Error("Version already used");
   await mkdir(folder, { recursive: true });

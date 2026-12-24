@@ -1,10 +1,11 @@
 import process from "node:process";
 // Run from the repository root. The desktop reuses the ordinary web build verbatim.
 import { build } from "esbuild";
-import { cp, mkdir, readdir, rm } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { basename, join } from "node:path";
 
+import { sequenceOf } from "./description.ts";
 import { BUILD, isCopied, isPart, SIGN_IN, STREAM, PUSH, STYLES } from "../scripts/page.ts";
 
 const out = "desktop/dist/app";
@@ -15,13 +16,14 @@ const files = ["main.js", BUILD, ...[SIGN_IN, STREAM, PUSH, STYLES].map(item => 
 files.push(...(await readdir("src/web")).filter(isCopied));
 files.push(...(await readdir("dist")).filter(name => isPart(name) && name.endsWith(".js")));
 for (const name of files) await cp(join("dist", name), join(out, "dist", name));
-for (const file of ["package.json", "icon.png", "preload.cjs"]) await cp(join("desktop", file), join(out, file));
-// Where updates come from and the key that signs them, as JSON, and this version's number. Left out, it never looks for any.
-const { DESKTOP_UPDATES = "null", DESKTOP_SEQUENCE = "0" } = process.env;
-if (!/^\d+$/.test(DESKTOP_SEQUENCE)) throw new Error("DESKTOP_SEQUENCE is a whole number");
+for (const file of ["icon.png", "preload.cjs"]) await cp(join("desktop", file), join(out, file));
+// Where updates come from and the keys that sign them, as JSON. Left out, it never looks for any. A version of another name is for trials.
+const { DESKTOP_UPDATES = "null", DESKTOP_VERSION } = process.env;
+const about = JSON.parse(await readFile("desktop/package.json", "utf8")), version = DESKTOP_VERSION ?? about.version;
+await writeFile(join(out, "package.json"), JSON.stringify({ ...about, version }, null, 2));
 await build({
   entryPoints: ["desktop/main.mjs"], bundle: true, platform: "node", format: "esm", external: ["electron"], outfile: join(out, "main.mjs"),
-  define: { UPDATES: JSON.stringify(JSON.parse(DESKTOP_UPDATES)), SEQUENCE: DESKTOP_SEQUENCE },
+  define: { UPDATES: JSON.stringify(JSON.parse(DESKTOP_UPDATES)), SEQUENCE: String(sequenceOf(version)) },
 });
 await build({
   entryPoints: ["desktop/start.mjs"], bundle: true, platform: "node", format: "esm",
