@@ -87,6 +87,9 @@ export class PastNight implements Nightly {
     return found;
   }
 
+  /** Which there are, and nothing of any day. */
+  etfs = () => this.#night.etfs();
+
   async figures(symbol: string): Promise<Financials | null> {
     const file = await this.#night.stock(symbol);
     return file.company ? (await loadLater()).pastFigures(file, this.day) : financialsOf(file);

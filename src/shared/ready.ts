@@ -7,7 +7,7 @@ import { allFigures } from "./older-figures.ts";
 import type { OwnersShown } from "./owners.ts";
 import type { CompanyFile } from "./past-company.ts";
 import type { Rated } from "./strength.ts";
-import type { Bar, Financials, History, Market, SymbolInfo } from "./types.ts";
+import type { Bar, Etf, Financials, History, Market, SymbolInfo } from "./types.ts";
 
 /** How the name of a set begins that one's own computer makes. */
 export const HOME = "home-";
@@ -83,6 +83,10 @@ export interface KnownFile {
   day: string;
   stocks: Record<string, [close: number, mean49: number | null, mean199: number | null, splits?: [date: string, ratio: number][]]>;
 }
+
+/** The exchange-traded funds and notes, a list for each field. No price: those are asked for when somebody opens one. */
+export interface EtfsFile { symbols: string[]; names: string[]; exchanges: string[] }
+export const etfsFile = (all: readonly Etf[]): EtfsFile => ({ symbols: all.map((e) => e.symbol), names: all.map((e) => e.name), exchanges: all.map((e) => e.exchange) });
 
 /** The lengths there is a file for, in sessions and in months. A week is five sessions. */
 const LENGTHS = {

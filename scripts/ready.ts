@@ -10,7 +10,7 @@ import { priceStatus, rank, ranks } from "../src/server/refresh.ts";
 import { lookAt } from "../src/server/ready-look.ts";
 import { readyFiles } from "../src/server/ready-set.ts";
 import { listedReports, market } from "../src/server/reports.ts";
-import { allSymbols } from "../src/server/symbols.ts";
+import { allEtfs, allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
 import { INDEXES } from "../src/shared/market.ts";
 
@@ -34,7 +34,9 @@ export async function writeSet(out: string) {
   mustBeNew(out);
   const indexes = await Promise.all(INDEXES.map((i) => history(i.symbol)));
   const files: ReadyFile[] = [], look = lookAt(stocksOf(ranks()).asOf ?? "");
-  const night = { symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), reports: listedReports(), firstDay: (await pastDays()).first, indexes };
+  // Without them only the search lacks something, which is no reason to go without a night.
+  const etfs = await allEtfs().catch((error: Error) => { console.warn("::warning::The night has no ETFs:", error.message); return []; });
+  const night = { etfs, symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), reports: listedReports(), firstDay: (await pastDays()).first, indexes };
   for (const { path, bytes, body } of readyFiles(night, look.see)) {
     const at = join(out, path);
     mkdirSync(dirname(at), { recursive: true });

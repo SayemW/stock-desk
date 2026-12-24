@@ -13,6 +13,7 @@ export { saveCsv } from "./csv.ts";
 export { startTrades } from "./live-trades.ts";
 export { makeLegendRoom } from "./legend-room.ts";
 export { fillIndicators } from "./indicator-rows.ts";
+export { findAll, fundOf } from "./funds.ts";
 export { industryPanel } from "./industry-panel.ts";
 export { anotherDay, IntradayChart } from "./intraday-chart.ts";
 export { makeLayouts } from "./layouts.ts";

@@ -1,4 +1,7 @@
 form 1
+etfs.exchanges[]: string
+etfs.names[]: string
+etfs.symbols[]: string
 first, table, period.asOf: string
 first, table, period.columns.*.at[]: null | number
 first, table, period.columns.*.but[][0]: number
@@ -199,6 +202,7 @@ stock.filed?.years[].epsChange: null | number
 stock.filed?.years[].epsDerived: boolean
 stock.filed?.years[].epsFromLoss?: boolean
 stock.firstTrade: null | string
+stock.fund?: string
 stock.measured.before.close: number
 stock.measured.before.day: string
 stock.measured.before.fifty.average: number
