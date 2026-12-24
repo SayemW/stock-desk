@@ -1,7 +1,8 @@
 // Recent answers are kept, so that going back and forth between stocks is immediate.
-import type { Groups } from "../shared/industry.ts";
+import { isGroup, type Groups } from "../shared/industry.ts";
+import { INDEXES } from "../shared/market.ts";
 import type { StockValues } from "../shared/measure-types.ts";
-import type { History } from "../shared/types.ts";
+import type { Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api, wholeHistory } from "./api.ts";
 
 const FRESH = 5 * 60_000;
@@ -28,9 +29,9 @@ function remember<T>(path: string, ask: () => Promise<T>): Promise<T> {
   const entry = { at: Date.now(), answer };
   kept.set(path, entry);
   if (kept.size > MOST) kept.delete(kept.keys().next().value!);
-  answer.catch(() => {
-    if (kept.get(path) === entry) kept.delete(path);
-  });
+  const drop = () => { if (kept.get(path) === entry) kept.delete(path); };
+  // One that is only for until the figures are there is asked for again too.
+  answer.then((value) => { if ((value as Partial<Financials> | null)?.coming) drop(); }, drop);
   return answer;
 }
 
@@ -57,3 +58,12 @@ export const getIndex = () => getHistory("^GSPC").catch(() => null);
 /** All industry groups, and the name of the report that lists them. */
 export const getGroups = () => get<Groups>("groups");
 export const ALL_GROUPS = "all-groups";
+
+/** What a stock, an index or an industry group is called, and where it's traded. */
+export const infoOf = async (symbol: string) => {
+  if (isGroup(symbol)) return { name: (await getGroups().catch(() => null))?.groups.find((g) => g.symbol === symbol)?.name ?? "", exchange: "industry group" };
+  const index = INDEXES.find((i) => i.symbol === symbol);
+  if (index) return { name: index.name, exchange: "index" };
+  const found = await get<SymbolInfo[]>(`search?q=${enc(symbol)}`).catch(() => []);
+  return found.find((s) => s.symbol === symbol);
+};
