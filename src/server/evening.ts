@@ -16,7 +16,7 @@ import { newYork, sessionBefore } from "../shared/calendar.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { monthUrl, readSpark, SPARK_MOST, yahooName, withHead, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
-import { hasVolume, wholeShares } from "../shared/volume.ts";
+import { hasVolume, NOT_KNOWN, wholeShares } from "../shared/volume.ts";
 
 /** Where prices come from; the tests have their own. */
 export interface Source {
@@ -93,7 +93,7 @@ function sinceSplit(kept: RawStock | undefined, now: readonly Split[]): Bar[] {
 function differed(kept: RawStock, whole: RawStock): "closes" | "volumes" | null {
   const now = new Map(whole.bars.map((b) => [b.time, b])), both = kept.bars.flatMap((b) => (now.has(b.time) ? [[b, now.get(b.time)!] as const] : []));
   if (firstDifference(kept.bars.map(shown), new Map(whole.bars.map((b) => [b.time, b.close])))) return "closes";
-  return both.some(([a, b]) => Math.abs(a.volume - b.volume) > 0.01 * b.volume) ? "volumes" : null;
+  return both.some(([a, b]) => a.volume !== NOT_KNOWN && Math.abs(a.volume - b.volume) > 0.01 * b.volume) ? "volumes" : null;
 }
 
 /** Into the store of this machine: what is kept of a stock, with these days after it. */
@@ -230,9 +230,14 @@ export async function takeAll(symbols: readonly string[], session: string, kept:
   const left = missing().filter((s) => kept.has(s));
   for (const symbol of left) keep(symbol, kept.get(symbol)!, []);
   await openAgain(session, kept, source, all);
-  const days = new Map([...all].map(([symbol, now]) => [symbol, newDays(kept.get(symbol), now)] as const));
-  const changed = new Map([...days].flatMap(([symbol, some]) => (some ? [[symbol, some] as const] : []))), whole = new Map([...all].filter(([symbol]) => !days.get(symbol)));
+  // Whose turn it is is written whole, though nothing of it has changed: only then can the history let go of its new days.
+  const turn = new Set(onTurn([...all.keys()], new Map([...kept].map(([symbol, k]) => [symbol, k.whole])), session)), whole: Prices["whole"] = new Map(), changed: Prices["changed"] = new Map();
+  for (const [symbol, now] of all) {
+    const days = turn.has(symbol) ? null : newDays(kept.get(symbol), now);
+    if (days) changed.set(symbol, days);
+    else whole.set(symbol, now);
+  }
   const more = [...changed.values()].filter((some) => some.some((b) => b.time < session)).length;
-  console.log(`Prices up to ${session}: ${all.size} fetched whole, ${left.length} go on as they were; ${changed.size} are written by their new days alone, ${more} of them with an older day mended`);
+  console.log(`Prices up to ${session}: ${all.size} fetched whole, ${left.length} go on as they were; ${turn.size} are written whole in their turn, ${changed.size} by their new days alone, ${more} of them with an older day mended`);
   return { whole, changed };
 }

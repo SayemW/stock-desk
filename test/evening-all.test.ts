@@ -8,6 +8,7 @@ import { eveningSql, together, type Evening, type Kept, type Piece } from "../sc
 import { barsOf } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { takeAll } from "../src/server/evening.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 import { DAYS, eveningOf, madeUpYahoo } from "./made-up-yahoo.ts";
 
 const COUNT = 40;
@@ -51,11 +52,14 @@ function wrong(): string[] {
   });
 }
 
-test("each evening asks for every stock, and writes the new day of each alone", async () => {
+/** Each evening one in twenty is written whole, those longest not. */
+const TURN = COUNT / 20;
+
+test("each evening asks for every stock, and writes the new day of each alone but for those in their turn", async () => {
   assert.equal((await evening(3)).whole.size, COUNT);
   for (const i of [2, 1, 0]) {
     const { whole, changed } = await evening(i);
-    assert.deepEqual([yahoo.asked.whole.length, whole.size, changed.size, wrong()], [COUNT, 0, COUNT, []]);
+    assert.deepEqual([yahoo.asked.whole.length, whole.size, changed.size, wrong()], [COUNT, TURN, COUNT - TURN, []]);
     assert.ok([...changed.values()].every((days) => days.length === 1 && days[0]!.time === day(i)));
   }
 });
@@ -71,13 +75,13 @@ test("a second round of the same evening writes only what Yahoo has mended since
 
 test("a split and an old day that Yahoo has changed are written whole, or by their day", async () => {
   await evening(1);
-  const split = yahoo.stocks.get("MAA")!, last = split.bars.at(-1)!;
+  const split = yahoo.stocks.get("MAE")!, last = split.bars.at(-1)!;
   split.splits.push({ date: day(0), ratio: 2, known: day(0) });
   split.bars = split.bars.with(-1, { ...last, open: last.open / 2, high: last.high / 2, low: last.low / 2, close: last.close / 2, volume: last.volume * 2 });
-  const old = yahoo.stocks.get("MAC")!;
+  const old = yahoo.stocks.get("MAF")!;
   old.bars = old.bars.with(30, { ...old.bars[30]!, volume: 5 });
   const { whole, changed } = await evening(0);
-  assert.deepEqual([[...whole.keys()], changed.get("MAC")!.map((b) => b.time)], [["MAA"], [DAYS[30], day(0)]]);
+  assert.deepEqual([[...whole.keys()], changed.get("MAF")!.map((b) => b.time)], [["MAA", "MAB", "MAE"], [DAYS[30], day(0)]]);
   assert.deepEqual(wrong(), []);
 });
 
@@ -88,6 +92,34 @@ test("a volume that Yahoo no longer gives stays as the round before had it", asy
   stock.bars = stock.bars.with(-1, { ...stock.bars.at(-1)!, volume: 0 });
   const { changed } = await evening(0, 50);
   assert.deepEqual([changed.get("MAB"), barsOf("MAB"), read()!.stocks.get("MAB")!.bars], [[], had, had]);
+});
+
+test("a volume that came right stays so when the next round finds the close in the head alone, with a lower volume beside it", async () => {
+  await evening(1);
+  await evening(0);
+  const had = structuredClone(yahoo.whole("MAF").bars);
+  yahoo.provisional.set("MAF", Math.round(had.at(-1)!.volume * 0.86));
+  const { changed } = await evening(0, 50);
+  assert.deepEqual([changed.get("MAF"), barsOf("MAF"), read()!.stocks.get("MAF")!.bars], [[], had, had]);
+});
+
+test("one that no round had right isn't known, and comes right the next evening", async () => {
+  await evening(2);
+  yahoo.provisional.set("MAF", 5);
+  await evening(1);
+  assert.deepEqual([barsOf("MAF").at(-1)!.volume, read()!.stocks.get("MAF")!.bars.at(-1)!.volume, wrong()], [NOT_KNOWN, NOT_KNOWN, ["MAF"]]);
+  yahoo.provisional.clear();
+  await evening(0);
+  assert.deepEqual(wrong(), []);
+});
+
+test("the history lets go of its new days in time, and has every stock whole", async () => {
+  const first = 34;
+  for (let i = first; i >= 0; i--) await evening(i);
+  const kept = store.prepare("SELECT DISTINCT substr(made, 1, 10) AS day FROM pieces WHERE kind = 'changes' ORDER BY day").all().map((r) => String(r.day));
+  assert.ok(kept.length < first && kept[0]! > day(first - 1), `${kept.length} evenings, from ${kept[0]}`);
+  assert.deepEqual(wrong(), []);
+  assert.ok([...read()!.stocks.values()].every((s) => s.whole >= day(20)), "each was written whole within twenty sessions");
 });
 
 test("a stock that can't be had is asked for once more, goes on as it was, and comes right the next evening", async () => {
