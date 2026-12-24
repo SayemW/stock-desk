@@ -190,6 +190,13 @@ async function update(waits: readonly number[]): Promise<boolean> {
 
 let running: Promise<boolean> | null = null;
 
+/** What to say of a company while nothing published is here yet, as at the very first start; null once it is. */
+export function untilPublished(): string | null {
+  if (publishedState()) return null;
+  if (running) return "Getting the company's figures…";
+  return `The companies' figures haven't been downloaded yet.${PUBLISHED && " The app tries again by itself."}`;
+}
+
 /**
  * Takes the newest published data if it's newer than what is here; true if anything changed.
  * Whatever goes wrong, what was here stays as it was, and the next call tries again.
