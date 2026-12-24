@@ -127,6 +127,22 @@ test("preferred shares, notes, bonds and ETNs are left out, but not Preferred Ba
   assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["PFBC", "ET", "ITUB", "ETN", "AGM", "OBA"]);
 });
 
+test("a company's own units and its traded receipts are stocks, bundles and warrants aren't", () => {
+  const rows = [
+    ["AB", "AllianceBernstein Holding L.P.  Units"], ["PRT", "PermRock Royalty Trust Units of Beneficial Interest"], ["MARPS", "Marine Petroleum Trust - Units of Beneficial Interest"],
+    ["BSRT", "BSR Real Estate Investment Trust Units"], ["OZ", "Belpointe PREP, LLC Class A Units"], ["AVAL", "Grupo Aval Acciones y Valores S.A. ADR (Each representing 20 preferred shares)"],
+    ["DUKU", "Duke Energy Corporation Corporate Units"], ["HTOEU", "H2O America  - Equity Units"], ["VSECU", "VSE Corporation - Tangible Equity Units"], ["TLNCU", "Talon Capital Corp. - Units"],
+    ["OCACU", "Ocean Capital Acquisition Corporation Units, each consisting of one Class A Ordinary Share, one redeemable Warrant and one Right"],
+    ["IQMXW", "IQM Quantum Computers Oyj - Warrants to purchase American Depositary Shares"],
+    ["RLX", "RLX Technology Inc. American Depositary Shares, each representing the right to receive one (1) Class A ordinary share"],
+  ];
+  const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|N|N|N`)].join("\n");
+  assert.deepEqual(parseSymbols(file).map((s) => [s.symbol, s.name]), [
+    ["AB", "AllianceBernstein Holding L.P."], ["PRT", "PermRock Royalty Trust"], ["MARPS", "Marine Petroleum Trust"], ["BSRT", "BSR Real Estate Investment Trust"],
+    ["OZ", "Belpointe PREP, LLC"], ["AVAL", "Grupo Aval Acciones y Valores S.A."], ["RLX", "RLX Technology Inc."],
+  ]);
+});
+
 test("spin-offs that Yahoo lists as splits aren't counted", () => {
   const ratios = [[4, 1], [3, 2], [21, 20], [1, 8], [1128, 1000], [1196, 1000], [1253, 1000], [1061, 1000]];
   const splits = Object.fromEntries(ratios.map(([numerator, denominator], i) => [i, { date: 86_400 * (i + 1), numerator: numerator!, denominator: denominator! }]));

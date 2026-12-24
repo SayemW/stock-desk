@@ -8,17 +8,21 @@ const EXCHANGES: Record<string, string> = { Q: "Nasdaq", N: "NYSE", A: "NYSE Ame
 /** A bank's debt that follows an index. The exchange doesn't mark it as a fund. */
 const isNote = (security: string) => /\bETNs?\b/.test(security);
 
+/** Units that are a company's own shares: "AllianceBernstein Holding L.P. Units", "PermRock Royalty Trust Units of Beneficial Interest", "Belpointe PREP, LLC Class A Units". */
+const OWN_UNITS = /common units|depositary units|limited partner|\bunits of beneficial interest\b|(\bL\.?P\.?|\bLLC|\btrust)(\s+class [a-z])?\s+units$/i;
+
 /** Whether a listing is something other than a company's (or partnership's) own shares. */
 function notStock(security: string): boolean {
+  if (isNote(security) || /\bwarrants? to purchase\b/i.test(security)) return true;
   // An American depositary share stands for the foreign company's shares, whatever their kind.
-  if (/\bamerican depositary (shares?|receipts?)/i.test(security)) return false;
-  if (isNote(security) || /\b(warrants?|rights?|notes|debentures?)\b/i.test(security)) return true;
+  if (/\bamerican depositary (shares?|receipts?)/i.test(security) || /\bAD[RS]s?\b(?!-)/.test(security)) return false;
+  if (/\b(warrants?|rights?|notes|debentures?)\b/i.test(security)) return true;
   // Bonds, also those a trust has wrapped up in shares of its own. SEC knows them by the company that issued them.
   if (/\bmortgage bonds\b|\bSTRATS\b|\bCorTS\b|\bABS\b.*\bcerts\b|\basset-backed\b/i.test(security)) return true;
   // Not just "preferred": Preferred Bank's common stock is a stock.
   if (/\bpreference shares\b|\bpreferred (stock|shares?|securities|units?|class)\b|\bpreferred\b.*\bfund\b/i.test(security)) return true;
-  // Partnerships' units are their shares; a blank-check company's unit is a bundle.
-  return /\bunits?\b/i.test(security) && !/common units|depositary units|limited partner/i.test(security);
+  // A blank-check company's unit is a bundle, and so is a big company's "Corporate Unit".
+  return /\bunits?\b/i.test(security) && !OWN_UNITS.test(security);
 }
 
 /** The exchange writes "American Depositary Shares", but also "Depository", "Depositary Receipts", "ADS", "Sponsored ADR", a bank's own "SNATS", or only what each stands for. */
@@ -53,6 +57,7 @@ export function parseSymbols(file: string): SymbolInfo[] {
     const name = security
       .replace(/\s+-\s+.*$/, "")
       .replace(/\s+(Class [A-Z] )?(Common Stock|Common Shares|Ordinary Shares|American Depositary Shares|Common Units|Depositary Units).*$/i, "")
+      .replace(/\s+((Class [A-Z] )?Units( of Beneficial Interest)?|ADR \(each representing.*)$/i, "")
       .replace(/(Inc\.|Corporation|Company) New$/, "$1");
     const receipt = isReceipt(security);
     const ordinary = !receipt && /\b(ordinary|common|registered|registry|voting) shares?\b/i.test(security);
