@@ -11,7 +11,7 @@ import type { Bar } from "../src/shared/types.ts";
 import { aggregate, averageVolume } from "../src/shared/series.ts";
 import { readBars, shortBars } from "../src/shared/files.ts";
 import { canBe } from "../src/shared/kept.ts";
-import { hasVolume, NOT_KNOWN } from "../src/shared/volume.ts";
+import { hasVolume, NOT_KNOWN, wholeShares } from "../src/shared/volume.ts";
 
 /** Days that rise and fall by turns, always the same numbers, with a volume of about a million. */
 function days(count: number): Bar[] {
@@ -100,4 +100,9 @@ test("said outright, it counts the same as 0 with a range, and on a flat day as 
   assert.equal(hasVolume(aggregate(flat, "W").at(-1)!), false);
   assert.equal(readBars(shortBars(flat)).at(-1)!.volume, NOT_KNOWN, "the files keep it");
   assert.ok(canBe(flat.at(-1)!), "so does the kept history");
+});
+
+test("a split doesn't make a number of it", () => {
+  for (const ratio of [0.05, 0.5, 1, 4, 20]) assert.equal(wholeShares(NOT_KNOWN * ratio), NOT_KNOWN);
+  assert.deepEqual([wholeShares(0), wholeShares(10.4)], [0, 10]);
 });
