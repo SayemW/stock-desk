@@ -31,6 +31,7 @@ after(() => { server.close(); server.closeAllConnections(); });
 process.env.DATA_DIR = folder;
 process.env.PUBLISHED = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const { covered, lateSince, publishedRanks, publishedState, updatePublished } = await import("../src/server/published.ts");
+const { stocksOf } = await import("../src/server/measures.ts");
 const { openOn } = await import("../src/server/found-splits.ts");
 const { allCompanies } = await import("../src/server/companies.ts");
 const { adjustedOf } = await import("../src/server/adjusted.ts");
@@ -114,6 +115,18 @@ test("a newer day replaces everything at once, and lists stay", async () => {
   tidy();
   // The keys came along: storing a company again must replace it.
   assert.throws(() => db.exec("INSERT INTO companies (symbol, outcome, checked_at) VALUES ('BBB', 'ok', 1)"), /UNIQUE/);
+});
+
+test("the groups' ranks go in and out with the published ratings, and an older build has none", async () => {
+  const at = Date.parse("2026-12-23T18:00:00Z");
+  assert.equal(publishedRanks(at)!.groups, undefined);
+  const groups = { groups: [{ name: "Chips", rank: 1, before: 4 }], of: { AAA: 0 } };
+  publish("2026-12-22", { companies: companies("new"), ratings: Buffer.from(JSON.stringify({ ...JSON.parse(String(ratings(2, "2026-12-22"))), groups })) });
+  assert.equal(await updatePublished(), true);
+  const found = publishedRanks(at)!;
+  assert.deepEqual(found.groups!.get("AAA"), { name: "Chips", rankBefore: 4, group: { rank: 1, of: 1, stocks: 1, score: null } });
+  const read = stocksOf(found, { stocks: new Map([["AAA", { symbol: "AAA", name: "", series: { time: ["2026-12-22"] }, values: {} } as never]]), snapshot: { asOf: null, updated: null } });
+  assert.deepEqual(["groupName", "groupRank", "groupCount", "groupRankGain", "groupStocks", "groupReturn"].map((id) => read.value(0, id)), ["Chips", 1, 1, 3, 1, null]);
 });
 
 test("jumps that the build couldn't explain come along", async () => {

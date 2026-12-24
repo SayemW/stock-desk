@@ -1,6 +1,6 @@
 // Every company's figures and industry, for ratings, screens and industry groups.
-import { covers } from "./bulk.ts";
-import { countable, db } from "./db.ts";
+import { bulkSplits, covers } from "./bulk.ts";
+import { countable, db, lastCached } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
 import { everySplit } from "./old-splits.ts";
 import { yahooShares } from "./share-counts.ts";
@@ -8,12 +8,13 @@ import { companyRecord, filingState } from "./sec.ts";
 import { oldSplits } from "./yahoo.ts";
 import { companyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
+import { basisOf, companyOnShares, newShares, olderOnShares } from "../shared/later-splits.ts";
 import { shortFigures, type OlderFigures, type ShortFigures } from "../shared/older-figures.ts";
 import { hasFigures, isRecent } from "../shared/periods.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import { inSingleShares } from "../shared/share-units.ts";
 import type { Growth } from "../shared/screens.ts";
-import type { AdjustedEps, Company, Period } from "../shared/types.ts";
+import type { AdjustedEps, Company, Period, Split } from "../shared/types.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS companies (
   symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT
@@ -29,7 +30,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-const READING = 8;
+export const READING = 9;
 
 /** Ends what a record was read after where its older splits couldn't be had. */
 const UNKNOWN = " and older ones";
@@ -63,9 +64,15 @@ export function companyStatus(symbols: string[], running: boolean): CompanyStatu
   };
 }
 
+/** How many of today's shares a share of a row's figures has become, by the splits that its prices know. */
+function sharesSince({ filed, checked_at }: Record<string, unknown>, splits: readonly Split[]): number {
+  const basis = splits.length ? basisOf(String(filed)) : null;
+  return basis ? newShares(basis, new Date(Number(checked_at)).toISOString().slice(0, 10), splits) : 1;
+}
+
 /** SEC's share count comes before Yahoo's, and earnings per share are estimated where none are filed. */
-function fromStored(symbol: string, data: string, day: string | undefined): Company {
-  const stored = JSON.parse(data) as Company;
+function fromStored(row: Record<string, unknown>, splits: readonly Split[], day: string | undefined): Company {
+  const symbol = String(row.symbol), stored = companyOnShares(JSON.parse(String(row.data)) as Company, sharesSince(row, splits));
   const company = inSingleShares(day ? companyOn(stored, day) : stored);
   const counted = { ...company, shares: company.shares ?? yahooShares(symbol, day) };
   return estimated(counted, counted);
@@ -74,22 +81,22 @@ function fromStored(symbol: string, data: string, day: string | undefined): Comp
 /** Each of `symbols` whose figures are here, one at a time; with a past `day`, as they were known then. */
 export function* allCompanies(symbols: Iterable<string>, day?: string): Generator<Company> {
   const wanted = new Set(symbols);
-  for (const row of db.prepare("SELECT symbol, data FROM companies WHERE data IS NOT NULL ORDER BY symbol").iterate()) {
+  for (const row of db.prepare("SELECT symbol, filed, checked_at, data FROM companies WHERE data IS NOT NULL ORDER BY symbol").iterate()) {
     const symbol = String(row.symbol);
-    if (wanted.has(symbol)) yield fromStored(symbol, String(row.data), day);
+    if (wanted.has(symbol)) yield fromStored(row, bulkSplits(symbol), day);
   }
 }
 
-/** One company's figures, without going through all of them. */
-export function storedCompany(symbol: string, day?: string): Company | undefined {
-  const row = db.prepare("SELECT data FROM companies WHERE symbol = ? AND data IS NOT NULL").get(symbol);
-  return row && fromStored(symbol, String(row.data), day);
+/** One company's figures, without going through all of them. `splits`: those of the prices they're shown with. */
+export function storedCompany(symbol: string, day?: string, splits: readonly Split[] = bulkSplits(symbol)): Company | undefined {
+  const row = db.prepare("SELECT symbol, filed, checked_at, data FROM companies WHERE symbol = ? AND data IS NOT NULL").get(symbol);
+  return row && fromStored(row, splits, day);
 }
 
 /** The quarters and years from before those in `storedCompany`. */
-export function olderFigures(symbol: string): ShortFigures | null {
-  const data = db.prepare("SELECT older FROM companies WHERE symbol = ?").get(symbol)?.older;
-  return data ? JSON.parse(String(data)) as ShortFigures : null;
+export function olderFigures(symbol: string, splits: readonly Split[] = bulkSplits(symbol)): ShortFigures | null {
+  const row = db.prepare("SELECT filed, checked_at, older FROM companies WHERE symbol = ?").get(symbol);
+  return row?.older ? olderOnShares(JSON.parse(String(row.older)) as ShortFigures, sharesSince(row, splits)) : null;
 }
 
 /** A failure keeps the figures there already. */
@@ -112,6 +119,14 @@ export function announcedDays(symbol?: string): Map<string, string> {
   }));
 }
 
+/** What `filingState` said when a company's figures were read; null where that's no use any more. */
+export function knownState(symbol: string): Awaited<ReturnType<typeof filingState>> {
+  const row = db.prepare("SELECT filed, json_extract(data, '$.sic') AS sic, json_extract(data, '$.industry') AS industry FROM companies WHERE symbol = ? AND outcome = 'ok'").get(symbol);
+  const cik = lastCached<number>(`cik:2:${symbol}`), [reading, report, announced] = String(row?.filed).split(" ");
+  if (!row || !cik || reading !== String(READING) || report === undefined || announced === undefined) return null;
+  return { cik, sic: String(row.sic ?? ""), industry: String(row.industry ?? ""), latest: `${report} ${announced}` };
+}
+
 type CompanyRecord = Awaited<ReturnType<typeof companyRecord>>;
 
 export interface Source {
@@ -119,6 +134,8 @@ export interface Source {
   oldSplits: typeof oldSplits;
   record: (...asked: Parameters<typeof companyRecord>) => Promise<Omit<CompanyRecord, "older"> & { older?: OlderFigures }>;
 }
+
+export const FROM_SEC: Source = { state: filingState, record: companyRecord, oldSplits };
 
 interface Options {
   source?: Source;
@@ -200,7 +217,7 @@ function due(symbols: string[], before: ReadonlyMap<string, Stored>, since: numb
 /** Brings each company up to date. Figures are fetched again after a new filing or a split. */
 export async function downloadCompanies(
   symbols: string[],
-  { source = { state: filingState, record: companyRecord, oldSplits }, workers = 2, each = EACH, pause = PAUSE, since = Date.now() - FRESH, progress }: Options = {},
+  { source = FROM_SEC, workers = 2, each = EACH, pause = PAUSE, since = Date.now() - FRESH, progress }: Options = {},
 ): Promise<void> {
   const before = new Map(
     db.prepare("SELECT symbol, outcome, filed, checked_at FROM companies").all().map((r) => [String(r.symbol), r]),

@@ -7,6 +7,7 @@ import { evaluateScreen, scarce } from "./run-screen.ts";
 import { describe } from "./screen-rules.ts";
 import type { SavedScreen } from "./stored-screens.ts";
 import { api } from "./api.ts";
+import { loadLater } from "./build.ts";
 import { el } from "./format.ts";
 import { enc } from "./kept.ts";
 
@@ -15,7 +16,8 @@ const KEPT = "report";
 async function runScreen({ id, name, rules }: SavedScreen, active: () => boolean): Promise<Report & { scarce: string }> {
   const result = await evaluateScreen(rules, ROW_MEASURES, active, [id]);
   const few = [...scarce(result)].map((i) => describe(rules[i]!));
-  return { scarce: few.length ? `Hardly any stock has a figure for: ${few.join("; ")}` : "", title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.total, complete: !!result.asOf };
+  const there = result.waiting && (await loadLater()).stillComing(result, rules);
+  return { scarce: there || (few.length ? `Hardly any stock has a figure for: ${few.join("; ")}` : ""), title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.expected ?? result.total, complete: !!result.asOf && !result.expected };
 }
 
 async function load(name: string, screen: ReturnType<ReturnType<typeof setupScreens>>, active: () => boolean): Promise<Report> {
@@ -100,14 +102,15 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
 
 /** What stands beside the name and the number of stocks: only what is out of the ordinary. The rest shows when pointed at. */
 export function caption(report: Report & { scarce?: string }, screen: boolean): [string, string] {
-  if (!report.asOf) return ["No prices yet", `${report.title}: no prices to look at yet. Try again when the download is further on.`];
-  const coverage = screen ? `of ${report.covered} with prices` : report.eligible === undefined
-        ? `in ${report.covered} of ${report.expected} stocks`
-        : `among ${report.eligible} with all required values · ${report.covered} of ${report.expected} with prices`;
+  if (!report.asOf) return ["No prices yet", `${report.title}: no prices yet. Try again soon.`];
+  const { covered, expected, eligible, complete } = report, part = `${covered} of ${expected}`;
+  const coverage = screen ? `of ${complete ? covered : part} with prices` : eligible === undefined
+        ? `in ${part} stocks`
+        : `among ${eligible} with all required values · ${part} with prices`;
   const waiting = report.rows.filter((r) => r.awaiting).length;
   const without = waiting ? `${waiting} without the new figures yet` : "";
   return [
-    [report.complete ? "" : "Partial", without, report.scarce].filter(Boolean).join(" · "),
-    `${report.title}: ${report.rows.length} found ${coverage}${without && ` · ${without}`} · ${report.asOf}${report.complete ? "" : " (download not complete)"}`,
+    [complete ? "" : `Partial${covered < expected ? `: ${part} stocks` : ""}`, without, report.scarce].filter(Boolean).join(" · "),
+    `${report.title}: ${report.rows.length} found ${coverage}${without && ` · ${without}`} · ${report.asOf}`,
   ];
 }

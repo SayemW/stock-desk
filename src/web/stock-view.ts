@@ -1,13 +1,13 @@
 // The stock being looked at: its name, chart, header, ratings, fiscal years and side panel.
-import { isGroup } from "../shared/industry.ts";
-import { INDEXES } from "../shared/market.ts";
 import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import type { Rated } from "../shared/strength.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import { withOlder } from "../shared/older.ts";
 import type { Outside } from "../shared/outside-hours.ts";
-import { joined, onDailyShares, type Every, type Intraday } from "../shared/intraday.ts";
-import type { Bar, Financials, History, SymbolInfo } from "../shared/types.ts";
+import { percentChange } from "../shared/series.ts";
+import type { Trade } from "../shared/trades.ts";
+import { joined, onDailyShares, withTrades, type Every, type Intraday } from "../shared/intraday.ts";
+import type { Bar, Financials, History } from "../shared/types.ts";
 import { api } from "./api.ts";
 import type { Frame } from "./arrangement.ts";
 import type { makeChart } from "./chart.ts";
@@ -15,13 +15,15 @@ import { dayText } from "./format.ts";
 import { $ } from "./dom.ts";
 import { makeHeader } from "./header.ts";
 import { fromFiles } from "./files.ts";
-import { enc, get, getGroups, getHistory, getIndex, getWhole } from "./kept.ts";
+import { enc, forget, forgetValues, get, getHistory, getIndex, getValues, getWhole, infoOf } from "./kept.ts";
 import { anotherDay } from "./intraday-chart.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
+import { keepOutside } from "./outside.ts";
 import { addressOf, pastDay } from "./past.ts";
 import { NONE, type Rankings } from "./rankings.ts";
 import { ratingsMessage, showRatings, showYears } from "./ratings.ts";
+import { makeToday } from "./today.ts";
 
 interface Parts {
   chart: ReturnType<typeof makeChart>;
@@ -38,14 +40,6 @@ interface Parts {
 const isIndex = (symbol: string) => symbol.startsWith("^");
 
 
-const infoOf = async (symbol: string) => {
-  if (isGroup(symbol)) return { name: (await getGroups().catch(() => null))?.groups.find((g) => g.symbol === symbol)?.name ?? "", exchange: "industry group" };
-  const index = INDEXES.find((i) => i.symbol === symbol);
-  if (index) return { name: index.name, exchange: "index" };
-  const found = await get<SymbolInfo[]>(`search?q=${enc(symbol)}`).catch(() => []);
-  return found.find((s) => s.symbol === symbol);
-};
-
 interface Current {
   history: History;
   figures: Financials | null;
@@ -61,8 +55,13 @@ const intradayPath = (symbol: string, every: Every) => `intraday/${enc(symbol)}?
 /** How often newer bars within the day are asked for, in ms. */
 const MINUTES = 20_000;
 
-/** Whether nothing has traded since. */
-const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low && a.partial === b.partial;
+/** How long trades are held for the minutes, whose answers can be a minute old, in ms. */
+const RECENT = 120_000;
+/** An answer about the minutes may miss the last trades before it was fetched, by so many ms. */
+const BEHIND = 10_000;
+
+/** Whether nothing has traded since. An opening price that isn't known in both is the same. */
+const same = (a: Bar | undefined, b: Bar | undefined) => !!a && !!b && a.time === b.time && Object.is(a.open, b.open) && a.close === b.close && a.volume === b.volume && a.high === b.high && a.low === b.low && a.partial === b.partial;
 
 export class StockView {
   symbol = "";
@@ -71,8 +70,8 @@ export class StockView {
   #current: Current | null = null;
   #values: StockValues | string | null = null;
   #rankings = NONE;
-  /** The latest that came of the stock's day, which may be here before its other prices. */
-  #today: Today | null = null;
+  /** What came of today's prices, which may be here before a stock's others. */
+  #days = makeToday();
   /** Goes up with each opening: what an earlier one still brings, or that it failed, says nothing any more. */
   #opened = 0;
   /** Why there is no earnings rating, once that was asked for. */
@@ -118,12 +117,16 @@ export class StockView {
     const found = await getHistory(next).catch((error: Error) => error.message);
     if (opened !== this.#opened) return;
     if (typeof found === "string") return this.#fail(found);
-    const history = (!pastDay() && this.#today?.symbol === next && withToday(found, this.#today)) || found;
+    const today = pastDay() ? null : this.#days.since(found);
+    const history = (today && withToday(found, this.onto(today))) || found;
     this.#current = { history, figures: null };
     this.#showPrices(history);
     // Prices show at once; the rest follows as it comes.
     await Promise.all([this.redraw(), this.#loadTitle(history), this.#loadRanks(), this.#loadFigures(history)]);
   }
+
+  /** The S&P 500 at its latest price, or the strength line would end a day before the bars. */
+  #withIndex = (index: History | null) => (index && this.#index && !pastDay() && withPrice(index, this.#index)) || index;
 
   async redraw() {
     const asked = this.#current;
@@ -134,7 +137,7 @@ export class StockView {
     // Another stock or timeframe may have come meanwhile, and draws itself.
     if (!asked || asked !== this.#current || typeof timeframe === "number") return;
     $("#chartside").classList.remove("waiting");
-    this.#parts.chart.show(asked.history, index, asked.figures, timeframe);
+    this.#parts.chart.show(asked.history, this.#withIndex(index), asked.figures, timeframe);
     // Two years are few weeks and hardly any months.
     if (timeframe !== "D") void this.#reachBack();
   }
@@ -156,14 +159,16 @@ export class StockView {
   }
 
   async #drawIntraday(asked: Current, every: Every) {
-    const { symbol } = asked.history;
+    const { symbol } = asked.history, now = Date.now();
     const found = await get<Intraday>(intradayPath(symbol, every)).catch((error: Error) => error.message);
     if (asked !== this.#current || every !== this.#parts.timeframe()) return;
     const none = { symbol, every, previousClose: null, bars: [], fetchedAt: "" };
     $("#status").textContent = typeof found === "string" ? found : "";
     asked.within = typeof found === "string" ? none : onDailyShares(found, asked.history.bars);
+    // Just fetched, they needn't be asked for again with the next price. Those kept from an earlier look are, and where there are none.
+    if (asked.within.bars.length) this.#minutesAsked = Math.min(now, Date.parse(asked.within.fetchedAt));
     $("#chartside").classList.remove("waiting");
-    this.#parts.chart.showIntraday(asked.within, asked.history.bars);
+    this.#parts.chart.showIntraday(this.#withRecent(asked.within), asked.history.bars);
   }
 
   /** The bars since the last one held, which was still trading. On another day all of them, as a split may have come. */
@@ -178,9 +183,10 @@ export class StockView {
     const whole = anotherDay(held.bars, newer?.bars ?? []);
     if (whole) newer = await api<Intraday>(path).catch(() => null);
     if (!newer?.bars.length || asked !== this.#current || asked.within !== held || held.every !== this.#parts.timeframe()) return;
-    asked.within = onDailyShares(whole ? newer : { ...held, bars: joined(held.bars, newer.bars) }, asked.history.bars);
-    if (whole) this.#parts.chart.showIntraday(asked.within, asked.history.bars);
-    else this.#parts.chart.updateIntraday(asked.within, asked.history.bars);
+    asked.within = onDailyShares(whole ? newer : { ...newer, previousClose: held.previousClose, bars: joined(held.bars, newer.bars) }, asked.history.bars);
+    const shown = this.#withRecent(asked.within);
+    if (whole) this.#parts.chart.showIntraday(shown, asked.history.bars);
+    else this.#parts.chart.updateIntraday(shown, asked.history.bars);
   }
 
   /** A price outside regular trading, or none to have the band look again at those there are. */
@@ -188,15 +194,62 @@ export class StockView {
 
   /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
   /** `asked`: the stock whose bar the question was about, null for an answer about the rows. */
-  update({ today, quotes, outside }: LiveAnswer, asked: string | null) {
+  update({ today: next, quotes, outside, outsides }: LiveAnswer, asked: string | null) {
+    outsides?.forEach(keepOutside);
     if (asked) this.#header.outside(outside);
     const index = quotes[INDEX], indexMoved = !!index && index.price !== this.#index?.price;
     this.#index = index ?? this.#index;
-    this.#today = today ?? this.#today;
-    if (this.#current?.history.symbol !== this.symbol || this.#today?.symbol !== this.symbol) return;
-    if (today) this.#join(this.#current, today, indexMoved);
+    // Where the open stock has traded since, the row's price is that trade: taken for the server's, the highs and lows before it would be lost.
+    const { [this.symbol]: mine, ...others } = quotes;
+    this.#days.hear({ today: next, quotes: mine && !this.quote()[this.symbol] ? quotes : others });
+    const { today } = this;
+    if (this.#current?.history.symbol !== this.symbol) return;
+    if (!today) return;
+    // The row's price may have come after the stock was opened, and moves the day until the stock's own answer is there.
+    if (next?.symbol === this.symbol || this.#days.isRows(this.#current.history)) this.#join(this.#current, this.onto(today), indexMoved);
     // Only beside today's bar: the strength line would else end on the index's price of now over the stock's of before.
     else if (indexMoved) void this.#moveChart(this.#index);
+  }
+
+  hear(quotes: Record<string, LiveQuote>) {
+    this.#days.hear({ today: null, quotes });
+  }
+
+  /** Puts the trades heard since on top of what the server said. There are none until the page is connected to the stream. */
+  onto = (today: Today) => today;
+
+  get today() {
+    return this.#days.of(this.symbol);
+  }
+
+  /** The bars within the day with the trades of just now, which the server's answer may not have yet. */
+  #withRecent(prices: Intraday): Intraday {
+    const from = Date.parse(prices.fetchedAt) - BEHIND;
+    return { ...prices, bars: withTrades(prices.bars, prices.every, this.#recent.filter(({ symbol, at }) => symbol === prices.symbol && at > from)) };
+  }
+
+  /** The open stock has traded: only its latest bar is drawn, as this comes a few times a second. False where there's no bar of today to put it on. */
+  traded(trades: readonly Trade[]): boolean {
+    const current = this.#current, { today } = this;
+    this.#recent = [...this.#recent, ...trades].filter(({ at }) => at > Date.now() - RECENT);
+    // Its prices are on their way, and get the trades with them.
+    if (current?.history.symbol !== this.symbol) return true;
+    if (!today || today.bar.time !== trades.at(-1)?.day) return false;
+    const joined = withToday(current.history, this.onto(today));
+    if (!joined) return false;
+    current.history = joined;
+    this.#showLatest(joined);
+    this.#parts.moved(joined);
+    this.#parts.chart.traded(joined, trades);
+    return true;
+  }
+
+  /** The open stock's latest trade as the table has prices; nothing where the server's answer is the latest. */
+  quote(): Record<string, LiveQuote> {
+    const said = this.today, now = said && this.onto(said);
+    if (!now || now === said) return {};
+    const { bar: { close: price, high, low, volume }, previousClose, at } = now;
+    return { [now.symbol]: { price, change: previousClose ? percentChange(price, previousClose) : null, at, traded: true, soFar: { high, low, volume } } };
   }
 
   #join(current: Current, today: Today, indexMoved: boolean) {
@@ -238,12 +291,26 @@ export class StockView {
 
   setRankings(next: Rankings) {
     this.#rankings = next;
+    forgetValues();
     this.#showRanks();
-    if (this.#current?.history.symbol === this.symbol) void this.#loadRanks();
+    if (this.#current?.history.symbol !== this.symbol) return;
+    void this.#loadRanks();
+    if (this.#current.figures?.coming) void this.#lookAgain(this.#current);
+  }
+
+  /** At the very first start the companies' figures arrive after the page, which asks how far everything is anyway. */
+  async #lookAgain(asked: Current) {
+    await this.#loadFigures(asked.history);
+    if (asked !== this.#current || asked.figures?.coming) return;
+    // What else was answered without them.
+    forget();
+    for (const id of ["numbers", "industry"]) this.#parts.panels.refresh(id);
   }
 
   /** The S&P 500's latest price: it comes with the rows' answers. */
   #index: LiveQuote | undefined;
+
+  #recent: Trade[] = [];
 
   /** When the bars within the day were last asked for. */
   #minutesAsked = 0;
@@ -284,7 +351,7 @@ export class StockView {
     this.#parts.chart.setResults(this.symbol, day(measured?.expected), measured?.resultsFiled === false ? day(measured.reported) : null);
     const waiting = prices && !prices.complete && typeof values !== "string" && measured?.strength12 == null;
     showRatings($("#ratings"), values, waiting ? ratingsMessage(prices) : "", this.#unrated ?? undefined);
-    this.#header.measured(measured ?? {});
+    this.#header.measured(typeof values === "object" ? values : null);
   }
 
   /** The ratings are ranked on the server; a stock it hasn't reached is measured there now. */
@@ -292,7 +359,7 @@ export class StockView {
     const asked = this.symbol;
     const found = isIndex(asked)
       ? "An index has no ratings."
-      : await api<StockValues>(`values/${enc(asked)}`).catch((error: Error) => error.message);
+      : await getValues(asked).catch((error: Error) => error.message);
     if (this.symbol !== asked) return;
     this.#values = found;
     this.#unrated = null;

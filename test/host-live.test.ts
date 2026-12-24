@@ -42,6 +42,15 @@ test("the open stock and the rows are answered as at home, and what is fresh isn
   assert.deepEqual(counted, ["ann", "ann"]);
 });
 
+test("the rows' prices before the open are kept for the better part of a minute", async () => {
+  const { ask, asked, state } = open();
+  state.now = Date.parse("2026-12-23T13:00:00Z");
+  assert.equal((await ask({ symbols: ["AAPL", "NVDA"], open: null })).status, 200);
+  assert.deepEqual(asked.map(([url, seconds]) => [url.includes("/spark?"), url.includes("includePrePost=true"), seconds]), [[true, true, 50]]);
+  await ask({ symbols: ["NVDA"], open: null });
+  assert.equal(asked.length, 1);
+});
+
 test("a call never waits for another's request", async () => {
   const { ask, asked, hold } = open();
   let go = () => {};
@@ -65,6 +74,19 @@ test("after a refusal by Yahoo nobody asks for five minutes, and the answer is w
   state.now += 5 * 60_000;
   state.status = 200;
   await ask({ symbols: ["MSFT"], open: null });
+  assert.equal(asked.length, 2);
+});
+
+test("after an answer that failed on the way it's asked again five seconds later", async () => {
+  const { ask, asked, state } = open();
+  state.status = 502;
+  assert.equal((await ask({ symbols: ["AAPL"], open: null })).status, 200);
+  state.status = 200;
+  state.now += 4900;
+  await ask({ symbols: ["AAPL"], open: null });
+  assert.equal(asked.length, 1);
+  state.now += 100;
+  assert.ok("AAPL" in ((await (await ask({ symbols: ["AAPL"], open: null })).json()) as { quotes: object }).quotes);
   assert.equal(asked.length, 2);
 });
 

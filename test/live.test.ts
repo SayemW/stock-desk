@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HttpError } from "../src/server/fetch.ts";
-import { makeLive, parseSpark, readRequest } from "../src/server/live.ts";
+import { FRESH, makeLive, parseSpark, readRequest } from "../src/server/live.ts";
 import { patient } from "../src/server/patient.ts";
+import { outsidesUrl } from "../src/shared/outside-hours.ts";
+import { sparkUrl } from "../src/shared/spark.ts";
 import { atPrice, clockTime, newestAt, phaseAt, settledAt, splitSince, withPrice, withToday, type LiveAnswer, type Phase } from "../src/shared/live.ts";
+import { sessionBefore } from "../src/shared/calendar.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -14,7 +17,7 @@ const spark = (symbol: string, price: number, when: number) => ({ symbol, respon
   timestamp: [when / 1000], indicators: { quote: [{ close: [price] }] },
 }] });
 const chart = (when: number) => ({ chart: { result: [{
-  meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose: 100, currentTradingPeriod: { regular: { end: at("2026-12-22T21:00:00Z") / 1000 } } },
+  meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose: 100, regularMarketTime: when / 1000, currentTradingPeriod: { regular: { end: at("2026-12-22T21:00:00Z") / 1000 } } },
   timestamp: [when / 1000],
   indicators: { quote: [{ open: [101], high: [104], low: [99], close: [103], volume: [5000] }] },
 }] } });
@@ -53,9 +56,31 @@ test("reads a price and its change, and leaves out what has none", () => {
   const empty = { symbol: "EMPTY", response: [{ meta: {}, timestamp: [1], indicators: { quote: [{ close: [null] }] } }] };
   const answer = { spark: { result: [spark("BRK-B", 110, TRADING), empty] } };
   const quote = { price: 110, change: 10, at: TRADING };
-  assert.deepEqual([...parseSpark(["BRK.B", "GONE", "EMPTY"], answer, false)], [["BRK.B", quote]]);
+  assert.deepEqual([...parseSpark(["BRK.B", "GONE", "EMPTY"], answer, false)], [["BRK.B", { ...quote, soFar: { high: 112, low: 99, volume: 7000 } }]]);
   assert.deepEqual([...parseSpark(["BRK.B"], answer, true)], [["BRK.B", { ...quote, whole: { close: 110, high: 112, low: 99, volume: 7000 } }]]);
   assert.equal(parseSpark(["A"], { spark: { result: null } }, true).size, 0);
+});
+
+test("in the evening an index's volume that is only a part comes as not known, by its bar and by its row", async () => {
+  const days: string[] = [], evening = at("2026-12-23T22:10:00Z");
+  for (let day = "2026-12-23"; days.length < 22; day = sessionBefore(day)) days.unshift(day);
+  const month = (last: number, lost = false) => {
+    const kept = days.filter((day) => !lost || day !== "2026-12-22"), list = (value: number) => kept.map(() => value);
+    return { chart: { result: [{ meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose: 50, regularMarketTime: at("2026-12-23T21:31:24Z") / 1000, currentTradingPeriod: { regular: { end: at("2026-12-23T21:00:00Z") / 1000 } } },
+      timestamp: kept.map((day) => at(`${day}T14:30:00Z`) / 1000), indicators: { quote: [{ open: list(100), high: list(112), low: list(99), close: list(100).with(-1, 103), volume: list(5500).with(-1, last) }] } }] } };
+  };
+  const look = async (last: number, lost = false) => {
+    const urls: string[] = [], client = patient(async (url) => {
+      urls.push(url);
+      return Response.json(url.includes("/chart/") ? month(last, lost) : { spark: { result: [spark("^GSPC", 103, evening)] } });
+    }, () => evening);
+    const { today, quotes } = await makeLive(client, () => evening)({ symbols: ["^GSPC"], open: "^GSPC" });
+    assert.ok(urls.some((url) => url.includes("range=1mo")));
+    return [today!.bar.time, today!.bar.volume, today!.previousClose, quotes["^GSPC"]!.whole!.volume, quotes["^GSPC"]!.change];
+  };
+  assert.deepEqual(await look(2130), ["2026-12-23", 0, 100, 0, 3]);
+  assert.deepEqual(await look(3600), ["2026-12-23", 3600, 100, 0, 3], "a quiet day");
+  assert.deepEqual(await look(2130, true), ["2026-12-23", 0, null, 0, 3], "after a lost day the close before isn't there to compare with");
 });
 
 test("checks what is asked for", () => {
@@ -65,13 +90,21 @@ test("checks what is asked for", () => {
   }
 });
 
+test("the open stock's price has the time of its bar, which is asked for more often than the rows", async () => {
+  const { state, live } = fake(), ask = async () => (await live({ symbols: ["S0", "S1"], open: "S0" })).quotes;
+  await ask();
+  state.now += 6000;
+  const { S0, S1 } = await ask();
+  assert.deepEqual([S0!.at, S1!.at], [TRADING + 6000, TRADING].map((when) => Math.floor(when / 1000) * 1000));
+});
+
 test("asks in batches of 20, for the open stock again after five seconds and for the others after twenty", async () => {
   const { state, live } = fake();
   const symbols = Array.from({ length: 45 }, (_, i) => `S${i}`);
   const answer = await live({ symbols, open: "S0" });
   assert.equal(state.urls.length, 4, "three batches and the open stock");
   assert.equal(Object.keys(answer.quotes).length, 45);
-  assert.deepEqual(answer.today, { symbol: "S0", bar: { time: "2026-12-22", open: 101, high: 104, low: 99, close: 103, volume: 5000, partial: true }, previousClose: 100 });
+  assert.deepEqual(answer.today, { symbol: "S0", bar: { time: "2026-12-22", open: 101, high: 104, low: 99, close: 103, volume: 5000, partial: true }, previousClose: 100, at: TRADING });
   state.now += 4000;
   await live({ symbols, open: "S0" });
   assert.equal(state.urls.length, 4);
@@ -90,6 +123,28 @@ test("an arrow key held down asks for no more than thirty at once and one a seco
     state.now += 300;
   }
   assert.ok(state.urls.length > 80 && state.urls.length <= 91, `${state.urls.length} in a minute`);
+});
+
+test("a step to the next stock takes one request, and its row has the same price", async () => {
+  const { state, live } = fake();
+  const { quotes } = await live({ symbols: ["NVDA"], open: "NVDA" });
+  assert.equal(state.urls.length, 1);
+  assert.deepEqual(quotes.NVDA, { price: 103, change: 3, at: TRADING, soFar: { high: 104, low: 99, volume: 5000 } });
+  // Left again, it's a row like the others, with a price that is still fresh.
+  assert.equal((await live({ symbols: ["NVDA"], open: null })).quotes.NVDA?.price, 103);
+  assert.equal(state.urls.length, 1);
+});
+
+test("when little is left the open stock comes before the rows", async () => {
+  const { state, live } = fake();
+  for (let i = 0; i < 25; i++) await live({ symbols: [`R${i}`], open: null });
+  assert.equal(state.urls.length, 20, "the last ten aren't for rows");
+  for (let i = 0; i < 12; i++) await live({ symbols: [], open: `S${i}` });
+  assert.equal(state.urls.length, 30);
+  state.now += 1000;
+  await live({ symbols: ["R30"], open: "S20" });
+  assert.equal(state.urls.length, 31);
+  assert.ok(state.urls.at(-1)!.includes("/chart/S20"));
 });
 
 test("a stock without a bar is asked for no more often than others", async () => {
@@ -115,19 +170,19 @@ test("two tabs asking at once share the requests", async () => {
   assert.equal(state.urls.length, 1);
 });
 
-test("asks nothing while the market is closed, and once after the close", async () => {
-  const { state, live } = fake(at("2026-12-22T13:00:00Z"));
+test("asks for no price of the day while the market is closed, and once after the close", async () => {
+  const { state, live } = fake(at("2026-12-22T13:00:00Z")), ofDay = () => state.urls.filter((url) => url.includes("interval=1d"));
   assert.deepEqual(await live({ symbols: ["AAPL"], open: null }), { phase: "closed", quotes: {}, today: null });
-  assert.equal(state.urls.length, 0);
+  assert.equal(ofDay().length, 0);
   state.now = at("2026-12-22T21:09:50Z");
   state.traded = at("2026-12-22T21:00:00Z");
   await live({ symbols: ["AAPL"], open: null });
   state.now = at("2026-12-22T21:10:20Z");
   await live({ symbols: ["AAPL"], open: null });
-  assert.equal(state.urls.length, 2);
+  assert.equal(ofDay().length, 2);
   state.now = at("2026-12-23T02:00:00Z");
   assert.equal((await live({ symbols: ["AAPL"], open: null })).quotes.AAPL?.price, 105);
-  assert.equal(state.urls.length, 2);
+  assert.equal(ofDay().length, 2);
 });
 
 test("a stock that hasn't traded today has no live price", async () => {
@@ -155,6 +210,36 @@ test("a refusal stops requests for five minutes, then ten, and keeps the last pr
   state.now += 9 * 60_000;
   await live(wanted);
   assert.equal(state.urls.length, 6);
+});
+
+test("an answer that fails on the way stops requests for five seconds, then ten", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { state, live } = fake(), wanted = { symbols: ["AAPL"], open: null };
+  const asksAfter = async (ms: number) => {
+    const before = state.urls.length;
+    state.now += ms;
+    await live(wanted);
+    return state.urls.length > before;
+  };
+  for (const fail of [new HttpError(502, "Yahoo answered 502"), new TypeError("fetch failed")]) {
+    state.fail = fail;
+    assert.deepEqual([await asksAfter(60_000), await asksAfter(4900), await asksAfter(100), await asksAfter(9900)], [true, false, true, false]);
+    state.fail = null;
+    assert.ok(await asksAfter(100));
+  }
+});
+
+test("a refusal among failures stops requests for five minutes, whichever comes first", async (t) => {
+  t.mock.method(console, "error", () => {});
+  for (const order of [[502, 429], [429, 502]]) {
+    let now = TRADING;
+    const client = patient((status) => Promise.reject(new HttpError(Number(status), "failed")), () => now);
+    await Promise.all(order.map((status) => client.ask(String(status), () => {})));
+    now += 5 * 60_000 - 1;
+    assert.equal(client.ready(), false);
+    now += 1;
+    assert.equal(client.ready(), true);
+  }
 });
 
 test("a stock Yahoo doesn't know doesn't stop the others", async (t) => {
@@ -244,4 +329,14 @@ test("a new high or low counts as the year's, and a split doesn't move the marke
   const split = atPrice({ values: stored, priceDay: "2026-12-21" }, { price: 25, change: 0, day: "2026-12-22" });
   assert.deepEqual([split.marketValue, split.offHigh], [5000, -5]);
   assert.deepEqual(atPrice({ values: { price: null, marketValue: 5 }, priceDay: "2026-12-21" }, { price: 25, change: null, day: "2026-12-22" }), { price: 25, change: null });
+});
+
+test("each round of the rows asks Yahoo under a new address, as its own store keeps an answer for minutes", () => {
+  const at = (ms: number) => sparkUrl(["AAPL", "BRK-B"], TRADING + ms), outside = (ms: number) => outsidesUrl(["AAPL"], TRADING + ms);
+  assert.notEqual(at(0), at(FRESH.rows));
+  assert.notEqual(outside(0), outside(55_000));
+  // Those who ask close together share one answer in the host's store.
+  const start = Math.ceil(TRADING / 15_000) * 15_000 - TRADING;
+  assert.equal(at(start), at(start + 14_999));
+  assert.notEqual(at(start), at(start + 15_000));
 });

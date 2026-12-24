@@ -56,3 +56,91 @@ test("an alert on a group, from when one could be set, says that it isn't checke
   await rows.nth(1).waitFor();
   assert.deepEqual((await rows.allInnerTexts()).map((text) => /Not checked/.test(text)), [true, false]);
 });
+
+test("at home a test message is shown by the page itself, and where it isn't allowed the panel says so", async () => {
+  await page.tab.evaluate(() => {
+    const shown: string[] = [];
+    // Neither a test's browser nor its worker has a place to show one.
+    class Shown { static permission = "denied"; constructor(title: string) { shown.push(title); } }
+    Object.assign(window, { Notification: Shown, shown });
+    ServiceWorkerContainer.prototype.getRegistration = () => Promise.resolve(undefined);
+  });
+  const button = page.tab.getByRole("button", { name: "Send a test message" }), said = page.tab.locator("#panel [role=status]");
+  await button.click();
+  await said.filter({ hasText: "switched off for this page" }).waitFor();
+  await page.tab.evaluate(() => { (Notification as unknown as { permission: string }).permission = "granted"; });
+  await button.click();
+  await said.filter({ hasText: "Do Not Disturb" }).waitFor();
+  assert.deepEqual(await page.tab.evaluate(() => (window as unknown as { shown: string[] }).shown), ["Test message"]);
+});
+
+/** How much of the latest bars is seen: the pixels in their two colours beside the scale. */
+async function ofBars(): Promise<number> {
+  await page.tab.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const { x, y, width, height } = (await page.tab.locator("#chart").boundingBox())!;
+  const shot = await page.tab.screenshot({ clip: { x: x + width - 140, y, width: 75, height: height * 0.7 } });
+  return page.tab.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data: all } = context.getImageData(0, 0, image.width, image.height), colours = ["0,112,94", "214,0,7"];
+    let count = 0;
+    for (let i = 0; i < all.length; i += 4) if (colours.includes(all.slice(i, i + 3).join())) count++;
+    return count;
+  }, shot.toString("base64"));
+}
+
+test("an alert at the price of now leaves the latest bars to be seen", async () => {
+  const { symbol } = STOCKS[0]!, { bars } = (await (await fetch(`${desk.site}api/history/${symbol}`)).json()) as { bars: { close: number }[] };
+  const target = bars.at(-1)!.close, seen: number[] = [];
+  await page.open(`${desk.site}#${symbol}`);
+  for (const alerts of [[], [{ symbol, kind: "price", above: true, target, since: 1, met: { at: Date.now(), price: target, level: target } }]]) {
+    await page.tab.evaluate((all) => localStorage.setItem("stock-desk:alerts", all), JSON.stringify(alerts));
+    await page.tab.reload();
+    await page.tab.waitForSelector("#chartside:not(.waiting) #legend span", { state: "attached" });
+    seen.push(await ofBars());
+  }
+  assert.ok(seen[0]! > 20, `the bars are where the test looks: ${seen[0]} pixels`);
+  assert.equal(seen[1], seen[0]);
+});
+
+test("with a panel open the line over the chart has two rows, and neither the block nor the tools lie over it", async () => {
+  await page.open(`${desk.site}#${STOCKS[5]!.symbol}`);
+  await page.tab.waitForFunction(() => /Composite\s*\d/.test(document.querySelector("#ratings")?.textContent ?? "") && /200 avg/.test(document.querySelector("#legend")?.textContent ?? ""));
+  if (await page.tab.locator("#panel").isHidden()) await page.tab.locator('#strip [data-panel="alerts"]').click();
+  const { x, y, width, height } = (await page.tab.locator("#chart").boundingBox())!;
+  await page.tab.mouse.move(x + width * 0.7, y + height * 0.6);
+  await page.tab.locator("#legend").waitFor();
+  await page.tab.waitForFunction(() => document.querySelector<HTMLElement>("#chartside")!.style.getPropertyValue("--tools"));
+  const lies = () => page.tab.evaluate(() => {
+    const over = ["#block", "#charttools"].map((id) => document.querySelector(id)!.getBoundingClientRect());
+    const pieces = [...document.querySelectorAll("#legend > *")].flatMap((part) => [...part.getClientRects()]);
+    return {
+      rows: new Set(pieces.map((piece) => Math.round((piece.top + piece.bottom) / 2 / 8))).size,
+      under: pieces.filter((piece) => over.some((box) => piece.left < box.right && piece.right > box.left && piece.top < box.bottom && piece.bottom > box.top)).length,
+    };
+  });
+  assert.deepEqual(await lies(), { rows: 2, under: 0 });
+  // Other computers have wider letters, and the block is as wide as they make it.
+  await page.tab.evaluate(() => { document.querySelector<HTMLElement>("#figures")!.style.paddingRight = "50px"; });
+  await page.tab.waitForTimeout(100);
+  assert.equal((await lies()).under, 0);
+  // Another stock compared has a line of its own there, which covers no more than its text.
+  await page.tab.locator('#compare button').first().click();
+  await page.tab.getByLabel("Compare with another stock or index").fill(STOCKS[1]!.symbol);
+  await page.tab.keyboard.press("Enter");
+  await page.tab.waitForFunction(() => document.querySelector("#legend > div"));
+  await page.tab.keyboard.press("Escape");
+  await page.tab.mouse.move(x + width * 0.7, y + height * 0.6);
+  await page.tab.locator("#legend").waitFor();
+  assert.equal((await lies()).under, 0);
+  const [ground, words] = await page.tab.evaluate(() => {
+    const line = document.querySelector("#legend > div")!, range = document.createRange();
+    range.selectNodeContents(line);
+    return [line.getBoundingClientRect().width, range.getBoundingClientRect().width];
+  });
+  assert.ok(ground! < words! + 2, `${ground} for ${words}`);
+  if (process.env.PICTURES) await page.tab.locator("#chartside").screenshot({ path: `${process.env.PICTURES}/legend.png` });
+});

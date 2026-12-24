@@ -1,23 +1,22 @@
 // Downloads one session's data for all stocks, works out the ratings and writes the files to publish:
 //   DATA_DIR=... node scripts/daily.ts OUT_DIR
 // What DATA_DIR holds from the day before is added to. Ends with an error unless the day is whole.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { readNewReleases } from "./daily-adjusted.ts";
-import { changesSince, checkDay, lastKnown, type Downloaded } from "./daily-facts.ts";
-import { jsonFile, tableFile } from "./daily-files.ts";
-import { adjustedToPublish } from "../src/server/adjusted-release.ts";
+import { farFrom, salesKnown } from "./daily-changes.ts";
+import { changesSince, checkDay, lastKnown } from "./daily-facts.ts";
+import { writePublic } from "./public-files.ts";
+import { modeOf, whomToAsk } from "./sec-due.ts";
+import * as adjusted from "../src/server/adjusted.ts";
 import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
-import { downloadCompanies } from "../src/server/companies.ts";
+import { downloadCompanies, FROM_SEC } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
-import { allFound, foundOn, openOn } from "../src/server/found-splits.ts";
+import { foundOn, openOn } from "../src/server/found-splits.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
-import { rankAll } from "../src/server/rankings.ts";
+import { ownRanks, rank } from "../src/server/refresh.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { ownFiles } from "../src/server/sec.ts";
 import { history, updatedHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
-import { MANIFEST_FORMAT, type Manifest } from "../src/shared/manifest.ts";
 import type { History } from "../src/shared/types.ts";
 
 /** Minutes after the close by which late trades are in the day's bar. */
@@ -45,27 +44,14 @@ async function bringUpToDate(symbols: string[], session: string) {
   console.log(`First trading day known for ${known} of ${days.length} stocks with prices`);
   const said = (list: string[]) => `${list.length}${list.length ? ` (${list.join(", ")})` : ""}`;
   console.log(`Unlisted splits found on their first day: ${said(foundOn(session))}; jumps that nothing explains yet: ${said(openOn(session))}`);
+  const { state, report } = await whomToAsk(symbols, modeOf(process.env.SEC_LISTS)), source = { ...FROM_SEC, state };
   // After the prices: earnings per share depend on the splits.
-  for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { since, progress: progress(name) });
+  for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { source, since, progress: progress(name) });
   console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}`);
+  report();
   // After the figures, which have just asked who filed something new.
-  await readNewReleases(symbols);
+  await readNewReleases(symbols, { read: (symbol) => adjusted.bringUpToDate(symbol, { ...adjusted.FROM_SEC, state }) });
   await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });
-}
-
-async function writeFiles(day: Downloaded, out: string): Promise<Manifest> {
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
-  const files = await Promise.all([
-    tableFile(db, "companies", day.symbols, out),
-    jsonFile("ratings", { day: day.session, ...day.rankings, found: allFound(), adjusted: adjustedToPublish(day.symbols) }, out).then((file) => ({ kind: "ratings" as const, ...file })),
-    ...(WITH_PRICES ? [tableFile(db, "prices", day.symbols, out)] : []),
-  ]);
-  const { prices, companies } = day.facts;
-  return {
-    format: MANIFEST_FORMAT, day: day.session, built: new Date().toISOString(),
-    counts: { symbols: day.symbols.length, prices: prices.ok, companies: companies.ok }, failed: day.failed, files,
-  };
 }
 
 const out = process.argv[2];
@@ -74,14 +60,15 @@ const session = lastClosedSession(Date.now(), SETTLED);
 console.log(`Building ${session}${WITH_PRICES ? ", prices included" : ", without the prices"}.`);
 // Yesterday's list may still be stored, without the day's new listings.
 const symbols = (await allSymbols(3_600_000)).map((s) => s.symbol);
-const wanted = new Set(symbols), before = lastKnown(db, wanted);
+const wanted = new Set(symbols), before = lastKnown(db, wanted), sales = salesKnown(db, wanted);
 // Kept from here on: an hour later Yahoo may have its latest day empty for a while.
 await history("^GSPC");
 await bringUpToDate(symbols, session);
 console.log(changesSince(before, lastKnown(db, wanted)));
+console.log(farFrom(sales, salesKnown(db, wanted)));
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
-const day = checkDay(db, { session, symbols, index, rankings: await rankAll(symbols, index) });
-// Last, so that a folder with a manifest is a whole day.
-const manifest = await writeFiles(day, out);
-writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 2));
+// As the website and the app do it, so that the same data gives the same ratings.
+await rank();
+const day = checkDay(db, { session, symbols, index, rankings: ownRanks() });
+const manifest = await writePublic(day, out, WITH_PRICES);
 console.log(JSON.stringify({ ...manifest, failed: manifest.failed.length }, null, 2));

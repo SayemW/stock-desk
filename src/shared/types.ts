@@ -1,6 +1,7 @@
 /** A day, week or month of trading. `time` is YYYY-MM-DD in New York. Prices are split-adjusted. */
 export interface Bar {
   time: string;
+  /** NaN on the page while only the day's price, high, low and volume are known, as from a row of the table. */
   open: number;
   high: number;
   low: number;
@@ -50,6 +51,8 @@ export interface History {
   fetchedAt: string;
   /** Cash paid per share, on today's shares, by the day it went ex-dividend. Oldest first. */
   dividends?: { date: string; amount: number }[];
+  /** The day up to which dividends and splits are known, where the bars reach further. */
+  eventsUntil?: string;
   /** There are bars from before the first one here, to be asked for by themselves. */
   older?: true;
 }
@@ -105,6 +108,8 @@ export interface Financials {
   currency?: string;
   /** Why figures are missing, for the screen to show. */
   note: string | null;
+  /** They come by themselves with the first published data: this answer is only for until then. */
+  coming?: true;
 }
 export type ShownFinancials = Omit<Financials, "quarters"> & { quarters: ShownPeriod[] };
 
@@ -170,12 +175,18 @@ export interface Breadth {
   stocks: number;
 }
 
+/** When an evening's data is there, in minutes after the close: the middle one of the last evenings, null while nothing is measured. */
+export interface DataTimes { ratings: number | null; figures: number | null }
+
 export interface Market {
   /** Oldest first; empty before there are prices. */
   days: Breadth[];
   expected: number;
   /** False while the download is unfinished or some prices are missing or old. */
   complete: boolean;
+  times?: DataTimes;
+  /** The session that the company figures were brought up to date after, where it's known. */
+  figuresDay?: string;
 }
 
 /**

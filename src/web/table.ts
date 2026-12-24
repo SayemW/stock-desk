@@ -1,6 +1,6 @@
 import { newYork } from "../shared/calendar.ts";
 import { atPrice, type LiveQuote, type Stored as StoredValues } from "../shared/live.ts";
-import { choices, editColumns, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
+import { choices, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
 import type { StockRow } from "../shared/industry.ts";
 import type { Row } from "../shared/types.ts";
@@ -9,9 +9,10 @@ import { own } from "./keep.ts";
 import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
 import { rowPicks } from "./picking.ts";
+import { loadLater } from "./build.ts";
 import { el } from "./format.ts";
 import { pastDay } from "./past.ts";
-import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
+import { columns, compare, earnedOf, fill, groupColumns, read, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
 import { BUFFER, HEIGHT, rowWindow, spacer } from "./table-window.ts";
 import { tint } from "./tint.ts";
 
@@ -57,6 +58,8 @@ class StockTable {
   flags: Flags;
   picks: ReturnType<typeof rowPicks>;
   visibleKey = "";
+  /** Newer figures wait to be sorted by until the pointer is off the table. */
+  held = false;
   first = -1;
   last = -1;
 
@@ -69,8 +72,9 @@ class StockTable {
     table.style.tableLayout = "fixed";
     this.wrap.style.overflowAnchor = "none";
     this.wrap.addEventListener("scroll", () => this.paint());
+    this.wrap.addEventListener("mouseleave", () => { if (this.held) this.draw(); });
     new ResizeObserver(() => this.paint(true)).observe(this.wrap);
-    document.querySelector<HTMLButtonElement>("#columns")!.onclick = () => editColumns(this.view, next => this.configure(next));
+    document.querySelector<HTMLButtonElement>("#columns")!.onclick = () => void loadLater().then(({ editColumns }) => editColumns(this.view, next => this.configure(next)), () => alert("The server didn't answer. Please try again."));
     flags.attach({
       symbols: () => this.entries.map(e => e.symbol),
       redraw: () => { this.header(); this.draw(); },
@@ -133,6 +137,7 @@ class StockTable {
     try {
       const result = await post<TableValues>("values", { symbols, ids });
       if (this.generation !== request) return;
+      const hadSome = this.extra.size > 0;
       this.extra = new Map(result.rows.map(row => [row.symbol, row]));
       for (const [symbol, quote] of this.quotes) {
         if (superseded(quote.day, this.extra.get(symbol))) this.quotes.delete(symbol);
@@ -145,7 +150,7 @@ class StockTable {
         this.counted += " · updated " + (today ? stamp : updated.toLocaleDateString());
         this.count.title = "Measures updated " + updated.toLocaleString();
       }
-      this.draw();
+      this.draw(hadSome);
     } catch {
       if (this.generation !== request) return;
       this.counted += " · measures unavailable";
@@ -158,14 +163,18 @@ class StockTable {
     this.count.textContent = about ? `${this.ordered.length} with ${about} of ${this.counted}` : this.counted;
   }
 
-  draw() {
+  /** `calm` where only figures are new: the rows then keep their places under the pointer. */
+  draw(calm = false) {
+    const places = new Map(this.ordered.map((row, i) => [row.symbol, i]));
     this.ordered = this.entries.filter(e => this.flags.shows(e.symbol)).map(e => {
       const row = this.extra.get(e.symbol);
-      const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, loadFailed: false }) };
+      const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, closesOnly: row.closesOnly, loadFailed: false }) };
       return this.priced(rated);
     });
     const sort = this.sort;
-    if (sort) this.ordered.sort((a, b) => compare(a, b, sort));
+    this.held = calm && !!sort && this.wrap.matches(":hover") && places.size === this.ordered.length && this.ordered.every((row) => places.has(row.symbol));
+    if (this.held) this.ordered.sort((a, b) => places.get(a.symbol)! - places.get(b.symbol)!);
+    else if (sort) this.ordered.sort((a, b) => compare(a, b, sort));
     this.showCount();
     this.picks.drawn();
     this.table.setAttribute("aria-rowcount", String(this.ordered.length + 1));
@@ -178,9 +187,10 @@ class StockTable {
     return rowWindow(this.wrap.scrollTop, this.wrap.clientHeight - this.table.tHead!.offsetHeight, this.ordered.length);
   }
 
-  visible = () => {
-    const { start, end } = this.range();
-    return this.ordered.slice(start, end).map(row => row.symbol);
+  /** The rows in view, and after them so many more: those below, or above where it's less than 0. */
+  visible = (more = 0) => {
+    const { start, end } = this.range(), beyond = more < 0 ? this.ordered.slice(Math.max(0, start + more), start) : this.ordered.slice(end, end + more);
+    return [...this.ordered.slice(start, end), ...beyond].map(row => row.symbol);
   };
 
   paint(force = false) {
@@ -279,10 +289,8 @@ class StockTable {
     }
   }
 
-  csv() {
-    const flagged = this.ordered.some(row => row.flag);
-    return tableCsv(this.ordered.map(this.priced), undefined, [...this.fields, ...(flagged ? columns(["flag"]) : [])]);
-  }
+  /** Every row with its latest price, for a file. */
+  rows = () => this.ordered.map(this.priced);
 
   /** Every row as it stands, in a plain table for paper. */
   whole() {
@@ -306,7 +314,8 @@ class StockTable {
 
   setScores(next: (symbol: string) => Partial<Scores>) {
     this.scores = next;
-    this.reload();
+    this.measuring = this.refresh();
+    this.draw(true);
   }
 
   /** `same` where it's still the same list, and the place in it is kept. */

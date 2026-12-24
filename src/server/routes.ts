@@ -12,11 +12,12 @@ import { groupRows, groupsDay } from "./groups.ts";
 import { intraday, readEvery } from "./intraday.ts";
 import { lists } from "./list-routes.ts";
 import { live, readRequest } from "./live.ts";
-import { screenStocks, values } from "./measures.ts";
+import { missing, screenStocks, values } from "./measures.ts";
 import { news } from "./news.ts";
 import { own, ownItem } from "./own-routes.ts";
 import { owners } from "./owners.ts";
 import { onPastDay } from "./past-routes.ts";
+import { homeTimes } from "./ready-times.ts";
 import { figureStatus, priceStatus, ranks, status, storedDays, storedIndex } from "./refresh.ts";
 import { market, report } from "./reports.ts";
 import type { Person } from "./sessions.ts";
@@ -61,10 +62,10 @@ const GENERAL: Record<string, (request: Request) => unknown> = {
   "company-ratings": () => ranks().grades,
   status,
   measures: () => MEASURES,
-  screen: async ({ req }) => screenStocks(await body(req), ranks()),
+  screen: async ({ req }) => ({ ...screenStocks(await body(req), ranks()), ...missing(await priceStatus()) }),
   values: async ({ req }) => values(await body(req), ranks()),
   live: async ({ req }) => live(readRequest(await body(req))),
-  market: async () => market(await priceStatus()),
+  market: async () => ({ ...market(await priceStatus()), times: homeTimes() }),
   groups: async () => ({ groups: groupRows(), asOf: groupsDay(), complete: await complete() }),
   watch: ({ req, query, person }) => lists(req, person, undefined, query),
   own: ({ req, query, person }) => own(req, person, query, () => body(req)),

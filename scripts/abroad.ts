@@ -5,7 +5,7 @@
 import { writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { readEach } from "./releases-trial.ts";
-import { foundIn, releasesOf, sixKs, type FiledPage, type Found, type Read, type YearKnown } from "../src/server/abroad.ts";
+import { foundIn, isByHalves, isEmpty, releasesOf, sixKs, type FiledPage, type Found, type Read, type YearKnown } from "../src/server/abroad.ts";
 import { fetchText } from "../src/server/releases.ts";
 import { filingState } from "../src/server/sec.ts";
 import { daysBetween } from "../src/shared/periods.ts";
@@ -14,17 +14,19 @@ import type { Company } from "../src/shared/types.ts";
 
 /** Whose last year is older has stopped filing, or something else is wrong. */
 const RECENT = 550;
+/** Whose last quarter at SEC ended longer ago files none there any more. */
+const STOPPED = 260;
 /** Each proves the quarters of the year after it. */
 const YEARS = 2;
 const WHAT = ["sales", "profit", "eps"] as const;
 
 export interface Known { currency: string; years: YearKnown[] }
 
-/** The companies with a recent year and no quarters, with their last years, newest first. */
+/** The companies with a recent year and no quarters, or none for long, with their last years, newest first. */
 export function abroad(companies: Iterable<{ symbol: string; data: string }>, today: string): Map<string, Known> {
   return new Map([...companies].flatMap(({ symbol, data }) => {
     const { quarters, years, currency = "USD" } = JSON.parse(data) as Company, last = years.filter((y) => y.sales !== null || y.eps !== null).slice(-YEARS).reverse();
-    if (quarters.length || !last[0] || daysBetween(last[0].end, today) > RECENT) return [];
+    if ((quarters.length && daysBetween(quarters.at(-1)!.end, today) <= STOPPED) || !last[0] || daysBetween(last[0].end, today) > RECENT) return [];
     return [[symbol, { currency, years: last.map((y) => ({ end: y.end, sales: y.sales, profit: profitOf(y), eps: y.eps })) }] as const];
   }));
 }
@@ -55,14 +57,15 @@ async function read(symbol: string, { currency, years }: Known, today: string): 
   if (!cik) return { symbol, currency, found: [], releases: [], how: "not found at SEC" };
   const { filings } = JSON.parse(await fetchText(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`)) as { filings: { recent: FiledPage } };
   const releases = await releasesOf({ cik, years }, sixKs(filings.recent), fetchText, today);
-  return { symbol, currency, found: foundOver(releases, years), releases, how: "" };
+  const isRead = releases.some((r) => !isEmpty(r));
+  return { symbol, currency, found: isRead ? foundOver(releases, years) : [], releases, how: isRead ? "" : isByHalves(releases) ? "reports by half-years" : "no figures of a quarter" };
 }
 
 async function main(file: string, out: string, pairs: string) {
   const today = new Date().toISOString().slice(0, 10);
   const stored = new DatabaseSync(file, { readOnly: true }).prepare("SELECT symbol, data FROM companies WHERE data IS NOT NULL ORDER BY symbol").iterate() as unknown as Iterable<{ symbol: string; data: string }>;
   const all = abroad(stored, today), rows = await readEach([...all.keys()], (symbol) => read(symbol, all.get(symbol)!, today), (symbol, how): Row => ({ symbol, currency: all.get(symbol)!.currency, found: [], releases: [], how }));
-  console.log(`${all.size} companies abroad without quarters\n${summary(rows)}`);
+  console.log(`${all.size} companies abroad without quarters of late\n${summary(rows)}`);
   writeFileSync(out, [HEAD, ...rows.flatMap(linesOf)].join("\n") + "\n");
   // With these the rules can be tried again without asking SEC.
   writeFileSync(pairs, rows.map(({ symbol, releases }) => JSON.stringify({ symbol, ...all.get(symbol), releases })).join("\n") + "\n");

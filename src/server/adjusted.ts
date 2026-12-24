@@ -9,12 +9,13 @@ import { keepingStatements } from "./release-statements.ts";
 import { recentHistory } from "./yahoo.ts";
 import { daysAfter, daysBetween } from "../shared/periods.ts";
 import type { Pair } from "../shared/release-eps.ts";
+import { onSameShares } from "../shared/share-basis.ts";
 import type { AdjustedEps, Period, Split } from "../shared/types.ts";
 
 /** Raised when releases are read better, so that each company's are read once more. */
-export const READER = 3;
+export const READER = 4;
 /** What these kept is still good, but for the companies with a reading that `isDoubtful`. */
-const STILL_GOOD: readonly unknown[] = [1, 2];
+const STILL_GOOD: readonly unknown[] = [1, 2, 3];
 
 /** The latest quarters, for the rating. */
 const QUARTERS = 4;
@@ -82,7 +83,7 @@ async function splitsOf(symbol: string): Promise<Split[]> {
   return stored ? bulkSplits(symbol) : (await recentHistory(symbol)).splits;
 }
 
-const FROM_SEC: Source = {
+export const FROM_SEC: Source = {
   state: filingState, splits: splitsOf, filings: (cik) => announcements(cik, Date.now(), REACH),
   figures: (symbol, splits) => companyFinancials(symbol, splits, fetchFacts), text: keepingStatements(fetchText),
 };
@@ -166,7 +167,7 @@ function empty(none: string, today: string, splits: readonly Split[] = []): Kept
 const NOT_PER_SHARE = "not sure: its adjusted figures are many times the official ones";
 const without = (rows: readonly Row[]) => ({ rows: rows.map((r): Row => ({ ...r, adjusted: { now: null, before: null }, how: NOT_PER_SHARE })), growth: noGrowth(NOT_PER_SHARE) });
 
-/** Texts without tables were read worse by all readers before this one: it took a running total, or didn't know a row by its name. */
+/** Texts without tables were read worse by the first two readers: it took a running total, or didn't know a row by its name. */
 const isFromText = ({ how }: Pick<Row, "how">) => how.includes("In the text") || how.endsWith("no row was found");
 
 const OPPOSITE = "not sure: a year later it has the other sign", FAR = "not sure: read in a text, and far from what the release a year apart says";
@@ -240,7 +241,11 @@ const isOfFirst = ({ pair, official, how }: Said) => how.startsWith("not sure: i
   how.includes("calculation(") || isTooLarge(pair, official) ||
   (/\bloss\b/i.test(how) && !/\bincome\b|\bearnings\b|\(loss/i.test(how) && Math.max(pair.now, pair.before ?? 0) > 0)));
 
-const isDoubtful = (reader: unknown) => (one: Said) => reader !== READER && (isFromText(one) || (reader === 1 && isOfFirst(one)));
+/** The third didn't know a row beside "in millions, except per share data". Its table did have the official figure. */
+const isOfThird = ({ how, official }: Said) => how.endsWith("no row was found") && official.now !== null;
+
+const isDoubtful = (reader: unknown) => (one: Said) =>
+  reader !== READER && (reader === 3 ? isOfThird(one) : isFromText(one) || (reader === 1 && isOfFirst(one)));
 
 /** What is kept in a row of the table; null if it's to be read again. */
 function keptIn(row: Record<string, unknown> | undefined): Kept | null {
@@ -283,6 +288,21 @@ export async function bringUpToDate(symbol: string, source: Source = FROM_SEC, t
   return outcomeOf(kept);
 }
 
+/** By the full year's figure the newest twelve months can be another than by their four quarters: what the company leaves out has changed meanwhile. */
+function isOtherSum({ rows, growth: { quarters: { end, now } } }: Kept): boolean {
+  const four = rows.slice(0, QUARTERS), sum = four.reduce((all, r) => all + (r.adjusted.now ?? NaN), 0);
+  if (now === null || four.length < QUARTERS || four[0]!.quarter !== end || daysBetween(four.at(-1)!.quarter!, end!) > YEAR * 0.8) return false;
+  // Where one of the four isn't known, it can't be told.
+  return Math.abs(sum - now) > Math.max(0.1, 0.1 * Math.abs(now)) + 1e-9;
+}
+
+/** Without what is on other shares than the rest, with a split between them, and without a growth that the quarters don't bear out. */
+export function sure(kept: Kept, splits: readonly Split[]): Kept {
+  const { isOff, ...rows } = onSameShares(splits, { rows: kept.rows, older: kept.older ?? [], years: kept.years ?? [] });
+  const why = isOff ? "not sure: before a split it's on other shares" : isOtherSum(kept) ? "not sure: its four quarters add up to another sum" : null;
+  return { ...kept, ...rows, ...(why && { growth: noGrowth(why) }) };
+}
+
 /** Each company whose readings are still good, as it was stored. */
 export function* stored(): Generator<[symbol: string, kept: Kept]> {
   for (const row of db.prepare("SELECT symbol, reader, data FROM adjusted ORDER BY symbol").iterate()) {
@@ -314,14 +334,14 @@ function shown({ rows, older = [], years = [], growth: { quarters: { end, now, t
   return quarters.length ? { quarters, older: some(older), years: some(years), growth: end !== null && now !== null && then !== null ? { end, now, then, how } : null } : null;
 }
 
-/** What is kept of a company; null where nothing has been read, or it calls nothing adjusted. */
-export function adjustedOf(symbol: string): AdjustedEps | null {
+/** What is kept of a company; null where nothing has been read, or it calls nothing adjusted. `splits`: those of the prices it's shown with. */
+export function adjustedOf(symbol: string, splits: readonly Split[] = bulkSplits(symbol)): AdjustedEps | null {
   const kept = keptIn(db.prepare("SELECT reader, data FROM adjusted WHERE symbol = ?").get(symbol));
-  return kept && shown(onShares(kept, bulkSplits(symbol)));
+  return kept && shown(sure(onShares(kept, splits), splits));
 }
 
 /** The same for every company that has any. */
 export const allAdjusted = (): Map<string, AdjustedEps> => new Map([...all()].flatMap(([symbol, kept]) => {
-  const found = shown(kept);
+  const found = shown(sure(kept, bulkSplits(symbol)));
   return found ? [[symbol, found] as const] : [];
 }));

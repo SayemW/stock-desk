@@ -29,6 +29,8 @@ export interface Measure {
   letters?: string[];
   /** Set where the measure takes a period, and can be in a screen more than once. */
   period?: { units: PeriodUnit[]; n: number; unit: PeriodUnit };
+  /** What it takes besides closes and the company's figures: the stock's full days, with volume, high and low; a share count that no split since can have changed; or all stocks' prices. */
+  needs?: "days" | "shares" | "all";
 }
 
 /** One rule of a screen. Which of the limits apply follows the measure's kind. */
@@ -91,9 +93,13 @@ export interface ScreenResult extends Snapshot {
   /** How many of all the stocks looked at have a value for each rule: with hardly any, it says nothing. */
   known: number[];
   rows: { symbol: string; name: string; values: Record<string, Value> }[];
+  /** Of how many stocks, where the prices of many aren't there yet. */
+  expected?: number;
+  /** For each rule, how many of the stocks looked at have only their closes so far and no value; left out where there are none with only closes. */
+  waiting?: number[];
 }
 
 /** Per-symbol dates matter when a stored result includes stocks from different sessions. `before`: for today's figures, once the day is over. */
 export type TableValues = Snapshot & {
-  rows: (ScreenResult["rows"][number] & { priceDay: string; partial: boolean; before: Before | null })[];
+  rows: (ScreenResult["rows"][number] & { priceDay: string; partial: boolean; before: Before | null; /** Its volume, highs and lows are still on their way. */ closesOnly?: true })[];
 };

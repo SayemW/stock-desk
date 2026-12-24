@@ -61,7 +61,7 @@ function closesOf({ meta, timestamp = [], indicators }: Result, day: (seconds: n
   return isWithin && day(at) === day(timestamp[last]!) ? close.with(last, price) : close;
 }
 
-const dayIn = ({ meta }: Result) => {
+export const dayIn = ({ meta }: Result) => {
   const format = new Intl.DateTimeFormat("en-CA", { timeZone: meta.exchangeTimezoneName });
   return (seconds: number) => format.format(seconds * 1000);
 };
@@ -75,7 +75,7 @@ export function emptyDay(answer: ChartAnswer): string | null {
 }
 
 /** Yahoo's close of the day before is rounded another way in the head: to a cent, or to a hundredth of one. */
-const isSame = (one: number, other: number) => Math.abs(one - other) <= Math.max(0.0051, 0.0005 * other);
+export const isSame = (one: number, other: number) => Math.abs(one - other) <= Math.max(0.0051, 0.0005 * other);
 
 /**
  * `all` with its missing latest `day` from the answer for that one day. The close before it, there on the new day's

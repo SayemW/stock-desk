@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { isIP } from "node:net";
-import { extname, resolve } from "node:path";
+import { extname, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
 import { Limited } from "./fetch.ts";
@@ -126,7 +126,7 @@ export function pageFiles(folder: string) {
 
   return async (req: IncomingMessage, res: ServerResponse, path: string) => {
     const place = resolve(folder, `.${path === "/" ? "/index.html" : path}`), type = TYPES[extname(place)];
-    const file = type && place.startsWith(`${folder}/`) ? await read(place) : null;
+    const file = type && place.startsWith(folder + sep) ? await read(place) : null;
     if (!file) return void res.writeHead(404).end("Not found");
     const headers = { "cache-control": KEEP, etag: file.tag, vary: "accept-encoding" };
     if (has(req, file.tag)) return void res.writeHead(304, headers).end();

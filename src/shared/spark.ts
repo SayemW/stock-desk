@@ -6,12 +6,13 @@ export const SPARK_MOST = 20;
 /** Yahoo writes BRK.B as BRK-B. */
 export const yahooName = (symbol: string) => symbol.replace(".", "-");
 
-interface Entry {
-  meta: { chartPreviousClose?: number | null; regularMarketVolume?: number | null; regularMarketDayHigh?: number | null; regularMarketDayLow?: number | null };
+export interface SparkEntry {
+  meta: { chartPreviousClose?: number | null; regularMarketVolume?: number | null; regularMarketDayHigh?: number | null; regularMarketDayLow?: number | null;
+    fiftyTwoWeekHigh?: number | null; fiftyTwoWeekLow?: number | null; firstTradeDate?: number | null; regularMarketTime?: number; regularMarketPrice?: number | null; currentTradingPeriod?: { regular?: { end: number } } };
   timestamp?: number[];
   indicators?: { quote?: { close?: (number | null)[] }[] };
 }
-export interface SparkAnswer { spark: { result?: { symbol: string; response?: Entry[] }[] | null } }
+export interface SparkAnswer { spark: { result?: { symbol: string; response?: SparkEntry[] }[] | null } }
 
 /** A stock's latest day so far. What Yahoo doesn't give is null. */
 export interface SparkDay {
@@ -24,10 +25,23 @@ export interface SparkDay {
   volume: number | null;
 }
 
-/** By Yahoo's own symbols, which have a dash for a dot. */
-export const sparkUrl = (names: readonly string[]) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=1d`;
+/**
+ * Yahoo's own store hands out the same address again for five minutes, seven at the worst, whatever a header
+ * says. With the time in the address, cut to `every` ms, an answer is never older than that, and those who ask
+ * within it still share one.
+ */
+export const anew = (now: number, every: number) => `&_=${Math.floor(now / every)}`;
 
-function dayOf({ meta, timestamp, indicators }: Entry): SparkDay | null {
+/** Less than the rows' pace, so that each time they ask is a new one. */
+const EVERY = 15_000;
+
+/** By Yahoo's own symbols, which have a dash for a dot. */
+export const sparkUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=1d${anew(now, EVERY)}`;
+
+/** The last month's closes; its head has the latest day, too. */
+export const monthUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1mo&interval=1d${anew(now, EVERY)}`;
+
+function dayOf({ meta, timestamp, indicators }: SparkEntry): SparkDay | null {
   const price = indicators?.quote?.[0]?.close?.at(-1), seconds = timestamp?.at(-1);
   if (price == null || seconds == null) return null;
   return {
@@ -41,3 +55,24 @@ export const readSpark = ({ spark }: SparkAnswer): Map<string, SparkDay> => new 
   const day = response?.[0] && dayOf(response[0]);
   return day ? [[symbol, day] as const] : [];
 }));
+
+/** The price in an answer's head where that is about its latest day, by `dayOf`, and within the day's range but for Yahoo's rounding. */
+function closeInHead({ meta, timestamp }: SparkEntry, dayOf: (at: number) => string): number | null {
+  const { regularMarketPrice: price, regularMarketTime: at, regularMarketDayHigh: high, regularMarketDayLow: low } = meta, last = timestamp?.at(-1);
+  if (!last || !price || !at || !high || !low || dayOf(at * 1000) !== dayOf(last * 1000)) return null;
+  return price <= high * 1.0001 && price >= low * 0.9999 ? price : null;
+}
+
+/**
+ * With the latest day's close out of the answer's head where the list lacks it, as Yahoo has it for some hours of the night
+ * (`closesOf` in yahoo-chart.ts does the same for the full answer).
+ */
+export function withHead({ spark }: SparkAnswer, dayOf: (at: number) => string): SparkAnswer {
+  const filled = (entry: SparkEntry): SparkEntry => {
+    const close = entry.indicators?.quote?.[0]?.close;
+    if (!close || close.length !== entry.timestamp?.length || close.at(-1) != null) return entry;
+    const price = closeInHead(entry, dayOf);
+    return price === null ? entry : { ...entry, indicators: { quote: [{ close: close.with(-1, price) }] } };
+  };
+  return { spark: { result: (spark.result ?? []).map(({ symbol, response }) => ({ symbol, response: response?.map(filled) })) } };
+}

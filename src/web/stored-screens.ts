@@ -1,5 +1,5 @@
 // The saved screens, as they are kept.
-import { PATTERN_MEASURE, PATTERNS } from "../shared/bases.ts";
+import { PATTERN_MEASURE, PATTERNS } from "../shared/patterns.ts";
 import type { Rule } from "../shared/measure-types.ts";
 import { MAX_RULES } from "../shared/measures.ts";
 import { own } from "./keep.ts";

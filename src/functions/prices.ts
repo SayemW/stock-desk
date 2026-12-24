@@ -11,7 +11,7 @@ async function ask<T>(url: string): Promise<T> {
 
 /** The day so far of at most 20 stocks. */
 export async function days(symbols: string[]): Promise<Map<string, SparkDay>> {
-  const found = readSpark(await ask<SparkAnswer>(sparkUrl(symbols.map(yahooName))));
+  const found = readSpark(await ask<SparkAnswer>(sparkUrl(symbols.map(yahooName), Date.now())));
   return new Map(symbols.flatMap((symbol) => {
     const day = found.get(yahooName(symbol));
     return day ? [[symbol, day] as const] : [];

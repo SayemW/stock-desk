@@ -19,7 +19,7 @@ export function politeClient(gap: number, userAgent = USER_AGENT) {
     const at = Math.max(Date.now(), next), refused = refusal(new URL(url).host, at - Date.now());
     if (refused) throw new Limited(refused.status, refused.seconds);
     next = at + gap;
-    await new Promise((r) => setTimeout(r, at - Date.now()));
+    await new Promise((r) => setTimeout(r, Math.max(0, at - Date.now())));
     const res = await fetch(url, { headers: { "user-agent": userAgent }, signal: AbortSignal.timeout(timeout) });
     if (!res.ok) throw new HttpError(res.status, `${new URL(url).host} answered ${res.status}`);
     return res;
@@ -32,7 +32,7 @@ export function holdOff() {
   return {
     // Another worker may lengthen the wait while this one sleeps.
     async wait() {
-      while (Date.now() < until) await new Promise((r) => setTimeout(r, until - Date.now()));
+      while (Date.now() < until) await new Promise((r) => setTimeout(r, Math.max(0, until - Date.now())));
     },
     hold(ms: number) {
       until = Math.max(until, Date.now() + ms);

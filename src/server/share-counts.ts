@@ -1,6 +1,7 @@
 // Yahoo's count of a company's shares, for those that SEC's data gives none for. Only where one listed
 // share is one of the shares counted: a missing market value is better than one ten times too large.
 import { companyKey } from "./sec.ts";
+import { covers } from "./bulk.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { bulk, yahooName } from "./yahoo.ts";
@@ -22,8 +23,10 @@ export interface Count {
 }
 
 const DAY = 86_400_000;
-/** How long a count is used, and an answer kept, before asking again. */
-const ASK_AGAIN = 30 * DAY;
+/** Each is asked for again once in so many days on which anybody looks: a twentieth a day, not all at once after a month. */
+const ROUND = 20;
+/** An answer younger than this is today's, whatever the hour of yesterday's look. */
+const TODAY = 20 * 3_600_000;
 /** An older count says nothing about the company now: a year's report and the time to file it. */
 const USED_FOR = 500 * DAY;
 /** Two classes of one company whose prices are further apart than this aren't worth the same share of it. */
@@ -73,7 +76,8 @@ export function unequalClasses(symbols: readonly SymbolInfo[], price: (symbol: s
 /** The average volume of the last 50 sessions stored; 0 without any. */
 function usualVolume(symbol: string): number {
   const row = db.prepare(`SELECT avg(json_extract(value, '$.volume')) AS volume FROM prices, json_each(prices.bars)
-    WHERE symbol = ? AND key >= json_array_length(prices.bars) - 50`).get(symbol);
+    WHERE symbol = ? AND key >= json_array_length(prices.bars) - 50
+    AND (json_extract(value, '$.volume') > 0 OR json_extract(value, '$.high') <= json_extract(value, '$.low'))`).get(symbol);
   return Number(row?.volume ?? 0);
 }
 
@@ -89,11 +93,23 @@ function lastClose(symbol: string): number | null {
   return row?.close ? Number(row.close) : null;
 }
 
-/** Those SEC was asked about and gave no count for, without a recent answer here. */
-function due(symbols: readonly SymbolInfo[], since: number): SymbolInfo[] {
-  const wanted = new Set(db.prepare(`SELECT symbol FROM companies WHERE outcome != 'failed' AND json_extract(data, '$.shares') IS NULL
-    AND symbol NOT IN (SELECT symbol FROM share_counts WHERE checked_at > ?)`).all(since).map((r) => String(r.symbol)));
-  return symbols.filter((s) => wanted.has(s.symbol));
+/**
+ * Of the stocks that SEC was asked about and gave no count for: those never asked for here, those that split after the day of
+ * their count, as it can't be used until Yahoo has a later one, and the longest unasked, in the round. With `since` all
+ * without an answer from after it.
+ */
+function due(symbols: readonly SymbolInfo[], since?: number): SymbolInfo[] {
+  const rows = db.prepare(`SELECT c.symbol, s.checked_at AS checked, s.day < (SELECT max(json_extract(value, '$.date')) FROM json_each(p.splits)) AS split
+    FROM companies c LEFT JOIN share_counts s ON s.symbol = c.symbol LEFT JOIN prices p ON p.symbol = c.symbol
+    WHERE c.outcome != 'failed' AND json_extract(c.data, '$.shares') IS NULL`).all();
+  const found = new Map(rows.map((r) => [String(r.symbol), { checked: Number(r.checked ?? 0), split: !!r.split }]));
+  const without = symbols.filter((s) => found.has(s.symbol)), checked = (s: SymbolInfo) => found.get(s.symbol)!.checked;
+  if (since !== undefined) return without.filter((s) => checked(s) <= since);
+  const old = without.filter((s) => checked(s) <= Date.now() - TODAY), now = old.filter((s) => !checked(s) || found.get(s.symbol)!.split);
+  // Those of today count, so that the next look of the same day doesn't take the next twentieth.
+  const turn = Math.max(0, Math.ceil(without.length / ROUND) - (without.length - old.length));
+  const rest = old.filter((s) => !now.includes(s)).sort((a, b) => checked(a) - checked(b)).slice(0, turn);
+  return [...now, ...rest];
 }
 
 function save(symbol: string, count: Count | null, why: string | null): void {
@@ -101,9 +117,17 @@ function save(symbol: string, count: Count | null, why: string | null): void {
     .run(symbol, why ? null : (count?.shares ?? null), count?.day ?? null, why, Date.now());
 }
 
+export interface KeptCount { symbol: string; shares: number | null; day: string | null; why: string | null; checked: number }
+/** For a machine that begins empty each evening: with these it asks only for those that are due. */
+export const allCounts = () => db.prepare("SELECT symbol, shares, day, why, checked_at AS checked FROM share_counts ORDER BY symbol").all() as unknown as KeptCount[];
+export function takeCounts(counts: readonly KeptCount[] = []): void {
+  const put = db.prepare("INSERT OR IGNORE INTO share_counts VALUES (?, ?, ?, ?, ?)");
+  for (const { symbol, shares, day, why, checked } of counts) put.run(symbol, shares, day, why, checked);
+}
+
 interface Options {
   fetch?: typeof fetchCount;
-  /** Answers from after this moment aren't asked for again. */
+  /** Asks for all without an answer from after this moment, not only for those that are due. */
   since?: number;
   progress?: (done: number, total: number) => void;
 }
@@ -111,9 +135,9 @@ interface Options {
 /** How many failures in a row mean that Yahoo can't be reached, or doesn't want to be. */
 const GIVE_UP = 10;
 
-/** Asks for the counts that are missing or old. A failure leaves what there was, for another time. Returns how many it stored. */
+/** Asks for the counts that are due. A failure leaves what there was, for another time. Returns how many it stored. */
 export async function downloadShareCounts(
-  symbols: readonly SymbolInfo[], { fetch = fetchCount, since = Date.now() - ASK_AGAIN, progress }: Options = {},
+  symbols: readonly SymbolInfo[], { fetch = fetchCount, since, progress }: Options = {},
 ): Promise<number> {
   const unequal = unequalClasses(symbols, lastClose);
   const look = async (info: SymbolInfo) => {
@@ -137,6 +161,16 @@ export async function downloadShareCounts(
     progress?.(i + 1, queue.length);
   }
   return stored;
+}
+
+/**
+ * Whether Yahoo has been asked for nearly all counts that SEC doesn't give; it needn't have one, and a refusal is made
+ * good later. A new app gets them last. Until then groups' ranks are up to 32 places off and the RS Rating a point.
+ */
+export function areCounted(symbols: readonly string[]): boolean {
+  const listed = new Set(symbols), without = db.prepare(`SELECT c.symbol, s.symbol IS NOT NULL AS asked FROM companies c LEFT JOIN share_counts s ON s.symbol = c.symbol
+    WHERE c.outcome != 'failed' AND json_extract(c.data, '$.shares') IS NULL`).all().filter((r) => listed.has(String(r.symbol)));
+  return !without.length || covers(without.filter((r) => r.asked).length, without.length);
 }
 
 /**

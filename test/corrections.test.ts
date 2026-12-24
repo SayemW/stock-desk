@@ -16,6 +16,15 @@ test("the days before a missing split go on today's shares, and the split on the
   assert.deepEqual(corrected(after, [row]), after);
 });
 
+test("a day without a volume, put together from its hours, may stand between the split and the price before it", () => {
+  const halved = [bar("2026-03-02", 0.1), bar("2026-03-03", 0.05, 0), bar("2026-03-04", 0.8)];
+  const after = corrected(history("TST", halved), [row]);
+  assert.deepEqual(after.bars.map((b) => b.close), [1, 0.5, 0.8]);
+  assert.deepEqual(corrected(after, [row]), after);
+  const traded = history("TST", halved.map((b) => ({ ...b, volume: 1000 })));
+  assert.deepEqual(corrected(traded, [row]), traded, "a day with trades is what the jump is from");
+});
+
 test("a split that is listed but wasn't applied isn't listed twice", () => {
   const listed = [{ date: "2026-03-04", ratio: 0.1 }];
   const after = corrected(history("TST", [bar("2026-03-03", 0.1), bar("2026-03-04", 0.8)], listed), [row]);

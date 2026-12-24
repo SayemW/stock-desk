@@ -28,7 +28,7 @@ function known(symbol: string): Known | null {
 
 async function days(symbols: string[]) {
   let found: Map<string, SparkDay> | undefined;
-  if (yahooNow.ready()) await yahooNow.ask(sparkUrl(symbols.map(yahooName)), (answer) => { found = readSpark(answer as SparkAnswer); });
+  if (yahooNow.ready()) await yahooNow.ask(sparkUrl(symbols.map(yahooName), Date.now()), (answer) => { found = readSpark(answer as SparkAnswer); });
   if (!found) throw new HttpError(502, "No prices right now");
   return new Map(symbols.flatMap((symbol) => {
     const day = found!.get(yahooName(symbol));

@@ -1,5 +1,6 @@
 // The price after the close, in the night and before the open. Only shown: whatever is worked out stays with regular trading.
 import { closesAt, isOpen, isSession, newYork, OPENS, sessionBefore } from "./calendar.ts";
+import { anew, SPARK, yahooName } from "./spark.ts";
 
 export interface Outside {
   symbol: string;
@@ -40,9 +41,12 @@ export const outsideStale = (fetched: number, now: number) => now - fetched >= (
 /** What a price outside regular hours is read from: the day in hours, whose last entry has the time of the last trade. */
 export const outsideUrl = (host: string, name: string) => `${host}/chart/${encodeURIComponent(name)}?range=1d&interval=60m&includePrePost=true`;
 
-export interface OutsideAnswer {
-  chart: { result?: { meta: { regularMarketPrice?: number; regularMarketTime?: number; /** The latest of all, the night's too, but without its time. */ fulldayPrice?: number }; timestamp?: number[]; indicators: { quote: { close?: (number | null)[] }[] } }[] };
-}
+/** The same of up to 20 stocks at once, by Yahoo's own symbols. */
+export const outsidesUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=60m&includePrePost=true${anew(now, FRESH)}`;
+
+type Day = { meta: { regularMarketPrice?: number; regularMarketTime?: number; /** The latest of all, the night's too, but without its time. */ fulldayPrice?: number }; timestamp?: number[]; indicators: { quote: { close?: (number | null)[] }[] } };
+export interface OutsideAnswer { chart: { result?: Day[] } }
+export interface OutsidesAnswer { spark: { result?: { symbol: string; response?: Day[] }[] | null } }
 
 /** Whether no regular trading has begun since: from then on the price says nothing any more. */
 export function stillOutside({ when, at }: Pick<Outside, "when" | "at">, now: number): boolean {
@@ -64,6 +68,15 @@ function ofNight(symbol: string, { regularMarketPrice: close, fulldayPrice: late
 export function readOutside(symbol: string, answer: OutsideAnswer, now: number): Outside | null {
   const evening = lastTimed(symbol, answer, now), meta = answer.chart.result?.[0]?.meta;
   return (meta && ofNight(symbol, meta, evening, now)) ?? evening;
+}
+
+/** Of those of these stocks that have one. */
+export function readOutsides(symbols: readonly string[], { spark }: OutsidesAnswer, now: number): Map<string, Outside> {
+  const days = new Map((spark.result ?? []).map(({ symbol, response }) => [symbol, response] as const));
+  return new Map(symbols.flatMap((symbol) => {
+    const outside = readOutside(symbol, { chart: { result: days.get(yahooName(symbol)) } }, now);
+    return outside ? [[symbol, outside] as const] : [];
+  }));
 }
 
 /** How much older than a price without a time one with its time may be, and still take its place. */

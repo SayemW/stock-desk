@@ -2,7 +2,7 @@
 // to start with anything else.
 import { makeApp, type Env } from "./app.ts";
 import { BUILD_START, startBuild } from "./build-start.ts";
-import { DAILY, makeTimed } from "./timed.ts";
+import { DAILY, makeTimed, untilSettled } from "./timed.ts";
 
 let made: ReturnType<typeof makeApp> | undefined;
 const timed = makeTimed();
@@ -16,6 +16,7 @@ export default {
       if (said) console.log(said);
       return;
     }
+    await new Promise((done) => setTimeout(done, untilSettled(Date.now())));
     const done = await timed.minute(env);
     if (done && (done.stocks || done.sent)) console.log("Alerts:", JSON.stringify(done));
   },

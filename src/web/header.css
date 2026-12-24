@@ -15,17 +15,14 @@ header h1 a { display: flex; gap: 8px; align-items: center; color: inherit; text
 #timeframes > button:hover:not([aria-pressed="true"], :disabled), #today:hover, #more-button:hover { background: var(--panel); }
 #timeframes > button:disabled { opacity: 0.45; cursor: default; }
 #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--down); }
-/* Older data than there should be by now: in the bar itself, as nobody looks for that in a menu. */
-#late { padding: 2px 8px; border: 1px solid #b8952a; border-radius: 3px; background: #f3d774; color: var(--ink); font-variant-numeric: tabular-nums; }
-#late:empty { display: none; }
 #today { font-variant-numeric: tabular-nums; }
 #today:empty { visibility: hidden; }
 #more-button { position: relative; font-size: 16px; line-height: 1; padding: 4px 9px; }
 /* A download is under way, or something else that the menu tells. */
 header:has(#download:not(:empty)) #more-button::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #more { max-width: 280px; }
-#download, #asof, #no-advice { color: var(--dim); font-variant-numeric: tabular-nums; white-space: normal; }
-#download:empty, #asof:empty { display: none; }
+#download, #no-advice { color: var(--dim); font-variant-numeric: tabular-nums; white-space: normal; }
+#download:empty { display: none; }
 
 /* A past day: the date turns yellow, with the way back beside it. */
 #past, #past form { display: flex; gap: 6px; align-items: center; }
@@ -42,10 +39,10 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 #group { height: 17px; font-size: 12px; line-height: 17px; color: var(--dim); }
 /* Without room for all, whole columns go: they wrap to a line that is out of sight. */
 #facts { flex: 0 1 auto; min-width: 0; height: 48px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 24px; font-size: 12px; line-height: 16px; }
-#facts dl { margin: 0; width: 214px; }
-#facts dl:last-child { width: 278px; }
+#facts dl { margin: 0; width: 230px; }
+#facts dl:last-child { width: 300px; }
 #facts dl > div { display: flex; justify-content: space-between; gap: 12px; }
-#facts dt { color: var(--dim); }
+#facts dt { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
 #facts dd { margin: 0; font-weight: 600; }
 /* Two blocks of the same kind: the price outside regular trading, and the last one of it. As wide as most prices need, so that what's beside them stays where it is. */
 #last { flex: none; display: flex; gap: 16px; }
@@ -70,12 +67,13 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
   #company, #facts { flex-basis: 100%; }
   #facts { justify-content: flex-start; }
   /* Side by side on a phone, and below each other where even that is too wide. */
-  #last { flex-wrap: wrap; gap: 4px 12px; }
+  #last { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; gap: 4px 12px; }
   #last > div { min-width: 0; padding-left: 8px; }
   #last > div:empty { display: none; }
   #last > div:first-child { padding-left: 0; border-left: 0; }
   #last :is(b, strong) { font-size: 20px; }
   #last span { font-size: 12px; }
+  #last small { font-size: 11px; }
   #last div div { gap: 6px; }
 }
 

@@ -1,8 +1,8 @@
 // What goes on paper: the whole table, or the chart with its header on one page. It's put together
 // when printing starts, by a button or by the browser, and taken away afterwards.
+import { printedAsOf } from "./data-status.ts";
 import { $ } from "./dom.ts";
 import { el } from "./format.ts";
-import { setIcon } from "./icons.ts";
 
 interface Sources {
   /** Every row of the table as it stands. */
@@ -39,7 +39,7 @@ function tableSheet(table: () => HTMLTableElement): HTMLElement[] {
   const title = report ? $("#report-title").getAttribute("aria-label") ?? "" : `${list}: ${$("#row-count").textContent}`;
   // The prices' time alone doesn't say of which day it is.
   const printed = `Printed ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
-  return [el("h2", title), el("p", [printed, $("#asof").textContent].filter(Boolean).join(" · ")), table()];
+  return [el("h2", title), el("p", [printed, printedAsOf()].filter(Boolean).join(" · ")), table()];
 }
 
 export function setupPrinting({ table, chart, hold }: Sources) {
@@ -70,6 +70,5 @@ export function setupPrinting({ table, chart, hold }: Sources) {
     hold(false);
   });
   $("#print-table").onclick = print("table");
-  setIcon($("#print-chart"), "print", "Print the chart as it stands, with its header, on one page");
   $("#print-chart").onclick = print("chart");
 }

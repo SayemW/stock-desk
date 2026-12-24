@@ -13,6 +13,10 @@ export interface LiveQuote {
   at: number;
   /** Today from open to close; only once it's over. */
   whole?: WholeDay;
+  /** Today so far, until then. */
+  soFar?: Omit<WholeDay, "close">;
+  /** The price came by a trade from the stream, and not with an answer; only in the page. */
+  traded?: true;
 }
 
 /** "after" is the evening of a trading day, once closing prices are final. */
@@ -28,6 +32,8 @@ export interface LiveAnswer {
   today: Today | null;
   /** Its price after the close or before the open, where there is one. */
   outside?: Outside;
+  /** The same of the other stocks asked for, those that have one. */
+  outsides?: Outside[];
 }
 
 /** The most symbols in one request, the stock on the chart included. */
@@ -43,14 +49,27 @@ export function phaseAt(now: number): Phase {
   return minutes < closesAt(day) + SETTLE ? "open" : "after";
 }
 
+/**
+ * Whether a trade from the stream stays over an answer of the same second. It mostly is the newer of the two, as an answer
+ * is some seconds old when it comes, and Yahoo dates all trades of the first 15 seconds or so with the opening second.
+ * In the last second before the close and after it the answer is right: it has the closing price.
+ */
+export function tradeLeads(at: number): boolean {
+  const { day, minutes } = newYork(at + 1000);
+  return phaseAt(at) === "open" && minutes < closesAt(day);
+}
+
+/** Whether a price is later than what was known at that time. */
+export const isLater = ({ at, traded }: LiveQuote, than: number) => at > than || (at === than && !!traded && tradeLeads(at));
+
 /** When today's closing prices became final, in ms. Only means something in the "after" phase. */
 export function settledAt(now: number): number {
   const { day, minutes } = newYork(now);
   return Math.floor(now / 60_000 - (minutes - closesAt(day) - SETTLE)) * 60_000;
 }
 
-/** Today so far. `previousClose` is on today's share count, also where a split has just taken effect. */
-export interface Today { symbol: string; bar: Bar; previousClose: number | null }
+/** Today so far, as of `at` in ms. `previousClose` is on today's share count, also where a split has just taken effect. */
+export interface Today { symbol: string; bar: Bar; previousClose: number | null; at: number }
 
 /**
  * How many old shares make a new one, where the close before that Yahoo gives today is a split away
@@ -75,13 +94,17 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
   }));
 }
 
+/** An opening price that's known stays. */
+const opened = (day: Bar, had: Bar | undefined): Bar => (had?.time === day.time && Number.isNaN(day.open) ? { ...day, open: had.open } : day);
+
 /**
  * The history with today's bar put in, or as it was if the bar is older than what's there. Null when
  * days between are missing or unfinished, or when a split since it was fetched couldn't be told.
  * A page left open overnight has all of these: load the history again.
  */
-export function withToday(history: History, { bar, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
+export function withToday(history: History, { bar: day, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
   const last = history.bars.at(-1);
+  const bar = opened(day, last);
   if (last && bar.time < last.time) return history;
   // Prices of the evening before may be of other shares: a split since shows only by the close before that Yahoo gives.
   const mayHaveSplit = previousClose === null && !history.symbol.startsWith("^");
@@ -145,5 +168,5 @@ const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", h
 export const clockTime = (at: number) => clock.format(at);
 
 /** When the newest of all prices so far traded: answers are about different stocks, and a quiet one doesn't set it back. */
-export const newestAt = ({ phase, quotes }: LiveAnswer, before: number) =>
+export const newestAt = ({ phase, quotes }: Pick<LiveAnswer, "phase" | "quotes">, before: number) =>
   phase === "closed" ? 0 : Math.max(before, ...Object.values(quotes).map((q) => q.at));

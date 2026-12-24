@@ -1,6 +1,7 @@
 // The band over the chart: the company and its industry group, a few figures, and the price.
 import { pack, priceValues } from "../shared/measures.ts";
-import type { Value } from "../shared/measure-types.ts";
+import { atPrice } from "../shared/live.ts";
+import type { StockValues, Value } from "../shared/measure-types.ts";
 import { isGroup } from "../shared/industry.ts";
 import { NAMES } from "../shared/names.ts";
 import type { Outside } from "../shared/outside-hours.ts";
@@ -21,6 +22,13 @@ const number = (values: Values, id: string) => (typeof values[id] === "number" ?
 
 /** What follows from the bars on the chart, so that the band never lags behind it. */
 export const barValues = ({ bars }: History): Values => (bars.length ? priceValues(pack(bars), new Map()) : {});
+
+/** What the server measured, with the figures of the chart's bars (`own`) over it, whose latest day is `day`. The market value goes with that price, as in the table. */
+export function together({ values, asOf }: Pick<StockValues, "values" | "asOf">, own: Values, day = ""): Values {
+  const price = number(own, "price");
+  const { marketValue = values.marketValue ?? null } = price ? atPrice({ values, priceDay: asOf ?? "" }, { price, change: number(own, "change"), day }) : {};
+  return { ...values, ...own, marketValue };
+}
 
 /** The figures between name and price: three of the company and its price, then three of its volume. One that isn't known, or not yet, keeps its place with a dash. */
 export function facts(values: Values, { index = false, group = false, partial = false } = {}): Fact[][] {
@@ -63,12 +71,12 @@ const dayBefore = (day: string, today: string) => (day === today ? [] : [day.sli
 
 /** When a price outside regular trading is from. */
 export const outsideText = ({ when, at, untimed }: Outside, now: number) =>
-  (untimed ? NAMED[when] : [NAMED[when], ...dayBefore(newYork(at).day, newYork(now).day), clock.format(at)].join(", "));
+  (untimed ? NAMED[when] : [NAMED[when], ...dayBefore(newYork(at).day, newYork(now).day), `${clock.format(at)} ET`].join(", "));
 
 /** What the last price of regular trading is: today's so far, or the close of a day. */
 export function closeText({ time, partial }: Pick<Bar, "time" | "partial">, now: number): string {
   if (partial) return "Today so far";
-  return ["At the close", ...dayBefore(time, newYork(now).day), `${closesAt(time) / 60 - 12} PM`.replace(/^(\d+)/, "$1:00")].join(", ");
+  return ["At the close", ...dayBefore(time, newYork(now).day), `${closesAt(time) / 60 - 12} PM ET`.replace(/^(\d+)/, "$1:00")].join(", ");
 }
 
 interface Priced { price: number; /** In the price's own unit; null where that says nothing. */ change: number | null; percent: number | null; when: string }
@@ -107,6 +115,8 @@ function column(list: Fact[]) {
 /** What the browser's tab says: first what one looks at, so that several can be told apart. */
 export const tabTitle = (name: string, now: number | null) => [[name, now === null ? "" : price(now)].filter(Boolean).join(" "), "Stock Desk"].filter(Boolean).join(" · ");
 
+const NOTHING: Pick<StockValues, "values" | "asOf"> = { values: {}, asOf: null };
+
 export function makeHeader(box: HTMLElement) {
   const company = el("div", "", { id: "company" }), title = el("div", "", { id: "title" });
   const group = el("div", "", { id: "group", title: "Industry group, and its rank among all groups (1 is strongest)" });
@@ -115,13 +125,13 @@ export function makeHeader(box: HTMLElement) {
   box.replaceChildren(company, figures, last);
   let wanted = "";
   let history: History | null = null;
-  let stored: Values = {}, own: Values = {}, called = "";
+  let stored = NOTHING, own: Values = {}, called = "";
   const tinted = tintChanges();
 
   function draw() {
     // Without bars there is nothing to say about the price, stored or not.
-    const values = history ? { ...stored, ...own } : {};
-    group.textContent = groupText(stored);
+    const values = history ? together(stored, own, history.bars.at(-1)?.time) : {};
+    group.textContent = groupText(stored.values);
     figures.replaceChildren(...facts(values, { index: wanted.startsWith("^"), group: isGroup(wanted), partial: history?.bars.at(-1)?.partial }).map(column));
     const now = number(values, "price"), change = number(values, "change");
     last.replaceChildren(...lastPrices(history, change, wanted));
@@ -132,7 +142,7 @@ export function makeHeader(box: HTMLElement) {
   return {
     /** The stock on the chart and its prices, or null while they're on the way. */
     show(symbol: string, next: History | null) {
-      if (symbol !== wanted) stored = {};
+      if (symbol !== wanted) stored = NOTHING;
       if (!next) {
         title.replaceChildren(isGroup(symbol) ? "…" : el("b", symbol), " …");
         title.title = "";
@@ -153,8 +163,8 @@ export function makeHeader(box: HTMLElement) {
       if (!next || next.symbol === wanted) draw();
     },
     /** What the server measured, for what bars alone don't give. */
-    measured(values: Values) {
-      stored = values;
+    measured(found: typeof stored | null) {
+      stored = found ?? NOTHING;
       draw();
     },
   };

@@ -9,16 +9,18 @@ import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createGunzip } from "node:zlib";
 import { takeAdjusted } from "./adjusted-release.ts";
-import { DATA_DIR, PUBLISHED, USER_AGENT } from "./config.ts";
+import { DATA_DIR, PUBLISHED, SEC, USER_AGENT } from "./config.ts";
 // Makes the tables this replaces, and through it those of the prices.
 import "./companies.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { takeFound, type Found } from "./found-splits.ts";
 import type { Ranks } from "./measures.ts";
+import { noteReady } from "./ready-times.ts";
 import { swapTables, type Incoming } from "./swap.ts";
 import { lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { missingDay } from "../shared/due.ts";
+import { readPublished } from "../shared/published-groups.ts";
 import { readManifest, releaseTag, type FileKind, type Manifest, type Packed } from "../shared/manifest.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS published (
@@ -40,9 +42,11 @@ export function publishedState(): PublishedState | null {
 
 /** Null unless both kinds of rating are there, for the same day: one without the other can't be combined. */
 function readRanks(input: unknown): Ranks | null {
-  const { prices, grades } = (input ?? {}) as Partial<Ranks>;
+  const { prices, grades, groups: published } = (input ?? {}) as Partial<Omit<Ranks, "groups">> & { groups?: unknown };
   const whole = prices?.ratings && prices.prior && grades?.ranks && grades.unrated && grades.strength?.combined;
-  return whole && grades.strength!.date === prices.date ? { prices, grades } : null;
+  if (!whole || grades.strength!.date !== prices.date) return null;
+  const groups = readPublished(published);
+  return { prices, grades, ...(groups && { groups }) };
 }
 
 /** How long after the close a day's build may take before it counts as missed, in minutes. */
@@ -58,8 +62,8 @@ function due(now: number, missed: number): string {
 }
 
 /**
- * Whether published data of this kind is recent enough to need no download of our own. A stock that
- * splits after the build has its earnings on the old share count until the next one.
+ * Whether published data of this kind is recent enough to need no download of our own. A stock's
+ * split after the build is put on its figures where they're read (`later-splits.ts`).
  */
 export function covered(kind: FileKind, now = Date.now()): boolean {
   const state = PUBLISHED ? publishedState() : null;
@@ -69,8 +73,8 @@ export function covered(kind: FileKind, now = Date.now()): boolean {
 /** The day of the company figures in use where a newer one should be out; null when there's nothing to say. */
 export function lateSince(now = Date.now()): string | null {
   const state = publishedState();
-  // Older still, and our own download has taken over.
-  return state && covered("companies", now) && missingDay(state.day, now) ? state.day : null;
+  // Older still, and our own download has taken over, unless there is none.
+  return state && (!SEC || covered("companies", now)) && missingDay(state.day, now) ? state.day : null;
 }
 
 let parsed: { built: string; ranks: Ranks | null } | null = null;
@@ -179,11 +183,19 @@ async function update(waits: readonly number[]): Promise<boolean> {
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+  noteReady("figures", manifest.day);
   console.log(`Published data of ${manifest.day} is in use.`);
   return true;
 }
 
 let running: Promise<boolean> | null = null;
+
+/** What to say of a company while nothing published is here yet, as at the very first start; null once it is. */
+export function untilPublished(): string | null {
+  if (publishedState()) return null;
+  if (running) return "Getting the company's figures…";
+  return `The companies' figures haven't been downloaded yet.${PUBLISHED && " The app tries again by itself."}`;
+}
 
 /**
  * Takes the newest published data if it's newer than what is here; true if anything changed.

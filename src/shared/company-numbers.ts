@@ -1,6 +1,6 @@
 // A company's numbers beside its quarters: what it's valued at, how it has grown and what it owes.
 import { yearlyRate } from "./formulas.ts";
-import { daysBetween, hasFigures, isRecent } from "./periods.ts";
+import { daysBetween, hasFigures, isRecent, settled } from "./periods.ts";
 import { alike, hasAdjusted, officialOnly, yearBeforeEps } from "./shown-eps.ts";
 import type { Bar, Company, History, Period } from "./types.ts";
 
@@ -70,7 +70,7 @@ const over = (part: number | null, whole: number | null) => (part !== null && wh
 function lastFour(quarters: readonly Period[], today: number) {
   const four = alike(quarters.slice(-4));
   const inARow = four.length === 4 && isRecent(four[3]!.end, today, 200) && daysBetween(four[0]!.end, four[3]!.end) < 300;
-  return (key: Figure) => (inARow && four.every((q) => q[key] !== null) ? four.reduce((total, q) => total + q[key]!, 0) : null);
+  return (key: Figure) => (inARow && four.every((q) => q[key] !== null) ? settled(four.reduce((total, q) => total + q[key]!, 0)) : null);
 }
 
 /** Percent a year over three years, and whether it had to be worked out from fiscal years. */
@@ -80,7 +80,7 @@ function threeYearGrowth(company: Company, year: Period | null, today: number) {
     const found = company.trailing?.[key];
     const quarterly = found?.years === 3 && isRecent(found.end, today, 200) ? found : null;
     const [first, last] = alike(then && year ? [then, year] : []);
-    const now = quarterly ? quarterly.now : last?.[key], before = quarterly ? quarterly.then : first?.[key];
+    const now = quarterly ? settled(quarterly.now) : last?.[key], before = quarterly ? settled(quarterly.then) : first?.[key];
     return {
       rate: now != null && before != null && now > 0 && before > 0 ? 100 * yearlyRate(before, now, 3) : null,
       byYear: !quarterly,
@@ -114,9 +114,11 @@ function yearFigures(company: Company, year: Period | null) {
   };
 }
 
-function dividendYield(dividends: History["dividends"], price: number | null, today: number): number | null {
+/** The year ends where the dividends are known to: after it one could be missing while the one of a year before has gone. */
+function dividendYield({ dividends, eventsUntil }: History, price: number | null, today: number): number | null {
   if (!dividends || !price) return null;
-  const paid = dividends.filter((d) => isRecent(d.date, today, 365)).reduce((total, d) => total + d.amount, 0);
+  const until = eventsUntil ? Math.min(today, Date.parse(eventsUntil)) : today;
+  const paid = dividends.filter((d) => isRecent(d.date, until, 365)).reduce((total, d) => total + d.amount, 0);
   return (100 * paid) / price;
 }
 
@@ -167,6 +169,6 @@ export function companyNumbers(company: Company, history: History, index: readon
     byYear: { eps: eps.byYear, sales: sales.byYear },
     ...yearFigures(company, year),
     beta: beta(history.bars, index),
-    dividendYield: dividendYield(history.dividends, price, today),
+    dividendYield: dividendYield(history, price, today),
   };
 }

@@ -3,7 +3,7 @@
 import type { Table } from "./files.ts";
 import type { Before } from "./full-day.ts";
 import { lossKey, officialKey, shownKey, type Rule, type ScreenResult, type Snapshot, type TableValues, type Value } from "./measure-types.ts";
-import { IN, MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
+import { IN, isOnItsWay, MAX_RULES, meets, overPeriod, parseKey, ruleKey, validRule, type Dated } from "./measures.ts";
 import { MIN_PRICE, MIN_VOLUME, TOP } from "./reports.ts";
 import { isComing, justOut } from "./results.ts";
 import { TREND_REPORTS, type TrendReport } from "./trend-reports.ts";
@@ -13,8 +13,8 @@ export interface Stocks extends Snapshot {
   symbols: readonly string[];
   names: readonly string[];
   /**
-   * A measure by "id" or "id:n:unit", or what is known beside them: "priceDay", "partial"
-   * and "epsEstimated"; under `officialKey` the official value, where the one shown is by adjusted earnings. Under `lossKey` true, where a change is from a loss. Undefined where it isn't known yet, while null says that there is none.
+   * A measure by "id" or "id:n:unit", or what is known beside them: "priceDay", "partial",
+   * "closesOnly" and "epsEstimated"; under `officialKey` the official value, where the one shown is by adjusted earnings. Under `lossKey` true, where a change is from a loss. Undefined where it isn't known yet, while null says that there is none.
    */
   value(i: number, key: string): Value | undefined;
   /** What today's whole-day figures are worked out from, once the day is over. */
@@ -42,7 +42,7 @@ function beforeIn(columns: Table["columns"], i: number): Before | null {
 export type Closes = (symbol: string) => Dated | null;
 
 /** The same measure's other name: a period that is the usual one may be named or left out. */
-function otherName(key: string): string | null {
+export function otherName(key: string): string | null {
   const { measure: { id, period }, n, unit } = parseKey(key) ?? { measure: {} };
   if (!period || n !== period.n || unit !== period.unit) return null;
   return key === id ? `${id}:${n}:${unit}` : id!;
@@ -116,16 +116,18 @@ function valueOf(stocks: Stocks, rule: Rule, sets: NonNullable<Asked["sets"]>): 
 
 export function screen(stocks: Stocks, { rules, columns, sets = {} }: Asked): ScreenResult {
   const keys = [...new Set([...columns, ...rules.filter((rule) => rule.measure !== IN).map(ruleKey)])];
-  const all = current(stocks), known: number[] = [];
+  const all = current(stocks), known: number[] = [], waiting: number[] = [], closesOnly = all.filter((i) => stocks.value(i, "closesOnly") === true);
   let left = all;
   const after = rules.map((rule) => {
     const value = valueOf(stocks, rule, sets);
     known.push(all.filter((i) => value(i) !== null).length);
+    const about = parseKey(rule.measure)?.measure;
+    waiting.push(about ? closesOnly.filter((i) => value(i) === null && isOnItsWay(about, stocks.value(i, "marketValue"))).length : 0);
     left = left.filter((i) => meets(rule, value(i)));
     return left.length;
   });
   const rows = left.map((i) => ({ symbol: stocks.symbols[i]!, name: stocks.names[i]!, values: pick(stocks, i, keys) }));
-  return { asOf: stocks.asOf, updated: stocks.updated, total: all.length, after, known, rows };
+  return { asOf: stocks.asOf, updated: stocks.updated, total: all.length, after, known, rows, ...(closesOnly.length && { waiting }) };
 }
 
 /** Which values of which stocks are asked for, or in words what is wrong with that. */
@@ -143,7 +145,7 @@ export function values(stocks: Stocks, { symbols, ids }: { symbols: readonly str
     if (i === undefined) return [];
     const known = ids.filter((id) => stocks.value(i, id) !== undefined);
     return [{ symbol, name: stocks.names[i]!, values: pick(stocks, i, known),
-      priceDay: String(stocks.value(i, "priceDay")), partial: stocks.value(i, "partial") === true, before: stocks.before(i) }];
+      priceDay: String(stocks.value(i, "priceDay")), partial: stocks.value(i, "partial") === true, before: stocks.before(i), ...(stocks.value(i, "closesOnly") === true && { closesOnly: true as const }) }];
   });
   return { asOf: stocks.asOf, updated: stocks.updated, rows };
 }
