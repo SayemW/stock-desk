@@ -26,7 +26,8 @@ stocks with a year of history. For a young stock, the first period beyond its
 history starts at its first close. Longer periods count as flat.
 
 Blank-check companies, stocks below $16 million in market value and stocks with
-no trade for 21 sessions have no displayed RS Rating.
+no trade for 21 sessions have no displayed RS Rating. Nor does a stock whose
+stored prices cover less than a year though it has traded for longer.
 
 ## EPS Rating and Earnings Stability
 
