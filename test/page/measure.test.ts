@@ -94,7 +94,7 @@ test("a drawing tool and the ruler take turns, and another stock ends it", async
 test("within the day, and by two touches", async () => {
   await page.tab.locator("#minutes-button").click();
   await page.tab.locator('#minutes [data-t="5"]').click();
-  await page.tab.waitForFunction(() => /in New York/.test(document.querySelector("#legend")!.textContent!));
+  await page.tab.waitForFunction(() => /[AP]M ET/.test(document.querySelector("#legend")!.textContent!));
   const before = await look(".intraday"), { low, high } = await places(".intraday");
   const tools = await page.tab.context().newCDPSession(page.tab);
   const tap = async ([x, y]: readonly [number, number]) => {
