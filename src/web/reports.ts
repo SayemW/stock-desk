@@ -1,6 +1,7 @@
 // The picker that puts a report in the table in place of the list.
 import { lastScreenDates, setupScreens } from "./screen-list.ts";
 import { readStocksOf } from "../shared/industry.ts";
+import { REPORTS } from "../shared/reports.ts";
 import { reportRow, ROW_MEASURES } from "../shared/report-rows.ts";
 import type { Report, Row } from "../shared/types.ts";
 import { evaluateScreen, scarce } from "./run-screen.ts";
@@ -112,7 +113,9 @@ export function caption(report: Report & { scarce?: string }, screen: boolean): 
   const waiting = report.rows.filter((r) => r.awaiting).length;
   const without = waiting ? `${waiting} without the new figures yet` : "";
   // Said in the longer one too, as the line can be cut short.
-  const more = [without, report.scarce].filter(Boolean);
+  // On no evening do all stocks trade less than usual.
+  const unknown = report.title === REPORTS["volume-leaders"] && covered && !report.rows.length ? "The day's volumes aren't known yet" : "";
+  const more = [without, unknown, report.scarce].filter(Boolean);
   return [
     [complete ? "" : `Partial${covered < expected ? `: ${part} stocks` : ""}`, ...more].filter(Boolean).join(" · "),
     [`${report.title}: ${report.rows.length} found ${coverage}`, ...more, report.asOf].join(" · "),

@@ -74,9 +74,12 @@ export function isNear({ day, times }: State, now: number): boolean {
   return due !== null && now >= due - 5 * MINUTE && now < due + 60 * MINUTE;
 }
 
+/** Also true where the rest of the evening never comes. */
+const ROUNDS = { first: "First ratings, without the day's volumes", early: "Ratings without the day's company figures" };
+
 /** The line, while nothing is on its way; null while there are no ratings. */
 export function lineOf(state: State, now: number): Sign | null {
-  const { day, companies, newest, busy } = state, session = begunBy(now);
+  const { day, companies, newest, busy, round } = state, session = begunBy(now);
   if (!day) return null;
   const figures: Sign | null = companies ? { what: "ratings", text: `Company figures from ${shortDay(companies)}`, short: `Figures ${shortDay(companies)}`, title: CLICK } : null;
   if (isOpen(now)) {
@@ -86,6 +89,7 @@ export function lineOf(state: State, now: number): Sign | null {
     return isLive(newest, now) ? { what: "live", text: `Live · r${text.slice(1)}`, short: "Live", title: CLICK } : { what: "ratings", text, short: text, title: CLICK };
   }
   if (day < session) return waiting({ ...state, day }, session, now);
+  if (round) return { what: "waiting", text: ROUNDS[round], short: round === "first" ? "First ratings" : "New ratings", title: CLICK };
   return figures ?? { what: "fresh", text: "Up to date", short: "Up to date", title: CLICK };
 }
 
@@ -103,13 +107,13 @@ function nextSession(now: number): string {
 }
 
 /** The lines of the card: what, and from when. */
-export function cardOf({ day, companies, newest, times, figuresDay }: State, now: number): [string, string][] {
+export function cardOf({ day, companies, newest, times, figuresDay, round }: State, now: number): [string, string][] {
   const traded = newest ? newYork(newest) : null, prices = traded && (!day || traded.day > day) ? traded.day : day;
   // During the day the last trade; once it's over the close.
   const isPart = traded && isOpen(now) && traded.minutes < closesAt(traded.day);
   return [
     ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(traded.day)}, ${easternTime(newest)}` : `${longDay(prices)}, close`],
-    ["Ratings and screens", dated(day, times?.ratings, now)],
+    ["Ratings and screens", dated(day, times?.ratings, now) + (round === "first" ? " · without its volumes" : "")],
     ["Company figures", dated(companies ?? figuresDay ?? day, times?.figures, now)],
     ["Next trading day", nextSession(now)],
   ];

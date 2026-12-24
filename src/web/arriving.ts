@@ -3,12 +3,17 @@ import type { Arriving } from "../shared/arriving.ts";
 import { easternTime } from "../shared/eastern.ts";
 import { dayText, shortDay } from "./format.ts";
 
+/** "first": minutes after the bell, without the day's volumes. "early": before the day's company figures. */
+export type Round = "first" | "early";
+
 export interface Known {
   arriving?: Arriving | null;
   /** The session that prices and ratings are of. */
   day: string | null;
   /** The day of the company figures, where their daily update is late. */
   companies?: string | null;
+  /** Which of an evening's rounds these ratings are of, where the whole night is still to come. */
+  round?: Round;
   /** Something is being fetched or worked out: nothing counts as late meanwhile. */
   busy?: boolean;
 }

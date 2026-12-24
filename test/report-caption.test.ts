@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { REPORTS } from "../src/shared/reports.ts";
 import { caption } from "../src/web/reports.ts";
 
 const report = { title: "Volume leaders", rows: [], covered: 5911, expected: 6000, complete: true, asOf: "2026-12-21" };
+
+test("no stock with more volume than usual means that the volumes aren't known yet", () => {
+  const leaders = { ...report, title: REPORTS["volume-leaders"] };
+  assert.equal(caption(leaders, false)[0], "The day's volumes aren't known yet");
+  assert.equal(caption({ ...leaders, title: REPORTS["new-highs"] }, false)[0], "");
+});
 
 test("the title row says only what is out of the ordinary, and all of it when pointed at", () => {
   assert.deepEqual(caption({ ...report, complete: false }, false), [

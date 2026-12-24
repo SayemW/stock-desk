@@ -44,6 +44,14 @@ test("a short day's come three hours earlier", () => {
   assert.equal(thursday("14:40"), "Taking longer than usual");
 });
 
+test("before the evening's last round it isn't up to date, and says what is missing", () => {
+  const evening = at("16:20"), of = (round?: State["round"]) => said(evening, { day: WED, round });
+  assert.deepEqual([of("first"), of("early"), of()], [["waiting", "First ratings, without the day's volumes", "First ratings"], ["waiting", "Ratings without the day's company figures", "New ratings"], ["fresh", "Up to date", "Up to date"]]);
+  assert.equal(said(at("11:00", "2026-12-24"), { day: WED, round: "first" })![1], "Ratings from Wed", "the next day trades");
+  const card = cardOf(state({ day: WED, round: "first", figuresDay: TUE }), evening);
+  assert.deepEqual([card[1]![1], card[2]![1]], ["Wed, 23 Dec · without its volumes", "Tue, 22 Dec"]);
+});
+
 test("where no time is known none is named", () => {
   for (const none of [undefined, { ratings: null, figures: null }]) {
     assert.equal(said(at("16:05"), { times: none })![1], "Ratings from Tue");
