@@ -222,10 +222,13 @@ interface Place {
   section: Section;
 }
 
+/** "2025 (As Adjusted)" beside a bare "2026" is the year before by today's accounting rules, and the official figure. */
+const isRecast = (cell: Cell, row: readonly Cell[]) => /^20\d\d ?\(as adjusted\)$/i.test(cell.text) && row.some((c) => /^20\d\d$/.test(c.text));
+
 /** What the headings over a figure say of its basis, and apart from it a title alone over all the columns. */
 function basisOver(heads: readonly Cell[][], cell: Cell): { named: ReturnType<typeof columnBasis>; title: Section } {
   // A long heading often names both bases, and then says nothing of a column.
-  const over = heads.map((row) => ({ alone: row.length === 1, texts: row.filter((c) => c.from > 0 && covers(c, cell) && c.text.length <= TITLE && !/reconcil/i.test(c.text)).map((c) => c.text) }));
+  const over = heads.map((row) => ({ alone: row.length === 1, texts: row.filter((c) => c.from > 0 && covers(c, cell) && c.text.length <= TITLE && !/reconcil/i.test(c.text) && !isRecast(c, row)).map((c) => c.text) }));
   const basisIn = (rows: typeof over) => columnBasis(rows.flatMap((row) => row.texts).join(" "));
   // Below "Non-GAAP earnings per share" the rows may begin with the official figure.
   const isTitle = basisIn(over.filter((row) => row.alone)) === "adjusted" && basisIn(over.filter((row) => !row.alone)) === null;

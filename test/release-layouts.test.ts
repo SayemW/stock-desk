@@ -58,6 +58,11 @@ test("under a day the quarter's figures count though SEC has another official on
   assert.match(read(html, 0.7, 0.5).how, /^not sure: its official EPS/);
 });
 
+test("the year before \"as adjusted\" beside a bare year is the official figure by today's rules", () => {
+  const html = table(HEADS[0]!, "|2026|2025 (As Adjusted)", "Net income per share, diluted|0.03|(0.03)", "Adjusted non-GAAP income per share|0.04|(0.01)");
+  assert.deepEqual(read(html, 0.03, -0.03).adjusted, { now: 0.04, before: -0.01 });
+});
+
 test("a second label may stand among a row's figures, and units among its rows", () => {
   const html = table("|Three Months Ended September 30, 2026||Nine Months Ended September 30, 2026", "GAAP diluted EPS|1.06|GAAP diluted EPS|2.90", "Adjusted diluted EPS|1.56|Adjusted diluted EPS|4.10");
   assert.equal(read(html, 1.06, 0.9).adjusted.now, 1.56);
