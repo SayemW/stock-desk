@@ -2,9 +2,10 @@
 import { SEC, SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
-import { shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
+import { currencyOf, shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { factsIn, filesOf, ownFile, type OwnFile } from "./filing-facts.ts";
+import { reportsAtScale } from "./report-scale.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
@@ -265,11 +266,11 @@ const readOwnFile = (report: Report, { cik, url }: OwnFile) =>
     return factsIn(await textOfOwnFile(url), cik, report);
   });
 
-/** Adds the reports that are filed and that SEC's data has under no number, from their own files. */
+/** Adds the reports that are filed and that SEC's data has under no number, from their own files; then puts right those filed a thousand times off. */
 async function withOwnFiles(facts: CompanyFacts, reports: Report[]): Promise<CompanyFacts> {
   const missing = missingReports(facts, reports), accns = new Set(missing.map((r) => r.accn));
   for (const more of await filesOf(missing, readOwnFile)) facts = withReports(facts, more, accns);
-  return facts;
+  return reportsAtScale(facts, currencyOf(facts));
 }
 
 /** The company's number, remembered for a week; a miss for an hour. */
