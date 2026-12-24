@@ -15,6 +15,8 @@ export interface ChartAnswer {
         /** The latest price of regular trading, and its time in seconds: after the close, that day's close. */
         regularMarketPrice?: number;
         regularMarketTime?: number;
+        /** The volume so far, and for good that of soon after the close. */
+        regularMarketVolume?: number;
         /** Today's session, or the last one, in seconds. */
         currentTradingPeriod?: { regular?: { end: number } };
       };
