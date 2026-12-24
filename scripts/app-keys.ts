@@ -1,13 +1,13 @@
 // Makes the two keys that sign the apps' versions. The owner runs it on their own computer:
 //   node scripts/app-keys.ts SPARE_FILE
-//   node scripts/app-keys.ts SPARE_FILE again     a new pair, if the first key is lost or known to others
+//   node scripts/app-keys.ts SPARE_FILE OLD_SPARE_FILE     a new pair, if the first key is lost or known to others
 // It needs `gh`, signed in as the owner. The first key goes straight to GitHub, into the environment "app-release",
 // and is neither shown nor written to the disk. The spare goes into SPARE_FILE, for a password manager; after
 // that the file has to go. What is printed at the end is public, and belongs into desktop/source.json.
 import { execFileSync } from "node:child_process";
 import { createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { readPrivate, sourceNow, type ReleaseSource } from "./app-release.ts";
 
 const REPOSITORY = "SayemW/stock-desk", ENVIRONMENT = "app-release", NAME = "APP_KEY";
@@ -26,18 +26,33 @@ function proven(stored: string): string {
 }
 
 const AT = ["--env", ENVIRONMENT, "--repo", REPOSITORY];
-/** Throws where there are keys already, or for a second pair none yet. */
-function lookFirst(file: string, isAgain: boolean, ask: Gh, source: ReleaseSource | null) {
-  if (source && !isAgain) throw new Error("The apps have their keys already: see desktop/source.json");
-  if (!source && isAgain) throw new Error("There are no keys yet to follow");
+/** Whether it lies in a folder that git looks after, from where it could get to where all can read it. */
+function isInGit(file: string): boolean {
+  for (let folder = dirname(resolve(file)); ; folder = dirname(folder)) {
+    if (existsSync(join(folder, ".git"))) return true;
+    if (folder === dirname(folder)) return false;
+  }
+}
+
+/** The public half of the spare in this file; with a plain word where there is none. */
+function oldSpare(file: string): string | null {
+  if (!existsSync(file)) throw new Error(`There is no file ${file}. The new keys need the old spare: put it from your password manager into a file and name that. Nothing was changed`);
+  try { return proven(readFileSync(file, "utf8")); } catch { return null; }
+}
+
+/** Throws where there are keys already. A second pair needs the old spare: without it, no app would ever believe the new keys. */
+function lookFirst(file: string, old: string | undefined, ask: Gh, source: ReleaseSource | null) {
+  if (isInGit(file)) throw new Error("The spare mustn't lie in a project's folder, where it could be published. Name a place outside, as ~/spare-key.txt");
+  if (source && !old) throw new Error("The apps have their keys already: see desktop/source.json");
+  if (old && (oldSpare(old) ?? "") !== source?.spare) throw new Error(`${old} isn't the spare that the apps know. Nothing was changed`);
   if (existsSync(file)) throw new Error(`${file} is there already, and may be a spare key`);
   const there = JSON.parse(ask(["secret", "list", ...AT, "--json", "name"])) as { name: string }[];
-  if (!isAgain && there.some(({ name }) => name === NAME)) throw new Error("There is a key at GitHub already. Nothing was changed");
+  if (!old && there.some(({ name }) => name === NAME)) throw new Error("There is a key at GitHub already. Nothing was changed");
 }
 
 /** Returns what belongs into desktop/source.json. */
-export function makeKeys(file: string, { isAgain = false, ask = gh, source = sourceNow() }: { isAgain?: boolean; ask?: Gh; source?: ReleaseSource | null } = {}): ReleaseSource {
-  lookFirst(file, isAgain, ask, source);
+export function makeKeys(file: string, { old, ask = gh, source = sourceNow() }: { old?: string; ask?: Gh; source?: ReleaseSource | null } = {}): ReleaseSource {
+  lookFirst(file, old, ask, source);
   const first = secret(generateKeyPairSync("ed25519").privateKey), half = proven(first);
   // The spare first: without it, there must be no key in use.
   writeFileSync(file, `${secret(generateKeyPairSync("ed25519").privateKey)}\n`, { mode: 0o600, flag: "wx" });
@@ -48,8 +63,16 @@ export function makeKeys(file: string, { isAgain = false, ask = gh, source = sou
 }
 
 if (import.meta.main) {
-  const [file, how] = process.argv.slice(2);
-  if (!file || how && how !== "again") throw new Error("Say where the spare key goes, as: node scripts/app-keys.ts spare-key.txt");
-  const made = makeKeys(file, { isAgain: how === "again" });
-  console.log(`Both keys work, and the first is at GitHub.\n\nThe spare key is in ${resolve(file)}\nPut what's in it into your password manager, then delete the file and empty the bin.\n\nThis is public, for desktop/source.json:\n${JSON.stringify(made, null, 2)}`);
+  const [file, old] = process.argv.slice(2);
+  try {
+    if (!file) throw new Error("Say where the spare key goes, as: node scripts/app-keys.ts ~/spare-key.txt");
+    const made = makeKeys(file, { old });
+    console.log(["Both keys work. The first is at GitHub, and nobody can read it there, you neither.", "",
+      `The spare key is in this file: ${resolve(file)}`, "1. Open it and put the line in it into your password manager, as \"Stock Desk spare key\".", "2. Look whether the whole line is there.", "3. Delete the file, and empty the bin.",
+      "Never send the spare to anybody, nor to an agent.", "", "The rest is public. Send it to whoever puts it into desktop/source.json:", JSON.stringify(made, null, 2)].join("\n"));
+  } catch (error) {
+    // The sentence alone, without the lines of code around it.
+    console.error(`Not done: ${(error as Error).message}.`);
+    process.exitCode = 1;
+  }
 }

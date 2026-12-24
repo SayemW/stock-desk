@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { test } from "node:test";
 import { checksum, newestOf, packageOf, readTrust, trusted } from "../desktop/description.ts";
 import { makeKeys } from "../scripts/app-keys.ts";
 import { putBack, putOut } from "../scripts/app-publish.ts";
-import { appsOf, checkSigned, newsOf, readKey, seal, signedOf, signTexts, sourceNow, systems, tagOf, versionNow, writeTexts, zipOf, type ReleaseSource } from "../scripts/app-release.ts";
+import { appsOf, newsOf, readKey, seal, signedOf, signTexts, sourceNow, systems, tagOf, versionNow, writeTexts, zipOf, type ReleaseSource } from "../scripts/app-release.ts";
 import { about, checkSums, GUARDED, unread } from "../scripts/app-show.ts";
 import { newestDay, surplus } from "../scripts/daily-releases.ts";
 
@@ -29,16 +30,18 @@ function made(version: string, by = own, from = source) {
 
 /** GitHub's releases, as far as `gh` is asked here; `spoil` changes what arrives. */
 function github(spoil = (content: string) => content) {
-  const releases = new Map<string, { isDraft: boolean; flags: string[]; files: Map<string, string> }>(), did: string[] = [];
+  const releases = new Map<string, { isDraft: boolean; name: string; flags: string[]; files: Map<string, string> }>(), did: string[] = [];
   const put = (tag: string, files: string[]) => { for (const file of files) releases.get(tag)!.files.set(file.split(/[\\/]/).at(-1)!, spoil(readFileSync(file, "utf8"))); };
+  const title = (rest: string[]) => (rest.includes("--title") ? rest[rest.indexOf("--title") + 1] : null);
   const ask = (...[, what, tag, ...rest]: string[]): string => {
     const files = rest.filter((one) => /\.(zip|json)$/.test(one));
-    if (what === "list") return JSON.stringify([...releases].map(([tagName, { isDraft }]) => ({ tagName, isDraft })));
+    if (what === "list") return JSON.stringify([...releases].map(([tagName, { isDraft, name }]) => ({ tagName, isDraft, name })));
     if (what === "view") return JSON.stringify({ assets: [...releases.get(tag)!.files].map(([name, content]) => ({ name, size: content.length, digest: `sha256:${checksum(Buffer.from(content))}` })) });
     did.push(`${what} ${tag}`);
-    if (what === "create") releases.set(tag, { isDraft: rest.includes("--draft"), flags: rest, files: new Map() });
+    if (what === "create") releases.set(tag, { isDraft: rest.includes("--draft"), name: title(rest) ?? tag, flags: rest, files: new Map() });
     if (what === "create" || what === "upload") put(tag, files);
-    if (what === "edit") releases.get(tag)!.isDraft = !rest.includes("--draft=false");
+    if (what === "edit") Object.assign(releases.get(tag)!, { isDraft: !rest.includes("--draft=false"), name: title(rest) ?? releases.get(tag)!.name });
+    if (what === "delete-asset") releases.get(tag)!.files.delete(rest[0]);
     if (what === "download") for (const name of files) writeFileSync(join(rest[1], name), releases.get(tag)!.files.get(name)!);
     return "";
   };
@@ -55,10 +58,24 @@ test("a version goes out whole, and what the apps read is changed last", () => {
     assert.ok(releases.get(tag)?.files.has(zip), "and where it's sent");
   }
   for (const { flags } of releases.values()) assert.ok(flags.includes("--latest=false") && flags.includes("--prerelease"), "never the latest: that's the day's data");
-  assert.throws(() => putOut(first, ask, source), /already/);
+  writeFileSync(join(first.packages, zipOf("win32-x64")), "another");
+  assert.throws(() => putOut(first, ask, source), /isn't the one/);
   assert.throws(() => putOut(made("0.1.9"), ask, source), /newer/);
   putOut(made("0.3.0"), ask, source);
   assert.equal(did.filter((one) => one === "create apps-1").length, 1);
+});
+
+test("one that was cut off goes on where it was, and never with other packages", () => {
+  for (const at of ["edit app-v0.2.0", "create apps-1", "upload apps-1"]) {
+    const { releases, did, ask } = github(), first = made("0.2.0");
+    const cut = (...args: string[]) => { if (`${args[1]} ${args[2]}` === at) throw new Error("cut off"); return ask(...args); };
+    assert.throws(() => putOut(first, cut, source), /cut off/);
+    putOut(first, ask, source);
+    assert.equal(did.filter((one) => one === "create app-v0.2.0").length, 1);
+    assert.ok(!releases.get("app-v0.2.0")!.isDraft && releases.get(APPS)!.files.size === systems.length);
+    releases.get("app-v0.2.0")!.files.set(zipOf("win32-x64"), "another");
+    assert.throws(() => putOut(first, ask, source), /another app-v0\.2\.0/);
+  }
 });
 
 test("nothing is out that didn't arrive whole, or isn't what was signed", () => {
@@ -74,12 +91,26 @@ test("nothing is out that didn't arrive whole, or isn't what was signed", () => 
 test("a bad version is taken back with what was signed before, without a key", () => {
   const { releases, ask } = github();
   for (const version of ["0.2.0", "0.3.0"]) putOut(made(version), ask, source);
-  const folder = join(made("0.4.0").base, "back");
-  assert.throws(() => putBack("0.2.0", "0.3.0", folder, ask, source), /older/);
-  putBack("0.3.0", "0.2.0", folder, ask, source);
+  assert.throws(() => putBack("0.2.0", "0.3.0", ask, source), /older/);
+  assert.throws(() => putBack("0.4.0", "0.3.0", ask, source), /no app-v0\.4\.0/);
+  putBack("0.3.0", "0.2.0", ask, source);
   assert.ok(releases.get("app-v0.3.0")!.isDraft);
-  assert.equal(checkSigned(folder, "0.2.0", source).length, systems.length);
-  assert.equal(releases.get(APPS)!.files.get("win32-x64.json"), readFileSync(join(folder, "win32-x64.json"), "utf8"));
+  for (const system of systems) assert.equal(releases.get(APPS)!.files.get(signedOf(system)), releases.get("app-v0.2.0")!.files.get(signedOf(system)));
+  assert.throws(() => putOut(made("0.3.0"), ask, source), /taken back/, "a second try of its run doesn't bring it back");
+});
+
+test("the first version is taken back too, and the first one after a rescue", () => {
+  const { releases, ask } = github(), after: ReleaseSource = { ...source, generation: 2, first: text(spare, "publicKey"), spare: text(pair(), "publicKey") };
+  putOut(made("0.2.0"), ask, source);
+  putBack("0.2.0", undefined, ask, source);
+  assert.ok(releases.get("app-v0.2.0")!.isDraft);
+  assert.equal(releases.get(APPS)!.files.size, 0, "which an app reads as no newer one");
+  putOut(made("0.3.0"), ask, source);
+  putOut(made("0.4.0", spare, after), ask, after);
+  assert.throws(() => putBack("0.4.0", "0.3.0", ask, after), /Untrusted/);
+  putBack("0.4.0", undefined, ask, after);
+  assert.equal(releases.get(appsOf(2))!.files.size, 0);
+  assert.equal(releases.get(APPS)!.files.size, systems.length, "what's there for the apps before stays");
 });
 
 test("only what was shown is signed, and only by a key the apps know", () => {
@@ -114,7 +145,9 @@ test("what signs, builds or takes a version goes out only once a second one has 
   assert.match(unread({ ...guard, before: null })!, /first version/);
   assert.ok(unread({ ...guard, changed: ["a"], read: "0123ab" }), "another commit was read");
   assert.equal(unread({ ...guard, changed: ["a"], read: SHA }), null);
-  for (const file of GUARDED) assert.ok(statSync(file).isFile(), file);
+  const files = execFileSync("git", ["ls-files", "--", ...GUARDED], { encoding: "utf8" }).split("\n");
+  for (const file of ["desktop/main.mjs", "desktop/preload.cjs", "desktop/source.json", "packaging/package-lock.json", "scripts/app-sign.ts", ".github/workflows/daily.yml", "package-lock.json", "test/app-release.test.ts"]) assert.ok(files.includes(file), file);
+  assert.ok(!files.includes("desktop/news.md"));
 });
 
 test("a version says what it is and brings its news", () => {
@@ -128,14 +161,26 @@ test("a version says what it is and brings its news", () => {
   assert.ok(newsOf(versionNow(), readFileSync("desktop/news.md", "utf8")), "the version of now has its news");
 });
 
+/** What a workflow says that isn't known to be right: names the environments and secrets, and the workflows of others. */
+function strange(name: string, workflow: string): string[] {
+  const ours = name === "app-release.yml", lines = workflow.split(/\r\n|[\r\n\u0085\u2028\u2029]/).filter((line) => !/^\s*#/.test(line));
+  const secret = ours ? /^secrets\.APP_(KEY|SPARE) \}\}$/ : /^secrets\.(SEC_CONTACT|CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID) \}\}$/;
+  return lines.filter((line) => {
+    // Nor in another way of writing it: with signs in place of letters, or a name of its own for a part.
+    if (/\\|^\s*\? |<<:|app[-_](release|key|spare)/i.test(line) && !(ours && /^(name: |concurrency:| {2}group: app-release$| {4}environment: app-release$| {10}APP_(KEY|SPARE): )/.test(line))) return true;
+    if (/environment/i.test(line) && line !== `    environment: ${ours ? "app-release" : "host"}`) return true;
+    if (/\buses\b/i.test(line) && !/^ {4,6}(- )?( {2})?uses: (actions\/[a-z-]+(\/[a-z]+)?@(v\d+|[\da-f]{40} # v[\d.]+)|\.\/\.github\/workflows\/[a-z-]+\.yml)$/.test(line)) return true;
+    return [...line.matchAll(/secrets/gi)].some(({ index }) => !secret.test(line.slice(index)));
+  });
+}
+
 test("only one workflow gets the key, by hand and after all trials", () => {
   const folder = ".github/workflows", texts = readdirSync(folder).map((name) => ({ name, text: readFileSync(join(folder, name), "utf8") }));
-  assert.deepEqual(texts.filter(({ text: one }) => /app-release\b|APP_KEY|APP_SPARE/.test(one)).map(({ name }) => name), ["app-release.yml"]);
-  // One put together from parts, or all secrets at once, would slip through the line above.
-  for (const { name, text: one } of texts) {
-    assert.doesNotMatch(one, /secrets\s*\[|toJSON\(\s*secrets|secrets:\s*inherit/i, name);
-    for (const [, called] of one.matchAll(/^\s*environment:(.*(?:\n\s+(?:name|url):.*)*)/gm)) assert.doesNotMatch(called, /\$\{\{/, name);
-  }
+  for (const { name, text: one } of texts) assert.deepEqual(strange(name, one), [], name);
+  const around = ["    environment: app-release", "    environment: App-Release", "          K: ${{ secrets.app_key }}", "          K: ${{ secrets.APP_KEY }}", "          K: ${{ join(secrets.*, ',') }}",
+    "          K: ${{ toJSON(secrets) }}", "          K: ${{ secrets['APP_KEY'] }}", "    secrets: inherit", '    environment: "app\\x2drelease"', "    \"environment\": ${{ format('{0}', 1) }}", "    environment:", "    environment: host # app-release",
+    "    uses: someone/else/.github/workflows/x.yml@main", "    uses: actions/else/.github/workflows/x.yml@v1", '    ? "environ\\', "    # a line of its own\r    environment: app-release", "          K: ${{ secrets.SEC_CONTACT || secrets.APP_KEY }}"];
+  for (const line of around) assert.notDeepEqual(strange("other.yml", line), [], line);
   const { text: ours } = texts.find(({ name }) => name === "app-release.yml")!;
   assert.match(ours, /^on:\n {2}workflow_dispatch:\n {4}inputs:\n {6}read:[^]*?\npermissions:\n {2}contents: read\n/m);
   assert.equal(ours.match(/secrets\./g)?.length, 2);
@@ -161,7 +206,7 @@ test("two keys are made once, the first straight to GitHub and the spare into a 
   };
   assert.throws(() => makeKeys(file, { ask: gh(["APP_KEY"]), source: null }), /already/);
   assert.throws(() => makeKeys(file, { ask: gh([]), source }), /already/);
-  assert.throws(() => makeKeys(file, { isAgain: true, ask: gh([]), source: null }), /no keys yet/);
+  assert.throws(() => makeKeys("spare-key.txt", { ask: gh([]), source: null }), /outside/, "never into a public repository");
   const made = makeKeys(file, { ask: gh([]), source: null }), { args, input = "" } = asked.at(-1)!, kept = readFileSync(file, "utf8");
   assert.ok(!args.includes(input) && args.includes("app-release"), "not where other programs could read it");
   assert.ok(readKey(input, made));
@@ -169,7 +214,12 @@ test("two keys are made once, the first straight to GitHub and the spare into a 
   if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.throws(() => makeKeys(file, { ask: gh([]), source: null }), /spare/, "a spare is never written over");
   assert.throws(() => makeKeys(join(folder, "other"), { ask: gh([], true), source: null }), (error: Error) => /belongs to nothing/.test(error.message) && !error.cause);
-  const second = makeKeys(join(folder, "second"), { isAgain: true, ask: gh(["APP_KEY"]), source: made });
+  const old = join(folder, "old"), next = join(folder, "second"), before = asked.length;
+  writeFileSync(old, text(pair(), "privateKey"));
+  for (const wrong of [old, join(folder, "missing")]) assert.throws(() => makeKeys(next, { old: wrong, ask: gh(["APP_KEY"]), source: made }));
+  assert.throws(() => makeKeys(next, { old: file, ask: gh([]), source: null }), /isn't the spare/);
+  assert.equal(asked.length, before, "without the old spare the key at GitHub stays");
+  const second = makeKeys(next, { old: file, ask: gh(["APP_KEY"]), source: made });
   assert.equal(second.generation, 2);
   assert.ok(readKey(kept, second), "the spare from the file signs the version with the new pair");
 });
