@@ -128,9 +128,14 @@ test("the earnings rating takes them unless told not to, and the official figure
   // Its official growth is from a smaller amount, so faster.
   assert.ok(grade(true).ONE!.earnings! < grade(true).TWO!.earnings!);
 
-  const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'ONE'").get()!.data)) as { rows: { adjusted: { before: number | null } }[] };
+  const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'ONE'").get()!.data)) as Record<"rows" | "older", { adjusted: { before: number | null } }[]>;
+  const save = () => db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'ONE'").run(JSON.stringify(kept));
   kept.rows[0]!.adjusted.before = null;
-  db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'ONE'").run(JSON.stringify(kept));
+  save();
+  // Its release says nothing of the year before, but that of a year ago is here.
+  assert.deepEqual(grade(true).ONE!.adjusted, ["latest", "before", "earlier", "years3"]);
+  kept.older.shift();
+  save();
   assert.deepEqual(grade(true).ONE!.adjusted, ["before", "earlier", "years3"]);
 });
 

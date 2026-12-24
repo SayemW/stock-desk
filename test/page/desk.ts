@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { isSession } from "../../src/shared/calendar.ts";
 import { INDEXES } from "../../src/shared/market.ts";
 import type { Bar, History, SymbolInfo } from "../../src/shared/types.ts";
+import { NOT_KNOWN } from "../../src/shared/volume.ts";
 
 const { db } = await import("../../src/server/db.ts");
 const { download } = await import("../../src/server/bulk.ts");
@@ -72,11 +73,12 @@ globalThis.fetch = async (input, init) => {
   throw new Error(`No ${hostname} in the tests`);
 };
 
-/** Fills the data folder, works out all ratings and starts the server. `asked` are the addresses outside it wanted. With `files` it has all that a night's set of ready-made files needs, and sends the headers it has online. */
-export async function openDesk(extra: SymbolInfo[] = [], { files = false, unlisted = [] as SymbolInfo[] } = {}): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
+/** Fills the data folder, works out all ratings and starts the server. `asked` are the addresses outside it wanted. With `files` it has all that a night's set of ready-made files needs, and sends the headers it has online. With `noVolume` nothing knows the last day's, as after an evening's first round. */
+export async function openDesk(extra: SymbolInfo[] = [], { files = false, unlisted = [] as SymbolInfo[], noVolume = false } = {}): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
   execFileSync(process.execPath, ["scripts/build.ts"], { stdio: ["ignore", "ignore", "inherit"] });
   const stocks = [...STOCKS, ...extra, ...unlisted];
   const symbols = stocks.map((s) => s.symbol), histories = new Map(symbols.map((s, i) => [s, historyOf(s, i)]));
+  if (noVolume) for (const { bars } of histories.values()) bars.at(-1)!.volume = NOT_KNOWN;
   keep("symbols:3", stocks);
   const list = readLists(db, 0)[0]!;
   for (const { symbol } of extra) setMember(db, 0, list.id, symbol, true);

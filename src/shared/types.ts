@@ -86,8 +86,8 @@ export interface Period {
   epsDerived: boolean;
   /** Not filed, but worked out from the profit and the share count. */
   epsEstimated?: true;
-  /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too, and the official figures. */
-  adjusted?: { before: number } & Pick<Period, "eps" | "epsChange" | "epsFromLoss" | "epsEstimated">;
+  /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too and as first given, and the official figures. */
+  adjusted?: { before: number; /** The day its release came out. */ filed: string } & Pick<Period, "eps" | "epsChange" | "epsFromLoss" | "epsEstimated">;
   salesDerived: boolean;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;
@@ -243,6 +243,8 @@ export interface Trailing {
   years: number;
   /** There where these are adjusted earnings: the official ones. */
   official?: Trailing | null;
+  /** With `official`: the day the release of the latest of the quarters came out. */
+  filed?: string;
 }
 
 export interface AnnualFigures {

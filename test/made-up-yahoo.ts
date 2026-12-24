@@ -42,6 +42,20 @@ const beside = (stocks: readonly { symbol: string; bars: readonly Bar[] }[], los
   }),
 }] } });
 
+/** A stock's own answer, `range` of its days. `early`: the volume that isn't the whole day's, where the latest close is only in the head. */
+function chart({ bars, splits }: { bars: Bar[]; splits: Split[] }, range: string | null, lost: ReadonlySet<string>, early?: number): ChartAnswer {
+  const some = range === "1d" ? bars.slice(-1) : bars, last = bars.at(-1)!, before = bars.at(-2);
+  const head = early === undefined ? {} : { regularMarketPrice: last.close, regularMarketTime: seconds(last.time) };
+  const given = (b: Bar) => (early === undefined || b !== last ? b : { ...b, close: null, volume: early });
+  const of = (key: "open" | "high" | "low" | "close" | "volume") => some.map((b) => (lost.has(b.time) ? null : given(b)[key]));
+  return { chart: { result: [{
+    meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: seconds("1990-01-02"), chartPreviousClose: before?.close ?? null, ...head },
+    timestamp: some.map((b) => seconds(b.time)),
+    events: { splits: Object.fromEntries(splits.map((s) => [s.date, { date: seconds(s.date), numerator: s.ratio, denominator: 1 }])) },
+    indicators: { quote: [{ open: of("open"), high: of("high"), low: of("low"), close: of("close"), volume: of("volume") }] },
+  }] } };
+}
+
 /** What is asked of Yahoo and what it does wrong. */
 export function madeUpYahoo(count: number) {
   const { names, stocks } = madeUp(count);
@@ -53,6 +67,8 @@ export function madeUpYahoo(count: number) {
     instead: undefined as Instead | undefined,
     /** Changes a stock's latest day in the short answer alone. */
     short: new Map<string, Partial<Record<"high" | "low" | "volume" | "close", number | null>>>(),
+    /** Stocks whose latest close is only in the head of their own answer, and the volume that then stands beside it. */
+    provisional: new Map<string, number>(),
     asked: { month: 0, five: 0, whole: [] as string[], other: 0 },
   };
 
@@ -67,17 +83,6 @@ export function madeUpYahoo(count: number) {
         return { time: b.time, open: price(b.open), high: price(b.high), low: price(b.low), close: price(b.close), volume: Math.round(b.volume * by) };
       }),
     };
-  }
-
-  function chart(symbol: string, range: string | null): ChartAnswer {
-    const { bars, splits } = whole(symbol), some = range === "1d" ? bars.slice(-1) : bars, before = bars.at(-2);
-    const of = (key: "open" | "high" | "low" | "close" | "volume") => some.map((b) => (state.lost.has(b.time) ? null : b[key]));
-    return { chart: { result: [{
-      meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: seconds("1990-01-02"), chartPreviousClose: before?.close ?? null },
-      timestamp: some.map((b) => seconds(b.time)),
-      events: { splits: Object.fromEntries(splits.map((s) => [s.date, { date: seconds(s.date), numerator: s.ratio, denominator: 1 }])) },
-      indicators: { quote: [{ open: of("open"), high: of("high"), low: of("low"), close: of("close"), volume: of("volume") }] },
-    }] } };
   }
 
   function spark(symbols: readonly string[], range: string | null): SparkAnswer {
@@ -98,7 +103,7 @@ export function madeUpYahoo(count: number) {
     const kind = isShort && range === "1mo" ? "month" : others !== null ? "five" : !isShort && range === "5y" ? "whole" : "other";
     if (kind === "whole") state.asked.whole.push(symbols[0]!);
     else state.asked[kind]++;
-    return Promise.resolve(state.instead?.(kind, symbols) ?? Response.json(isShort ? spark(symbols, range) : kind === "five" ? beside(symbols.filter((s) => stocks.has(s)).map((symbol) => ({ symbol, ...whole(symbol) })), state.lost) : chart(symbols[0]!, range)));
+    return Promise.resolve(state.instead?.(kind, symbols) ?? Response.json(isShort ? spark(symbols, range) : kind === "five" ? beside(symbols.filter((s) => stocks.has(s)).map((symbol) => ({ symbol, ...whole(symbol) })), state.lost) : chart(whole(symbols[0]!), range, state.lost, state.provisional.get(symbols[0]!))));
   }
 
   return Object.assign(state, { whole, answer });

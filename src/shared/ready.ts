@@ -22,6 +22,8 @@ export const nameOfNight = (day: string, time: string) => `${day}-f${FORM}-${tim
 export const AGAIN = "-again";
 /** At the end of a night's name: its prices are the session's and its figures those of the release before, so the whole one is still to come. */
 export const EARLY = "-early";
+/** At the end of a night's name: made minutes after the bell with few questions, so no volume of its day is known. The early one comes in its place. */
+export const FIRST = "-first";
 /** The first nights had none in their names. */
 export const formOf = (night: string) => Number(/^(?:home-)?\d{4}-\d\d-\d\d-f(\d+)-/.exec(night)?.[1] ?? 1);
 
