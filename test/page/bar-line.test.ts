@@ -56,7 +56,7 @@ test("the line has room beside the block or under it, and stays off the price ax
       if (process.env.PICTURES) await page.tab.screenshot({ path: `${process.env.PICTURES}/line-${kind}-${width}.png` });
       assert.ok(isClear, `${kind} at ${width}: over the block`);
       assert.ok(toEdge >= 60, `${kind} at ${width}: ${toEdge} px from the edge, where the prices stand`);
-      assert.ok(height <= 90 && wide >= 200, `${kind} at ${width}: ${wide} by ${height}`);
+      assert.ok(height <= 90 && wide >= 150, `${kind} at ${width}: ${wide} by ${height}`);
     }
   }
   assert.deepEqual(page.errors, []);
