@@ -74,8 +74,8 @@ test("days away, no connection and no answer each have their words, and what fol
   await picture("2-behind");
   arriving = null;
   await rests();
-  arriving = coming("refused", { from: "2026-12-22", again: "2026-12-23T14:15:00" });
-  await says("Prices from 22 Dec, trying again at 2:15 PM");
+  arriving = coming("refused", { from: "2026-12-22", again: "2026-12-23T19:15:00Z" });
+  await says("Prices from 22 Dec, trying again at 2:15 PM ET");
   await picture("6-refused");
   arriving = coming("offline", { from: "2026-12-22" });
   await says("Offline, prices from 22 Dec");
@@ -105,7 +105,7 @@ test("on a narrow window its words are shorter, and the search and the date keep
     await picture(`narrow-${width}`);
     assert.deepEqual(await places(), before, `${width}`);
     assert.equal(await wide(), wideBefore, `${width}`);
-    arriving = coming("refused", { from: "2026-12-22", again: "2026-12-23T14:15:00" });
+    arriving = coming("refused", { from: "2026-12-22", again: "2026-12-23T19:15:00Z" });
     await page.tab.waitForFunction(() => document.querySelector("#late-said")!.textContent!.startsWith("Prices from 22 Dec"));
     await picture(`narrow-${width}-old`);
     assert.deepEqual(await places(), before, `${width}, old prices`);

@@ -1,8 +1,9 @@
 // What the data is from, in one line of the top bar and in the card behind it. Only what is really there is said.
 import { closedAt, closesAt, isHalfDay, isOpen, isSession, newYork, OPENS, sessionBefore } from "../shared/calendar.ts";
 import { missingDay } from "../shared/due.ts";
+import { easternHour, easternTime } from "../shared/eastern.ts";
 import type { DataTimes } from "../shared/types.ts";
-import { clock, type Known, type Sign } from "./arriving.ts";
+import type { Known, Sign } from "./arriving.ts";
 import type { Expected } from "./files.ts";
 import { dayText, shortDay } from "./format.ts";
 
@@ -24,8 +25,7 @@ const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "
 const nameOf = (day: string) => weekday.format(Date.parse(day));
 /** "Tue"; a day more than six days back by its date, as there's a nearer Tuesday. */
 const dayName = (day: string, today: string) => (Date.parse(today) - Date.parse(day) > 6 * DAY ? shortDay(day) : nameOf(day));
-/** The day where the person is: a trade on Tuesday afternoon in New York is on Wednesday in Tokyo. */
-const dayHere = (at: number) => new Date(at).toLocaleDateString("en-CA");
+const dayOf = (at: number) => newYork(at).day;
 const longDay = (day: string) => `${nameOf(day)}, ${shortDay(day)}`;
 
 function sessionAfter(day: string): string {
@@ -46,17 +46,16 @@ const upToTen = (at: number) => Math.ceil(at / (10 * MINUTE)) * 10 * MINUTE;
 
 const CLICK = "What the prices, ratings and company figures are from";
 
-/** "6 PM", "2:30 PM"; where that's another day for whoever reads it, with the day before it. */
-const hourOf = (at: number) => clock(at).replace(":00", "");
-const dayIfOther = (at: number, now: number) => (dayHere(at) === dayHere(now) ? "" : `${nameOf(dayHere(at))} `);
+/** Before a time that isn't today's. */
+const dayIfOther = (at: number, now: number) => (dayOf(at) === dayOf(now) ? "" : `${nameOf(dayOf(at))} `);
 
 /** About half of all evenings come after the middle one, and an open page sees a new night some minutes later. */
 const GRACE = 10 * MINUTE;
 
-/** "around 6 PM", and in the last hour "in about 10 min"; null once that time has well passed. */
+/** "around 6 PM ET", and in the last hour "in about 10 min"; null once that time has well passed. */
 function whenOf(due: number, now: number): string | null {
   if (now >= due + GRACE) return null;
-  if (due - now > 60 * MINUTE) return `${dayIfOther(due, now)}around ${hourOf(due)}`;
+  if (due - now > 60 * MINUTE) return `${dayIfOther(due, now)}around ${easternHour(due)}`;
   return `in about ${Math.max(1, Math.ceil((due - now) / (5 * MINUTE))) * 5} min`;
 }
 
@@ -119,8 +118,8 @@ function dated(kind: keyof DataTimes, day: string | null, state: State, now: num
 }
 
 function nextSession(now: number): string {
-  const { day, minutes } = newYork(now), next = isSession(day) && minutes < OPENS ? day : sessionAfter(day), closes = closedAt(next);
-  return [longDay(next), isHalfDay(next) && `closes early, ${dayHere(closes) === next ? "" : `${nameOf(dayHere(closes))} `}${clock(closes)}`].filter(Boolean).join(" · ");
+  const { day, minutes } = newYork(now), next = isSession(day) && minutes < OPENS ? day : sessionAfter(day);
+  return [longDay(next), isHalfDay(next) && `closes early, ${easternTime(closedAt(next))}`].filter(Boolean).join(" · ");
 }
 
 /** The lines of the card: what, and from when. */
@@ -129,7 +128,7 @@ export function cardOf(state: State, now: number): [string, string][] {
   // During the day the last trade; once it's over the close.
   const isPart = traded && isOpen(now) && traded.minutes < closesAt(traded.day);
   return [
-    ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(dayHere(newest))}, ${clock(newest)}` : `${longDay(prices)}, close${lacking && prices === day && day >= begunBy(now) ? ` · ${stocks(lacking)} to come` : ""}`],
+    ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(traded.day)}, ${easternTime(newest)}` : `${longDay(prices)}, close${lacking && prices === day && day >= begunBy(now) ? ` · ${stocks(lacking)} to come` : ""}`],
     ["Ratings and screens", dated("ratings", day, state, now)],
     ["Company figures", dated("figures", companies ?? figuresDay ?? day, state, now)],
     ["Next trading day", nextSession(now)],
@@ -138,4 +137,4 @@ export function cardOf(state: State, now: number): [string, string][] {
 
 /** For the printed page. */
 export const asOf = ({ day, newest }: Pick<State, "day" | "newest">) =>
-  [newest ? `Prices ${dayText(dayHere(newest))}, ${clock(newest)}` : "", day && `${newest ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");
+  [newest ? `Prices ${dayText(dayOf(newest))}, ${easternTime(newest)}` : "", day && `${newest ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");

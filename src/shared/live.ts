@@ -162,11 +162,6 @@ export function atPrice(stored: Stored, { price, change, day, whole }: Omit<Live
   return next;
 }
 
-const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
-
-/** "12:41", on New York's clock. */
-export const clockTime = (at: number) => clock.format(at);
-
 /** When the newest of all prices so far traded: answers are about different stocks, and a quiet one doesn't set it back. */
 export const newestAt = ({ phase, quotes }: Pick<LiveAnswer, "phase" | "quotes">, before: number) =>
   phase === "closed" ? 0 : Math.max(before, ...Object.values(quotes).map((q) => q.at));
