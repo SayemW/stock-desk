@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asOf, cardOf, isNear, lineOf, type State } from "../src/web/data-line.ts";
-import { expectedOf, passed } from "../src/web/files.ts";
+import { expectedOf, passed } from "../src/web/expected.ts";
 
 process.env.TZ = "America/Los_Angeles";
 // Wednesday 23 December 2026; the 24th closes at 13:00 in New York, the 25th is a holiday.
