@@ -42,47 +42,52 @@ function offerStocksOf(picker: HTMLSelectElement, report: string) {
   picker.querySelector(":scope > option:last-of-type")!.after(el("option", about.name, { value: report, "data-stocks-of": "" }));
 }
 
-/** `own` are those that need no server: each fills the table itself and gives the line that says what it is. */
-export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[], column?: string) => void, leave: () => void, own: Readonly<Record<string, () => string | Promise<string>>> = {}) {
+/** The line is cut short where there is no room; pointing at it shows the rest. */
+const sayer = (title: HTMLElement) => (text: string, full = text) => {
+  title.textContent = text;
+  title.title = full;
+  title.setAttribute("aria-label", full);
+};
+
+/** `own` are those that need no server: each fills the table itself and gives the line that says what it is. `again` where only its figures are newer. */
+export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[], column?: string, again?: boolean) => void, leave: () => void, own: Readonly<Record<string, (again: boolean) => string | Promise<string>>> = {}) {
   const findScreen = setupScreens(picker);
-  let request = 0;
-  // The line is cut short where there is no room; pointing at it shows the rest.
-  const say = (text: string, full = text) => {
-    title.textContent = text;
-    title.title = full;
-    title.setAttribute("aria-label", full);
-  };
+  let request = 0, isThere = false;
+  const say = sayer(title);
   const close = () => {
     request++;
     picker.value = "";
     localStorage.removeItem(KEPT);
     say("");
   };
-  const run = async () => {
+  /** Newer ratings are there. What is shown stays until its successor is, and where that can't be had. */
+  const follow = () => { if (picker.value) void run(isThere); };
+  const run = async (again = false) => {
     const name = picker.value;
-    if (!name) {
-      close();
-      return leave();
-    }
+    if (!name) { close(); return leave(); }
     localStorage.setItem(KEPT, name);
     const current = ++request;
     const screen = findScreen(name);
-    if (!own[name]) show([]);
-    say("Loading…");
+    if (!again) {
+      isThere = false;
+      if (!own[name]) show([]);
+      say("Loading…");
+    }
     try {
-      const line = await own[name]?.();
-      if (line !== undefined) return current === request ? say(line) : undefined;
-      const report = await load(name, screen, () => current === request);
+      const line = await own[name]?.(again);
+      const report = line === undefined ? await load(name, screen, () => current === request) : null;
       if (current !== request) return;
-      show(report.rows, report.column);
+      isThere = true;
+      if (!report) return say(line!);
+      show(report.rows, report.column, again);
       say(...caption(report, !!screen));
     } catch (error) {
-      if (current !== request) return;
+      if (current !== request || again) return;
       show([]);
       say((error as Error).message);
     }
   };
-  picker.onchange = run;
+  picker.onchange = () => run();
   return {
     close,
     /** What was in the table when the page was left, if it's still there. */
@@ -101,6 +106,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
     /** Any report, or the one named. */
     showing: (name = picker.value) => name !== "" && picker.value === name,
     run,
+    follow,
   };
 }
 

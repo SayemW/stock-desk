@@ -125,13 +125,15 @@ const lists = makeLists({
   chosen: () => reports.close(),
 });
 offerPatternReports($<HTMLSelectElement>("#reports"));
-const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title"), (found, column) => {
-  player.stop();
+const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title"), (found, column, again) => {
+  if (!again) player.stop();
   rows.cancel();
-  table.setRows(found, column);
-  table.select(stock.symbol);
+  table.setRows(found, column, again);
+  if (!again) table.select(stock.symbol);
 }, lists.open, {
-  flagged() {
+  flagged(again) {
+    // The same stocks, whose figures the table fetches anew by itself.
+    if (again) return $("#report-title").textContent!;
     const symbols = flags.all();
     player.stop();
     rows.cancel();
@@ -141,13 +143,13 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
     void table.unmeasured().then((missing) => { if (reports.showing("flagged")) void rows.load(missing); });
     return symbols.length ? "All flagged stocks" : "No flags yet: keys 1 to 5 flag the open stock";
   },
-  async "all-groups"() {
-    player.stop();
+  async "all-groups"(again) {
+    if (!again) player.stop();
     rows.cancel();
     const { groups, complete } = await getGroups();
     if (!reports.showing("all-groups")) return "";
-    table.setGroups(groups.map((group) => ({ symbol: group.symbol, name: group.name, values: { ...group, group: group.name } })));
-    table.select(stock.symbol);
+    table.setGroups(groups.map((group) => ({ symbol: group.symbol, name: group.name, values: { ...group, group: group.name } })), again);
+    if (!again) table.select(stock.symbol);
     return complete ? "" : "Partial: the download isn't complete, so ranks may change";
   },
 });
@@ -164,6 +166,8 @@ let known: Known | undefined, newest = 0, tellStatus = () => {};
 
 function setRankings(next: Rankings, progress: string, now?: Known) {
   const newer = next.day !== null && next.day !== rankings.day;
+  // Also the same day's once more, after closes were asked for again. Where files of a night are read, "new-night" says it.
+  const isFollowed = now?.busy === false && (newer || known?.busy === true);
   rankings = next;
   first.on = /first|behind|days/.test(next.prices?.arriving?.what ?? "");
   $("#download").textContent = progress;
@@ -172,7 +176,7 @@ function setRankings(next: Rankings, progress: string, now?: Known) {
   panels.refresh("technical");
   // The groups are worked out along with the ratings: just after the start there are none yet.
   if (newer) panels.refresh("industry");
-  if (newer && reports.showing("all-groups")) void reports.run();
+  if (isFollowed) reports.follow();
   stock.setRankings(next);
   table.setScores(next.scores);
 }
@@ -232,6 +236,7 @@ document.addEventListener("new-night", () => {
   ahead.forget();
   lookUpRankings(true);
   void table.refresh();
+  reports.follow();
   // The live price goes on top of the new prices.
   void stock.renew().then(live.opened).then(live.refresh);
   panels.refresh(panels.opened());
