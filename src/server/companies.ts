@@ -3,16 +3,14 @@ import { bulkSplits, covers } from "./bulk.ts";
 import { countable, db, lastCached } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
 import { everySplit } from "./old-splits.ts";
-import { yahooShares } from "./share-counts.ts";
+import { yahooCount } from "./share-counts.ts";
 import { companyRecord, filingState } from "./sec.ts";
 import { oldSplits } from "./yahoo.ts";
-import { companyOn } from "../shared/as-of.ts";
-import { estimated } from "../shared/eps-estimate.ts";
 import { basisOf, companyOnShares, newShares, olderOnShares } from "../shared/later-splits.ts";
 import { shortFigures, type OlderFigures, type ShortFigures } from "../shared/older-figures.ts";
 import { hasFigures, isRecent } from "../shared/periods.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
-import { inSingleShares } from "../shared/share-units.ts";
+import { companyFrom } from "../shared/past-company.ts";
 import type { Growth } from "../shared/screens.ts";
 import type { AdjustedEps, Company, Period, Split } from "../shared/types.ts";
 
@@ -30,7 +28,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-export const READING = 9;
+export const READING = 10;
 
 /** Ends what a record was read after where its older splits couldn't be had. */
 const UNKNOWN = " and older ones";
@@ -70,13 +68,8 @@ function sharesSince({ filed, checked_at }: Record<string, unknown>, splits: rea
   return basis ? newShares(basis, new Date(Number(checked_at)).toISOString().slice(0, 10), splits) : 1;
 }
 
-/** SEC's share count comes before Yahoo's, and earnings per share are estimated where none are filed. */
-function fromStored(row: Record<string, unknown>, splits: readonly Split[], day: string | undefined): Company {
-  const symbol = String(row.symbol), stored = companyOnShares(JSON.parse(String(row.data)) as Company, sharesSince(row, splits));
-  const company = inSingleShares(day ? companyOn(stored, day) : stored);
-  const counted = { ...company, shares: company.shares ?? yahooShares(symbol, day) };
-  return estimated(counted, counted);
-}
+const asFiled = (row: Record<string, unknown>, splits: readonly Split[]) => companyOnShares(JSON.parse(String(row.data)) as Company, sharesSince(row, splits));
+const fromStored = (row: Record<string, unknown>, splits: readonly Split[], day: string | undefined) => companyFrom(asFiled(row, splits), yahooCount(String(row.symbol)), day);
 
 /** Each of `symbols` whose figures are here, one at a time; with a past `day`, as they were known then. */
 export function* allCompanies(symbols: Iterable<string>, day?: string): Generator<Company> {
@@ -91,6 +84,12 @@ export function* allCompanies(symbols: Iterable<string>, day?: string): Generato
 export function storedCompany(symbol: string, day?: string, splits: readonly Split[] = bulkSplits(symbol)): Company | undefined {
   const row = db.prepare("SELECT symbol, filed, checked_at, data FROM companies WHERE symbol = ? AND data IS NOT NULL").get(symbol);
   return row && fromStored(row, splits, day);
+}
+
+/** The same as filed: with no estimates, and SEC's share counts alone. */
+export function filedCompany(symbol: string, splits: readonly Split[] = bulkSplits(symbol)): Company | undefined {
+  const row = db.prepare("SELECT filed, checked_at, data FROM companies WHERE symbol = ? AND data IS NOT NULL").get(symbol);
+  return row && asFiled(row, splits);
 }
 
 /** The quarters and years from before those in `storedCompany`. */

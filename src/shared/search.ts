@@ -18,7 +18,11 @@ function partsOf(info: SymbolInfo) {
   return made;
 }
 
-export function search(list: readonly SymbolInfo[], text: string, limit = 12): SymbolInfo[] {
+/** What a list shows at most. */
+export const MOST_FOUND = 12;
+
+/** All that fit, the best first. A lower rank fits better. */
+export function ranked(list: readonly SymbolInfo[], text: string): { s: SymbolInfo; r: number }[] {
   const q = text.trim().toLowerCase();
   if (!q) return [];
   // Without spaces and punctuation, so that "mcdonalds" and "jpmorgan" are found.
@@ -40,7 +44,7 @@ export function search(list: readonly SymbolInfo[], text: string, limit = 12): S
   return list
     .map((s) => ({ s, r: rank(s) }))
     .filter((x) => x.r < 9)
-    .sort((a, b) => a.r - b.r || a.s.symbol.length - b.s.symbol.length || a.s.symbol.localeCompare(b.s.symbol))
-    .slice(0, limit)
-    .map((x) => x.s);
+    .sort((a, b) => a.r - b.r || a.s.symbol.length - b.s.symbol.length || a.s.symbol.localeCompare(b.s.symbol));
 }
+
+export const search = (list: readonly SymbolInfo[], text: string, limit = MOST_FOUND): SymbolInfo[] => ranked(list, text).slice(0, limit).map((x) => x.s);
