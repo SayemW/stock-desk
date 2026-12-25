@@ -41,7 +41,7 @@ function figuresIn(words: readonly string[]): { values: number[]; isRange: boole
 }
 
 /** The labels in a text with the figures that follow each. Any figure ends a label, so that a row of whole numbers isn't part of the next. */
-function rowsOf(text: string): Row[] {
+export function rowsOf(text: string): Row[] {
   const rows: Row[] = [], all = [...wordsIn(text), "end"];
   let words: string[] = [], figures: string[] = [], ended = false;
   for (const [i, word] of all.entries()) {
@@ -75,7 +75,8 @@ const lastOf = (text: string, words: RegExp) => [...text.matchAll(words)].at(-1)
 const isHoped = (before: string) => lastOf(before, HOPED) > lastOf(before, EARNED);
 
 type Kind = NonNullable<ReturnType<typeof rowKind>>;
-type Meant = Row & { kind: Kind; at: number };
+type Placed = Row & { at: number };
+type Meant = Placed & { kind: Kind };
 
 /** The most rows between the two: what lies between them are the items that lead from one to the other. */
 const FURTHEST = 25;
@@ -84,11 +85,22 @@ const FURTHEST = 25;
  * Whether an official row next to `row` has both known figures, and where. One further away doesn't count: the
  * nearest is of the same table, and has others if that is of the year so far, or of what the company hopes for.
  */
-function placesBeside(row: Meant, officials: readonly Meant[], now: number, before: number): { at: number; then: number }[] {
-  const off = (r: Meant) => Math.abs(r.at - row.at), nearest = Math.min(...officials.map(off));
+function placesBeside(row: Placed, officials: readonly Placed[], now: number, before: number): { at: number; then: number }[] {
+  const off = (r: Placed) => Math.abs(r.at - row.at), nearest = Math.min(...officials.map(off));
   return officials.filter((r) => off(r) === nearest && nearest <= FURTHEST && r.values.length === row.values.length).flatMap(({ values }) => {
     const at = placeOf(values, now), then = placeOf(values, before);
     return at >= 0 && then >= 0 ? [{ at, then }] : [];
+  });
+}
+
+/** The rows that `kindOf` knows by their names, each with the pair in the same places as `known` has in the official row beside it. */
+export function besideOfficial<K>(text: string, { now, before }: Known, kindOf: (label: string) => K | null): { kind: K; now: number; before: number; label: string }[] {
+  if (now === null || before === null || same(now, before)) return [];
+  const rows = rowsOf(text).map((row, at): Placed => ({ ...row, at }));
+  const officials = rows.filter((r) => { const kind = rowKind(r.label); return kind?.basis === "official" && kind.diluted !== false; });
+  return rows.filter((r) => !isHoped(r.before)).flatMap((row) => {
+    const kind = kindOf(row.label);
+    return kind === null ? [] : placesBeside(row, officials, now, before).map(({ at, then }) => ({ kind, now: row.values[at]!, before: row.values[then]!, label: row.label }));
   });
 }
 
