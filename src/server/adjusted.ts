@@ -19,10 +19,7 @@ const STILL_GOOD: readonly unknown[] = [1, 2, 3, 4];
 
 /** The latest quarters, for the rating. */
 const QUARTERS = 4;
-/**
- * The quarters before those, and full years: each beside the year before as its own release has it. A later
- * one may give last year's figures anew, so pairs aren't put together from two.
- */
+/** The quarters before those, and full years: each beside the year before as its own release has it, which may be given anew there. */
 const OLDER = 8, YEARS_BACK = [0, 1, 2, 3], YEAR = 365.25;
 /** Releases as old as the four quarters three years before need, and the time to report them. */
 const REACH = 1700;

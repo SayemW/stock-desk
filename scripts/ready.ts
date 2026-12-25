@@ -10,7 +10,7 @@ import { priceStatus, rank, ranks } from "../src/server/refresh.ts";
 import { lookAt } from "../src/server/ready-look.ts";
 import { readyFiles } from "../src/server/ready-set.ts";
 import { listedReports, market } from "../src/server/reports.ts";
-import { allSymbols } from "../src/server/symbols.ts";
+import { allEtfs, allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
 import { INDEXES } from "../src/shared/market.ts";
 
@@ -29,12 +29,14 @@ export function judge(files: readonly ReadyFile[]): { wrong: string[]; large: st
   return { wrong, large: wrong.length ? [] : faults(files, PARTS) };
 }
 
-/** By the last ranking. */
-export async function writeSet(out: string) {
+/** By the last ranking. True where many of the day's volumes are still to come. */
+export async function writeSet(out: string): Promise<boolean> {
   mustBeNew(out);
   const indexes = await Promise.all(INDEXES.map((i) => history(i.symbol)));
   const files: ReadyFile[] = [], look = lookAt(stocksOf(ranks()).asOf ?? "");
-  const night = { symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), reports: listedReports(), firstDay: (await pastDays()).first, indexes };
+  // Without them only the search lacks something, which is no reason to go without a night.
+  const etfs = await allEtfs().catch((error: Error) => { console.warn("::warning::The night has no ETFs:", error.message); return []; });
+  const night = { etfs, symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), reports: listedReports(), firstDay: (await pastDays()).first, indexes };
   for (const { path, bytes, body } of readyFiles(night, look.see)) {
     const at = join(out, path);
     mkdirSync(dirname(at), { recursive: true });
@@ -50,6 +52,7 @@ export async function writeSet(out: string) {
   // The night is sent all the same: old prices would be worse. At GitHub the line stands at the top of the run.
   if (look.isWrong()) console.log("::warning::Stocks are rated by adjusted earnings that their own pages lack");
   if (wrong.length) throw new Error(wrong.join("\n"));
+  return look.isLate();
 }
 
 if (import.meta.main) {

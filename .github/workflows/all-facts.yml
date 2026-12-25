@@ -1,0 +1,41 @@
+name: Facts of all companies, once
+# By hand only, and never on pull_request: one step is given the address that SEC asks for.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  # The daily build's own: both ask SEC, so one waits for the other.
+  group: daily-data
+  queue: max
+jobs:
+  read:
+    # Only what has been read and merged gets the address.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No packages are installed at all: both steps use Node alone.
+      - name: Download from SEC
+        shell: bash
+        # The log is public. The script prints counts and sizes only; should a line hold an address all the same, it is left out.
+        run: node --disable-warning=ExperimentalWarning scripts/all-facts.ts get facts 2>&1 | sed -uE '/@|%40/d'
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+      - name: Keep the labels wanted
+        run: node --disable-warning=ExperimentalWarning scripts/all-facts.ts read facts
+      # Only what SEC itself publishes is in it.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: all-facts
+          path: facts/facts.jsonl.gz
+          if-no-files-found: error
+          retention-days: 14

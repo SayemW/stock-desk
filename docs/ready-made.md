@@ -24,12 +24,15 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
 | `NIGHT/period/MEASURE-LENGTH` | one of the two measures that take a period, for one length, all stocks | about 45 KB |
 | `NIGHT/group/SYMBOL` | two years of one industry group's index, by its symbol: `^G-PAYMENTS` | about 130 files of 3 KB |
 | `past/DAY` | the table of one past day; never changed | about 0.6 MB |
+| `NIGHT/etfs` | symbol, name and exchange of every exchange-traded fund, for the search: they're in no other file and have no price here | about 65 KB |
 | `NIGHT/splits` | splits since each past day, which the browser applies | small |
 
 - **Two years and not five** in a stock's file, until we know how long the upload takes: it is 24 MB a night instead of 60. The rest of
   the history is asked for when somebody looks further back.
 - **One file holds the last close of every stock: `first`,** as the list sorts and screens by it. Past days hold that day's.
 - A length nobody made a file for is said to be missing, not guessed.
+- **A stock's file also has what only a past day needs:** Yahoo's count of the shares (`yahooCount`), and the filed earnings per share where today estimates stand in their
+  place (`filed`). The company of a past day is made from what was filed by then, not cut from today's: `src/shared/past-company.ts`, for the app at home and the page alike.
 - **Every file with a price goes through the sign-in check,** `first`, `table`, `period` and `past` too. A new kind of file is closed until somebody opens it.
 - Files are zipped the night before and handed on unread.
 - **`past/DAY` is in a database of its own (D1, `migrations-past`), not among the files,** which are sent anew each night. A day is 11 rows of zipped text, about 1 MB; 250 days are about 240 MB of the 500 that a free database holds. A person can open 40 different ones a day, as each has a price of every stock.
@@ -48,7 +51,7 @@ allows on a first call. Google is asked for no e-mail address.
 | own things | by person and time, asked for on coming back and every five minutes |
 | live prices | 20 stocks a request to Yahoo, one answer for everybody: while the market trades the open stock every 5 seconds and the rows in view every 20, otherwise once a minute, at most 30 requests at once and then one a second, of which the rows leave ten to the open stock; with the rows in view go at least the next twenty, so that somebody going fast through a list has each stock's price without a call for each, as a person has 120 a minute; while the market is closed the prices outside regular trading (`shared/outside-hours.ts`), of the open stock by itself and of the same rows, 20 a request. While the rows' trades come by themselves, the rows are asked for once a minute. The open stock's new trades, and in regular hours those of the rows in view, come by Yahoo's stream, which the browser opens itself (`web/stream.ts`), in a sandboxed frame: the page's own rules allow no connection elsewhere, only `stream.html` has one, and Yahoo sees no address of ours |
 | long history, minutes, news | the answer handed on unread; the browser reads it |
-| alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked |
+| alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked. ETFs are in no night: two years of days are asked of Yahoo once a day for each that an alert waits for, two in a minute |
 
 ## What it has to keep to
 
@@ -177,6 +180,7 @@ that day alone Yahoo also gives the close before it on the new share count (`src
 - **Neither, or no answer:** the days before are left out, so the stock has no change and no ratings. Without an answer that ends after a
   week, as Yahoo has listed a late split by then. The night's name then ends in `-again`, and the
   build's start in the morning makes that night once more, if it can be over before trading begins.
+  The same where more than one in a hundred of the day's volumes weren't settled at Yahoo yet (`isLate` in `src/server/ready-look.ts`): some settle only hours after the close, and until then the page shows a dash.
 
 What was found goes with the day's release, inside `ratings`: symbol, day and ratios, no price; real moves too. So a night made
 after trading has begun, when Yahoo no longer has an answer, still knows them. Once Yahoo has put its older prices right, it's no longer used.
