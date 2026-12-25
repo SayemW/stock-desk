@@ -122,7 +122,7 @@ for (const [what, then] of [["replaced", next], ["taken away", { first: next.fir
     const [one, two] = await Promise.all([margins(), margins()]);
     assert.deepEqual(one.rows.map((r) => r.values), [{ netMargin: 40, price: 380 }, { netMargin: 23, price: 70 }]);
     assert.deepEqual([two.rows, one.updated], [one.rows, next.first!.updated]);
-    if (what === "replaced") assert.deepEqual(fetched, ["first", "table", "first", "table"]);
+    if (what === "replaced") assert.deepEqual(fetched, ["first", "etfs", "table", "first", "table"]);
   });
 }
 

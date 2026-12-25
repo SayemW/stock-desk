@@ -3,10 +3,11 @@
 import { readBars, shortBars, type ShortBars } from "./files.ts";
 import { parseKey } from "./measures.ts";
 import type { TableValues } from "./measure-types.ts";
-import { allFigures, type ShortFigures } from "./older-figures.ts";
+import { allFigures } from "./older-figures.ts";
 import type { OwnersShown } from "./owners.ts";
+import type { CompanyFile } from "./past-company.ts";
 import type { Rated } from "./strength.ts";
-import type { Bar, Company, Financials, History, Market, SymbolInfo } from "./types.ts";
+import type { Bar, Etf, Financials, History, Market, SymbolInfo } from "./types.ts";
 
 /** How the name of a set begins that one's own computer makes. */
 export const HOME = "home-";
@@ -18,7 +19,7 @@ export const HOME = "home-";
 export const FORM = 1;
 /** As in 2026-12-22-f1-2230. */
 export const nameOfNight = (day: string, time: string) => `${day}-f${FORM}-${time}`;
-/** At the end of a night's name: a price jumped that day and nothing explains it yet, so it's made once more the next morning. */
+/** At the end of a night's name: a price jumped that day and nothing explains it yet, or many of its volumes weren't settled, so it's made once more the next morning. */
 export const AGAIN = "-again";
 /** At the end of a night's name: its prices are the session's and its figures those of the release before, so the whole one is still to come. */
 export const EARLY = "-early";
@@ -27,7 +28,7 @@ export const FIRST = "-first";
 /** The first nights had none in their names. */
 export const formOf = (night: string) => Number(/^(?:home-)?\d{4}-\d\d-\d\d-f(\d+)-/.exec(night)?.[1] ?? 1);
 
-export interface StockFile extends SymbolInfo {
+export interface StockFile extends SymbolInfo, CompanyFile {
   /** When the figures of the whole set were ready, as the tables say too. */
   updated: string | null;
   bars: ShortBars;
@@ -35,10 +36,6 @@ export interface StockFile extends SymbolInfo {
   /** Null where they weren't fetched, which isn't the same as none paid. */
   dividends: NonNullable<History["dividends"]> | null;
   firstTrade: string | null;
-  /** Null for a stock whose company SEC has no figures of. */
-  company: Company | null;
-  /** The quarters and years from before the company's own; null until they are stored. */
-  older: ShortFigures | null;
   /** The day of the latest results, which may be out before their figures are. */
   announced: string | null;
   /** Every measure of the stock, ratings included, as the table has them. */
@@ -86,6 +83,10 @@ export interface KnownFile {
   day: string;
   stocks: Record<string, [close: number, mean49: number | null, mean199: number | null, splits?: [date: string, ratio: number][]]>;
 }
+
+/** The exchange-traded funds and notes, a list for each field. No price: those are asked for when somebody opens one. */
+export interface EtfsFile { symbols: string[]; names: string[]; exchanges: string[] }
+export const etfsFile = (all: readonly Etf[]): EtfsFile => ({ symbols: all.map((e) => e.symbol), names: all.map((e) => e.name), exchanges: all.map((e) => e.exchange) });
 
 /** The lengths there is a file for, in sessions and in months. A week is five sessions. */
 const LENGTHS = {

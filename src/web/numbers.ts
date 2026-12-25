@@ -3,6 +3,7 @@ import { api } from "./api.ts";
 import { ADJ, officially } from "./eps-mark.ts";
 import { amount, el, signed } from "./format.ts";
 import { officialKey, type StockValues } from "../shared/measure-types.ts";
+import { noneOf } from "./fund-word.ts";
 import type { Panel } from "./panels.ts";
 
 const fixed = (x: number | null, digits = 1) => (x === null ? "—" : x.toFixed(digits));
@@ -29,7 +30,7 @@ export const numbersPanel: Panel = {
       if (found) show(root, found, typeof against === "number" ? against : null, typeof official === "number" ? official : null);
       else root.append(el("p", "SEC has no figures for it."));
     } catch (error) {
-      waiting.textContent = (error as Error).message;
+      waiting.textContent = await noneOf(symbol, "company figures", error);
     }
   },
 };

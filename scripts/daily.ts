@@ -48,7 +48,7 @@ async function bringUpToDate(symbols: string[], session: string) {
   const { state, report } = await whomToAsk(symbols, modeOf(process.env.SEC_LISTS)), source = { ...FROM_SEC, state };
   // After the prices: earnings per share depend on the splits.
   for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { source, since, progress: progress(name) });
-  console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}`);
+  console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}, without accounts: ${ownFiles.empty}; companies with as many as are read: ${ownFiles.full}`);
   report();
   // After the figures, which have just asked who filed something new.
   await readNewReleases(symbols, { read: (symbol) => adjusted.bringUpToDate(symbol, { ...adjusted.FROM_SEC, state }) });

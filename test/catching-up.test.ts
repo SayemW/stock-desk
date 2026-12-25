@@ -293,9 +293,10 @@ test("a last trade that Yahoo named too late is put right an hour later", async 
 
 test("once the next session has begun, a stock without the day is asked for by itself, and only once", async (t) => {
   store("2026-12-22");
+  // What is stored carries the clock's time, so the evening before needs its own: by the real one it's past the bell of the 24th for good.
+  const noon = closedAt("2026-12-24") - 2 * 3_600_000, given = { ...steps, ...atNight([]), now: noon }, clock = t.mock.method(Date, "now", () => NOW);
   await catchUp(NAMES, { ...steps, ...atNight([], false) });
-  const noon = closedAt("2026-12-24") - 2 * 3_600_000, given = { ...steps, ...atNight([]), now: noon };
-  t.mock.method(Date, "now", () => noon);
+  clock.mock.mockImplementation(() => noon);
   asked = [];
   await catchUp(NAMES, given);
   assert.deepEqual([count("month") + count("whole"), count("latest")], [40, 0]);

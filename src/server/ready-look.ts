@@ -7,12 +7,14 @@ import { hasAdjusted } from "../shared/shown-eps.ts";
 import { hasVolume } from "../shared/volume.ts";
 
 const NAMED = 20;
+/** With more than this part of the day's volumes still to come from Yahoo, the night is made once more in the morning. */
+const LATE = 0.01;
 const named = (symbols: readonly string[]) => (symbols.length ? ` (${symbols.slice(0, NAMED).join(", ")}${symbols.length > NAMED ? ", …" : ""})` : "");
 
 /** The measures that come from a company's own earnings alone. */
 const OWN = ["epsChange0", "epsChange1", "epsChange2", "epsChange3", "yearEpsChange", "epsGrowth", "priceEarnings"].map(officialKey);
 
-/** `see` is given each stock's file, and `lines` says what was seen; with `isWrong` where a stock's page would contradict the table. */
+/** `see` is given each stock's file, and `lines` says what was seen; with `isWrong` where a stock's page would contradict the table, and with `isLate` where many volumes aren't settled yet. */
 export function lookAt(day: string) {
   const adjusted: string[] = [], without: string[] = [], noVolume: string[] = [];
   let traded = 0;
@@ -30,5 +32,6 @@ export function lookAt(day: string) {
       `Without the volume of ${day}: ${noVolume.length} of ${traded} stocks${named(noVolume)}`,
     ],
     isWrong: () => without.length > 0,
+    isLate: () => noVolume.length > LATE * traded,
   };
 }

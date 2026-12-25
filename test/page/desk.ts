@@ -37,6 +37,9 @@ function historyOf(symbol: string, i: number): History {
   return { symbol, bars, splits: [], dividends: [], firstTradeDate: "2001-02-05", fetchedAt: new Date().toISOString() };
 }
 
+/** An exchange-traded fund, which nobody has downloaded beforehand. */
+export const FUND = { symbol: "SPY", name: "State Street SPDR S&P 500 ETF Trust", exchange: "NYSE Arca" };
+
 /** Its earnings came out of a loss, so that changes from one are on the page. */
 export const FROM_LOSS = STOCKS[3]!.symbol;
 
@@ -80,6 +83,8 @@ export async function openDesk(extra: SymbolInfo[] = [], { files = false, unlist
   const symbols = stocks.map((s) => s.symbol), histories = new Map(symbols.map((s, i) => [s, historyOf(s, i)]));
   if (noVolume) for (const { bars } of histories.values()) bars.at(-1)!.volume = NOT_KNOWN;
   keep("symbols:3", stocks);
+  keep("etfs:1", [FUND]);
+  keep(`history:2:${FUND.symbol}`, { ...historyOf(FUND.symbol, 4), firstTradeDate: "1993-01-29" });
   const list = readLists(db, 0)[0]!;
   for (const { symbol } of extra) setMember(db, 0, list.id, symbol, true);
   for (const { symbol } of files ? INDEXES : INDEXES.slice(0, 1)) keep(`history:2:${symbol}`, historyOf(symbol, 5));
@@ -89,7 +94,7 @@ export async function openDesk(extra: SymbolInfo[] = [], { files = false, unlist
     keep(`cik:2:${symbol}`, cik);
     keep(`facts:${cik}`, facts);
     keep(`news:${symbol}`, []);
-    keep(`submissions:5:${cik}`, { tickers: [symbol], sic: String(3570 + (i % 2)), industry: "Computers", announcements, reports: [], succeeded: null });
+    keep(`submissions:6:${cik}`, { tickers: [symbol], sic: String(3570 + (i % 2)), industry: "Computers", announcements, reports: [], interims: [], older: [], succeeded: null });
   }
   await download(symbols, async (symbol) => histories.get(symbol)!);
   globalThis.fetch = async (input) => new Response(JSON.stringify(factsOf(Number(/CIK0*(\d+)/.exec(String(input))?.[1]) - 1).facts));

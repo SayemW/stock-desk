@@ -1,6 +1,7 @@
 // What is kept of each company's releases, with made-up filings in place of SEC's.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import type { Pair } from "../src/shared/release-eps.ts";
 import type { Company, Period, Split } from "../src/shared/types.ts";
 
 const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows } = await import("../src/server/adjusted.ts");
@@ -128,9 +129,14 @@ test("the earnings rating takes them unless told not to, and the official figure
   // Its official growth is from a smaller amount, so faster.
   assert.ok(grade(true).ONE!.earnings! < grade(true).TWO!.earnings!);
 
-  const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'ONE'").get()!.data)) as { rows: { adjusted: { before: number | null } }[] };
+  const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'ONE'").get()!.data)) as Record<"rows" | "older", { adjusted: { before: number | null } }[]>;
+  const save = () => db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'ONE'").run(JSON.stringify(kept));
   kept.rows[0]!.adjusted.before = null;
-  db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'ONE'").run(JSON.stringify(kept));
+  save();
+  // Its release says nothing of the year before, but that of a year ago is here.
+  assert.deepEqual(grade(true).ONE!.adjusted, ["latest", "before", "earlier", "years3"]);
+  kept.older.shift();
+  save();
   assert.deepEqual(grade(true).ONE!.adjusted, ["before", "earlier", "years3"]);
 });
 
@@ -181,7 +187,7 @@ test("what the reader before this one kept is still good, but for readings in do
   assert.deepEqual([good.asked, misread.asked.length > 5, [...outcomes().keys()]], [[], true, ["ONE", "TWO"]]);
 });
 
-test("of the third reader's only a release without a row, though with the official figure, is read again", async () => {
+test("of the third reader's a release that was left open is read again, and one read in a text isn't", async () => {
   await bringUpToDate("ONE", company(17).source);
   const as = (reader: number, how: string, now: number | null) => {
     const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted").get()!.data)) as { said: Record<string, { how: string; official: { now: number | null } }> };
@@ -190,7 +196,25 @@ test("of the third reader's only a release without a row, though with the offici
     return outcomes().size;
   };
   const none = "not sure: it speaks of adjusted EPS but no row was found";
-  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(4, none, 1.37)], [0, 1, 1, 0, 1]);
+  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(5, none, 1.37)], [0, 0, 1, 0, 1]);
+});
+
+test("what the fourth reader left open is read once more by itself, and shown until then", async () => {
+  await bringUpToDate("ONE", company(17).source);
+  const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted").get()!.data)) as { said: Record<string, { how: string; pair: Pair; official: Pair }> };
+  const [key, one] = Object.entries(kept.said).find(([name]) => name.includes("-000016 "))!;
+  const as = (reader: number, more: Partial<typeof one>) => db.prepare("UPDATE adjusted SET reader = ?, data = ?").run(reader, JSON.stringify({ ...kept, said: { ...kept.said, [key]: { ...one, ...more } } }));
+  as(4, {});
+  assert.equal(outcomes().size, 1);
+  for (const more of [{ how: "not sure: several adjusted figures" }, { how: "One side only: Adjusted EPS" }, { how: "Adjusted: Diluted EPS", pair: one.official }]) {
+    as(4, more);
+    assert.deepEqual([outcomes().size, adjustedOf("ONE")!.quarters.length], [0, 4]);
+    const again = company(17);
+    assert.equal(await bringUpToDate("ONE", again.source), "read");
+    assert.deepEqual([again.asked, outcomes().size], [["filings", "16"], 1]);
+  }
+  as(5, { how: "not sure: several adjusted figures" });
+  assert.equal(outcomes().size, 1);
 });
 
 test("adjusted figures many times the official ones in every quarter aren't taken, and aren't read again for it", async () => {

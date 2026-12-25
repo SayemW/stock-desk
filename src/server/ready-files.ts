@@ -1,11 +1,13 @@
 // Makes the ready-made files from what is stored: at home when one is asked for, for the host all of them each night.
 import { allBars, bulkSplits, storedExtras, storedHistory } from "./bulk.ts";
-import { knownFrom } from "./alert-check.ts";
-import { announcedDays, olderFigures, storedCompany } from "./companies.ts";
+import { announcedDays, filedCompany, olderFigures, storedCompany } from "./companies.ts";
 import type { Ranks } from "./measures.ts";
 import { namesakes, ownersOf } from "./owners.ts";
+import { yahooCount } from "./share-counts.ts";
+import { knownFrom } from "../shared/alert-check.ts";
 import { adjustedShown } from "./shown.ts";
 import { changed } from "../shared/older-figures.ts";
+import { filedBeside, type CompanyFile } from "../shared/past-company.ts";
 import { withAdjusted } from "../shared/shown-eps.ts";
 import { daysAfter } from "../shared/periods.ts";
 import { stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
@@ -27,9 +29,14 @@ function measuredOf(stocks: Stocks, symbols: readonly string[]): About["measured
 }
 
 /** A company as its stock's page shows it: by its adjusted earnings where the table and the ratings go by them, too. */
-function figuresOf(symbol: string, splits: readonly Split[]): Pick<StockFile, "company" | "older"> {
+function figuresOf(symbol: string, splits: readonly Split[]): CompanyFile {
   const company = storedCompany(symbol, undefined, splits) ?? null, older = olderFigures(symbol, splits), adjusted = company && adjustedShown(symbol, splits);
-  return adjusted ? { company: withAdjusted(company, adjusted), older: older && changed(older, (figures) => withAdjusted(figures, adjusted)) } : { company, older };
+  if (!company) return { company, older };
+  const count = yahooCount(symbol), filed = filedBeside(filedCompany(symbol, splits)!, company);
+  return {
+    company: withAdjusted(company, adjusted), older: adjusted ? older && changed(older, (figures) => withAdjusted(figures, adjusted)) : older,
+    ...(filed && { filed }), ...(count && { yahooCount: count }),
+  };
 }
 
 /** Null for a stock that the last pass hasn't measured. */
