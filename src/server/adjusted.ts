@@ -13,16 +13,13 @@ import { onSameShares } from "../shared/share-basis.ts";
 import type { AdjustedEps, Period, Split } from "../shared/types.ts";
 
 /** Raised when releases are read better, so that each company's are read once more. */
-export const READER = 4;
+export const READER = 5;
 /** What these kept is still good, but for the companies with a reading that `isDoubtful`. */
-const STILL_GOOD: readonly unknown[] = [1, 2, 3];
+const STILL_GOOD: readonly unknown[] = [1, 2, 3, 4];
 
 /** The latest quarters, for the rating. */
 const QUARTERS = 4;
-/**
- * The quarters before those, and full years: each beside the year before as its own release has it. A later
- * one may give last year's figures anew, so pairs aren't put together from two.
- */
+/** The quarters before those, and full years: each beside the year before as its own release has it, which may be given anew there. */
 const OLDER = 8, YEARS_BACK = [0, 1, 2, 3], YEAR = 365.25;
 /** Releases as old as the four quarters three years before need, and the time to report them. */
 const REACH = 1700;
@@ -245,13 +242,29 @@ const isOfFirst = ({ pair, official, how }: Said) => how.startsWith("not sure: i
 const isOfThird = ({ how, official }: Said) => how.endsWith("no row was found") && official.now !== null;
 
 const isDoubtful = (reader: unknown) => (one: Said) =>
-  reader !== READER && (reader === 3 ? isOfThird(one) : isFromText(one) || (reader === 1 && isOfFirst(one)));
+  reader !== READER && reader !== 4 && (reader === 3 ? isOfThird(one) : isFromText(one) || (reader === 1 && isOfFirst(one)));
 
 /** What is kept in a row of the table; null if it's to be read again. */
 function keptIn(row: Record<string, unknown> | undefined): Kept | null {
   if (!row || (row.reader !== READER && !STILL_GOOD.includes(row.reader))) return null;
   const kept = JSON.parse(String(row.data)) as Kept;
   return Object.values(kept.said).some(isDoubtful(row.reader)) ? null : kept;
+}
+
+/**
+ * What the fifth reader may read where those before left it open or took the wrong figure: the official one below a title
+ * that speaks of adjusted ones, or one that a release a year apart has with the other sign.
+ */
+function isOpen({ rows, older = [] }: Kept): (one: Said) => boolean {
+  const opposite = new Set([...rows, ...older].filter((r) => r.how === OPPOSITE).map((r) => r.filing));
+  return ({ how, pair, official, filing }) => how.startsWith("not sure") || how.includes("One side only") || opposite.has(filing) || (/(?:^|: )Adjusted: /.test(how) && pair.now === official.now);
+}
+
+/** Without the releases that are to be read once more by themselves. Until then all that was kept is still shown. */
+function withoutOpen(kept: Kept, reader: unknown): Kept {
+  if (reader === READER) return kept;
+  const open = isOpen(kept), said = Object.entries(kept.said).filter(([, one]) => !open(one));
+  return said.length === Object.keys(kept.said).length ? kept : { ...kept, said: Object.fromEntries(said) };
 }
 
 /** Where every quarter's adjusted figure is that large beside the official one, none is per share. A single one can be: after a write-off. */
@@ -276,7 +289,8 @@ const isWhole = ({ older, until }: Kept, today: string) => older !== undefined &
  */
 export async function bringUpToDate(symbol: string, source: Source = FROM_SEC, today = new Date().toISOString().slice(0, 10)): Promise<Outcome> {
   const state = await source.state(symbol), row = db.prepare("SELECT reader, latest, data FROM adjusted WHERE symbol = ?").get(symbol);
-  const latest = state?.latest ?? "", before = keptIn(row), same = before !== null && row!.latest === latest;
+  const latest = state?.latest ?? "", there = keptIn(row), before = there && withoutOpen(there, row!.reader);
+  const same = before !== null && before === there && row!.latest === latest;
   if (same && isWhole(before, today)) {
     db.prepare("UPDATE adjusted SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
     return outcomeOf(before);
@@ -303,21 +317,21 @@ export function sure(kept: Kept, splits: readonly Split[]): Kept {
   return { ...kept, ...rows, ...(why && { growth: noGrowth(why) }) };
 }
 
-/** Each company whose readings are still good, as it was stored. */
-export function* stored(): Generator<[symbol: string, kept: Kept]> {
+/** Each company whose readings are still good, as it was stored, and whether some are to be read once more. */
+export function* stored(): Generator<[symbol: string, kept: Kept, open: boolean]> {
   for (const row of db.prepare("SELECT symbol, reader, data FROM adjusted ORDER BY symbol").iterate()) {
     const kept = keptIn(row);
-    if (kept) yield [String(row.symbol), kept];
+    if (kept) yield [String(row.symbol), kept, withoutOpen(kept, row.reader) !== kept];
   }
 }
 
 /** The same on today's shares. */
-function* all(): Generator<[symbol: string, kept: Kept]> {
-  for (const [symbol, kept] of stored()) yield [symbol, onShares(kept, bulkSplits(symbol))];
+function* all(): Generator<[symbol: string, kept: Kept, open: boolean]> {
+  for (const [symbol, kept, open] of stored()) yield [symbol, onShares(kept, bulkSplits(symbol)), open];
 }
 
 /** The companies that needn't be read again, and how each ended. */
-export const outcomes = (): Map<string, Outcome> => new Map([...all()].flatMap(([symbol, kept]) => (kept.older ? [[symbol, outcomeOf(kept)] as const] : [])));
+export const outcomes = (): Map<string, Outcome> => new Map([...all()].flatMap(([symbol, kept, open]) => (kept.older && !open ? [[symbol, outcomeOf(kept)] as const] : [])));
 
 /** The table of the quarters; a company without a release has one row that says why. */
 export const quarterRows = (): ReleaseRow[] => [...all()].flatMap(([symbol, { rows, older = [], none }]): ReleaseRow[] =>

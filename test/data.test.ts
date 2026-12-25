@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { companyKey, namedLike } from "../src/server/sec.ts";
 import { KNOWN_NUMBERS } from "../src/server/sec-numbers.ts";
 import { parseChart } from "../src/server/yahoo.ts";
-import { parseSymbols } from "../src/server/symbols.ts";
+import { parseEtfs, parseSymbols } from "../src/server/symbols.ts";
 import { pack, priceValues } from "../src/shared/measures.ts";
 import { search } from "../src/shared/search.ts";
 import { aggregate, averageVolume, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
@@ -67,6 +67,20 @@ test("the symbol file gives stocks only, and search ranks the symbol first", () 
   assert.equal(search(list, "apple")[0]!.symbol, "AAPL");
 });
 
+test("ETFs and ETNs are a list of their own, and none is in both", () => {
+  const rows = [
+    ["SPY", "State Street SPDR S&P 500 ETF Trust", "Y", "N"], ["VXX", "iPath Series B S&P 500 VIX Short-Term Futures ETN", "N", "N"], ["ETN", "Eaton Corporation, PLC Ordinary Shares", "N", "N"],
+    ["AIQU", "MicroSectors 3? Long Artificial Intelligence (AI) ETNs", "Y", "N"], ["BAVA", "Common Shares of Beneficial Interest of Bitwise Avalanche ETF", "Y", "N"],
+    ["ZZZ", "A trial of the exchange's ETF", "Y", "Y"], ["CICB", "CION Investment Corporation 7.50% Notes due 2029", "N", "N"],
+  ];
+  const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n, etf, trial]) => `${s}|${n}|P|${etf}|${trial}`)].join("\n");
+  assert.deepEqual(parseEtfs(file).map((e) => [e.symbol, e.name, e.exchange]), [
+    ["SPY", "State Street SPDR S&P 500 ETF Trust", "NYSE Arca"], ["VXX", "iPath Series B S&P 500 VIX Short-Term Futures ETN", "NYSE Arca"],
+    ["AIQU", "MicroSectors 3x Long Artificial Intelligence (AI) ETNs", "NYSE Arca"], ["BAVA", "Bitwise Avalanche ETF", "NYSE Arca"],
+  ]);
+  assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["ETN"]);
+});
+
 test("receipts are told from ordinary shares, however the exchange writes it", () => {
   const rows = [
     ["SAP", "SAP  SE ADS"], ["BTI", "British American Tobacco  Industries, p.l.c. Common Stock ADR"], ["API", "Agora, Inc. - ADS"], ["NBTX", "Nanobiotix S.A. - ADSs"],
@@ -112,6 +126,22 @@ test("preferred shares, notes, bonds and ETNs are left out, but not Preferred Ba
   ];
   const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|N|N|N`)].join("\n");
   assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["PFBC", "ET", "ITUB", "ETN", "AGM", "OBA"]);
+});
+
+test("a company's own units and its traded receipts are stocks, bundles and warrants aren't", () => {
+  const rows = [
+    ["AB", "AllianceBernstein Holding L.P.  Units"], ["PRT", "PermRock Royalty Trust Units of Beneficial Interest"], ["MARPS", "Marine Petroleum Trust - Units of Beneficial Interest"],
+    ["BSRT", "BSR Real Estate Investment Trust Units"], ["OZ", "Belpointe PREP, LLC Class A Units"], ["AVAL", "Grupo Aval Acciones y Valores S.A. ADR (Each representing 20 preferred shares)"],
+    ["DUKU", "Duke Energy Corporation Corporate Units"], ["HTOEU", "H2O America  - Equity Units"], ["VSECU", "VSE Corporation - Tangible Equity Units"], ["TLNCU", "Talon Capital Corp. - Units"],
+    ["OCACU", "Ocean Capital Acquisition Corporation Units, each consisting of one Class A Ordinary Share, one redeemable Warrant and one Right"],
+    ["IQMXW", "IQM Quantum Computers Oyj - Warrants to purchase American Depositary Shares"],
+    ["RLX", "RLX Technology Inc. American Depositary Shares, each representing the right to receive one (1) Class A ordinary share"],
+  ];
+  const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|N|N|N`)].join("\n");
+  assert.deepEqual(parseSymbols(file).map((s) => [s.symbol, s.name]), [
+    ["AB", "AllianceBernstein Holding L.P."], ["PRT", "PermRock Royalty Trust"], ["MARPS", "Marine Petroleum Trust"], ["BSRT", "BSR Real Estate Investment Trust"],
+    ["OZ", "Belpointe PREP, LLC"], ["AVAL", "Grupo Aval Acciones y Valores S.A."], ["RLX", "RLX Technology Inc."],
+  ]);
 });
 
 test("spin-offs that Yahoo lists as splits aren't counted", () => {

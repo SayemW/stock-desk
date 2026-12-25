@@ -6,12 +6,12 @@ import { stocksOf, type Ranks } from "./measures.ts";
 import { firstTable, knownFile, lengthTable, marketFile, restTable, stockFiles } from "./ready-files.ts";
 import { readBars, shortBars } from "../shared/files.ts";
 import { INDEX } from "./refresh.ts";
-import { LENGTH_FILES, type StockFile } from "../shared/ready.ts";
+import { etfsFile, LENGTH_FILES, type StockFile } from "../shared/ready.ts";
 import type { Groups } from "../shared/industry.ts";
 import { INDEXES } from "../shared/market.ts";
 import { splitsFile, type ListedReports } from "../shared/ready-past.ts";
 import { aggregate } from "../shared/series.ts";
-import type { Bar, History, Market, Split, SymbolInfo } from "../shared/types.ts";
+import type { Bar, Etf, History, Market, Split, SymbolInfo } from "../shared/types.ts";
 
 /** How many days of an index go with the stocks' two years. */
 const DAYS = 504;
@@ -38,10 +38,12 @@ export interface Night {
   firstDay: string;
   /** The whole histories of `INDEXES`. */
   indexes: readonly History[];
+  /** For the search alone. */
+  etfs: readonly Etf[];
 }
 
 /** What makes each file of a night by its path, without those that go through every stock's prices. It throws where the night isn't whole. */
-export function makersOf({ ranks, market, reports, indexes }: Omit<Night, "symbols" | "firstDay">) {
+export function makersOf({ ranks, market, reports, indexes }: Omit<Night, "symbols" | "firstDay" | "etfs">) {
   const stocks = stocksOf(ranks), day = stocks.asOf;
   if (!day || !stocks.updated || !market.complete) throw new Error("The prices aren't all there");
   // Fetched after the stocks, they may have a later day already.
@@ -81,4 +83,5 @@ export function* readyFiles(night: Night, look?: (file: StockFile) => void): Gen
   if (known.length !== stocks.symbols.length) throw new Error(`${known.length} stocks have a file, and ${stocks.symbols.length} are in the table`);
   yield zip("splits", splitsFile(known, night.firstDay));
   yield zip("known", knownFile(day, known));
+  yield zip("etfs", etfsFile(night.etfs));
 }
