@@ -7,7 +7,7 @@ import { storedHistory } from "./bulk.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { closedAt, lastClosedSession } from "../shared/calendar.ts";
-import { isCut } from "../shared/catch-up.ts";
+import { hasOlder, isCut } from "../shared/catch-up.ts";
 import { SETTLED } from "../shared/night-due.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
@@ -28,13 +28,13 @@ export const bulk = getInBulk;
 /** Yahoo gave the last days of a stock that has traded for long: at times it has no more of one for some hours, above all when it has just split. */
 class CutShort extends Error {}
 
-/** `ofYears`: an answer without the older days is an error. `stored`: the prices kept from before, for days that Yahoo has lost since. */
-async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true, ofYears = false } = {}): Promise<History> {
+/** `refuses`: which of the answers without the older days are an error. `stored`: the prices kept from before, for days that Yahoo has lost since. */
+async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true, refuses = (() => false) as (bars: readonly Bar[]) => boolean } = {}): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
   const answer = (await (await client(url)).json()) as ChartAnswer, read = parseChart(symbol, answer, Date.now(), stored), missing = emptyDay(answer);
   if (interval !== "1d") return read;
-  if (ofYears && isCut(read.bars, read.firstTradeDate)) throw new CutShort(`Only the days since ${read.bars[0]!.time} came for ${symbol}`);
+  if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(`Only the days since ${read.bars[0]!.time} came for ${symbol}`);
   const all = await withLostDays(client, answer, read, { stored, hours });
   // A session that isn't over has no close yet, and needn't be asked for.
   if (!missing || missing > lastClosedSession(Date.now())) return all;
@@ -84,13 +84,13 @@ async function looked(client: typeof get, raw: History): Promise<History> {
 /** How far back the splits go that come with a stock's prices. */
 export const SPLIT_YEARS = 5;
 
-/** Five years as Yahoo gives them. `stored` and `hours` as in `fetchChart`. Cut short, they're asked for once more by their dates, and are an error if that is, too. */
+/** Five years as Yahoo gives them. `stored` and `hours` as in `fetchChart`. Cut short, they're asked for once more by their dates. If that is, too, it's an error where the older days are stored, and otherwise all there is. */
 export async function rawRecent(symbol: string, stored?: readonly Bar[], hours = true): Promise<History> {
-  const ask = (range: string) => fetchChart(getInBulk, symbol, range, { stored, hours, ofYears: true });
-  return ask(`range=${SPLIT_YEARS}y`).catch((error: unknown) => {
+  const ask = (range: string, refuses: (bars: readonly Bar[]) => boolean) => fetchChart(getInBulk, symbol, range, { stored, hours, refuses });
+  return ask(`range=${SPLIT_YEARS}y`, () => true).catch((error: unknown) => {
     if (!(error instanceof CutShort)) throw error;
     const now = new Date(), since = Date.UTC(now.getUTCFullYear() - SPLIT_YEARS, now.getUTCMonth(), now.getUTCDate());
-    return ask(`period1=${since / 1000}&period2=9999999999`);
+    return ask(`period1=${since / 1000}&period2=9999999999`, (bars) => hasOlder(stored ?? [], bars));
   });
 }
 export const putRight = (raw: History): Promise<History> => looked(getInBulk, raw);

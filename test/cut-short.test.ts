@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
-import { isCut } from "../src/shared/catch-up.ts";
+import { hasOlder, isCut } from "../src/shared/catch-up.ts";
 import { KEPT } from "../src/shared/past-day.ts";
 import type { ChartAnswer } from "../src/shared/yahoo-chart.ts";
 
@@ -32,6 +32,23 @@ test("a history that a rehearsal takes the last day off isn't cut short", () => 
   assert.deepEqual([bars.length, isCut(bars, stock.firstTrade)], [KEPT - 1, false]);
 });
 
+test("the days that a cut answer lacks are known only where the stored ones begin earlier and are of these days", () => {
+  const from = (first: string, last: string) => [{ time: first }, { time: last }], now = from("2026-11-20", "2026-12-24");
+  assert.deepEqual([hasOlder(from("2024-12-20", "2026-12-23"), now), hasOlder(from("2024-12-20", "2026-12-14"), now)], [true, true]);
+  assert.equal(hasOlder(from("2024-12-20", "2026-12-11"), now), false, "it hasn't had a new day for too long");
+  assert.deepEqual([hasOlder(from("2026-11-20", "2026-12-23"), now), hasOlder([], now)], [false, false]);
+});
+
+test("a stock of which Yahoo has only the last days for good goes on with those", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: closedAt("2026-12-23") + 7_200_000 });
+  let asked = 0;
+  t.mock.method(globalThis, "fetch", async () => { asked++; return Response.json(answer(DAYS.slice(-20), "2004-01-02")); });
+  assert.equal((await rawRecent("SVA")).bars.length, 20, "nothing is stored");
+  assert.equal(asked, 2, "the second time by its dates");
+  const { bars } = await rawRecent("SVA", (await rawRecent("SVA")).bars.slice(0, -1));
+  assert.equal(bars.at(-1)!.time, "2026-12-23");
+});
+
 test("it's asked for once more by its dates, and what was stored stays where that is cut, too", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: closedAt("2026-12-23") + 7_200_000 });
   const asked: string[] = [];
@@ -45,8 +62,8 @@ test("it's asked for once more by its dates, and what was stored stays where tha
   assert.deepEqual(asked, ["5y", "2021-12-23"]);
   await download(["FLD"], (symbol) => recentHistory(symbol));
   byDates = answer(DAYS.slice(-2), "2020-01-02");
-  await assert.rejects(rawRecent("FLD"), /Only the days since 2026-12-22 came for FLD/);
-  await download(["FLD"], (symbol) => recentHistory(symbol), { since: Date.now() + 1 });
+  await assert.rejects(rawRecent("FLD", barsOf("FLD")), /Only the days since 2026-12-22 came for FLD/);
+  await download(["FLD"], (symbol) => recentHistory(symbol, { bars: barsOf(symbol) }), { since: Date.now() + 1 });
   assert.deepEqual([barsOf("FLD").length, db.prepare("SELECT outcome FROM prices WHERE symbol = 'FLD'").get()!.outcome], [30, "failed"]);
 });
 
