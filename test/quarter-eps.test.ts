@@ -27,6 +27,13 @@ test("with as many shares all year it's the plain difference, and without their 
   assert.equal(fourth([3, 4.02], null), 1.02);
 });
 
+test("a number of shares given in thousands or millions is taken in the unit of the other one", () => {
+  // As above, with one of the two in another unit: the nine months would count for nothing otherwise, and the quarter be a part of the year.
+  for (const [nine, year] of [[10e3, 30.16e6], [10, 30.16e6], [10e6, 30.16e3], [10e6, 30.16e9]] as const) assert.equal(fourth([-3, -1.3], [nine, year]), -0.1, `${nine} and ${year}`);
+  // A few founders' shares before the company was listed are no slip.
+  assert.equal(fourth([-2000, -0.5], [100, 20e6]), -0.12);
+});
+
 test("a split between the two reports is no change in the shares", () => {
   assert.equal(fourth([3, 0.4], [10e6, 100e6], [{ date: "2026-12-01", ratio: 10 }]), 0.1);
 });
