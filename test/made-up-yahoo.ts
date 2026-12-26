@@ -49,7 +49,7 @@ function chart({ bars, splits }: { bars: Bar[]; splits: Split[] }, range: string
   const given = (b: Bar) => (early === undefined || b !== last ? b : { ...b, close: null, volume: early });
   const of = (key: "open" | "high" | "low" | "close" | "volume") => some.map((b) => (lost.has(b.time) ? null : given(b)[key]));
   return { chart: { result: [{
-    meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: seconds("1990-01-02"), chartPreviousClose: before?.close ?? null, ...head },
+    meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: seconds(DAYS[0]!), chartPreviousClose: before?.close ?? null, ...head },
     timestamp: some.map((b) => seconds(b.time)),
     events: { splits: Object.fromEntries(splits.map((s) => [s.date, { date: seconds(s.date), numerator: s.ratio, denominator: 1 }])) },
     indicators: { quote: [{ open: of("open"), high: of("high"), low: of("low"), close: of("close"), volume: of("volume") }] },

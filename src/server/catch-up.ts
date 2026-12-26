@@ -10,7 +10,7 @@ import { forgetUntraded, noteUntraded, surelyUntraded, untradedOn } from "./untr
 import { bulk, PRICE_READING, recentHistory, updatedHistory } from "./yahoo.ts";
 import { BESIDE } from "../shared/beside.ts";
 import { closedAt, lastClosedSession, newYork, openedAt } from "../shared/calendar.ts";
-import { currentSession, keepWhole, lackOf, lastSessions, lostDays, mayHavePaid, onTurn, planOf, withShortDay, type Lack } from "../shared/catch-up.ts";
+import { currentSession, isCut, keepWhole, lackOf, lastSessions, lostDays, mayHavePaid, onTurn, planOf, withShortDay, type Lack } from "../shared/catch-up.ts";
 import { fromHours, withDays } from "../shared/lost-day.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { lastTrades, readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
@@ -34,12 +34,13 @@ export function withoutDay(due: string, now: number): Set<string> {
 
 const LATEST: Lack = { behind: 1, gaps: [] };
 
-/** What each stored stock lacks. */
-async function allLacks(due: string): Promise<Map<string, Lack>> {
+/** What each stored stock lacks. `cut` takes in those without their older days. */
+async function allLacks(due: string, cut?: Set<string>): Promise<Map<string, Lack>> {
   const sessions = lastSessions(due), found = new Map<string, Lack>(), pause = giveWay();
-  for (const row of db.prepare("SELECT symbol, outcome, bars, reading, fetched_at FROM prices").iterate()) {
-    const lack = row.bars && row.reading === PRICE_READING ? lackOf(JSON.parse(String(row.bars)) as Bar[], sessions) : { behind: Infinity, gaps: [] };
+  for (const row of db.prepare("SELECT symbol, bars, reading, first_trade FROM prices").iterate()) {
+    const bars = row.bars && row.reading === PRICE_READING ? (JSON.parse(String(row.bars)) as Bar[]) : [], lack = lackOf(bars, sessions);
     if (lack) found.set(String(row.symbol), lack);
+    if (cut && isCut(bars, row.first_trade as string | null)) cut.add(String(row.symbol));
     await pause();
   }
   return found;
@@ -48,17 +49,20 @@ async function allLacks(due: string): Promise<Map<string, Lack>> {
 /**
  * What is to be asked for. Of a stock that was asked for since the session's end that is the newest day alone, where it isn't there:
  * these are `again`. Earlier days that it lacks then, the source hasn't got.
+ * One without its older days is fetched whole, and at each look where that failed.
  */
 async function lacksOf(due: string, now: number): Promise<{ lacks: Map<string, Lack>; again: Set<string> }> {
-  const lacks = await allLacks(due), again = new Set<string>(), sure = surelyUntraded(due), without = wholeSince(due, now) === Infinity ? sure : withoutDay(due, now);
+  const cut = new Set<string>(), lacks = await allLacks(due, cut), again = new Set<string>(), sure = surelyUntraded(due), without = wholeSince(due, now) === Infinity ? sure : withoutDay(due, now);
   for (const row of db.prepare("SELECT symbol, outcome FROM prices WHERE outcome <> 'failed' AND fetched_at >= ?").all(settledAt(due))) {
     const symbol = String(row.symbol);
+    cut.delete(symbol);
     if (row.outcome !== "ok" || !lacks.get(symbol)?.behind || without.has(symbol)) lacks.delete(symbol);
     else {
       lacks.set(symbol, LATEST);
       again.add(symbol);
     }
   }
+  for (const symbol of cut) lacks.set(symbol, { behind: Infinity, gaps: [] });
   return { lacks, again };
 }
 

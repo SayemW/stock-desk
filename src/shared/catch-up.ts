@@ -4,11 +4,18 @@ import { isSession, lastClosedSession, newYork, OPENS, sessionBefore } from "./c
 import type { SparkDay } from "./spark.ts";
 import type { Bar } from "./types.ts";
 import { daysAfter, daysBetween } from "./periods.ts";
+import { KEPT } from "./past-day.ts";
 import { hasVolume } from "./volume.ts";
 import { isSame } from "./yahoo-chart.ts";
 
 /** Sessions that the answer for a month surely reaches. */
 const MONTH = 18;
+
+/** The first days may have come without a trade, or on another date by the source's clock. */
+const LATE = 10;
+/** Whether days are missing at the front: fewer are there than are kept, and the oldest comes well after the first day of trading. */
+export const isCut = (bars: readonly { time: string }[], firstTrade: string | null | undefined): boolean =>
+  !!firstTrade && bars.length > 0 && bars.length < KEPT && daysBetween(firstTrade, bars[0]!.time) > LATE;
 
 /** What one stock lacks. */
 export interface Lack {

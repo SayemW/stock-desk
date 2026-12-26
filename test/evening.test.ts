@@ -45,7 +45,7 @@ const source: Source = {
     asked.whole.push(symbol);
     const has = yahoo.get(symbol);
     if (!has) return Promise.reject(new Error("Yahoo answered 500"));
-    return Promise.resolve({ symbol, ...structuredClone(has), dividends: [], firstTradeDate: "1990-01-02", fetchedAt: "" } satisfies History);
+    return Promise.resolve({ symbol, ...structuredClone(has), dividends: [], firstTradeDate: DAYS[0]!, fetchedAt: "" } satisfies History);
   },
   putRight: (raw) => Promise.resolve(repaired(raw)),
 };
@@ -55,7 +55,7 @@ const names = Array.from({ length: 100 }, (_, i) => `S${String.fromCharCode(65 +
 /** As the evening before left it: each stock whole on another day, so that five are in their turn. */
 const keptOf = (symbols = names) => new Map(symbols.map((s, i): [string, RawStock] => {
   const { bars: all, splits } = yahoo.get(s)!;
-  return [s, { bars: all.slice(0, -1), splits, dividends: [], firstTrade: "1990-01-02", whole: DAYS[30 + (i % 20)]! }];
+  return [s, { bars: all.slice(0, -1), splits, dividends: [], firstTrade: DAYS[0]!, whole: DAYS[30 + (i % 20)]! }];
 }));
 const change = (symbol: string, how: (all: Bar[]) => Bar[], splits: Split[] = []) => yahoo.set(symbol, { bars: how(yahoo.get(symbol)!.bars), splits });
 
@@ -247,4 +247,12 @@ test("a latest close that Yahoo has only in the head of its answer is taken from
   // One whose head can't be that day's is asked for by itself.
   const odd = await takeEvening(names, SESSION, keptOf(), "evening", night((s) => (s === "SBC" ? 2 : 1) * closeOf(s)));
   assert.ok(odd.whole.has("SBC") && !odd.whole.has("SBD"));
+});
+
+test("a stock kept without its older days is fetched whole, though its last closes are right", async () => {
+  const kept = keptOf(), cut = kept.get("SCA")!;
+  kept.set("SCA", { ...cut, bars: cut.bars.slice(-10) });
+  const { whole } = await takeEvening(names, SESSION, kept, "evening", source);
+  assert.equal(whole.get("SCA")!.bars.length, 60);
+  assert.deepEqual(barsOf("SCA"), yahoo.get("SCA")!.bars);
 });
