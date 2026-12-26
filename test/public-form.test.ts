@@ -47,6 +47,8 @@ async function wrongIn(put: Day = {}): Promise<string[]> {
 
 test("a day as the build makes it may be published, also without what's optional", async () => {
   assert.deepEqual(await wrongIn(), []);
+  const { grades } = ratings(), taken = { ...grades, ranks: { AAA: { ...grades.ranks.AAA, adjusted: ["latest", "before", "earlier", "years3"] } } };
+  assert.deepEqual(await wrongIn({ ratings: { grades: taken } }), []);
   assert.deepEqual(await wrongIn({ ratings: { groups: undefined }, company: { currency: undefined, counts: undefined }, older: { missing: undefined } }), []);
 });
 
@@ -57,6 +59,7 @@ test("a price or anything else beside what is on the list isn't let through, whe
     [{ ratings: { prices: { ...prices, ratings: { AAA: { ...months, ...price } } } } }, "ratings.prices.ratings.*.close isn't on the list"],
     [{ ratings: { prices: { ...prices, ratings: { AAA: { ...months, months3: 187.23 } } } } }, "ratings.prices.ratings.*.months3 isn't a rating from 1 to 99"],
     [{ ratings: { grades: { ...grades, strength: { ...grades.strength, combined: { AAA: 18.7 } } } } }, "ratings.grades.strength.combined.* isn't a rating from 1 to 99"],
+    [{ ratings: { grades: { ...grades, ranks: { AAA: { ...grades.ranks.AAA, adjusted: [187.23] } } } } }, "ratings.grades.ranks.*.adjusted[] isn't a part of the rating"],
     [{ ratings: { groups: { ...groups, groups: [{ ...groups.groups[0], score: 0.18 }] } } }, "ratings.groups.groups[].score isn't on the list"],
     [{ ratings: { groups: { ...groups, of: { AAA: 0.5 } } } }, "ratings.groups.of.* isn't a count"],
     [{ ratings: { found: { ...found, open: [{ ...found.open[0], before: 187.23 }] } } }, "ratings.found.open[].before isn't on the list"],

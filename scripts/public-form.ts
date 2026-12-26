@@ -51,7 +51,9 @@ export const ratings = fields({
     prior: list(fields({ date: maybe(day), ranks: bySymbol(maybe(rating)) })),
   }),
   grades: fields({
-    ranks: bySymbol(fields({ earnings: maybe(rating), business: maybe(text("a letter", /^[A-E]$/)) })), counts: fields({ earnings: count, business: count }), unrated: bySymbol(name),
+    // Which parts of the first rating are from adjusted earnings: by their names in `EARNINGS_WEIGHTS`.
+    ranks: bySymbol(fields({ earnings: maybe(rating), business: maybe(text("a letter", /^[A-E]$/)) }, { adjusted: list(text("a part of the rating", /^(latest|before|earlier|years3)$/)) })),
+    counts: fields({ earnings: count, business: count }), unrated: bySymbol(name),
     strength: fields({ date: day, industry: bySymbol(rating), combined: bySymbol(maybe(rating)), count }),
   }),
   // How many times one price is another, on the few days that look like a split.
