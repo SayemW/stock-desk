@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { loadEvening, loadKept, saveEvening, saveKept } from "../scripts/history-file.ts";
 import { cut } from "../scripts/history-cut.ts";
 import { BACK, backSql, eveningSql, together, type Evening, type Piece } from "../scripts/history-form.ts";
+import { daysOf, moved } from "../scripts/history-moved.ts";
 import type { RawBar, RawStock } from "../src/shared/kept.ts";
 
 const DAYS = Array.from({ length: 28 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
@@ -71,6 +72,21 @@ test("an evening that stopped halfway doesn't count, and one that isn't whole is
   assert.ok(pieces().every((p) => p.made !== `${DAYS[3]}T22:31`), "cleared away by the next");
   db.exec("DELETE FROM pieces WHERE name = 'AAA'");
   assert.throws(read, /lacks 1 of 2 stocks/);
+});
+
+test("how far a day's volumes moved is told from each of its evenings to the last, without a price", () => {
+  const { db, write, pieces } = open(), last = (volume: number, more: Partial<RawBar> = {}): RawBar => ({ ...bar(DAYS[3]!, 10), volume, ...more });
+  write(evening(3, { AAA: stock(3), "BRK.B": stock(3) }));
+  write(evening(4, {}, { AAA: [last(1234)] }));
+  write(evening(4, {}, { AAA: [last(1500, { high: 11 })], "BRK.B": [last(777)] }, { made: `${DAYS[3]}T23:50` }));
+  const known = db.prepare("SELECT made, day FROM evenings ORDER BY made").all() as unknown as { made: string; day: string }[], all = [...daysOf(known, pieces(), DAYS[3]!)];
+  assert.deepEqual(all.map(({ made, bars }) => [made.slice(11), [...bars].map(([symbol, b]) => [symbol, b.volume])]), [["22:31", [["AAA", 1234]]], ["23:50", [["AAA", 1500], ["BRK.B", 777]]]]);
+  assert.deepEqual(moved(all[0]!.bars, all[1]!.bars), [
+    "1 stocks have the day, 2 in the last one, 1 in both", "Whole hundreds: 0 of 1, in the last one 1 of 1", "Volumes: 1 grew, 0 fell, 0 are the same",
+    "By how much: 21.56% in the middle, over 21.56% for one in ten, 21.56% at most; 1 by over 1%, 1 by over 5%, 1 by over 10%, 0 by over 25%", "Other highs: 1, other lows: 0, other closes: 0",
+  ]);
+  const of = (...volumes: number[]) => new Map(volumes.map((volume, i) => [`S${i}`, last(volume)]));
+  assert.match(moved(of(100, 100, 100, 100, 100, 100, 100, 100, 100, 100, -1, 0), of(100, 101, 102, 103, 104, 105, 106, 107, 90, 200, 100, 100))[3]!, /^By how much: 4\.00% in the middle, over 10\.00% for one in ten, 100\.00% at most; /);
 });
 
 test("a broken piece throws, without its text, until a later evening has replaced it", () => {
