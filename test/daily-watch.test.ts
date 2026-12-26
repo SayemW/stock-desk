@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newestDay } from "../scripts/daily-releases.ts";
-import { nextStep, trouble } from "../scripts/daily-watch.ts";
+import { behind, nextStep, trouble } from "../scripts/daily-watch.ts";
 
 const at = Date.parse;
 
@@ -23,4 +23,11 @@ test("one issue is opened, changed and closed, and nothing is done where nothing
   assert.deepEqual(nextStep({ number: 7, body: first }, later, "2026-12-21"), { do: "edit", number: 7, body: later });
   assert.deepEqual(nextStep({ number: 7, body: first }, null, "2026-12-22"), { do: "close", number: 7, body: "All is well again: the data of 2026-12-22 is out." });
   assert.equal(nextStep(undefined, null, "2026-12-22"), null);
+});
+
+test("the release that all days go into has to have the newest one, once it's there", () => {
+  assert.equal(behind("2026-12-24", null, "run"), null);
+  assert.equal(behind("2026-12-24", "2026-12-24", "run"), null);
+  assert.equal(behind("2026-12-24", "2026-12-23", "run"), 'The release "data" has 2026-12-23 and not 2026-12-24: run');
+  assert.match(behind("2026-12-24", "", "run")!, /has no whole day/);
 });
