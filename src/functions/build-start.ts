@@ -47,8 +47,11 @@ function isEnough({ status, conclusion, created_at: made }: Run, now: number): b
   return now - Date.parse(made) < lasts;
 }
 
+/** `what` is what the log calls it. */
+interface Start { file: "daily.yml" | "first.yml"; what: string; inputs?: Record<string, string> }
+
 /** Starts a workflow unless `isEnoughOf` says of its latest runs that there's no need. What it returns goes into the log: always words of ours, as GitHub's could hold anything. It never throws. */
-async function startAt(file: "daily.yml" | "first.yml", what: string, key: string | undefined, isEnoughOf: (runs: readonly Run[]) => boolean, ask: Ask): Promise<string | null> {
+async function startAt({ file, what, inputs }: Start, key: string | undefined, isEnoughOf: (runs: readonly Run[]) => boolean, ask: Ask): Promise<string | null> {
   if (!key) return `${what}: GITHUB_START isn't set`;
   const headers = headersFor(key);
   // Another address must never get the key.
@@ -57,7 +60,7 @@ async function startAt(file: "daily.yml" | "first.yml", what: string, key: strin
     const had = await call("/runs?branch=main&per_page=5");
     // If that can't be read it is started all the same: one too many ends in seconds.
     if (isEnoughOf(had.ok ? (await had.json() as { workflow_runs: Run[] }).workflow_runs : [])) return null;
-    return `${what}: ${(await call("/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) })).status}`;
+    return `${what}: ${(await call("/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", ...(inputs && { inputs }) }) })).status}`;
   } catch (error) {
     return `${what}: ${(error as Error).name}`;
   }
@@ -66,18 +69,22 @@ async function startAt(file: "daily.yml" | "first.yml", what: string, key: strin
 /** Starts the build where a night is due and no build is under way. */
 export async function startBuild(env: Env, now = Date.now(), ask: Ask = fetch): Promise<string | null> {
   if (isUnderWay(now) || !isDue(await nightOnline(env), now)) return null;
-  return startAt("daily.yml", "The build's start", env.GITHUB_START, (runs) => runs.some((run) => isEnough(run, now)), ask);
+  return startAt({ file: "daily.yml", what: "The build's start" }, env.GITHUB_START, (runs) => runs.some((run) => isEnough(run, now)), ask);
 }
 
-/** What the workflow calls a run that is to be sent (`run-name` in first.yml). One that only measures stands in nobody's way. */
-const SENT = "First round, send";
+/** What the workflow calls its runs (`run-name` in first.yml). One that only measures stands in nobody's way. */
+const SENT = "First round, send", MEASURED = "First round, measure";
 
 /**
  * Starts the first round some minutes after the bell. It's asked each minute, and looks further only in a few of them. One that
  * ended without a night, as where Yahoo lacked the day, may be followed by another; one that comes twice waits for the first and then finds nothing to do.
+ * Beside it one that only measures, once a session: how many closes and ratings the evening's exact prices change.
  */
 export async function startFirst(env: Env, now = Date.now(), ask: Ask = fetch): Promise<string | null> {
   if (!isFirstStart(now) || !isFirstDue(await nightOnline(env), now, "begin")) return null;
-  const bell = closedAt(lastClosedSession(now)), isOpen = (run: Run) => run.display_title === SENT && run.status !== "completed" && Date.parse(run.created_at) >= bell;
-  return startAt("first.yml", "The first round's start", env.GITHUB_START, (runs) => runs.some(isOpen), ask);
+  const bell = closedAt(lastClosedSession(now)), isOfToday = (run: Run, title: string) => run.display_title === title && Date.parse(run.created_at) >= bell;
+  const first = await startAt({ file: "first.yml", what: "The first round's start" }, env.GITHUB_START, (runs) => runs.some((run) => isOfToday(run, SENT) && run.status !== "completed"), ask);
+  // After it, so that nothing about the measuring can keep the round from starting.
+  const measured = env.GITHUB_START ? await startAt({ file: "first.yml", what: "Its measuring", inputs: { what: "measure" } }, env.GITHUB_START, (runs) => runs.some((run) => isOfToday(run, MEASURED)), ask) : null;
+  return [first, measured].filter(Boolean).join("; ") || null;
 }
