@@ -51,7 +51,7 @@ test("someone signed in gets the page and the night's files, zipped as they lie 
   assert.equal(await (await ask("/n/current")).text(), NIGHT);
   const first = await ask(`/n/${NIGHT}/first`);
   assert.deepEqual(["content-encoding", "cache-control"].map((h) => first.headers.get(h)), ["gzip", "private, max-age=31536000, immutable"]);
-  for (const path of ["stock/BRK.B", "index/%5EIXIC", "group/%5EG-SOFTWARE", "period/changeOver-4w", "weeks/%5EGSPC", "reports"]) {
+  for (const path of ["stock/BRK.B", "index/%5EIXIC", "group/%5EG-SOFTWARE", "period/changeOver-4w", "weeks/%5EGSPC", "reports", "etfs"]) {
     assert.equal(await (await ask(`/n/${NIGHT}/${path}`)).text(), `/n/${NIGHT}/${path}`);
   }
   assert.deepEqual(counted, ["ann BRK.B, 3 opened"], "counted before the file is opened");

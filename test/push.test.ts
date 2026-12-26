@@ -13,6 +13,7 @@ import { keep } from "../src/functions/own.ts";
 import { inLine, isPushService, MOST_SENT, MOST_TOLD } from "../src/functions/push.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { ruleOf } from "../src/server/online.ts";
+import { askedOnce, type Known } from "../src/shared/alert-check.ts";
 import { makeTimed, untilSettled, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
 import { FORM, type KnownFile } from "../src/shared/ready.ts";
 import type { SparkDay } from "../src/shared/spark.ts";
@@ -43,7 +44,7 @@ globalThis.fetch = async (input, init) => {
   return new Response(null, { status, headers: { location: "https://example.com/" } });
 };
 
-function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
+function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }, fund?: (symbol: string) => Promise<Known | null>) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked }), files: string[] = [];
   const env: Env = {
     DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, WHO: "anyone",
@@ -60,6 +61,7 @@ function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
   const timed = makeTimed({
     async days(symbols) { requests.push(symbols); return new Map(symbols.flatMap((s) => (prices.has(s) ? [[s, prices.get(s)!]] : []))); },
     minutes: async () => { throw new Error("not needed"); },
+    ...(fund && { others: askedOnce(fund) }),
   });
   const price = (symbol: string, at: number, now = NOW) => prices.set(symbol, { price: at, at: now, previousClose: 100, high: at, low: at, volume: 1 });
 
@@ -83,7 +85,7 @@ test("an alert that is met reaches the person's device once, encrypted and signe
   assert.deepEqual(await timed.minute(env, NOW), { stocks: 1, met: 0, later: 0, failed: 0, sent: 0, again: 0, given_up: 0, waited: 0 });
   price("NVDA", 181, NOW + MINUTE);
   assert.deepEqual(await timed.minute(env, NOW + MINUTE), { stocks: 1, met: 1, later: 0, failed: 0, sent: 1, again: 0, given_up: 0, waited: 0 });
-  assert.deepEqual(ann.read(pushed[0]!.body), { symbol: "NVDA", tag: "NVDA price above 180.50 2026-12-22", title: "NVDA above 180.50", body: "At 12:31, New York time" });
+  assert.deepEqual(ann.read(pushed[0]!.body), { symbol: "NVDA", tag: "NVDA price above 180.50 2026-12-22", title: "NVDA above 180.50", body: "At 12:31 PM ET" });
   assert.deepEqual([pushed[0]!.redirect, count("push_waiting"), (await alertChecks(d1)).checked], ["manual", 0, NOW + MINUTE]);
   assert.ok(!Buffer.from(pushed[0]!.body).includes("NVDA"));
 
@@ -278,6 +280,18 @@ test("nothing is asked while there is no trading, and once in the evening is eno
   price("NVDA", 100, clock("16:00"));
   for (const time of ["16:15", "16:16", "17:30"]) await timed.minute(env, clock(time));
   assert.equal(requests.length, 1);
+});
+
+test("the evening's look goes on until the days of every ETF are there, but not for one that never answers", async () => {
+  const names = ["AAF", "BBF", "CCF", "DDF", "EEF"], before: Known = { day: "2026-12-21", close: 100, mean49: null, mean199: null, splits: [] };
+  const { env, d1, timed, price, person } = open(undefined, async (symbol) => { if (symbol === "CCF") throw new Error("no days"); return before; });
+  const ann = await person("ann"), stocks: number[] = [];
+  await ann.allow();
+  for (const name of names) { price(name, 111, clock("16:00")); await ann.watch(name, name === "EEF" ? 200 : 110); }
+  for (let minute = 0; minute < 8; minute++) stocks.push((await timed.minute(env, clock("16:30") + minute * MINUTE))!.stocks);
+  assert.equal(pushed.length, 3);
+  assert.ok((await alertChecks(d1)).checked > 0);
+  assert.equal(stocks.at(-1), 0, "then it's over");
 });
 
 test("a check that is missing is known after five minutes, and the night isn't missing one", () => {

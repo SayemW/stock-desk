@@ -32,6 +32,7 @@ the build, so it can't tell when nothing starts it at all. That line can.
 | **A company words its earnings release differently:** no adjusted earnings for that quarter | **not by itself**, the quarter is empty, and nothing counts such quarters | teach the reader of releases in `src/server/` the new words |
 | **A split that Yahoo leaves out:** a false jump and a false RS Rating | a jump in the chart that no news explains | most are found by the build; the others go into `src/shared/corrections.ts` by hand |
 | **The exchange closes on a day nobody planned** | the line in the top bar and an issue for a session that never was; both go with the next one | add the day to `CLOSED` in `src/shared/calendar.ts`, for the history |
+| **Trading ends early on a day no rule knows** | nothing by itself: prices count as open until 16:00 in New York | add the day and the minute of its end to `EARLY` in `src/shared/calendar.ts`, before that day if it was announced |
 | **A new browser version breaks something** | only by using it: the page tests run when code changes, and only in Chromium | run the checks on GitHub again |
 
 ## What doesn't stop

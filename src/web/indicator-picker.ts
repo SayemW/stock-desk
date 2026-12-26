@@ -1,9 +1,10 @@
 // The button over the chart that opens the list of indicators, where they are added, changed and removed.
-import { added, canAdd, fitting, KIND_NAMES, KINDS, readIndicators, type Indicator } from "../shared/indicators.ts";
+import { readIndicators, type Indicator } from "../shared/indicators.ts";
+import { loadLater } from "./build.ts";
 import { el } from "./format.ts";
 import { iconButton, setIcon } from "./icons.ts";
 import { own } from "./keep.ts";
-import { opensUnder } from "./menu.ts";
+import { opensUnder, putUnder } from "./menu.ts";
 
 /** Those least like the chart's own lines first. An indicator keeps its colour while it's there. */
 export const COLORS = ["#662200", "#8800cc", "#4da6ff", "#001166", "#d6408f", "#a07800"];
@@ -13,21 +14,6 @@ type Extra = keyof typeof EXTRAS;
 const KEPT_EXTRAS = "chart-extras";
 const EXTRA_NAMES = Object.keys(EXTRAS) as Extra[];
 export const swatch = ({ color }: Indicator) => el("i", "", { class: "swatch", style: `background:${COLORS[color]}` });
-
-/** A box for each of an indicator's numbers; `set` is given the place and the value of one that changed. */
-function inputsOf({ kind, values }: Indicator, set: (place: number, value: number) => void): HTMLElement[] {
-  return KINDS[kind].inputs.map(({ name, start, min, max, step }, place) => {
-    const input = el("input", "", { type: "number", min: String(min), max: String(max), step: String(step), value: String(values[place]) });
-    input.onchange = () => {
-      const value = fitting(kind, place, input.valueAsNumber) ?? start;
-      input.value = String(value);
-      set(place, value);
-    };
-    const label = el("label", name);
-    label.append(input);
-    return label;
-  });
-}
 
 function makeExtras(changed: () => void) {
   const read = (value: string | null) => EXTRA_NAMES.filter((name) => (value ?? "").split(" ").includes(name));
@@ -74,35 +60,17 @@ export function makeIndicatorPicker(box: HTMLElement, changed: () => void) {
     changed();
   }
 
-  function row(indicator: Indicator) {
-    const { name } = KINDS[indicator.kind];
-    const line = el("div", "", { class: "row" });
-    const remove = el("button", "×", { type: "button", title: `Remove ${name}`, "aria-label": `Remove ${name}` });
-    remove.onclick = () => {
-      choose(chosen.filter((i) => i.color !== indicator.color));
-      draw();
-    };
-    // Its other numbers may have changed since the row was made.
-    const inputs = inputsOf(indicator, (place, value) => choose(chosen.map((i) =>
-      i.color === indicator.color ? { ...i, values: i.values.map((v, at) => (at === place ? value : v)) } : i)));
-    line.append(swatch(indicator), el("span", name), ...inputs, remove);
-    return line;
-  }
-
   function draw() {
     setIcon(button, "indicators", chosen.length ? `Indicators (${chosen.length})` : "Indicators: averages, bands, RSI, MACD and true range");
     button.classList.toggle("on", chosen.length > 0);
-    rows.replaceChildren(...chosen.map(row));
-    adds.replaceChildren(...KIND_NAMES.map((kind) => {
-      const add = el("button", `+ ${KINDS[kind].name}`, { type: "button" });
-      add.disabled = !canAdd(chosen, kind);
-      add.onclick = () => {
-        choose(added(chosen, kind));
-        draw();
-      };
-      return add;
-    }));
+    if (list.matches(":popover-open")) void fill();
   }
+  // What the list holds is only made when it's opened.
+  const fill = () => loadLater().then(({ fillIndicators }) => {
+    fillIndicators({ rows, adds }, { now: () => chosen, choose, again: draw });
+    putUnder(button, list);
+  }, () => {});
+  list.addEventListener("toggle", (event) => { if ((event as ToggleEvent).newState === "open") void fill(); });
   draw();
   own.on("indicators", (value) => {
     choose(readIndicators(value));

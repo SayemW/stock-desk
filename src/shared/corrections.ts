@@ -1,5 +1,6 @@
 // What is wrong in Yahoo's daily prices and no rule can find: looked up by hand, with a source each.
 import type { Bar, History, Split } from "./types.ts";
+import { wholeShares } from "./volume.ts";
 
 interface Correction extends Split {
   symbol: string;
@@ -51,7 +52,7 @@ const round = (x: number) => Math.round(x * 10_000) / 10_000;
 /** `bar` as it would be on the share count after a split of `ratio`. */
 function onCountAfter(bar: Bar, ratio: number): Bar {
   const price = (x: number) => round(x / ratio);
-  return { ...bar, open: price(bar.open), high: price(bar.high), low: price(bar.low), close: price(bar.close), volume: Math.round(bar.volume * ratio) };
+  return { ...bar, open: price(bar.open), high: price(bar.high), low: price(bar.low), close: price(bar.close), volume: wholeShares(bar.volume * ratio) };
 }
 
 /** New listings can start with a day without trades, at a price that nobody paid. */
@@ -62,12 +63,13 @@ function withoutFalseStart(bars: Bar[]): Bar[] {
 }
 
 /**
- * Whether the jump into day `at` is the one in the table. A day that Yahoo listed without a price can stand before it, put
- * together from its hours and without a volume (lost-day.ts): then the jump is from the day before that one.
+ * Whether the jump into day `at` is the one in the table. It goes by the last day with trades: a day that Yahoo listed
+ * without a price can stand between, put together from its hours and without a volume (lost-day.ts), and it may be on the
+ * old shares still when Yahoo has put the others right.
  */
 function isJump(bars: readonly Bar[], at: number, jump: number): boolean {
-  const before = [bars[at - 1], bars.slice(0, at).findLast((b) => b.volume > 0)];
-  return before.some((b) => b && Math.abs(bars[at]!.open / b.close / jump - 1) <= SAME);
+  const before = bars.slice(0, at).findLast((b) => b.volume > 0) ?? bars[at - 1]!;
+  return Math.abs(bars[at]!.open / before.close / jump - 1) <= SAME;
 }
 
 /** Yahoo's prices with the table applied. Doing it again changes nothing. */

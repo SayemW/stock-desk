@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Bar, History, Split } from "../src/shared/types.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 
 const { download, keptPrices } = await import("../src/server/bulk.ts");
 const { allFound, foundSplits, judgeJump, openOn, takeFound } = await import("../src/server/found-splits.ts");
@@ -12,9 +13,9 @@ const history = (symbol: string, bars: Bar[], splits: Split[] = []): History => 
 const old = [bar("2026-12-17", 0.1, 90_000), bar("2026-12-18", 0.1, 90_000), bar("2026-12-21", 0.1, 90_000)];
 
 /** Looks once, and says how often Yahoo was asked. */
-async function look(raw: History, close: number | null, now = EVENING) {
+async function look(raw: History, close: number | null, now = EVENING, volume: number | null = null) {
   let asked = 0;
-  await judgeJump(raw, async () => (asked++, close), now);
+  await judgeJump(raw, async () => (asked++, close === null ? null : { close, volume }), now);
   return asked;
 }
 
@@ -57,6 +58,15 @@ test("a real move keeps its prices, a jump that nothing explains leaves out the 
   assert.deepEqual(await left(history("GAP", [...old.slice(0, -1), up]), 0.3), [0.35], "a day is missing before it");
   assert.deepEqual(openOn("2026-12-22"), ["CALM", "GAP", "NONE", "ODD"]);
   assert.equal((await left(history("NONE", [...old, up]), 0.1)).length, 4, "the answer came later");
+});
+
+test("where the day's volume isn't known, the least there is of it tells a real rise", async () => {
+  const up = { ...bar("2026-12-22", 0.35, NOT_KNOWN), low: 0.3 };
+  for (const [symbol, least, days] of [["MUCH", 7_000_000, 4], ["FEW", 60_000, 1], ["NOTSAID", null, 1]] as const) {
+    const raw = history(symbol, [...old, up]);
+    await look(raw, 0.1, EVENING, least);
+    assert.equal(repaired(raw).bars.length, days, symbol);
+  }
 });
 
 test("without an answer, as once trading has begun, what was found before holds", async () => {

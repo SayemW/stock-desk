@@ -32,6 +32,9 @@ function observed(day: string): string {
 /** Closed for a day of mourning or a storm: no rule gives these. */
 const CLOSED = ["2012-10-29", "2012-10-30", "2018-12-05", "2025-01-09"];
 
+/** Trading ended early, and no rule gives these either: the minutes since midnight in New York. */
+const EARLY: Readonly<Record<string, number>> = { "1997-12-26": 13 * 60, "1999-12-31": 13 * 60, "2003-12-26": 13 * 60 };
+
 const years = new Map<number, Set<string>>();
 
 function holidays(year: number): Set<string> {
@@ -63,10 +66,10 @@ export function isSession(day: string): boolean {
   return w !== 0 && w !== 6 && !holidays(Number(day.slice(0, 4))).has(day);
 }
 
-/** Trading stops at 13:00: before Independence Day and Christmas, and after Thanksgiving. */
+/** Trading stops early: at 13:00 before Independence Day and Christmas and after Thanksgiving, and on the days of the list. */
 export function isHalfDay(day: string): boolean {
   const year = Number(day.slice(0, 4));
-  return isSession(day) && (day.endsWith("-07-03") || day.endsWith("-12-24") || day === plus(nth(year, 11, 4, 4), 1));
+  return isSession(day) && (day.endsWith("-07-03") || day.endsWith("-12-24") || day === plus(nth(year, 11, 4, 4), 1) || day in EARLY);
 }
 
 const clock = new Intl.DateTimeFormat("en-CA", {
@@ -90,7 +93,7 @@ export function newYork(now: number): { day: string; minutes: number } {
 }
 
 export const OPENS = 9 * 60 + 30;
-export const closesAt = (day: string) => (isHalfDay(day) ? 13 : 16) * 60;
+export const closesAt = (day: string) => EARLY[day] ?? (isHalfDay(day) ? 13 : 16) * 60;
 
 /** Whether regular trading is on. */
 export function isOpen(now: number): boolean {
@@ -110,9 +113,18 @@ export function lastClosedSession(now: number, settle = 0): string {
   return isSession(day) && minutes >= closesAt(day) + settle ? day : sessionBefore(day);
 }
 
+/** The moment a session's trading begins, in ms. */
+export const openedAt = (day: string) => closedAt(day) - (closesAt(day) - OPENS) * 60_000;
+
 /** The moment a session's trading ends, in ms. */
 export function closedAt(day: string): number {
   // New York is four or five hours behind UTC: try the first, and correct by what the clock there says.
   const guess = at(day) + (closesAt(day) + 4 * 60) * 60_000;
   return guess + (closesAt(day) - newYork(guess).minutes) * 60_000;
+}
+
+/** The moment a day begins in New York, in ms: four or five hours after it does in UTC. */
+export function beginsAt(day: string): number {
+  const early = at(day) + 4 * 3_600_000;
+  return newYork(early).day === day ? early : early + 3_600_000;
 }

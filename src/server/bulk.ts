@@ -7,6 +7,7 @@ import { lookTogether, sayLost } from "./lost-day.ts";
 import { PRICE_READING, type Kept } from "./yahoo.ts";
 import { closedAt, lastClosedSession } from "../shared/calendar.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
+import { NOT_KNOWN } from "../shared/volume.ts";
 import { eachOnce } from "../shared/yahoo-chart.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS prices (
@@ -53,13 +54,14 @@ export interface BulkStatus {
   complete: boolean;
 }
 
-export function bulkStatus(symbols: string[], running: boolean): BulkStatus {
-  const wanted = new Set(symbols);
+/** `lacking`: how many of them have prices whose newest day is still to come. */
+export function bulkStatus(symbols: string[], running: boolean, lacking = 0): BulkStatus {
+  const wanted = new Set(symbols), now = Date.now(), settled = closedAt(lastClosedSession(now, SETTLED)) + SETTLED * 60_000;
   const count = { ok: 0, none: 0, failed: 0 };
   for (const row of db.prepare("SELECT symbol, outcome, fetched_at FROM prices").all()) {
     // Old prices not yet refreshed count as neither loaded nor failed.
-    // With no refresh to wait for, stored prices are used whatever their age.
-    if (BULK && row.outcome === "ok" && Date.now() - Number(row.fetched_at) > STALE) continue;
+    // With no refresh to wait for, stored prices are used whatever their age. Over a weekend there are no newer ones to be had.
+    if (BULK && row.outcome === "ok" && now - Number(row.fetched_at) > STALE && Number(row.fetched_at) < settled) continue;
     if (wanted.has(String(row.symbol))) count[row.outcome as keyof typeof count]++;
   }
   return {
@@ -68,7 +70,7 @@ export function bulkStatus(symbols: string[], running: boolean): BulkStatus {
     noData: count.none,
     failed: count.failed,
     running,
-    complete: !running && covers(count.ok + count.none, wanted.size),
+    complete: !running && covers(count.ok + count.none - lacking, wanted.size),
   };
 }
 
@@ -146,6 +148,10 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", history: Histor
     .run(symbol, outcome, history && JSON.stringify(history.bars), Date.now(), history && JSON.stringify(history.splits),
       history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null, PRICE_READING);
 }
+
+/** Takes the volume of `session` away from all that are stored: for an hour after the bell Yahoo's is too low, and there's no telling whose. */
+export const withoutVolumes = (session: string): void =>
+  void db.prepare("UPDATE prices SET bars = json_set(bars, '$[#-1].volume', ?) WHERE bars IS NOT NULL AND json_extract(bars, '$[#-1].time') = ?").run(NOT_KNOWN, session);
 
 /** One that didn't come by `download`. */
 export const saveHistory = (history: History): void => save(history.symbol, "ok", history);

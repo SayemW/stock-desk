@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Env } from "../src/functions/app.ts";
-import { startBuild } from "../src/functions/build-start.ts";
+import { startBuild, startFirst } from "../src/functions/build-start.ts";
 
 const KEY = "the-key";
 /** Tuesday 22 December 2026, 22:17 UTC: an hour and a quarter after the close. */
@@ -77,4 +77,56 @@ test("the build has no timer of its own, or GitHub would switch it off with them
   assert.doesNotMatch(read("daily.yml"), /schedule:|cron:/);
   assert.match(read("daily.yml"), /\n {2}workflow_dispatch:/);
   assert.match(read("daily-timer.yml"), /cron:[^]*gh workflow run daily\.yml --ref main/);
+});
+
+/** As `start`, for the first round at `now` (UTC), over the night of the session before. */
+async function first(now: string, { night = "2026-12-22-f1-2230", runs = [], key = KEY, answer = 204 }: { night?: string | null; runs?: object[]; key?: string; answer?: number } = {}) {
+  const asked: { address: string; init: RequestInit }[] = [];
+  let looked = 0;
+  const NIGHT = { fetch: async () => (looked++, new Response(night, { status: night === null ? 500 : 200 })) };
+  const said = await startFirst({ NIGHT, ADDRESS: "https://desk.example.com", GITHUB_START: key } as unknown as Env, Date.parse(`${now}Z`), async (address, init) => {
+    asked.push({ address, init });
+    return init.method === "POST" ? new Response(null, { status: answer }) : Response.json({ workflow_runs: runs });
+  });
+  return { said, asked, looked, started: asked.filter((a) => a.init.method === "POST").length };
+}
+const minute = (from: string, i: number) => new Date(Date.parse(`${from}Z`) + i * 60_000).toISOString().slice(0, 16);
+
+test("the first round is started minutes after the bell, on ordinary days, short ones and in summer, and GitHub is asked for that workflow alone", async () => {
+  for (const [bell, night] of [["2026-12-23T21:00", "2026-12-22-f1-2230"], ["2026-12-24T18:00", "2026-12-23-f1-0700"], ["2026-07-02T20:00", "2026-07-01-f1-2130"], ["2026-12-28T21:00", "2026-12-24-f1-2130"]] as const) {
+    const at = [];
+    for (let i = -10; i < 90; i++) if ((await first(minute(bell, i), { night })).started) at.push(i);
+    assert.deepEqual(at, [5, 9, 13, 17, 21], bell);
+  }
+  const { said, asked } = await first("2026-12-23T21:05");
+  assert.equal(said, "The first round's start: 204");
+  assert.deepEqual([asked.at(-1)!.address, asked.at(-1)!.init.body], ["https://api.github.com/repos/SayemW/stock-desk/actions/workflows/first.yml/dispatches", '{"ref":"main"}']);
+});
+
+test("on a day without trading, or once a night of the session is online, nobody is asked", async () => {
+  for (const day of ["2026-12-25", "2026-12-26", "2026-12-27"]) for (let i = 0; i < 24 * 60; i++) {
+    const { looked, asked } = await first(minute(`${day}T00:00`, i), { night: "2026-12-23-f1-0700" });
+    assert.deepEqual([looked, asked.length], [0, 0], day);
+  }
+  for (const night of ["2026-12-23-f1-2112-first", "2026-12-23-f1-2215-early", "2026-12-23-f1-0159", "2026-12-22-f99-2230", null]) assert.equal((await first("2026-12-23T21:09", { night })).asked.length, 0, String(night));
+});
+
+test("one that is under way isn't started twice; one that ended without a night is, and a measuring doesn't count", async () => {
+  const run = (status: string, title = "First round, send", at = "2026-12-23T21:05:10Z") => ({ status, conclusion: status === "completed" ? "success" : null, created_at: at, display_title: title });
+  const started = async (runs: object[]) => (await first("2026-12-23T21:09", { runs })).started;
+  assert.deepEqual([await started([run("in_progress")]), await started([run("queued")]), await started([run("completed")])], [0, 0, 1]);
+  assert.equal(await started([run("in_progress", "First round, measure")]), 1);
+  assert.equal(await started([run("in_progress", undefined, "2026-12-22T21:05:10Z")]), 1, "one that hangs since the day before");
+  // The workflow's own name for it.
+  assert.match(readFileSync(".github/workflows/first.yml", "utf8"), /\nrun-name: First round, \$\{\{ inputs\.what \|\| 'send' \}\}\n/);
+  assert.equal((await first("2026-12-23T21:05", { key: "" })).said, "The first round's start: GITHUB_START isn't set");
+  assert.equal((await first("2026-12-23T21:05", { answer: 403 })).said, "The first round's start: 403");
+});
+
+test("the first round never puts off the evening's build: with it online the build starts at its own time", async () => {
+  for (const [night, now] of [["2026-12-24-f1-1820-first", "2026-12-24T19:17:00Z"], ["2026-12-22-f1-2120-first", "2026-12-22T22:17:00Z"]] as const) {
+    const { asked, started } = await start({ night, now: Date.parse(now) });
+    assert.equal(started, 1);
+    assert.ok(asked.every(({ address }) => address.includes("/daily.yml/")));
+  }
 });

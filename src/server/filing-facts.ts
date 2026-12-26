@@ -44,18 +44,32 @@ export function factsIn(xml: string, cik: number, { accn, form, filed }: Pick<Re
 const DAY = 86_400_000, REACH = 400 * DAY;
 /** A company abroad may take four months for its yearly report, and until then the last one is its newest. */
 const REACH_ABROAD = 500 * DAY;
+/** The day from which on filings can be about a period that is read. */
+export const oldestRead = (now = Date.now()) => new Date(now - REACH_ABROAD).toISOString().slice(0, 10);
 /** Some megabytes each. */
 const MOST = 4;
+/** From abroad also those of the quarters, which the collected data mostly lacks: five and the year's. */
+export const MOST_ABROAD = 6;
+/** A file can come a little after its report. */
+const LATE = 7 * DAY;
 
-/** What `read` finds in the files of those missing reports that are recent. One that can't be had is left out, unless SEC refuses to answer at all. */
+const isInterim = (r: Report) => r.form === "6-K";
+/** Whether a report can be left out for now. One of a quarter from abroad is never called missing, so nothing would have it asked for again. */
+function canWait(error: unknown, report: Report, now: number): boolean {
+  if (error instanceof HttpError && error.status !== 404) return false;
+  return !isInterim(report) || (error instanceof HttpError && now - Date.parse(report.filed) > LATE);
+}
+
+/** What `read` finds in the files of those missing reports that are recent: a year's before those of a quarter from abroad, which may be many. One that can't be had is left out, unless SEC refuses to answer at all or it wouldn't be asked for again. */
 export async function filesOf(missing: readonly Report[], read: (report: Report, file: OwnFile) => Promise<CompanyFacts>, now = Date.now()): Promise<CompanyFacts[]> {
-  const wanted = missing.filter((r) => now - Date.parse(r.end) < (r.form.startsWith("10-") ? REACH : REACH_ABROAD)).sort((a, b) => b.end.localeCompare(a.end)).slice(0, MOST), found: CompanyFacts[] = [];
+  const isHome = (r: Report) => r.form.startsWith("10-"), most = missing.every(isHome) ? MOST : MOST_ABROAD;
+  const wanted = missing.filter((r) => now - Date.parse(r.end) < (isHome(r) ? REACH : REACH_ABROAD)).sort((a, b) => Number(isInterim(a)) - Number(isInterim(b)) || b.end.localeCompare(a.end)).slice(0, most), found: CompanyFacts[] = [];
   for (const report of wanted) {
     if (!report.file) continue;
     try {
       found.push(await read(report, report.file));
     } catch (error) {
-      if (error instanceof HttpError && error.status !== 404) throw error;
+      if (!canWait(error, report, now)) throw error;
     }
   }
   return found;

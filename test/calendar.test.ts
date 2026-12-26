@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closedAt, isHalfDay, isOpen, isSession, lastClosedSession, sessionBefore } from "../src/shared/calendar.ts";
+import { beginsAt, closedAt, isHalfDay, isOpen, isSession, lastClosedSession, sessionBefore } from "../src/shared/calendar.ts";
 
 const weekdaysOff = (year: number) => {
   const off: string[] = [];
@@ -56,7 +56,24 @@ test("the last session that is over", () => {
   assert.equal(sessionBefore("2026-01-02"), "2025-12-31");
 });
 
+test("days on the list end early too", () => {
+  for (const day of ["1997-12-26", "1999-12-31", "2003-12-26"]) {
+    assert.ok(isSession(day) && isHalfDay(day), day);
+    assert.equal(new Date(closedAt(day)).toISOString(), `${day}T18:00:00.000Z`);
+    assert.ok(isOpen(closedAt(day) - 1) && !isOpen(closedAt(day)), day);
+    assert.equal(lastClosedSession(closedAt(day)), day);
+  }
+  assert.equal(new Date(closedAt("2002-12-26")).toISOString(), "2002-12-26T21:00:00.000Z");
+});
+
 test("the moment of the close, in winter, in summer and on a half day", () => {
   const iso = (day: string) => new Date(closedAt(day)).toISOString();
   assert.deepEqual(["2026-12-22", "2026-07-01", "2026-12-24"].map(iso), ["2026-12-22T21:00:00.000Z", "2026-07-01T20:00:00.000Z", "2026-12-24T18:00:00.000Z"]);
+});
+
+test("a day begins at New York's midnight, also when the clocks change", () => {
+  const begins = (day: string) => new Date(beginsAt(day)).toISOString();
+  assert.deepEqual(["2026-07-01", "2026-12-22", "2026-03-08", "2026-03-09", "2026-11-01", "2026-11-02"].map(begins), [
+    "2026-07-01T04:00:00.000Z", "2026-12-22T05:00:00.000Z", "2026-03-08T05:00:00.000Z", "2026-03-09T04:00:00.000Z", "2026-11-01T04:00:00.000Z", "2026-11-02T05:00:00.000Z",
+  ]);
 });

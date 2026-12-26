@@ -5,9 +5,9 @@ import { covers } from "./bulk.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { bulk, yahooName } from "./yahoo.ts";
-import { REPORT_TIME } from "../shared/as-of.ts";
 import { WORTH } from "../shared/groups.ts";
-import type { SymbolInfo } from "../shared/types.ts";
+import { countOn, USED_FOR } from "../shared/past-company.ts";
+import type { SymbolInfo, YahooCount } from "../shared/types.ts";
 
 // Without a count, `why` says what stands in its way.
 db.exec(`CREATE TABLE IF NOT EXISTS share_counts (
@@ -22,13 +22,10 @@ export interface Count {
   currency: string;
 }
 
-const DAY = 86_400_000;
 /** Each is asked for again once in so many days on which anybody looks: a twentieth a day, not all at once after a month. */
 const ROUND = 20;
 /** An answer younger than this is today's, whatever the hour of yesterday's look. */
 const TODAY = 20 * 3_600_000;
-/** An older count says nothing about the company now: a year's report and the time to file it. */
-const USED_FOR = 500 * DAY;
 /** Two classes of one company whose prices are further apart than this aren't worth the same share of it. */
 const APART = 1.25;
 
@@ -77,7 +74,7 @@ export function unequalClasses(symbols: readonly SymbolInfo[], price: (symbol: s
 function usualVolume(symbol: string): number {
   const row = db.prepare(`SELECT avg(json_extract(value, '$.volume')) AS volume FROM prices, json_each(prices.bars)
     WHERE symbol = ? AND key >= json_array_length(prices.bars) - 50
-    AND (json_extract(value, '$.volume') > 0 OR json_extract(value, '$.high') <= json_extract(value, '$.low'))`).get(symbol);
+    AND (json_extract(value, '$.volume') > 0 OR json_extract(value, '$.volume') = 0 AND json_extract(value, '$.high') <= json_extract(value, '$.low'))`).get(symbol);
   return Number(row?.volume ?? 0);
 }
 
@@ -175,15 +172,15 @@ export function areCounted(symbols: readonly string[]): boolean {
 
 /**
  * Yahoo's count of a stock's shares; null without one that can be used. After a split Yahoo changes
- * some counts and not others, so one from before the latest split isn't used. On a past `day` the count
- * has to have been out: its own day is the end of a quarter.
+ * some counts and not others, so one from before the latest split isn't used.
  */
-export function yahooShares(symbol: string, day?: string, now = day ? Date.parse(day) : Date.now()): number | null {
+export function yahooCount(symbol: string): YahooCount | null {
   const row = db.prepare(`SELECT c.shares, c.day, p.splits FROM share_counts c LEFT JOIN prices p ON p.symbol = c.symbol
     WHERE c.symbol = ? AND c.shares IS NOT NULL`).get(symbol);
   if (!row) return null;
-  const age = now - Date.parse(String(row.day));
-  if (age > USED_FOR || (day && age < REPORT_TIME * DAY)) return null;
-  const splits = row.splits ? (JSON.parse(String(row.splits)) as { date: string }[]) : [];
-  return splits.some((s) => s.date > String(row.day)) ? null : Number(row.shares);
+  const splits = row.splits ? (JSON.parse(String(row.splits)) as { date: string }[]) : [], day = String(row.day);
+  return splits.some((s) => s.date > day) ? null : { shares: Number(row.shares), day };
 }
+
+/** The same, if it counts on a past `day`, or now. */
+export const yahooShares = (symbol: string, day?: string, now?: number): number | null => countOn(yahooCount(symbol), day, now);

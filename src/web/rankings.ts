@@ -7,7 +7,7 @@ import type { RatingReport } from "../shared/strength.ts";
 import { api } from "./api.ts";
 import type { Known } from "./arriving.ts";
 import type { Scores } from "./desk.ts";
-import { fromFiles } from "./files.ts";
+import { fromFiles, roundNow } from "./files.ts";
 import { pastDay } from "./past.ts";
 
 type Status = BulkStatus & { companies: CompanyStatus; ranking: boolean; /** Newer data may still come from a look under way. */ looking: boolean; lateSince: string | null; arriving?: Arriving | null; ratingsFrom: string | null; /** Only where the figures come from ready-made files. */ night?: string | null };
@@ -88,7 +88,7 @@ export function followRankings(changed: (rankings: Rankings, progress: string, k
   async function show(status: Status) {
     if (status.night) {
       const found = await api<Omit<Rankings, "prices">>("scores");
-      return changed({ prices: status, ...found }, "", { day: found.day });
+      return changed({ prices: status, ...found }, "", { day: found.day, round: roundNow() });
     }
     const found = await (status.ratingsFrom ? fetchPublished(status.ratingsFrom) : fetchOwn(status)), said = progress(status);
     changed(withScores(status, found), said, { arriving: status.arriving, day: found.ratings?.date ?? null, companies: status.lateSince, busy: status.looking || !!said });

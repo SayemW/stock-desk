@@ -3,12 +3,22 @@
 import { createHash, createPrivateKey, createPublicKey, sign, type KeyObject } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { contentOf, describe, readTrust, trusted, type Description, type Signed, type Trust } from "../desktop/description.ts";
+import { checksum, contentOf, describe, readTrust, trusted, type Description, type Signed, type Trust } from "../desktop/description.ts";
 import type { Source } from "../desktop/updates.ts";
 
 export const SYSTEMS = { "darwin-arm64": "Mac with Apple silicon", "darwin-x64": "Mac with Intel", "win32-x64": "Windows" };
 export type System = keyof typeof SYSTEMS;
 export const systems = Object.keys(SYSTEMS) as System[];
+
+/** What a person takes first. The names never change, so that a link to the newest release always finds them. */
+export const DOWNLOADS = { mac: "Stock-Desk-Mac.dmg", windows: "Stock-Desk-Windows.exe" };
+export const downloads = Object.values(DOWNLOADS);
+/** Throws unless the packages and the first downloads are the very ones that were made. */
+export function checkSums(packages: string, sums: Record<string, string>) {
+  const made = [...systems.map((system) => [system, zipOf(system)]), ...Object.entries(DOWNLOADS)];
+  const other = made.filter(([name, file]) => checksum(readFileSync(join(packages, file))) !== sums[name]);
+  if (other.length) throw new Error(`Not what was made: ${other.map(([name]) => name).join(", ")}`);
+}
 
 /** The release whose files the apps of this generation read. It stays, and its files are changed last. */
 export const appsOf = (generation: number) => `apps-${generation}`;

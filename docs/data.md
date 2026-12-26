@@ -31,10 +31,13 @@ those not asked about for the longest. A list that is missing or looks wrong has
 
 ## Reading the numbers
 
-The app uses diluted GAAP earnings per share from SEC filings, including one-off items.
+Where a company's earnings release at SEC gives adjusted earnings per share, the app uses those and marks
+them "adj."; the official figure stands in the hint. Their change is against what the company itself first gave
+for the same period a year ago, in its release of then. Only where that one couldn't be read, it's against the
+year before as the new release has it. So a change can include a part of the company that was sold since. Elsewhere it's diluted GAAP earnings per share
+from SEC filings, including one-off items.
 An asterisk marks an amount derived from a full year and earlier quarters. A tilde marks
 an estimate from profit attributable to common shares and the share count.
-Adjusted EPS from company releases is still switched off.
 A company that reports in another currency has its figures in that one, per ordinary share, and no P/E or
 price to sales, as the price is in dollars.
 
