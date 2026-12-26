@@ -1,12 +1,11 @@
 // The lean evening against a Yahoo with made-up stocks, of which something is wrong: each has to come right by itself.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { barsOf, withoutVolumes } from "../src/server/bulk.ts";
+import { barsOf } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { takeEvening, type Source } from "../src/server/evening.ts";
 import { HttpError } from "../src/server/fetch.ts";
 import { repaired } from "../src/server/yahoo.ts";
-import { NOT_KNOWN } from "../src/shared/volume.ts";
 import type { BesideAnswer } from "../src/shared/beside.ts";
 import { sessionBefore } from "../src/shared/calendar.ts";
 import type { RawStock } from "../src/shared/kept.ts";
@@ -70,9 +69,8 @@ beforeEach((t) => {
 test("minutes after the bell nobody's turn comes, and where many would have to be fetched whole there's no round", async () => {
   const { whole, changed } = await takeEvening(names, SESSION, keptOf(), "first", source);
   assert.deepEqual([asked.whole, whole.size, changed.size], [[], 0, 100]);
-  withoutVolumes(SESSION);
   const [now, then] = barsOf(names[0]!).toReversed();
-  assert.deepEqual([now, then], [{ ...yahoo.get(names[0]!)!.bars.at(-1)!, volume: NOT_KNOWN }, yahoo.get(names[0]!)!.bars.at(-2)!]);
+  assert.deepEqual([now, then], [yahoo.get(names[0]!)!.bars.at(-1)!, yahoo.get(names[0]!)!.bars.at(-2)!]);
   // None of the closes agree with what is kept, as if it were another day's.
   const many = Array.from({ length: 1000 }, (_, i) => `T${i}`), kept = new Map(many.map((s) => [s, keptOf().get(names[0]!)!]));
   for (const s of many) yahoo.set(s, { bars: bars(500), splits: [] });

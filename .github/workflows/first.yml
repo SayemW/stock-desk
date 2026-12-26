@@ -1,6 +1,6 @@
 name: First round
 # The evening's prices and ratings some 20 minutes after the bell, by few questions to Yahoo: over the kept history of the session
-# before, with that session's figures and without the day's volumes. An hour after the bell the job `early` of the daily build
+# before, with that session's figures. Its volumes are as of then, and too low. An hour after the bell the job `early` of the daily build
 # comes in its place. It adds nothing to the history, and whatever becomes of it, the evening goes on as without it.
 # From 5 to 25 minutes after the bell. With `measure` nothing is sent: it waits for the evening's exact prices and says how much they
 # change. `rehearse` is for the hours without trading, and sends nothing either: it takes the last day out of the history, makes that

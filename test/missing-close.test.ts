@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readCloses } from "../src/shared/closes.ts";
 import type { SparkEntry } from "../src/shared/spark.ts";
-import { hasVolume, NOT_KNOWN } from "../src/shared/volume.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 import { parseChart } from "../src/shared/yahoo-chart.ts";
 
 const CLOSED = Date.parse("2026-12-22T21:00:01Z") / 1000;
@@ -20,7 +20,7 @@ const days = (given: ReturnType<typeof answer>) => parseChart("X", given).bars.m
 
 test("a close that only the head has is taken for its own day", () => {
   assert.deepEqual(parseChart("X", answer({ regularMarketPrice: 102.5, regularMarketTime: CLOSED })).bars.at(-1),
-    { time: "2026-12-22", open: 103, high: 104, low: 100, close: 102.5, volume: NOT_KNOWN });
+    { time: "2026-12-22", open: 103, high: 104, low: 100, close: 102.5, volume: 600 });
   // At the day's high, which Yahoo rounds differently.
   assert.deepEqual(days(answer({ regularMarketPrice: 104.0002, regularMarketTime: CLOSED })).at(-1), ["2026-12-22", 104.0002]);
   // The last trade, at the bell, a little above or below it: the range takes it in.
@@ -44,15 +44,12 @@ test("a close that is there stays as it is, and an older one that's missing isn'
   assert.deepEqual(days(answer(head, [null, 103.5])), [["2026-12-22", 103.5]]);
 });
 
-test("the volume beside such a close isn't the day's, but for a day still trading; one beside a close of its own is", () => {
-  const head = { regularMarketPrice: 102.5, regularMarketTime: CLOSED }, last = (given: ReturnType<typeof answer>, now?: number) => parseChart("X", given, now).bars.at(-1)!;
-  assert.equal(last(answer(head, [101, 103.5])).volume, 600);
-  const trading = { ...head, currentTradingPeriod: { regular: { end: CLOSED } } };
-  assert.equal(last(answer(trading), (CLOSED - 60) * 1000).volume, 600);
-  assert.equal(last(answer(trading), (CLOSED + 60) * 1000).volume, NOT_KNOWN);
-  const flat = answer(head);
-  Object.assign(flat.chart.result[0]!.indicators.quote[0]!, { open: [100, 102.5], high: [102, 102.5], low: [99, 102.5] });
-  assert.equal(hasVolume(last(flat)), false, "nor does a flat day pass for one without a trade");
+test("the volume beside such a close is the one given, unless the same day was stored with a higher one", () => {
+  const head = { regularMarketPrice: 102.5, regularMarketTime: CLOSED }, stored = (volume: number, close = 102.5) => [{ time: "2026-12-22", open: 103, high: 104, low: 100, close, volume }];
+  const volume = (closes: (number | null)[], before?: ReturnType<typeof stored>) => parseChart("X", answer(head, closes), (CLOSED + 60) * 1000, before).bars.at(-1)!.volume;
+  assert.deepEqual([volume([101, null]), volume([101, null], stored(700)), volume([101, null], stored(500)), volume([101, null], stored(NOT_KNOWN))], [600, 700, 600, 600]);
+  assert.equal(volume([101, null], stored(700, 99)), 600, "another close: it may be on other shares");
+  assert.equal(volume([101, 102.5], stored(700)), 600, "a day with a close of its own is as Yahoo has it now");
 });
 
 test("two years of closes for many stocks are read the same way, once the session is over", () => {
