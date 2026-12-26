@@ -182,7 +182,7 @@ that day alone Yahoo also gives the close before it on the new share count (`src
   that is made once more in the morning asks again.
 
 **Every night is made once more in the morning,** as Yahoo's volumes aren't final in the evening: on 24 December 98 of 99 stocks had a
-larger one the next morning, 7 of them by over 10%. Highs and lows move a little too, closes didn't. A night made before the morning ends in `-again`,
+larger one the next morning, 7 of them by over 10%. Highs and lows move a little too, and a close between two cents is rounded to one of them. A night made before the morning ends in `-again`,
 and the build's start from 3 AM in New York makes it anew from every stock's own prices, if that can be over before trading begins.
 One made in the morning has no such ending, so it's once only.
 
