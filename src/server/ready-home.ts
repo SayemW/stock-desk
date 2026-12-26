@@ -34,7 +34,7 @@ let lastName = "";
 
 /** Never given twice, also not after a new start: a browser keeps the files of a set for good. */
 function newName(day: string): string {
-  const at = new Date().toISOString().replaceAll(":", "").replace(".", ""), name = HOME + nameOfNight(day, at);
+  const name = HOME + nameOfNight(day, new Date());
   lastName = name === lastName ? `${name}-2` : name;
   return lastName;
 }

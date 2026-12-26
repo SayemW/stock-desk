@@ -37,9 +37,12 @@ export function putPage(): number {
   return count(FILES);
 }
 
+/** Its day, its form, the moment it was made, and of which round it is. */
+export const NIGHT_NAME = /^\d{4}-\d\d-\d\d-[\w-]{1,40}$/;
+
 /** One night's files, for the Worker that has nothing else and no address. */
 export function putNight(night: string, name: string): number {
-  if (!/^\d{4}-\d\d-\d\d-[\w-]{1,30}$/.test(name)) throw new Error("A night's name is its day and the time it was made, as in 2026-12-22-f1-2230");
+  if (!NIGHT_NAME.test(name)) throw new Error("A night's name is its day and the moment it was made, as in 2026-12-24-f1-2026-12-26T095934123Z");
   rmSync(NIGHT_FILES, { recursive: true, force: true });
   mkdirSync(`${NIGHT_FILES}/n`, { recursive: true });
   cpSync(night, `${NIGHT_FILES}/n/${name}`, { recursive: true });

@@ -65,7 +65,7 @@ large and the app doesn't need it.
 
 ```sh
 npm run build && DATA_DIR=... node scripts/ready.ts /some/new/folder      # holds prices: keep it to yourself
-node scripts/host-files.ts /some/new/folder 2026-12-22-f1-2230            # into host/files and host/night/files
+node scripts/host-files.ts /some/new/folder 2026-12-24-f1-2026-12-26T095934123Z   # into host/files and host/night/files
 node test/google.ts 4700 &                                                # stands in for Google
 cd host && npm ci
 printf 'GOOGLE_CLIENT_ID=trial\nGOOGLE_CLIENT_SECRET=trial\nADDRESS=http://localhost:4600\nWHO=anyone\nGOOGLE_STAND_IN=http://localhost:4700\n' > .dev.vars
@@ -86,7 +86,7 @@ A page that is open meanwhile begins anew with the new set.
 
 Page, functions and night change at different times, and pages stay open for days. So:
 
-- **The form of the files has a number,** `FORM` in `src/shared/ready.ts`, and each night carries it in its name: `2026-12-22-f1-2230`. A page doesn't
+- **The form of the files has a number,** `FORM` in `src/shared/ready.ts`, and each night carries it in its name: `2026-12-24-f1-2026-12-26T095934123Z`. The rest of it is the session and the moment the night was made, so no name is ever given twice: browsers keep a night's files for good by it, and the upload refuses a name that was online before. A page doesn't
   take a night of another form. It stays with the one it has, and begins anew as soon as its newer build is there.
 - **`test/form.txt` holds the form,** read from the types. If a change alters it, `test/form.test.ts` fails and says what to do: raise `FORM` where
   an open page couldn't read the new files, or only take over the new text where it could (a field that may be missing).
