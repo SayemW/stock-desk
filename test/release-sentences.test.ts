@@ -85,9 +85,8 @@ test("a range, a change, the side compared with and a part of the company are no
   assert.equal(year("Full year 2025 earnings per diluted share of $9.97 and non-GAAP earnings per diluted share of $13.20; full year 2025 non-GAAP earnings per diluted share for the Outdoor Business of $14.58", 9.97), 13.2);
 });
 
-test("a comparison, a pair and a word further off don't hide the newest figure", () => {
-  // As S&P Global, Hub Group and LeMaitre write it.
-  assert.equal(saidInText("GAAP diluted earnings per share decreased 18% to $10.20. Pro forma adjusted net income decreased 9% to $3.76 billion compared to non-GAAP pro forma adjusted net income and non-GAAP pro forma adjusted diluted earnings per share decreased 4% to $11.19 compared to non-GAAP pro forma adjusted earnings per share.", 10.2, 12), 11.19);
+test("a pair and a word further off don't hide the newest figure", () => {
+  // As Hub Group and LeMaitre write it.
   const hub = "Q4 Diluted earnings per share (EPS) presented post-split of $0.46 and $2.62 for the full year. Q4 adjusted EPS (non-GAAP) of $0.54 and $2.68 for full year";
   assert.deepEqual([saidInText(hub, 0.46), saidInText(hub, 2.62, 12)], [0.54, null]);
   assert.equal(saidInText("Reconciliation between GAAP and Non-GAAP earnings per share growth: For the three months ended September 30, 2026 Earnings per share as reported $ 0.65 Adjusted earnings per share $ 0.67", 0.65), 0.67);

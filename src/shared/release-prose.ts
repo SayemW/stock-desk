@@ -23,8 +23,6 @@ const OF_YEAR_BEFORE = /\b(?:prior|previous|last)[- ](?:fiscal )?year(?:['’]s)
 
 /** "EPS rose 13% versus Fiscal 2024 adjusted EPS of $3.76" */
 const OF_OTHER_SIDE = /\b(?:versus|vs\.?|compared (?:to|with)) [^$;•,]*\b(?:adjusted|non-gaap|core)\b/i;
-/** "... and adjusted EPS decreased 4% to $11.19": after a comparison of something else this is the newest again. */
-const MOVED_TO = /\b(?:increased|decreased|rose|fell|grew|declined|improved)\b[^$;•]*\bto [-$( ]*$/i;
 /** "Adjusted EPS for the outdoor business of $14.58": of a part of the company. */
 const OF_PART = /\bper (?:[a-z]+ )*share for the [^,.;$]{1,40}\b(?:business|segment|division)\b/i;
 
@@ -84,7 +82,7 @@ export type Said = Pick<Mention, "value" | "words">;
 
 /** Of the year before, of a part of the company, or what the newest is compared with. */
 const isOfAnother = (sentence: string, words: string, named: string) =>
-  OF_YEAR_BEFORE.test(named) || OF_PART.test(words) || (OF_OTHER_SIDE.test(sentence.slice(-60) + words) && !MOVED_TO.test(words));
+  OF_YEAR_BEFORE.test(named) || OF_PART.test(words) || OF_OTHER_SIDE.test(sentence.slice(-60) + words);
 
 /** Every sentence's earnings per share, but for those that are hoped for. */
 function mentionsIn(text: string): Mention[] {
