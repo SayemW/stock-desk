@@ -1,6 +1,6 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
 import { epsChangeFrom, percentChange } from "../shared/series.ts";
-import { commonProfit } from "./common-profit.ts";
+import { commonProfit, ownersProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
 import { ACCOUNTS, credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { OwnFile } from "./filing-facts.ts";
@@ -265,11 +265,11 @@ export function financials(
   const currency = currencyOf(data);
   const eps = earnings(data, splits, currency);
   const sales = salesOf(data, currency);
-  const income = collect(data, ANNUAL.netIncome, currency, null);
+  const income = ownersProfit(data, currency);
   const common = commonProfit(data, currency);
   const own = quarterlyEps(eps, data, splits, currency, { income: COMMON_INCOME_TAGS, shares: BASIC_SHARES_TAGS });
-  const quarters = periods(own, withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)), withDerivedQuarters(income), common.quarters);
-  const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear), common.years);
+  const quarters = periods(own, withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)), income.quarters, common.quarters);
+  const years = periods(eps.filter(isYear), sales.filter(isYear), income.years, common.years);
   const none = quarters.length === 0 && years.length === 0;
   // A quarter without sales whose earnings can't be told keeps its place: the ones beside it don't follow each other.
   const told = new Set(own.map((v) => v.end)), untold = withDerivedQuarters(eps).map((v) => v.end).filter((end) => !told.has(end));
@@ -308,8 +308,7 @@ export function trailing(quarters: readonly Period[], key: "eps" | "sales", span
   return null;
 }
 
-const ANNUAL: Record<keyof AnnualFigures, string[]> = {
-  netIncome: ["us-gaap:NetIncomeLoss", "us-gaap:ProfitLoss", "ifrs-full:ProfitLossAttributableToOwnersOfParent", "ifrs-full:ProfitLoss"],
+const ANNUAL: Record<Exclude<keyof AnnualFigures, "netIncome">, string[]> = {
   grossProfit: ["us-gaap:GrossProfit", "ifrs-full:GrossProfit"],
   operatingIncome: ["us-gaap:OperatingIncomeLoss", "ifrs-full:ProfitLossFromOperatingActivities"],
   equity: [
@@ -337,7 +336,8 @@ export function annualFigures(data: CompanyFacts, end: string | undefined): Annu
     }
     return null;
   };
-  return Object.fromEntries(Object.entries(ANNUAL).map(([key, tags]) => [key, find(tags)])) as unknown as AnnualFigures;
+  const netIncome = ownersProfit(data, currency).years.find((v) => v.end === end)?.val ?? null;
+  return { netIncome, ...Object.fromEntries(Object.entries(ANNUAL).map(([key, tags]) => [key, find(tags)])) } as AnnualFigures;
 }
 
 /** Profit and equity of the fiscal years ending on `ends`, for return on equity. */

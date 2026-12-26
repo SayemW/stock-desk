@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CompanyFacts, Fact } from "../src/server/facts.ts";
 import type { Split } from "../src/shared/types.ts";
-import { financials, joinFacts } from "../src/server/financials.ts";
+import { annualFigures, financials, joinFacts } from "../src/server/financials.ts";
 
 const f = (start: string, end: string, val: number, filed: string) => ({ start, end, val, filed });
 const facts = (eps: object[], sales: object[] = []) =>
@@ -119,6 +119,19 @@ test("each quarter carries its after-tax margin", () => {
     NetIncomeLoss: { units: { USD: [fact(50)] } },
   } } }, []);
   assert.equal(quarters[0]!.margin, 25);
+});
+
+test("margins and the return on equity go by the owners' profit", () => {
+  const year = (val: number) => [{ start: "2025-01-01", end: "2025-12-31", val, filed: "2026-02-01" }];
+  const profit = (tags: Record<string, number>, taxonomy = "us-gaap") => {
+    const data = { facts: { [taxonomy]: Object.fromEntries(Object.entries({ Revenues: 1000, ...tags }).map(([tag, val]) => [tag, { units: { USD: year(val) } }])) } } as CompanyFacts;
+    return [annualFigures(data, "2025-12-31").netIncome, financials(data, []).years.at(-1)?.margin];
+  };
+  assert.deepEqual(profit({ NetIncomeLoss: 90, ProfitLoss: 400, NetIncomeLossAttributableToNoncontrollingInterest: 300, NetIncomeLossAvailableToCommonStockholdersBasic: 80 }), [90, 9], "as filed");
+  assert.deepEqual(profit({ ProfitLoss: 400, NetIncomeLossAttributableToNoncontrollingInterest: 300, NetIncomeLossAvailableToCommonStockholdersBasic: 80 }), [100, 10], "the whole one less the others' part");
+  assert.deepEqual(profit({ ProfitLoss: 400 }), [400, 40]);
+  assert.deepEqual(profit({ NetIncomeLossAvailableToCommonStockholdersBasic: 80 }), [80, 8], "only where nothing else is filed");
+  assert.equal(profit({ ProfitLoss: 400, ProfitLossAttributableToNoncontrollingInterests: 30 }, "ifrs-full")[0], 370);
 });
 
 test("continuing operations' earnings fill in only where they are the whole company's", () => {
