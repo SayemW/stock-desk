@@ -99,9 +99,8 @@ async function takeKept(symbols: string[], session: string, historyFolder: strin
   };
 }
 
-/** With the time in UTC at which the set was made. */
-const nameOf = (session: string, now = new Date()) =>
-  nameOfNight(session, now.toISOString().slice(11, 16).replace(":", "")) + (stage === "first" ? FIRST : isEarly ? EARLY : inMorning ? "" : AGAIN);
+const nameOf = (session: string) =>
+  nameOfNight(session, new Date()) + (stage === "first" ? FIRST : isEarly ? EARLY : inMorning ? "" : AGAIN);
 
 const [folder, pastDays = "0", historyFolder, stage] = process.argv.slice(2);
 if (!folder || (stage && !["early", "quick", "first"].includes(stage))) throw new Error("Say where to put the night, and of its stage only `early`, `quick` or `first`");

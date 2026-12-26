@@ -4,11 +4,11 @@ import { Hono, type Context } from "hono";
 import type { Env } from "./app.ts";
 import type { Limits } from "./limits.ts";
 import type { Asking, whoAsks } from "./who.ts";
+import { NIGHT_NAME } from "../shared/ready.ts";
 import { joinFiles, MOST_AT_ONCE, readSeveral } from "../shared/several.ts";
 
 /** The kinds that a person signed in may have, below a night's address. */
 const GIVEN = /^(first|table|market|reports|splits|groups|etfs|(stock|period|index|weeks|group)\/[\^A-Za-z0-9][\w.$^-]*)$/;
-const NAME = /^\d{4}-\d\d-\d\d-[\w-]{1,30}$/;
 /** What a browser has of a night never changes. */
 const FOR_GOOD = "private, max-age=31536000, immutable";
 
@@ -48,7 +48,7 @@ export function fileRoutes({ ASSETS, NIGHT, ADDRESS }: Pick<Env, "ASSETS" | "NIG
   // Loading ahead: one call, and each stock counted.
   routes.get("/n/:night/stocks/:list", byTicket, async (c) => {
     const { night, list } = c.req.param(), symbols = readSeveral(list);
-    if (!NAME.test(night)) return notHere(c);
+    if (!NIGHT_NAME.test(night)) return notHere(c);
     if (!symbols) return c.json({ error: `Choose up to ${MOST_AT_ONCE} stocks` }, 400, { "cache-control": "no-store" });
     await limits.stocks(c.get("person"), symbols);
     const files = await Promise.all(symbols.map(async (symbol) => {
@@ -66,7 +66,7 @@ export function fileRoutes({ ASSETS, NIGHT, ADDRESS }: Pick<Env, "ASSETS" | "NIG
 
   routes.get("/n/:night/*", byTicket, async (c) => {
     const [, , night, ...rest] = new URL(c.req.url).pathname.split("/"), path = decoded(rest.join("/"));
-    if (!NAME.test(night!) || !path || !GIVEN.test(path)) return notHere(c);
+    if (!NIGHT_NAME.test(night!) || !path || !GIVEN.test(path)) return notHere(c);
     // Counted before anything is opened.
     if (path.startsWith("stock/")) await limits.stocks(c.get("person"), [path.slice("stock/".length)]);
     const file = await ready(`/n/${night}/${path.split("/").map(encodeURIComponent).join("/")}`);

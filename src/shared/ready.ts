@@ -17,8 +17,13 @@ export const HOME = "home-";
  * with the files of the code before, or that one with these: page and night then change over together (docs/ready-made.md).
  */
 export const FORM = 1;
-/** As in 2026-12-22-f1-2230. */
-export const nameOfNight = (day: string, time: string) => `${day}-f${FORM}-${time}`;
+/**
+ * As in 2026-12-24-f1-2026-12-26T095934123Z: the session, and the whole moment at which the set was made. Never given twice: a browser
+ * keeps the files of a set for good, and one session is made again each morning until the next, so on several days at the same minute.
+ */
+export const nameOfNight = (day: string, made: Date) => `${day}-f${FORM}-${made.toISOString().replaceAll(":", "").replace(".", "")}`;
+/** What the upload takes for a night's name, and the host for the one in an address. The longest has 30 characters behind the day. */
+export const NIGHT_NAME = /^\d{4}-\d\d-\d\d-[\w-]{1,40}$/;
 /** At the end of a night's name: it was made before the morning, so it's made once more then: Yahoo goes on mending volumes, highs and lows for hours, and lists some splits late. */
 export const AGAIN = "-again";
 /** At the end of a night's name: its prices are the session's and its figures those of the release before, so the whole one is still to come. */
