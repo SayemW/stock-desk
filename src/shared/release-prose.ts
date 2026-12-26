@@ -7,7 +7,7 @@ const EPS = "(?:eps|(?:net )?(?:earnings|income|loss|\\(loss\\)|results?)[^.;:$�
 const SAID = new RegExp(`\\b${EPS}(?:[^.;:$•]|\\.(?!\\s)){0,90}?(-?\\$ ?\\(?|\\(\\$ ?)(\\d{1,3}\\.\\d\\d)(?!\\d)`, "gi");
 /** How far apart the two may stand. */
 const APART = 260;
-const HOPED = /\bbetween [-$( ]*$|\b(?:expect\w*|guidance|outlook|forecast\w*|anticipat\w*|range\w*|target\w*|midpoint)\b/i;
+const HOPED = /(?<!\breconciliations? )\bbetween\b|\b(?:expect\w*|guidance|outlook|forecast\w*|anticipat\w*|range\w*|target\w*|midpoint)\b/i;
 /** Right behind the figure the other end of a range, or the next figure of a row: then it's no sentence. A footnote's mark is a digit alone. */
 const MORE = /^\)?\s*(?:(?:[-–—]|to\b|\/)\s*[-($]*\d|-?\(?\$|[-(]?\d[\d,]*\.\d)/;
 
@@ -44,7 +44,7 @@ function monthsIn(words: string): number[] {
 
 /** The first of a row. "Q4 adjusted EPS of $0.54 and $2.68 for the full year": only the second is of the year. */
 function monthsOfFirst(own: number[], named: number[], after: string): number | null {
-  const isOfSecond = new Set(own).size === 1 && named.length && !/\band\b/i.test(after);
+  const isOfSecond = new Set(own).size === 1 && named.length && !/\b(?:and|versus|vs|compared)\b/i.test(after);
   return (isOfSecond ? named.at(-1) : own[0] ?? named[0]) ?? null;
 }
 

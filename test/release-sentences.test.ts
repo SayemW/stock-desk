@@ -92,3 +92,11 @@ test("a pair and a word further off don't hide the newest figure", () => {
   assert.equal(saidInText("Reconciliation between GAAP and Non-GAAP earnings per share growth: For the three months ended September 30, 2026 Earnings per share as reported $ 0.65 Adjusted earnings per share $ 0.67", 0.65), 0.67);
   assert.equal(saidInText("EPS of $4.10 and $3.90 for fiscal 2026 and 2025. Adjusted EPS of $4.50 and $4.20 for fiscal 2026 and 2025.", 4.1, 12), 4.5);
 });
+
+test("between two amounts or two names is no figure of the quarter, but for a reconciliation between them", () => {
+  for (const said of [
+    "For the full year, adjusted EPS to be between approximately $1.70 and $1.85.", "Full year adjusted EPS is seen between a loss of $0.10 and $0.05.", "Adjusted EPS to be between US$1.70 and US$1.85.",
+    "The difference between GAAP and adjusted EPS of $0.10 for the third quarter is restructuring.", "The difference between EPS and adjusted EPS was $0.10 in the third quarter.",
+  ]) assert.deepEqual([saidInText(`Full year EPS was $1.60. ${said}`, 1.6, 12), saidInText(`Third quarter EPS of $0.40. ${said}`, 0.4)], [null, null], said);
+  assert.equal(saidInText("Fourth quarter EPS of $0.40. Following a strong fourth quarter, adjusted EPS was $1.90 and $1.70 for the full year 2026 versus 2025.", 0.4), null);
+});
