@@ -181,7 +181,7 @@ test("the first round counts as none of the evening's own, and nothing of the da
 
 test("the first round holds nobody up: it's over before the evening's own begins, leaves nothing for the history and ends well", () => {
   const [{ head, steps: its, all }] = holding("first.yml") as [ReturnType<typeof holding>[number]], step = (name: string) => its.find((one) => one.startsWith(`name: ${name}\n`))!;
-  assert.match(head, /\n {4}continue-on-error: true\n/);
+  assert.match(head, /\n {4}continue-on-error: \$\{\{ inputs\.what != 'rehearse' \}\}\n/);
   assert.match(head, /timeout-minutes: \$\{\{ inputs\.what == 'measure' && 350 \|\| 50 \}\}/);
   assert.match(step("Make the first round"), /timeout-minutes: 40\n/);
   assert.doesNotMatch(all, /history\.ts write/);

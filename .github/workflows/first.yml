@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     # Begun 25 minutes after the bell at the latest, it's over when the daily build begins. The measuring waits for that one's evening.
     timeout-minutes: ${{ inputs.what == 'measure' && 350 || 50 }}
-    # The next round mends it, so nobody needs a mail.
-    continue-on-error: true
+    # The next round mends it, so nobody needs a mail. A rehearsal is started by hand, and one that failed has to look like it.
+    continue-on-error: ${{ inputs.what != 'rehearse' }}
     environment: host
     concurrency:
       # The measuring mustn't hold up the evening that it waits for.

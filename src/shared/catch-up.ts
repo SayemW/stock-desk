@@ -13,9 +13,11 @@ const MONTH = 18;
 
 /** The first days may have come without a trade, or on another date by the source's clock. */
 const LATE = 10;
-/** Whether days are missing at the front: fewer are there than are kept, and the oldest comes well after the first day of trading. */
+/** So many days fewer than are kept don't say that the front is missing: the source loses one here and there, and a rehearsal takes the last one off. */
+const FEW = 10;
+/** Whether days are missing at the front: clearly fewer are there than are kept, and the oldest comes well after the first day of trading. */
 export const isCut = (bars: readonly { time: string }[], firstTrade: string | null | undefined): boolean =>
-  !!firstTrade && bars.length > 0 && bars.length < KEPT && daysBetween(firstTrade, bars[0]!.time) > LATE;
+  !!firstTrade && bars.length > 0 && bars.length < KEPT - FEW && daysBetween(firstTrade, bars[0]!.time) > LATE;
 
 /** What one stock lacks. */
 export interface Lack {

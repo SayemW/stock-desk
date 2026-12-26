@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
 import { isCut } from "../src/shared/catch-up.ts";
+import { KEPT } from "../src/shared/past-day.ts";
 import type { ChartAnswer } from "../src/shared/yahoo-chart.ts";
 
+const { cut } = await import("../scripts/history-cut.ts");
 const { barsOf, download } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
 const { history, rawRecent, recentHistory } = await import("../src/server/yahoo.ts");
@@ -18,8 +20,16 @@ const answer = (days: string[], first: string, price = 5, previous?: number): Ch
 
 test("fewer days than are kept, beginning long after the first day of trading, are cut short", () => {
   const some = (n: number) => Array.from({ length: n }, () => ({ time: "2026-12-23" }));
-  assert.deepEqual([isCut(some(1), "2020-01-02"), isCut(some(504), "2020-01-02"), isCut(some(505), "2020-01-02")], [true, true, false]);
+  assert.deepEqual([isCut(some(1), "2020-01-02"), isCut(some(494), "2020-01-02"), isCut(some(495), "2020-01-02"), isCut(some(505), "2020-01-02")], [true, true, false, false]);
   assert.deepEqual([isCut(some(1), "2026-12-15"), isCut(some(1), null), isCut(some(1), ""), isCut([], "2020-01-02")], [false, false, false, false]);
+});
+
+test("a history that a rehearsal takes the last day off isn't cut short", () => {
+  const all = ["2026-12-24"];
+  while (all.length < KEPT) all.unshift(sessionBefore(all[0]!));
+  const stock = { bars: all.map((time) => ({ time, open: 5, high: 5, low: 5, close: 5, volume: 100 })), splits: [], dividends: [], firstTrade: "2020-01-02", whole: "2026-12-24" };
+  const { bars } = cut({ made: "2026-12-24T22:00", day: "2026-12-24", whole: new Map([["KO", stock]]), beside: {} }).stocks.get("KO")!;
+  assert.deepEqual([bars.length, isCut(bars, stock.firstTrade)], [KEPT - 1, false]);
 });
 
 test("it's asked for once more by its dates, and what was stored stays where that is cut, too", async (t) => {

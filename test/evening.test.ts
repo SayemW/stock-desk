@@ -75,7 +75,7 @@ test("minutes after the bell nobody's turn comes, and where many would have to b
   const many = Array.from({ length: 1000 }, (_, i) => `T${i}`), kept = new Map(many.map((s) => [s, keptOf().get(names[0]!)!]));
   for (const s of many) yahoo.set(s, { bars: bars(500), splits: [] });
   asked.whole = [];
-  await assert.rejects(takeEvening(many, SESSION, kept, "first", source), /1000 stocks would have to be fetched whole/);
+  await assert.rejects(takeEvening(many, SESSION, kept, "first", source), /1000 stocks would have to be fetched whole, too many for minutes after the bell: 1000 /);
   assert.deepEqual(asked.whole, []);
 });
 
