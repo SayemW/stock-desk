@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "../shared/corrections.ts";
 import { withLostDays } from "./lost-day.ts";
 import { foundSplits, isLarge, judgeJump, openSince, type DayAsked } from "./found-splits.ts";
+import { storedHistory } from "./bulk.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { closedAt, lastClosedSession } from "../shared/calendar.ts";
@@ -152,6 +153,23 @@ export function keepingLastDay(before: History | null, now: History): History {
   return had && has && !had.partial && had.time > has.time ? before! : now;
 }
 
+/**
+ * An answer that was cut short, as at times when a stock has just split, with the older days from what the chart had before or
+ * from the stored ones. The latest day goes on by the close before it, or as a jump to be looked at for a split; where neither
+ * fits, and without older days, it stays as it came: days on other shares side by side would be wrong.
+ */
+async function withOlder(cut: History, before: History | null): Promise<History> {
+  const { time: day, partial } = cut.bars.at(-1)!;
+  const known = [before, storedHistory(cut.symbol)].flatMap((h) => (h && !isCut(h.bars, cut.firstTradeDate) ? [h] : []));
+  // A day as it was at noon doesn't stand for the whole one that came.
+  const older = known.map((h) => ({ ...h, bars: partial ? h.bars : h.bars.filter((b) => !b.partial) })).sort((a, b) => b.bars.at(-1)!.time.localeCompare(a.bars.at(-1)!.time))[0];
+  if (!older) return cut;
+  const all = older.bars.at(-1)!.time < day ? withDay(older, day, await oneDay(get, cut.symbol), isLarge) : older;
+  if (all.bars.at(-1)!.time < day) return cut;
+  const splits = new Map([...all.splits, ...cut.splits].map((s) => [s.date, s]));
+  return { ...cut, bars: all.bars, splits: [...splits.values()].sort((a, b) => a.date.localeCompare(b.date)), dividends: all.dividends ?? cut.dividends };
+}
+
 /** An index's volume is too low, too, for the first hour after the bell. That counts as not known, which is 0 for an index (market.ts). */
 function withoutFreshVolume(bars: readonly Bar[], now: number): Bar[] {
   const last = bars.at(-1);
@@ -163,7 +181,8 @@ export function history(symbol: string): Promise<History> {
   // period1 is before 1970 so that old stocks start at their first trading day.
   return cached(key, 15 * 60_000, async () => {
     const last = lastCached<History>(key);
-    const raw = await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999", { stored: last?.bars });
+    const got = await fetchChart(get, symbol, "period1=-2208988800&period2=9999999999", { stored: last?.bars });
+    const raw = isCut(got.bars, got.firstTradeDate) ? await withOlder(got, last).catch(unlessLimited(() => got)) : got;
     // The chart shows even if the look for a split fails.
     const whole = await looked(get, raw).catch(unlessLimited(() => repaired(raw)));
     return keepingLastDay(last, symbol.startsWith("^") ? { ...whole, bars: withoutFreshVolume(withoutPartVolumes(whole.bars), Date.now()) } : whole);

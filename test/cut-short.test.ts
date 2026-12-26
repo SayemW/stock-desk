@@ -7,13 +7,13 @@ import type { ChartAnswer } from "../src/shared/yahoo-chart.ts";
 
 const { barsOf, download } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
-const { rawRecent, recentHistory } = await import("../src/server/yahoo.ts");
+const { history, rawRecent, recentHistory } = await import("../src/server/yahoo.ts");
 const DAYS = ["2026-12-23"];
 while (DAYS.length < 30) DAYS.unshift(sessionBefore(DAYS[0]!));
-const answer = (days: string[], first: string): ChartAnswer => ({ chart: { result: [{
-  meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: Date.parse(`${first}T14:30:00Z`) / 1000 },
+const answer = (days: string[], first: string, price = 5, previous?: number): ChartAnswer => ({ chart: { result: [{
+  meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: Date.parse(`${first}T14:30:00Z`) / 1000, chartPreviousClose: previous },
   timestamp: days.map((d) => Date.parse(`${d}T14:30:00Z`) / 1000),
-  indicators: { quote: [{ open: days.map(() => 5), high: days.map(() => 5), low: days.map(() => 5), close: days.map(() => 5), volume: days.map(() => 100) }] },
+  indicators: { quote: [{ open: days.map(() => price), high: days.map(() => price), low: days.map(() => price), close: days.map(() => price), volume: days.map(() => 100) }] },
 }] } });
 
 test("fewer days than are kept, beginning long after the first day of trading, are cut short", () => {
@@ -38,4 +38,37 @@ test("it's asked for once more by its dates, and what was stored stays where tha
   await assert.rejects(rawRecent("FLD"), /Only the days since 2026-12-22 came for FLD/);
   await download(["FLD"], (symbol) => recentHistory(symbol), { since: Date.now() + 1 });
   assert.deepEqual([barsOf("FLD").length, db.prepare("SELECT outcome FROM prices WHERE symbol = 'FLD'").get()!.outcome], [30, "failed"]);
+});
+
+test("a chart gets its older days from the stored ones, on the shares of the day that came, or shows that day alone", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: closedAt("2026-12-23") + 7_200_000 });
+  const store = (symbol: string) => db.prepare("INSERT OR REPLACE INTO prices (symbol, outcome, bars, fetched_at, splits, dividends, first_trade) VALUES (?, 'ok', ?, 1, '[]', '[]', '2020-01-02')")
+    .run(symbol, JSON.stringify(Array.from({ length: 505 }, (_, i) => i).reduce<string[]>((days) => [sessionBefore(days[0]!), ...days], ["2026-12-23"]).slice(0, -1).map((time) => ({ time, open: 5, high: 5, low: 5, close: 5, volume: 100 }))));
+  // The price of the day, and the close before it as Yahoo names it that day.
+  const now: Record<string, [number, number]> = { SAME: [5.1, 5], REV: [50, 50], ODD: [5.1, 4.2], NONE: [5, 5] };
+  t.mock.method(globalThis, "fetch", async (url: string | URL) => Response.json(answer(DAYS.slice(-1), "2020-01-02", ...now[new URL(String(url)).pathname.split("/").at(-1)!]!)));
+  for (const symbol of ["SAME", "REV", "ODD"]) store(symbol);
+  const look = async (symbol: string) => { const { bars } = await history(symbol); return [bars.length, bars.at(-2)?.close, bars.at(-1)!.close]; };
+  assert.deepEqual(await look("SAME"), [506, 5, 5.1]);
+  assert.deepEqual(await look("REV"), [506, 50, 50], "one for ten that morning");
+  assert.deepEqual(await look("ODD"), [1, undefined, 5.1], "neither the close before nor a jump");
+  assert.deepEqual(await look("NONE"), [1, undefined, 5], "nothing is stored");
+});
+
+// Its day is later than the others', as requests are spaced by a clock that mustn't go back.
+test("a chart opened during trading doesn't keep the price of noon when a cut answer has the whole day", async (t) => {
+  const close = closedAt("2026-12-28"), days: string[] = ["2026-12-28"];
+  while (days.length < 505) days.unshift(sessionBefore(days[0]!));
+  t.mock.timers.enable({ apis: ["Date"], now: close - 3 * 3_600_000 });
+  let isOver = false;
+  t.mock.method(globalThis, "fetch", async () => {
+    const given = isOver ? answer(["2026-12-28"], "2020-01-02", 5.4, 5.1) : answer(days, "2020-01-02", 5.1);
+    Object.assign(given.chart.result![0]!.meta, { currentTradingPeriod: { regular: { end: close / 1000 } } });
+    return Response.json(given);
+  });
+  const last = async () => { const { bars } = await history("NOON"); return [bars.length, bars.at(-1)!.close, !!bars.at(-1)!.partial]; };
+  assert.deepEqual(await last(), [505, 5.1, true]);
+  isOver = true;
+  t.mock.timers.setTime(close + 7_200_000);
+  assert.deepEqual(await last(), [505, 5.4, false]);
 });
