@@ -14,7 +14,7 @@ import { besideUrl, type BesideAnswer } from "../shared/beside.ts";
 import { canBe, widened, type RawBar, type RawStock } from "../shared/kept.ts";
 import { newYork, sessionBefore } from "../shared/calendar.ts";
 import { KEPT } from "../shared/past-day.ts";
-import { monthUrl, readSpark, SPARK_MOST, yahooName, withHead, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
+import { lastTrades, monthUrl, readSpark, SPARK_MOST, yahooName, withHead, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 import { hasVolume, NOT_KNOWN, wholeShares } from "../shared/volume.ts";
 
@@ -67,12 +67,13 @@ const isAll = ({ price, high, low, volume }: SparkDay): boolean =>
 /**
  * The month of each stock: its closes, the session's day where the answer has all of it, and whether it lists that day. The
  * session is over, so its day is whole also where a stock last traded hours before the bell (`partial` goes by that last trade).
+ * High, low and volume are from the answer's head: where that is of an earlier day than the list, the day isn't whole.
  */
 function readMonth(given: SparkAnswer, session: string) {
-  const answer = withHead(given, (at) => newYork(at).day), days = readSpark(answer), latest = new Map(answer.spark.result?.map(({ symbol, response }) => [symbol, response?.[0]?.timestamp?.at(-1)]));
+  const dayOf = (at: number) => newYork(at).day, answer = withHead(given, dayOf), days = readSpark(answer), inHead = lastTrades(answer, dayOf), latest = new Map(answer.spark.result?.map(({ symbol, response }) => [symbol, response?.[0]?.timestamp?.at(-1)]));
   return new Map([...readCloses(answer)].map(([name, { days: times, close }]) => {
     const now = days.get(name), known = times.flatMap((time, i) => (close[i] == null ? [] : [[time, close[i]] as const]));
-    const isWhole = now && newYork(now.at).day === session && isAll(now);
+    const isWhole = now && dayOf(now.at) === session && inHead.get(name) === session && isAll(now);
     const day = isWhole ? { time: session, open: null, high: Math.max(now.high!, now.price), low: Math.min(now.low!, now.price), close: now.price, volume: now.volume! } : null;
     // Listed without a price that can be, it isn't known. One that isn't listed didn't trade.
     const at = latest.get(name), isListed = at !== undefined && newYork(at * 1000).day === session;

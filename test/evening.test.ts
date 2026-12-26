@@ -142,6 +142,18 @@ test("a stock that didn't trade gets no day, and one that jumped is asked for wh
   assert.ok(whole.has("SBB"));
 });
 
+test("a stock of which the answer's head is still about an earlier day is fetched whole, and doesn't get that day's volume", async () => {
+  const symbol = names[7]!, head = yahoo.get(symbol)!.bars.at(-2)!;
+  const late: Source = { ...source, async month(symbols) {
+    const answer = await source.month(symbols), its = answer.spark.result!.find((r) => r.symbol === symbol);
+    if (its) Object.assign(its.response![0]!.meta, { regularMarketTime: seconds(head.time), regularMarketVolume: 14_000_000 });
+    return answer;
+  } };
+  const { whole, changed } = await takeEvening(names, SESSION, keptOf(), "first", late);
+  assert.deepEqual([asked.whole, whole.size, changed.size], [[symbol], 1, 99]);
+  assert.deepEqual(barsOf(symbol).at(-1), yahoo.get(symbol)!.bars.at(-1));
+});
+
 test("where many of the round had other closes, all are fetched whole the same evening", async () => {
   const more = Array.from({ length: 200 }, (_, i) => `T${String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26))}`);
   for (const s of more) yahoo.set(s, { bars: bars(50), splits: [] });
