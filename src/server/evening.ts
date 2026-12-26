@@ -12,7 +12,7 @@ import { firstDifference, keepWhole, mayHavePaid, onTurn } from "../shared/catch
 import { readCloses } from "../shared/closes.ts";
 import { besideUrl, type BesideAnswer } from "../shared/beside.ts";
 import { canBe, widened, type RawBar, type RawStock } from "../shared/kept.ts";
-import { newYork, sessionBefore } from "../shared/calendar.ts";
+import { closedAt, newYork, sessionBefore } from "../shared/calendar.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { monthUrl, readSpark, SPARK_MOST, yahooName, withHead, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
@@ -71,13 +71,14 @@ const isAll = ({ price, high, low, volume }: SparkDay): boolean =>
  */
 function readMonth(given: SparkAnswer, session: string) {
   const answer = withHead(given, (at) => newYork(at).day), days = readSpark(answer), latest = new Map(answer.spark.result?.map(({ symbol, response }) => [symbol, response?.[0]?.timestamp?.at(-1)]));
+  const trades = new Map(answer.spark.result?.map(({ symbol, response }) => [symbol, response?.[0]?.meta.regularMarketTime]));
   return new Map([...readCloses(answer)].map(([name, { days: times, close }]) => {
     const now = days.get(name), known = times.flatMap((time, i) => (close[i] == null ? [] : [[time, close[i]] as const]));
     const isWhole = now && newYork(now.at).day === session && isAll(now);
     const day = isWhole ? { time: session, open: null, high: Math.max(now.high!, now.price), low: Math.min(now.low!, now.price), close: now.price, volume: now.volume! } : null;
     // Listed without a price that can be, it isn't known. One that isn't listed didn't trade.
     const at = latest.get(name), isListed = at !== undefined && newYork(at * 1000).day === session;
-    return [name, { closes: new Map(known.filter(([time]) => time <= session)), day: day && canBe(day) ? day : null, isListed }];
+    return [name, { closes: new Map(known.filter(([time]) => time <= session)), day: day && canBe(day) ? day : null, isListed, isBeforeBell: (trades.get(name) ?? Infinity) * 1000 < closedAt(session) }];
   }));
 }
 
@@ -180,17 +181,20 @@ function tell(session: string, alone: ReadonlyMap<string, Reason>, { whole, chan
   console.log(`Prices up to ${session}: the day added to ${added} stocks; ${whole.size} fetched whole: ${[...counts].map(([why, all]) => `${all.length} ${REASONS[why]}`).join(", ") || "none"}`);
 }
 
-/** The session's day of each stock by the short answer of now, where it has all of it. */
-async function daysNow(symbols: readonly string[], session: string, month: Source["month"]): Promise<Map<string, RawBar>> {
-  const now = new Map<string, RawBar>();
+/** The session's day of each stock by the short answer of now, where it has all of it, and how many still name a last trade before the bell. */
+async function daysNow(symbols: readonly string[], session: string, month: Source["month"]) {
+  const days = new Map<string, RawBar>();
+  let early = 0;
   for (let at = 0; at < symbols.length; at += SPARK_MOST) {
     const some = symbols.slice(at, at + SPARK_MOST), months = readMonth(await month(some), session);
     for (const symbol of some) {
-      const day = months.get(yahooName(symbol))?.day;
-      if (day) now.set(symbol, day);
+      const { day, isBeforeBell } = months.get(yahooName(symbol)) ?? {};
+      if (!day) continue;
+      days.set(symbol, day);
+      if (isBeforeBell) early++;
     }
   }
-  return now;
+  return { days, early };
 }
 
 /**
@@ -198,7 +202,7 @@ async function daysNow(symbols: readonly string[], session: string, month: Sourc
  * once more: each new day gets what it says by now, and keeps its open. Gives the stocks of `whole` that have another close by now.
  */
 async function settle(session: string, { whole, changed }: Prices, month: Source["month"]): Promise<string[]> {
-  const days = await daysNow([...changed.keys(), ...whole.keys()], session, month), far: string[] = [];
+  const { days, early } = await daysNow([...changed.keys(), ...whole.keys()], session, month), far: string[] = [];
   let moved = 0;
   for (const [symbol, now] of days) {
     const before = (changed.get(symbol) ?? whole.get(symbol)!.bars).findLast((b) => b.time === session);
@@ -206,15 +210,17 @@ async function settle(session: string, { whole, changed }: Prices, month: Source
     if (!before || !isSame(before.close, now.close)) far.push(symbol);
     if (changed.has(symbol)) changed.set(symbol, [widened({ ...now, open: before?.open ?? null })]);
   }
-  console.log(`Asked once more: ${moved} of ${days.size} stocks have another close by now, ${far.length} of them by more than a rounding`);
+  console.log(`Asked once more: ${moved} of ${days.size} stocks have another close by now, ${far.length} of them by more than a rounding; ${early} still name a last trade before the bell`);
   return far.filter((symbol) => whole.has(symbol));
 }
 
 /** The opens, with the closes asked for before them, as one is taken only beside the same close, and after them, as they take minutes. */
 async function takeSettled(session: string, kept: ReadonlyMap<string, RawStock>, prices: Prices, source: Source): Promise<void> {
-  await settle(session, prices, source.month);
+  // The round has all of its prices by now. Asking again only makes them better, so it goes on without where Yahoo refuses.
+  const again = (what: () => Promise<void>) => what().catch((error: unknown) => console.log(`::warning::Not all closes could be asked for once more: ${(error as Error).message}`));
+  await again(async () => void await settle(session, prices, source.month));
   await takeOpens(prices.changed, session, source.five);
-  await takeWhole(await settle(session, prices, source.month), session, kept, source, prices.whole);
+  await again(async () => takeWhole(await settle(session, prices, source.month), session, kept, source, prices.whole));
 }
 
 type Way = "evening" | "again" | "first";
