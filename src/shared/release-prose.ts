@@ -11,6 +11,8 @@ const HOPED = /\b(?:expect\w*|guidance|outlook|forecast\w*|anticipat\w*|range\w*
 /** Right behind the figure the other end of a range, or the next figure of a row: then it's no sentence. A footnote's mark is a digit alone. */
 const MORE = /^\)?\s*(?:(?:[-–—]|to\b|\/)\s*[-($]*\d|-?\(?\$|[-(]?\d[\d,]*\.\d)/;
 
+/** "$1.08 and $4.54, respectively": which is which stands elsewhere. */
+const IN_ORDER = /\brespectively\b/i;
 /** "An increase of 12.9% from prior year EPS of $6.20" */
 const OF_YEAR_BEFORE = /\b(?:prior|previous|last)[- ](?:fiscal )?year(?:['’]s)? (?:[\w-]+ ){0,2}?(?:eps|net|earnings|income|loss)\b/i;
 
@@ -56,7 +58,7 @@ function mentionsIn(text: string): Mention[] {
     const words = m[0].slice(0, -m[2]!.length), end = m.index + m[0].length, from = last;
     last = end;
     const sentence = text.slice(Math.max(0, m.index - 250), m.index).split(/[.;•●]\s/).at(-1)!;
-    if (HOPED.test(sentence.slice(-120) + words) || MORE.test(text.slice(end))) return [];
+    if (HOPED.test(sentence.slice(-120) + words) || MORE.test(text.slice(end)) || IN_ORDER.test(text.slice(end, end + 200).split(/[.;•●]\s/)[0]!)) return [];
     // What stands before the figure before this one names that one.
     const kind = rowKind(words), named = `${text.slice(Math.max(from, m.index - 45), m.index).split(/[.;•,:]\s|\band\b/).at(-1)!}${words}`;
     const months = monthsIn(BEHIND.exec(text.slice(end, end + 80))?.[0] ?? "") ?? monthsIn(sentence + words);

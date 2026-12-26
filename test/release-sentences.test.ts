@@ -19,6 +19,7 @@ test("the fourth quarter's figure isn't the full year's, and each is found by it
   both("• Reports fiscal fourth quarter revenue of $1.427 billion and GAAP diluted EPS of $2.51. • Reports fiscal 2026 revenue of $4.965 billion and GAAP diluted EPS of $7.41. • Reports fiscal fourth quarter non-GAAP operating margin of 6.7% and non-GAAP diluted EPS of $2.84, excluding $0.33 of expense. • Reports fiscal 2026 non-GAAP operating margin of 6.2% and non-GAAP diluted EPS of $8.97.", [2.51, 2.84], [7.41, 8.97]);
   both("● Earnings: 4Q25 Diluted EPS of $1.05, compared to $0.93 in 4Q24; full year 2025 Diluted EPS of $3.44, up from $2.25 in 2024. ● Adjusted Earnings: 4Q25 non-GAAP diluted adjusted EPS 1 of $1.17, up from $0.61 in 4Q24; full year 2025 non-GAAP diluted adjusted EPS of $4.32, up from $1.84 in 2024.", [1.05, 1.17], [3.44, 4.32]);
   both("GAAP net income per diluted share was $38.34 for the full year 2024, compared to $34.77 for the full year 2023. Non-GAAP net income per diluted share was $12.07 in the fourth quarter of 2024. Non-GAAP net income per diluted share was $45.62 for the full year 2024.", [8.06, null], [38.34, 45.62]);
+  both("Fourth quarter diluted EPS of $0.58; full-year diluted EPS of $3.08. Adjusted EPS of $1.08 and $4.54, respectively.", [0.58, null], [3.08, null]);
   both("In the fourth quarter of fiscal 2026, GAAP EPS was $0.58 and adjusted EPS was $1.08.", [0.58, 1.08], [0.58, null]);
 });
 
