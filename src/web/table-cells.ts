@@ -94,7 +94,7 @@ export function earnedOf({ values, epsEstimated, epsFromLoss, epsOfficial, close
 /** A cell's text, and what it says for the pointer. */
 function written(c: Column, value: Value | undefined, { estimated, fromLoss, ofYear, official, loading }: Earned): { text: string; title: string } {
   if (value == null && official === undefined) return { text: "—", title: loading ? "Still loading" : "—" };
-  if (ofYear) return { text: YEAR + format(c, value), title: `${format(c, value)}, of the last fiscal year: there's no recent quarter` };
+  if (ofYear) return { text: YEAR + format(c, value), title: `${format(c, value)}, of the last fiscal year: there's none for a recent quarter` };
   const text = (fromLoss && value != null ? LOSS : "") + format(c, value), about = fromLoss ? `. ${FROM_LOSS}` : "";
   if (official !== undefined) return { text: ADJ + text, title: officially(format(c, official)) + about };
   const guess = c.key === "expected";
