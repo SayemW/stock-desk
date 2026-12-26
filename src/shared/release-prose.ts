@@ -11,6 +11,9 @@ const HOPED = /\b(?:expect\w*|guidance|outlook|forecast\w*|anticipat\w*|range\w*
 /** Right behind the figure the other end of a range, or the next figure of a row: then it's no sentence. A footnote's mark is a digit alone. */
 const MORE = /^\)?\s*(?:(?:[-–—]|to\b|\/)\s*[-($]*\d|-?\(?\$|[-(]?\d[\d,]*\.\d)/;
 
+/** "An increase of 12.9% from prior year EPS of $6.20" */
+const OF_YEAR_BEFORE = /\b(?:prior|previous|last)[- ](?:fiscal )?year(?:['’]s)? (?:[\w-]+ ){0,2}?(?:eps|net|earnings|income|loss)\b/i;
+
 /** How many months a period named in words has. Of a year only what can't be the year of a quarter: "fourth quarter of fiscal 2026". */
 const NAMED: [months: number, name: RegExp][] = [
   [3, /\bquarter(?:ly)?\b|\bthree[- ]months?\b|\b[1-4]q(?:\d\d|\d{4})?\b|\bq[1-4]\b/gi],
@@ -57,7 +60,7 @@ function mentionsIn(text: string): Mention[] {
     // What stands before the figure before this one names that one.
     const kind = rowKind(words), named = `${text.slice(Math.max(from, m.index - 45), m.index).split(/[.;•,:]\s|\band\b/).at(-1)!}${words}`;
     const months = monthsIn(BEHIND.exec(text.slice(end, end + 80))?.[0] ?? "") ?? monthsIn(sentence + words);
-    return [{ at: m.index, end, value: Number(m[2]) * (isLoss(words, m[1]!) ? -1 : 1), adjusted: speaksOfAdjusted(named), other: kind?.diluted === false || kind?.narrower === true, words: named.replace(/ (?:was|were|of|to)\b[^a-z]*$/i, "").trim(), months }];
+    return [{ at: m.index, end, value: Number(m[2]) * (isLoss(words, m[1]!) ? -1 : 1), adjusted: speaksOfAdjusted(named), other: OF_YEAR_BEFORE.test(named) || kind?.diluted === false || kind?.narrower === true, words: named.replace(/ (?:was|were|of|to)\b[^a-z]*$/i, "").trim(), months }];
   });
 }
 

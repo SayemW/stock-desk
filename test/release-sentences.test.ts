@@ -30,6 +30,7 @@ test("the official figure of the year before isn't the adjusted one, and a footn
   const genesco = (now: string, adjusted: string) => `• GAAP EPS was ${now} and Non-GAAP EPS was ${adjusted} 1 versus GAAP EPS of ($1.79) and Non-GAAP EPS of ($1.14) last year 2`;
   assert.equal(saidInText(genesco("$0.32", "($0.83)"), 0.32), -0.83);
   assert.equal(saidInText(genesco("($1.42)", "($2.18)"), -1.42), -2.18);
+  assert.equal(saidInText("Diluted EPS was $6.52, an increase in adjusted EPS of 12.9% from prior year EPS of $6.20.", 6.52), null);
   assert.equal(saidInText("Diluted EPS of $1.06 and adjusted EPS of $1.56 1.20 1.10", 1.06), null, "a row of a table");
 });
 
