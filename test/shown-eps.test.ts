@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { companyNumbers } from "../src/shared/company-numbers.ts";
-import { alike, besideYearBefore, isMarked, officialOnly, officialPeriod, shownOn, withAdjusted, yearBeforeEps } from "../src/shared/shown-eps.ts";
+import { alike, besideYearBefore, isMarked, officialOnly, officialPeriod, withAdjusted, yearBeforeEps } from "../src/shared/shown-eps.ts";
 import type { AdjustedEps, AdjustedQuarter, Company, History, Period } from "../src/shared/types.ts";
 import { stripOf } from "../src/web/figures-strip.ts";
 import { readTable, shortTable } from "../src/shared/files.ts";
@@ -80,16 +80,6 @@ test("on a past day only the releases of then count", () => {
   const figures = { quarters: [period("2026-06-30", 0.25, 127.3)], years: [] }, eps = adjusted([said("2026-06-30", 0.51, 0.41, "2026-08-06")]);
   assert.equal(withAdjusted(figures, eps, "2026-08-05").quarters[0]!.eps, 0.25);
   assert.equal(withAdjusted(figures, eps, "2026-08-06").quarters[0]!.eps, 0.51);
-  // The same from a stock's file, which has the adjusted ones in it already.
-  const growth = { end: "2026-09-30", now: 1.98, then: 1.5, how: "" }, later = four.map((q, i) => ({ ...q, filed: i ? q.filed : "2026-12-05" }));
-  for (const day of ["2026-12-04", "2026-12-05"]) assert.deepEqual(shownOn(withAdjusted(cars, adjusted(later, { growth })), day), withAdjusted(cars, adjusted(later, { growth }), day), day);
-  // The growth counts from its release on, also where that gave the quarter without the one a year before.
-  const alone = adjusted(later.map((q, i) => (i ? q : { ...q, before: null })), { growth });
-  for (const [day, now] of [["2026-12-04", 0.75], ["2026-12-05", 1.98]] as const) {
-    const onDay = shownOn(withAdjusted(cars, alone), day);
-    assert.equal(onDay.trailing!.eps!.now, now);
-    assert.deepEqual(onDay, withAdjusted(cars, alone, day), day);
-  }
 });
 
 const ENDS = ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"];

@@ -6,6 +6,7 @@ import type { Rated } from "../shared/strength.ts";
 import type { Bar } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { direction, el, signed } from "./format.ts";
+import { aFund } from "./fund-word.ts";
 import { figures, section, type Line } from "./panel-parts.ts";
 import type { Panel } from "./panels.ts";
 
@@ -23,6 +24,10 @@ export function changes(bars: readonly Bar[]): Line[] {
   return [...SPANS.map(([name, back]) => line(name, bars.at(-1 - back))), line("This year", bars.findLast((b) => b.time.slice(0, 4) < year))];
 }
 
+const widthOf = (bars: readonly Bar[]): Line => {
+  const range = dailyRange(bars);
+  return [NAMES.range.name, range === null ? "—" : `${range.toFixed(1)}%`];
+};
 const rating = (x: unknown) => (typeof x === "number" ? String(x) : "—");
 
 export function strengthLines(now: unknown, before: Rated["before"]): Line[] {
@@ -38,8 +43,9 @@ export function technicalPanel(): Panel {
         if (error) root.append(el("p", error));
         return;
       }
-      const range = dailyRange(history.bars);
       root.append(...section("Change", figures(changes(history.bars))));
+      const width = widthOf(history.bars);
+      if (!symbol.startsWith("^") && await aFund(symbol)) return root.append(...section("Also", figures([width])));
       const about = <T>(name: string) => (symbol.startsWith("^") ? null : api<T>(`${name}/${encodeURIComponent(symbol)}`).catch(() => null));
       const [found, rated] = await Promise.all([about<StockValues>("values"), about<Rated>("rated")]);
       const values = found?.values, high = values?.lineHigh;
@@ -48,7 +54,7 @@ export function technicalPanel(): Panel {
         [NAMES.strength6.name, rating(values?.strength6)],
         [NAMES.strength3.name, rating(values?.strength3)],
         ["RS line at a 52-week high", typeof high === "boolean" ? (high ? "Yes" : "No") : "—"],
-        [NAMES.range.name, range === null ? "—" : `${range.toFixed(1)}%`],
+        width,
       ])));
     },
   };

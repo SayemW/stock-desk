@@ -6,6 +6,7 @@ import { own } from "./keep.ts";
 import { describe, checklistValue } from "./screen-rules.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
+import { aFund } from "./fund-word.ts";
 import { section, wideButton } from "./panel-parts.ts";
 import type { Panel, Stock } from "./panels.ts";
 import { setsOf } from "./run-screen.ts";
@@ -78,8 +79,12 @@ export const checklist: Panel = {
     const draw = async () => {
       const mine = ++request, chosen = [...READY_LISTS, ...screens].find((s) => s.id === picker.value)!, active = () => mine === request;
       const gone = goneFrom(chosen, screens);
-      const found = await result(stock, chosen, active).catch((error: Error) => [el("p", error.message)]);
-      if (active()) results.replaceChildren(...(gone ? [el("p", gone)] : []), ...found);
+      const found = await result(stock, chosen, active).catch((error: Error) => error);
+      if (!active()) return;
+      if (!(found instanceof Error)) return results.replaceChildren(...(gone ? [el("p", gone)] : []), ...found);
+      const fund = await aFund(stock.symbol);
+      if (fund) root.replaceChildren(el("p", `${fund} has no ratings to check. Choose a stock.`));
+      else results.replaceChildren(el("p", found.message));
     };
     picker.onchange = () => {
       own.setItem("checklist", picker.value);

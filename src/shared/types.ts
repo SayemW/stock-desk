@@ -65,7 +65,12 @@ export interface SymbolInfo {
   receipt?: boolean;
   /** The exchange calls the listing ordinary, common or registered shares, not just "Common Stock". */
   ordinary?: boolean;
+  /** No company's shares, but a fund's, or a bank's note that follows an index. */
+  fund?: "ETF" | "ETN";
 }
+
+/** An exchange-traded fund or note. It's looked up and charted, and counts nowhere. */
+export type Etf = Pick<SymbolInfo, "symbol" | "name" | "exchange">;
 
 /** One fiscal quarter or year. A value is null where the filings don't give it. */
 export interface Period {
@@ -231,6 +236,12 @@ export interface Company {
 export interface ShareCount {
   from: string;
   shares: number;
+}
+
+/** Yahoo's count of a company's shares, on today's shares, and the day it is of. */
+export interface YahooCount {
+  shares: number;
+  day: string;
 }
 
 /** Four quarters' total, and the total of the same four `years` before. */
