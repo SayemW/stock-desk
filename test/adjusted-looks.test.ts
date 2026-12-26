@@ -49,6 +49,8 @@ test("each figure that's gone or changed is told by name, but for what a new qua
   // A new quarter, and the oldest one out of reach.
   assert.deepEqual(moved(company([null, ...seven.slice(1)]), company(seven.slice(0, 6))), none);
   assert.deepEqual(moved(company([null, ...seven.slice(1)]), company([0.65, null, ...seven.slice(2, 6)])), [one, "LMAT: 2026-06-30 0.6 gone"]);
+  // A small change beside others that stay is no split.
+  assert.deepEqual(moved(company([3.97, 3.9, 3.8], 10.29), company([4.01, 3.9, 3.8], 10.34)), [one, "LMAT: 2026-09-30 3.97 > 4.01, year 2025-12-31 10.29 > 10.34"]);
   // A split, one for two.
   assert.deepEqual(moved(company(seven, 2.38), company(seven.map((v) => v / 2), 1.19)), none);
 });

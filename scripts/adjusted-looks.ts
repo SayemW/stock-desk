@@ -34,10 +34,10 @@ const threeAlike = (list: readonly AdjustedQuarter[]) => list.flatMap((q, i) => 
 type Figures = readonly Pick<AdjustedQuarter, "end" | "now">[];
 const at = (list: Figures, end: string) => list.find((one) => Math.abs(daysBetween(one.end, end)) <= NEAR);
 
-/** Whether all that's in both changed by one factor, as after a split. */
+/** Whether all that's in both changed by one factor, as after a split: also the figures that stay as they are count, and with one of them it's none. */
 function isScaled(lists: readonly (readonly [Figures, Figures])[]): boolean {
   const by = lists.flatMap(([was, is]) => was.flatMap((one) => { const now = at(is, one.end); return now && one.now ? [now.now / one.now] : []; }));
-  return by.length > 1 && by.every((one) => one > 0 && Math.abs(one / by[0]! - 1) < 0.02);
+  return by.length > 1 && by.every((one) => one > 0 && Math.abs(one - 1) > 0.02 && Math.abs(one / by[0]! - 1) < 0.02);
 }
 
 /** The figures of `was` that are gone or have another value in `is`. With a newer one the oldest go by themselves. */
