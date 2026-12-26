@@ -18,7 +18,7 @@ const closes = new Map<string, number>();
 const dayOf = (symbol: string) => { const close = closes.get(symbol)!; return { price: close * 1.02, high: close * 1.03, low: close * 0.98, open: close * 1.01, volume: 4000 }; };
 /** The stock's own answer waits until it's let go. */
 const waiting: (() => void)[] = [];
-let isHeld = true;
+let isHeld = true, isOver = false;
 const letGo = () => { isHeld = false; for (const go of waiting.splice(0)) go(); };
 let desk: Awaited<ReturnType<typeof openDesk>>, page: Page;
 before(async () => {
@@ -30,9 +30,10 @@ before(async () => {
   await page.tab.route("**/api/live", async (route) => {
     const { open, symbols: asked } = route.request().postDataJSON() as { open: string | null; symbols: string[] };
     if (open && isHeld) await new Promise<void>((go) => { waiting.push(go); });
-    const quotes = Object.fromEntries(asked.filter((s) => closes.has(s)).map((s) => { const { price, high, low, volume } = dayOf(s); return [s, { price, change: 2, at: NOW - 5000, soFar: { high, low, volume } }]; }));
-    const today = open && closes.has(open) ? (({ price: close, ...rest }) => ({ symbol: open, bar: { time: DAY, close, ...rest, partial: true }, previousClose: closes.get(open), at: NOW - 5000 }))(dayOf(open)) : null;
-    await route.fulfill({ json: { phase: "open", quotes, today } }).catch(() => {});
+    const at = isOver ? closedAt(DAY) : NOW - 5000;
+    const quotes = Object.fromEntries([...asked, ...(isOver && open ? [open] : [])].filter((s) => closes.has(s)).map((s) => { const { price, high, low, volume } = dayOf(s); return [s, { price, change: 2, at, ...(isOver ? { whole: { close: price, high, low, volume } } : { soFar: { high, low, volume } }) }]; }));
+    const today = open && closes.has(open) ? (({ price: close, ...rest }) => ({ symbol: open, bar: { time: DAY, close, ...rest, ...(!isOver && { partial: true }) }, previousClose: closes.get(open), at }))(dayOf(open)) : null;
+    await route.fulfill({ json: { phase: isOver ? "after" : "open", quotes, today } }).catch(() => {});
   });
   await page.open(`${desk.site}#${symbols[0]}`);
   await page.tab.waitForFunction(() => /Composite\s*\d/.test(document.querySelector("#ratings")?.textContent ?? ""));
@@ -89,5 +90,23 @@ test("in weeks, months and candles too, and the stock's own answer brings the op
   for (const end = Date.now() + 10_000; (await legend()).includes("O —") && Date.now() < end;) await page.tab.clock.runFor(500);
   assert.ok((await legend()).startsWith(`${DAY} O ${written(dayOf(symbol).open)} H ${written(dayOf(symbol).high)} `), await legend());
   if (PICTURES) await page.tab.screenshot({ path: `${PICTURES}/known.png` });
+  assert.deepEqual(page.errors, []);
+});
+
+test("once the day is over the rows and the open stock have its volume", async () => {
+  const open = symbols.at(-1)!, other = symbols.at(-2)!;
+  const place = await page.tab.locator("#tablewrap thead th").evaluateAll((all) => all.findIndex((th) => /Vol/.test(th.textContent!)));
+  const cell = (symbol: string) => page.tab.locator(`#tablewrap tr[data-symbol="${symbol}"] > *`).nth(place).innerText();
+  assert.match(await cell(other), /\d/);
+  isOver = true;
+  await page.tab.clock.fastForward(75 * 60_000);
+  // 4,000 shares, against more than a million on average. The open stock's own row can follow a moment after the others.
+  const next = /^[-−](99\.\d|100\.0)/;
+  for (const symbol of [other, open]) {
+    for (const end = Date.now() + 10_000; !next.test(await cell(symbol)) && Date.now() < end;) await page.tab.clock.runFor(5000);
+    assert.match(await cell(symbol), next);
+  }
+  assert.ok(!(await legend()).includes("so far"), await legend());
+  if (PICTURES) await page.tab.screenshot({ path: `${PICTURES}/over.png` });
   assert.deepEqual(page.errors, []);
 });

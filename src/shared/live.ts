@@ -90,12 +90,16 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
   const ratio = last && previousClose ? splitSince(last.close, previousClose) : 1;
   if (ratio === 1) return bars;
   return bars.map((b) => ({
-    ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume / ratio,
+    ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume < 0 ? b.volume : b.volume / ratio,
   }));
 }
 
-/** An opening price that's known stays. */
-const opened = (day: Bar, had: Bar | undefined): Bar => (had?.time === day.time && Number.isNaN(day.open) ? { ...day, open: had.open } : day);
+/** An opening price that's known stays, and of two volumes of a day that's over the larger: in the evening it mostly grows, and either can be the newer one. */
+function keeping(day: Bar, had: Bar | undefined): Bar {
+  if (had?.time !== day.time) return day;
+  const volume = had.partial || day.partial ? day.volume : Math.max(day.volume, had.volume);
+  return { ...day, volume, open: Number.isNaN(day.open) ? had.open : day.open };
+}
 
 /**
  * The history with today's bar put in, or as it was if the bar is older than what's there. Null when
@@ -104,7 +108,7 @@ const opened = (day: Bar, had: Bar | undefined): Bar => (had?.time === day.time 
  */
 export function withToday(history: History, { bar: day, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
   const last = history.bars.at(-1);
-  const bar = opened(day, last);
+  const bar = keeping(day, last);
   if (last && bar.time < last.time) return history;
   // Prices of the evening before may be of other shares: a split since shows only by the close before that Yahoo gives.
   const mayHaveSplit = previousClose === null && !history.symbol.startsWith("^");
@@ -161,11 +165,6 @@ export function atPrice(stored: Stored, { price, change, day, whole }: Omit<Live
   put("aboveLow", (x) => Math.max(0, (100 + x) * ratio - 100));
   return next;
 }
-
-const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
-
-/** "12:41", on New York's clock. */
-export const clockTime = (at: number) => clock.format(at);
 
 /** When the newest of all prices so far traded: answers are about different stocks, and a quiet one doesn't set it back. */
 export const newestAt = ({ phase, quotes }: Pick<LiveAnswer, "phase" | "quotes">, before: number) =>

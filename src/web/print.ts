@@ -2,7 +2,8 @@
 // when printing starts, by a button or by the browser, and taken away afterwards.
 import { printedAsOf } from "./data-status.ts";
 import { $ } from "./dom.ts";
-import { el } from "./format.ts";
+import { newYork } from "../shared/calendar.ts";
+import { dayText, el } from "./format.ts";
 
 interface Sources {
   /** Every row of the table as it stands. */
@@ -38,7 +39,7 @@ function tableSheet(table: () => HTMLTableElement): HTMLElement[] {
   const list = $<HTMLSelectElement>("#lists").selectedOptions[0]?.text ?? "";
   const title = report ? $("#report-title").getAttribute("aria-label") ?? "" : `${list}: ${$("#row-count").textContent}`;
   // The prices' time alone doesn't say of which day it is.
-  const printed = `Printed ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
+  const printed = `Printed ${dayText(newYork(Date.now()).day)}`;
   return [el("h2", title), el("p", [printed, printedAsOf()].filter(Boolean).join(" · ")), table()];
 }
 

@@ -1,9 +1,14 @@
 // Makes the ready-made files from what is stored: at home when one is asked for, for the host all of them each night.
 import { allBars, bulkSplits, storedExtras, storedHistory } from "./bulk.ts";
-import { knownFrom } from "./alert-check.ts";
-import { announcedDays, olderFigures, storedCompany } from "./companies.ts";
+import { announcedDays, filedCompany, olderFigures, storedCompany } from "./companies.ts";
 import type { Ranks } from "./measures.ts";
 import { namesakes, ownersOf } from "./owners.ts";
+import { yahooCount } from "./share-counts.ts";
+import { knownFrom } from "../shared/alert-check.ts";
+import { adjustedShown } from "./shown.ts";
+import { changed } from "../shared/older-figures.ts";
+import { filedBeside, type CompanyFile } from "../shared/past-company.ts";
+import { withAdjusted } from "../shared/shown-eps.ts";
 import { daysAfter } from "../shared/periods.ts";
 import { stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
 import { officialColumn, shortBars, shortTable, written, type ShortTable } from "../shared/files.ts";
@@ -23,12 +28,23 @@ function measuredOf(stocks: Stocks, symbols: readonly string[]): About["measured
     [row.symbol, { ...row, values: Object.fromEntries(Object.entries(row.values).map(([key, value]) => [key, written(key, value)])) }]));
 }
 
+/** A company as its stock's page shows it: by its adjusted earnings where the table and the ratings go by them, too. */
+function figuresOf(symbol: string, splits: readonly Split[]): CompanyFile {
+  const company = storedCompany(symbol, undefined, splits) ?? null, older = olderFigures(symbol, splits), adjusted = company && adjustedShown(symbol, splits);
+  if (!company) return { company, older };
+  const count = yahooCount(symbol), filed = filedBeside(filedCompany(symbol, splits)!, company);
+  return {
+    company: withAdjusted(company, adjusted), older: adjusted ? older && changed(older, (figures) => withAdjusted(figures, adjusted)) : older,
+    ...(filed && { filed }), ...(count && { yahooCount: count }),
+  };
+}
+
 /** Null for a stock that the last pass hasn't measured. */
 function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate }: Omit<History, "symbol" | "fetchedAt">, { alike, announced, ranks: { prices, grades }, measured, updated }: About): StockFile | null {
   const { symbol } = info, own = measured.get(symbol);
   return own ? stockFile({
     ...info, updated, bars, splits, dividends: dividends ?? null, firstTrade: firstTradeDate, measured: own,
-    company: storedCompany(symbol) ?? null, older: olderFigures(symbol), owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
+    ...figuresOf(symbol, splits), owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
     strengthBefore: ratedBefore(prices?.prior ?? [], symbol), unrated: grades?.unrated[symbol],
   }) : null;
 }

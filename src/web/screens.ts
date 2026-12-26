@@ -4,7 +4,7 @@ import { own } from "./keep.ts";
 import { evaluateScreen, scarce } from "./run-screen.ts";
 import { describe } from "./screen-rules.ts";
 import { sourcesBut } from "./sources.ts";
-import { key, readScreens, type SavedScreen } from "./stored-screens.ts";
+import { goneFrom, key, readScreens, type SavedScreen } from "./stored-screens.ts";
 import { editCriterion } from "./criterion.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
@@ -181,6 +181,8 @@ export class ScreenEditor {
       this.rows.append(line);
     });
     if (!this.rules.length) this.rows.append(el("li", "Choose a measure to add a rule."));
+    const item = this.screens.find(s => s.id === this.editing), gone = item && goneFrom(item, []);
+    if (gone) this.rows.append(el("li", gone));
     void this.preview();
   }
 

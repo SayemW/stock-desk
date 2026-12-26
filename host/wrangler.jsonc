@@ -30,7 +30,7 @@
     { "binding": "PAST", "database_name": "stock-desk-past", "migrations_dir": "../migrations-past" }
   ],
   // Calls a minute, by person and by address.
-  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1", "simple": { "limit": 120, "period": 60 } }],
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1", "simple": { "limit": 120, "period": 60 } }, { "name": "REPORTERS", "namespace_id": "2", "simple": { "limit": 5, "period": 60 } }],
   // As in src/functions/timed.ts, and the last in build-start.ts.
   "triggers": { "crons": ["* 13-22 * * MON-FRI", "7 0 * * *", "17,37,57 0,3,6,9,12,18-23 * * *"] },
   // The log is only for the person whose account it is; requests aren't kept in it.

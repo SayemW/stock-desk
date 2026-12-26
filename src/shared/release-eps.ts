@@ -1,10 +1,12 @@
 // Reads a quarter's adjusted and official earnings per share, and those of the year before, from the
 // tables of a results release. In doubt it gives no figure: a wrong pair moves a rating a lot.
-import { readTables, textOf, type Cell, type Table } from "./html-tables.ts";
+import { readTables, textOf } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
 import { perShareOnly } from "./release-doubt.ts";
-import { columnBasis, completed, isOf, isPerShare, kindByColumn, readHeading, rowKind, speaksOfAdjusted, speaksOfDistributable, type Heading, type RowKind } from "./release-periods.ts";
+import { isOf, mayEndOn, speaksOfAdjusted, speaksOfDistributable, type Heading } from "./release-periods.ts";
+import { figuresOf, type Figure } from "./release-rows.ts";
 import { joined } from "./release-tables.ts";
+import { sentenceIn, type Said } from "./release-prose.ts";
 import { pairInText } from "./release-text.ts";
 
 export interface Pair {
@@ -32,223 +34,6 @@ export interface Expected {
   number?: number | null;
 }
 
-interface Figure extends RowKind {
-  /** What one of the figure is in dollars. */
-  unit: number;
-  row: number;
-  label: string;
-  value: number;
-  heading: Heading;
-  /** Only a line above says that it's adjusted, so a row that says so itself goes before it. */
-  implied: boolean;
-}
-
-const AMOUNT = /^[^\d(]{0,4}\(?\s*[^\d(]{0,4}(\d{1,3}(?:,\d{3})*|\d*)\.(\d{1,4})\s*\)?\s*(?:\(\w\)|\*)*$/;
-const MINUS = /^[^\d]*[-–—−(]/;
-
-/** The bracket of a loss in the cell before the figure, as in "($" and "1.07". */
-const OPENED = /^[$€£]?\s*\(\s*[$€£]?$/;
-
-/** A figure with a decimal point; null for anything else, also a percentage. */
-function amount(cell: Cell, next: Cell | undefined, last: Cell | undefined): number | null {
-  const match = AMOUNT.exec(cell.text);
-  if (!match || /^\)?\s*(?:%|pts|bps|x\b)/i.test(next?.text ?? "")) return null;
-  const value = Number(`${match[1]!.replaceAll(",", "") || 0}.${match[2]}`);
-  return MINUS.test(cell.text) || OPENED.test(last?.text ?? "") ? -value : value;
-}
-
-const covers = (over: Cell, under: Cell) => over.from < under.to && over.to > under.from;
-const filled = (row: readonly Cell[]) => row.filter((c) => c.text && !/^[$€£)%\s]+$/.test(c.text));
-/** Words that only headings over columns have. */
-const HEADS = /(?:\b|fy)20[1-4]\d\b|\bfy ?['’]?\d\d\b|\bmonths?\b|\bweeks?\b|\bquarter|\bqtr|\bq[1-4]\b|\b[1-4]q|\bgaap\b|\badjust|\breported\b|\byears?\b|\bchange\b|\bper\b.*\bshare\b|\beps\b|\bcurrency[- ]neutral\b|\bconstant[- ]currenc|^(?:low|high)\b|\d\/\d+\/\d|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d/i;
-
-/** The figures of a row, by the cell each is in. */
-function valuesOf(cells: readonly Cell[]): { cell: Cell; value: number }[] {
-  return cells.flatMap((cell, i) => {
-    const value = amount(cell, cells[i + 1], cells[i - 1]);
-    return value === null ? [] : [{ cell, value }];
-  });
-}
-
-/** "Three Months Ended September 30, 2026" in the corner, over columns that say which part of the company each is. */
-function isPeriod(text: string): boolean {
-  const heading = text.length <= TITLE ? readHeading(text) : null;
-  return heading !== null && heading.length !== null && heading.day !== null && heading.year !== null;
-}
-
-/** Whether a row without figures is one of headings over the columns. */
-function isHeading(row: readonly Cell[]): boolean {
-  const over = row.filter((c) => c !== row[0] || c.from > 0 || c.to - c.from > 3);
-  // Two short numbers, or dashes, beside a label are its figures.
-  if (row.filter((c) => /^\(?\d{1,3}\)?$|^[—–-]$/.test(c.text)).length > 1 || row.some((c) => /^\(?\d{1,3}(,\d{3})+\)?$/.test(c.text))) return false;
-  return over.some((c) => HEADS.test(c.text)) || (row.length > 1 && isPeriod(row[0]!.text));
-}
-
-/** Between headings, a row of single words over the columns, like "Per" over "Share", is one too. */
-const isMoreHeading = (row: readonly Cell[]) => row[0]!.from > 0 && !row.some((c) => /\d/.test(c.text));
-
-/** A title of what the table is about, or a line that names a sum and a figure per share alike. */
-const TABLE_TITLE = /reconcil|measures|\bexcept\b|\bin (?:thousands|millions)\b|\b(?:income|earnings|loss)\b[^,;]* and [^,;]*\bper\b/i;
-/** "Adjusted earnings per share" above rows like "Diluted": it names what they hold, and no period. */
-function isLineAbove(row: readonly Cell[]): boolean {
-  const heading = row.length === 1 && row[0]!.from === 0 && !TABLE_TITLE.test(row[0]!.text) && rowKind(row[0]!.text) ? readHeading(row[0]!.text) : null;
-  return heading !== null && heading.length === null && heading.year === null && heading.day === null;
-}
-
-/** A line among the figures that says what the next ones are about, but no period: the headings over the columns still hold. */
-function isLineBetween(row: readonly Cell[]): boolean {
-  const heading = row.length === 1 && row[0]!.from === 0 ? readHeading(row[0]!.text) : null;
-  return heading !== null && Object.values(heading).every((part) => part === null);
-}
-
-/** "($ thousands, except per share data)" alone in a row. */
-const isUnits = (row: readonly Cell[]) => row.length === 1 && /^\W*(?:(?:dollars|amounts) )?(?:in )?(?:thousands|millions)\b/i.test(row[0]!.text);
-
-/** What a row without figures is, below headings only or, `reading`, below figures too. */
-function meaningOf(row: readonly Cell[], reading: boolean): "line" | "units" | "heading" | "more" | "label" {
-  if (isLineAbove(row) || (reading && isLineBetween(row))) return "line";
-  if (reading && isUnits(row)) return "units";
-  if (isHeading(row)) return "heading";
-  if (!reading && isMoreHeading(row)) return "more";
-  return row.length === 1 ? "line" : "label";
-}
-
-/** Where a company gives the same for each of its parts, and the last column is what they come to, only that one counts. */
-function withoutParts(figures: Figure[]): Figure[] {
-  const last = figures.at(-1), parts = figures.slice(0, -1);
-  if (!last || parts.length < 2) return figures;
-  const alike = parts.every((f) => f.basis === last.basis && JSON.stringify(f.heading) === JSON.stringify(last.heading));
-  const sum = parts.reduce((total, f) => total + f.value, 0);
-  return alike && Math.abs(sum - last.value) < 0.006 * figures.length ? [last] : figures;
-}
-
-/** "(Selected percentage changes, unaudited)" over the whole table: its figures are no dollars, though nothing beside them says so. */
-const isOfChanges = (table: Table) => table.rows.slice(0, 4).some((cells) => {
-  const row = filled(cells);
-  return row.length === 1 && row[0]!.from === 0 && row[0]!.text.length <= TITLE && /\b(?:percentage|percent|%) changes?\b/i.test(row[0]!.text);
-});
-
-/** Walks down one table, keeping the headings that hold for the rows below them. */
-function figuresOf(table: Table, rowsBefore: number): Figure[] {
-  if (isOfChanges(table)) return [];
-  let heads: Cell[][] = [], above = "", reading = false, section: Section = null;
-  const read = (values: ReturnType<typeof valuesOf>, own: string, row: number) => {
-    const label = labelOf(own, above, values.every((v) => /\.\d\d(?!\d)/.test(v.cell.text)));
-    if (own.endsWith(":")) above = own;
-    return withoutParts(values.flatMap(({ cell, value }) => {
-      const figure = figureAt(cell, label, { heads, before: table.before, section });
-      return figure ? [{ ...figure, row, value: value * figure.unit }] : [];
-    }));
-  };
-  return table.rows.flatMap((cells, index) => {
-    const row = filled(cells), values = valuesOf(cells), first = row[0];
-    if (!first) return [];
-    if (values.length) {
-      reading = true;
-      return read(values, first.from < values[0]!.cell.from ? first.text : "", rowsBefore + index);
-    }
-    const is = meaningOf(row, reading);
-    if (is === "heading") {
-      // A new set of headings begins after the figures under the last.
-      heads = reading ? [row] : [...heads, row];
-      reading = false;
-    } else if (is === "more") heads.push(row);
-    else if (is === "label") reading = true;
-    if (is === "line") section = sectionBasis(above = first.text);
-    else if (is === "heading" && first.from === 0) section = sectionBasis(first.text);
-    return [];
-  });
-}
-
-/** Rows that say little without the line above them. */
-const SHORT = /^(?:basic|dilut|assuming|gaap|non-?gaap|(?:as )?(?:reported|adjusted)|per (?:common |ordinary |diluted )?share|attributable|continuing)/i;
-
-/** What was earned as a whole: per share if the line above says so and the figures have cents. */
-const WHOLE = /^net (?:income|earnings|loss|\(loss\))/i;
-
-function labelOf(own: string, above: string, cents: boolean): string {
-  const whole = rowKind(own);
-  if (whole && (whole.diluted !== null || !/dilut/i.test(above))) return own;
-  // "As reported" under "Adjusted earnings per share" is the figure that the adjusting begins with.
-  const line = /^(?:as )?(?:reported|gaap)\b/i.test(own) ? above.replace(/\b(?:adjusted|non-?gaap)\b/gi, "") : above;
-  const joined = `${line.replace(/:$/, "")} ${own}`.trim();
-  if (TABLE_TITLE.test(above)) return own;
-  if (cents && WHOLE.test(own) && /\bper\b[^.;]*\bshare/i.test(above) && rowKind(above)) return joined;
-  return SHORT.test(own) && above.length < 160 && rowKind(joined) ? joined : own;
-}
-
-/** A longer line over the whole table is its title, and says nothing of a single column. */
-const TITLE = 60;
-
-type Section = Exclude<ReturnType<typeof columnBasis>, "neither">;
-/** The basis of the rows below a line like "Adjusted non-GAAP results", which may be the corner of the headings. */
-function sectionBasis(text: string): Section {
-  const basis = text.length <= TITLE && !/reconcil|measures|ebitda|margin|cash flow/i.test(text) ? columnBasis(text) : null;
-  return basis === "neither" ? null : basis;
-}
-
-/** Headings alone in their row that don't reach a column, but are meant for it too. */
-const tooShort = (heads: readonly Cell[][], cell: Cell) =>
-  heads.flatMap((row) => (row.length === 1 && row[0]!.from > 0 && !covers(row[0]!, cell) ? [row[0]!.text] : []));
-
-/** "FY26" or "Fiscal 2026" alone over a column. */
-const FISCAL_YEAR = /^(?:fy|fiscal(?: year)?) ?['’]?(?:20)?\d\d$/i;
-
-/** `whole` is what is known of a column whose own `heading` names a fiscal year. */
-function ofFiscalYear(whole: Heading, heading: Heading) {
-  // A day named beside the table is of the calendar: the "November 30" of fiscal 2026 was in 2025.
-  whole.day = heading.day;
-  // Nothing around it says that it's only a part of the year.
-  if (whole.length === null) Object.assign(whole, { length: "other", months: 12 });
-}
-
-/** Beside columns such as "4Q22" and "3Q22" a bare "2022" is the whole year. */
-function isWholeYear(heads: readonly Cell[][], cell: Cell): boolean {
-  return heads.some((row) => row.some((c) => c.from > 0 && covers(c, cell) && /^20\d\d$/.test(c.text)) && row.some((c) => {
-    const other = c.from > 0 && !covers(c, cell) ? readHeading(c.text) : null;
-    return other?.number != null && other.year !== null;
-  }));
-}
-
-/** What stands last before the table of whom or when it's for: "for the third quarter ended February 29". Other periods may be named before that. */
-const closest = (before: string) => /.*\bfor the ((?:(?:full|fiscal|first|second|third|fourth) )*(?:quarter|year|(?:three|six|nine|twelve) months)\b[^(:.;]*)/is.exec(before)?.[1] ?? "";
-
-const inCents = (text: string) => /\bcents\b/i.test(text) && !/\bdollars\b/i.test(text);
-
-/** Beside columns headed "EPS" or "Per share" in the same row, one that isn't is of money, whatever the row's label names. */
-const isBesidePerShare = (heads: readonly Cell[][], cell: Cell) => heads.some((row) => {
-  const over = row.filter((c) => c.from > 0 && c.text.length <= TITLE), own = over.filter((c) => covers(c, cell));
-  return own.length > 0 && !own.some((c) => isPerShare(c.text) || columnBasis(c.text)) && over.some((c) => isPerShare(c.text));
-});
-
-interface Place {
-  heads: readonly Cell[][];
-  before: string;
-  section: Section;
-}
-
-function figureAt(cell: Cell, label: string, { heads, before, section }: Place): Omit<Figure, "row" | "value"> | null {
-  const texts = (test: (c: Cell) => boolean) => heads.flatMap((row) => row.filter(test).map((c) => c.text));
-  const over = texts((c) => c.from > 0 && covers(c, cell)), corner = texts((c) => c.from === 0 && (!covers(c, cell) || c.text.length > TITLE)).join(" ");
-  // What stands over the whole table is its title.
-  const titles = texts((c) => c.from === 0 && covers(c, cell) && c.text.length <= TITLE);
-  const kind = rowKind(label) ?? kindByColumn(label, over), heading = readHeading(over.join(" ") + (isWholeYear(heads, cell) ? " full year" : ""));
-  if (!kind || !heading || !readHeading(titles.join(" ")) || isBesidePerShare(heads, cell)) return null;
-  // A long heading often names both bases, and then says nothing of a column.
-  const named = columnBasis(over.filter((t) => t.length <= TITLE && !/reconcil/i.test(t)).join(" "));
-  if (named === "neither" || (named === "official" && kind.basis === "adjusted")) return null;
-  const whole = completed(heading, ...titles, corner, ...tooShort(heads, cell), closest(before.slice(-250)), before.slice(-250));
-  if (over.some((t) => FISCAL_YEAR.test(t))) ofFiscalYear(whole, heading);
-  return { ...asAdjusted(kind, label, named, section ?? sectionBasis(titles.join(" "))), heading: whole, unit: [label, ...over].some(inCents) ? 0.01 : 1 };
-}
-
-/** A row that says nothing of a basis has that of its column's heading, or else, `implied`, of a line above the rows. */
-function asAdjusted(kind: RowKind, label: string, named: Section, line: Section): RowKind & { label: string; implied: boolean } {
-  const implied = named === null && line === "adjusted" && kind.basis === "official" && !/\bgaap\b|\breported\b/i.test(label);
-  if (kind.basis === "adjusted" || (named !== "adjusted" && !implied)) return { ...kind, label, implied };
-  return { ...kind, basis: "adjusted", label: `Adjusted: ${label}`, implied };
-}
-
 const YEAR = 364.5, NEAR = 11;
 
 /** Counts fiscal quarters named without a day. One without a number, as in "Fourth Quarter" over a table's "Fiscal 2026", has that of the newest with one. */
@@ -269,14 +54,15 @@ function sideOf({ months, day, year, number }: Heading, { end, months: asked = 3
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0151;
 
 /** The fiscal quarter the release is of, by its number: the one with the official EPS that's known, or the newest. */
-function latestOf(figures: readonly Figure[], known: number | null, months = 3): Latest {
-  const named = figures.filter(({ heading: h }) => isOf(h.months, months) && h.day === null && h.year !== null);
+function latestOf(figures: readonly Figure[], known: number | null, expected: Expected): Latest {
+  const named = figures.filter(({ heading: h }) => isOf(h.months, expected.months ?? 3) && h.day === null && h.year !== null);
   const numbered = named.filter((f) => f.heading.number).map(({ heading: h }) => h.year! * 4 + h.number!), number = numbered.length ? (Math.max(...numbered) - 1) % 4 + 1 : 0;
-  const best = prefer(named, (f) => f.basis === "official" && known !== null && near(f.value, known));
+  // A table of the year before alone names no newer one.
+  const best = prefer(named.filter((f) => mayEndOn(f.heading, expected)), (f) => f.basis === "official" && known !== null && near(f.value, known));
   return { at: Math.max(...best.map(({ heading: h }) => h.year! * 4 + (h.number ?? number))), number };
 }
 
-type Placed = Figure & { side: keyof Pair };
+type Placed = Figure & { side: keyof Pair; /** Which of the release's tables it is in. */ table?: number };
 const NONE: Pair = { now: null, before: null };
 const distinct = (values: readonly number[]) => [...new Set(values)];
 
@@ -312,6 +98,14 @@ function agreedBest(all: readonly Placed[]): { pair: Pair; label: string } | str
   return { pair: { now: now[0] ?? null, before: before[0] ?? null }, label: figures[0]!.label };
 }
 
+/** Where tables disagree, as one of what goes on and one of everything, those count that begin with the official figure that's known. */
+function agreedOrBeside(adjusted: readonly Placed[], official: readonly Placed[], known: number | null): ReturnType<typeof agreed> {
+  const found = agreed(adjusted);
+  if (typeof found !== "string" || known === null) return found;
+  const beside = new Set(official.filter((f) => f.side === "now" && near(f.value, known)).map((f) => f.table)), rest = adjusted.filter((f) => beside.has(f.table));
+  return rest.length && rest.length < adjusted.length ? agreed(rest) : found;
+}
+
 /** Only a line above calls some rows adjusted; one with the official figure that's known is the official one all the same. */
 function asOfficial(figures: Placed[], known: number | null): Placed[] {
   const same = new Set(figures.flatMap((f) => (f.implied && f.side === "now" && known !== null && near(f.value, known) ? [f.row] : [])));
@@ -331,6 +125,10 @@ function isYearOff(figures: readonly Placed[], { now, before }: Pair): boolean {
   return now !== null && before !== null && !near(now, before) && newest.some((f) => near(f.value, before)) && !newest.some((f) => near(f.value, now));
 }
 
+/** Whether official figures without the one known make the adjusted ones doubtful. */
+const isOther = (official: readonly Placed[], adjusted: readonly Placed[], expected: Expected) =>
+  !(expected.derived || isDatedByDay(adjusted, official)) || isYearOff(official, expected.official);
+
 /** The official pair. Of several, as with and without a sold business, the one with the figure that's `known` is meant. */
 function meant(official: readonly Placed[], known: number | null): Pair {
   const others = new Set(official.filter((f) => known !== null && f.side === "now" && !near(f.value, known)).map((f) => f.row));
@@ -349,32 +147,57 @@ function datedOfficial(figures: readonly Figure[], expected: Expected): number |
 
 /** Reads one release, whose text is `html`. */
 export function releaseEps(html: string, expected: Expected): ReleaseEps {
+  const text = textOf(html);
+  return besideText(fromTables(html, text, expected), sentenceIn(text, expected.official.now, expected.months), expected.official);
+}
+
+function fromTables(html: string, text: string, expected: Expected): ReleaseEps {
   let rows = 0;
-  const figures = joined(readTables(html)).flatMap((table) => {
-    const found = figuresOf(table, rows);
+  const figures = joined(readTables(html)).flatMap((table, index) => {
+    const found = figuresOf(table, rows).map((f) => ({ ...f, table: index }));
     rows += table.rows.length;
     return found;
   });
   const known = expected.official.now ?? datedOfficial(figures, expected);
-  const latest = latestOf(figures, known, expected.months);
+  const latest = latestOf(figures, known, expected);
   const placed = asOfficial(figures.flatMap((f): Placed[] => { const side = sideOf(f.heading, expected, latest); return side ? [{ ...f, side }] : []; }), known);
   const official = placed.filter((f) => f.basis === "official"), adjusted = prefer(placed.filter((f) => f.basis === "adjusted"), (f) => f.heading.day !== null);
-  const match = matches(official, known), ours = meant(official, match ? known : null), theirs = agreed(adjusted);
+  const match = matches(official, known), ours = meant(official, match ? known : null), theirs = agreedOrBeside(adjusted, official, known);
   const day = placed.find((f) => f.side === "now" && f.heading.day)?.heading;
   const found: Omit<ReleaseEps, "how"> = {
     end: day ? `${day.year}-${day.day}` : null, adjusted: NONE, official: ours,
   };
   if (!theirs && figures.every((f) => f.basis === "official")) {
-    const none = figures.length ? "no adjusted EPS in its tables" : "no EPS in its tables", text = textOf(html);
+    const none = figures.length ? "no adjusted EPS in its tables" : "no EPS in its tables";
     return fromText(text, found, expected.official) ?? { ...found, how: speaksOfDistributable(text) ? `${none} (distributable earnings only)` : none };
   }
   const undated = match === null && !adjusted.some((f) => isDated(f.heading, expected));
-  const answer = perShareOnly(answerOf(theirs, match === false && (!expected.derived || isYearOff(official, expected.official)), undated), known);
+  const answer = perShareOnly(answerOf(theirs, match === false && isOther(official, adjusted, expected), undated), known);
   return typeof answer === "string" ? { ...found, how: answer } : { ...found, adjusted: answer.pair, how: labelled(answer, !match || expected.official.now === null) };
 }
 
+/** Whether a day stands over every figure of the quarter: then it's of that quarter, though SEC has another official figure, as of what goes on. */
+const isDatedByDay = (...lists: (readonly Placed[])[]) => lists.every((list) => {
+  const now = list.filter((f) => f.side === "now" && f.diluted !== false);
+  return now.length > 0 && now.every((f) => f.heading.day !== null);
+});
+
+type Reading = { pair: Pair; label: string };
+/** How it was read where only a sentence has it. */
+const SENTENCE = "In the text: One side only: a sentence";
+
+export const isSentence = (how: string) => how.startsWith(SENTENCE);
+
+/** What the tables give, or a sentence of the release where they leave it open; where the two differ, neither is sure. */
+function besideText(answer: ReleaseEps, said: Said | null, official: Pair): ReleaseEps {
+  const { now } = answer.adjusted;
+  if (said === null || (now !== null && Math.abs(now - said.value) < 0.0051)) return answer;
+  if (now !== null) return { ...answer, adjusted: NONE, how: "not sure: its text gives another adjusted figure than its tables" };
+  return answer.how.startsWith("not sure") ? { ...answer, official, adjusted: { now: said.value, before: null }, how: `${SENTENCE}: ${said.words.slice(-60)}` } : answer;
+}
+
 /** The row's label, after what the figure lacks. */
-const labelled = ({ pair, label }: { pair: Pair; label: string }, unchecked: boolean) =>
+const labelled = ({ pair, label }: Reading, unchecked: boolean) =>
   [unchecked ? "Unchecked" : "", pair.before === null ? "One side only" : "", label].filter(Boolean).join(": ");
 
 /** What the text gives where the tables have nothing adjusted; null if it doesn't speak of it. */

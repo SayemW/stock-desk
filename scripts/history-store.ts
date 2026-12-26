@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { backSql, eveningSql, safe, together, type Evening, type Kept, type Piece } from "./history-form.ts";
+import { daysOf } from "./history-moved.ts";
 import { ask, run } from "./host-tool.ts";
 
 const CONFIG = ["--config", "history/wrangler.jsonc"];
@@ -45,6 +46,11 @@ export function historyAt(where: readonly string[]) {
     async read(): Promise<Kept | null> {
       const known = await evenings(), last = known.at(-1);
       return last ? together(known, await piecesUpTo(last.made)) : null;
+    },
+    /** See `daysOf`. */
+    async days(day: string) {
+      const known = await evenings(), last = known.at(-1);
+      return last ? [...daysOf(known, await piecesUpTo(last.made), day || last.day)] : [];
     },
     /** Onto `before`, as `read` gave it; null where it gave nothing, and then the evening has to bring every stock whole. */
     async write(evening: Evening, before: Kept | null) {

@@ -2,12 +2,13 @@
 import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "../shared/corrections.ts";
 import { withLostDays } from "./lost-day.ts";
-import { foundSplits, isLarge, judgeJump, openSince } from "./found-splits.ts";
+import { foundSplits, isLarge, judgeJump, openSince, type DayAsked } from "./found-splits.ts";
 import { storedHistory } from "./bulk.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
-import { lastClosedSession } from "../shared/calendar.ts";
+import { closedAt, lastClosedSession } from "../shared/calendar.ts";
 import { isCut } from "../shared/catch-up.ts";
+import { SETTLED } from "../shared/night-due.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
@@ -31,7 +32,7 @@ class CutShort extends Error {}
 async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true, ofYears = false } = {}): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
-  const answer = (await (await client(url)).json()) as ChartAnswer, read = parseChart(symbol, answer), missing = emptyDay(answer);
+  const answer = (await (await client(url)).json()) as ChartAnswer, read = parseChart(symbol, answer, Date.now(), stored), missing = emptyDay(answer);
   if (interval !== "1d") return read;
   if (ofYears && isCut(read.bars, read.firstTradeDate)) throw new CutShort(`Only the days since ${read.bars[0]!.time} came for ${symbol}`);
   const all = await withLostDays(client, answer, read, { stored, hours });
@@ -62,13 +63,14 @@ export function repaired(raw: History): History {
   return { ...all, bars: since ? bars.filter((b) => b.time >= since) : bars, splits };
 }
 
-/** The close before `day` on that day's shares; null once Yahoo's latest day is another one, or has no prices. */
-async function closeBefore(client: typeof get, symbol: string, day: string): Promise<number | null> {
+/** The close before `day` on that day's shares, and its volume by the head; null once Yahoo's latest day is another one, or has no prices. */
+async function closeBefore(client: typeof get, symbol: string, day: string): Promise<DayAsked | null> {
   const answer = await oneDay(client, symbol);
   const [result] = answer.chart.result ?? [];
   // Without this, `parseChart` would say that the stock has no prices at all.
   if (!result?.timestamp) return null;
-  return parseChart(symbol, answer).bars.at(-1)?.time === day ? result.meta.chartPreviousClose ?? null : null;
+  const { chartPreviousClose: close, regularMarketVolume: volume = null } = result.meta;
+  return close && parseChart(symbol, answer).bars.at(-1)?.time === day ? { close, volume } : null;
 }
 
 /** `repaired`; but where the latest day is far from the one before, or alone, Yahoo is asked whether it began with a split. */
@@ -168,6 +170,12 @@ async function withOlder(cut: History, before: History | null): Promise<History>
   return { ...cut, bars: all.bars, splits: [...splits.values()].sort((a, b) => a.date.localeCompare(b.date)), dividends: all.dividends ?? cut.dividends };
 }
 
+/** An index's volume is too low, too, for the first hour after the bell. That counts as not known, which is 0 for an index (market.ts). */
+function withoutFreshVolume(bars: readonly Bar[], now: number): Bar[] {
+  const last = bars.at(-1);
+  return last && !last.partial && now < closedAt(last.time) + SETTLED * 60_000 ? bars.with(-1, { ...last, volume: 0 }) : [...bars];
+}
+
 export function history(symbol: string): Promise<History> {
   const key = `history:2:${symbol}`;
   // period1 is before 1970 so that old stocks start at their first trading day.
@@ -177,6 +185,6 @@ export function history(symbol: string): Promise<History> {
     const raw = isCut(got.bars, got.firstTradeDate) ? await withOlder(got, last).catch(unlessLimited(() => got)) : got;
     // The chart shows even if the look for a split fails.
     const whole = await looked(get, raw).catch(unlessLimited(() => repaired(raw)));
-    return keepingLastDay(last, symbol.startsWith("^") ? { ...whole, bars: withoutPartVolumes(whole.bars) } : whole);
+    return keepingLastDay(last, symbol.startsWith("^") ? { ...whole, bars: withoutFreshVolume(withoutPartVolumes(whole.bars), Date.now()) } : whole);
   });
 }

@@ -3,7 +3,7 @@
 import type { Value } from "./measure-types.ts";
 import type { Series } from "./measures.ts";
 import { percentChange, RANGE_DAYS, trueRange } from "./series.ts";
-import { hasVolume } from "./volume.ts";
+import { hasVolume, shares } from "./volume.ts";
 
 /** What the days up to `day` bring to the figures of the next one. */
 export interface Before {
@@ -33,7 +33,7 @@ function fiftyDays(s: Series, last: number): Before["fifty"] {
   if (oldest < 0) return null;
   let days = 0, total = 0, dollars = 0, up = 0, down = 0, average = 0;
   for (let i = last; i >= oldest; i--) {
-    const close = s.close[i]!, before = s.close[i - 1]!, volume = s.volume[i]!, isKnown = Number(hasVolume({ volume, high: s.high[i]!, low: s.low[i]! }));
+    const close = s.close[i]!, before = s.close[i - 1]!, volume = shares(s.volume[i]!), isKnown = Number(hasVolume({ volume: s.volume[i]!, high: s.high[i]!, low: s.low[i]! }));
     if (i === oldest) average = (total + volume) / (days + isKnown);
     else {
       days += isKnown;
@@ -70,7 +70,7 @@ export function fullDayValues(before: Before | null, day: WholeDay, split = 1): 
 
 function overFifty(fifty: Before["fifty"], day: WholeDay, before: number | null, split: number): Record<string, Value> {
   if (!fifty || before === null) return { volumeVsAverage: null, avgVolume: null, dollarVolume: null, upDownVolume: null };
-  const { close, volume } = day, average = fifty.average / split, isKnown = hasVolume(day), days = isKnown ? AVERAGED : AVERAGED - 1;
+  const { close } = day, volume = shares(day.volume), average = fifty.average / split, isKnown = hasVolume(day), days = isKnown ? AVERAGED : AVERAGED - 1;
   const up = fifty.up / split + (close > before ? volume : 0), down = fifty.down / split + (close < before ? volume : 0);
   return {
     // Against the days before it, so that a day of heavy trading isn't in what it is compared with.

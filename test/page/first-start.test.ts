@@ -38,8 +38,8 @@ after(async () => {
 
 const sign = () => page.tab.locator("#late");
 const says = (text: string) => page.tab.waitForFunction((wanted) => { const box = document.querySelector<HTMLElement>("#late")!; return box.innerText.trim().split("\n")[0] === wanted; }, text);
-/** Nothing is on its way: the line about the ratings has the place again (data-status.test.ts). */
-const rests = () => page.tab.waitForFunction(() => /^(Live|Up to date|Today|Ratings|Figures|Company|\w{3}'s)/.test(document.querySelector<HTMLElement>("#late > span")!.textContent!));
+/** Nothing is on its way: the line about the ratings has the place again, whatever it says at this hour (data-status.test.ts). */
+const rests = () => page.tab.waitForFunction(() => /^(Live|Up to date|New ratings|Taking longer|Today|Ratings|Figures|Company|\w{3}'s)/.test(document.querySelector<HTMLElement>("#late > span")!.textContent!));
 const picture = async (name: string) => { if (process.env.PICTURES) await page.tab.screenshot({ path: `${process.env.PICTURES}/${name}.png`, clip: { x: 0, y: 0, width: page.tab.viewportSize()!.width, height: 96 } }); };
 const read = () => page.tab.locator("#late-said").textContent();
 
@@ -74,8 +74,8 @@ test("days away, no connection and no answer each have their words, and what fol
   await picture("2-behind");
   arriving = null;
   await rests();
-  arriving = coming("refused", { from: "2026-12-22", again: "2026-12-23T14:15:00" });
-  await says("Prices from 22 Dec, trying again at 2:15 PM");
+  arriving = coming("refused", { from: "2026-12-22", again: "2026-12-23T19:15:00Z" });
+  await says("Prices from 22 Dec, trying again at 2:15 PM ET");
   await picture("6-refused");
   arriving = coming("offline", { from: "2026-12-22" });
   await says("Offline, prices from 22 Dec");
@@ -105,7 +105,7 @@ test("on a narrow window its words are shorter, and the search and the date keep
     await picture(`narrow-${width}`);
     assert.deepEqual(await places(), before, `${width}`);
     assert.equal(await wide(), wideBefore, `${width}`);
-    arriving = coming("refused", { from: "2026-12-22", again: "2026-12-23T14:15:00" });
+    arriving = coming("refused", { from: "2026-12-22", again: "2026-12-23T19:15:00Z" });
     await page.tab.waitForFunction(() => document.querySelector("#late-said")!.textContent!.startsWith("Prices from 22 Dec"));
     await picture(`narrow-${width}-old`);
     assert.deepEqual(await places(), before, `${width}, old prices`);

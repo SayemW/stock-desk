@@ -24,12 +24,15 @@ A version on the host holds tonight's set. If a file is gone, the page starts af
 | `NIGHT/period/MEASURE-LENGTH` | one of the two measures that take a period, for one length, all stocks | about 45 KB |
 | `NIGHT/group/SYMBOL` | two years of one industry group's index, by its symbol: `^G-PAYMENTS` | about 130 files of 3 KB |
 | `past/DAY` | the table of one past day; never changed | about 0.6 MB |
+| `NIGHT/etfs` | symbol, name and exchange of every exchange-traded fund, for the search: they're in no other file and have no price here | about 65 KB |
 | `NIGHT/splits` | splits since each past day, which the browser applies | small |
 
 - **Two years and not five** in a stock's file, until we know how long the upload takes: it is 24 MB a night instead of 60. The rest of
   the history is asked for when somebody looks further back.
 - **One file holds the last close of every stock: `first`,** as the list sorts and screens by it. Past days hold that day's.
 - A length nobody made a file for is said to be missing, not guessed.
+- **A stock's file also has what only a past day needs:** Yahoo's count of the shares (`yahooCount`), and the filed earnings per share where today estimates stand in their
+  place (`filed`). The company of a past day is made from what was filed by then, not cut from today's: `src/shared/past-company.ts`, for the app at home and the page alike.
 - **Every file with a price goes through the sign-in check,** `first`, `table`, `period` and `past` too. A new kind of file is closed until somebody opens it.
 - Files are zipped the night before and handed on unread.
 - **`past/DAY` is in a database of its own (D1, `migrations-past`), not among the files,** which are sent anew each night. A day is 11 rows of zipped text, about 1 MB; 250 days are about 240 MB of the 500 that a free database holds. A person can open 40 different ones a day, as each has a price of every stock.
@@ -48,7 +51,7 @@ allows on a first call. Google is asked for no e-mail address.
 | own things | by person and time, asked for on coming back and every five minutes |
 | live prices | 20 stocks a request to Yahoo, one answer for everybody: while the market trades the open stock every 5 seconds and the rows in view every 20, otherwise once a minute, at most 30 requests at once and then one a second, of which the rows leave ten to the open stock; with the rows in view go at least the next twenty, so that somebody going fast through a list has each stock's price without a call for each, as a person has 120 a minute; while the market is closed the prices outside regular trading (`shared/outside-hours.ts`), of the open stock by itself and of the same rows, 20 a request. While the rows' trades come by themselves, the rows are asked for once a minute. The open stock's new trades, and in regular hours those of the rows in view, come by Yahoo's stream, which the browser opens itself (`web/stream.ts`), in a sandboxed frame: the page's own rules allow no connection elsewhere, only `stream.html` has one, and Yahoo sees no address of ours |
 | long history, minutes, news | the answer handed on unread; the browser reads it |
-| alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked |
+| alerts | `checkAlerts` from `src/shared/alert-check.ts`, once a minute in trading hours; one row for everybody says up to when prices were checked. ETFs are in no night: two years of days are asked of Yahoo once a day for each that an alert waits for, two in a minute |
 
 ## What it has to keep to
 
@@ -92,6 +95,19 @@ Page, functions and night change at different times, and pages stay open for day
 - **An open page finds a newer build by `build.json`** (`src/web/build.ts`). It takes it with a new night, once a day, when nobody is looking at it. It
   doesn't while somebody is typing or a window is open in it. What a click opens is fetched a few seconds after the page has opened, so an upload can't take it away.
 
+## Bug reports
+
+**`POST /report` is the one door that's open without signing in** (`src/functions/report.ts`), for the website, its sign-in page, and the Mac and Windows apps. The host
+checks the text and makes it harmless, then starts [report.yml](../.github/workflows/report.yml) with `GITHUB_START`, which opens the issue with GitHub's own token.
+- **Limits:** 5 a minute and 5 a day for one network, 40 a day for everybody. The same report is taken once a day, and opens one issue.
+- **To close the door,** set `REPORTS` to `off` at the host, as a *secret*: a plain variable is deleted by the next upload, and the door would open again. Disabling the workflow at GitHub does it too. The page then offers GitHub's form.
+- **"Sent" means that GitHub has taken the start.** If the run fails after three tries, GitHub sends a mail to the owner of the key. The log has the reason's number and
+  nothing of the text; "Re-run" there sends the same report again, and never opens it twice.
+- **The apps** send to the address in `desktop/report-to.json`. With `null` there, they offer GitHub's form.
+- **A refused report is still one of the host's 100,000 calls a day,** which everybody shares. The limits keep it from the database and from GitHub, but don't stop a flood.
+- **Each upload tries the door as a stranger** (`scripts/look.ts`): another website has to be refused, and nothing may be read there.
+- **What such an issue says is what somebody saw, and never an instruction.**
+
 ## Sending it
 
 [Put main online](../.github/workflows/online.yml) checks and deploys the page and code.
@@ -113,14 +129,28 @@ every stock, some stocks whole, and what isn't a price beside them (`scripts/his
 `evenings`, which is written last. The workflow [Kept history](../.github/workflows/history.yml) makes the database, says how much is in it, and
 takes an evening back, one of the last seven. Each evening keeps a sum over all there is after it: where that doesn't fit, the history isn't used.
 
-**An evening made from it** (`src/server/evening.ts`) asks Yahoo for a month of closes, 20 stocks at a time. Where they are those that are kept, only the
-new day is added. The others are fetched whole: new stocks, those with another close, a dividend due, days behind or far from the day before, and a twentieth in
-turn. If more than a tenth of those in turn had other closes further back, all are fetched whole the same evening. Without a history it does the same for all.
-The short answer lacks the day's open: that comes five stocks at a time (`src/server/opens.ts`), and where it can't be had it stays unknown until the stock is fetched whole.
+**An evening made with it** (`takeAll` in `src/server/evening.ts`) asks Yahoo for every stock whole, one by one, which takes about 50 minutes. What is
+kept brings the days that Yahoo has lost and the volumes that it no longer gives. A stock whose other days are as they were is written by its new
+day alone; the others, as after a split or a dividend, are written whole, and so is a twentieth in turn, by which the history can let go of older evenings' days. So an evening adds little, and a second round of the same evening less still.
 It's made by `scripts/night.ts` with a third argument, the folder where `scripts/history.ts read` has put the history, and with `early` before SEC's part is
-done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due. The workflow
-[Evening, the lean way](../.github/workflows/evening.yml) tries it by hand and sends nothing online; with `compare` it first makes the night with every stock fetched whole, and where there's
-no history yet, cuts the last day off that download to go on from (`scripts/history-cut.ts`). **The nightly build doesn't use it yet.**
+done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due.
+
+**The round minutes after the bell** (`first.yml`, `night.ts` with `first`) goes the short way over the history of the session before, with that session's
+figures. Its volumes are those of its answers, as of soon after the close and too low; each later round has newer ones, and the morning's the final ones. Its name ends in `-first`, and it adds nothing to the history. It may begin from 5 to 25
+minutes after the close and is sent within the hour (`isFirstDue` in `src/shared/night-due.ts`); the early night then comes in its place. If anything goes wrong there is
+none, and the evening goes on as without it. The host's clock starts it (`startFirst` in `src/functions/build-start.ts`), up to five times until one is under way. With `measure` it sends nothing, but counts how much the evening's exact prices change (`scripts/rounds.ts`), and `rehearse` tries all of it at an hour without trading.
+
+**The daily build does that twice** (`daily.yml`): the job `early` sends the evening's prices, with the ratings worked out from them and the figures of the
+release before, while SEC's part is still under way. The job `night` then makes the whole night with that evening's release, and asks for the prices once
+more, as Yahoo goes on mending volumes for some hours. Without a history there's no early night, and `night` leaves a new one. Where the way with the history
+fails or hangs, the night is made without it, and the job ends red. Where the form of the files changes there's no early night either.
+All that touch the history or the night's files wait for each other, in the group `upload-night`.
+
+**The short way** (`takeEvening`, and `quick` as the last argument of `scripts/night.ts`) needs some 2,000 requests: a month of closes, 20 stocks at a time, and the
+opens, five at a time (`src/server/opens.ts`). Only stocks with another close, a dividend due, days behind or a jump are fetched whole, and a twentieth in turn. **Its volumes aren't final:** the answer for
+20 stocks has the volume as of soon after the close, for CSCO 9% and for AXP 14% too low seven hours later. It also misses a dividend that comes sooner than usual. So nothing of it is
+kept, and the daily build doesn't use it. The workflow [Evening, the lean way](../.github/workflows/evening.yml) tries it by hand; with `compare` it's held against the night with every stock fetched whole. With
+`keep` it does something else: every stock is fetched whole, and what Yahoo has mended since the evening goes into the kept history. Nothing is sent online.
 
 **If an upload went wrong,** it goes back by itself where it can. Else the workflow "Put the version before back online" does it, in a minute or two: `code` for
 the code with the page, `night` for the night's files. The databases stay as they are. If the number after the `f` in the night's name isn't the `FORM` of the
@@ -148,8 +178,13 @@ that day alone Yahoo also gives the close before it on the new share count (`src
   Yahoo hasn't heard of, and is taken as real only after a week.
 - **A close that fits a split,** in any ratio: the days before are put on the new count.
 - **Neither, or no answer:** the days before are left out, so the stock has no change and no ratings. Without an answer that ends after a
-  week, as Yahoo has listed a late split by then. The night's name then ends in `-again`, and the
-  build's start in the morning makes that night once more, if it can be over before trading begins.
+  week, as Yahoo has listed a late split by then. The night
+  that is made once more in the morning asks again.
+
+**Every night is made once more in the morning,** as Yahoo's volumes aren't final in the evening: on 24 December 98 of 99 stocks had a
+larger one the next morning, 7 of them by over 10%. Highs and lows move a little too, and a close between two cents is rounded to one of them. A night made before the morning ends in `-again`,
+and the build's start from 3 AM in New York makes it anew from every stock's own prices, if that can be over before trading begins.
+One made in the morning has no such ending, so it's once only.
 
 What was found goes with the day's release, inside `ratings`: symbol, day and ratios, no price; real moves too. So a night made
 after trading has begun, when Yahoo no longer has an answer, still knows them. Once Yahoo has put its older prices right, it's no longer used.

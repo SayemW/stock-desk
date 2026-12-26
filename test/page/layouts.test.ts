@@ -37,3 +37,17 @@ test("a layout is saved, marked while in use, and brings its timeframe back", as
   await other.click();
   await page.tab.waitForFunction((was) => document.querySelector("#timeframes [aria-pressed=true], #timeframes [aria-current=true]")?.textContent === was, first);
 });
+
+test("the list of indicators is filled when it's opened, within the window, and what is added stays", async () => {
+  const list = page.tab.getByRole("dialog", { name: "Indicators", exact: true }), button = page.tab.locator("#indicators > button").first(), adds = list.locator(".adds button");
+  await button.click();
+  await adds.first().waitFor();
+  const before = await list.locator(".row").count();
+  await adds.first().click();
+  await list.locator(".row").nth(before).waitFor();
+  const { x, y, width, height } = (await list.boundingBox())!, { innerWidth: w, innerHeight: h } = await page.tab.evaluate(() => ({ innerWidth, innerHeight }));
+  assert.ok(x >= 0 && y >= 0 && x + width <= w && y + height <= h);
+  await list.locator(".row").nth(before).getByRole("button", { name: /^Remove/ }).click();
+  await list.locator(".row").nth(before).waitFor({ state: "detached" });
+  await page.tab.keyboard.press("Escape");
+});

@@ -5,7 +5,7 @@ import { pastValues, screenStocks, values } from "./measures.ts";
 import { past, pastDay, reportOn } from "./past.ts";
 import { priceStatus } from "./refresh.ts";
 import { market } from "./reports.ts";
-import { figures, known, numbers, ratedOf, row } from "./stock.ts";
+import { figures, known, numbers, ratedOf, row, traded } from "./stock.ts";
 import { history } from "./yahoo.ts";
 
 interface Asked {
@@ -56,5 +56,5 @@ export async function onPastDay({ name, arg, day, body }: Asked): Promise<unknow
   if (name === "reports" && arg) return reportOn(arg, session.day);
   const table = arg ? OF_STOCK : GENERAL;
   if (!Object.hasOwn(table, name)) throw new HttpError(400, "This can't be shown as of a past day");
-  return arg ? OF_STOCK[name]!(await known(arg), session.day) : GENERAL[name]!(session.day, body);
+  return arg ? OF_STOCK[name]!(await (["row", "history"].includes(name) ? traded : known)(arg), session.day) : GENERAL[name]!(session.day, body);
 }

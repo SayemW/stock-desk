@@ -2,6 +2,7 @@
 import type { OwnersShown } from "../shared/owners.ts";
 import { api } from "./api.ts";
 import { amount, direction, el, month } from "./format.ts";
+import { noneOf } from "./fund-word.ts";
 import { section } from "./panel-parts.ts";
 import type { Panel } from "./panels.ts";
 
@@ -61,7 +62,7 @@ export const ownersPanel: Panel = {
       else root.append(...section("Funds holding it", byQuarter(shown)), ...(shown.largest.length ? section("Largest holders", largest(shown)) : []));
       root.append(el("p", SOURCE));
     } catch (error) {
-      root.append(el("p", (error as Error).message));
+      root.append(el("p", await noneOf(symbol, "owners here", error)));
     }
   },
 };

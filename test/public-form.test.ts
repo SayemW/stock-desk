@@ -73,6 +73,7 @@ test("nor are a company's own words, another table, another file or an odd text"
   const { grades } = ratings();
   assert.deepEqual(await wrongIn({ company: { industry: release } }), ["companies.data.industry isn't a short name"]);
   assert.deepEqual(await wrongIn({ ratings: { grades: { ...grades, unrated: { AAA: release } } } }), ["ratings.grades.unrated.* isn't a short name"]);
+  assert.deepEqual(await wrongIn({ filed: "10 0000000001-26-000001+0000000001-26-000002  []" }), [], "a year's report and a quarter's, from abroad");
   assert.deepEqual(await wrongIn({ filed: "7 0000000001-26-000001 2026-11-05 [] 187.23" }), ["companies.filed isn't a mark of what was read"]);
   assert.deepEqual(await wrongIn({ manifest: { files: [{ kind: "prices", name: "prices.sqlite.gz", size: 1, sha256: "0".repeat(64), rawSize: 1, rawSha256: "0".repeat(64) }] } }),
     ["manifest.files[].kind isn't a kind that may be published", "manifest.files[].name isn't a file's name"]);

@@ -1,9 +1,10 @@
 // What is kept of each company's releases, with made-up filings in place of SEC's.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import type { Pair } from "../src/shared/release-eps.ts";
 import type { Company, Period, Split } from "../src/shared/types.ts";
 
-const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows } = await import("../src/server/adjusted.ts");
+const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows, withoutGrowth } = await import("../src/server/adjusted.ts");
 const { db } = await import("../src/server/db.ts");
 beforeEach(() => { db.exec("DELETE FROM adjusted; DELETE FROM prices"); });
 
@@ -115,22 +116,27 @@ test("read before SEC had the official figure, a release is checked once it has 
   assert.doesNotMatch(adjustedOf("ONE")!.quarters[0]!.how, /Unchecked/);
 });
 
-test("the earnings rating takes them only when told to, and the official figure where one side is missing", async () => {
+test("the earnings rating takes them unless told not to, and the official figure where one side is missing", async () => {
   const { companyGrades } = await import("../src/server/company-grades.ts");
   const stock = (symbol: string): Company => ({
     symbol, sic: "", industry: "", shares: null, quarters: ends.map((_, i) => period(i)), years: [],
     annual: { netIncome: 1, equity: 1, grossProfit: null, operatingIncome: null, operatingCashFlow: null, longTermDebt: null },
   });
   await bringUpToDate("ONE", company(17).source);
-  const grade = (uses?: boolean) => companyGrades([stock("ONE"), stock("TWO")], undefined, uses).ranks;
-  assert.equal(grade().ONE!.adjusted, undefined);
+  const grade = (uses: boolean) => companyGrades([stock("ONE"), stock("TWO")], undefined, uses).ranks;
+  assert.equal(grade(false).ONE!.adjusted, undefined);
   assert.deepEqual([grade(true).ONE!.adjusted, grade(true).TWO!.adjusted], [["latest", "before", "earlier", "years3"], undefined]);
   // Its official growth is from a smaller amount, so faster.
   assert.ok(grade(true).ONE!.earnings! < grade(true).TWO!.earnings!);
 
-  const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'ONE'").get()!.data)) as { rows: { adjusted: { before: number | null } }[] };
+  const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'ONE'").get()!.data)) as Record<"rows" | "older", { adjusted: { before: number | null } }[]>;
+  const save = () => db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'ONE'").run(JSON.stringify(kept));
   kept.rows[0]!.adjusted.before = null;
-  db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'ONE'").run(JSON.stringify(kept));
+  save();
+  // Its release says nothing of the year before, but that of a year ago is here.
+  assert.deepEqual(grade(true).ONE!.adjusted, ["latest", "before", "earlier", "years3"]);
+  kept.older.shift();
+  save();
   assert.deepEqual(grade(true).ONE!.adjusted, ["before", "earlier", "years3"]);
 });
 
@@ -181,7 +187,7 @@ test("what the reader before this one kept is still good, but for readings in do
   assert.deepEqual([good.asked, misread.asked.length > 5, [...outcomes().keys()]], [[], true, ["ONE", "TWO"]]);
 });
 
-test("of the third reader's only a release without a row, though with the official figure, is read again", async () => {
+test("of the third reader's a release that was left open is read again, and one read in a text isn't", async () => {
   await bringUpToDate("ONE", company(17).source);
   const as = (reader: number, how: string, now: number | null) => {
     const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted").get()!.data)) as { said: Record<string, { how: string; official: { now: number | null } }> };
@@ -190,7 +196,28 @@ test("of the third reader's only a release without a row, though with the offici
     return outcomes().size;
   };
   const none = "not sure: it speaks of adjusted EPS but no row was found";
-  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(4, none, 1.37)], [0, 1, 1, 0, 1]);
+  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(6, none, 1.37)], [0, 0, 1, 0, 1]);
+});
+
+test("what the fourth reader left open is read once more by itself, and shown until then", async () => {
+  await bringUpToDate("ONE", company(17).source);
+  const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted").get()!.data)) as { said: Record<string, { how: string; pair: Pair; official: Pair }> };
+  const [key, one] = Object.entries(kept.said).find(([name]) => name.includes("-000016 "))!;
+  const as = (reader: number, more: Partial<typeof one>) => db.prepare("UPDATE adjusted SET reader = ?, data = ?").run(reader, JSON.stringify({ ...kept, said: { ...kept.said, [key]: { ...one, ...more } } }));
+  as(4, {});
+  assert.equal(outcomes().size, 1);
+  for (const more of [{ how: "not sure: several adjusted figures" }, { how: "One side only: Adjusted EPS" }, { how: "Adjusted: Diluted EPS", pair: one.official }]) {
+    as(4, more);
+    assert.deepEqual([outcomes().size, adjustedOf("ONE")!.quarters.length], [0, 4]);
+    const again = company(17);
+    assert.equal(await bringUpToDate("ONE", again.source), "read");
+    assert.deepEqual([again.asked, outcomes().size], [["filings", "16"], 1]);
+  }
+  as(6, { how: "not sure: several adjusted figures" });
+  assert.equal(outcomes().size, 1);
+  // Of the fifth's also what a sentence gave, but not what only equals the official figure.
+  const open = (how: string, pair = one.pair) => (as(5, { how, pair }), outcomes().size === 0);
+  assert.deepEqual([open("In the text: One side only: a sentence"), open("One side only: Adjusted EPS"), open("not sure: no date"), open("Fee-Related Earnings per Adjusted Share"), open("Adjusted: Diluted EPS", one.official), open("Adjusted diluted EPS")], [true, true, true, true, false, false]);
 });
 
 test("adjusted figures many times the official ones in every quarter aren't taken, and aren't read again for it", async () => {
@@ -210,8 +237,13 @@ test("a quarter that a release a year later gives with the other sign isn't take
   assert.deepEqual([there.includes(ends[17]!), there.includes(ends[16]!), there.includes(ends[13]!), there.includes(ends[12]!)], [false, true, false, true]);
   assert.equal(growth, null);
   assert.equal(growthRows()[0]!.growth.how, "not sure: a year later it has the other sign");
+  assert.deepEqual(withoutGrowth().map((one) => [one.symbol, one.how, one.eight]), [["ONE", "not sure: a year later it has the other sign", false]]);
   await bringUpToDate("TWO", one.source);
   assert.notEqual(adjustedOf("TWO")!.growth, null);
+  const row = db.prepare("SELECT data FROM adjusted WHERE symbol = 'TWO'").get()!, kept = JSON.parse(String(row.data)) as { growth: object };
+  Object.assign(kept.growth, { quarters: { end: null, now: null, then: null }, how: "no results release of late" });
+  db.prepare("UPDATE adjusted SET data = ? WHERE symbol = 'TWO'").run(JSON.stringify(kept));
+  assert.deepEqual(withoutGrowth()[1], { symbol: "TWO", newest: ends[17], how: "no results release of late", eight: true });
 });
 
 test("what was read in a text gives way where the release a year apart is far from it", async () => {

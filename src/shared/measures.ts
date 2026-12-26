@@ -40,7 +40,6 @@ const ALL: Measure[] = [
   number("ratings", ...named("strength6")),
   number("ratings", ...named("strength3")),
   grade("ratings", ...named("business"), whole),
-  number("ratings", ...named("steadiness")),
 
   ...quarters("earnings", "eps", "EPS"),
   flag("earnings", "epsSpeeding", "EPS growth speeding up", "EPS faster"),

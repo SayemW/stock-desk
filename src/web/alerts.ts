@@ -6,7 +6,7 @@ import { makeAlertMenu } from "./alert-menu.ts";
 import { put, unheard, without } from "./alert-set.ts";
 import { untilCheck } from "./alert-checker.ts";
 import { makeAlertStore, type AlertStore } from "./alert-store.ts";
-import { clockTime } from "../shared/live.ts";
+import { easternTime } from "../shared/eastern.ts";
 import { newYork } from "../shared/calendar.ts";
 import { dayText, el, price } from "./format.ts";
 import { askPermission, notify, permission } from "./notify.ts";
@@ -76,7 +76,7 @@ function line(store: AlertStore, item: StockAlert, select: (symbol: string) => v
   const { target } = evaluate(item, last), about = el("span", levelText(item, met ? met.level : target));
   if (!met && isGroup(item.symbol)) about.append(el("br"), "Not checked: alerts are for stocks and indexes");
   else if (!met && last && target === null) about.append(el("br"), "Not known yet: the stock hasn't traded for long enough");
-  if (met) about.append(el("br"), `${dayText(newYork(met.at).day)}, ${clockTime(met.at)}`);
+  if (met) about.append(el("br"), `${dayText(newYork(met.at).day)}, ${easternTime(met.at)}`);
   const row = el("li", "", last && !met ? { title: `${price(last.price)} on ${last.date}` } : {});
   row.append(
     button(item.symbol, "Open", () => select(item.symbol), "name"), about,
@@ -90,7 +90,7 @@ function line(store: AlertStore, item: StockAlert, select: (symbol: string) => v
 /** What keeps alerts from reaching the person, in plain words. */
 export function trouble(unchecked: number | null, allowed: ReturnType<typeof permission>, now: number): string[] {
   return [
-    ...(unchecked !== null && now - unchecked >= WORRY ? [`Not all alerts could be checked since ${clockTime(unchecked)} in New York. It goes on trying.`] : []),
+    ...(unchecked !== null && now - unchecked >= WORRY ? [`Not all alerts could be checked since ${easternTime(unchecked)}. It goes on trying.`] : []),
     // Where they can still be allowed, there's a button for it.
     ...(allowed === "denied" || allowed === "missing" ? [unheard(allowed)] : []),
   ];
@@ -166,7 +166,7 @@ export function makeAlerts(select: (symbol: string) => void) {
       };
       const list = el("div"), messages = el("div");
       void loadLater().then((all) => all.showMessages(messages, select)).catch(() => {});
-      root.append(list, opener(form, stock.symbol), form, el("p", `Or right-click the chart at the price. Checked about once a minute in regular trading hours, 9:30 to 16:00 in New York${own.person === null ? ", while Stock Desk is open" : ""}.`), messages);
+      root.append(list, opener(form, stock.symbol), form, el("p", `Or right-click the chart at the price. Checked about once a minute in regular trading hours, 9:30 AM to 4:00 PM ET${own.person === null ? ", while Stock Desk is open" : ""}.`), messages);
       redraw = () => {
         if (!list.isConnected) return;
         list.replaceChildren(...listed(store, select, () => redraw()));

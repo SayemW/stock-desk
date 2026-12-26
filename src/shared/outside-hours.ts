@@ -38,11 +38,11 @@ const FRESH = 55_000, QUIET = 60 * 60_000;
 /** Whether a price asked for at `fetched` has to be asked for again: each minute while these hours last, and once they're over. */
 export const outsideStale = (fetched: number, now: number) => now - fetched >= (sideOf(now) || sideOf(fetched) ? FRESH : QUIET);
 
-/** What a price outside regular hours is read from: the day in hours, whose last entry has the time of the last trade. */
-export const outsideUrl = (host: string, name: string) => `${host}/chart/${encodeURIComponent(name)}?range=1d&interval=60m&includePrePost=true`;
+/** What a price outside regular hours is read from: the day by the minute, as Yahoo mostly dates a bar with its start. Of an hour's bar that is up to an hour before the trade. */
+export const outsideUrl = (host: string, name: string) => `${host}/chart/${encodeURIComponent(name)}?range=1d&interval=1m&includePrePost=true`;
 
 /** The same of up to 20 stocks at once, by Yahoo's own symbols. */
-export const outsidesUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=60m&includePrePost=true${anew(now, FRESH)}`;
+export const outsidesUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=1m&includePrePost=true${anew(now, FRESH)}`;
 
 type Day = { meta: { regularMarketPrice?: number; regularMarketTime?: number; /** The latest of all, the night's too, but without its time. */ fulldayPrice?: number }; timestamp?: number[]; indicators: { quote: { close?: (number | null)[] }[] } };
 export interface OutsideAnswer { chart: { result?: Day[] } }
