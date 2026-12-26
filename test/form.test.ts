@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import ts from "typescript";
-import { NIGHT_NAME } from "../scripts/host-files.ts";
 import { isDue, isEarlyDue, isFirstDue } from "../src/shared/night-due.ts";
-import { AGAIN, EARLY, FIRST, FORM, formOf, HOME, nameOfNight } from "../src/shared/ready.ts";
+import { AGAIN, EARLY, FIRST, FORM, formOf, HOME, nameOfNight, NIGHT_NAME } from "../src/shared/ready.ts";
 import { roundOf } from "../src/web/files.ts";
 
 /** What each kind of file is, by the module and the name of its type. */

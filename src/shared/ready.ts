@@ -22,6 +22,8 @@ export const FORM = 1;
  * keeps the files of a set for good, and one session is made again each morning until the next, so on several days at the same minute.
  */
 export const nameOfNight = (day: string, made: Date) => `${day}-f${FORM}-${made.toISOString().replaceAll(":", "").replace(".", "")}`;
+/** What the upload takes for a night's name, and the host for the one in an address. The longest has 30 characters behind the day. */
+export const NIGHT_NAME = /^\d{4}-\d\d-\d\d-[\w-]{1,40}$/;
 /** At the end of a night's name: it was made before the morning, so it's made once more then: Yahoo goes on mending volumes, highs and lows for hours, and lists some splits late. */
 export const AGAIN = "-again";
 /** At the end of a night's name: its prices are the session's and its figures those of the release before, so the whole one is still to come. */
