@@ -94,7 +94,7 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
   }));
 }
 
-/** An opening price that's known stays, and of two volumes of a day that's over the larger: it only grows, and either can be the newer one. */
+/** An opening price that's known stays, and of two volumes of a day that's over the larger: in the evening it mostly grows, and either can be the newer one. */
 function keeping(day: Bar, had: Bar | undefined): Bar {
   if (had?.time !== day.time) return day;
   const volume = had.partial || day.partial ? day.volume : Math.max(day.volume, had.volume);
