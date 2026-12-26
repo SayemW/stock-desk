@@ -141,6 +141,11 @@ test("a figure filed a thousand times too large gives way to the same one in ful
   assert.deepEqual(read(reports(larger)), [103_536_000, 50_603_000]);
 });
 
+test("a year that only a quarter's report gives isn't one of the company's", () => {
+  const facts: [string, string, number, string, string][] = [["2025-01-01", "2025-12-31", 1660, "10-Q", "2026-08-02"], ["2025-10-01", "2026-09-30", 15165, "10-K", "2026-11-13"]];
+  assert.deepEqual(salesOf(reports({ Revenues: facts }), "USD").map((v) => v.val), [15165]);
+});
+
 test("fees beside a finance company's own total aren't its sales", () => {
   assert.deepEqual(sales({ [FEES]: [5, 5, 6], RevenuesNetOfInterestExpense: [430, 440, 630] }), [430, 440, 630]);
 });

@@ -45,7 +45,7 @@ test("a gain worked out for a quarter with a loss is left out, and the quarter k
 });
 
 test("the shares of the year and of its first part are of one name, and as they stood when the year was filed", () => {
-  const of = (unit: string, vals: [start: string, end: string, val: number, filed: string][]) => ({ units: { [unit]: vals.map(([start, end, val, filed]) => ({ start, end, val, filed, accn: filed, form: "10-Q" })) } });
+  const of = (unit: string, vals: [start: string, end: string, val: number, filed: string][]) => ({ units: { [unit]: vals.map(([start, end, val, filed]) => ({ start, end, val, filed, accn: filed, form: end === "2026-12-31" ? "10-K" : "10-Q" })) } });
   const nine = ["2026-01-01", "2026-09-30"] as const, year = ["2026-01-01", "2026-12-31"] as const;
   const eps = of("USD/shares", [[...nine, 1.55, "2026-11-01"], [...year, 2.38, "2027-02-20"]]);
   const last = (shares: Record<string, ReturnType<typeof of>>) => financials({ facts: { "us-gaap": { EarningsPerShareDiluted: eps, ...shares } } }, []).quarters.find((q) => q.end === "2026-12-31")!.eps!;
