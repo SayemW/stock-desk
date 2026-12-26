@@ -114,16 +114,24 @@ const isOfChanges = (table: Table) => table.rows.slice(0, 4).some((cells) => {
   return row.length === 1 && row[0]!.from === 0 && row[0]!.text.length <= TITLE && /\b(?:percentage|percent|%) changes?\b/i.test(row[0]!.text);
 });
 
-/** "Reconciliation of fourth quarter guidance:" right before a table is of all that's in it. */
-const isForecast = ({ before }: Table) => /\b(?:guidance|outlook|forecasts?|expectations)\b[^a-z]*$/i.test(before.slice(-80));
+/** "Reconciliation of fourth quarter guidance:" right before a table is of all that's in it; a sentence that ends there isn't. */
+const isForecast = ({ before }: Table) => /\b(?:guidance|outlook|forecasts?|expectations)\b[^a-z.]*$/i.test(before.slice(-80));
+
+/** A table that begins with the discontinued operations is of them alone: "Adjusted diluted earnings per share" at its end is what they add. */
+const isOfDiscontinued = ({ rows }: Table) =>
+  /^(?:\w+ )?discontinued operations\b/i.test(rows.map((cells) => filled(cells)[0]?.text ?? "").find((label) => /\b(?:operations|income|earnings|loss|profit|sales|revenues?)\b/i.test(label)) ?? "");
+
+/** Under "Shares used in calculating:" the names of figures per share are over numbers of shares. */
+const OF_SHARES = /^(?:weighted[- ]average )?(?:number of )?shares used\b/i;
 
 /** Walks down one table, keeping the headings that hold for the rows below them. */
 export function figuresOf(table: Table, rowsBefore: number): Figure[] {
-  if (isOfChanges(table) || isForecast(table)) return [];
+  if (isOfChanges(table) || isForecast(table) || isOfDiscontinued(table)) return [];
   let heads: Cell[][] = [], above = "", reading = false, section: Section = null, reach = Infinity;
   const read = (values: ReturnType<typeof valuesOf>, own: string, row: number) => {
     const label = labelOf(own, above, values.every((v) => /\.\d\d(?!\d)/.test(v.cell.text)));
     if (own.endsWith(":")) above = own;
+    if (OF_SHARES.test(above)) return [];
     return withoutParts(values.flatMap(({ cell, value }) => {
       const figure = figureAt(cell, label, { heads, before: table.before, section });
       // "Net income" under "Adjusted earnings per share" may be what the adjusting begins with, so a row that says it itself goes before.

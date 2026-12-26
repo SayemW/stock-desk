@@ -64,6 +64,21 @@ test("reads a price and its change, and leaves out what has none", () => {
   assert.equal(parseSpark(["A"], { spark: { result: null } }, true).size, 0);
 });
 
+test("a stock whose answer's head is of an earlier day than its price is left out, as a row and as the open stock", async () => {
+  // CSTE on 24 December 2026, whose head was still that of the 22nd.
+  const now = at("2026-12-24T19:00:00Z"), opened = at("2026-12-24T14:30:00Z");
+  const look = async (last: string) => {
+    const head = { chartPreviousClose: 0.069, regularMarketVolume: 14_245_061, regularMarketDayHigh: 0.075, regularMarketDayLow: 0.05, regularMarketTime: at(last) / 1000 };
+    const row = (symbol: string) => ({ symbol, response: [{ ...spark(symbol, 0.018, opened).response[0]!, meta: head }] }), own = chart(opened).chart.result[0]!;
+    const answers = { spark: { result: [row("CSTE"), row("OTHER")] } }, bar = { chart: { result: [{ ...own, meta: { ...own.meta, ...head, currentTradingPeriod: { regular: { end: at("2026-12-24T18:00:00Z") / 1000 } } } }] } };
+    const client = patient((url) => Promise.resolve(Response.json(url.includes("/chart/") ? bar : answers)), () => now);
+    const { quotes, today } = await makeLive(client, () => now)({ symbols: ["CSTE", "OTHER"], open: "CSTE" });
+    return [Object.keys(quotes), today?.bar.volume];
+  };
+  assert.deepEqual(await look("2026-12-22T21:00:01Z"), [[], undefined]);
+  assert.deepEqual(await look("2026-12-24T18:00:01Z"), [["CSTE", "OTHER"], 5000]);
+});
+
 test("in the evening an index's volume that is only a part comes as not known, by its bar and by its row", async () => {
   const days: string[] = [], evening = at("2026-12-23T22:10:00Z");
   for (let day = "2026-12-23"; days.length < 22; day = sessionBefore(day)) days.unshift(day);

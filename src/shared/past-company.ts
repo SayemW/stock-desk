@@ -18,9 +18,9 @@ export function countOn(count: YahooCount | null | undefined, day?: string, now 
   return age > USED_FOR || (day && age < REPORT_TIME * DAY) ? null : count.shares;
 }
 
-/** Figures as filed, as they were known by a past `day`. SEC's share count comes before Yahoo's, and earnings per share are estimated where none are filed. */
+/** Figures as filed, as they were known by a past `day`. SEC's share count comes before Yahoo's, and earnings per share are estimated where none are filed. The unit of a count is told by all its figures: by the few known on an early day it often can't be. */
 export function companyFrom(filed: Company, count: YahooCount | null | undefined, day?: string): Company {
-  const company = inSingleShares(day ? companyOn(filed, day) : filed), counted = { ...company, shares: company.shares ?? countOn(count, day) };
+  const single = inSingleShares(filed), company = day ? companyOn(single, day) : single, counted = { ...company, shares: company.shares ?? countOn(count, day) };
   return estimated(counted, counted);
 }
 

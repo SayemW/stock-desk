@@ -3,16 +3,27 @@ import { collect, days, round, withDerivedQuarters, type Value } from "./fact-va
 import { credible, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { Split } from "../shared/types.ts";
 
+/** A count in thousands or millions beside one that isn't: so many times apart, but for what the number of shares can change by in some months. */
+const UNITS = [1e3, 1e6], CHANGE = 5;
+
+/** What to take a count by so that it's in the same unit as another one. */
+function toUnitOf(other: number, count: number): number {
+  const apart = other / count, isAbout = (x: number) => apart > x / CHANGE && apart < x * CHANGE;
+  return UNITS.flatMap((x) => [x, 1 / x]).find(isAbout) ?? 1;
+}
+
 /**
  * The average numbers of shares for a year and for its first part: both under one name, as another can be of a small
- * class of shares alone (Amcor), and the part's as it stood when the year was filed. A later report may give it anew in thousands (JAKKS).
+ * class of shares alone (Amcor), and the part's as it stood when the year was filed. Some give one of the two in thousands or millions.
  */
 function bothCounts(lists: readonly (readonly Fact[])[], year: Value, part: Value, splits: readonly Split[]): [all: number, first: number] | null {
   for (const list of lists) {
     const of = (v: Value) => list.filter((f) => f.start === v.start && f.end === v.end && f.val > 0).sort((a, b) => a.filed.localeCompare(b.filed));
-    const all = of(year).at(-1), parts = of(part), first = all && (parts.findLast((f) => f.filed <= all.filed) ?? parts[0]);
+    const latest = of(year).at(-1), parts = of(part), before = latest && (parts.findLast((f) => f.filed <= latest.filed) ?? parts[0]);
+    if (!before) continue;
     // A count filed before a split is on the old shares.
-    if (first) return [all.val * sharesSince(splits, all.filed), first.val * sharesSince(splits, first.filed)];
+    const [all, first] = [latest, before].map((f) => f.val * sharesSince(splits, f.filed)) as [number, number];
+    return [all, first * toUnitOf(all, first)];
   }
   return null;
 }

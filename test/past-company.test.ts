@@ -36,6 +36,14 @@ test("where SEC has a count, Yahoo's stays out, on the day of the count too", ()
   assert.deepEqual(["2026-08-05", "2026-08-06"].map((day) => pastCompany(file, day)!.shares), [5e7, 9e7]);
 });
 
+test("a count filed in thousands is put right on an early day too, when few quarters were known", () => {
+  // Each quarter earned 1.00 on 100 million shares; the counts were filed in thousands.
+  const filed = company(ENDS.map((_, i) => quarter(i, 1)), { shares: 1.02e5, counts: OUT.map((from, i) => ({ from, shares: 1e5 + 400 * i })) }), file = fileFrom(filed);
+  for (const [day, shares] of [["2025-08-06", 1e8], ["2025-11-06", 1.004e8], ["2026-11-06", 1.02e8]] as const) {
+    assert.deepEqual([companyFrom(filed, null, day).shares, pastCompany(file, day)!.shares], [shares, shares], day);
+  }
+});
+
 test("a figure that was filed then is shown, also where estimates stand in its place today", () => {
   // The last two quarters came without earnings per share, so all are estimates now.
   const filed = company(ENDS.map((_, i) => quarter(i, i < 4 ? 0.9 : null)), { shares: 1e8, counts: OUT.map((from) => ({ from, shares: 1e8 })) }), file = fileFrom(filed);

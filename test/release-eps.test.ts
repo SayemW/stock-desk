@@ -124,7 +124,7 @@ test("a heading alone in its row holds for columns it should have covered", () =
 test("without an official figure, the right number of the fiscal quarter is enough, but it's unchecked", () => {
   const html = table("|Q4 FY26|Q4 FY25", "Non-GAAP diluted EPS|2.91|2.08"), expected = { end: "2026-06-30", official: UNKNOWN };
   assert.equal(releaseEps(html, { ...expected, number: 4 }).how, "Unchecked: Non-GAAP diluted EPS");
-  assert.match(releaseEps(html, { ...expected, number: 3 }).how, /^not sure: no date/);
+  assert.match(releaseEps(html, { ...expected, number: 3 }).how, /^not sure: no /);
 });
 
 test("a fourth quarter that was only worked out can differ from the release's", () => {

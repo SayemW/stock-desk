@@ -9,6 +9,7 @@ import { pastDays } from "../src/server/past.ts";
 import { priceStatus, rank, ranks } from "../src/server/refresh.ts";
 import { lookAt } from "../src/server/ready-look.ts";
 import { readyFiles } from "../src/server/ready-set.ts";
+import { ONLINE } from "../src/server/ready-times.ts";
 import { listedReports, market } from "../src/server/reports.ts";
 import { allEtfs, allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
@@ -36,7 +37,7 @@ export async function writeSet(out: string) {
   const files: ReadyFile[] = [], look = lookAt(stocksOf(ranks()).asOf ?? "");
   // Without them only the search lacks something, which is no reason to go without a night.
   const etfs = await allEtfs().catch((error: Error) => { console.warn("::warning::The night has no ETFs:", error.message); return []; });
-  const night = { etfs, symbols: await allSymbols(), ranks: ranks(), market: market(await priceStatus()), reports: listedReports(), firstDay: (await pastDays()).first, indexes };
+  const night = { etfs, symbols: await allSymbols(), ranks: ranks(), market: { ...market(await priceStatus()), times: ONLINE }, reports: listedReports(), firstDay: (await pastDays()).first, indexes };
   for (const { path, bytes, body } of readyFiles(night, look.see)) {
     const at = join(out, path);
     mkdirSync(dirname(at), { recursive: true });

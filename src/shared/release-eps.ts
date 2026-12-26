@@ -6,7 +6,7 @@ import { perShareOnly } from "./release-doubt.ts";
 import { isOf, mayEndOn, speaksOfAdjusted, speaksOfDistributable, type Heading } from "./release-periods.ts";
 import { figuresOf, type Figure } from "./release-rows.ts";
 import { joined } from "./release-tables.ts";
-import { saidInText } from "./release-prose.ts";
+import { sentenceIn, type Said } from "./release-prose.ts";
 import { pairInText } from "./release-text.ts";
 
 export interface Pair {
@@ -57,7 +57,8 @@ const near = (a: number, b: number) => Math.abs(a - b) < 0.0151;
 function latestOf(figures: readonly Figure[], known: number | null, expected: Expected): Latest {
   const named = figures.filter(({ heading: h }) => isOf(h.months, expected.months ?? 3) && h.day === null && h.year !== null);
   const numbered = named.filter((f) => f.heading.number).map(({ heading: h }) => h.year! * 4 + h.number!), number = numbered.length ? (Math.max(...numbered) - 1) % 4 + 1 : 0;
-  const best = prefer(prefer(named, (f) => mayEndOn(f.heading, expected)), (f) => f.basis === "official" && known !== null && near(f.value, known));
+  // A table of the year before alone names no newer one.
+  const best = prefer(named.filter((f) => mayEndOn(f.heading, expected)), (f) => f.basis === "official" && known !== null && near(f.value, known));
   return { at: Math.max(...best.map(({ heading: h }) => h.year! * 4 + (h.number ?? number))), number };
 }
 
@@ -147,7 +148,7 @@ function datedOfficial(figures: readonly Figure[], expected: Expected): number |
 /** Reads one release, whose text is `html`. */
 export function releaseEps(html: string, expected: Expected): ReleaseEps {
   const text = textOf(html);
-  return besideText(fromTables(html, text, expected), saidInText(text, expected.official.now), expected.official);
+  return besideText(fromTables(html, text, expected), sentenceIn(text, expected.official.now, expected.months), expected.official);
 }
 
 function fromTables(html: string, text: string, expected: Expected): ReleaseEps {
@@ -183,14 +184,16 @@ const isDatedByDay = (...lists: (readonly Placed[])[]) => lists.every((list) => 
 
 type Reading = { pair: Pair; label: string };
 /** How it was read where only a sentence has it. */
-export const SENTENCE = "In the text: One side only: a sentence";
+const SENTENCE = "In the text: One side only: a sentence";
+
+export const isSentence = (how: string) => how.startsWith(SENTENCE);
 
 /** What the tables give, or a sentence of the release where they leave it open; where the two differ, neither is sure. */
-function besideText(answer: ReleaseEps, said: number | null, official: Pair): ReleaseEps {
+function besideText(answer: ReleaseEps, said: Said | null, official: Pair): ReleaseEps {
   const { now } = answer.adjusted;
-  if (said === null || (now !== null && Math.abs(now - said) < 0.0051)) return answer;
+  if (said === null || (now !== null && Math.abs(now - said.value) < 0.0051)) return answer;
   if (now !== null) return { ...answer, adjusted: NONE, how: "not sure: its text gives another adjusted figure than its tables" };
-  return answer.how.startsWith("not sure") ? { ...answer, official, adjusted: { now: said, before: null }, how: SENTENCE } : answer;
+  return answer.how.startsWith("not sure") ? { ...answer, official, adjusted: { now: said.value, before: null }, how: `${SENTENCE}: ${said.words.slice(-60)}` } : answer;
 }
 
 /** The row's label, after what the figure lacks. */
