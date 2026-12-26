@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { problems, type DayFacts } from "../scripts/daily-check.ts";
-import { farFrom, salesKnown } from "../scripts/daily-changes.ts";
+import { farFrom, salesKnown, splitsGone, splitsKnown } from "../scripts/daily-changes.ts";
 import { changesSince, checkDay, lastKnown, listedSince, newestFigures, withoutDay } from "../scripts/daily-facts.ts";
 import { jsonFile, tableFile, withoutPrices } from "../scripts/daily-files.ts";
 import { replaceable, surplus, unlike } from "../scripts/daily-releases.ts";
@@ -180,4 +180,18 @@ test("the log says which stocks lack the day, and shouts where many of them trad
   const many = Array.from({ length: 60 }, (_, i) => [`S${i}`, late] as const), [all, odd] = withoutDay(many, "2026-12-23");
   assert.match(all!, /^0 stocks have 2026-12-23, 60 don't: S0, .*, S49 …$/);
   assert.match(odd!, /^::warning::60 of those traded/);
+});
+
+test("the log names companies with a split less than the day before, and those whose prices came cut short", () => {
+  const db = new DatabaseSync(":memory:"), wanted = new Set(["AA", "BB", "CC"]), all = [{ date: "2024-05-21", ratio: 0.1 }, { date: "2026-11-19", ratio: 0.25 }];
+  db.exec("CREATE TABLE companies (symbol TEXT PRIMARY KEY, filed TEXT); CREATE TABLE prices (symbol TEXT PRIMARY KEY, bars TEXT, first_trade TEXT)");
+  const read = (symbol: string, splits: object[]) => db.prepare("INSERT OR REPLACE INTO companies VALUES (?, ?)").run(symbol, `11 a 2026-11-01 ${JSON.stringify(splits)}`);
+  for (const symbol of wanted) read(symbol, all);
+  const before = splitsKnown(db, wanted), [day] = [{ time: "2026-12-23" }];
+  assert.equal(splitsGone(db, before, splitsKnown(db, wanted)), "Companies with a split less than the day before: 0; with prices cut short: 0");
+  read("AA", all.slice(1));
+  // Found by its jump, and listed some days off from it later: the same one.
+  read("BB", [all[0]!, { date: "2026-11-22", ratio: 0.25 }]);
+  for (const [symbol, first] of [["AA", "2015-05-11"], ["BB", "2026-12-21"], ["ELSE", "2015-05-11"]] as const) db.prepare("INSERT INTO prices VALUES (?, ?, ?)").run(symbol, JSON.stringify([day]), first);
+  assert.equal(splitsGone(db, before, splitsKnown(db, wanted)), "Companies with a split less than the day before: 1 (AA 2024-05-21, 1 days); with prices cut short: 1 (AA)");
 });
