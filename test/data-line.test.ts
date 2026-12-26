@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ONLINE } from "../src/server/ready-times.ts";
 import { asOf, cardOf, isNear, lineOf, type State } from "../src/web/data-line.ts";
 
 process.env.TZ = "America/Los_Angeles";
@@ -8,6 +9,7 @@ const at = (time: string, day = "2026-12-23") => Date.parse(`${day}T${time}:00-0
 const TUE = "2026-12-22", WED = "2026-12-23", times = { ratings: 86, figures: 93 };
 const state = (more: Partial<State> = {}): State => ({ day: TUE, newest: 0, ...more });
 const said = (now: number, more: Partial<State> = {}) => { const line = lineOf(state(more), now); return line && [line.what, line.text, line.short]; };
+const card = (now: number, more: Partial<State> = {}) => cardOf(state(more), now).map(([, text]) => text);
 
 test("live only while prices do come in", () => {
   const now = at("11:00");
@@ -65,7 +67,6 @@ test("a missing day is told as late, also while trading, and an older day by its
 });
 
 test("the card says of each what it is from, and when the next is there", () => {
-  const card = (now: number, more: Partial<State> = {}) => cardOf(state(more), now).map(([, text]) => text);
   assert.deepEqual(card(at("11:00"), { times, newest: at("11:00") }), ["Live", "Tue, 22 Dec · next around 5:30 PM ET", "Tue, 22 Dec · next around 5:40 PM ET", "Thu, 24 Dec · closes early, 1:00 PM ET"]);
   assert.deepEqual(card(at("16:05"), { times, newest: at("15:59") }).slice(0, 2), ["Wed, 23 Dec, close", "Tue, 22 Dec · next around 5:30 PM ET"]);
   assert.deepEqual(card(at("18:00"), { times, day: WED, figuresDay: TUE }).slice(1, 3), ["Wed, 23 Dec · next Thu around 2:30 PM ET", "Tue, 22 Dec · taking longer than usual"]);
@@ -105,4 +106,10 @@ test("a newer night is asked for often only from shortly before its time, for an
   assert.equal(near("17:30", { times: undefined }), true, "also where no time is known");
   assert.equal(near("20:30", { times: { ratings: 270, figures: 280 } }), true, "an evening that usually takes longer");
   assert.deepEqual(["13:14", "13:15", "15:59", "16:00"].map((time) => isNear(state({ day: WED }), at(time, "2026-12-24"))), [false, true, true, false], "a short day");
+});
+
+test("on the website both times are those of its rounds, also on a short day", () => {
+  assert.equal(said(at("16:05"), { times: ONLINE })![1], "New ratings in about 25 min");
+  // The first round is there, and the companies' figures come with the night's last one.
+  assert.deepEqual(card(at("16:40"), { times: ONLINE, day: WED, figuresDay: TUE }).slice(1, 3), ["Wed, 23 Dec · next Thu around 1:30 PM ET", "Tue, 22 Dec · next around 7:20 PM ET"]);
 });

@@ -27,6 +27,12 @@ function middle(kind: keyof DataTimes): number | null {
 
 export const dataTimes = (): DataTimes => ({ ratings: middle("ratings"), figures: middle("figures") });
 
+/**
+ * For the website, whose rounds begin by the clock: the first is there some 21 minutes after the close, and the night with SEC's part some 190,
+ * as measured on 24 December 2026. With a little more, as a day with many reports takes longer. On the machine that makes the files nothing is measured, as it's a new one each time.
+ */
+export const ONLINE: DataTimes = { ratings: 25, figures: 200 };
+
 /** Worked out and not measured: prices are asked for 75 minutes after the close, and the release is out after about 100. For an app's first evening. */
 const USUAL = { ratings: 90, figures: 110 };
 
