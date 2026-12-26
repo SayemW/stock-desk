@@ -38,10 +38,12 @@ test("nothing is asked of GitHub while the last session is online, on a weekend 
   }
 });
 
-test("a night whose jump was unexplained is made once more in the morning, and only then", async () => {
+test("a night made in the evening is made once more in the morning, and only then", async () => {
   const at = (time: string, night = "2026-12-22-f1-2315-again") => start({ night, now: Date.parse(`2026-12-23T${time}Z`) }).then((it) => it.started);
   assert.deepEqual([await at("00:17:00"), await at("06:17:00"), await at("09:17:00"), await at("15:17:00")], [0, 0, 1, 0]);
   assert.equal(await at("12:17:00", "2026-12-22-f1-1015"), 0, "the second making has no such ending");
+  // The night of a Friday is made once more on the Saturday, and that of the day before a holiday on the holiday.
+  for (const [night, morning] of [["2026-12-18-f1-0125-again", "2026-12-19T09:17:00Z"], ["2026-12-24-f1-2108-again", "2026-12-25T09:17:00Z"]] as const) assert.equal((await start({ night, now: Date.parse(morning) })).started, 1, night);
 });
 
 test("it starts as soon as a day is final: on a half day, in summer and in winter, and never while one is traded", async () => {
