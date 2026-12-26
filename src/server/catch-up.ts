@@ -10,7 +10,7 @@ import { forgetUntraded, noteUntraded, surelyUntraded, untradedOn } from "./untr
 import { bulk, PRICE_READING, recentHistory, updatedHistory } from "./yahoo.ts";
 import { BESIDE } from "../shared/beside.ts";
 import { closedAt, lastClosedSession, newYork, openedAt } from "../shared/calendar.ts";
-import { currentSession, isCut, keepWhole, lackOf, lastSessions, lostDays, mayHavePaid, onTurn, planOf, withShortDay, type Lack } from "../shared/catch-up.ts";
+import { currentSession, isCut, keepWhole, lackOf, lastSessions, lostDays, mayHavePaid, mendedSession, onTurn, planOf, withShortDay, type Lack } from "../shared/catch-up.ts";
 import { fromHours, withDays } from "../shared/lost-day.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { lastTrades, readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
@@ -101,6 +101,11 @@ function stillLacking(symbols: Iterable<string>, due: string, now: number): stri
 }
 
 const NEW = db.prepare("INSERT OR IGNORE INTO fetched SELECT symbol, date(fetched_at / 1000, 'unixepoch'), date(fetched_at / 1000, 'unixepoch') FROM prices WHERE symbol = ? AND bars IS NOT NULL");
+db.exec("CREATE TABLE IF NOT EXISTS final_volumes (symbol TEXT PRIMARY KEY, day TEXT NOT NULL)");
+const FINAL = db.prepare("INSERT INTO final_volumes VALUES (?1, ?2) ON CONFLICT (symbol) DO UPDATE SET day = max(day, ?2)");
+/** A stock was asked for by itself `now`: up to the latest session that is mended by then, its volumes are the final ones. */
+export const noteFinal = (symbol: string, now: number) => FINAL.run(symbol, mendedSession(now));
+
 const FETCHED = db.prepare("INSERT INTO fetched VALUES (?1, ?2, ?3) ON CONFLICT (symbol) DO UPDATE SET whole = max(whole, ?2), events = ?3");
 
 /** The lost days that a stock's hours didn't have when they were asked for: it didn't trade then, or isn't known by the hour. */
@@ -192,10 +197,10 @@ const fromYahoo = {
 };
 
 /** `download`, but where it's stopped before its end, by a refusal or without a connection, that is an error. */
-export async function downloadAll(symbols: readonly string[], fetchHistory: (symbol: string) => Promise<History>, { since, held, progress }: Pick<Steps, "held"> & { since?: number; progress?(done: number, of: number): void } = {}): Promise<void> {
+export async function downloadAll(symbols: readonly string[], fetchHistory: (symbol: string) => Promise<History>, { since, held, progress, now = Date.now() }: Pick<Steps, "held" | "now"> & { since?: number; progress?(done: number, of: number): void } = {}): Promise<void> {
   let trouble: unknown = null, inARow = 0, left = 0;
   await download([...symbols], (symbol) => fetchHistory(symbol).then(
-    (history) => { inARow = 0; return history; },
+    (history) => { inARow = 0; noteFinal(symbol, now); return history; },
     (error: unknown) => { trouble = error; inARow = isNone(error) ? 0 : inARow + 1; throw error; },
   ), { since, held, progress: (done, of) => { left = of - done; progress?.(done, of); } });
   // One stock that fails is its own matter; so many in a row, or a stop before the end, aren't.
@@ -203,14 +208,14 @@ export async function downloadAll(symbols: readonly string[], fetchHistory: (sym
 }
 
 /** Asks for each stock by itself. A day that comes with less than what is stored doesn't take its place. */
-async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, { progress, held }: Pick<Steps, "progress" | "held"> = {}) {
+export async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, { progress, held }: Pick<Steps, "progress" | "held"> = {}) {
   await downloadAll(symbols, async (symbol) => {
     const stored = keptPrices(symbol)?.bars ?? [], isWhole = all.has(symbol), history = await (isWhole ? whole(symbol) : month(symbol)), today = newYork(now).day;
     FETCHED.run(symbol, isWhole ? today : "", today);
     const bars = keepWhole(history.bars, stored);
     if (bars.some((b) => !b.partial && b.time === dueSession(now))) missing?.delete(symbol);
     return { ...history, bars };
-  }, { since: Infinity, held, progress: (done, of) => { if (of >= MANY) progress?.("days", done, of); } });
+  }, { since: Infinity, held, now, progress: (done, of) => { if (of >= MANY) progress?.("days", done, of); } });
 }
 
 /**

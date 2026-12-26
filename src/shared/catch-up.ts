@@ -8,6 +8,11 @@ import { KEPT } from "./past-day.ts";
 import { hasVolume } from "./volume.ts";
 import { isSame } from "./yahoo-chart.ts";
 
+/** From three in New York the next morning on the source has all of a day's volume. */
+const MENDED = 3 * 3_600_000;
+/** The latest session whose volumes are final. Those of an evening can still change. */
+export const mendedSession = (now: number) => sessionBefore(newYork(now - MENDED).day);
+
 /** Sessions that the answer for a month surely reaches. */
 const MONTH = 18;
 

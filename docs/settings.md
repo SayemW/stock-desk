@@ -31,7 +31,9 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
 - **From then on:** the app works out its own ratings from those prices. While it runs, it looks every
   hour for new prices and published data. A trading day's own prices come from five minutes after its
   close, 20 stocks at a time, in some minutes, and the ratings with them. An hour and a quarter after the close,
-  when they're final, all of them are asked for once more. A twentieth of the stocks is fetched whole each day.
+  when they're final, all of them are asked for once more. The day's volume can still
+  change until the next morning. From 3 AM ET each stock is asked for by itself once, the most widely held first, for the final one:
+  about 40 minutes in the background. If the app is closed then, that happens the next time it runs. A twentieth of the stocks is fetched whole each day.
 - **After days off:** the closing prices of all stocks come first, in a few minutes, as on the first start,
   and then the missing days in full. Until a stock has its new close, what rests on a price is a dash
   and not an old number. A day that Yahoo has lost is asked for again each day, with a few stocks first.

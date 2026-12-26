@@ -231,6 +231,8 @@ test("a stock without a day yet has the server asked, and no bar made up", async
   await page.tab.locator(`#tablewrap tr[data-symbol="${second}"]`).click();
   await page.tab.clock.runFor(1000);
   assert.equal(asked.length, 1, "it was followed already, as a row");
+  // A slow computer still has the line above the chart to fill.
+  await until(async () => (await textOf("#last")) !== "");
   const before = questions.length, shown = await textOf("#last");
   stream!.send(message({ name: second, price: 31, change: 1, at: NOW + 100_000, hours: 1 }));
   await until(() => questions.length > before);

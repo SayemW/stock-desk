@@ -10,6 +10,7 @@ import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
 import { isFirst, isStep, likelyFirst, unsettled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
+import { settleVolumes } from "./settle-volumes.ts";
 import { arrived, arriving, coming, stopped } from "./arriving.ts";
 import { catchUp, downloadAll, dueSession, fillLost, isFinal, lacking, lostAmong, takeMissing, withoutDay, withoutHours } from "./catch-up.ts";
 import { readPrices } from "./pass.ts";
@@ -102,11 +103,11 @@ async function fillFirst(stocks: readonly SymbolInfo[]) {
   await fillLost(likelyFirst(symbols), { progress: (_, done, of) => { coming("days", null, done, of); if (isStep(done) && done < of) rankSoon(); } });
 }
 
-/** Brings every stock's prices up to date, saying how far it is, and ranks by them where anything changed. */
-async function refreshAll() {
-  if (downloading) return;
+/** Brings every stock's prices up to date, saying how far it is, and ranks by them where anything changed. False where that failed. */
+async function refreshAll(): Promise<boolean> {
+  if (downloading) return false;
   downloading = true;
-  let isNew = true, from: string | null = null;
+  let isNew = true, isDone = true, from: string | null = null;
   try {
     // Without a connection there may be no list of stocks either.
     const stocks = await allSymbols(), symbols = stocks.map((s) => s.symbol);
@@ -127,6 +128,7 @@ async function refreshAll() {
     if (isNew) console.log(`Prices for ${loaded} stocks; none for ${noData}; ${failed} failed.`);
   } catch (error) {
     console.error("Couldn't download prices:", (error as Error).message);
+    isDone = false;
     again = Date.now() + AFTER_TROUBLE;
     stopped(error, from, again);
   } finally {
@@ -134,6 +136,7 @@ async function refreshAll() {
   }
   // The companies' figures come next, and need no ranking.
   if (isNew) await rank().catch(sayUnranked);
+  return isDone;
 }
 
 const sayUnranked = (error: unknown) => console.error("Couldn't work out the ratings:", (error as Error).message);
@@ -263,12 +266,14 @@ export async function refresh() {
     const changed = [await updatePublished(), await updateOwners()].includes(true);
     if (await fillFirstTrades().catch(sayUnfilled)) await rank();
     // Prices first: their splits are needed for the earnings.
-    if (!covered("prices")) await refreshAll();
-    else if (changed) await rank();
+    const isOwn = !covered("prices"), isDone = isOwn && await refreshAll();
+    if (!isOwn && changed) await rank();
     if (SEC && !covered("companies")) await refreshCompanies();
     looking = false;
     // Last, as it goes by the stocks' whole days. The first time it takes some minutes, and the published ratings stay until then.
     if (await downloadShareCounts(await allSymbols())) await rank();
+    // Not after a refusal: the next look asks for the prices first.
+    if (isDone && await settleVolumes(likelyFirst(await stockSymbols()), { some: rankSoon })) await rank();
   } catch (error) {
     console.error("Couldn't bring the data up to date:", (error as Error).message);
   } finally {
