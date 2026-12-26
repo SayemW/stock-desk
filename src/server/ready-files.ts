@@ -12,7 +12,7 @@ import { withAdjusted } from "../shared/shown-eps.ts";
 import { daysAfter } from "../shared/periods.ts";
 import { stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
 import { officialColumn, shortBars, shortTable, written, type ShortTable } from "../shared/files.ts";
-import { lossKey, officialKey, type Value } from "../shared/measure-types.ts";
+import { lossKey, officialKey, yearKey, type Value } from "../shared/measure-types.ts";
 import { MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
 import { TREND_REPORTS } from "../shared/trend-reports.ts";
 import { BEFORE, otherName, values, type Stocks } from "../shared/stocks.ts";
@@ -84,8 +84,8 @@ const EPS_CHANGES = ["epsChange1", "epsChange2", "epsChange3", "yearEpsChange"];
 /** The lengths that reports go by, without those a measure has of itself: that column would be there twice. */
 const LENGTHS = Object.values(TREND_REPORTS).flatMap(({ rules }) => rules.map(ruleKey)).filter((key) => otherName(key) !== parseKey(key)?.measure.id);
 
-/** Every measure, whether a change is from a loss, and those lengths. */
-const EVERY = [...new Set([...MEASURES.map((m) => m.id), ...EPS_CHANGES.map(lossKey), ...LENGTHS])];
+/** Every measure, whether a change is from a loss and a margin a year's, and those lengths. */
+const EVERY = [...new Set([...MEASURES.map((m) => m.id), ...EPS_CHANGES.map(lossKey), yearKey("netMargin"), ...LENGTHS])];
 
 /** What `Stocks.value` doesn't answer, and `fromTable` reads. */
 const BESIDE: Record<string, (stocks: Stocks, i: number) => Value> = {
@@ -114,7 +114,7 @@ const PAST_LENGTHS = ["changeOver:1:m", "changeOver:3:m", "changeOver:6:m", "vsA
 /** All that is known of a past day, in one: whoever looks at one asks for this alone. */
 export function pastFile(stocks: Stocks, reports: ListedReports, splits: SplitsFile): PastFile {
   const table = columnsOf(stocks, [...new Set([...FIRST, ...EVERY, ...PAST_LENGTHS])], true);
-  const { columns: all } = table, needed = new Set(Object.values(all).flatMap((column) => ("like" in column ? [column.like] : [])));
+  const { columns: all } = table, needed = new Set([yearKey("netMargin"), ...Object.values(all).flatMap((column) => ("like" in column ? [column.like] : []))]);
   const columns = Object.entries(all).filter(([key, column]) => needed.has(key) || !Array.isArray(column) || column.some((value) => value !== null));
   return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splits };
 }
