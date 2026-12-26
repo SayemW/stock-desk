@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: Build and publish again a day that is already published
+        description: Build and publish again a day that is already published, and send its night again
         type: boolean
         default: false
 permissions:
@@ -99,14 +99,95 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-  # Makes the night's files anew from the release and Yahoo's prices, and sends them: nothing with prices in it
-  # is handed from one job to the other. After a build that had nothing to do it looks all the same, so that a
-  # night that couldn't be sent is made up for.
-  night:
-    needs: build
+  # The evening's prices and the ratings from them, with the figures of the release before, some two hours before SEC's part
+  # is done. Every stock is fetched whole and held against the kept history: without one there's no early night. Whatever becomes of
+  # it, the whole night comes all the same.
+  early:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    environment: host
+    concurrency:
+      group: upload-night
+      queue: max
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      WRANGLER_SEND_ERROR_REPORTS: "false"
+    steps:
+      # By their commit: a version's name can be given to other code, and the key is used beside it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Look whether it has its place
+        id: look
+        run: node scripts/night-due.ts early
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # No package runs a script of its own, here or in host/.
+      - if: steps.look.outputs.due == 'true'
+        run: npm ci --ignore-scripts
+      - if: steps.look.outputs.due == 'true'
+        run: npm ci --ignore-scripts
+        working-directory: host
+      - name: Look whether Yahoo has the day
+        id: yahoo
+        if: steps.look.outputs.due == 'true'
+        run: node --disable-warning=ExperimentalWarning scripts/day-there.ts
+        env:
+          DATA_DIR: ${{ github.workspace }}/data
+      - name: Read the kept history
+        id: history
+        if: steps.yahoo.outputs.there == 'true'
+        run: node scripts/history.ts read "$RUNNER_TEMP/history"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Make the early night
+        id: made
+        if: steps.history.outputs.there == 'true'
+        # Its own, below the job's: a job that reaches its limit counts as cancelled.
+        timeout-minutes: 120
+        # The past days are written only where the release is out already, as after a night that failed: then this one is whole.
+        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night" 10 "$RUNNER_TEMP/history" early
+        env:
+          DATA_DIR: ${{ github.workspace }}/data
+      # Right before it is sent: it never goes over one of the same session.
+      - name: Look once more
+        id: still
+        if: steps.made.outcome == 'success'
+        run: node scripts/night-due.ts early
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Send
+        if: steps.still.outputs.due == 'true'
+        run: node scripts/upload.ts night "$RUNNER_TEMP/night"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Last: a night that was sent stays online also where this fails, and the job's end says so.
+      - name: Add the evening to the history
+        if: steps.made.outcome == 'success'
+        run: node scripts/history.ts write "$RUNNER_TEMP/history"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # Makes the night's files anew from the release and Yahoo's prices, which are held against the kept history where there is one, and sends them:
+  # nothing with prices in it is handed from one job to the other but by the history at the host. After a build that had nothing to do it looks all the same, so that a
+  # night that couldn't be sent is made up for.
+  night:
+    # After the early one, however that ended.
+    needs: [build, early]
+    if: github.ref == 'refs/heads/main' && !cancelled() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
     permissions:
       contents: read
     environment: host
@@ -130,6 +211,7 @@ jobs:
         id: look
         run: node scripts/night-due.ts
         env:
+          FORCE: ${{ inputs.force || false }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # No package runs a script of its own, here or in host/.
@@ -144,15 +226,44 @@ jobs:
         run: node --disable-warning=ExperimentalWarning scripts/day-there.ts
         env:
           DATA_DIR: ${{ github.workspace }}/data
-      - name: Make the night's files
+      - name: Read the kept history
+        id: history
         if: steps.yahoo.outputs.there == 'true'
-        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/night" 10
+        run: node scripts/history.ts read "$RUNNER_TEMP/history"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Every stock is fetched whole once more, as Yahoo goes on mending volumes. Without a history it leaves a new one. Where it
+      # fails or hangs, the night is made without the history.
+      - name: Make the night with it
+        id: kept
+        if: steps.yahoo.outputs.there == 'true'
+        continue-on-error: true
+        timeout-minutes: 165
+        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/kept" 10 "$RUNNER_TEMP/history"
         env:
           DATA_DIR: ${{ github.workspace }}/data
+      - name: Make the night without the history
+        if: steps.yahoo.outputs.there == 'true' && steps.kept.outcome != 'success'
+        run: node --disable-warning=ExperimentalWarning scripts/night.ts "$RUNNER_TEMP/alone" 10
+        env:
+          DATA_DIR: ${{ github.workspace }}/data-alone
       - name: Send
         id: send
         if: steps.yahoo.outputs.there == 'true'
-        run: node scripts/upload.ts night "$RUNNER_TEMP/night"
+        run: node scripts/upload.ts night "$RUNNER_TEMP/$NIGHT"
+        env:
+          NIGHT: ${{ steps.kept.outcome == 'success' && 'kept' || 'alone' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # The night is online by now, and the evening before stays the history's last.
+      - name: Say that the history couldn't be used
+        if: steps.yahoo.outputs.there == 'true' && steps.kept.outcome != 'success'
+        run: echo "::error::The night was made without the kept history, as the way with it failed. Its step says why." && exit 1
+      # Last: a night that was sent stays online also where this fails, and the job's end says so.
+      - name: Add the evening to the history
+        if: steps.kept.outcome == 'success'
+        run: node scripts/history.ts write "$RUNNER_TEMP/history"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -160,7 +271,8 @@ jobs:
   # The code that waited for this night goes online now, with its own checks before it.
   code-next:
     needs: night
-    if: needs.night.outputs.turn == 'true'
+    # Also where the evening couldn't be added to the history after that.
+    if: always() && needs.night.outputs.turn == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -1,14 +1,16 @@
 // What the page asks about one stock.
 import { companyNumbers } from "../shared/company-numbers.ts";
-import { companyOn, historyOn } from "../shared/as-of.ts";
+import { historyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
+import { infoOf as fundInfo } from "../shared/funds.ts";
 import { INDEXES, indexFigures } from "../shared/market.ts";
+import { figuresFrom } from "../shared/past-company.ts";
 import { priceFigures } from "../shared/series.ts";
 import { financialsOf, recentFinancials } from "../shared/ready.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import { ratedBefore, type Rated } from "../shared/strength.ts";
-import type { Bar, Company, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
-import { olderFigures, storedCompany } from "./companies.ts";
+import type { Bar, Company, Etf, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
+import { filedCompany, olderFigures, storedCompany } from "./companies.ts";
 import { SEC } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError } from "./fetch.ts";
@@ -16,8 +18,9 @@ import { stockValues, type Ranks } from "./measures.ts";
 import { untilPublished } from "./published.ts";
 import { INDEX, ranks, storedIndex } from "./refresh.ts";
 import { companyFinancials, companyRecord, filingState } from "./sec.ts";
+import { yahooCount } from "./share-counts.ts";
 import { adjustedShown } from "./shown.ts";
-import { allSymbols } from "./symbols.ts";
+import { allEtfs, allSymbols } from "./symbols.ts";
 import { history } from "./yahoo.ts";
 
 export async function known(symbol: string): Promise<string> {
@@ -25,31 +28,34 @@ export async function known(symbol: string): Promise<string> {
   throw new HttpError(404, `No US stock with the symbol ${symbol}`);
 }
 
+/** The funds; none where the exchange's list can't be had, as the stocks are there without. */
+export const funds = (): Promise<Etf[]> => allEtfs().catch(() => []);
+
+/** A stock, an index or a fund: whatever has prices. */
+export async function traded(symbol: string): Promise<string> {
+  const isListed = (await allSymbols()).some((s) => s.symbol === symbol);
+  return !isListed && (await funds()).some((f) => f.symbol === symbol) ? symbol : known(symbol);
+}
+
 const NOT_STORED: Company = {
   symbol: "", sic: "", industry: "", quarters: [], years: [], shares: null,
   annual: { netIncome: null, grossProfit: null, operatingIncome: null, equity: null, operatingCashFlow: null, longTermDebt: null },
 };
 
-/** Only the quarters and years that were out by `day`. */
-function figuresOn(found: Financials, stored: Company | undefined, day: string): Financials {
-  const { quarters, years } = companyOn({ ...(stored ?? NOT_STORED), quarters: found.quarters, years: found.years }, day);
-  return { ...found, quarters, years, missing: found.missing?.filter((m) => m.filed <= day) };
-}
-
 /** What the published data has of a company, for an app that doesn't ask SEC. */
-function publishedFigures(symbol: string, { splits }: History): Financials {
+function publishedFigures(symbol: string, { splits }: History, day?: string): Financials {
   const note = untilPublished();
   if (note) return { quarters: [], years: [], note, coming: true };
-  const file = { company: storedCompany(symbol, undefined, splits) ?? null, older: olderFigures(symbol, splits) };
+  const file = { company: (day ? filedCompany(symbol, splits) : storedCompany(symbol, undefined, splits)) ?? null, older: olderFigures(symbol, splits) };
   return financialsOf(file) ?? recentFinancials(file) ?? { quarters: [], years: [], note: "The published data has no earnings or sales for this company." };
 }
 
 /** The company's quarters and years as they are shown, with the same estimates as its stored figures; with a past `day`, as they were known then. */
 export async function figures(symbol: string, prices: History, day?: string): Promise<Financials> {
-  const latest = SEC ? await companyFinancials(symbol, prices.splits) : publishedFigures(symbol, prices);
-  const stored = storedCompany(symbol, day, prices.splits);
-  const found = day ? figuresOn(latest, stored, day) : latest;
-  return withAdjusted(stored ? estimated(found, stored) : found, adjustedShown(symbol, prices.splits), day);
+  const { splits } = prices, latest = SEC ? await companyFinancials(symbol, splits) : publishedFigures(symbol, prices, day);
+  const stored = day ? undefined : storedCompany(symbol, undefined, splits);
+  const found = day ? figuresFrom(latest, filedCompany(symbol, splits) ?? NOT_STORED, yahooCount(symbol), day) : stored ? estimated(latest, stored) : latest;
+  return withAdjusted(found, adjustedShown(symbol, splits), day);
 }
 
 /** What a row says of the company itself. A receipt stands for some number of shares that isn't known. */
@@ -58,8 +64,11 @@ export function aboutCompany(company: Company | undefined, price: number, receip
   return { marketValue: company.shares && !receipt ? company.shares * price : null, description: company.industry || null };
 }
 
-async function infoOf(symbol: string): Promise<Pick<SymbolInfo, "name" | "receipt">> {
-  return INDEXES.find((i) => i.symbol === symbol) ?? (await allSymbols()).find((s) => s.symbol === symbol) ?? { name: symbol };
+async function infoOf(symbol: string): Promise<Pick<SymbolInfo, "name" | "receipt" | "fund">> {
+  const listed = INDEXES.find((i) => i.symbol === symbol) ?? (await allSymbols()).find((s) => s.symbol === symbol);
+  if (listed) return listed;
+  const fund = (await funds()).find((f) => f.symbol === symbol);
+  return fund ? fundInfo(fund) : { name: symbol };
 }
 
 async function indexRow(index: Pick<Row, "symbol" | "name">, bars: Bar[], day?: string): Promise<Row> {
@@ -70,13 +79,18 @@ async function indexRow(index: Pick<Row, "symbol" | "name">, bars: Bar[], day?: 
 export async function row(symbol: string, day?: string): Promise<Row> {
   const all = await history(symbol), prices = day ? historyOn(all, day) : all;
   if (!prices.bars.length) throw new HttpError(404, `${symbol} wasn't traded yet`);
-  const { name, receipt } = await infoOf(symbol);
-  if (INDEXES.some((i) => i.symbol === symbol)) return indexRow({ symbol, name }, prices.bars, day);
+  const { name, receipt, fund } = await infoOf(symbol);
+  if (symbol.startsWith("^")) return indexRow({ symbol, name }, prices.bars, day);
+  if (fund) return { symbol, name, ...priceFigures(prices.bars), epsChange: null, salesChange: null };
+  return { symbol, name, ...priceFigures(prices.bars), ...await companyRow(symbol, prices, receipt, day) };
+}
+
+async function companyRow(symbol: string, prices: History, receipt: boolean | undefined, day?: string): Promise<Omit<Row, "symbol" | "name" | keyof ReturnType<typeof priceFigures>>> {
   // The price columns still show if SEC can't be reached.
   const found = await figures(symbol, prices, day).catch(() => null);
   const last = found?.quarters.at(-1);
   return {
-    symbol, name, ...priceFigures(prices.bars), epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null,
+    epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null,
     ...(last?.epsFromLoss && { epsFromLoss: true }),
     ...(last?.epsEstimated && { epsEstimated: true }),
     ...(last && isMarked(last) && { epsOfficial: last.adjusted!.epsChange }),

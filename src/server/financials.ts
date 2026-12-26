@@ -5,6 +5,7 @@ import { collect, days, isYear, round, withDerivedQuarters, type Value } from ".
 import { ACCOUNTS, credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { OwnFile } from "./filing-facts.ts";
 import { withOneFooting } from "./one-footing.ts";
+import { quarterlyEps } from "./quarter-eps.ts";
 import { SALES_TAGS, salesOf } from "./sales.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
 
@@ -47,6 +48,9 @@ const AVERAGE_SHARES_TAGS = [
   "ifrs-full:AdjustedWeightedAverageShares",
   "ifrs-full:WeightedAverageShares",
 ];
+
+/** Those without what may become shares, where they're given. */
+const BASIC_SHARES_TAGS = [AVERAGE_SHARES_TAGS[2]!, AVERAGE_SHARES_TAGS[4]!, AVERAGE_SHARES_TAGS[1]!, AVERAGE_SHARES_TAGS[0]!, AVERAGE_SHARES_TAGS[3]!];
 
 /** An average count below this part of the shares outstanding is of one small class alone. */
 const ALL_CLASSES = 0.2;
@@ -263,15 +267,18 @@ export function financials(
   const sales = salesOf(data, currency);
   const income = collect(data, ANNUAL.netIncome, currency, null);
   const common = commonProfit(data, currency);
-  const quarters = periods(withDerivedQuarters(eps), withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)), withDerivedQuarters(income), common.quarters);
+  const own = quarterlyEps(eps, data, splits, currency, { income: COMMON_INCOME_TAGS, shares: BASIC_SHARES_TAGS });
+  const quarters = periods(own, withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)), withDerivedQuarters(income), common.quarters);
   const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear), common.years);
   const none = quarters.length === 0 && years.length === 0;
+  // A quarter without sales whose earnings can't be told keeps its place: the ones beside it don't follow each other.
+  const told = new Set(own.map((v) => v.end)), untold = withDerivedQuarters(eps).map((v) => v.end).filter((end) => !told.has(end));
   const missing = none ? [] : missingReports(data, reports);
   const annual = (r: Report) => r.form !== "10-Q";
   const dated = (list: Period[]) => list.map((p) => ({ ...p, announced: resultsDay(p.end, announcements, reports) }));
   return {
     // A year's report is also where the fourth quarter comes from.
-    quarters: dated(withGaps(quarters, missing.filter((r) => r.form.startsWith("10-")).map((r) => r.end))),
+    quarters: dated(withGaps(quarters, [...missing.filter((r) => r.form.startsWith("10-")).map((r) => r.end), ...untold])),
     years: dated(withGaps(years, missing.filter(annual).map((r) => r.end))),
     missing: missing.map((r) => ({ end: r.end, filed: r.filed, form: r.form })),
     note: none ? "SEC's filings give no earnings or sales for this company." : null,

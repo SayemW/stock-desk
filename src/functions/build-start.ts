@@ -1,7 +1,7 @@
-// What the host starts by the clock after a session: the daily build at GitHub, whose own timers come late or not
-// at all, and are switched off after 60 days in which nobody works on the repository.
-import { closesAt, isSession, newYork, OPENS } from "../shared/calendar.ts";
-import { isDue, SETTLED } from "../shared/night-due.ts";
+// What the host starts by the clock after a session: the first round and the daily build at GitHub, whose own timers come
+// late or not at all, and are switched off after 60 days in which nobody works on the repository.
+import { closedAt, closesAt, isSession, lastClosedSession, newYork, OPENS } from "../shared/calendar.ts";
+import { isDue, isFirstDue, isFirstStart, SETTLED } from "../shared/night-due.ts";
 import type { Env } from "./app.ts";
 
 /**
@@ -11,8 +11,8 @@ import type { Env } from "./app.ts";
  */
 export const BUILD_START = "17,37,57 0,3,6,9,12,18-23 * * *";
 
-/** This one workflow, on main, and nothing else: the key could start the others too. */
-const WORKFLOW = "https://api.github.com/repos/SayemW/stock-desk/actions/workflows/daily.yml";
+/** These two workflows, on main, and nothing else: the key could start the others too. */
+const WORKFLOWS = "https://api.github.com/repos/SayemW/stock-desk/actions/workflows/";
 const HOUR = 3_600_000;
 /** One start an hour, also after a build that failed at once: GitHub may send a mail for each. */
 const REST = 55 * 60_000;
@@ -27,8 +27,10 @@ function isUnderWay(now: number): boolean {
   return isSession(day) && minutes >= OPENS && minutes < closesAt(day) + SETTLED;
 }
 
-interface Run { status: string; conclusion: string | null; created_at: string }
+interface Run { status: string; conclusion: string | null; created_at: string; display_title?: string }
 export type Ask = (address: string, init: RequestInit) => Promise<Response>;
+
+export const headersFor = (key: string) => ({ authorization: `Bearer ${key}`, accept: "application/vnd.github+json", "user-agent": "stock-desk", "x-github-api-version": "2022-11-28" });
 
 /** What the night that is online is called; null where that can't be told. */
 async function nightOnline({ NIGHT, ADDRESS }: Env): Promise<string | null> {
@@ -45,23 +47,37 @@ function isEnough({ status, conclusion, created_at: made }: Run, now: number): b
   return now - Date.parse(made) < lasts;
 }
 
-/**
- * Starts the build where a night is due and no build is under way. What it returns goes into the
- * log: always words of ours, as GitHub's could hold anything. It never throws.
- */
-export async function startBuild(env: Env, now = Date.now(), ask: Ask = fetch): Promise<string | null> {
-  if (isUnderWay(now) || !isDue(await nightOnline(env), now)) return null;
-  if (!env.GITHUB_START) return "The build's start: GITHUB_START isn't set";
-  const headers = { authorization: `Bearer ${env.GITHUB_START}`, accept: "application/vnd.github+json", "user-agent": "stock-desk", "x-github-api-version": "2022-11-28" };
+/** Starts a workflow unless `isEnoughOf` says of its latest runs that there's no need. What it returns goes into the log: always words of ours, as GitHub's could hold anything. It never throws. */
+async function startAt(file: "daily.yml" | "first.yml", what: string, key: string | undefined, isEnoughOf: (runs: readonly Run[]) => boolean, ask: Ask): Promise<string | null> {
+  if (!key) return `${what}: GITHUB_START isn't set`;
+  const headers = headersFor(key);
   // Another address must never get the key.
-  const call = (path: string, init: RequestInit = {}) => ask(WORKFLOW + path, { ...init, headers, redirect: "manual", signal: AbortSignal.timeout(20_000) });
+  const call = (path: string, init: RequestInit = {}) => ask(WORKFLOWS + file + path, { ...init, headers, redirect: "manual", signal: AbortSignal.timeout(20_000) });
   try {
     const had = await call("/runs?branch=main&per_page=5");
     // If that can't be read it is started all the same: one too many ends in seconds.
-    const runs = had.ok ? (await had.json() as { workflow_runs: Run[] }).workflow_runs : [];
-    if (runs.some((run) => isEnough(run, now))) return null;
-    return `The build's start: ${(await call("/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) })).status}`;
+    if (isEnoughOf(had.ok ? (await had.json() as { workflow_runs: Run[] }).workflow_runs : [])) return null;
+    return `${what}: ${(await call("/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) })).status}`;
   } catch (error) {
-    return `The build's start: ${(error as Error).name}`;
+    return `${what}: ${(error as Error).name}`;
   }
+}
+
+/** Starts the build where a night is due and no build is under way. */
+export async function startBuild(env: Env, now = Date.now(), ask: Ask = fetch): Promise<string | null> {
+  if (isUnderWay(now) || !isDue(await nightOnline(env), now)) return null;
+  return startAt("daily.yml", "The build's start", env.GITHUB_START, (runs) => runs.some((run) => isEnough(run, now)), ask);
+}
+
+/** What the workflow calls a run that is to be sent (`run-name` in first.yml). One that only measures stands in nobody's way. */
+const SENT = "First round, send";
+
+/**
+ * Starts the first round some minutes after the bell. It's asked each minute, and looks further only in a few of them. One that
+ * ended without a night, as where Yahoo lacked the day, may be followed by another; one that comes twice waits for the first and then finds nothing to do.
+ */
+export async function startFirst(env: Env, now = Date.now(), ask: Ask = fetch): Promise<string | null> {
+  if (!isFirstStart(now) || !isFirstDue(await nightOnline(env), now, "begin")) return null;
+  const bell = closedAt(lastClosedSession(now)), isOpen = (run: Run) => run.display_title === SENT && run.status !== "completed" && Date.parse(run.created_at) >= bell;
+  return startAt("first.yml", "The first round's start", env.GITHUB_START, (runs) => runs.some(isOpen), ask);
 }

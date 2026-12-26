@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findBases } from "../src/shared/bases.ts";
+import { closedAt } from "../src/shared/calendar.ts";
 import type { Bar } from "../src/shared/types.ts";
 
 /** Made-up daily bars walking in straight lines through `points`: [days to get there, price]. */
@@ -94,4 +95,10 @@ test("a handle may dip under the cup's middle, and a day that only trades above 
   bars.push({ ...bars.at(-1)!, time: "2020-12-02", high: 96.6, close: 96.5 });
   const [base] = findBases(bars);
   assert.deepEqual([base!.type, base!.status, base!.pivot], ["cup with handle", "broken out", 96.3]);
+});
+
+test("a breakout's volume that is light so far isn't told until three the next morning in New York, and a heavy one at once", () => {
+  const bars = path(60, up, [15, 92], [20, 99], [1, 102]), last = bars.at(-1)!, average = bars.at(-2)!.volume;
+  const ratioAt = (volume: number, hours: number) => findBases([...bars.slice(0, -1), { ...last, volume }], closedAt(last.time) + hours * 3_600_000).at(-1)!.volumeRatio;
+  assert.deepEqual([ratioAt(average, 1), ratioAt(average, 10.9), ratioAt(average, 11.1), ratioAt(2 * average, 1)], [null, null, 1, 2]);
 });
