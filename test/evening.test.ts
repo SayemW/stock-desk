@@ -79,6 +79,46 @@ test("minutes after the bell nobody's turn comes, and where many would have to b
   assert.deepEqual(asked.whole, []);
 });
 
+test("minutes after the bell the closes that still move are the later ones at the end, for a stock fetched whole too", async () => {
+  const kept = keptOf(), early = new Map(yahoo), [short, alone, still] = [names[3]!, names[4]!, names[5]!];
+  kept.delete(alone);
+  // The closing auction comes in while the opens are asked for.
+  const auction = () => { for (const s of [short, alone]) change(s, (all) => all.with(-1, { ...early.get(s)!.bars.at(-1)!, close: early.get(s)!.bars.at(-1)!.close + 0.5, volume: 9000 })); };
+  const { whole, changed } = await takeEvening(names, SESSION, kept, "first", { ...source, five: (some) => { const answer = source.five(some); auction(); return answer; } });
+  assert.deepEqual([asked.whole, [...whole.keys()], changed.size], [[alone, alone], [alone], 99]);
+  for (const s of [short, alone, still]) assert.deepEqual(barsOf(s).at(-1), yahoo.get(s)!.bars.at(-1), s);
+  // An evening's prices are settled, so it asks once.
+  asked.months = 0;
+  await takeEvening(names, SESSION, keptOf(), "evening", source);
+  assert.equal(asked.months, 5);
+});
+
+test("where Yahoo refuses to be asked once more, the first round goes on with the closes that it has", async (t) => {
+  // It waits a minute before it asks again.
+  t.mock.method(globalThis, "setTimeout", (then: () => void) => setImmediate(then));
+  const early = new Map(yahoo);
+  let refuses = false;
+  const refused = () => Promise.reject(new HttpError(429, "too many"));
+  const { changed } = await takeEvening(names, SESSION, keptOf(), "first", { ...source, month: (some) => {
+    const answer = refuses ? refused() : source.month(some);
+    // Only the first look at all of them is answered.
+    refuses ||= asked.months === 5;
+    return answer;
+  } });
+  assert.deepEqual([asked.months, asked.whole, changed.size], [5, [], 100]);
+  for (const s of names) assert.deepEqual(barsOf(s).at(-1), early.get(s)!.bars.at(-1), s);
+  // The same for one fetched whole, whose close had moved by the end.
+  const kept = keptOf(), symbol = names[4]!, had = early.get(symbol)!.bars.at(-1)!;
+  kept.delete(symbol);
+  refuses = false;
+  const { whole } = await takeEvening(names, SESSION, kept, "first", {
+    ...source, whole: (s, stored) => (refuses ? Promise.reject(new Error("Yahoo answered 500")) : source.whole(s, stored)),
+    five: (some) => { const answer = source.five(some); refuses = true; change(symbol, () => early.get(symbol)!.bars.with(-1, { ...had, close: had.close + 0.5 })); return answer; },
+  });
+  assert.equal(whole.get(symbol)!.bars.at(-1)!.close, had.close);
+  assert.equal(barsOf(symbol).at(-1)!.close, had.close);
+});
+
 test("an ordinary evening: a day for each stock by a few questions, and a twentieth whole", async () => {
   const { whole, changed } = await takeEvening(names, SESSION, keptOf(), "evening", source);
   assert.deepEqual([asked.months, asked.fives, asked.whole.length, whole.size, changed.size], [5, 19, 5, 5, 95]);

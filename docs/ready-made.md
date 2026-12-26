@@ -136,7 +136,8 @@ It's made by `scripts/night.ts` with a third argument, the folder where `scripts
 done: the night's name then ends in `-early`, its figures are those of the release before, and it still counts as due.
 
 **The round minutes after the bell** (`first.yml`, `night.ts` with `first`) goes the short way over the history of the session before, with that session's
-figures. Its volumes are those of its answers, as of soon after the close and too low; each later round has newer ones, and the morning's the final ones. Its name ends in `-first`, and it adds nothing to the history. It may begin from 5 to 25
+figures. Many closes still move in those minutes, as the closing auction and the last trades reach Yahoo late: so all closes are asked for again before the opens and
+at the end, and the log says how many had moved. Its volumes are those of its answers, as of soon after the close and too low; each later round has newer ones, and the morning's the final ones. Its name ends in `-first`, and it adds nothing to the history. It may begin from 5 to 25
 minutes after the close and is sent within the hour (`isFirstDue` in `src/shared/night-due.ts`); the early night then comes in its place. If anything goes wrong there is
 none, and the evening goes on as without it. The host's clock starts it (`startFirst` in `src/functions/build-start.ts`), up to five times until one is under way. With `measure` it sends nothing, but counts how many closes and ratings the evening's exact prices change (`scripts/rounds.ts`): the clock starts one beside each round, on a machine of its own, which the round doesn't wait for. And `rehearse` tries all of it at an hour without trading.
 
