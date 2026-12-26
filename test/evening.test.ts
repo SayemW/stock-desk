@@ -79,6 +79,20 @@ test("minutes after the bell nobody's turn comes, and where many would have to b
   assert.deepEqual(asked.whole, []);
 });
 
+test("minutes after the bell the closes that still move are the later ones at the end, for a stock fetched whole too", async () => {
+  const kept = keptOf(), early = new Map(yahoo), [short, alone, still] = [names[3]!, names[4]!, names[5]!];
+  kept.delete(alone);
+  // The closing auction comes in while the opens are asked for.
+  const auction = () => { for (const s of [short, alone]) change(s, (all) => all.with(-1, { ...early.get(s)!.bars.at(-1)!, close: early.get(s)!.bars.at(-1)!.close + 0.5, volume: 9000 })); };
+  const { whole, changed } = await takeEvening(names, SESSION, kept, "first", { ...source, five: (some) => { const answer = source.five(some); auction(); return answer; } });
+  assert.deepEqual([asked.whole, [...whole.keys()], changed.size], [[alone, alone], [alone], 99]);
+  for (const s of [short, alone, still]) assert.deepEqual(barsOf(s).at(-1), yahoo.get(s)!.bars.at(-1), s);
+  // An evening's prices are settled, so it asks once.
+  asked.months = 0;
+  await takeEvening(names, SESSION, keptOf(), "evening", source);
+  assert.equal(asked.months, 5);
+});
+
 test("an ordinary evening: a day for each stock by a few questions, and a twentieth whole", async () => {
   const { whole, changed } = await takeEvening(names, SESSION, keptOf(), "evening", source);
   assert.deepEqual([asked.months, asked.fives, asked.whole.length, whole.size, changed.size], [5, 19, 5, 5, 95]);

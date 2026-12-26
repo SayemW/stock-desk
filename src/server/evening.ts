@@ -16,6 +16,7 @@ import { newYork, sessionBefore } from "../shared/calendar.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { monthUrl, readSpark, SPARK_MOST, yahooName, withHead, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
+import { isSame } from "../shared/yahoo-chart.ts";
 import { hasVolume, NOT_KNOWN, wholeShares } from "../shared/volume.ts";
 
 /** Where prices come from; the tests have their own. */
@@ -179,6 +180,43 @@ function tell(session: string, alone: ReadonlyMap<string, Reason>, { whole, chan
   console.log(`Prices up to ${session}: the day added to ${added} stocks; ${whole.size} fetched whole: ${[...counts].map(([why, all]) => `${all.length} ${REASONS[why]}`).join(", ") || "none"}`);
 }
 
+/** The session's day of each stock by the short answer of now, where it has all of it. */
+async function daysNow(symbols: readonly string[], session: string, month: Source["month"]): Promise<Map<string, RawBar>> {
+  const now = new Map<string, RawBar>();
+  for (let at = 0; at < symbols.length; at += SPARK_MOST) {
+    const some = symbols.slice(at, at + SPARK_MOST), months = readMonth(await month(some), session);
+    for (const symbol of some) {
+      const day = months.get(yahooName(symbol))?.day;
+      if (day) now.set(symbol, day);
+    }
+  }
+  return now;
+}
+
+/**
+ * Minutes after the bell many closes still move, as the closing auction and the last trades come late. So the short answer is asked
+ * once more: each new day gets what it says by now, and keeps its open. Gives the stocks of `whole` that have another close by now.
+ */
+async function settle(session: string, { whole, changed }: Prices, month: Source["month"]): Promise<string[]> {
+  const days = await daysNow([...changed.keys(), ...whole.keys()], session, month), far: string[] = [];
+  let moved = 0;
+  for (const [symbol, now] of days) {
+    const before = (changed.get(symbol) ?? whole.get(symbol)!.bars).findLast((b) => b.time === session);
+    if (before?.close !== now.close) moved++;
+    if (!before || !isSame(before.close, now.close)) far.push(symbol);
+    if (changed.has(symbol)) changed.set(symbol, [widened({ ...now, open: before?.open ?? null })]);
+  }
+  console.log(`Asked once more: ${moved} of ${days.size} stocks have another close by now, ${far.length} of them by more than a rounding`);
+  return far.filter((symbol) => whole.has(symbol));
+}
+
+/** The opens, with the closes asked for before them, as one is taken only beside the same close, and after them, as they take minutes. */
+async function takeSettled(session: string, kept: ReadonlyMap<string, RawStock>, prices: Prices, source: Source): Promise<void> {
+  await settle(session, prices, source.month);
+  await takeOpens(prices.changed, session, source.five);
+  await takeWhole(await settle(session, prices, source.month), session, kept, source, prices.whole);
+}
+
 type Way = "evening" | "again" | "first";
 /** Some 200 on an ordinary day, for a dividend that may be due or a day that the short answer lacks. This many take six minutes. */
 const MOST_ALONE = 900;
@@ -193,11 +231,11 @@ function turnOf(way: Way, asked: readonly string[], alone: ReadonlyMap<string, R
  * Brings the prices of `symbols` up to `session`: into the store of this machine, put right, and gives what the kept
  * history takes, as Yahoo has it. `kept` is what there was before, empty for none. Where the history has the session
  * already (`again`), as in the evening's second stage, only stocks without that day are asked for: some didn't trade, and some couldn't be had before.
- * `first` is for minutes after the bell: nobody's turn comes, and where many would have to be fetched whole it ends with an error.
+ * `first` is for minutes after the bell: the closes are asked for again at the end, nobody's turn comes, and where many would have to be fetched whole it ends with an error.
  */
 export async function takeEvening(symbols: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, way: Way = "evening", source: Source = YAHOO): Promise<Prices> {
   const asked = symbols.filter((s) => kept.has(s)), whole: Prices["whole"] = new Map();
-  const { alone, changed } = await lookAtAll(way === "again" ? asked.filter((s) => kept.get(s)!.bars.at(-1)?.time !== session) : asked, session, kept, patient(source.month));
+  const month = patient(source.month), { alone, changed } = await lookAtAll(way === "again" ? asked.filter((s) => kept.get(s)!.bars.at(-1)?.time !== session) : asked, session, kept, month);
   for (const symbol of symbols) if (!kept.has(symbol)) alone.set(symbol, "new");
   const turn = turnOf(way, asked, alone, kept, session);
   for (const symbol of turn) alone.set(symbol, "turn");
@@ -208,7 +246,8 @@ export async function takeEvening(symbols: readonly string[], session: string, k
     await takeWhole(rest, session, kept, source, whole);
   }
   for (const symbol of whole.keys()) changed.delete(symbol);
-  await takeOpens(changed, session, source.five);
+  if (way === "first") await takeSettled(session, kept, { whole, changed }, { ...source, month });
+  else await takeOpens(changed, session, source.five);
   // One that couldn't be had goes on with what there was of it.
   for (const symbol of asked.filter((s) => !whole.has(s))) keep(symbol, kept.get(symbol)!, changed.get(symbol) ?? []);
   await openAgain(session, kept, source, whole);
