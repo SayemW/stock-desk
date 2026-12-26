@@ -33,7 +33,7 @@ export const SALES_LABELS = [
 /** The way tried, by the variable LABELS: "today" (as on main), "first" on the list for each period, "own" (the label with most of the latest periods, all through),
  * "late" (the label of the newest quarterly report, all through), "mix" (as "late", banks by interest and the rest first), "foot" (as "mix", with main's look at years filed anew). */
 const LABELS = process.env.LABELS ?? "today";
-export const way: { is: string; banks: boolean; footing: boolean } = { is: LABELS === "today" ? "old" : LABELS === "mix" || LABELS === "foot" || LABELS === "face" ? "late" : LABELS, banks: LABELS !== "late", footing: LABELS === "foot" || LABELS === "face" };
+export const way: { is: string; banks: boolean; footing: boolean } = { is: LABELS === "today" ? "old" : LABELS === "mix" || LABELS === "foot" || LABELS === "face" ? "late" : LABELS, banks: LABELS === "mix" || LABELS === "foot" || LABELS === "face", footing: LABELS === "foot" || LABELS === "face" };
 
 /** The mark of a bank's income statement, as EdgarTools has it. There, what customers pay under contracts is one line of fees. */
 const BANK = "us-gaap:NoninterestIncome", INTEREST = ["us-gaap:InterestIncomeExpenseNet", "us-gaap:InterestRevenueExpenseNet"];
