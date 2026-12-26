@@ -262,9 +262,10 @@ function isOpen({ rows, older = [] }: Kept): (one: Said) => boolean {
 
 /**
  * What the sixth reader may read otherwise than the fifth: a sentence, which could be of another period or of a part of
- * the earnings, a figure alone, which could be from a table of the year before, and what was left open.
+ * the earnings, a figure alone, which could be from a table of the year before, what was left open, and fee-related
+ * earnings, which are such a part.
  */
-const isOpenOfFifth = ({ how }: Said) => how.startsWith("not sure") || how.includes("One side only");
+const isOpenOfFifth = ({ how }: Said) => how.startsWith("not sure") || how.includes("One side only") || /\bfee[- ]related\b/i.test(how);
 
 /** Without the releases that are to be read once more by themselves. Until then all that was kept is still shown. */
 function withoutOpen(kept: Kept, reader: unknown): Kept {

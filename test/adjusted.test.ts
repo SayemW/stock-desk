@@ -217,7 +217,7 @@ test("what the fourth reader left open is read once more by itself, and shown un
   assert.equal(outcomes().size, 1);
   // Of the fifth's also what a sentence gave, but not what only equals the official figure.
   const open = (how: string, pair = one.pair) => (as(5, { how, pair }), outcomes().size === 0);
-  assert.deepEqual([open("In the text: One side only: a sentence"), open("One side only: Adjusted EPS"), open("not sure: no date"), open("Adjusted: Diluted EPS", one.official), open("Adjusted diluted EPS")], [true, true, true, false, false]);
+  assert.deepEqual([open("In the text: One side only: a sentence"), open("One side only: Adjusted EPS"), open("not sure: no date"), open("Fee-Related Earnings per Adjusted Share"), open("Adjusted: Diluted EPS", one.official), open("Adjusted diluted EPS")], [true, true, true, true, false, false]);
 });
 
 test("adjusted figures many times the official ones in every quarter aren't taken, and aren't read again for it", async () => {
