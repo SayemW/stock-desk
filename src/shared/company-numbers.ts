@@ -115,10 +115,14 @@ function yearFigures(company: Company, year: Period | null) {
   };
 }
 
-/** After tax: the latest quarter's, and the last fiscal year's for a company without a recent quarter, as many from abroad. */
+/** After tax: the latest quarter's, and the last fiscal year's where there's no recent one, as for many from abroad, or its sales or
+    profit are missing. One without sales has no margin: the year's would hide that. */
 function netMargin({ quarters, annual }: Company, year: Period | null, today: number): Pick<CompanyNumbers, "netMargin" | "isYearMargin"> {
   const latest = quarters.at(-1);
-  if (latest && isRecent(latest.end, today, 200)) return { netMargin: latest.margin ?? null };
+  if (latest && isRecent(latest.end, today, 200)) {
+    if (latest.margin != null) return { netMargin: latest.margin };
+    if (latest.sales != null && latest.sales <= 0) return { netMargin: null };
+  }
   const ofYear = year && percentOf(annual.netIncome, year.sales);
   return ofYear === null ? { netMargin: null } : { netMargin: ofYear, isYearMargin: true };
 }

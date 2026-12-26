@@ -47,7 +47,10 @@ test("without a recent quarter the after-tax margin is the last fiscal year's an
   assert.deepEqual(margin({}), [13, undefined]);
   assert.deepEqual(margin({ quarters: [] }), [10, true], "one that reports by the year alone");
   assert.deepEqual(margin({ quarters: company.quarters.slice(0, 2) }), [10, true], "its latest quarter ended in March");
-  assert.deepEqual(margin({ quarters: [period("2026-09-30", 1, 0)] }), [null, undefined], "a quarter without sales isn't filled with a year");
+  const quarter = period("2026-09-30", 1, 250);
+  assert.deepEqual(margin({ quarters: [{ ...quarter, sales: null }] }), [10, true], "its sales are missing");
+  assert.deepEqual(margin({ quarters: [quarter] }), [10, true], "its profit is missing");
+  assert.deepEqual(margin({ quarters: [{ ...quarter, sales: 0 }] }), [null, undefined], "a quarter without sales isn't filled with a year");
   assert.deepEqual(margin({ quarters: [], years: [period("2024-12-31", 1, 700)] }), [null, undefined], "too long ago");
 });
 
