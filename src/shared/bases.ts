@@ -1,6 +1,7 @@
 // Finds bases (consolidations after an advance) in daily bars, and the breakouts from them.
 // Each day is judged from the days before it, so the answer for a past day never depends on what
 // came later. The thresholds are a first choice, not a standard.
+import { newYork } from "./calendar.ts";
 import type { Bar } from "./types.ts";
 import { hasVolume, shares } from "./volume.ts";
 
@@ -142,11 +143,15 @@ function describe(bars: Bar[], [start, end]: [number, number], s: Shape, status:
   };
 }
 
-/** Volume only grows through a day: heavy so far is heavy, but light so far says nothing. */
-function breakoutVolume(bar: Bar, average: number | null): number | null {
+/** From three in New York the next morning on Yahoo has all of a day's volume. */
+const FINAL = 3 * 3_600_000;
+const isFinal = (day: string, now: number) => newYork(now - FINAL).day > day;
+
+/** Volume only grows through a day and its evening: heavy so far is heavy, but light so far says nothing. */
+function breakoutVolume(bar: Bar, average: number | null, now: number): number | null {
   // A price that broke out was traded: a volume of 0 isn't known.
   const ratio = average ? shares(bar.volume) / average || null : null;
-  return bar.partial && ratio !== null && isLight(ratio) ? null : ratio;
+  return ratio !== null && isLight(ratio) && (bar.partial || !isFinal(bar.time, now)) ? null : ratio;
 }
 
 /** The high to measure from after day `i`, which broke out of nothing; `s` is what the days before it make. */
@@ -169,7 +174,7 @@ function test(base: Base, bar: Bar): boolean {
 const countOf = (bar: Bar | undefined) => Number(!!bar && hasVolume(bar));
 
 /** All bases broken out of, oldest first, then the one forming now if there is one. */
-export function findBases(bars: Bar[]): Base[] {
+export function findBases(bars: Bar[], now = Date.now()): Base[] {
   const found: Base[] = [];
   let start = 0; // the high the current base would hang from
   let stage = 0;
@@ -187,7 +192,7 @@ export function findBases(bars: Bar[]): Base[] {
     const s = shape(bars, start, i - 1);
     if (s && bar.close > buyPoint(s) && advanced(bars, start)) {
       stage++;
-      found.push({ ...describe(bars, [start, i], s, "broken out", stage), volumeRatio: breakoutVolume(bar, average) });
+      found.push({ ...describe(bars, [start, i], s, "broken out", stage), volumeRatio: breakoutVolume(bar, average, now) });
       start = i;
     } else start = nextStart(bars, start, i, s);
   }

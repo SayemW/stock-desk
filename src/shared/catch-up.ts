@@ -5,8 +5,13 @@ import type { SparkDay } from "./spark.ts";
 import type { Bar } from "./types.ts";
 import { daysAfter, daysBetween } from "./periods.ts";
 import { KEPT } from "./past-day.ts";
-import { hasVolume, NOT_KNOWN } from "./volume.ts";
+import { hasVolume } from "./volume.ts";
 import { isSame } from "./yahoo-chart.ts";
+
+/** From three in New York the next morning on the source has all of a day's volume. */
+const MENDED = 3 * 3_600_000;
+/** The latest session whose volumes are final. Those of an evening can still change. */
+export const mendedSession = (now: number) => sessionBefore(newYork(now - MENDED).day);
 
 /** Sessions that the answer for a month surely reaches. */
 const MONTH = 18;
@@ -21,7 +26,7 @@ export const isCut = (bars: readonly { time: string }[], firstTrade: string | nu
 export interface Lack {
   /** Sessions after its last whole day; Infinity where a month doesn't reach that day. */
   behind: number;
-  /** Sessions before that which are missing, or whose volume the source has lost. */
+  /** Sessions before that which are missing, or whose volume isn't known. */
   gaps: string[];
 }
 
@@ -34,16 +39,15 @@ export function lastSessions(due: string, count = MONTH): string[] {
 
 /**
  * What `bars` lack up to the last of `sessions`; null for nothing. A day without its open isn't a gap: the round brings that.
- * Nor is one whose volume is only to come (`NOT_KNOWN`): all have that each evening, and settle-volumes.ts asks for them.
  * One by its hours has no volume and stays a gap, so a lost day still counts as lost (`lostDays`) once half of the stocks have it filled in.
  */
 export function lackOf(bars: readonly Bar[], sessions: readonly string[]): Lack | null {
-  const isLost = (bar: Bar) => bar.volume !== NOT_KNOWN && !hasVolume(bar), due = sessions.at(-1)!, last = bars.findLast((b) => !b.partial && b.time <= due);
+  const due = sessions.at(-1)!, last = bars.findLast((b) => !b.partial && b.time <= due);
   if (!last || last.time < sessions[0]!) return { behind: Infinity, gaps: [] };
   const had = new Map(bars.slice(-2 * sessions.length).map((b) => [b.time, b]));
   // Before its first day of trading nothing is missing.
-  const gaps = sessions.filter((day) => day > bars[0]!.time && day < last.time && (!had.has(day) || isLost(had.get(day)!)));
-  if (last.time !== bars[0]!.time && isLost(last)) gaps.push(last.time);
+  const gaps = sessions.filter((day) => day > bars[0]!.time && day < last.time && !(had.has(day) && hasVolume(had.get(day)!)));
+  if (last.time !== bars[0]!.time && !hasVolume(last)) gaps.push(last.time);
   const behind = sessions.filter((day) => day > last.time).length;
   return behind || gaps.length ? { behind, gaps } : null;
 }
@@ -90,15 +94,14 @@ export function planOf(symbols: readonly string[], lacks: ReadonlyMap<string, La
 /**
  * `bars` with the session `due` from the short form, which is about `day`; null where that can't be right and the stock
  * has to be asked for by itself. The close it names for the day before has to be the stored one: after a split or a
- * correction it isn't. The open isn't in there, and 0 says so. The volume there is that of soon after the close, up to 14%
- * too low for good, so the day's stays not known.
+ * correction it isn't. The open isn't in there, and 0 says so, as it does for a volume.
  */
 export function withShortDay(bars: readonly Bar[], due: string, day: string, { price, high, low, volume, previousClose }: SparkDay): Bar[] | null {
   const stored = bars.filter((b) => b.time < due), last = stored.at(-1);
   if (day !== due || last?.time !== sessionBefore(due) || !previousClose || !isSame(previousClose, last.close)) return null;
   if (!high || !low || volume === null) return null;
   const bar = { time: due, open: 0, high: Math.max(high, price), low: Math.min(low, price), close: price, volume };
-  return hasVolume(bar) ? [...stored, { ...bar, volume: NOT_KNOWN }] : null;
+  return hasVolume(bar) ? [...stored, bar] : null;
 }
 
 /**

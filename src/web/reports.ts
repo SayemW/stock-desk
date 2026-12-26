@@ -1,6 +1,7 @@
 // The picker that puts a report in the table in place of the list.
 import { lastScreenDates, setupScreens } from "./screen-list.ts";
 import { readStocksOf } from "../shared/industry.ts";
+import { REPORTS } from "../shared/reports.ts";
 import { reportRow, ROW_MEASURES } from "../shared/report-rows.ts";
 import type { Report, Row } from "../shared/types.ts";
 import { evaluateScreen, scarce } from "./run-screen.ts";
@@ -17,7 +18,7 @@ async function runScreen(screen: SavedScreen, active: () => boolean): Promise<Re
   const { id, name, rules } = screen, gone = goneFrom(screen, readScreens());
   if (!rules.length) throw new Error(gone);
   const result = await evaluateScreen(rules, ROW_MEASURES, active, [id]);
-  const few = [...scarce(result)].map((i) => describe(rules[i]!));
+  const missing = [...scarce(result)].map((i) => rules[i]!), few = missing.map(describe);
   const there = result.waiting && (await loadLater()).stillComing(result, rules);
   return { scarce: [gone, there || (few.length && `Hardly any stock has a figure for: ${few.join("; ")}`)].filter(Boolean).join(" · "), title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.expected ?? result.total, complete: !!result.asOf && !result.expected };
 }
@@ -40,47 +41,52 @@ function offerStocksOf(picker: HTMLSelectElement, report: string) {
   picker.querySelector(":scope > option:last-of-type")!.after(el("option", about.name, { value: report, "data-stocks-of": "" }));
 }
 
-/** `own` are those that need no server: each fills the table itself and gives the line that says what it is. */
-export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[], column?: string) => void, leave: () => void, own: Readonly<Record<string, () => string | Promise<string>>> = {}) {
+/** The line is cut short where there is no room; pointing at it shows the rest. */
+const sayer = (title: HTMLElement) => (text: string, full = text) => {
+  title.textContent = text;
+  title.title = full;
+  title.setAttribute("aria-label", full);
+};
+
+/** `own` are those that need no server: each fills the table itself and gives the line that says what it is. `again` where only its figures are newer. */
+export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show: (rows: Row[], column?: string, again?: boolean) => void, leave: () => void, own: Readonly<Record<string, (again: boolean) => string | Promise<string>>> = {}) {
   const findScreen = setupScreens(picker);
-  let request = 0;
-  // The line is cut short where there is no room; pointing at it shows the rest.
-  const say = (text: string, full = text) => {
-    title.textContent = text;
-    title.title = full;
-    title.setAttribute("aria-label", full);
-  };
+  let request = 0, isThere = false;
+  const say = sayer(title);
   const close = () => {
     request++;
     picker.value = "";
     localStorage.removeItem(KEPT);
     say("");
   };
-  const run = async () => {
+  /** Newer ratings are there. What is shown stays until its successor is, and where that can't be had. */
+  const follow = () => { if (picker.value) void run(isThere); };
+  const run = async (again = false) => {
     const name = picker.value;
-    if (!name) {
-      close();
-      return leave();
-    }
+    if (!name) { close(); return leave(); }
     localStorage.setItem(KEPT, name);
     const current = ++request;
     const screen = findScreen(name);
-    if (!own[name]) show([]);
-    say("Loading…");
+    if (!again) {
+      isThere = false;
+      if (!own[name]) show([]);
+      say("Loading…");
+    }
     try {
-      const line = await own[name]?.();
-      if (line !== undefined) return current === request ? say(line) : undefined;
-      const report = await load(name, screen, () => current === request);
+      const line = await own[name]?.(again);
+      const report = line === undefined ? await load(name, screen, () => current === request) : null;
       if (current !== request) return;
-      show(report.rows, report.column);
+      isThere = true;
+      if (!report) return say(line!);
+      show(report.rows, report.column, again);
       say(...caption(report, !!screen));
     } catch (error) {
-      if (current !== request) return;
+      if (current !== request || again) return;
       show([]);
       say((error as Error).message);
     }
   };
-  picker.onchange = run;
+  picker.onchange = () => run();
   return {
     close,
     /** What was in the table when the page was left, if it's still there. */
@@ -99,6 +105,7 @@ export function makeReports(picker: HTMLSelectElement, title: HTMLElement, show:
     /** Any report, or the one named. */
     showing: (name = picker.value) => name !== "" && picker.value === name,
     run,
+    follow,
   };
 }
 
@@ -112,7 +119,9 @@ export function caption(report: Report & { scarce?: string }, screen: boolean): 
   const waiting = report.rows.filter((r) => r.awaiting).length;
   const without = waiting ? `${waiting} without the new figures yet` : "";
   // Said in the longer one too, as the line can be cut short.
-  const more = [without, report.scarce].filter(Boolean);
+  // On no evening do all stocks trade less than usual.
+  const unknown = report.title === REPORTS["volume-leaders"] && covered && !report.rows.length ? "The day's volumes aren't known" : "";
+  const more = [without, unknown, report.scarce].filter(Boolean);
   return [
     [complete ? "" : `Partial${covered < expected ? `: ${part} stocks` : ""}`, ...more].filter(Boolean).join(" · "),
     [`${report.title}: ${report.rows.length} found ${coverage}`, ...more, report.asOf].join(" · "),

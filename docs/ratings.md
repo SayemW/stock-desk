@@ -42,15 +42,20 @@ Each company’s position on each measure contributes to its EPS Rating.
 | Annualized growth over five years | 1 |
 | How steadily earnings have run | 2 |
 
+Quarterly changes and three-year growth go by the company's adjusted earnings
+where its releases give them for both sides, and else by the official (GAAP)
+ones. The year before is what the company first gave for it, as on the page;
+the three-year growth adds up what the releases of each time say. Five-year growth and the last row always use the official ones.
+
 A missing three-year growth rate receives the tenth percentile. Other missing
 inputs drop out. After a loss, the denominator for quarterly change is the
 absolute value of the earlier EPS. A move from −$0.28 to $0.07 is a 125%
 improvement. A zero denominator leaves the change blank.
 
-The last one is how closely consecutive four-quarter EPS totals follow a
-straight line. It counts inside the EPS Rating only and isn't shown by
-itself. Even declining earnings can be steady. The calculation needs at least five totals and at
-least one positive total. See [data and estimates](data.md).
+The last row is how closely consecutive four-quarter EPS totals follow a
+straight line. It counts inside the EPS Rating only and isn't shown by itself.
+Even declining earnings can be steady. The calculation needs at least five
+totals and at least one positive total. See [data and estimates](data.md).
 
 ## Sales, margins and return on equity
 

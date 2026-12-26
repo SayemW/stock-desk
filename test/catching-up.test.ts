@@ -10,7 +10,7 @@ import { PRICE_READING } from "../src/server/yahoo.ts";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
 import { lastSessions } from "../src/shared/catch-up.ts";
 import { companyNumbers } from "../src/shared/company-numbers.ts";
-import { hasVolume, NOT_KNOWN } from "../src/shared/volume.ts";
+import { hasVolume } from "../src/shared/volume.ts";
 import type { Bar, Company, History } from "../src/shared/types.ts";
 
 const DUE = "2026-12-23", NOW = closedAt(DUE) + 3 * 3_600_000, DAYS = [DUE];
@@ -83,8 +83,7 @@ beforeEach(() => {
 });
 /** Its next dividend is about due. */
 const payer = (symbol: string) => db.prepare("UPDATE prices SET dividends = ? WHERE symbol = ?").run(JSON.stringify(["2026-03-24", "2026-06-23", "2026-09-22"].map((date) => ({ date, amount: 1 }))), symbol);
-const closesOf = (symbol: string) => barsOf(symbol).map((b) => [b.time, b.close, b.volume]);
-const isRight = (symbol: string) => assert.deepEqual(closesOf(symbol), yahoo.get(symbol)!.map((b, i, { length }) => [b.time, b.close, i === length - 1 && barsOf(symbol).at(-1)!.volume === NOT_KNOWN ? NOT_KNOWN : b.volume]), symbol);
+const isRight = (symbol: string) => assert.deepEqual(barsOf(symbol).map((b) => [b.time, b.close, b.volume]), yahoo.get(symbol)!.map((b) => [b.time, b.close, b.volume]), symbol);
 
 test("an ordinary day takes a request for 20 stocks and a twentieth of them whole", async () => {
   store("2026-12-22");
@@ -294,9 +293,10 @@ test("a last trade that Yahoo named too late is put right an hour later", async 
 
 test("once the next session has begun, a stock without the day is asked for by itself, and only once", async (t) => {
   store("2026-12-22");
+  // What is stored carries the clock's time, so the evening before needs its own: by the real one it's past the bell of the 24th for good.
+  const noon = closedAt("2026-12-24") - 2 * 3_600_000, given = { ...steps, ...atNight([]), now: noon }, clock = t.mock.method(Date, "now", () => NOW);
   await catchUp(NAMES, { ...steps, ...atNight([], false) });
-  const noon = closedAt("2026-12-24") - 2 * 3_600_000, given = { ...steps, ...atNight([]), now: noon };
-  t.mock.method(Date, "now", () => noon);
+  clock.mock.mockImplementation(() => noon);
   asked = [];
   await catchUp(NAMES, given);
   assert.deepEqual([count("month") + count("whole"), count("latest")], [40, 0]);
@@ -392,7 +392,7 @@ test("an app closed after the first round has that day once more with the next o
   for (const [symbol, bars] of whole) yahoo.set(symbol, bars.filter((b) => b.time <= before).map((b) => (b.time === before ? { ...b, volume: b.volume / 2 } : b)));
   seconds.close = closedAt(before) / 1000;
   await lookAt(t, minutes + 6);
-  assert.equal(barsOf("C0").at(-1)!.volume, NOT_KNOWN);
+  assert.equal(barsOf("C0").at(-1)!.volume, whole.get("C0")!.at(-2)!.volume / 2);
   for (const [symbol, bars] of whole) yahoo.set(symbol, bars);
   seconds.close = closedAt(DUE) / 1000;
   for (const minutes of [6, 80]) await lookAt(t, minutes);

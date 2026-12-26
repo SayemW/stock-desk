@@ -3,11 +3,12 @@
 import { alertChecks, markMet, saveChecked, waitingAlerts, type Waiting } from "./alert-store.ts";
 import { onlineOf, type Env } from "./app.ts";
 import { pastDays } from "./limits.ts";
-import { days, minutes } from "./prices.ts";
+import { days, daysBefore, minutes } from "./prices.ts";
 import { ruleOf } from "../server/online.ts";
 import { tagOf } from "../shared/alerts.ts";
+import { pastReports } from "./report.ts";
 import { pastPush, inLine, sendNext, type Message, type Sent } from "./push.ts";
-import { checkAlerts, turn, type Known, type Met, type Source } from "../shared/alert-check.ts";
+import { askedOnce, checkAlerts, turn, type Known, type Met, type Source } from "../shared/alert-check.ts";
 import { easternTime } from "../shared/eastern.ts";
 import { phaseAt, settledAt } from "../shared/live.ts";
 import { FORM, formOf, type KnownFile } from "../shared/ready.ts";
@@ -92,7 +93,7 @@ const SETTLED = 20_000;
 /** How long to wait before a check, in ms. Right on the minute, a price that only touched a level would show at the next check. */
 export const untilSettled = (now: number) => Math.max(0, SETTLED - (now % 60_000));
 
-export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, minutes }) {
+export function makeTimed(source: Pick<Source, "days" | "minutes" | "others"> = { days, minutes, others: askedOnce((symbol) => daysBefore(symbol)) }) {
   const memory: Memory = {};
 
   async function alertsOf(env: Env, version: number): Promise<Waiting[]> {
@@ -121,11 +122,11 @@ export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, min
       return nothing;
     }
     const looked = new Set(stocks), alerts = all.filter((a) => looked.has(a.symbol)), file = await knownOf(env);
-    const found = await checkAlerts(alerts, { ...source, known: (symbol) => file && readKnown(file, symbol) }, now);
+    const found = await checkAlerts(alerts, { ...source, ...(!file && { others: undefined }), known: (symbol) => file && readKnown(file, symbol) }, now);
     const met = inTurns(found.met), first = met.slice(0, MOST_MET), failed = await tell(env, first, now);
     // Without any prices nothing was compared. In the evening it goes on until all is looked at and told.
     const isWhole = file !== null || alerts.every((a) => a.kind === "price");
-    const isDone = phaseAt(now) === "open" || (first.length === met.length && !failed && isWhole);
+    const isDone = phaseAt(now) === "open" || (first.length === met.length && !failed && isWhole && !found.later.length);
     if (found.failed.length < alerts.length && isDone) await saveChecked(env.DB, now);
     return { stocks: stocks.length, met: first.length - failed, later: met.length - first.length, failed: found.failed.length + failed };
   }
@@ -144,7 +145,7 @@ export function makeTimed(source: Pick<Source, "days" | "minutes"> = { days, min
     /** Once a day: ended sessions, the limits of the days before, and what is left of devices. */
     async daily(env: Env, now = Date.now()): Promise<void> {
       const { DB } = env;
-      await DB.batch([DB.prepare("DELETE FROM sessions WHERE ends <= ? OR rule <> ?").bind(now, ruleOf(onlineOf(env))), pastDays(DB, now), ...pastPush(DB, now)]);
+      await DB.batch([DB.prepare("DELETE FROM sessions WHERE ends <= ? OR rule <> ?").bind(now, ruleOf(onlineOf(env))), pastDays(DB, now), ...pastPush(DB, now), ...pastReports(DB, now)]);
     },
   };
 }

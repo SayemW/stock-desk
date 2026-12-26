@@ -87,7 +87,7 @@ test("an evening that finds a split doesn't take the stored one for a volume", a
     // Yahoo has lost the day's volume since. The stored day has none either, so nothing is there to put in its place.
     const now = days(NOT_KNOWN, 100 / ratio), splits = [{ date: dayAt(OPEN + 2), ratio }];
     const kept = new Map([["X", { bars: open.slice(0, -1), splits: [], dividends: [], firstTrade: null, whole: dayAt(1) }]]);
-    const { whole: got } = await takeEvening(["X"], SESSION, kept, true, { month: async () => ({ spark: { result: [] } }), five: async () => ({ chart: { result: [] } }), whole: async () => history(now, splits), putRight: async (raw) => repaired(raw) });
+    const { whole: got } = await takeEvening(["X"], SESSION, kept, "again", { month: async () => ({ spark: { result: [] } }), five: async () => ({ chart: { result: [] } }), whole: async () => history(now, splits), putRight: async (raw) => repaired(raw) });
     assert.equal(got.get("X")!.bars.find((b) => b.time === dayAt(OPEN))!.volume, NOT_KNOWN);
   }
 });

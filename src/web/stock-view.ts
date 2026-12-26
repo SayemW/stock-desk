@@ -11,12 +11,12 @@ import type { Bar, Financials, History } from "../shared/types.ts";
 import { api } from "./api.ts";
 import type { Frame } from "./arrangement.ts";
 import type { makeChart } from "./chart.ts";
+import { loadLater } from "./build.ts";
 import { dayText } from "./format.ts";
 import { $ } from "./dom.ts";
 import { makeHeader } from "./header.ts";
 import { fromFiles } from "./files.ts";
-import { enc, forget, forgetValues, get, getHistory, getIndex, getValues, getWhole, infoOf } from "./kept.ts";
-import { anotherDay } from "./intraday-chart.ts";
+import { enc, fundOr, forget, forgetValues, get, getHistory, getIndex, getValues, getWhole, infoOf } from "./kept.ts";
 import { INDEX } from "./live.ts";
 import type { makePanels } from "./panels.ts";
 import { keepOutside } from "./outside.ts";
@@ -38,7 +38,6 @@ interface Parts {
 }
 
 const isIndex = (symbol: string) => symbol.startsWith("^");
-
 
 interface Current {
   history: History;
@@ -160,15 +159,17 @@ export class StockView {
 
   async #drawIntraday(asked: Current, every: Every) {
     const { symbol } = asked.history, now = Date.now();
-    const found = await get<Intraday>(intradayPath(symbol, every)).catch((error: Error) => error.message);
+    const [found, later] = await Promise.all([get<Intraday>(intradayPath(symbol, every)).catch((error: Error) => error.message), loadLater().catch(() => null)]);
     if (asked !== this.#current || every !== this.#parts.timeframe()) return;
+    if (!later) setTimeout(() => void (asked === this.#current && this.#drawIntraday(asked, every)), 10_000);
+    if (!later) return void ($("#status").textContent = "The chart by minutes can't be had now");
     const none = { symbol, every, previousClose: null, bars: [], fetchedAt: "" };
     $("#status").textContent = typeof found === "string" ? found : "";
     asked.within = typeof found === "string" ? none : onDailyShares(found, asked.history.bars);
     // Just fetched, they needn't be asked for again with the next price. Those kept from an earlier look are, and where there are none.
     if (asked.within.bars.length) this.#minutesAsked = Math.min(now, Date.parse(asked.within.fetchedAt));
     $("#chartside").classList.remove("waiting");
-    this.#parts.chart.showIntraday(this.#withRecent(asked.within), asked.history.bars);
+    this.#parts.chart.showIntraday(later.IntradayChart, this.#withRecent(asked.within), asked.history.bars);
   }
 
   /** The bars since the last one held, which was still trading. On another day all of them, as a split may have come. */
@@ -179,21 +180,21 @@ export class StockView {
     // The first request failed, or found nothing: it's made again, which also clears its message.
     if (!held.bars.length) return this.#drawIntraday(asked, held.every);
     const path = intradayPath(held.symbol, held.every);
+    const { anotherDay, IntradayChart } = await loadLater();
     let newer = await api<Intraday>(`${path}&since=${held.bars.at(-1)!.at}`).catch(() => null);
     const whole = anotherDay(held.bars, newer?.bars ?? []);
     if (whole) newer = await api<Intraday>(path).catch(() => null);
     if (!newer?.bars.length || asked !== this.#current || asked.within !== held || held.every !== this.#parts.timeframe()) return;
     asked.within = onDailyShares(whole ? newer : { ...newer, previousClose: held.previousClose, bars: joined(held.bars, newer.bars) }, asked.history.bars);
     const shown = this.#withRecent(asked.within);
-    if (whole) this.#parts.chart.showIntraday(shown, asked.history.bars);
+    if (whole) this.#parts.chart.showIntraday(IntradayChart, shown, asked.history.bars);
     else this.#parts.chart.updateIntraday(shown, asked.history.bars);
   }
 
   /** A price outside regular trading, or none to have the band look again at those there are. */
   outside = (next?: Outside) => this.#header.outside(next);
 
-  /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. */
-  /** `asked`: the stock whose bar the question was about, null for an answer about the rows. */
+  /** Today's bar so far, for the chart, which keeps its scroll, the header and the date. `asked`: the stock whose bar the question was about, null for an answer about the rows. */
   update({ today: next, quotes, outside, outsides }: LiveAnswer, asked: string | null) {
     outsides?.forEach(keepOutside);
     if (asked) this.#header.outside(outside);
@@ -203,8 +204,7 @@ export class StockView {
     const { [this.symbol]: mine, ...others } = quotes;
     this.#days.hear({ today: next, quotes: mine && !this.quote()[this.symbol] ? quotes : others });
     const { today } = this;
-    if (this.#current?.history.symbol !== this.symbol) return;
-    if (!today) return;
+    if (this.#current?.history.symbol !== this.symbol || !today) return;
     // The row's price may have come after the stock was opened, and moves the day until the stock's own answer is there.
     if (next?.symbol === this.symbol || this.#days.isRows(this.#current.history)) this.#join(this.#current, this.onto(today), indexMoved);
     // Only beside today's bar: the strength line would else end on the index's price of now over the stock's of before.
@@ -359,7 +359,7 @@ export class StockView {
     const asked = this.symbol;
     const found = isIndex(asked)
       ? "An index has no ratings."
-      : await getValues(asked).catch((error: Error) => error.message);
+      : await getValues(asked).catch(fundOr(asked, ""));
     if (this.symbol !== asked) return;
     this.#values = found;
     this.#unrated = null;
@@ -374,13 +374,13 @@ export class StockView {
   async #loadTitle({ symbol, firstTradeDate }: History) {
     const info = await infoOf(symbol);
     if (this.symbol !== symbol) return;
-    this.#header.named({ name: info?.name, exchange: info?.exchange, firstTrade: firstTradeDate });
+    this.#header.named({ ...info, firstTrade: firstTradeDate });
   }
 
   async #loadFigures(history: History) {
     const { symbol } = history;
     if (isIndex(symbol)) return showYears($("#years"), "An index has no company figures.");
-    const asked = get<Financials>(`financials/${enc(symbol)}`).catch((error: Error) => error.message);
+    const asked = get<Financials>(`financials/${enc(symbol)}`).catch(fundOr(symbol));
     // Where the older ones aren't in the file, the server may take seconds: meanwhile those there are.
     const day = pastDay(), recent = this.#current?.figures ? null : await fromFiles<Financials>(`recent-financials/${enc(symbol)}`, undefined, day).catch(() => null);
     if (day !== pastDay()) return;

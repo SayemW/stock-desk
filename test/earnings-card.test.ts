@@ -22,7 +22,7 @@ test("a card says in words what is from a loss, estimated, adjusted or missing",
   assert.equal(texts(quarter("2026-10-25", "2026-11-19", { eps: 1.6, epsChange: 125, epsFromLoss: true }))[1], "EPS 1.60 vs 1.30|+125% from a loss");
   const estimated = texts(quarter("2026-10-25", "2026-11-19", { epsEstimated: true }));
   assert.deepEqual([estimated[1], estimated[3]], ["EPS ~1.30|", "~ Our estimate, from the profit and the number of shares|"]);
-  const adjusted = texts(quarter("2026-10-25", "2026-11-19", { eps: 2, epsChange: 100, adjusted: { before: 1, eps: 1.5, epsChange: 15.4 } }));
+  const adjusted = texts(quarter("2026-10-25", "2026-11-19", { eps: 2, epsChange: 100, adjusted: { filed: "2026-11-01", before: 1, eps: 1.5, epsChange: 15.4 } }));
   assert.equal(adjusted[1], "EPS adj. 2.00 vs 1.00|+100%");
   assert.match(adjusted[3]!, /^Adjusted by the company: .*Official \(GAAP\): 1\.50, \+15\.4%/);
   assert.deepEqual(texts(quarter("2026-10-25", "2026-11-19", { eps: null, sales: null })).slice(1), ["EPS —|", "Sales —|"]);

@@ -1,7 +1,7 @@
 // Reads Yahoo's answer about daily prices: on the server, and in the page where a function only hands it on.
+import { isOfRange } from "./day-range.ts";
 import { sessionBefore } from "./calendar.ts";
 import type { Bar, History, Split } from "./types.ts";
-import { NOT_KNOWN } from "./volume.ts";
 
 /** Yahoo's answer about daily prices. */
 export interface ChartAnswer {
@@ -15,7 +15,7 @@ export interface ChartAnswer {
         /** The latest price of regular trading, and its time in seconds: after the close, that day's close. */
         regularMarketPrice?: number;
         regularMarketTime?: number;
-        /** The volume so far, and for good that of soon after the close. */
+        /** The volume so far, and for some hours after the close that of soon after it. */
         regularMarketVolume?: number;
         /** Today's session, or the last one, in seconds. */
         currentTradingPeriod?: { regular?: { end: number } };
@@ -60,9 +60,7 @@ function closesOf({ meta, timestamp = [], indicators }: Result, day: (seconds: n
   const { close, high, low } = indicators.quote[0]!, last = timestamp.length - 1;
   const { regularMarketPrice: price, regularMarketTime: at } = meta, most = high[last], least = low[last];
   if (close[last] != null || price == null || at == null || most == null || least == null) return close;
-  // Yahoo rounds the day's range and its price differently, by less than this.
-  const isWithin = price <= most * 1.0001 && price >= least * 0.9999;
-  return isWithin && day(at) === day(timestamp[last]!) ? close.with(last, price) : close;
+  return isOfRange(price, most, least) && day(at) === day(timestamp[last]!) ? close.with(last, price) : close;
 }
 
 export const dayIn = ({ meta }: Result) => {
@@ -97,15 +95,19 @@ export function withDay(all: History, day: string, one: ChartAnswer, isFar: (bar
   return isRight ? { ...all, bars } : all;
 }
 
-/** Says of the latest day that it's still trading, or else that its volume isn't known where its close `isHeads`. */
-function markLast(bars: ReadonlyMap<string, Bar>, { meta, timestamp = [] }: Result, { day, now, isHeads }: { day: (seconds: number) => string; now: number; isHeads: boolean }): void {
+/**
+ * Says of the latest day that it's still trading. Where its close `isHeads`, the volume beside it can be lower than one that
+ * was `stored` of that same day before: then that one stays.
+ */
+function markLast(bars: ReadonlyMap<string, Bar>, { meta, timestamp = [] }: Result, { day, now, isHeads, stored }: { day: (seconds: number) => string; now: number; isHeads: boolean; stored: readonly Bar[] }): void {
   const end = meta.currentTradingPeriod?.regular?.end, today = end && now < end * 1000 ? bars.get(day(end)) : undefined;
   if (today) today.partial = true;
-  const last = isHeads ? bars.get(day(timestamp.at(-1)!)) : undefined;
-  if (last && !last.partial) last.volume = NOT_KNOWN;
+  const last = isHeads ? bars.get(day(timestamp.at(-1)!)) : undefined, before = last && stored.findLast((b) => b.time === last.time);
+  if (before && !last.partial && !before.partial && isSame(before.close, last.close)) last.volume = Math.max(last.volume, before.volume);
 }
 
-export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()): History {
+/** `stored`: what there was of it before, where there is any. */
+export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now(), stored: readonly Bar[] = []): History {
   const result = answer.chart.result?.[0];
   if (!result?.timestamp) throw new Error(`No prices for ${symbol}`);
   const day = dayIn(result);
@@ -116,11 +118,13 @@ export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()
     if (open == null || high == null || low == null || close == null) return;
     const round = (x: number) => Math.round(x * 10_000) / 10_000;
     const time = day(t);
+    // A close from the head was a price of the day, so the range takes it in.
+    const isHeads = quote.close[i] == null, top = isHeads ? Math.max(high, close) : high, bottom = isHeads ? Math.min(low, close) : low;
     bars.set(time, {
-      time, open: round(open), high: round(high), low: round(low), close: round(close), volume: quote.volume[i] ?? 0,
+      time, open: round(open), high: round(top), low: round(bottom), close: round(close), volume: quote.volume[i] ?? 0,
     });
   });
-  markLast(bars, result, { day, now, isHeads: closes !== quote.close });
+  markLast(bars, result, { day, now, isHeads: closes !== quote.close, stored });
   const splits = eachOnce(Object.values(result.events?.splits ?? {})
     .filter((s) => isShareSplit(s.numerator, s.denominator))
     .map((s) => ({ date: day(s.date), ratio: s.numerator / s.denominator }))

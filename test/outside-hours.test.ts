@@ -111,10 +111,12 @@ function rowsAt(start: string) {
   const client = patient(async (url) => {
     state.urls.push(url);
     const { searchParams, pathname } = new URL(url), names = searchParams.get("symbols")?.split(",");
+    // By the minute, the open stock's too: an hour's bar has the time of its start.
+    if (searchParams.has("includePrePost")) assert.equal(searchParams.get("interval"), "1m");
     if (!names) return Response.json({ chart: { result: known[pathname.split("/").at(-1)!] } });
-    return Response.json({ spark: { result: names.flatMap((symbol) => (known[symbol] && searchParams.get("interval") === "60m" ? [{ symbol, response: known[symbol] }] : [])) } });
+    return Response.json({ spark: { result: names.flatMap((symbol) => (known[symbol] && searchParams.has("includePrePost") ? [{ symbol, response: known[symbol] }] : [])) } });
   }, () => state.now);
-  return { state, live: makeLive(client, () => state.now), beyond: () => state.urls.filter((url) => url.includes("/spark?") && url.includes("interval=60m")).length };
+  return { state, live: makeLive(client, () => state.now), beyond: () => state.urls.filter((url) => url.includes("/spark?") && url.includes("includePrePost=true")).length };
 }
 
 test("the rows have theirs too, twenty in a request and once a minute at most", async () => {

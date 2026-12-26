@@ -7,6 +7,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-180.png">
   <style>
+    :root { --ink: #1c2430; --bg: #fcfbf8; --line: #d5d2c8; --dim: #5d6470; --accent: #2456a6; }
     body { margin: 0; min-height: 100vh; display: grid; place-content: center; font: 16px/1.5 system-ui, sans-serif; color: #1c2430; background: #fcfbf8; }
     main { max-width: 34rem; padding: 2rem 1.5rem; }
     h1 { display: flex; gap: .7rem; align-items: center; margin: 0 0 .5rem; font-size: 1.8rem; font-weight: 600; }
@@ -15,7 +16,8 @@
     #go { display: inline-block; padding: .6rem 1.2rem; border-radius: 4px; color: #fff; background: #2456a6; text-decoration: none; }
     a:focus-visible { outline: 3px solid #1c2430; outline-offset: 2px; }
     small { display: block; margin-top: 1.5rem; color: #5d6470; }
-    small a { color: inherit; }
+    small a, #report { color: inherit; }
+    #report { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -29,7 +31,7 @@
   </ul>
   <p role="status"></p>
   <a id="go" href="/auth/start?to=/">Sign in with Google</a>
-  <small>Free, without advertising. We don't keep your e-mail address: <a href="/privacy.html">what is kept, and how to delete it</a>.<br>Prices can be late or wrong. Nothing here is advice.</small>
+  <small>Free, without advertising. We don't keep your e-mail address: <a href="/privacy.html">what is kept, and how to delete it</a>.<br>Prices can be late or wrong. Nothing here is advice.<br>Something doesn't work? <button id="report" aria-haspopup="dialog">Report a bug</button></small>
 </main>
 <script type="module" src="/sign-in.js"></script>
 </body>

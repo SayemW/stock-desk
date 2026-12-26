@@ -9,7 +9,6 @@ import { AVERAGE_RISING, IN, MEASURES, parseKey, ruleKey } from "../shared/measu
 import { lengthName, type MarketFile } from "../shared/ready.ts";
 import { LISTED, type ListedReports } from "../shared/ready-past.ts";
 import { REPORTS as TITLES } from "../shared/reports.ts";
-import { search } from "../shared/search.ts";
 import { fromTable, justReported, listedReport, readAsked, readScreen, resultsExpected, rowOf, screen, topRated, trendReport, values, type Stocks } from "../shared/stocks.ts";
 import { isTrend, TREND_REPORTS } from "../shared/trend-reports.ts";
 import { isDay, sessionBy, type PastDay } from "../shared/past-day.ts";
@@ -17,6 +16,7 @@ import type { SymbolInfo } from "../shared/types.ts";
 import { groupHistory, IN_GROUPS, inGroup, stocksReport } from "./desk-groups.ts";
 import { makeAbout, type Ask } from "./desk-stock.ts";
 import { byNight, type GetFile, type Night, type Nightly } from "./night.ts";
+import { loadLater } from "./build.ts";
 import { Refused } from "./own.ts";
 import { PastNight, type PastFiles } from "./past-night.ts";
 
@@ -122,13 +122,21 @@ function listOf({ symbols, names, value }: Stocks): SymbolInfo[] {
   return list;
 }
 
+/** With `one`, a symbol is looked up, and a stock's doesn't wait for the funds. */
+async function find(night: Nightly, query: URLSearchParams): Promise<SymbolInfo[]> {
+  const text = query.get("q") ?? "", list = listOf(await stocksOf(night, { keys: [] }));
+  const own = query.has("one") && list.find(({ symbol }) => symbol === text);
+  return own ? [own] : (await loadLater()).findAll(night, list, text);
+}
+
 /** The last close and the averages that an alert may wait for. A price against its average says what that is. */
-async function quotesIn(night: Nightly, symbols: readonly string[], indexQuote: (symbol: string) => Promise<Quote>): Promise<Record<string, Quote>> {
+async function quotesIn(night: Nightly, symbols: readonly string[], { indexQuote, fundQuote }: Pick<ReturnType<typeof makeAbout>, "indexQuote" | "fundQuote">): Promise<Record<string, Quote>> {
   const found = await stocksOf(night, { keys: ["priceDay", "price", ...AVERAGES] }), places = new Map(found.symbols.map((symbol, i) => [symbol, i]));
   return Object.fromEntries(await Promise.all([...new Set(symbols)].map(async (symbol) => {
     if (INDEXES.some((index) => index.symbol === symbol)) return [symbol, await indexQuote(symbol)] as const;
     const i = places.get(symbol), price = i === undefined ? null : found.value(i, "price");
-    if (i === undefined || typeof price !== "number") return [symbol, null] as const;
+    if (i === undefined) return [symbol, await fundQuote(night, symbol)] as const;
+    if (typeof price !== "number") return [symbol, null] as const;
     const [sma50, sma200] = AVERAGES.map((key) => {
       const off = found.value(i, key);
       return typeof off === "number" ? price / (1 + off / 100) : null;
@@ -159,14 +167,14 @@ function answersBy(ask: Ask) {
     const index = INDEXES.find((one) => one.symbol === symbol);
     if (index) return about.indexRow(index);
     const found = await stocks({ keys: PICKED }), i = found.symbols.indexOf(symbol);
-    if (i < 0) throw new Refused(404, `There are no prices of ${symbol}`);
+    if (i < 0) return about.fundRow(symbol);
     return { ...rowOf(found, i), marketValue: found.value(i, "marketValue") ?? null, description: found.value(i, "description") ?? null };
   }
 
   /** By the first part of the address, with what follows it and what is sent. Null where no file has it. */
   const answers: Record<string, (arg: string, payload: unknown, query: URLSearchParams) => Promise<unknown> | null> = {
     ...about.answers, row,
-    "alert-quotes": (_, _payload, query) => ask((night) => quotesIn(night, query.getAll("symbol"), about.indexQuote)),
+    "alert-quotes": (_, _payload, query) => ask((night) => quotesIn(night, query.getAll("symbol"), about)),
     whole: about.whole,
     groups: () => ask((night) => night.file<Groups>("groups")),
     industry: (symbol) => stocks({ keys: IN_GROUPS }).then((found) => inGroup(found, symbol)),
@@ -174,7 +182,9 @@ function answersBy(ask: Ask) {
     values: (symbol, payload) => (symbol ? about.measures(symbol) : some(payload)),
     past: (_, _payload, query) => ask((night) => pastDayOf(night, query.get("day") ?? "")),
     screen: (_, payload) => runScreen(payload),
-    search: (_, _payload, query) => stocks({ keys: [] }).then((found) => search(listOf(found), query.get("q") ?? "")),
+    search: (_, _payload, query) => ask((night) => find(night, query)),
+    /** Those of the symbols sent that are stocks. */
+    stocks: (_, symbols) => stocks({ keys: [] }).then((found) => (symbols as string[]).filter((symbol) => found.symbols.includes(symbol))),
     measures: () => Promise.resolve(MEASURES),
     status: () => stocks({ keys: [] }).then(whole),
     scores: () => stocks({ keys: ["combined", "strength12", "earnings"] }).then(scoresIn),
