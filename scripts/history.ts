@@ -2,6 +2,7 @@
 //   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/history.ts WHAT [WHICH]
 // By hand:        create           the database and its tables, where they aren't there
 //                 look             reads all of it, as an evening does
+//                 moved [DAY]      how far the volumes of DAY, or of the latest, moved from each of its evenings to the last one
 //                 back EVENING     takes away EVENING, as "look" writes it, and all after it
 // In an evening:  read FOLDER      puts the history there; `there=true` for GitHub's steps. Without one, or if it can't be read, the evening goes the long way
 //                 after FOLDER NEW  waits until there is one of a later day than that in FOLDER, and puts it into NEW
@@ -9,6 +10,7 @@
 import { appendFileSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
 import { loadEvening, loadKept, saveKept } from "./history-file.ts";
+import { moved } from "./history-moved.ts";
 import { atHost, create } from "./history-store.ts";
 
 async function look() {
@@ -18,6 +20,13 @@ async function look() {
   if (!kept) return void console.log("There is no evening yet");
   const all = [...kept.stocks.values()], days = all.reduce((sum, { bars }) => sum + bars.length, 0);
   console.log(`${all.length} stocks with ${days} days, ${all.filter(({ bars }) => bars.at(-1)?.time === kept.day).length} of them with ${kept.day}. Beside them: ${Object.keys(kept.beside).join(", ") || "nothing"}`);
+}
+
+async function tellMoved(day: string) {
+  const all = await atHost.days(day), last = all.at(-1);
+  if (!last) return void console.log("There is no evening of that day");
+  console.log(`${last.day}, against its last evening, ${last.made}`);
+  for (const { made, bars } of all.slice(0, -1)) for (const line of [`Evening ${made}`, ...moved(bars, last.bars).map((text) => `  ${text}`)]) console.log(line);
 }
 
 async function read(folder: string) {
@@ -61,9 +70,11 @@ if (what === "after") {
 } else if (what === "read" || what === "write") {
   if (!which) throw new Error("Say which folder");
   await (what === "read" ? read : write)(which);
+} else if (what === "moved") {
+  await tellMoved(which.trim());
 } else {
   if (what === "create") await create();
   else if (what === "back") await atHost.takeBack(which.trim());
-  else if (what !== "look") throw new Error("Say what to do: create, look or back; in an evening, read or write");
+  else if (what !== "look") throw new Error("Say what to do: create, look, moved or back; in an evening, read or write");
   await look();
 }

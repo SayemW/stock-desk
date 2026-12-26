@@ -1,16 +1,16 @@
 name: Kept history
-# By hand only: makes the database of the kept history, says how much is in it, or takes an evening back. The
-# evenings themselves are written by the evening's build. The log is public: only counts and days are in it.
+# By hand only: makes the database of the kept history, says how much is in it and how far volumes moved, or takes an evening back. The
+# evenings themselves are written by the evening's build. The log is public: only counts, percent and days are in it.
 on:
   workflow_dispatch:
     inputs:
       what:
-        description: Make the database, look how much is in it, or take back an evening and all after it
+        description: Look how much is in it, how far a day's volumes moved from evening to evening, make the database, or take back an evening and all after it
         type: choice
-        options: [look, create, back]
+        options: [look, moved, create, back]
         default: look
       evening:
-        description: Only for "back", as "look" writes it, for example 2026-12-23T22:31
+        description: For "back", as "look" writes it, for example 2026-12-23T22:31; for "moved" a day, or nothing for the latest
         type: string
         default: ""
 permissions:
