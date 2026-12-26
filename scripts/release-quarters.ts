@@ -4,8 +4,9 @@
 import { writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { behind, behindLines, behindSummary, newestQuarters } from "./adjusted-behind.ts";
+import { growthSummary } from "./adjusted-growth.ts";
 import { againLines, againSummary, compared, givenAgain, linesOf, summary, type Again, type Compared } from "./release-quarters-share.ts";
-import { allAdjusted, quarterRows, type Kept } from "../src/server/adjusted.ts";
+import { allAdjusted, quarterRows, withoutGrowth, type Kept } from "../src/server/adjusted.ts";
 import { db } from "../src/server/db.ts";
 import { statementsIn } from "../src/server/release-statements.ts";
 import type { Company } from "../src/shared/types.ts";
@@ -35,4 +36,5 @@ console.log(summary(all));
 console.log(againSummary(again));
 const shown = allAdjusted(), late = behind(newestQuarters(stored), shown, quarterRows());
 console.log(behindSummary(late, shown.size));
+console.log(growthSummary(withoutGrowth()));
 writeFileSync(out, [...linesOf(all), ...others, ...behindLines(late)].join("\n") + "\n");

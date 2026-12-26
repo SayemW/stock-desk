@@ -359,3 +359,17 @@ export const allAdjusted = (): Map<string, AdjustedEps> => new Map([...all()].fl
   const found = shown(sure(kept, bulkSplits(symbol)));
   return found ? [[symbol, found] as const] : [];
 }));
+
+/** Whether the newest four quarters have a figure, and the same four of three years before, which the releases of two years before give too. */
+function hasEight({ quarters, older }: AdjustedEps, newest: string): boolean {
+  const all = [...quarters, ...older];
+  const at = (back: number) => all.find((q) => Math.abs(daysBetween(q.end, newest) - (back * YEAR) / 4) <= NEAR);
+  return [0, 1, 2, 3].every((i) => at(i) && (at(i + 12) ?? at(i + 8)?.before ?? null) !== null);
+}
+
+/** The companies with adjusted earnings, but no growth over three years, and why; `eight`: whether it could be added up from quarters. */
+export const withoutGrowth = (): { symbol: string; newest: string; how: string; eight: boolean }[] => [...all()].flatMap(([symbol, kept]) => {
+  const one = sure(kept, bulkSplits(symbol)), found = shown(one);
+  const newest = one.rows[0]?.quarter;
+  return found && newest && !found.growth ? [{ symbol, newest, how: one.growth.how, eight: hasEight(found, newest) }] : [];
+});
