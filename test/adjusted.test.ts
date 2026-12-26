@@ -196,7 +196,7 @@ test("of the third reader's a release that was left open is read again, and one 
     return outcomes().size;
   };
   const none = "not sure: it speaks of adjusted EPS but no row was found";
-  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(5, none, 1.37)], [0, 0, 1, 0, 1]);
+  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(6, none, 1.37)], [0, 0, 1, 0, 1]);
 });
 
 test("what the fourth reader left open is read once more by itself, and shown until then", async () => {
@@ -213,8 +213,11 @@ test("what the fourth reader left open is read once more by itself, and shown un
     assert.equal(await bringUpToDate("ONE", again.source), "read");
     assert.deepEqual([again.asked, outcomes().size], [["filings", "16"], 1]);
   }
-  as(5, { how: "not sure: several adjusted figures" });
+  as(6, { how: "not sure: several adjusted figures" });
   assert.equal(outcomes().size, 1);
+  // Of the fifth's also what a sentence gave, but not what only equals the official figure.
+  const open = (how: string, pair = one.pair) => (as(5, { how, pair }), outcomes().size === 0);
+  assert.deepEqual([open("In the text: One side only: a sentence"), open("One side only: Adjusted EPS"), open("not sure: no date"), open("Fee-Related Earnings per Adjusted Share"), open("Adjusted: Diluted EPS", one.official), open("Adjusted diluted EPS")], [true, true, true, true, false, false]);
 });
 
 test("adjusted figures many times the official ones in every quarter aren't taken, and aren't read again for it", async () => {

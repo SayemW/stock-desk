@@ -45,7 +45,7 @@ test("a sentence isn't taken where it's of something else, or not alone", () => 
 test("a sentence fills what the tables leave open, and puts a table in doubt that says otherwise", () => {
   const said = "<p>GAAP EPS of $1.06; adjusted EPS of $1.56, up 12%.</p>", rows = [...HEADS, "Diluted EPS|1.06|0.90"];
   const alone = read(said + table(...rows), 1.06, 0.9);
-  assert.deepEqual([alone.adjusted, alone.official, alone.how], [{ now: 1.56, before: null }, { now: 1.06, before: 0.9 }, "In the text: One side only: a sentence"]);
+  assert.deepEqual([alone.adjusted, alone.official, alone.how], [{ now: 1.56, before: null }, { now: 1.06, before: 0.9 }, "In the text: One side only: a sentence: adjusted EPS"]);
   assert.deepEqual(read(said + table(...rows, "Adjusted diluted EPS|1.56|1.40"), 1.06, 0.9).adjusted, { now: 1.56, before: 1.4 });
   const other = read(said + table(...rows, "Adjusted diluted EPS|1.65|1.40"), 1.06, 0.9);
   assert.deepEqual([other.adjusted.now, other.how], [null, "not sure: its text gives another adjusted figure than its tables"]);

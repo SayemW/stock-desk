@@ -4,7 +4,7 @@ import { askSec, companyFinancials, filingState } from "./sec.ts";
 import { history } from "./yahoo.ts";
 import { readTables } from "../shared/html-tables.ts";
 import { daysBetween } from "../shared/periods.ts";
-import { releaseEps, SENTENCE, type Expected, type Pair, type ReleaseEps } from "../shared/release-eps.ts";
+import { isSentence, releaseEps, type Expected, type Pair, type ReleaseEps } from "../shared/release-eps.ts";
 import type { Period, Split } from "../shared/types.ts";
 
 export interface ReleaseRow {
@@ -124,7 +124,7 @@ function expectedOf({ quarters, years }: Known, end: string, factor: number, mon
 
 const folderOf = (cik: number, accn: string) => `https://www.sec.gov/Archives/edgar/data/${cik}/${accn.replaceAll("-", "")}`;
 /** The more a release says, the higher. */
-const worth = (r: ReleaseEps) => (r.adjusted.now !== null ? (r.how === SENTENCE ? 2.5 : 3) : r.how.startsWith("not sure") ? 2 : r.official.now !== null ? 1 : 0);
+const worth = (r: ReleaseEps) => (r.adjusted.now !== null ? (isSentence(r.how) ? 2.5 : 3) : r.how.startsWith("not sure") ? 2 : r.official.now !== null ? 1 : 0);
 
 /** The exhibit of a filing that says most; null if it has none. */
 async function readFiling({ cik, text }: Known, { accn }: Filing, expected: Expected): Promise<ReleaseEps | null> {
