@@ -65,6 +65,7 @@ market.market.figuresDay?: string
 market.market.times?.figures: null | number
 market.market.times?.ratings: null | number
 market.updated: null | string
+past.marginOf?: string
 past.reports.new-highs[]: string
 past.reports.volume-leaders[]: string
 past.splits.*[][0]: string
