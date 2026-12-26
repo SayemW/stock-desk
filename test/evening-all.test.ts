@@ -8,7 +8,6 @@ import { eveningSql, together, type Evening, type Kept, type Piece } from "../sc
 import { barsOf } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { takeAll } from "../src/server/evening.ts";
-import { NOT_KNOWN } from "../src/shared/volume.ts";
 import { DAYS, eveningOf, madeUpYahoo } from "./made-up-yahoo.ts";
 
 const COUNT = 40;
@@ -103,11 +102,11 @@ test("a volume that came right stays so when the next round finds the close in t
   assert.deepEqual([changed.get("MAF"), barsOf("MAF"), read()!.stocks.get("MAF")!.bars], [[], had, had]);
 });
 
-test("one that no round had right isn't known, and comes right the next evening", async () => {
+test("one that no round had right is there as it was given, and comes right the next evening", async () => {
   await evening(2);
   yahoo.provisional.set("MAF", 5);
   await evening(1);
-  assert.deepEqual([barsOf("MAF").at(-1)!.volume, read()!.stocks.get("MAF")!.bars.at(-1)!.volume, wrong()], [NOT_KNOWN, NOT_KNOWN, ["MAF"]]);
+  assert.deepEqual([barsOf("MAF").at(-1)!.volume, read()!.stocks.get("MAF")!.bars.at(-1)!.volume, wrong()], [5, 5, ["MAF"]]);
   yahoo.provisional.clear();
   await evening(0);
   assert.deepEqual(wrong(), []);

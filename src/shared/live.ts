@@ -94,8 +94,12 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
   }));
 }
 
-/** An opening price that's known stays. */
-const opened = (day: Bar, had: Bar | undefined): Bar => (had?.time === day.time && Number.isNaN(day.open) ? { ...day, open: had.open } : day);
+/** An opening price that's known stays, and of two volumes of a day that's over the larger: it only grows, and either can be the newer one. */
+function keeping(day: Bar, had: Bar | undefined): Bar {
+  if (had?.time !== day.time) return day;
+  const volume = had.partial || day.partial ? day.volume : Math.max(day.volume, had.volume);
+  return { ...day, volume, open: Number.isNaN(day.open) ? had.open : day.open };
+}
 
 /**
  * The history with today's bar put in, or as it was if the bar is older than what's there. Null when
@@ -104,7 +108,7 @@ const opened = (day: Bar, had: Bar | undefined): Bar => (had?.time === day.time 
  */
 export function withToday(history: History, { bar: day, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
   const last = history.bars.at(-1);
-  const bar = opened(day, last);
+  const bar = keeping(day, last);
   if (last && bar.time < last.time) return history;
   // Prices of the evening before may be of other shares: a split since shows only by the close before that Yahoo gives.
   const mayHaveSplit = previousClose === null && !history.symbol.startsWith("^");

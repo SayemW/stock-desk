@@ -4,7 +4,7 @@
 // With HISTORY_FOLDER it goes on from the kept history there, and leaves there what the evening adds (history.ts).
 // Every stock is fetched whole. With `quick` the prices come by few requests, for a try: nothing of that is left for the history.
 // With `early` the figures may be those of the release before, as SEC's part takes longer: the night's name says so then.
-// With `first` it's the round minutes after the bell: as `quick`, only over a history up to the session before, and without the day's volumes.
+// With `first` it's the round minutes after the bell: as `quick`, only over a history up to the session before. Its volumes are as of then, and too low.
 // It asks SEC nothing and needs no key. All of it holds prices: it goes to the host and nowhere else.
 // Ends with an error unless the night is whole, and then nothing is to be sent.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { checkDay, listedSince, takeIndexes, withoutDay } from "./daily-facts.ts
 import { loadKept, saveEvening } from "./history-file.ts";
 import { mustBeNew, writeSet } from "./ready.ts";
 import { readCount, writePast } from "./ready-past.ts";
-import { allBars, download, withoutVolumes } from "../src/server/bulk.ts";
+import { allBars, download } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { takeAll, takeEvening } from "../src/server/evening.ts";
 import { allFound, isLarge, openOn, takeFound, type Found } from "../src/server/found-splits.ts";
@@ -76,7 +76,6 @@ async function takePrices(symbols: string[], session: string) {
 async function takeFirst(symbols: string[], session: string, stocks: ReadonlyMap<string, RawStock>, day = "none") {
   if (day !== sessionBefore(session)) throw new Error(`The kept history isn't that of the session before, but of ${day}`);
   await takeEvening(symbols, session, stocks, "first");
-  withoutVolumes(session);
 }
 
 /** From the history that is kept, or without one where there is none yet. Gives what leaves there what the evening adds. */
