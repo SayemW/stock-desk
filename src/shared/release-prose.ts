@@ -7,7 +7,7 @@ const EPS = "(?:eps|(?:net )?(?:earnings|income|loss|\\(loss\\)|results?)[^.;:$�
 const SAID = new RegExp(`\\b${EPS}(?:[^.;:$•]|\\.(?!\\s)){0,90}?(-?\\$ ?\\(?|\\(\\$ ?)(\\d{1,3}\\.\\d\\d)(?!\\d)`, "gi");
 /** How far apart the two may stand. */
 const APART = 260;
-const HOPED = /\b(?:between|expect\w*|guidance|outlook|forecast\w*|anticipat\w*|range\w*|target\w*|midpoint)\b/i;
+const HOPED = /\bbetween [-$( ]*$|\b(?:expect\w*|guidance|outlook|forecast\w*|anticipat\w*|range\w*|target\w*|midpoint)\b/i;
 /** Right behind the figure the other end of a range, or the next figure of a row: then it's no sentence. A footnote's mark is a digit alone. */
 const MORE = /^\)?\s*(?:(?:[-–—]|to\b|\/)\s*[-($]*\d|-?\(?\$|[-(]?\d[\d,]*\.\d)/;
 
@@ -23,6 +23,8 @@ const OF_YEAR_BEFORE = /\b(?:prior|previous|last)[- ](?:fiscal )?year(?:['’]s)
 
 /** "EPS rose 13% versus Fiscal 2024 adjusted EPS of $3.76" */
 const OF_OTHER_SIDE = /\b(?:versus|vs\.?|compared (?:to|with)) [^$;•,]*\b(?:adjusted|non-gaap|core)\b/i;
+/** "... and adjusted EPS decreased 4% to $11.19": after a comparison of something else this is the newest again. */
+const MOVED_TO = /\b(?:increased|decreased|rose|fell|grew|declined|improved)\b[^$;•]*\bto [-$( ]*$/i;
 /** "Adjusted EPS for the outdoor business of $14.58": of a part of the company. */
 const OF_PART = /\bper (?:[a-z]+ )*share for the [^,.;$]{1,40}\b(?:business|segment|division)\b/i;
 
@@ -42,13 +44,19 @@ function monthsIn(words: string): number[] {
   return all.sort((a, b) => a.at - b.at).map((one) => one.months);
 }
 
+/** The first of a row. "Q4 adjusted EPS of $0.54 and $2.68 for the full year": only the second is of the year. */
+function monthsOfFirst(own: number[], named: number[], after: string): number | null {
+  const isOfSecond = new Set(own).size === 1 && named.length && !/\band\b/i.test(after);
+  return (isOfSecond ? named.at(-1) : own[0] ?? named[0]) ?? null;
+}
+
 /**
  * The months of the period a figure belongs to, by the words before and behind it; null where none is named, and
  * "unsure" where several are and the figures stand apart: "for the quarter and the year $1.08, up 3%, and $4.54, respectively".
  */
 function monthsOf(before: string, behind: string): number | null | "unsure" {
-  const row = ROW.exec(behind)?.[0], own = monthsIn(BEHIND.exec(behind.slice(row?.length ?? 0).slice(0, 80))?.[0] ?? ""), named = monthsIn(before);
-  if (row) return own[0] ?? named[0] ?? null;
+  const row = ROW.exec(behind)?.[0], after = BEHIND.exec(behind.slice(row?.length ?? 0).slice(0, 80))?.[0] ?? "", own = monthsIn(after), named = monthsIn(before);
+  if (row) return monthsOfFirst(own, named, after);
   if (!own.length && new Set(named).size > 1 && IN_ORDER.test(behind.split(/[.;•●◦]\s/)[0]!)) return "unsure";
   return own.at(-1) ?? named.at(-1) ?? null;
 }
@@ -74,6 +82,10 @@ const isLoss = (words: string, sign: string) => /[-(]/.test(sign) || (/\bloss\b/
 /** An adjusted figure that a sentence gives, and what it calls it. */
 export type Said = Pick<Mention, "value" | "words">;
 
+/** Of the year before, of a part of the company, or what the newest is compared with. */
+const isOfAnother = (sentence: string, words: string, named: string) =>
+  OF_YEAR_BEFORE.test(named) || OF_PART.test(words) || (OF_OTHER_SIDE.test(sentence.slice(-60) + words) && !MOVED_TO.test(words));
+
 /** Every sentence's earnings per share, but for those that are hoped for. */
 function mentionsIn(text: string): Mention[] {
   let last = 0;
@@ -86,7 +98,7 @@ function mentionsIn(text: string): Mention[] {
     const kind = rowKind(words), named = `${text.slice(Math.max(from, m.index - 45), m.index).split(/[.;•,:]\s|\band\b/).at(-1)!}${words}`;
     const months = monthsOf(sentence + words, behind);
     if (months === "unsure") return [];
-    return [{ at: m.index, end, value: Number(m[2]) * (isLoss(words, m[1]!) ? -1 : 1), adjusted: speaksOfAdjusted(named), other: OF_YEAR_BEFORE.test(named) || OF_PART.test(words) || OF_OTHER_SIDE.test(sentence.slice(-60) + words) || kind?.diluted === false || kind?.narrower === true, words: named.replace(/ (?:was|were|of|to)\b[^a-z]*$/i, "").trim(), row: months === null && ROW.test(behind), months }];
+    return [{ at: m.index, end, value: Number(m[2]) * (isLoss(words, m[1]!) ? -1 : 1), adjusted: speaksOfAdjusted(named), other: isOfAnother(sentence, words, named) || kind?.diluted === false || kind?.narrower === true, words: named.replace(/ (?:was|were|of|to)\b[^a-z]*$/i, "").trim(), row: months === null && ROW.test(behind), months }];
   });
 }
 
