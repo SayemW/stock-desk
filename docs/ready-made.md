@@ -142,7 +142,8 @@ none, and the evening goes on as without it. The host's clock starts it (`startF
 
 **The daily build does that twice** (`daily.yml`): the job `early` sends the evening's prices, with the ratings worked out from them and the figures of the
 release before, while SEC's part is still under way. The job `night` then makes the whole night with that evening's release, and asks for the prices once
-more, as Yahoo goes on mending volumes for some hours. Without a history there's no early night, and `night` leaves a new one. Where the way with the history
+more, as Yahoo goes on mending volumes for some hours. Until then a day's volume there is the number from the head of its answer, to the last share, and the
+final one is in whole hundreds: by that `parseChart` leaves an early one out (`isEarly` in `src/shared/volume.ts`), for the nights and the page alike, and there's a dash until the morning. Without a history there's no early night, and `night` leaves a new one. Where the way with the history
 fails or hangs, the night is made without it, and the job ends red. Where the form of the files changes there's no early night either.
 All that touch the history or the night's files wait for each other, in the group `upload-night`.
 

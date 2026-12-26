@@ -27,7 +27,7 @@ test("after the first round the line says that all is up to date, and a missing 
   await page.tab.clock.runFor(5000);
   await page.tab.waitForFunction(() => /date/.test(document.querySelector("#late")?.textContent ?? ""));
   assert.match(await page.tab.locator("#late").innerText(), /^Up to date/);
-  const LATER = "The day's volume comes later this evening", place = await page.tab.locator("#tablewrap thead th").evaluateAll((all) => all.findIndex((th) => /Vol/.test(th.textContent!)));
+  const LATER = "The day's volume comes by the next morning", place = await page.tab.locator("#tablewrap thead th").evaluateAll((all) => all.findIndex((th) => /Vol/.test(th.textContent!)));
   const cells = page.tab.locator("#tablewrap tbody tr[data-symbol]"), cell = cells.first().locator("> *").nth(place);
   assert.deepEqual([await cell.innerText(), await cell.getAttribute("title")], ["—", LATER]);
   await page.tab.getByRole("button", { name: "Reports", exact: true }).or(page.tab.getByRole("tab", { name: "Reports" })).first().click();

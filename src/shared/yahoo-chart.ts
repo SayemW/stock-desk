@@ -2,7 +2,7 @@
 import { isOfRange } from "./day-range.ts";
 import { sessionBefore } from "./calendar.ts";
 import type { Bar, History, Split } from "./types.ts";
-import { NOT_KNOWN } from "./volume.ts";
+import { isEarly, NOT_KNOWN } from "./volume.ts";
 
 /** Yahoo's answer about daily prices. */
 export interface ChartAnswer {
@@ -16,7 +16,7 @@ export interface ChartAnswer {
         /** The latest price of regular trading, and its time in seconds: after the close, that day's close. */
         regularMarketPrice?: number;
         regularMarketTime?: number;
-        /** The volume so far, and for good that of soon after the close. */
+        /** The volume so far, and for some hours after the close that of soon after it. */
         regularMarketVolume?: number;
         /** Today's session, or the last one, in seconds. */
         currentTradingPeriod?: { regular?: { end: number } };
@@ -96,12 +96,12 @@ export function withDay(all: History, day: string, one: ChartAnswer, isFar: (bar
   return isRight ? { ...all, bars } : all;
 }
 
-/** Says of the latest day that it's still trading, or else that its volume isn't known where its close `isHeads`. */
+/** Says of the latest day that it's still trading, or else that its volume isn't known: where its close `isHeads`, or the volume is an early one. */
 function markLast(bars: ReadonlyMap<string, Bar>, { meta, timestamp = [] }: Result, { day, now, isHeads }: { day: (seconds: number) => string; now: number; isHeads: boolean }): void {
   const end = meta.currentTradingPeriod?.regular?.end, today = end && now < end * 1000 ? bars.get(day(end)) : undefined;
   if (today) today.partial = true;
-  const last = isHeads ? bars.get(day(timestamp.at(-1)!)) : undefined;
-  if (last && !last.partial) last.volume = NOT_KNOWN;
+  const last = bars.get(day(timestamp.at(-1)!));
+  if (last && !last.partial && (isHeads || isEarly(last.volume, meta.regularMarketVolume))) last.volume = NOT_KNOWN;
 }
 
 export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()): History {
