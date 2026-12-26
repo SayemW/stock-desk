@@ -1,6 +1,8 @@
 // Which labels of a company's reports are its sales: one short list in a fixed order, the same for every company, and no guess by how large a figure is.
 import { collect, days, type Value } from "./fact-values.ts";
 import type { CompanyFacts } from "./facts.ts";
+import { readFileSync } from "node:fs";
+const FACE: Record<string,string> = process.env.LABELS === "face" ? JSON.parse(readFileSync(process.env.FACE!, "utf8")) : {};
 
 /**
  * A total that covers the whole company comes before a line that can be a part of it. The order is that of EdgarTools
@@ -31,7 +33,7 @@ export const SALES_LABELS = [
 /** The way tried, by the variable LABELS: "today" (as on main), "first" on the list for each period, "own" (the label with most of the latest periods, all through),
  * "late" (the label of the newest quarterly report, all through), "mix" (as "late", banks by interest and the rest first), "foot" (as "mix", with main's look at years filed anew). */
 const LABELS = process.env.LABELS ?? "today";
-export const way: { is: string; banks: boolean; footing: boolean } = { is: LABELS === "today" ? "old" : LABELS === "mix" || LABELS === "foot" ? "late" : LABELS, banks: LABELS === "mix" || LABELS === "foot", footing: LABELS === "foot" };
+export const way: { is: string; banks: boolean; footing: boolean } = { is: LABELS === "today" ? "old" : LABELS === "mix" || LABELS === "foot" || LABELS === "face" ? "late" : LABELS, banks: LABELS !== "late", footing: LABELS === "foot" || LABELS === "face" };
 
 /** The mark of a bank's income statement, as EdgarTools has it. There, what customers pay under contracts is one line of fees. */
 const BANK = "us-gaap:NoninterestIncome", INTEREST = ["us-gaap:InterestIncomeExpenseNet", "us-gaap:InterestRevenueExpenseNet"];
@@ -70,6 +72,8 @@ function byOwnLabel(lines: readonly Value[][], last: string): Value[] {
 export function salesByLabel(data: CompanyFacts, currency: string): Value[] {
   const of = (tags: string[]) => collect(data, tags, currency, null), sums = bankSums(of), lines = SALES_LABELS.map((tag) => of([tag]));
   const last = latest([sums, ...lines]);
+  const face = FACE[String(Number((data as unknown as {cik: number}).cik))], onFace = face ? of([face]) : [];
+  if (onFace.length) { const got = new Map<string, Value>(); for (const v of [onFace, ...(uses(sums, last) ? [sums] : []), ...lines].flat()) if (!got.has(period(v))) got.set(period(v), v); return [...got.values()]; }
   // One that was a bank long ago is none now.
   return byOwnLabel(uses(sums, last) ? (way.banks ? [sums, ...BANK_LABELS.toReversed().map((tag) => of([tag]))] : [...BANK_LABELS.map((tag) => of([tag])), sums]) : lines, last);
 }
