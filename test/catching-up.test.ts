@@ -256,6 +256,18 @@ test("what came without the newest day in the night gets it in the short form at
   assert.deepEqual([count("month") + count("whole"), count("latest"), lastDays(NAMES), lacking()], [40, 2, [DUE], 0]);
 });
 
+test("a stock whose short answer is headed by an earlier day is fetched by itself, and gets nothing of that day", async () => {
+  store("2026-12-22");
+  const short = async (url: string) => {
+    const answer = (await (await client(url)).json()) as { spark: { result: { symbol: string; response: { meta: Record<string, number> }[] }[] } };
+    for (const { symbol, response: [entry] } of answer.spark.result) if (symbol === "C7") Object.assign(entry!.meta, { regularMarketTime: at("2026-12-22"), regularMarketVolume: 14_000_000 });
+    return Response.json(answer);
+  };
+  await catchUp(NAMES, { ...steps, client: short });
+  assert.ok(asked.some((a) => a.endsWith(" C7")), asked.join());
+  assert.deepEqual(barsOf("C7").at(-1), yahoo.get("C7")!.at(-1));
+});
+
 test("a stock whose day came empty is asked for again at each look, and it isn't complete until then", async () => {
   store("2026-12-18");
   await catchUp(NAMES, { ...steps, ...atNight([], false) });

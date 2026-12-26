@@ -33,12 +33,12 @@ function rest(symbol: string, { price: close, high, low, volume }: SparkDay, ove
   return volume === null ? {} : { soFar: { high, low, volume } };
 }
 
-/** The latest price of each symbol that Yahoo has one for. `over`: the day is, so its high and low are a whole day's. */
+/** The latest price of each symbol that Yahoo has one for; of one with a price alone the row keeps its last full day. `over`: the day is, so its high and low are a whole day's. */
 export function parseSpark(symbols: string[], answer: SparkAnswer, over: boolean): Map<string, LiveQuote> {
   const days = readSpark(answer);
   return new Map(symbols.flatMap((symbol) => {
     const day = days.get(yahooName(symbol));
-    if (!day) return [];
+    if (!day || day.isBare) return [];
     const { price, previousClose, at } = day;
     return [[symbol, { price, change: previousClose ? percentChange(price, previousClose) : null, at, ...rest(symbol, day, over) }] as const];
   }));
@@ -64,6 +64,8 @@ function readDay(symbol: string, answer: DayAnswer, isMonth: boolean, now: numbe
   const { meta, timestamp } = answer.chart.result?.[0] ?? {}, { chartPreviousClose = null, regularMarketTime = timestamp?.at(-1) ?? 0 } = meta ?? {};
   // In a month's answer the head has the close before the month.
   const close = before?.time === sessionBefore(bar.time) ? before.close : null;
+  // Of an earlier day than the bar, the head has another day's close before (`isBare` in spark.ts).
+  if (newYork(regularMarketTime * 1000).day < bar.time) return null;
   return { symbol, bar, previousClose: isMonth ? close : chartPreviousClose, at: regularMarketTime * 1000 };
 }
 

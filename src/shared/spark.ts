@@ -1,4 +1,5 @@
 // Yahoo's answer about a day of up to 20 stocks at once. Its older address, as only that has the day's volume, high and low.
+import { newYork } from "./calendar.ts";
 import { isOfRange } from "./day-range.ts";
 
 export const SPARK = "https://query1.finance.yahoo.com/v7/finance/spark";
@@ -25,6 +26,8 @@ export interface SparkDay {
   high: number | null;
   low: number | null;
   volume: number | null;
+  /** The answer's head is of an earlier day than the price, as for CSTE on 24 December 2026: what else it says is that day's, and left out. */
+  isBare?: true;
 }
 
 /**
@@ -46,8 +49,10 @@ export const monthUrl = (names: readonly string[], now: number) => `${SPARK}?sym
 function dayOf({ meta, timestamp, indicators }: SparkEntry): SparkDay | null {
   const price = indicators?.quote?.[0]?.close?.at(-1), seconds = timestamp?.at(-1);
   if (price == null || seconds == null) return null;
+  const previousClose = meta.chartPreviousClose || null, head = meta.regularMarketTime;
+  if (head !== undefined && newYork(head * 1000).day < newYork(seconds * 1000).day) return { price, at: seconds * 1000, previousClose: null, high: null, low: null, volume: null, isBare: true };
   return {
-    price, at: seconds * 1000, previousClose: meta.chartPreviousClose || null,
+    price, at: seconds * 1000, previousClose,
     high: meta.regularMarketDayHigh ?? null, low: meta.regularMarketDayLow ?? null, volume: meta.regularMarketVolume ?? null,
   };
 }
