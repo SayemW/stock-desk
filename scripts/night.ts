@@ -101,8 +101,8 @@ async function takeKept(symbols: string[], session: string, historyFolder: strin
 }
 
 /** With the time in UTC at which the set was made. */
-const nameOf = (session: string, isLate: boolean, now = new Date()) =>
-  nameOfNight(session, now.toISOString().slice(11, 16).replace(":", "")) + (stage === "first" ? FIRST : isEarly ? EARLY : (isLate || openOn(session).length) && !inMorning ? AGAIN : "");
+const nameOf = (session: string, now = new Date()) =>
+  nameOfNight(session, now.toISOString().slice(11, 16).replace(":", "")) + (stage === "first" ? FIRST : isEarly ? EARLY : inMorning ? "" : AGAIN);
 
 const [folder, pastDays = "0", historyFolder, stage] = process.argv.slice(2);
 if (!folder || (stage && !["early", "quick", "first"].includes(stage))) throw new Error("Say where to put the night, and of its stage only `early`, `quick` or `first`");
@@ -110,7 +110,7 @@ if (stage === "first" && !historyFolder) throw new Error("The first round goes b
 // Before an hour of downloads.
 const howMany = pastDays === "0" ? 0 : readCount(pastDays);
 mustBeNew(folder);
-// As it begins: one made in the morning is not made again.
+// As it begins: every night is made once more in the morning, and that one is not made again.
 const inMorning = isMorning(Date.now());
 const session = lastClosedSession(Date.now(), stage === "first" ? AFTER_BELL : SETTLED);
 const isEarly = await takeRelease(session, !!stage);
@@ -126,10 +126,10 @@ const { failed } = checkDay(db, { session, symbols, index: await storedIndex(), 
 console.log(`${session} is whole; ${failed.length} stocks keep older prices or figures.`);
 for (const line of withoutDay(allBars(symbols), session)) console.log(line);
 mkdirSync(folder, { recursive: true });
-const isLate = await writeSet(join(folder, "files"));
+await writeSet(join(folder, "files"));
 // Before SEC's part they'd hold the figures of the release before.
 if (howMany && !isEarly) await writePast(join(folder, "past.sql"), howMany);
 saveLean?.();
 // Last, so that a folder with a name is a whole night.
-writeFileSync(join(folder, "name"), nameOf(session, isLate));
+writeFileSync(join(folder, "name"), nameOf(session));
 process.exit(0);

@@ -178,9 +178,13 @@ that day alone Yahoo also gives the close before it on the new share count (`src
   Yahoo hasn't heard of, and is taken as real only after a week.
 - **A close that fits a split,** in any ratio: the days before are put on the new count.
 - **Neither, or no answer:** the days before are left out, so the stock has no change and no ratings. Without an answer that ends after a
-  week, as Yahoo has listed a late split by then. The night's name then ends in `-again`, and the
-  build's start in the morning makes that night once more, if it can be over before trading begins.
-  The same where more than one in a hundred of the day's volumes weren't settled at Yahoo yet (`isLate` in `src/server/ready-look.ts`): some settle only hours after the close, and until then the page shows a dash.
+  week, as Yahoo has listed a late split by then. The night
+  that is made once more in the morning asks again.
+
+**Every night is made once more in the morning,** as Yahoo's volumes aren't final in the evening: on 24 December 98 of 99 stocks had a
+larger one the next morning, 7 of them by over 10%. Highs and lows move a little too, closes didn't. A night made before the morning ends in `-again`,
+and the build's start from 3 AM in New York makes it anew from every stock's own prices, if that can be over before trading begins.
+One made in the morning has no such ending, so it's once only.
 
 What was found goes with the day's release, inside `ratings`: symbol, day and ratios, no price; real moves too. So a night made
 after trading has begun, when Yahoo no longer has an answer, still knows them. Once Yahoo has put its older prices right, it's no longer used.

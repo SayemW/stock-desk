@@ -29,8 +29,8 @@ export function judge(files: readonly ReadyFile[]): { wrong: string[]; large: st
   return { wrong, large: wrong.length ? [] : faults(files, PARTS) };
 }
 
-/** By the last ranking. True where many of the day's volumes are still to come. */
-export async function writeSet(out: string): Promise<boolean> {
+/** By the last ranking. */
+export async function writeSet(out: string) {
   mustBeNew(out);
   const indexes = await Promise.all(INDEXES.map((i) => history(i.symbol)));
   const files: ReadyFile[] = [], look = lookAt(stocksOf(ranks()).asOf ?? "");
@@ -52,7 +52,6 @@ export async function writeSet(out: string): Promise<boolean> {
   // The night is sent all the same: old prices would be worse. At GitHub the line stands at the top of the run.
   if (look.isWrong()) console.log("::warning::Stocks are rated by adjusted earnings that their own pages lack");
   if (wrong.length) throw new Error(wrong.join("\n"));
-  return look.isLate();
 }
 
 if (import.meta.main) {
