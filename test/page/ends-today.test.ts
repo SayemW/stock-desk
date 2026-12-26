@@ -97,13 +97,15 @@ test("once the day is over the rows and the open stock have its volume", async (
   const open = symbols.at(-1)!, other = symbols.at(-2)!;
   const place = await page.tab.locator("#tablewrap thead th").evaluateAll((all) => all.findIndex((th) => /Vol/.test(th.textContent!)));
   const cell = (symbol: string) => page.tab.locator(`#tablewrap tr[data-symbol="${symbol}"] > *`).nth(place).innerText();
-  const before = await cell(other);
-  assert.match(before, /\d/);
+  assert.match(await cell(other), /\d/);
   isOver = true;
   await page.tab.clock.fastForward(75 * 60_000);
-  for (const end = Date.now() + 10_000; (await cell(other)) === before && Date.now() < end;) await page.tab.clock.runFor(5000);
-  // 4,000 shares, against more than a million on average.
-  for (const symbol of [other, open]) assert.match(await cell(symbol), /^[-−](99\.\d|100\.0)/);
+  // 4,000 shares, against more than a million on average. The open stock's own row can follow a moment after the others.
+  const next = /^[-−](99\.\d|100\.0)/;
+  for (const symbol of [other, open]) {
+    for (const end = Date.now() + 10_000; !next.test(await cell(symbol)) && Date.now() < end;) await page.tab.clock.runFor(5000);
+    assert.match(await cell(symbol), next);
+  }
   assert.ok(!(await legend()).includes("so far"), await legend());
   if (PICTURES) await page.tab.screenshot({ path: `${PICTURES}/over.png` });
   assert.deepEqual(page.errors, []);
