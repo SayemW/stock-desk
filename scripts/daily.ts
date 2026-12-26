@@ -1,6 +1,9 @@
 // Downloads one session's data for all stocks, works out the ratings and writes the files to publish:
 //   DATA_DIR=... node scripts/daily.ts OUT_DIR
 // What DATA_DIR holds from the day before is added to. Ends with an error unless the day is whole.
+import { behind, behindSummary, newestQuarters } from "./adjusted-behind.ts";
+import { growthSummary } from "./adjusted-growth.ts";
+import { looks, officialIn } from "./adjusted-looks.ts";
 import { readNewReleases } from "./daily-adjusted.ts";
 import { farFrom, salesKnown } from "./daily-changes.ts";
 import { changesSince, checkDay, lastKnown } from "./daily-facts.ts";
@@ -47,7 +50,7 @@ async function bringUpToDate(symbols: string[], session: string) {
   const { state, report } = await whomToAsk(symbols, modeOf(process.env.SEC_LISTS)), source = { ...FROM_SEC, state };
   // After the prices: earnings per share depend on the splits.
   for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { source, since, progress: progress(name) });
-  console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}`);
+  console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}, without accounts: ${ownFiles.empty}; companies with as many as are read: ${ownFiles.full}`);
   report();
   // After the figures, which have just asked who filed something new.
   await readNewReleases(symbols, { read: (symbol) => adjusted.bringUpToDate(symbol, { ...adjusted.FROM_SEC, state }) });
@@ -60,12 +63,16 @@ const session = lastClosedSession(Date.now(), SETTLED);
 console.log(`Building ${session}${WITH_PRICES ? ", prices included" : ", without the prices"}.`);
 // Yesterday's list may still be stored, without the day's new listings.
 const symbols = (await allSymbols(3_600_000)).map((s) => s.symbol);
-const wanted = new Set(symbols), before = lastKnown(db, wanted), sales = salesKnown(db, wanted);
+const wanted = new Set(symbols), before = lastKnown(db, wanted), sales = salesKnown(db, wanted), shownBefore = adjusted.allAdjusted();
 // Kept from here on: an hour later Yahoo may have its latest day empty for a while.
 await history("^GSPC");
 await bringUpToDate(symbols, session);
 console.log(changesSince(before, lastKnown(db, wanted)));
 console.log(farFrom(sales, salesKnown(db, wanted)));
+const shown = adjusted.allAdjusted();
+console.log(behindSummary(behind(newestQuarters(db, wanted), shown, adjusted.quarterRows()), shown.size));
+console.log(growthSummary(adjusted.withoutGrowth()));
+console.log(looks(shownBefore, shown, officialIn(db)));
 const index = (await history("^GSPC")).bars.filter((b) => b.time <= session);
 // As the website and the app do it, so that the same data gives the same ratings.
 await rank();

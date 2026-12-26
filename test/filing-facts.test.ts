@@ -50,4 +50,8 @@ test("only recent reports are asked for, the newest first and four at most", asy
   assert.equal(found.length, 3);
   // The newest of a company abroad may be of more than a year ago.
   assert.equal((await filesOf([{ ...report("2025-09-30"), form: "20-F" }, report("2025-09-30")], async () => ({}), Date.parse("2026-12-23"))).length, 1);
+  const abroad = ["2026-11-30", "2026-10-31", "2026-09-30", "2026-08-31", "2026-07-31", "2026-06-30"].map((end) => ({ ...report(end), form: "6-K" }));
+  asked.length = 0;
+  await filesOf([...abroad, { ...report("2025-12-31"), form: "20-F" }], async (_, { url }) => (asked.push(url), {}), Date.parse("2026-12-23"));
+  assert.deepEqual(asked.map((url) => url.split("/").at(-2)), ["0262512", "0262611", "0262610", "0262609", "0262608", "0262607"], "many quarters don't push the year out");
 });

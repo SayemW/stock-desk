@@ -1,4 +1,7 @@
 form 1
+etfs.exchanges[]: string
+etfs.names[]: string
+etfs.symbols[]: string
 first, table, period.asOf: string
 first, table, period.columns.*.at[]: null | number
 first, table, period.columns.*.but[][0]: number
@@ -115,6 +118,7 @@ stock.company.quarters[].adjusted?.eps: null | number
 stock.company.quarters[].adjusted?.epsChange: null | number
 stock.company.quarters[].adjusted?.epsEstimated?: boolean
 stock.company.quarters[].adjusted?.epsFromLoss?: boolean
+stock.company.quarters[].adjusted?.filed: string
 stock.company.quarters[].announced: null | string
 stock.company.quarters[].common?: number
 stock.company.quarters[].end: string
@@ -132,6 +136,7 @@ stock.company.shares: null | number
 stock.company.sic: string
 stock.company.symbol: string
 stock.company.trailing5?.eps.end: string
+stock.company.trailing5?.eps.filed?: string
 stock.company.trailing5?.eps.now: number
 stock.company.trailing5?.eps.official?: as above
 stock.company.trailing5?.eps.official?: null
@@ -139,6 +144,7 @@ stock.company.trailing5?.eps.then: number
 stock.company.trailing5?.eps.years: number
 stock.company.trailing5?.eps: null
 stock.company.trailing5?.sales.end: string
+stock.company.trailing5?.sales.filed?: string
 stock.company.trailing5?.sales.now: number
 stock.company.trailing5?.sales.official?: as above
 stock.company.trailing5?.sales.official?: null
@@ -146,6 +152,7 @@ stock.company.trailing5?.sales.then: number
 stock.company.trailing5?.sales.years: number
 stock.company.trailing5?.sales: null
 stock.company.trailing?.eps.end: string
+stock.company.trailing?.eps.filed?: string
 stock.company.trailing?.eps.now: number
 stock.company.trailing?.eps.official?: as above
 stock.company.trailing?.eps.official?: null
@@ -153,6 +160,7 @@ stock.company.trailing?.eps.then: number
 stock.company.trailing?.eps.years: number
 stock.company.trailing?.eps: null
 stock.company.trailing?.sales.end: string
+stock.company.trailing?.sales.filed?: string
 stock.company.trailing?.sales.now: number
 stock.company.trailing?.sales.official?: as above
 stock.company.trailing?.sales.official?: null
@@ -164,6 +172,7 @@ stock.company.years[].adjusted?.eps: null | number
 stock.company.years[].adjusted?.epsChange: null | number
 stock.company.years[].adjusted?.epsEstimated?: boolean
 stock.company.years[].adjusted?.epsFromLoss?: boolean
+stock.company.years[].adjusted?.filed: string
 stock.company.years[].announced: null | string
 stock.company.years[].common?: number
 stock.company.years[].end: string
@@ -182,7 +191,18 @@ stock.dividends: null
 stock.dividends[].amount: number
 stock.dividends[].date: string
 stock.exchange: string
+stock.filed?.quarters[].end: string
+stock.filed?.quarters[].eps: null | number
+stock.filed?.quarters[].epsChange: null | number
+stock.filed?.quarters[].epsDerived: boolean
+stock.filed?.quarters[].epsFromLoss?: boolean
+stock.filed?.years[].end: string
+stock.filed?.years[].eps: null | number
+stock.filed?.years[].epsChange: null | number
+stock.filed?.years[].epsDerived: boolean
+stock.filed?.years[].epsFromLoss?: boolean
 stock.firstTrade: null | string
+stock.fund?: string
 stock.measured.before.close: number
 stock.measured.before.day: string
 stock.measured.before.fifty.average: number
@@ -203,6 +223,12 @@ stock.name: string
 stock.older.missing?[].end: string
 stock.older.missing?[].filed: string
 stock.older.missing?[].form: string
+stock.older.quarters.adjusted?.*.before: number
+stock.older.quarters.adjusted?.*.eps: null | number
+stock.older.quarters.adjusted?.*.epsChange: null | number
+stock.older.quarters.adjusted?.*.epsEstimated?: boolean
+stock.older.quarters.adjusted?.*.epsFromLoss?: boolean
+stock.older.quarters.adjusted?.*.filed: string
 stock.older.quarters.announced[]: null | number
 stock.older.quarters.days[]: null | number
 stock.older.quarters.end[]: string
@@ -212,6 +238,12 @@ stock.older.quarters.margin[]: null | number
 stock.older.quarters.marks[]: number
 stock.older.quarters.salesChange[]: null | number
 stock.older.quarters.sales[]: null | number
+stock.older.years.adjusted?.*.before: number
+stock.older.years.adjusted?.*.eps: null | number
+stock.older.years.adjusted?.*.epsChange: null | number
+stock.older.years.adjusted?.*.epsEstimated?: boolean
+stock.older.years.adjusted?.*.epsFromLoss?: boolean
+stock.older.years.adjusted?.*.filed: string
 stock.older.years.announced[]: null | number
 stock.older.years.days[]: null | number
 stock.older.years.end[]: string
@@ -238,3 +270,5 @@ stock.strengthBefore[].rank: null | number
 stock.symbol: string
 stock.unrated?: string
 stock.updated: null | string
+stock.yahooCount?.day: string
+stock.yahooCount?.shares: number

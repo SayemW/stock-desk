@@ -99,3 +99,10 @@ test("once the day is over a row's trade of the same second doesn't change its b
   today.hear({ today: { ...day, bar: { ...day.bar, partial: undefined } }, quotes: { A: quote(105, TRADING, { traded: true, soFar: { high: 104, low: 99, volume: 500 } }) } });
   assert.equal(today.of("A")!.bar.close, 103);
 });
+
+test("of a finished day's two volumes the larger stays, whether the night's or the stock's own bar has it", () => {
+  const night = (volume: number, more: Partial<Bar> = {}) => prices(bar("2026-12-21", 100), { ...bar("2026-12-22", 103), volume, ...more });
+  const volumeWith = (history: History, volume: number, more: Partial<Bar> = {}) => withToday(history, { previousClose: 100, bar: { ...bar("2026-12-22", 103), volume, ...more } })!.bars.at(-1)!.volume;
+  assert.deepEqual([volumeWith(night(6800), 6900), volumeWith(night(6900), 6800), volumeWith(night(-1), 6900), volumeWith(night(6900), -1)], [6900, 6900, 6900, 6900]);
+  assert.equal(volumeWith(night(6900, { partial: true }), 6800), 6800, "what was there while it traded gives way");
+});

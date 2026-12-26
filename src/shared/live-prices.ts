@@ -8,6 +8,7 @@ import { HttpError } from "./http-error.ts";
 import { allowance } from "./allowance.ts";
 import { HOST, stale, type Patient } from "./patient.ts";
 import { withoutPartVolumes } from "./unknown-days.ts";
+import { NOT_KNOWN } from "./volume.ts";
 import { parseChart } from "./yahoo-chart.ts";
 
 /** How old the open stock's price may be, and the others', in ms: just under the page's own pace. */
@@ -23,31 +24,38 @@ export type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: {
 const isIndex = (symbol: string) => symbol.startsWith("^");
 
 /**
- * What a day has beside its price, where Yahoo has all of it: a whole day's once it's over. An index's volume may be only
- * a part by then, which doesn't show without the days before: 0, for "not known".
+ * What a day has beside its price, where Yahoo has all of it: a whole day's once it's over. Its volume can still be too low
+ * then, and is final by the next morning. An index's may be only a part, which shows next to the days before alone.
  */
 function rest(symbol: string, { price: close, high, low, volume }: SparkDay, over: boolean): Pick<LiveQuote, "whole" | "soFar"> {
-  if (high === null || low === null || volume === null) return {};
-  return over ? { whole: { close, high, low, volume: isIndex(symbol) ? 0 : volume } } : { soFar: { high, low, volume } };
+  if (high === null || low === null) return {};
+  if (over) return { whole: { close, high, low, volume: isIndex(symbol) ? NOT_KNOWN : volume ?? NOT_KNOWN } };
+  return volume === null ? {} : { soFar: { high, low, volume } };
 }
 
-/** The latest price of each symbol that Yahoo has one for. `over`: the day is, so its volume is a whole day's. */
+/** The latest price of each symbol that Yahoo has one for; of one with a price alone the row keeps its last full day. `over`: the day is, so its high and low are a whole day's. */
 export function parseSpark(symbols: string[], answer: SparkAnswer, over: boolean): Map<string, LiveQuote> {
   const days = readSpark(answer);
   return new Map(symbols.flatMap((symbol) => {
     const day = days.get(yahooName(symbol));
-    if (!day) return [];
+    if (!day || day.isBare) return [];
     const { price, previousClose, at } = day;
     return [[symbol, { price, change: previousClose ? percentChange(price, previousClose) : null, at, ...rest(symbol, day, over) }] as const];
   }));
 }
 
-const withBar = (quote: LiveQuote, { bar: { close }, previousClose, at }: Today): LiveQuote =>
-  ({ ...quote, price: close, at: at || quote.at, change: previousClose ? percentChange(close, previousClose) : quote.change });
+/** The day's own bar is asked for more often than the row, so its volume is the newer one. */
+const withBar = (quote: LiveQuote, { bar: { close, high, low, volume, partial }, previousClose, at }: Today): LiveQuote => ({
+  ...quote, price: close, at: at || quote.at, change: previousClose ? percentChange(close, previousClose) : quote.change,
+  ...(quote.whole && !partial && { whole: { close, high, low, volume } }),
+});
 
 /** What the row of the open stock shows, from its bar while that still moves. */
 const rowOf = ({ bar: { close: price, high, low, volume }, previousClose, at }: Today): LiveQuote =>
   ({ price, change: previousClose ? percentChange(price, previousClose) : null, at, soFar: { high, low, volume } });
+
+/** So often the open stock's bar is asked for in the evening, in ms: its volume goes on growing for hours. */
+const AGAIN = 30 * 60_000;
 
 /** The latest day of an answer, which is of that day alone or, for an index in the evening, of a month. */
 function readDay(symbol: string, answer: DayAnswer, isMonth: boolean, now: number): Today | null {
@@ -56,6 +64,8 @@ function readDay(symbol: string, answer: DayAnswer, isMonth: boolean, now: numbe
   const { meta, timestamp } = answer.chart.result?.[0] ?? {}, { chartPreviousClose = null, regularMarketTime = timestamp?.at(-1) ?? 0 } = meta ?? {};
   // In a month's answer the head has the close before the month.
   const close = before?.time === sessionBefore(bar.time) ? before.close : null;
+  // Of an earlier day than the bar, the head has another day's close before (`isBare` in spark.ts).
+  if (newYork(regularMarketTime * 1000).day < bar.time) return null;
   return { symbol, bar, previousClose: isMonth ? close : chartPreviousClose, at: regularMarketTime * 1000 };
 }
 
@@ -160,7 +170,7 @@ export function makeLive(client: Patient, clock = Date.now, kept = nothingKept()
     const beside = () => Promise.all([ofOpen, outsidesOf(symbols.filter((s) => s !== open), now)]).then(([one, others]) => ({ ...one, ...others }));
     if (phase === "closed") return { phase, quotes: {}, today: null, ...(await beside()) };
     // The open stock first.
-    const bar = open && stale(bars.get(open), now, FRESH.open) && spare(0) ? askBar(open) : null;
+    const bar = open && (stale(bars.get(open), now, FRESH.open) || now - bars.get(open)!.fetched >= AGAIN) && spare(0) ? askBar(open) : null;
     // While its bar moves, that has what its row needs.
     const rows = askQuotes(symbols.filter((s) => (s !== open || phase === "after") && stale(quotes.get(s), now, FRESH.rows))), outsides = beside();
     await Promise.all([bar, rows]);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { phaseAt } from "../src/shared/live.ts";
+import { phaseAt, type LiveQuote } from "../src/shared/live.ts";
 import { newestOf, PACE, startLive, untilNext } from "../src/web/live.ts";
 
 const at = (time: string) => untilNext(Date.parse(`2026-12-23T${time}Z`));
@@ -21,6 +21,12 @@ test("an older answer leaves a stock's price as it is, and those of the others c
   // The close can be dated a second before the last trade that was heard.
   const whole = { ...quote(9.8, 99), whole: { close: 9.8, high: 10, low: 9, volume: 5 } };
   assert.deepEqual([newestOf({ A: whole }), newestOf({ A: quote(9.5, 98) })], [{ A: whole }, { A: whole }]);
+});
+
+test("a whole day's volume that the open stock's answer had stays with the rows' answers, but not over another day", () => {
+  const evening = Date.parse("2026-12-22T21:00:00Z"), day = (volume: number, at = evening) => ({ VOL: { price: 9, change: 1, at, whole: { close: 9, high: 10, low: 8, volume } } });
+  const volume = (quotes: Record<string, LiveQuote>) => newestOf(quotes).VOL!.whole!.volume;
+  assert.deepEqual([volume(day(-1)), volume(day(500)), volume(day(-1)), volume(day(600)), volume(day(-1, evening + 86_400_000))], [-1, 500, 500, 600, -1]);
 });
 
 test("the page asks right after the opening and often from then on, also where answers take two seconds", async (t) => {

@@ -7,7 +7,6 @@ export const NAMES = {
   combined: { name: "Composite Rating", short: "Composite" },
   earnings: { name: "EPS Rating", short: "EPS Rating" },
   business: { name: "Sales, margins and return on equity", short: "Sales, margins, ROE" },
-  steadiness: { name: "Earnings Stability", short: "EPS Stability" },
   offHigh: { name: "Off 52-week high", short: "Off 52-wk high" },
   volumeVsAverage: { name: "Volume against its 50-day average", short: "Vol vs 50-day avg" },
   avgVolume: { name: "Average volume, 50 days", short: "Avg vol 50 days" },

@@ -47,6 +47,25 @@ test("every panel has something to say of a stock, an index and a group, and non
   assert.deepEqual(page.errors, []);
 });
 
+test("the checklist says what a screen goes without also where the figures can't be had", async () => {
+  await page.open(`${desk.site}#${STOCKS[0]!.symbol}`);
+  await page.tab.evaluate(() => {
+    localStorage.setItem("stock-desk:screens", JSON.stringify([{ id: "mine", name: "Mine", folder: "F", rules: [{ measure: "price", min: 1 }], resting: [{ measure: "steadiness", min: 1 }] }]));
+    localStorage.setItem("checklist", "mine");
+  });
+  const said = page.tab.locator("#panel [aria-live]");
+  for (const fails of [false, true]) {
+    if (fails) await page.tab.route("**/api/values/**", (route) => route.fulfill({ status: 503, json: { error: "Not now" } }));
+    await page.tab.reload();
+    // The first time another panel is open, and after that this one is again.
+    if (!fails) await page.tab.locator('#strip [data-panel="checklist"]').click();
+    await said.filter({ hasText: fails ? "Not now" : "1 of 1 met" }).waitFor();
+    assert.match(await said.innerText(), /found without that rule/);
+  }
+  await page.tab.unroute("**/api/values/**");
+  await page.tab.evaluate(() => { localStorage.removeItem("stock-desk:screens"); localStorage.removeItem("checklist"); });
+});
+
 test("an alert on a group, from when one could be set, says that it isn't checked", async () => {
   const alert = { symbol: groupSymbol("Computers and hardware"), kind: "price", above: true, target: 500, since: 1 };
   await page.tab.evaluate((all) => localStorage.setItem("stock-desk:alerts", all), JSON.stringify([alert, { ...alert, symbol: STOCKS[0]!.symbol, target: 1e6 }]));

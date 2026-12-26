@@ -98,10 +98,12 @@ export function pairInText(text: string, known: Known): { pair: { now: number; b
   if (now === null || before === null || same(now, before)) return null;
   const rows = rowsOf(text).flatMap((row, at): Meant[] => { const kind = rowKind(row.label); return kind && kind.diluted !== false ? [{ ...row, kind, at }] : []; });
   const officials = rows.filter((r) => r.kind.basis === "official");
-  const found = rows.filter((r) => r.kind.basis === "adjusted" && !r.kind.narrower && !isHoped(r.before)).flatMap((row) => placesBeside(row, officials, now, before).flatMap(({ at, then }) => {
+  const found = rows.filter((r) => r.kind.basis === "adjusted" && !isHoped(r.before)).flatMap((row) => placesBeside(row, officials, now, before).flatMap(({ at, then }) => {
     const pair = { now: row.values[at]!, before: row.values[then]! };
-    return same(pair.now, now) && same(pair.before, before) ? [] : [{ pair, label: row.label }];
+    return same(pair.now, now) && same(pair.before, before) ? [] : [{ pair, label: row.label, narrower: row.kind.narrower }];
   }));
-  const pairs = new Set(found.map(({ pair }) => `${pair.now} ${pair.before}`));
-  return pairs.size === 1 ? found[0]! : null;
+  // One that names what it leaves out, or is called comparable, counts only where there's no plain one, as in the tables.
+  const plain = found.filter((f) => !f.narrower), best = plain.length ? plain : found;
+  const pairs = new Set(best.map(({ pair }) => `${pair.now} ${pair.before}`));
+  return pairs.size === 1 ? { pair: best[0]!.pair, label: best[0]!.label } : null;
 }

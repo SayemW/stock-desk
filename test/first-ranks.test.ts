@@ -21,23 +21,14 @@ const names = Array.from({ length: 600 }, (_, i) => `S${i}`);
 const infos = names.map((symbol) => ({ symbol, name: symbol, exchange: "" }));
 const companies = new Map(names.map((symbol, i) => [symbol, company(symbol, i / 1000)]));
 
-function measured(some: readonly string[], whole?: { prices: boolean; companies: boolean }) {
+function measured(some: readonly string[], whole?: { prices: boolean }) {
   const builder = measuresBuilder(infos, companies, [], undefined, whole);
   for (const symbol of some) builder.add(symbol, bars);
   return builder.result();
 }
-const rated = (result: ReturnType<typeof measured>, symbol: string) => result.stocks.get(symbol)!.values.steadiness;
 
-test("during the first download Earnings Stability is the same as once all prices are there", () => {
-  const all = measured(names), few = names.slice(0, 50), part = measured(few, { prices: false, companies: true });
-  assert.deepEqual(few.map((s) => rated(part, s)), few.map((s) => rated(all, s)));
-  assert.ok(new Set(few.map((s) => rated(all, s))).size > 1, "they differ, or it would show nothing");
-  assert.equal(part.steadiness.get("S599"), rated(all, "S599"), "also of a stock whose prices haven't come yet");
-});
-
-test("what goes by the market is left empty until nearly all prices are there, and a rank until all figures are", () => {
-  const all = measured(names), part = measured(names.slice(0, 550), { prices: false, companies: false });
+test("what goes by the market is left empty until nearly all prices are there", () => {
+  const all = measured(names), part = measured(names.slice(0, 550), { prices: false });
   assert.equal(typeof all.stocks.get("S1")!.values.peVsMarket, "number");
   assert.deepEqual([part.marketMultiple, part.stocks.get("S1")!.values.peVsMarket], [{ shown: null, official: null }, null]);
-  assert.equal(rated(part, "S1"), null);
 });

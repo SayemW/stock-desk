@@ -1,5 +1,5 @@
 // The computer's own notifications, for alerts.
-import { clockTime } from "../shared/live.ts";
+import { easternTime } from "../shared/eastern.ts";
 import { tagOf, type StockAlert } from "../shared/alerts.ts";
 import { price } from "./format.ts";
 
@@ -12,7 +12,7 @@ export async function askPermission(): Promise<void> {
 }
 
 export function reachedText({ symbol, met }: StockAlert) {
-  return met ? { title: `${symbol} reached ${price(met.level)}`, body: `${price(met.price)} at ${clockTime(met.at)} in New York` } : null;
+  return met ? { title: `${symbol} reached ${price(met.level)}`, body: `${price(met.price)} at ${easternTime(met.at)}` } : null;
 }
 
 /** The same tag for the same thing, so that it's there once however many pages show it. */

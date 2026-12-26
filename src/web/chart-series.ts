@@ -1,6 +1,7 @@
 // The chart's window and its lines: the prices, their averages, the S&P 500, relative strength and volume.
 import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, MismatchDirection, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi, type LineData } from "lightweight-charts";
 import { nearest } from "./near.ts";
+import { shares } from "../shared/volume.ts";
 import { averageVolume, relativeStrength, sma, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { topRoom, underTools, type Fitted } from "./chart-heights.ts";
@@ -87,7 +88,7 @@ function averageAt(chart: IChartApi, averages: readonly ISeriesApi<"Line">[], { 
 /** For when the latest bar has moved. What is worked out from all bars waits until they're shown again. */
 const moveLast = (typed: ReturnType<typeof makeTypeSeries>, volume: ISeriesApi<"Histogram">, colors: ChartColors) => (bar: Bar, before: Bar | undefined) => {
   typed.move(bar, before?.close ?? null);
-  volume.update({ time: bar.time, value: bar.volume, color: paler(rose(bar.close, before?.close, bar.open) ? colors.up : colors.down) });
+  volume.update({ time: bar.time, value: shares(bar.volume), color: paler(rose(bar.close, before?.close, bar.open) ? colors.up : colors.down) });
 };
 
 export function makeSeries(chart: IChartApi, colors: ChartColors) {
@@ -140,7 +141,7 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
         series.setData(average ? line(sma(closes, average[0])) : []);
         if (average) series.applyOptions({ color: colors[average[1]] });
       });
-      volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: rose(b.close, closes[hidden + i - 1], b.open) ? paler(colors.up) : paler(colors.down) })));
+      volume.setData(shown.map((b, i) => ({ time: b.time, value: shares(b.volume), color: rose(b.close, closes[hidden + i - 1], b.open) ? paler(colors.up) : paler(colors.down) })));
       volumeAverage.setData(line(averageVolume(all, timeframe === "D" ? 50 : 10)));
       const strength = relativeStrength(shown, market);
       relative.setData(strength);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Bar, History, Split } from "../src/shared/types.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 
 const { download, keptPrices } = await import("../src/server/bulk.ts");
 const { allFound, foundSplits, judgeJump, openOn, takeFound } = await import("../src/server/found-splits.ts");
@@ -12,9 +13,9 @@ const history = (symbol: string, bars: Bar[], splits: Split[] = []): History => 
 const old = [bar("2026-12-17", 0.1, 90_000), bar("2026-12-18", 0.1, 90_000), bar("2026-12-21", 0.1, 90_000)];
 
 /** Looks once, and says how often Yahoo was asked. */
-async function look(raw: History, close: number | null, now = EVENING) {
+async function look(raw: History, close: number | null, now = EVENING, volume: number | null = null) {
   let asked = 0;
-  await judgeJump(raw, async () => (asked++, close), now);
+  await judgeJump(raw, async () => (asked++, close === null ? null : { close, volume }), now);
   return asked;
 }
 
@@ -57,6 +58,15 @@ test("a real move keeps its prices, a jump that nothing explains leaves out the 
   assert.deepEqual(await left(history("GAP", [...old.slice(0, -1), up]), 0.3), [0.35], "a day is missing before it");
   assert.deepEqual(openOn("2026-12-22"), ["CALM", "GAP", "NONE", "ODD"]);
   assert.equal((await left(history("NONE", [...old, up]), 0.1)).length, 4, "the answer came later");
+});
+
+test("where the day's volume isn't known, the least there is of it tells a real rise", async () => {
+  const up = { ...bar("2026-12-22", 0.35, NOT_KNOWN), low: 0.3 };
+  for (const [symbol, least, days] of [["MUCH", 7_000_000, 4], ["FEW", 60_000, 1], ["NOTSAID", null, 1]] as const) {
+    const raw = history(symbol, [...old, up]);
+    await look(raw, 0.1, EVENING, least);
+    assert.equal(repaired(raw).bars.length, days, symbol);
+  }
 });
 
 test("without an answer, as once trading has begun, what was found before holds", async () => {
@@ -122,4 +132,38 @@ test("a download asks for the close before only where the price jumped", async (
   // An empty answer to that question costs the stock no more than its older days.
   await download(["EMPTY"], recentHistory);
   assert.deepEqual(keptPrices("EMPTY")?.bars.map((b) => b.close), [2.8]);
+});
+
+/** Closes by the cent, no two alike. */
+const cents = (dollars: number) => Array.from({ length: 12 }, (_, i) => dollars + ((i * 7) % 12) / 100);
+const DAYS_BEFORE = Array.from({ length: 12 }, (_, i) => `2026-12-${String(i + 7).padStart(2, "0")}`);
+/** Days up to the 21st with these closes, and then the 22nd. */
+const upTo = (symbol: string, closes: number[], price: number) =>
+  history(symbol, [...closes.map((x, i) => bar(DAYS_BEFORE[i]!, Number(x.toFixed(4)), 90_000)), bar("2026-12-21", Number(closes[0]!.toFixed(4)), 90_000), bar("2026-12-22", price, 90_000)]);
+
+test("days that Yahoo has on the shares of a split to come go back, and no split is noted", async () => {
+  // As JZ on the evening before its 1 for 15: the days before were fifteen times too high.
+  const early = upTo("AHEAD", cents(1.11).map((x) => x * 15), 1.14);
+  await look(early, 1.11);
+  const { bars, splits } = repaired(early);
+  assert.deepEqual([bars.length, bars.at(-2)!.close, bars.at(-1)!.close, splits], [14, 1.11, 1.14, []]);
+  assert.equal(foundSplits("AHEAD")[0]!.isAhead, true);
+  // The other way: 2 for 1 the next day.
+  const down = upTo("DOWN", cents(150.11).map((x) => x / 2), 151);
+  await look(down, 150.11);
+  assert.deepEqual([repaired(down).bars.at(-2)!.close, repaired(down).splits], [150.11, []]);
+});
+
+test("a split that has been, and that Yahoo lists late, is noted as before", async () => {
+  for (const [symbol, before, by] of [["LATEDOWN", 30.11, 1 / 15], ["LATEUP", 1.11, 15]] as const) {
+    const raw = upTo(symbol, cents(before), before * by * 1.02);
+    await look(raw, before * by);
+    assert.deepEqual([repaired(raw).splits.length, foundSplits(symbol)[0]!.isAhead], [1, undefined], symbol);
+  }
+});
+
+test("another computer hears that a split was still to come", () => {
+  takeFound({ splits: [{ symbol: "TOLD", date: "2026-12-22", ratio: 15, jump: 0.068, isAhead: true }] });
+  assert.equal(foundSplits("TOLD")[0]!.isAhead, true);
+  assert.ok(allFound().splits.some((s) => s.symbol === "TOLD" && s.isAhead));
 });

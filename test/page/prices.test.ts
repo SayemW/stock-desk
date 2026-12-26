@@ -61,7 +61,7 @@ const picture = async (name: string) => { if (process.env.PICTURES) await page.t
 test("a trade of the night comes in beside the last close, and nothing moves", async () => {
   const empty = await boxes();
   assert.equal(await says(1), "");
-  assert.match(await says(2), /^\d+\.\d\d [+-]\d+\.\d\d \([+-]?\d+\.\d%\) At the close, .*4:00 PM ET$/);
+  assert.match(await says(2), /^\d+\.\d\d [+-]\d+\.\d\d \([+-]?\d+\.\d%\) At the close, .*[14]:00 PM ET$/, "1:00 PM on a short day");
   await page.tab.clock.runFor(300);
   await page.tab.waitForFunction(() => document.querySelectorAll("iframe[sandbox='allow-scripts'][credentialless]").length === 1);
   await until(() => asked.length > 0);

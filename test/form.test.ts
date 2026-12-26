@@ -8,7 +8,7 @@ import { FORM, formOf, HOME, nameOfNight } from "../src/shared/ready.ts";
 /** What each kind of file is, by the module and the name of its type. */
 const FILES = {
   "first, table, period": ["files", "ShortTable"], "index, weeks, group": ["files", "ShortBars"], reports: ["ready-past", "ListedReports"], splits: ["ready-past", "SplitsFile"],
-  market: ["ready", "MarketFile"], groups: ["industry", "Groups"], stock: ["ready", "StockFile"], known: ["ready", "KnownFile"], past: ["ready-past", "PastFile"],
+  market: ["ready", "MarketFile"], groups: ["industry", "Groups"], stock: ["ready", "StockFile"], known: ["ready", "KnownFile"], etfs: ["ready", "EtfsFile"], past: ["ready-past", "PastFile"],
 } as const;
 
 /** Every field of every file with its type, a line each. */

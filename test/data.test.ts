@@ -3,10 +3,11 @@ import { test } from "node:test";
 import { companyKey, namedLike } from "../src/server/sec.ts";
 import { KNOWN_NUMBERS } from "../src/server/sec-numbers.ts";
 import { parseChart } from "../src/server/yahoo.ts";
-import { parseSymbols } from "../src/server/symbols.ts";
+import { parseEtfs, parseSymbols } from "../src/server/symbols.ts";
 import { pack, priceValues } from "../src/shared/measures.ts";
 import { search } from "../src/shared/search.ts";
 import { aggregate, averageVolume, priceFigures, sma, turns, yearExtremes } from "../src/shared/series.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 
 const bar = (time: string, close: number, volume = 100) => ({ time, open: close, high: close + 1, low: close - 1, close, volume });
 
@@ -23,7 +24,7 @@ test("moving average starts when there is enough", () => {
 test("a volume that isn't known makes none for its week, and averages go by the other days", () => {
   const lost = bar("2026-12-22", 10, 0), quiet = { ...lost, high: 10, low: 10 };
   const week = (day: typeof lost) => [bar("2026-12-18", 10), bar("2026-12-21", 10, 300), day, bar("2026-12-23", 10, 500)];
-  assert.deepEqual(aggregate(week(lost), "W").map((b) => b.volume), [100, 0]);
+  assert.deepEqual(aggregate(week(lost), "W").map((b) => b.volume), [100, NOT_KNOWN]);
   assert.deepEqual(aggregate(week(quiet), "W").map((b) => b.volume), [100, 800], "nobody traded: that's a volume, too");
   assert.deepEqual(averageVolume(week(lost), 3).map((v) => v && Math.round(v)), [null, null, 200, 400]);
   assert.deepEqual(averageVolume(week(quiet), 3).map((v) => v && Math.round(v)), [null, null, 133, 267]);
@@ -66,6 +67,20 @@ test("the symbol file gives stocks only, and search ranks the symbol first", () 
   assert.equal(search(list, "apple")[0]!.symbol, "AAPL");
 });
 
+test("ETFs and ETNs are a list of their own, and none is in both", () => {
+  const rows = [
+    ["SPY", "State Street SPDR S&P 500 ETF Trust", "Y", "N"], ["VXX", "iPath Series B S&P 500 VIX Short-Term Futures ETN", "N", "N"], ["ETN", "Eaton Corporation, PLC Ordinary Shares", "N", "N"],
+    ["AIQU", "MicroSectors 3? Long Artificial Intelligence (AI) ETNs", "Y", "N"], ["BAVA", "Common Shares of Beneficial Interest of Bitwise Avalanche ETF", "Y", "N"],
+    ["ZZZ", "A trial of the exchange's ETF", "Y", "Y"], ["CICB", "CION Investment Corporation 7.50% Notes due 2029", "N", "N"],
+  ];
+  const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n, etf, trial]) => `${s}|${n}|P|${etf}|${trial}`)].join("\n");
+  assert.deepEqual(parseEtfs(file).map((e) => [e.symbol, e.name, e.exchange]), [
+    ["SPY", "State Street SPDR S&P 500 ETF Trust", "NYSE Arca"], ["VXX", "iPath Series B S&P 500 VIX Short-Term Futures ETN", "NYSE Arca"],
+    ["AIQU", "MicroSectors 3x Long Artificial Intelligence (AI) ETNs", "NYSE Arca"], ["BAVA", "Bitwise Avalanche ETF", "NYSE Arca"],
+  ]);
+  assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["ETN"]);
+});
+
 test("receipts are told from ordinary shares, however the exchange writes it", () => {
   const rows = [
     ["SAP", "SAP  SE ADS"], ["BTI", "British American Tobacco  Industries, p.l.c. Common Stock ADR"], ["API", "Agora, Inc. - ADS"], ["NBTX", "Nanobiotix S.A. - ADSs"],
@@ -88,7 +103,7 @@ test("company names match however they are punctuated", () => {
   assert.equal(companyKey("American Tower Corporation (REIT)"), companyKey("AMERICAN TOWER CORP /MA/"));
 });
 
-test("preferred shares and notes are left out, but not Preferred Bank or partnerships", () => {
+test("preferred shares, notes, bonds and ETNs are left out, but not Preferred Bank, partnerships, mortgage companies or Eaton", () => {
   const rows = [
     ["PFBC", "Preferred Bank - Common Stock"],
     ["ET", "Energy Transfer LP Common Units"],
@@ -97,9 +112,36 @@ test("preferred shares and notes are left out, but not Preferred Bank or partner
     ["FFC", "Flaherty & Crumrine Preferred and Income Securities Fund"],
     ["BLUU", "Blue Water Acquisition Corp. III - Unit."],
     ["CICB", "CION Investment Corporation 7.50% Notes due 2029"],
+    ["VXX", "iPath Series B S&P 500 VIX Short-Term Futures ETN"],
+    ["FNGO", "MicroSectors FANG  Index 2X Leveraged ETNs due January 8, 2038"],
+    ["ETN", "Eaton Corporation, PLC Ordinary Shares"],
+    ["EAI", "Entergy Arkansas, LLC First Mortgage Bonds, 4.875% Series Due September 1, 2066"],
+    ["GJH", "Synthetic Fixed-Income Securities Inc 6.375% (STRATS) Cl A-1"],
+    ["GJT", "Synthetic Fixed-Income Securities, Inc. Floating Rate Structured Repackaged Asset-Backed Trust Securities Certificates, Series 2006-3"],
+    ["JBK", "Lehman ABS 3.50 3.50% Adjustable Corp Backed Tr Certs GS Cap I"],
+    ["KTN", "Structured Products Corp 8.205% CorTS 8.205% Corporate Backed Trust Securities (CorTS)"],
+    ["LILAP", "Liberty Latin America Ltd. - 9.0% Fixed Rate Cumulative Perpetual Redeemable Series A Preference Shares"],
+    ["AGM", "Federal Agricultural Mortgage Corporation Common Stock"],
+    ["OBA", "Our Bond, Inc. - Common Stock"],
   ];
   const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|N|N|N`)].join("\n");
-  assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["PFBC", "ET", "ITUB"]);
+  assert.deepEqual(parseSymbols(file).map((s) => s.symbol), ["PFBC", "ET", "ITUB", "ETN", "AGM", "OBA"]);
+});
+
+test("a company's own units and its traded receipts are stocks, bundles and warrants aren't", () => {
+  const rows = [
+    ["AB", "AllianceBernstein Holding L.P.  Units"], ["PRT", "PermRock Royalty Trust Units of Beneficial Interest"], ["MARPS", "Marine Petroleum Trust - Units of Beneficial Interest"],
+    ["BSRT", "BSR Real Estate Investment Trust Units"], ["OZ", "Belpointe PREP, LLC Class A Units"], ["AVAL", "Grupo Aval Acciones y Valores S.A. ADR (Each representing 20 preferred shares)"],
+    ["DUKU", "Duke Energy Corporation Corporate Units"], ["HTOEU", "H2O America  - Equity Units"], ["VSECU", "VSE Corporation - Tangible Equity Units"], ["TLNCU", "Talon Capital Corp. - Units"],
+    ["OCACU", "Ocean Capital Acquisition Corporation Units, each consisting of one Class A Ordinary Share, one redeemable Warrant and one Right"],
+    ["IQMXW", "IQM Quantum Computers Oyj - Warrants to purchase American Depositary Shares"],
+    ["RLX", "RLX Technology Inc. American Depositary Shares, each representing the right to receive one (1) Class A ordinary share"],
+  ];
+  const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|N|N|N`)].join("\n");
+  assert.deepEqual(parseSymbols(file).map((s) => [s.symbol, s.name]), [
+    ["AB", "AllianceBernstein Holding L.P."], ["PRT", "PermRock Royalty Trust"], ["MARPS", "Marine Petroleum Trust"], ["BSRT", "BSR Real Estate Investment Trust"],
+    ["OZ", "Belpointe PREP, LLC"], ["AVAL", "Grupo Aval Acciones y Valores S.A."], ["RLX", "RLX Technology Inc."],
+  ]);
 });
 
 test("spin-offs that Yahoo lists as splits aren't counted", () => {

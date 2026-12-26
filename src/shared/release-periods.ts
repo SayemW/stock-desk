@@ -1,4 +1,5 @@
 // What the headings over a column of a results release say: which period it is of, and on which basis.
+import { daysAfter } from "./periods.ts";
 
 export interface Heading {
   /** Null where the words say neither, or both. */
@@ -18,10 +19,10 @@ const DAY_FIRST = /\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|de
 const NUMBERS = /\b(\d{1,2})\/(\d{1,2})\/(20)?(\d\d)\b/g;
 
 const QUARTER = /\b(?:three|3)[- ]months?\b|\b(?:1[2-7]|twelve|thirteen|fourteen|sixteen|seventeen)[- ]weeks?\b|\bquarter(?:s|ly)?\b|\bqtrs?\b|\bq[1-4]\b|\bq[1-4](?=['’ ]?(?:fy)?\d\d)|\b[1-4]q/i;
-const LONGER = /\b(?:two|three)[- ](?:fiscal )?quarters\b|\b(?:six|nine|twelve|6|9|12)[- ]months?\b|\b(?:2[4-8]|3[6-9]|40|5[23]|twenty|thirty|forty|fifty)[- ](?:\w+[- ])?weeks?\b|\b(?:fiscal |full[- ]?|calendar )?years?[- ]ended\b|\bfull[- ]?(?:fiscal )?year\b|\byear[- ]to[- ]date\b|\bytd\b|\b(?:fy|fiscal years?)\b(?!\s*['’]?\d)|\btrailing\b|\bannual\b/i;
+const LONGER = /\b(?:two|three)[- ](?:fiscal )?quarters\b|\b(?:six|nine|twelve|6|9|12)[- ]months?\b|\b(?:2[4-8]|3[6-9]|40|5[23]|twenty|thirty|forty|fifty)[- ](?:\w+[- ])?weeks?\b|\b(?:fiscal |full[- ]?|calendar )?years?[- ]ended\b|\bfull[- ]?(?:fiscal )?year\b|\byear[- ]to[- ]date\b|\bytd\b|\b(?:fy|fiscal years?)\b(?!\s*['’]?\d)|\btrailing\b|\bttm\b|\bannual\b|\b(?:6|9|12)mo?s?\b(?= ?['’]?(?:20)?\d\d\b)/i;
 const LONGER_BY: readonly [months: number, words: RegExp][] = [
-  [6, /\btwo[- ](?:fiscal )?quarters\b|\b(?:six|6)[- ]months?\b|\b(?:2[4-8]|twenty[- ](?:four|five|six|seven|eight))[- ]weeks?\b/i],
-  [9, /\bthree[- ](?:fiscal )?quarters\b|\b(?:nine|9)[- ]months?\b|\b(?:3[6-9]|40|thirty[- ](?:six|seven|eight|nine)|forty)[- ]weeks?\b/i],
+  [6, /\b6mo?s?\b(?= ?['’]?(?:20)?\d\d\b)|\btwo[- ](?:fiscal )?quarters\b|\b(?:six|6)[- ]months?\b|\b(?:2[4-8]|twenty[- ](?:four|five|six|seven|eight))[- ]weeks?\b/i],
+  [9, /\b9mo?s?\b(?= ?['’]?(?:20)?\d\d\b)|\bthree[- ](?:fiscal )?quarters\b|\b(?:nine|9)[- ]months?\b|\b(?:3[6-9]|40|thirty[- ](?:six|seven|eight|nine)|forty)[- ]weeks?\b/i],
   [12, /\b(?:twelve|12)[- ]months?\b|\b(?:5[23]|fifty[- ](?:two|three))[- ]weeks?\b|\byears?[- ]ended\b|\bfull[- ]?(?:fiscal )?year\b|\b(?:fy|fiscal years?)\b(?!\s*['’]?\d)|\bannual\b/i],
 ];
 /** The fiscal year up to the end of the quarter, however many months that is. */
@@ -29,7 +30,7 @@ const SO_FAR = 0;
 /** Whether a heading that names `months` can be over the figures of the months asked for. */
 export const isOf = (months: number | null, asked: number) => months === asked || (months === SO_FAR && asked !== 3);
 /** Twelve months that end with any quarter, not with the fiscal year. */
-const ROLLING = /\btrailing\b/i;
+const ROLLING = /\btrailing\b|\bttm\b/i;
 
 function monthsOf(text: string): number | null {
   const found = LONGER_BY.filter(([, words]) => words.test(text));
@@ -40,7 +41,7 @@ function monthsOf(text: string): number | null {
 }
 
 /** Not what was earned: a change, or what's hoped for. */
-const NOT_ACTUAL = /%|\bchange\b|\bvariance\b|\bvs\b|\bincrease\b|\bgrowth\b|\bguidance\b|\boutlook\b|\bforecast|\bestimate|\bexpected\b|\bprojected\b|\bpro forma\b|\blow\b|\bhigh\b|\brange\b|\bmidpoint\b|\bcurrency[- ]neutral\b|\bconstant[- ]currenc/i;
+const NOT_ACTUAL = /%|Δ|\by\/y\b|\bq\/q\b|\byoy\b|\bqoq\b|\bchange\b|\bvariance\b|\bvs\b|\bincrease\b|\bgrowth\b|\bguidance\b|\boutlook\b|\bforecast|\bestimate|\bexpected\b|\bprojected\b|\bpro forma\b|\blow\b|\bhigh\b|\brange\b|\bmidpoint\b|\bcurrency[- ]neutral\b|\bconstant[- ]currenc/i;
 
 const ORDINALS = ["first", "second", "third", "fourth"];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -50,7 +51,7 @@ const only = <T>(found: Iterable<T>): T | null => {
 };
 
 function fiscalNumber(text: string): number | null {
-  const found = [...text.matchAll(/\bq([1-4])(?!\d)|\b([1-4])q|\b(first|second|third|fourth)(?: fiscal)?[- ]quarter/gi)];
+  const found = [...text.matchAll(/\bq([1-4])(?!\d)|\b([1-4])(?:q|(?:st|nd|rd|th)(?: fiscal)?[- ](?:quarter|qtr)\b)|\b(first|second|third|fourth)(?: fiscal)?[- ]quarter/gi)];
   return only(found.map(([, after, before, word]) => (word ? ORDINALS.indexOf(word.toLowerCase()) + 1 : Number(after ?? before))));
 }
 
@@ -89,6 +90,19 @@ export function readHeading(text: string): Heading | null {
   };
 }
 
+/** A fiscal year is named for the year it ends in, or, ending this many days into one at most, for the one before. */
+const NAMED_BEFORE = 155, QUARTER_DAYS = 91;
+
+/**
+ * Whether a column without a day can be of the quarter that ends on `end`, the fiscal year's `number`th, or of the year
+ * so far. An older one may have the same official earnings by chance, or since the company has restated its own.
+ */
+export function mayEndOn(heading: Pick<Heading, "year" | "number">, { end, number, months = 3 }: { end: string; number?: number | null; months?: number }): boolean {
+  if (number == null || heading.year === null) return true;
+  const yearEnd = daysAfter(end, (4 - number) * QUARTER_DAYS);
+  return heading.year >= Number(daysAfter(yearEnd, -NAMED_BEFORE).slice(0, 4)) && (months !== 3 || (heading.number ?? number) === number);
+}
+
 /** `heading` with what it lacks taken from the text beside or before the table. */
 export function completed(heading: Heading, ...others: string[]): Heading {
   let { length, months, day, year, number } = heading;
@@ -122,13 +136,15 @@ export function columnBasis(heading: string): Basis | null {
 
 const PER_SHARE = /\bper\b[^.;]*\bshares?\b|\beps\b|\bper ads\b|\bper unit\b/i;
 const PROFIT = /\bearnings?\b|\bincome\b|\bloss(?:es)?\b|\beps\b|\bprofit\b/i;
-/** Per share too, but of something else, or only one of the items between the two figures. */
-const OTHER = /\bdividends?\b|\bdistribut|\bbook value\b|\bfunds from\b|\bn?a?ffo\b|\bebitda\b|\bcash flow|\brevenues?\b|\bsales\b|\btangible\b|\bnet asset|\brepurchase|\bweighted[- ]average\b|\bdiscontinued\b|\bundistributed\b|\bpre-?tax\b|\bper ads\b|\bper unit\b|\bbefore (?:(?:non-?gaap|income|the) )*tax|\bnet investment income\b|\bguidance\b|\boutlook\b|\btarget|\bexpected\b|\bestimated\b|\bptpp\b|\bpre-?provision\b|\bshares used\b|\bfor (?:(?:basic|diluted) )?(?:earnings|loss|eps)\b.*\bcalculation\b|holders\W{0,3} equity\b/i;
+/** Per share too, but of something else, of a part of what was earned, or only one of the items between the two figures. */
+const OTHER = /\bfee[- ]related\b|\bdividends?\b|\bdistribut|\bbook value\b|\bfunds from\b|\bn?a?ffo\b|\bebitda\b|\bcash flow|\brevenues?\b|\bsales\b|\btangible\b|\bnet asset|\brepurchase|\bweighted[- ]average\b|\bdiscontinued\b|\bundistributed\b|\bpre-?tax\b|\bper ads\b|\bper unit\b|\bbefore (?:(?:non-?gaap|income|the) )*tax|\bnet investment income\b|\bguidance\b|\boutlook\b|\btarget|\bexpected\b|\bestimated\b|\bptpp\b|\bpre-?provision\b|\bshares used\b|\bused to\b|\bfor (?:(?:basic|diluted) )?(?:earnings|loss|eps)\b.*\bcalculation\b|holders\W{0,3} equity\b/i;
+/** Beside the plain adjusted figure: as if the company had always been as it is now, or of a part of it. */
+const AS_IF = /\bcomparable\b|\bstandalone\b|\borganic\b|\bcore adjusted\b/i;
 /** At other exchange rates than those of the time. */
 const OTHER_MONEY = /\bcurrency[- ]neutral\b|\bconstant[- ](?:currenc|fx\b)/i;
 const ITEM = /\badjustments?\b|\bimpact\b|\beffects?\b|\bamorti[sz]ation\b|\brestructuring\b|\bcharges?\b|\bcosts?\b|\bexpenses?\b|\bcompensation\b|\bimpairments?\b|\bacquisition|\blitigation\b|\btax(?:es)?\b|\bgains?\b|\bunreali[sz]ed\b|\bcumulative\b|\ballocat|\bdilutive\b|\bspecial\b|\bchange\b|\bgrowth\b/i;
 /** A figure without some items, whether it's called adjusted or not. */
-const WITHOUT = /\bexcluding\b|\bexcludes\b|\bexclusive of\b|\bbefore\b|\bex-|\bexcl\b/i;
+const WITHOUT = /\bexcluding\b|, less\b|\bexcludes\b|\bexclusive of\b|\bbefore\b|\bex-|\bexcl\b/i;
 const OPERATING = /\boperating (?:earnings|eps|income|loss|\(loss\)|profit|net income)\b/i;
 
 export interface RowKind {
@@ -144,9 +160,15 @@ export interface RowKind {
 /** "Net income and earnings per share for Adjusted net income calculation" is the official figure that the adjusting begins with. */
 const TO_ADJUST = /\bfor (?:the )?(?:adjusted|non-?gaap)\b.*\bcalculation\b.*/i;
 
+/** What all earnings per share are, named by a few. */
+const AFTER_TAX = /\b(?:post|after)-tax\b/gi;
+
+/** A footnote's mark right behind the last letter: "EPS1". */
+const MARK = /\b(eps)\d\b/gi;
+
 /** What a row holds by its label; null if not earnings per share. */
 export function rowKind(words: string): RowKind | null {
-  const label = words.replace(TO_ADJUST, "");
+  const label = words.replace(MARK, "$1").replace(TO_ADJUST, "").replace(AFTER_TAX, "");
   if (!PER_SHARE.test(label) || !PROFIT.test(label) || OTHER.test(label) || OTHER_MONEY.test(label)) return null;
   const without = WITHOUT.test(label), adjusted = ADJUSTED.test(label) || OPERATING.test(label) || without;
   // "Restructuring charges per share" is an item; "Adjusted earnings per share excluding restructuring charges" isn't.
@@ -155,7 +177,7 @@ export function rowKind(words: string): RowKind | null {
   const diluted = /\bdilut|\bassuming dilution\b/i.test(label), basic = /\bbasic\b/i.test(label);
   return {
     basis: adjusted ? "adjusted" : "official", diluted: diluted === basic ? null : diluted,
-    narrower: without, continuing: /\bcontinuing\b/i.test(label),
+    narrower: without || (adjusted && AS_IF.test(label)), continuing: /\bcontinuing\b/i.test(label),
   };
 }
 
@@ -180,7 +202,7 @@ export function kindByColumn(label: string, over: readonly string[]): RowKind | 
 
 /** Whether the text of a release speaks of adjusted earnings per share, in a table or not. */
 export const speaksOfAdjusted = (text: string) =>
-  /\b(?:adjusted|non-?\s?gaap|core|normali[sz]ed)\b(?:(?!ebitda|cash flow|funds from|book value|\bffo\b)[^.;:]){0,70}(?:\beps\b|\b(?:earnings|income|loss|profit)\b[^.;:]{0,60}\bper\b[^.;:]{0,25}\bshare)/i.test(text);
+  /\b(?:adjusted|non-?\s?gaap|core|normali[sz]ed)\b(?:(?!ebitda|fee[- ]related|cash flow|funds from|book value|\bffo\b)[^.;:]){0,70}(?:\beps\b|\b(?:earnings|income|loss|profit)\b[^.;:]{0,60}\bper\b[^.;:]{0,25}\bshare)/i.test(text);
 
 /** Whether it gives the earnings that funds pay out, which aren't taken for adjusted ones. */
 export const speaksOfDistributable = (text: string) => /\bdistributable earnings\b(?:[^.;:]|\.\d){0,60}\bper\b[^.;:]{0,25}\b(?:share|unit)/i.test(text);
