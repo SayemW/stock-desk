@@ -13,9 +13,9 @@ import { onSameShares } from "../shared/share-basis.ts";
 import type { AdjustedEps, Period, Split } from "../shared/types.ts";
 
 /** Raised when releases are read better, so that each company's are read once more. */
-export const READER = 6;
+export const READER = 7;
 /** What these kept is still good, but for the companies with a reading that `isDoubtful`. */
-const STILL_GOOD: readonly unknown[] = [1, 2, 3, 4, 5];
+const STILL_GOOD: readonly unknown[] = [1, 2, 3, 4, 5, 6];
 
 /** The latest quarters, for the rating. */
 const QUARTERS = 4;
@@ -242,7 +242,7 @@ const isOfFirst = ({ pair, official, how }: Said) => how.startsWith("not sure: i
 const isOfThird = ({ how, official }: Said) => how.endsWith("no row was found") && official.now !== null;
 
 const isDoubtful = (reader: unknown) => (one: Said) =>
-  reader !== READER && reader !== 5 && reader !== 4 && (reader === 3 ? isOfThird(one) : isFromText(one) || (reader === 1 && isOfFirst(one)));
+  ![READER, 6, 5, 4].includes(Number(reader)) && (reader === 3 ? isOfThird(one) : isFromText(one) || (reader === 1 && isOfFirst(one)));
 
 /** What is kept in a row of the table; null if it's to be read again. */
 function keptIn(row: Record<string, unknown> | undefined): Kept | null {
@@ -267,10 +267,13 @@ function isOpen({ rows, older = [] }: Kept): (one: Said) => boolean {
  */
 const isOpenOfFifth = ({ how }: Said) => how.startsWith("not sure") || how.includes("One side only") || /\bfee[- ]related\b/i.test(how);
 
+/** What the seventh reader may read otherwise than the sixth: what was left open, and what a sentence gave. */
+const isOpenOfSixth = ({ how }: Said) => how.startsWith("not sure") || how.includes("a sentence");
+
 /** Without the releases that are to be read once more by themselves. Until then all that was kept is still shown. */
 function withoutOpen(kept: Kept, reader: unknown): Kept {
   if (reader === READER) return kept;
-  const open = reader === 5 ? isOpenOfFifth : isOpen(kept), said = Object.entries(kept.said).filter(([, one]) => !open(one));
+  const open = reader === 6 ? isOpenOfSixth : reader === 5 ? isOpenOfFifth : isOpen(kept), said = Object.entries(kept.said).filter(([, one]) => !open(one));
   return said.length === Object.keys(kept.said).length ? kept : { ...kept, said: Object.fromEntries(said) };
 }
 
