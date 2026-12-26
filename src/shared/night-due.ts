@@ -14,7 +14,7 @@ const FIRST_BY = { begin: 25, send: 60 };
 /** A night takes about an hour. */
 const TAKES = 90;
 
-/** From three in New York, and over before trading begins: Yahoo has had the night to list a split, and still tells the close before. */
+/** From three in New York, and over before trading begins: Yahoo has had the night to mend volumes and to list a split, and still tells the close before. */
 export function isMorning(now: number): boolean {
   const { minutes } = newYork(now);
   return minutes >= 3 * 60 && minutes < OPENS - TAKES;
@@ -24,8 +24,8 @@ export function isMorning(now: number): boolean {
 const against = (online: string, session: string) => Math.sign(online.slice(0, 10).localeCompare(session));
 
 /**
- * Yes unless those of the last session are online, whole and in the form that this code makes. In the morning also where a
- * price's jump was unexplained or many volumes weren't settled. `online` is the night's name. Nothing goes over one of a later day.
+ * Yes unless those of the last session are online, whole and in the form that this code makes. In the morning also where they were made before it.
+ * `online` is the night's name. Nothing goes over one of a later day.
  */
 export function isDue(online: string | null, now: number): boolean {
   if (online === null || formOf(online) !== FORM) return true;
