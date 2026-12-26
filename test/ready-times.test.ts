@@ -8,7 +8,7 @@ const after = (day: string, minutes: number) => closedAt(day) + minutes * MINUTE
 
 test("before the first evening nothing is measured, and the app at home goes by the usual pace", () => {
   assert.deepEqual(dataTimes(), { ratings: null, figures: null });
-  assert.deepEqual(homeTimes(), { ratings: 90, figures: 110 });
+  assert.deepEqual(homeTimes(), { ratings: 15, figures: 110 });
 });
 
 test("the middle one of the last five evenings counts, and each only once", () => {
@@ -24,6 +24,7 @@ test("an app started later, an older day and a long wait show nothing of the pac
   noteReady("ratings", "2026-12-22", after("2026-12-23", 80), after("2026-12-22", -60));
   noteReady("ratings", "2026-12-22", after("2026-12-22", 500), after("2026-12-22", -60));
   noteReady("figures", "2026-12-22", after("2026-12-22", 700), after("2026-12-22", -60));
+  noteReady("ratings", "2026-12-22", after("2026-12-22", 40), after("2026-12-22", 30));
   assert.deepEqual(dataTimes(), { ratings: 84, figures: null });
   assert.deepEqual(homeTimes(), { ratings: 84, figures: 110 });
   noteReady("figures", "2026-12-22", after("2026-12-22", 93), after("2026-12-22", -60));

@@ -11,7 +11,7 @@ import { measuresBuilder, type Ranks } from "./measures.ts";
 import { isFirst, isStep, likelyFirst, unsettled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
 import { arrived, arriving, coming, stopped } from "./arriving.ts";
-import { catchUp, downloadAll, dueSession, fillLost, lacking, lostAmong, takeMissing, withoutDay, withoutHours } from "./catch-up.ts";
+import { catchUp, downloadAll, dueSession, fillLost, isFinal, lacking, lostAmong, takeMissing, withoutDay, withoutHours } from "./catch-up.ts";
 import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
@@ -290,20 +290,20 @@ const AWAITED = 10 * 60_000;
 /** When the next look is due; 0 while nothing was fetched yet. */
 let again = 0;
 
-/** Looks now, every hour, and once a session's prices are final. It goes by the clock, so a computer that slept looks as soon as it wakes. */
+/** Looks now, every hour, some minutes after a session's close and once its prices are final. It goes by the clock, so a computer that slept looks as soon as it wakes. */
 export function keepLooking() {
   let due = "", asked = 0;
   const look = () => {
-    const now = Date.now(), session = dueSession(now);
+    const now = Date.now(), session = dueSession(now), round = `${session} ${isFinal(session, now)}`;
     if (refreshing) return;
-    if (now < again && session === due) {
+    if (now < again && round === due) {
       if (now < asked + AWAITED || !PUBLISHED || !isAwaited(publishedState()?.day ?? null, session, now)) return;
       asked = now;
       void takePublished();
       return;
     }
     asked = now;
-    due = session;
+    due = round;
     again = now + HOUR;
     void refresh();
   };
