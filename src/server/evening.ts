@@ -151,10 +151,18 @@ const isMended = (time: string, session: string): boolean => {
   return time > day;
 };
 
+/** So many are named with what went wrong; without a connection it would be all. */
+const NAMED = 20;
+function sayWithout(failed: ReadonlyMap<string, string>): void {
+  if (failed.size) console.log(`Not had whole: ${[...failed].slice(0, NAMED).map(([symbol, why]) => `${symbol} (${why})`).join(", ")}${failed.size > NAMED ? ` and ${failed.size - NAMED} more` : ""}`);
+}
+
 /** Fetches stocks whole, one by one, into the store of this machine and into `whole`. */
 async function takeWhole(some: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, source: Source, whole: Prices["whole"]): Promise<void> {
+  const failed = new Map<string, string>();
   await download([...some], async (symbol) => {
-    const before = kept.get(symbol), got = await source.whole(symbol, before?.bars.map(shown) ?? []);
+    const before = kept.get(symbol), got = await source.whole(symbol, before?.bars.map(shown) ?? []).catch((error: unknown) => { failed.set(symbol, (error as Error).message); throw error; });
+    failed.delete(symbol);
     const days = got.bars.filter((b) => b.time <= session).map((b) => widened(b)), isAsGiven = days.every((b) => got.bars.includes(b) || !isMended(b.time, session));
     const all = { ...got, bars: keepWhole(days.filter((b) => canBe(raw(b))), sinceSplit(before, got.splits)) };
     if (!all.bars.length) throw new Error("No day of it can be used");
@@ -162,6 +170,7 @@ async function takeWhole(some: readonly string[], session: string, kept: Readonl
     whole.set(symbol, unpack(pack({ bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: isAsGiven ? session : SOON })));
     return { ...right, bars: right.bars.slice(-KEPT) };
   }, { since: Infinity, progress: (done, of) => { if (done % 500 === 0 || done === of) console.log(`Whole: ${done} of ${of}`); } });
+  sayWithout(failed);
 }
 
 /** Holds what was kept of the stocks in their turn against what they are now. Says whether so many differ that all have to be looked at. */
