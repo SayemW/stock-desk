@@ -177,9 +177,12 @@ async function openAgain(session: string, kept: ReadonlyMap<string, RawStock>, s
   if (open.length) await takeWhole(open, session, kept, source, whole);
 }
 
+/** How many stocks are fetched whole for what reason. */
+const reasonsOf = (alone: ReadonlyMap<string, Reason>): string => [...Map.groupBy(alone.values(), (why) => why)].map(([why, all]) => `${all.length} ${REASONS[why]}`).join(", ") || "none";
+
 function tell(session: string, alone: ReadonlyMap<string, Reason>, { whole, changed }: Prices): void {
-  const counts = Map.groupBy(alone.values(), (why) => why), added = [...changed.values()].filter((days) => days.length).length;
-  console.log(`Prices up to ${session}: the day added to ${added} stocks; ${whole.size} fetched whole: ${[...counts].map(([why, all]) => `${all.length} ${REASONS[why]}`).join(", ") || "none"}`);
+  const added = [...changed.values()].filter((days) => days.length).length;
+  console.log(`Prices up to ${session}: the day added to ${added} stocks; ${whole.size} fetched whole: ${reasonsOf(alone)}`);
 }
 
 /** The session's day of each stock by the short answer of now, where it has all of it, and how many still name a last trade before the bell. */
@@ -230,7 +233,7 @@ const MOST_ALONE = 900;
 
 /** Only the evening itself has a round. Ends with an error where the first one would take too long. */
 function turnOf(way: Way, asked: readonly string[], alone: ReadonlyMap<string, Reason>, kept: ReadonlyMap<string, RawStock>, session: string): string[] {
-  if (way === "first" && alone.size > MOST_ALONE) throw new Error(`${alone.size} stocks would have to be fetched whole, too many for minutes after the bell`);
+  if (way === "first" && alone.size > MOST_ALONE) throw new Error(`${alone.size} stocks would have to be fetched whole, too many for minutes after the bell: ${reasonsOf(alone)}`);
   return way === "evening" ? onTurn(asked.filter((s) => !alone.has(s)), new Map([...kept].map(([s, k]) => [s, k.whole])), session) : [];
 }
 
