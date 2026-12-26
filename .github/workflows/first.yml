@@ -3,7 +3,7 @@ name: First round
 # before, with that session's figures. Its volumes are as of then, and too low. An hour after the bell the job `early` of the daily build
 # comes in its place. It adds nothing to the history, and whatever becomes of it, the evening goes on as without it.
 # From 5 to 25 minutes after the bell. With `measure` nothing is sent: it waits for the evening's exact prices and says how much they
-# change. `rehearse` is for the hours without trading, and sends nothing either: it takes the last day out of the history, makes that
+# change, closes and ratings. The host's clock starts one beside each round. `rehearse` is for the hours without trading, and sends nothing either: it takes the last day out of the history, makes that
 # day's first round from it and holds it against the day as it was kept. The log gets counts only: no price, and not who is in a list.
 run-name: First round, ${{ inputs.what || 'send' }}
 on:
