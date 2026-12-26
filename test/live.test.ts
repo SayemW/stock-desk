@@ -18,10 +18,10 @@ const spark = (symbol: string, price: number, when: number) => ({ symbol, respon
   meta: { chartPreviousClose: 100, regularMarketVolume: 7000, regularMarketDayHigh: 112, regularMarketDayLow: 99 },
   timestamp: [when / 1000], indicators: { quote: [{ close: [price] }] },
 }] });
-const chart = (when: number) => ({ chart: { result: [{
-  meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose: 100, regularMarketTime: when / 1000, currentTradingPeriod: { regular: { end: at("2026-12-22T21:00:00Z") / 1000 } } },
+const chart = (when: number, volume = 5000, regularMarketVolume?: number) => ({ chart: { result: [{
+  meta: { exchangeTimezoneName: "America/New_York", chartPreviousClose: 100, regularMarketVolume, regularMarketTime: when / 1000, currentTradingPeriod: { regular: { end: at("2026-12-22T21:00:00Z") / 1000 } } },
   timestamp: [when / 1000],
-  indicators: { quote: [{ open: [101], high: [104], low: [99], close: [103], volume: [5000] }] },
+  indicators: { quote: [{ open: [101], high: [104], low: [99], close: [103], volume: [volume] }] },
 }] } });
 
 const bar = (time: string, close: number): Bar => ({ time, open: 1, high: 9, low: 1, close, volume: 1 });
@@ -31,12 +31,12 @@ const closes = (h: History | null) => h?.bars.map((b) => b.close);
 
 /** A stand-in for Yahoo, with a clock that the test moves. */
 function fake(start = TRADING) {
-  const state = { now: start, urls: [] as string[], fail: null as Error | null, traded: null as number | null };
+  const state = { now: start, urls: [] as string[], fail: null as Error | null, traded: null as number | null, volumes: [] as number[] };
   const client = patient(async (url) => {
     state.urls.push(url);
     if (state.fail) throw state.fail;
     const when = state.traded ?? state.now;
-    if (url.includes("/chart/")) return Response.json(chart(when));
+    if (url.includes("/chart/")) return Response.json(chart(when, ...state.volumes));
     const names = new URL(url).searchParams.get("symbols")!.split(",");
     return Response.json({ spark: { result: names.map((n) => spark(n, 105, when)) } });
   }, () => state.now);
@@ -197,13 +197,24 @@ test("once the day is over a row's volume isn't known, but for the open stock's,
   assert.equal(quotes.AAPL!.price, 103);
 });
 
-test("the open stock's volume isn't known in the first hour after the close, and is asked for again then", async () => {
-  const { state, live } = fake(at("2026-12-22T21:02:00Z")), ask = async () => (await live({ symbols: ["AAPL"], open: "AAPL" })).today!.bar.volume;
+test("the open stock's early volume isn't known after the close, and is asked for again every half hour until the final one is there", async () => {
+  const { state, live } = fake(at("2026-12-22T20:59:00Z")), asked = () => state.urls.filter((url) => url.includes("/chart/AAPL?range=1d&interval=1d")).length;
+  const ask = async (time: string) => {
+    state.now = at(`2026-12-22T${time}Z`);
+    const { today, quotes } = await live({ symbols: ["AAPL"], open: "AAPL" });
+    return [today!.bar.volume, quotes.AAPL!.whole?.volume, asked()];
+  };
+  state.traded = at("2026-12-22T20:59:00Z");
+  state.volumes = [5012, 5012];
+  assert.deepEqual(await ask("20:59:30"), [5012, undefined, 1], "while it trades it's the volume so far");
   state.traded = at("2026-12-22T21:00:00Z");
-  const found = [await ask()];
-  for (const time of ["21:10:20", "21:40:00", "22:00:10", "23:00:00"]) { state.now = at(`2026-12-22T${time}Z`); found.push(await ask()); }
-  assert.deepEqual(found, [NOT_KNOWN, NOT_KNOWN, NOT_KNOWN, 5000, 5000]);
-  assert.equal(state.urls.filter((url) => url.includes("/chart/AAPL?range=1d&interval=1d")).length, 3);
+  assert.deepEqual(await ask("21:10:20"), [NOT_KNOWN, NOT_KNOWN, 2]);
+  assert.deepEqual(await ask("21:40:00"), [NOT_KNOWN, NOT_KNOWN, 2]);
+  assert.deepEqual(await ask("21:40:20"), [NOT_KNOWN, NOT_KNOWN, 3], "also long after the close");
+  state.volumes = [6900, 5012];
+  assert.deepEqual(await ask("22:00:00"), [NOT_KNOWN, NOT_KNOWN, 3]);
+  assert.deepEqual(await ask("22:10:20"), [6900, 6900, 4]);
+  assert.deepEqual(await ask("23:30:00"), [6900, 6900, 4], "the final one stays");
 });
 
 test("a stock that hasn't traded today has no live price", async () => {
