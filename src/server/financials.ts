@@ -7,6 +7,7 @@ import type { OwnFile } from "./filing-facts.ts";
 import { withOneFooting } from "./one-footing.ts";
 import { quarterlyEps } from "./quarter-eps.ts";
 import { SALES_TAGS, salesOf } from "./sales.ts";
+import { OWNERS_PROFIT, salesByLabel, way } from "./labels.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
 
 /** A yearly or quarterly report in SEC's filing index. */
@@ -264,11 +265,11 @@ export function financials(
 ): Financials {
   const currency = currencyOf(data);
   const eps = earnings(data, splits, currency);
-  const sales = salesOf(data, currency);
-  const income = collect(data, ANNUAL.netIncome, currency, null);
+  const sales = way.is === "old" ? salesOf(data, currency) : salesByLabel(data, currency);
+  const income = collect(data, way.is === "old" ? ANNUAL.netIncome : OWNERS_PROFIT, currency, null);
   const common = commonProfit(data, currency);
   const own = quarterlyEps(eps, data, splits, currency, { income: COMMON_INCOME_TAGS, shares: BASIC_SHARES_TAGS });
-  const quarters = periods(own, withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)), withDerivedQuarters(income), common.quarters);
+  const quarters = periods(own, (way.is === "old" || way.footing ? withOneFooting(withDerivedQuarters(sales), sales, credible(data, SALES_TAGS, currency)) : withDerivedQuarters(sales)), withDerivedQuarters(income), common.quarters);
   const years = periods(eps.filter(isYear), sales.filter(isYear), income.filter(isYear), common.years);
   const none = quarters.length === 0 && years.length === 0;
   // A quarter without sales whose earnings can't be told keeps its place: the ones beside it don't follow each other.
@@ -337,7 +338,7 @@ export function annualFigures(data: CompanyFacts, end: string | undefined): Annu
     }
     return null;
   };
-  return Object.fromEntries(Object.entries(ANNUAL).map(([key, tags]) => [key, find(tags)])) as unknown as AnnualFigures;
+  return Object.fromEntries(Object.entries({ ...ANNUAL, ...(way.is !== "old" && { netIncome: OWNERS_PROFIT }) }).map(([key, tags]) => [key, find(tags)])) as unknown as AnnualFigures;
 }
 
 /** Profit and equity of the fiscal years ending on `ends`, for return on equity. */
