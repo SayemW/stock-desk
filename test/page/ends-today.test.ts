@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closedAt, isSession, newYork } from "../../src/shared/calendar.ts";
 import type { SymbolInfo } from "../../src/shared/types.ts";
-import { NOT_KNOWN } from "../../src/shared/volume.ts";
 import { openBrowser, type Page } from "../../scripts/browser.ts";
 import { openDesk, STOCKS } from "./desk.ts";
 
@@ -32,7 +31,7 @@ before(async () => {
     const { open, symbols: asked } = route.request().postDataJSON() as { open: string | null; symbols: string[] };
     if (open && isHeld) await new Promise<void>((go) => { waiting.push(go); });
     const at = isOver ? closedAt(DAY) : NOW - 5000;
-    const quotes = Object.fromEntries([...asked, ...(isOver && open ? [open] : [])].filter((s) => closes.has(s)).map((s) => { const { price, high, low, volume } = dayOf(s); return [s, { price, change: 2, at, ...(isOver ? { whole: { close: price, high, low, volume: s === open ? volume : NOT_KNOWN } } : { soFar: { high, low, volume } }) }]; }));
+    const quotes = Object.fromEntries([...asked, ...(isOver && open ? [open] : [])].filter((s) => closes.has(s)).map((s) => { const { price, high, low, volume } = dayOf(s); return [s, { price, change: 2, at, ...(isOver ? { whole: { close: price, high, low, volume } } : { soFar: { high, low, volume } }) }]; }));
     const today = open && closes.has(open) ? (({ price: close, ...rest }) => ({ symbol: open, bar: { time: DAY, close, ...rest, ...(!isOver && { partial: true }) }, previousClose: closes.get(open), at }))(dayOf(open)) : null;
     await route.fulfill({ json: { phase: isOver ? "after" : "open", quotes, today } }).catch(() => {});
   });
@@ -94,16 +93,17 @@ test("in weeks, months and candles too, and the stock's own answer brings the op
   assert.deepEqual(page.errors, []);
 });
 
-test("once the day is over the rows have a dash for its volume, and the open stock has its own bar's", async () => {
+test("once the day is over the rows and the open stock have its volume", async () => {
   const open = symbols.at(-1)!, other = symbols.at(-2)!;
   const place = await page.tab.locator("#tablewrap thead th").evaluateAll((all) => all.findIndex((th) => /Vol/.test(th.textContent!)));
   const cell = (symbol: string) => page.tab.locator(`#tablewrap tr[data-symbol="${symbol}"] > *`).nth(place).innerText();
-  assert.match(await cell(other), /\d/);
+  const before = await cell(other);
+  assert.match(before, /\d/);
   isOver = true;
   await page.tab.clock.fastForward(75 * 60_000);
-  for (const end = Date.now() + 10_000; /\d/.test(await cell(other)) && Date.now() < end;) await page.tab.clock.runFor(5000);
-  assert.equal(await cell(other), "—");
-  assert.match(await cell(open), /\d/);
+  for (const end = Date.now() + 10_000; (await cell(other)) === before && Date.now() < end;) await page.tab.clock.runFor(5000);
+  // 4,000 shares, against more than a million on average.
+  for (const symbol of [other, open]) assert.match(await cell(symbol), /^[-−](99\.\d|100\.0)/);
   assert.ok(!(await legend()).includes("so far"), await legend());
   if (PICTURES) await page.tab.screenshot({ path: `${PICTURES}/over.png` });
   assert.deepEqual(page.errors, []);
