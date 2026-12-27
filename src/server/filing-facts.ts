@@ -11,22 +11,24 @@ export interface OwnFile { cik: number; url: string }
 export const ownFile = (cik: number, accn: string, document: string): OwnFile =>
   ({ cik, url: `https://www.sec.gov/Archives/edgar/data/${cik}/${accn.replaceAll("-", "")}/${document.replace(/\.html?$/, "_htm.xml")}` });
 
-const inside = (text: string, name: string) => new RegExp(`<(?:\\w+:)?${name}\\b[^>]*>\\s*([^<]*?)\\s*</`).exec(text)?.[1];
-const blocks = (xml: string, name: string) => [...xml.matchAll(new RegExp(`<((?:\\w+:)?${name})\\s[^>]*?\\bid="([^"]+)"[^>]*>(.*?)</\\1>`, "gs"))].map(([, , id, text]) => [id!, text!] as const);
+export const inside = (text: string, name: string) => new RegExp(`<(?:\\w+:)?${name}\\b[^>]*>\\s*([^<]*?)\\s*</`).exec(text)?.[1];
+export const blocks = (xml: string, name: string) => [...xml.matchAll(new RegExp(`<((?:\\w+:)?${name})\\s[^>]*?\\bid="([^"]+)"[^>]*>(.*?)</\\1>`, "gs"))].map(([, , id, text]) => [id!, text!] as const);
 
 type When = Pick<Fact, "start" | "end">;
 
-/** The periods and days for the company as a whole, by their name in the file: none of a segment, a share class or another company. */
-function periodsOf(xml: string, cik: number): Map<string, When> {
+const isWhole = (context: string) => !/<(?:\w+:)?(?:segment|scenario)\b/.test(context);
+
+/** The periods and days by their name in the file, none of another company: unless asked otherwise for the company as a whole, not for a segment or a share class. */
+export function periodsOf(xml: string, cik: number, isWanted = isWhole): Map<string, When> {
   return new Map(blocks(xml, "context").flatMap(([id, text]) => {
-    if (Number(inside(text, "identifier")) !== cik || /<(?:\w+:)?(?:segment|scenario)\b/.test(text)) return [];
+    if (Number(inside(text, "identifier")) !== cik || !isWanted(text)) return [];
     const start = inside(text, "startDate"), end = inside(text, "endDate") ?? inside(text, "instant");
     return end ? [[id, { ...(start && { start }), end }] as const] : [];
   }));
 }
 
 /** As the collected data has them: "USD", "shares", "USD/shares". */
-const unitsOf = (xml: string) => new Map(blocks(xml, "unit").map(([id, text]) =>
+export const unitsOf = (xml: string) => new Map(blocks(xml, "unit").map(([id, text]) =>
   [id, [...text.matchAll(/<(?:\w+:)?measure>\s*(?:[\w-]+:)?([\w-]+)\s*</g)].map(([, name]) => name).join("/")]));
 
 /** The figures of one file, in the form of the collected data. */
@@ -61,9 +63,9 @@ function canWait(error: unknown, report: Report, now: number): boolean {
 }
 
 /** What `read` finds in the files of those missing reports that are recent: a year's before those of a quarter from abroad, which may be many. One that can't be had is left out, unless SEC refuses to answer at all or it wouldn't be asked for again. */
-export async function filesOf(missing: readonly Report[], read: (report: Report, file: OwnFile) => Promise<CompanyFacts>, now = Date.now()): Promise<CompanyFacts[]> {
+export async function filesOf<T>(missing: readonly Report[], read: (report: Report, file: OwnFile) => Promise<T>, now = Date.now()): Promise<T[]> {
   const isHome = (r: Report) => r.form.startsWith("10-"), most = missing.every(isHome) ? MOST : MOST_ABROAD;
-  const wanted = missing.filter((r) => now - Date.parse(r.end) < (isHome(r) ? REACH : REACH_ABROAD)).sort((a, b) => Number(isInterim(a)) - Number(isInterim(b)) || b.end.localeCompare(a.end)).slice(0, most), found: CompanyFacts[] = [];
+  const wanted = missing.filter((r) => now - Date.parse(r.end) < (isHome(r) ? REACH : REACH_ABROAD)).sort((a, b) => Number(isInterim(a)) - Number(isInterim(b)) || b.end.localeCompare(a.end)).slice(0, most), found: T[] = [];
   for (const report of wanted) {
     if (!report.file) continue;
     try {

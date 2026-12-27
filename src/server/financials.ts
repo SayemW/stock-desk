@@ -222,6 +222,15 @@ export function missingReports(data: CompanyFacts, reports: Report[]): Report[] 
   return Object.keys(data.facts ?? {}).length === 0 ? [] : reports.filter((r) => !held.has(r.accn));
 }
 
+/** Reports with accounts among the facts but without earnings per share for the company as a whole: some give them by class of shares alone. */
+export function withoutPerShare(data: CompanyFacts, reports: Report[]): Report[] {
+  const gives = new Set(EPS_TAGS.flatMap((tag) => {
+    const [taxonomy, name] = tag.split(":") as [string, string];
+    return Object.values(data.facts?.[taxonomy]?.[name]?.units ?? {}).flatMap((list) => list.map((f) => f.accn));
+  })), missing = new Set(missingReports(data, reports));
+  return Object.keys(data.facts ?? {}).length === 0 ? [] : reports.filter((r) => !gives.has(r.accn) && !missing.has(r));
+}
+
 /** An empty period where a report is missing, so that the gap shows. */
 function withGaps(list: Period[], ends: string[]): Period[] {
   for (const end of ends) {

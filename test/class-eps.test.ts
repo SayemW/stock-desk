@@ -1,0 +1,57 @@
+// Earnings per share that a report gives by class of shares alone.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { classesIn, kindOf, ofSymbol } from "../src/server/class-eps.ts";
+import { withoutPerShare } from "../src/server/financials.ts";
+
+const REPORT = { accn: "0-26-5", form: "10-Q", filed: "2026-11-05" };
+type Eps = [member: string, value: number, more?: string];
+/** A report whose cover has `titles`, each with its symbol and the class it stands under there, and that gives `eps` by class. */
+function file(titles: [title: string, symbol: string, member?: string][], eps: Eps[], cik = 7): string {
+  const parts = (member = "", more = "") => [member && `<xbrldi:explicitMember dimension="us-gaap:StatementClassOfStockAxis">${member}</xbrldi:explicitMember>`, more && `<xbrldi:explicitMember dimension="us-gaap:BusinessAcquisitionAxis">${more}</xbrldi:explicitMember>`].join("");
+  const context = (id: string, inner: string) => `<context id="${id}"><entity><identifier scheme="s">${cik}</identifier>${inner && `<segment>${inner}</segment>`}</entity><period><startDate>2026-07-01</startDate><endDate>2026-09-30</endDate></period></context>`;
+  return `<xbrl>${titles.map(([, , member], i) => context(`t${i}`, parts(member))).join("")}${eps.map(([member, , more], i) => context(`e${i}`, parts(member, more))).join("")}
+    <unit id="each"><divide><unitNumerator><measure>iso4217:USD</measure></unitNumerator><unitDenominator><measure>shares</measure></unitDenominator></divide></unit>
+    ${titles.map(([title, symbol], i) => `<dei:Security12bTitle contextRef="t${i}" id="a${i}">${title}</dei:Security12bTitle><dei:TradingSymbol contextRef="t${i}" id="b${i}">${symbol}</dei:TradingSymbol>`).join("")}
+    ${eps.map(([, value], i) => `<us-gaap:EarningsPerShareDiluted contextRef="e${i}" decimals="2" unitRef="each">${value}</us-gaap:EarningsPerShareDiluted>`).join("")}</xbrl>`;
+}
+const read = (...asked: Parameters<typeof file>) => classesIn(file(...asked), 7, REPORT);
+const valueOf = (symbol: string, ...reports: ReturnType<typeof read>[]) => ofSymbol(reports, symbol).map(({ facts }) => facts!["us-gaap"]!.EarningsPerShareDiluted!.units["USD/shares"]![0]!.val);
+
+test("a title on the cover and a class's name in the accounts are brought to one", () => {
+  const all = ["Class&#160;A Common Stock".replace("&#160;", " "), "us-gaap:CommonClassAMember", "brka:EquivalentClassAMember", "ares:ClassACommonStockAndNonVotingCommonStockMember", "Class B-1 common stock", "v:CommonClassB1Member", "Common Units", "us-gaap:CommonStockMember", "coke:CommonClassUndefinedMember", "American Depositary Shares", "bp:AmericanDepositaryShareMember"];
+  assert.deepEqual(all.map(kindOf), ["A", "A", "A", "A", "B1", "B1", "common", "common", "common", "ADS", "ADS"]);
+  assert.deepEqual(["us-gaap:SeriesAPreferredStockMember", "iq:CommonClassAAndClassBMember", "4.625% Notes due 2061", "Rights to purchase"].map(kindOf), [null, null, null, null]);
+});
+
+test("each symbol gets the earnings of its own class, by the title beside it on the cover", () => {
+  const both = read([["Class A Common Stock", "BRK.A", "us-gaap:CommonClassAMember"], ["Class B Common Stock", "BRK.B", "us-gaap:CommonClassBMember"]], [["brka:EquivalentClassAMember", 15502], ["brka:EquivalentClassBMember", 10.33]]);
+  assert.deepEqual([valueOf("BRK.A", both), valueOf("BRK.B", both), valueOf("BRK.C", both)], [[15502], [10.33], []]);
+  // One listed class, without a name for it on the cover; the other's is many times as much.
+  const erie = read([["Class&#160;A common stock,", "ERIE"]], [["us-gaap:CommonClassAMember", 3.48], ["us-gaap:CommonClassBMember", 586]]);
+  assert.deepEqual(valueOf("ERIE", erie), [3.48]);
+  assert.deepEqual(valueOf("CRD.A", read([["Class A Common Stock", "CRD-A"]], [["us-gaap:CommonClassAMember", 0.31]])), [0.31]);
+  assert.deepEqual(valueOf("OVID", read([["Common Stock", "OVID"]], [["us-gaap:SeriesAPreferredStockMember", -168.01], ["us-gaap:CommonStockMember", -0.1]])), [-0.1]);
+});
+
+test("there is none where the class that trades has no figure of its own, or nothing tells which it is", () => {
+  const none = (...asked: Parameters<typeof file>) => assert.deepEqual(valueOf("ONE", read(...asked)), []);
+  none([["American Depositary Shares", "ONE"]], [["us-gaap:CommonClassAMember", 1.47]]);
+  none([["Class A Common Stock", "ONE"]], [["us-gaap:CommonClassBMember", 2]]);
+  none([["Common Stock", "ONE"]], [["us-gaap:CommonStockMember", 2], ["one:OtherCommonMember", 3]]);
+  none([["Common Stock", "ONE"]], [["us-gaap:CommonStockMember", 2, "one:BoughtMember"]]);
+  none([["Common Stock", "ONE"]], [["us-gaap:CommonStockMember", 2]], 8);
+  none([], [["us-gaap:CommonStockMember", 2]]);
+});
+
+test("all periods are of the class that the newest report names", () => {
+  const now = read([["Class A Common Stock", "ONE"]], [["us-gaap:CommonClassAMember", 3], ["us-gaap:CommonStockMember", 9]]), before = read([["Common Stock", "ONE"]], [["us-gaap:CommonClassAMember", 2], ["us-gaap:CommonStockMember", 8]]);
+  assert.deepEqual([valueOf("ONE", now, now), valueOf("ONE", now, before), valueOf("ONE", before, now)], [[3, 3], [3], [8]]);
+});
+
+test("only reports that have accounts and no earnings per share for the whole company are read for it", () => {
+  const fact = (accn: string) => ({ end: "2026-09-30", val: 1, filed: "2026-11-05", accn }), report = (accn: string) => ({ accn, form: "10-Q", end: "2026-09-30", filed: "2026-11-05" });
+  const facts = { "us-gaap": { Revenues: { units: { USD: [fact("one"), fact("two")] } }, EarningsPerShareBasic: { units: { "USD/shares": [fact("two")] } } } };
+  assert.deepEqual(withoutPerShare({ facts }, ["one", "two", "three"].map(report)).map((r) => r.accn), ["one"]);
+  assert.deepEqual(withoutPerShare({ facts: {} }, [report("one")]), []);
+});
