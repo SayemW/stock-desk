@@ -3,11 +3,11 @@
 import { readTables, textOf } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
 import { perShareOnly } from "./release-doubt.ts";
-import { isOf, mayEndOn, speaksOfAdjusted, speaksOfDistributable, type Heading } from "./release-periods.ts";
+import { isOf, mayEndOn, rowKind, speaksOfAdjusted, speaksOfDistributable, type Heading } from "./release-periods.ts";
 import { figuresOf, type Figure } from "./release-rows.ts";
 import { joined } from "./release-tables.ts";
 import { sentenceIn, type Said } from "./release-prose.ts";
-import { pairInText } from "./release-text.ts";
+import { pairInText, pairUnder } from "./release-text.ts";
 
 export interface Pair {
   now: number | null;
@@ -153,7 +153,7 @@ export function releaseEps(html: string, expected: Expected): ReleaseEps {
 
 function fromTables(html: string, text: string, expected: Expected): ReleaseEps {
   let rows = 0;
-  const figures = joined(readTables(html)).flatMap((table, index) => {
+  const tables = readTables(html), figures = joined(tables).flatMap((table, index) => {
     const found = figuresOf(table, rows).map((f) => ({ ...f, table: index }));
     rows += table.rows.length;
     return found;
@@ -169,7 +169,7 @@ function fromTables(html: string, text: string, expected: Expected): ReleaseEps 
   };
   if (!theirs && figures.every((f) => f.basis === "official")) {
     const none = figures.length ? "no adjusted EPS in its tables" : "no EPS in its tables";
-    return fromText(text, found, expected.official) ?? { ...found, how: speaksOfDistributable(text) ? `${none} (distributable earnings only)` : none };
+    return fromText(text, found, expected, hasRowOfEps(tables)) ?? { ...found, how: speaksOfDistributable(text) ? `${none} (distributable earnings only)` : none };
   }
   const undated = match === null && !adjusted.some((f) => isDated(f.heading, expected));
   const answer = perShareOnly(answerOf(theirs, match === false && isOther(official, adjusted, expected), undated), known);
@@ -200,10 +200,14 @@ function besideText(answer: ReleaseEps, said: Said | null, official: Pair): Rele
 const labelled = ({ pair, label }: Reading, unchecked: boolean) =>
   [unchecked ? "Unchecked" : "", pair.before === null ? "One side only" : "", label].filter(Boolean).join(": ");
 
+/** Whether a table names earnings per share in a row: then it was left out for a reason, as what's hoped for, and the text around it isn't read by its headings. */
+const hasRowOfEps = (tables: ReturnType<typeof readTables>) => tables.some(({ rows }) => rows.some((row) => row.some((cell) => rowKind(cell.text)?.basis === "adjusted")));
+
 /** What the text gives where the tables have nothing adjusted; null if it doesn't speak of it. */
-function fromText(text: string, found: Omit<ReleaseEps, "how">, known: Pair): ReleaseEps | null {
+function fromText(text: string, found: Omit<ReleaseEps, "how">, expected: Expected, inTables: boolean): ReleaseEps | null {
   if (!speaksOfAdjusted(text)) return null;
-  const read = perShareOnly(pairInText(text, known) ?? "not sure: it speaks of adjusted EPS but no row was found", known.now);
+  const { official: known } = expected;
+  const read = perShareOnly(pairInText(text, known) ?? (inTables ? null : pairUnder(text, expected)) ?? "not sure: it speaks of adjusted EPS but no row was found", known.now);
   if (typeof read === "string") return { ...found, how: read };
   return { ...found, official: known, adjusted: read.pair, how: `In the text: ${read.label.slice(-60)}` };
 }

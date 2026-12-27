@@ -1,0 +1,42 @@
+// Slides with only their text behind them: a row's figures by the headings over it.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { columnsOver, placesUnder } from "../src/shared/release-columns.ts";
+import { releaseEps } from "../src/shared/release-eps.ts";
+
+const asked = { end: "2026-09-30", number: 3 };
+const read = (text: string, more = {}) => releaseEps(`<div>${text}</div>`, { ...asked, official: { now: null, before: null }, ...more }).adjusted;
+const ROWS = "Net revenues $ 1,201 $ 1,063 Adjusted earnings per share";
+const NONE = { now: null, before: null };
+
+test("the quarter and the one a year before are found by the headings, in any order", () => {
+  assert.deepEqual(read(`(in millions) 3Q'25 2Q'26 3Q'26 YTD'25 YTD'26 ${ROWS} $2.17 $2.11 $2.07 $5.91 $6.12 end`), { now: 2.07, before: 2.17 });
+  assert.deepEqual(read(`3Q'25 3Q'26 3Q'25 YTD 3Q'26 YTD ${ROWS} $ 1.41 $ 1.78 $ 3.75 $ 4.80 end`), { now: 1.78, before: 1.41 });
+  assert.deepEqual(read(`3Q'25 3Q'26 YTD 3Q'25 YTD 3Q'26 ${ROWS} $ 0.96 $ 1.12 $ 3.01 $ 3.08 end`), { now: 1.12, before: 0.96 });
+  assert.deepEqual(read(`3Q'26 2Q'26 1Q'26 4Q'25 3Q'25 ${ROWS} $ 0.24 $ 0.22 $ 0.19 $ 0.24 $ 0.22 end`), { now: 0.24, before: 0.22 });
+});
+
+test("years alone are of the months named over them", () => {
+  const heads = "Three months ended September 30, Nine months ended September 30, $ in thousands 2026 2025 % Change 2026 2025 % Change";
+  assert.deepEqual(read(`${heads} ${ROWS} $1.26 $1.19 6 $3.79 $3.31 15 end`), { now: 1.26, before: 1.19 });
+  assert.equal(columnsOver("Total 2026 2025 2026 2025 "), null, "nothing says of how many months");
+});
+
+test("a fiscal quarter is of the year that ends later", () => {
+  const second = { number: 2 };
+  assert.deepEqual(read(`2Q'26 1Q'27 2Q'27 ${ROWS} $ 0.54 $ 0.48 $ 0.66 end`, second), { now: 0.66, before: 0.54 });
+  assert.deepEqual(read(`2Q'25 1Q'26 2Q'26 ${ROWS} $ 0.54 $ 0.48 $ 0.66 end`, second), NONE);
+});
+
+test("nothing is taken where the headings don't fit the row, or rows disagree", () => {
+  const heads = "3Q'25 2Q'26 3Q'26";
+  assert.deepEqual(read(`${heads} ${ROWS} $ 1.41 $ 1.78 end`), NONE);
+  assert.deepEqual(read(`${heads} ${ROWS} $ 1.41 $ 1.50 $ 1.78 Net loss 1 2 3 Adjusted earnings per share $ 1.41 $ 1.50 $ 1.79 end`), NONE);
+  assert.deepEqual(read(`3Q'26 3Q'26 3Q'25 ${ROWS} $ 1.41 $ 1.50 $ 1.78 end`), NONE);
+  assert.equal(placesUnder("3Q'25 3Q'26", 2, { ...asked, months: 12 }), null);
+});
+
+test("where a table has the row, the text around it isn't read by headings", () => {
+  const row = "<tr><td>Adjusted diluted EPS</td><td>1.56</td><td>1.40</td></tr>";
+  assert.deepEqual(read(`<p>Reconciliation of fourth quarter guidance:</p><table><tr><td></td><td>Q3 2026</td><td>Q3 2025</td></tr>${row}</table>`), NONE);
+});
