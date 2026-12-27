@@ -153,6 +153,8 @@ export interface RowKind {
   diluted: boolean | null;
   /** It names what it leaves out, so another adjusted figure beside it goes before it. */
   narrower: boolean;
+  /** By a name that managers of funds have for it: one that's called adjusted goes before it. */
+  ofFunds: boolean;
   /** Of what goes on; the figure of everything goes before it. */
   continuing: boolean;
 }
@@ -185,7 +187,7 @@ export function rowKind(words: string): RowKind | null {
   const diluted = /\bdilut|\bassuming dilution\b/i.test(label), basic = /\bbasic\b/i.test(label);
   return {
     basis: adjusted ? "adjusted" : "official", diluted: diluted === basic ? null : diluted,
-    narrower: without || (adjusted && AS_IF.test(label)), continuing: /\bcontinuing\b/i.test(label),
+    narrower: without || (adjusted && AS_IF.test(label)), ofFunds: byName(words) !== words, continuing: /\bcontinuing\b/i.test(label),
   };
 }
 
@@ -210,7 +212,10 @@ export function kindByColumn(label: string, over: readonly string[]): RowKind | 
 
 /** Whether the text of a release speaks of adjusted earnings per share, in a table or not. */
 export const speaksOfAdjusted = (text: string) =>
-  /\b(?:adjusted|non-?\s?gaap|core|normali[sz]ed)\b(?:(?!ebitda|fee[- ]related|cash flow|funds from|book value|\bffo\b)[^.;:]){0,70}(?:\beps\b|\b(?:earnings|income|loss|profit)\b[^.;:]{0,60}\bper\b[^.;:]{0,25}\bshare)/i.test(byName(text));
+  /\b(?:adjusted|non-?\s?gaap|core|normali[sz]ed)\b(?:(?!ebitda|fee[- ]related|cash flow|funds from|book value|\bffo\b)[^.;:]){0,70}(?:\beps\b|\b(?:earnings|income|loss|profit)\b[^.;:]{0,60}\bper\b[^.;:]{0,25}\bshare)/i.test(text);
+
+/** Whether it gives a figure per share under one of the names that managers of funds have for it. */
+export const speaksOfFunds = (text: string) => /\badjusted earnings\b[^.;:]{0,60}\bper\b[^.;:]{0,25}\bshare/i.test(byName(text));
 
 /** Whether it gives the earnings that funds pay out, which aren't taken for adjusted ones. */
 export const speaksOfDistributable = (text: string) => /\bdistributable earnings\b(?:[^.;:]|\.\d){0,60}\bper\b[^.;:]{0,25}\b(?:share|unit)/i.test(text);
