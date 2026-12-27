@@ -3,10 +3,10 @@ name: Earnings per share by class, counted
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: The branch whose code is counted; it gets no secret
+      commit:
+        description: The commit whose code is counted (its full number); it gets no secret
+        type: string
         required: true
-        default: plucky-cedar/class-eps
 permissions:
   contents: read
 concurrency:
@@ -23,9 +23,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check that it is a commit of this repository's own branches
+        run: '[[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] && [ -n "$(git branch -r --contains "$COMMIT")" ] || { echo "Not a commit of a branch here"; exit 1; }'
+        env:
+          COMMIT: ${{ inputs.commit }}
       - name: The companies of the last published day
         run: mkdir day && gh release download --pattern companies.sqlite.gz --dir day && gunzip day/companies.sqlite.gz
         env:
@@ -38,19 +43,19 @@ jobs:
         env:
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
           DATA_DIR: ${{ github.workspace }}/data-get
-      # Only now, so that nothing of the branch is there while the address is.
+      # Only now, so that none of its code can be run while the address is there.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.branch }}
-          path: branch
+          ref: ${{ inputs.commit }}
+          path: other
           persist-credentials: false
       # Each code in a process and a folder of its own: one would take what the other kept of a report for its own.
       - name: Read it by main's code
         run: node --disable-warning=ExperimentalWarning scripts/class-eps-count.ts read day/companies.sqlite pages class-eps-before.jsonl .
         env:
           DATA_DIR: ${{ github.workspace }}/data-before
-      - name: Read it by the branch's
-        run: node --disable-warning=ExperimentalWarning scripts/class-eps-count.ts read day/companies.sqlite pages class-eps-after.jsonl branch
+      - name: Read it by the other's
+        run: node --disable-warning=ExperimentalWarning scripts/class-eps-count.ts read day/companies.sqlite pages class-eps-after.jsonl other
         env:
           DATA_DIR: ${{ github.workspace }}/data-after
       # Figures that the companies filed with SEC, as in the published companies file.
