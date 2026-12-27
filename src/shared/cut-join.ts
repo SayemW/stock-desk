@@ -14,6 +14,8 @@ export interface Joined extends History { isJoined: true }
 /** Yahoo lists one split on two days close together now and then, and a short answer may have the other one. */
 const TWICE = 7;
 const isOne = (a: Split, b: Split) => a.ratio === b.ratio && Math.abs(daysBetween(a.date, b.date)) <= TWICE;
+/** Whether the days up to `last` are on the shares of this split already. One listed ahead of its day may be stored beside days from before it. */
+const isIn = (stored: Stored, last: Bar, split: Split) => stored.splits.some((s) => s.date <= last.time && isOne(s, split));
 
 const round = (x: number) => Math.round(x * 10_000) / 10_000;
 /** How many shares one of `day` has become by these splits. */
@@ -41,7 +43,7 @@ function daysOn(cut: History, stored: Stored, last: Bar, later: readonly Split[]
   // With a day missing between, it would be a change over two days.
   if (first && sessionBefore(first.time) !== last.time) return null;
   if (later.length) return first && isOnNew(first, last, sharesSince(later, last.time), common) ? now : null;
-  const newest = cut.splits.at(-1), isKnown = newest && daysBetween(cut.bars[0]!.time, newest.date) >= -TWICE && stored.splits.some((s) => isOne(s, newest));
+  const newest = cut.splits.at(-1), isKnown = newest && daysBetween(cut.bars[0]!.time, newest.date) >= -TWICE && isIn(stored, last, newest);
   return isKnown && common && isSame(common.close, last.close) ? [common, ...now] : null;
 }
 
@@ -53,7 +55,7 @@ function daysOn(cut: History, stored: Stored, last: Bar, later: readonly Split[]
 export function joined(cut: History, stored: Stored): Joined | null {
   const had = stored.bars.filter((b) => !b.partial), last = had.at(-1), until = cut.bars.at(-1)?.time;
   if (!last || !until || cut.splits.some((s) => s.date > until)) return null;
-  const later = cut.splits.filter((s) => s.date > last.time && !stored.splits.some((other) => isOne(s, other))), days = daysOn(cut, stored, last, later);
+  const later = cut.splits.filter((s) => s.date > last.time && !isIn(stored, last, s)), days = daysOn(cut, stored, last, later);
   if (!days) return null;
   const from = days[0]!.time, old = stored.dividends?.filter((d) => !cut.dividends?.some((other) => other.date === d.date)).map((d) => ({ ...d, amount: d.amount / sharesSince(later, d.date) }));
   return {

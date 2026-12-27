@@ -46,6 +46,16 @@ test("nothing is divided twice", () => {
   assert.deepEqual([ends(all), all.splits], [[KEPT + 1, 1, 0.95], [OLD, on("2026-12-25", 5)]]);
 });
 
+test("a split that was listed and stored before its day still puts the stored days on the new shares", () => {
+  // It halved on the day, so no later repair would see it.
+  for (const some of [[bar(MONDAY, 0.5)], [bar(THURSDAY, 0.2), bar(MONDAY, 0.5)], [bar(THURSDAY, 1), bar(MONDAY, 0.5)]]) {
+    const all = joined(cut(some, [on(MONDAY, 5)]), stored(0.2, [OLD, on(MONDAY, 5)]))!;
+    assert.deepEqual([ends(all), all.splits], [[KEPT + 1, 1, 0.5], [OLD, on(MONDAY, 5)]]);
+  }
+  // With the stored days on the new shares, too, it isn't certain.
+  assert.equal(joined(cut([bar(MONDAY, 0.95)], [on(MONDAY, 5)]), stored(1, [on(MONDAY, 5)])), null);
+});
+
 test("it stays refused without a listed split, by an older one, with one to come, or where a day is missing between", () => {
   const thursday = bar(THURSDAY, 0.2), monday = bar(MONDAY, 1);
   for (const [bars, splits] of [
