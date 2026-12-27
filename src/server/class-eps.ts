@@ -11,15 +11,24 @@ export interface Classes { cover: Record<string, string>; facts: Record<string, 
 const AXES = /:(?:StatementClassOfStockAxis|CapitalUnitsByClassAxis|LimitedPartnersCapitalAccountByClassAxis|ClassesOfShareCapitalAxis)$/;
 const PER_SHARE = /<(us-gaap|ifrs-full):(EarningsPerShare(?:Diluted|BasicAndDiluted|Basic)|NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted|(?:Diluted|BasicAndDiluted|Basic)EarningsLossPerShare)\s([^>]*[^>/])>\s*(-?[\d.]+)\s*</g;
 
+/** Not a share that trades as such: a right to one, one of the founders or the general partner, or one with a dividend of its own. */
+const OTHER = /preferred|preference|\bnotes?\b|debenture|warrant|\brights?\b|restricted|unvested|non-?vested|participating|founder|general\s?partner|subordinated|stock\s?options?|phantom|deferred|treasury/i;
+/** Without a letter these are beside the one that trades. */
+const BESIDE = /non-?\s?voting|redeem|redemption/i, COMMON = /common|ordinary|beneficial\s?interest/i;
+/** "Common Stock (and associated Preferred Stock Purchase Rights)" is common stock. */
+const ATTACHED = /[\s(,]*\b(?:and|with|including)\s(?:the\s)?(?:associated|attached|related|accompanying)\b.*$/i;
+
 /**
  * The class that a title or a name speaks of: "Class A Common Stock" and "CommonClassAMember" are "A", "Common Stock" is
- * "common", a receipt for shares abroad "ADS". Null for preferred shares and notes, and for two classes in one.
+ * "common", a receipt for shares abroad "ADS". Null for anything else, and for two classes in one.
  */
-export function kindOf(words: string): string | null {
-  if (/preferred|preference|\bnotes?\b|debenture|warrant|\brights?\b/i.test(words)) return null;
+export function kindOf(said: string): string | null {
+  const words = said.replace(ATTACHED, "");
+  if (OTHER.test(words)) return null;
   if (/american\s?deposit|\bAD[SR]s?\b|:AdrMember/i.test(words)) return "ADS";
   const letters = new Set([...words.matchAll(/(?:[Cc]lass|CLASS|[Ss]eries|SERIES)[\s-]*([A-Z])[\s-]?(\d?)(?![a-z])/g)].map(([, letter, number]) => letter! + number!));
-  return letters.size > 1 ? null : [...letters][0] ?? "common";
+  if (letters.size) return letters.size > 1 ? null : [...letters][0]!;
+  return COMMON.test(words) && !BESIDE.test(words) ? "common" : null;
 }
 
 /** "BRK-B", "CRD/B" and "BRK.B" are one symbol. */
@@ -34,14 +43,12 @@ function classOf(context: string): string | null {
   return all.length === 1 && only[1] === "explicit" && AXES.test(only[2]!) ? only[3]! : null;
 }
 
-/** The class of each symbol on the cover, by the title that stands with it. */
+/** The class of each symbol on the cover, by the title that stands with it. Two symbols of one class, as Liberty's groups have, aren't told apart by it: then neither has one. */
 function coverOf(xml: string): Record<string, string> {
   const said = (tag: string) => [...xml.matchAll(new RegExp(`<dei:${tag}\\s([^>]*[^>/])>\\s*([^<]+?)\\s*<`, "g"))].map(([, attributes, text]) => [refOf(attributes!, "contextRef"), text!] as const);
   const titles = new Map([...said("Security12gTitle"), ...said("Security12bTitle")]);
-  return Object.fromEntries(said("TradingSymbol").flatMap(([where, symbol]) => {
-    const kind = kindOf(inWords(titles.get(where) ?? "preferred"));
-    return kind ? [[plain(symbol), kind] as const] : [];
-  }));
+  const kinds = new Map(said("TradingSymbol").map(([where, symbol]) => [plain(symbol), kindOf(inWords(titles.get(where) ?? ""))]));
+  return Object.fromEntries([...kinds].flatMap(([symbol, kind]) => (kind && [...kinds.values()].filter((other) => other === kind).length === 1 ? [[symbol, kind] as const] : [])));
 }
 
 /** The earnings per share in a report's own file, by class. */
@@ -65,6 +72,6 @@ export function classesIn(xml: string, cik: number, { accn, form, filed }: Pick<
  * many times as much a share. Of a report whose cover gives the symbol another class there are none.
  */
 export function ofSymbol(reports: readonly Classes[], symbol: string): CompanyFacts[] {
-  const kindIn = ({ cover }: Classes) => cover[plain(symbol)], kind = reports.map(kindIn).find(Boolean);
+  const kindIn = ({ cover }: Classes) => cover[plain(symbol)], kind = reports[0] && kindIn(reports[0]);
   return kind ? reports.flatMap((one) => (kindIn(one) === kind && one.facts[kind] ? [one.facts[kind]] : [])) : [];
 }

@@ -21,7 +21,10 @@ const valueOf = (symbol: string, ...reports: ReturnType<typeof read>[]) => ofSym
 test("a title on the cover and a class's name in the accounts are brought to one", () => {
   const all = ["Class&#160;A Common Stock".replace("&#160;", " "), "us-gaap:CommonClassAMember", "brka:EquivalentClassAMember", "ares:ClassACommonStockAndNonVotingCommonStockMember", "Class B-1 common stock", "v:CommonClassB1Member", "Common Units", "us-gaap:CommonStockMember", "coke:CommonClassUndefinedMember", "American Depositary Shares", "bp:AmericanDepositaryShareMember"];
   assert.deepEqual(all.map(kindOf), ["A", "A", "A", "A", "B1", "B1", "common", "common", "common", "ADS", "ADS"]);
-  assert.deepEqual(["us-gaap:SeriesAPreferredStockMember", "iq:CommonClassAAndClassBMember", "4.625% Notes due 2061", "Rights to purchase"].map(kindOf), [null, null, null, null]);
+  assert.deepEqual(["us-gaap:SeriesAPreferredStockMember", "iq:CommonClassAAndClassBMember", "4.625% Notes due 2061", "Rights to purchase", "Subordinate Voting Shares", ""].map(kindOf), [null, null, null, null, null, null]);
+  // Not what's left over: each of these has earnings of its own in some accounts.
+  assert.deepEqual(["us-gaap:RestrictedStockMember", "one:ParticipatingSecuritiesMember", "us-gaap:GeneralPartnerMember", "one:FounderSharesMember", "one:NonvotingCommonStockMember", "one:NonRedeemableOrdinarySharesMember", "one:UnvestedCommonStockMember", "one:ClassARestrictedStockMember"].map(kindOf), Array(8).fill(null));
+  assert.deepEqual(["Common Stock (and associated Preferred Stock Purchase Rights)", "Common Shares of Beneficial Interest", "Sponsored ADR"].map(kindOf), ["common", "common", "ADS"]);
 });
 
 test("each symbol gets the earnings of its own class, by the title beside it on the cover", () => {
@@ -42,6 +45,13 @@ test("there is none where the class that trades has no figure of its own, or not
   none([["Common Stock", "ONE"]], [["us-gaap:CommonStockMember", 2, "one:BoughtMember"]]);
   none([["Common Stock", "ONE"]], [["us-gaap:CommonStockMember", 2]], 8);
   none([], [["us-gaap:CommonStockMember", 2]]);
+  none([["Common Stock", "ONE"]], [["us-gaap:RestrictedStockMember", 2]]);
+  // Two symbols of one class: the accounts' "Series A" can be either's.
+  none([["Series A Liberty Formula One Common Stock", "ONE", "one:FormulaOneSeriesAMember"], ["Series A Liberty Live Common Stock", "TWO", "one:LiveSeriesAMember"]], [["one:LiveSeriesAMember", 2]]);
+});
+
+test("another kind of share beside the common one doesn't hide it", () => {
+  assert.deepEqual(valueOf("ONE", read([["Common Stock", "ONE"]], [["us-gaap:RestrictedStockMember", 5], ["one:NonvotingCommonStockMember", 4], ["us-gaap:CommonStockMember", 2]])), [2]);
 });
 
 test("all periods are of the class that the newest report names", () => {
