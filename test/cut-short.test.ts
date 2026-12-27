@@ -7,7 +7,7 @@ import { KEPT } from "../src/shared/past-day.ts";
 import type { ChartAnswer } from "../src/shared/yahoo-chart.ts";
 
 const { cut } = await import("../scripts/history-cut.ts");
-const { barsOf, download } = await import("../src/server/bulk.ts");
+const { barsOf, download, keptPrices } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
 const { history, rawRecent, recentHistory } = await import("../src/server/yahoo.ts");
 const DAYS = ["2026-12-23"];
@@ -45,7 +45,7 @@ test("a stock of which Yahoo has only the last days for good goes on with those"
   t.mock.method(globalThis, "fetch", async () => { asked++; return Response.json(answer(DAYS.slice(-20), "2004-01-02")); });
   assert.equal((await rawRecent("SVA")).bars.length, 20, "nothing is stored");
   assert.equal(asked, 2, "the second time by its dates");
-  const { bars } = await rawRecent("SVA", (await rawRecent("SVA")).bars.slice(0, -1));
+  const before = await rawRecent("SVA"), { bars } = await rawRecent("SVA", { ...before, bars: before.bars.slice(0, -1) });
   assert.equal(bars.at(-1)!.time, "2026-12-23");
 });
 
@@ -62,8 +62,8 @@ test("it's asked for once more by its dates, and what was stored stays where tha
   assert.deepEqual(asked, ["5y", "2021-12-23"]);
   await download(["FLD"], (symbol) => recentHistory(symbol));
   byDates = answer(DAYS.slice(-2), "2020-01-02");
-  await assert.rejects(rawRecent("FLD", barsOf("FLD")), /Only the days since 2026-12-22 came for FLD/);
-  await download(["FLD"], (symbol) => recentHistory(symbol, { bars: barsOf(symbol) }), { since: Date.now() + 1 });
+  await assert.rejects(rawRecent("FLD", keptPrices("FLD")), /Only the days since 2026-12-22 came for FLD/);
+  await download(["FLD"], (symbol) => recentHistory(symbol, keptPrices(symbol)), { since: Date.now() + 1 });
   assert.deepEqual([barsOf("FLD").length, db.prepare("SELECT outcome FROM prices WHERE symbol = 'FLD'").get()!.outcome], [30, "failed"]);
 });
 
