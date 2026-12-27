@@ -21,6 +21,9 @@ const WORKERS = 4;
 /** So many failures one after another, and SEC doesn't want to be asked just now. */
 const TOO_MANY = 40;
 
+/** SEC refuses, and not only this page: then nobody asks on. */
+export const isRefusal = (error: unknown) => error instanceof HttpError && [403, 429].includes(error.status);
+
 /** What a release may call adjusted earnings per share, in any reader's eyes. */
 const SPEAKS = /\b(?:adjusted|non-?\s?gaap|core|normali[sz]ed|distributable|realized income|ANI|DE)\b[^;]{0,120}\bper\b[^.;:]{0,30}\bshare/i;
 /** What the readers so far leave out on purpose, so that a figure they have may change too. */
@@ -80,11 +83,16 @@ async function main(file: string, folder: string) {
   if (!SEC_CONTACT) throw new Error("no contact");
   mkdirSync(folder, { recursive: true });
   const until = Date.now() + Number(process.env.MINUTES || 150) * 60_000, all = [...companies(file, process.env.DATA_DIR!)], queue = [...all];
-  const source = { filings: (cik: number) => announcements(cik, Date.now(), REACH), text: fetchText };
+  // The others are in the middle of a company then, and stop there too.
+  const unlessRefused = <A, T>(ask: (of: A) => Promise<T>) => async (of: A): Promise<T> => {
+    if (refused) throw new Error("refused");
+    return ask(of).catch((error: unknown) => { refused ||= isRefusal(error); throw error; });
+  };
+  const source = { filings: unlessRefused((cik: number) => announcements(cik, Date.now(), REACH)), text: unlessRefused(fetchText) };
   const failed: string[] = [];
-  let done = 0, whole = 0, none = 0, inARow = 0;
+  let done = 0, whole = 0, none = 0, inARow = 0, refused = false;
   const work = async () => {
-    while (Date.now() < until && inARow < TOO_MANY) {
+    while (Date.now() < until && !refused && inARow < TOO_MANY) {
       const one = queue.shift();
       if (!one) return;
       const listed = await gather(one, folder, source).catch((error: unknown) => { failed.push(one.symbol); inARow = error instanceof HttpError && error.status === 404 ? 0 : inARow + 1; return undefined; });
@@ -97,9 +105,10 @@ async function main(file: string, folder: string) {
   };
   await Promise.all(Array.from({ length: WORKERS }, work));
   console.log(`${done} of ${all.length} companies: ${whole} with all their releases, ${none} without one; ${failed.length} failed, ${queue.length} not asked for`);
+  if (refused) console.log("SEC refused, so it was asked no more.");
   if (failed.length) console.log(`Failed, so in none of the tables: ${failed.join(" ")}`);
   // What there is can still be compared, but the run shows that it isn't all.
-  if (queue.length || failed.length > all.length / 20) process.exitCode = 1;
+  if (refused || queue.length || failed.length > all.length / 20) process.exitCode = 1;
 }
 
 if (import.meta.main) {
