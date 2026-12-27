@@ -1,0 +1,28 @@
+// What managers of funds call their adjusted earnings per share, and what sounds like it but is only a part.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { releaseEps } from "../src/shared/release-eps.ts";
+import { rowKind } from "../src/shared/release-periods.ts";
+
+const table = (...rows: string[]) => `<table>${rows.map((row) => `<tr>${row.split("|").map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")}</table>`;
+const read = (...rows: string[]) => releaseEps(table("|Q3 2026|Q3 2025", "Diluted EPS|0.83|0.80", ...rows), { end: "2026-09-30", official: { now: 0.83, before: 0.8 }, number: 3 }).adjusted;
+
+test("distributable earnings, adjusted net income and after-tax realized income per share count, also by their short names", () => {
+  for (const label of [
+    "Distributable earnings per share", "Distributable Earnings per Adjusted Share", "After-tax Distributable Earnings, per common share", "DE per Common Share",
+    "After-tax DE per share", "ANI per share", "ANI per Adjusted Share", "Adjusted net income per share", "After-tax Realized Income per share of Class A and non-voting common stock",
+  ]) assert.deepEqual(read(`${label}|1.32|1.52`), { now: 1.32, before: 1.52 }, label);
+});
+
+test("a part of them, what's before taxes, per unit or paid out doesn't", () => {
+  for (const label of [
+    "Fee-Related Earnings per Adjusted Share", "FRE per Share", "SRE per share", "TOE per Adjusted Share", "Pre-tax Distributable Earnings per share", "Realized Income per share", "Distributable earnings per unit",
+    "Distributions per share", "Distributable cash flow per share", "Dividend per common share", "Undistributed earnings per share", "Animal health EPS impact", "de per share",
+  ]) assert.notEqual(rowKind(label)?.basis, "adjusted", label);
+});
+
+test("what leaves out losses counts only where there's no plain one", () => {
+  const without = "Distributable earnings per share prior to realized losses|0.30|0.40";
+  assert.deepEqual(read(without), { now: 0.3, before: 0.4 });
+  assert.deepEqual(read(without, "Distributable earnings per share|0.20|0.35"), { now: 0.2, before: 0.35 });
+});

@@ -144,7 +144,7 @@ const AS_IF = /\bcomparable\b|\bstandalone\b|\borganic\b|\bcore adjusted\b/i;
 const OTHER_MONEY = /\bcurrency[- ]neutral\b|\bconstant[- ](?:currenc|fx\b)/i;
 const ITEM = /\badjustments?\b|\bimpact\b|\beffects?\b|\bamorti[sz]ation\b|\brestructuring\b|\bcharges?\b|\bcosts?\b|\bexpenses?\b|\bcompensation\b|\bimpairments?\b|\bacquisition|\blitigation\b|\btax(?:es)?\b|\bgains?\b|\bunreali[sz]ed\b|\bcumulative\b|\ballocat|\bdilutive\b|\bspecial\b|\bchange\b|\bgrowth\b/i;
 /** A figure without some items, whether it's called adjusted or not. */
-const WITHOUT = /\bexcluding\b|, less\b|\bexcludes\b|\bexclusive of\b|\bbefore\b|\bex-|\bexcl\b/i;
+const WITHOUT = /\bexcluding\b|, less\b|\bexcludes\b|\bexclusive of\b|\bbefore\b|\bex-|\bexcl\b|\bprior to\b/i;
 const OPERATING = /\boperating (?:earnings|eps|income|loss|\(loss\)|profit|net income)\b/i;
 
 export interface RowKind {
@@ -163,12 +163,20 @@ const TO_ADJUST = /\bfor (?:the )?(?:adjusted|non-?gaap)\b.*\bcalculation\b.*/i;
 /** What all earnings per share are, named by a few. */
 const AFTER_TAX = /\b(?:post|after)-tax\b/gi;
 
+/**
+ * What managers of funds call their adjusted earnings. Before taxes, or only from fees, it's a part of them, and per
+ * unit it's what a partnership can pay out.
+ */
+const OF_FUNDS = /\b(?:after-tax )?distributable earnings\b|\bafter-tax realized income\b|\b(?:after-tax )?(?:ANI|DE)(?=,? (?:attributable |per ))/g;
+const OF_FUNDS_ANY = new RegExp(OF_FUNDS.source.replaceAll("ANI|DE", "(?!)"), "gi");
+const byName = (label: string) => label.replace(OF_FUNDS, "adjusted earnings").replace(OF_FUNDS_ANY, "adjusted earnings");
+
 /** A footnote's mark right behind the last letter: "EPS1". */
 const MARK = /\b(eps)\d\b/gi;
 
 /** What a row holds by its label; null if not earnings per share. */
 export function rowKind(words: string): RowKind | null {
-  const label = words.replace(MARK, "$1").replace(TO_ADJUST, "").replace(AFTER_TAX, "");
+  const label = byName(words).replace(MARK, "$1").replace(TO_ADJUST, "").replace(AFTER_TAX, "");
   if (!PER_SHARE.test(label) || !PROFIT.test(label) || OTHER.test(label) || OTHER_MONEY.test(label)) return null;
   const without = WITHOUT.test(label), adjusted = ADJUSTED.test(label) || OPERATING.test(label) || without;
   // "Restructuring charges per share" is an item; "Adjusted earnings per share excluding restructuring charges" isn't.
@@ -202,7 +210,7 @@ export function kindByColumn(label: string, over: readonly string[]): RowKind | 
 
 /** Whether the text of a release speaks of adjusted earnings per share, in a table or not. */
 export const speaksOfAdjusted = (text: string) =>
-  /\b(?:adjusted|non-?\s?gaap|core|normali[sz]ed)\b(?:(?!ebitda|fee[- ]related|cash flow|funds from|book value|\bffo\b)[^.;:]){0,70}(?:\beps\b|\b(?:earnings|income|loss|profit)\b[^.;:]{0,60}\bper\b[^.;:]{0,25}\bshare)/i.test(text);
+  /\b(?:adjusted|non-?\s?gaap|core|normali[sz]ed)\b(?:(?!ebitda|fee[- ]related|cash flow|funds from|book value|\bffo\b)[^.;:]){0,70}(?:\beps\b|\b(?:earnings|income|loss|profit)\b[^.;:]{0,60}\bper\b[^.;:]{0,25}\bshare)/i.test(byName(text));
 
 /** Whether it gives the earnings that funds pay out, which aren't taken for adjusted ones. */
 export const speaksOfDistributable = (text: string) => /\bdistributable earnings\b(?:[^.;:]|\.\d){0,60}\bper\b[^.;:]{0,25}\b(?:share|unit)/i.test(text);
