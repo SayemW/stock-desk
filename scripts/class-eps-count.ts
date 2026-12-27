@@ -18,8 +18,8 @@ import type { Company, Period, Split } from "../src/shared/types.ts";
 
 /** What a rating reads: the latest four quarters and two years. */
 const QUARTERS = 4, YEARS = 2;
-/** So many reports of a company, the newest first, and none older: as many as the branch reads. */
-const MOST = 4, REACH = 500 * 86_400_000;
+/** So many reports of a company, the newest first, and none older: the branch reads four, from abroad six, and those of the last days only later. */
+const MOST = 6, REACH = 500 * 86_400_000;
 /** The build of the evening needs SEC for itself. */
 const LONGEST = 40 * 60_000;
 const PER_SHARE = /^(?:EarningsPerShare(?:Diluted|BasicAndDiluted|Basic)|NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted|(?:Diluted|BasicAndDiluted|Basic)EarningsLossPerShare)$/;
