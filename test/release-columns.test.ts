@@ -19,6 +19,9 @@ test("the quarter and the one a year before are found by the headings, in any or
 test("years alone are of the months named over them", () => {
   const heads = "Three months ended September 30, Nine months ended September 30, $ in thousands 2026 2025 % Change 2026 2025 % Change";
   assert.deepEqual(read(`${heads} ${ROWS} $1.26 $1.19 6 $3.79 $3.31 15 end`), { now: 1.26, before: 1.19 });
+  assert.deepEqual(read(`Three months ended September 30, 2026 2025 ${ROWS} $1.26 $1.19 end`), { now: 1.26, before: 1.19 });
+  // Of another quarter, or nobody says which.
+  for (const over of ["Three months ended June 30,", "Three months ended December 31,", "Three months ended", "Nine months ended September 30,"]) assert.deepEqual(read(`${over} 2026 2025 ${ROWS} $1.26 $1.19 end`), NONE, over);
   assert.equal(columnsOver("Total 2026 2025 2026 2025 "), null, "nothing says of how many months");
 });
 
