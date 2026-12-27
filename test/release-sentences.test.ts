@@ -84,3 +84,19 @@ test("a range, a change, the side compared with and a part of the company are no
   assert.equal(year("Full year diluted earnings per share were $4.26. Full year Fiscal 2025 diluted earnings per share increased 13% versus full year Fiscal 2024 adjusted diluted earnings per share of $3.76", 4.26), null);
   assert.equal(year("Full year 2025 earnings per diluted share of $9.97 and non-GAAP earnings per diluted share of $13.20; full year 2025 non-GAAP earnings per diluted share for the Outdoor Business of $14.58", 9.97), 13.2);
 });
+
+test("a pair and a word further off don't hide the newest figure", () => {
+  // As Hub Group and LeMaitre write it.
+  const hub = "Q4 Diluted earnings per share (EPS) presented post-split of $0.46 and $2.62 for the full year. Q4 adjusted EPS (non-GAAP) of $0.54 and $2.68 for full year";
+  assert.deepEqual([saidInText(hub, 0.46), saidInText(hub, 2.62, 12)], [0.54, null]);
+  assert.equal(saidInText("Reconciliation between GAAP and Non-GAAP earnings per share growth: For the three months ended September 30, 2026 Earnings per share as reported $ 0.65 Adjusted earnings per share $ 0.67", 0.65), 0.67);
+  assert.equal(saidInText("EPS of $4.10 and $3.90 for fiscal 2026 and 2025. Adjusted EPS of $4.50 and $4.20 for fiscal 2026 and 2025.", 4.1, 12), 4.5);
+});
+
+test("between two amounts or two names is no figure of the quarter, but for a reconciliation between them", () => {
+  for (const said of [
+    "For the full year, adjusted EPS to be between approximately $1.70 and $1.85.", "Full year adjusted EPS is seen between a loss of $0.10 and $0.05.", "Adjusted EPS to be between US$1.70 and US$1.85.",
+    "The difference between GAAP and adjusted EPS of $0.10 for the third quarter is restructuring.", "The difference between EPS and adjusted EPS was $0.10 in the third quarter.",
+  ]) assert.deepEqual([saidInText(`Full year EPS was $1.60. ${said}`, 1.6, 12), saidInText(`Third quarter EPS of $0.40. ${said}`, 0.4)], [null, null], said);
+  assert.equal(saidInText("Fourth quarter EPS of $0.40. Following a strong fourth quarter, adjusted EPS was $1.90 and $1.70 for the full year 2026 versus 2025.", 0.4), null);
+});
