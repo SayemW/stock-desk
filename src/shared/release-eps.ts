@@ -3,7 +3,7 @@
 import { readTables, textOf } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
 import { perShareOnly } from "./release-doubt.ts";
-import { isOf, mayEndOn, speaksOfAdjusted, speaksOfDistributable, type Heading } from "./release-periods.ts";
+import { isOf, mayEndOn, speaksOfAdjusted, speaksOfDistributable, speaksOfFunds, type Heading } from "./release-periods.ts";
 import { figuresOf, type Figure } from "./release-rows.ts";
 import { joined } from "./release-tables.ts";
 import { sentenceIn, type Said } from "./release-prose.ts";
@@ -80,7 +80,7 @@ function agreed(all: readonly Placed[]): ReturnType<typeof agreedBest> {
 
 /** The one pair the figures agree on; "several" if they don't, null without any. */
 function agreedBest(all: readonly Placed[]): { pair: Pair; label: string } | string | null {
-  let figures = prefer(prefer(all.filter((f) => f.diluted !== false), (f) => !f.implied), (f) => f.diluted === true);
+  let figures = prefer(prefer(prefer(all.filter((f) => f.diluted !== false), (f) => !f.ofFunds), (f) => !f.implied), (f) => f.diluted === true);
   figures = prefer(prefer(figures, (f) => !f.narrower), (f) => !f.continuing);
   if (!figures.length) return null;
   const rows = [...Map.groupBy(figures, (f) => f.row).values()].flatMap((row) => {
@@ -202,8 +202,9 @@ const labelled = ({ pair, label }: Reading, unchecked: boolean) =>
 
 /** What the text gives where the tables have nothing adjusted; null if it doesn't speak of it. */
 function fromText(text: string, found: Omit<ReleaseEps, "how">, known: Pair): ReleaseEps | null {
-  if (!speaksOfAdjusted(text)) return null;
-  const read = perShareOnly(pairInText(text, known) ?? "not sure: it speaks of adjusted EPS but no row was found", known.now);
+  const isCalledSo = speaksOfAdjusted(text), inText = isCalledSo || speaksOfFunds(text) ? pairInText(text, known) : null;
+  if (!isCalledSo && !inText) return null;
+  const read = perShareOnly(inText ?? "not sure: it speaks of adjusted EPS but no row was found", known.now);
   if (typeof read === "string") return { ...found, how: read };
   return { ...found, official: known, adjusted: read.pair, how: `In the text: ${read.label.slice(-60)}` };
 }

@@ -100,10 +100,10 @@ export function pairInText(text: string, known: Known): { pair: { now: number; b
   const officials = rows.filter((r) => r.kind.basis === "official");
   const found = rows.filter((r) => r.kind.basis === "adjusted" && !isHoped(r.before)).flatMap((row) => placesBeside(row, officials, now, before).flatMap(({ at, then }) => {
     const pair = { now: row.values[at]!, before: row.values[then]! };
-    return same(pair.now, now) && same(pair.before, before) ? [] : [{ pair, label: row.label, narrower: row.kind.narrower }];
+    return same(pair.now, now) && same(pair.before, before) ? [] : [{ pair, label: row.label, narrower: row.kind.narrower, ofFunds: row.kind.ofFunds }];
   }));
   // One that names what it leaves out, or is called comparable, counts only where there's no plain one, as in the tables.
-  const plain = found.filter((f) => !f.narrower), best = plain.length ? plain : found;
+  const called = found.some((f) => !f.ofFunds) ? found.filter((f) => !f.ofFunds) : found, plain = called.filter((f) => !f.narrower), best = plain.length ? plain : called;
   const pairs = new Set(best.map(({ pair }) => `${pair.now} ${pair.before}`));
   return pairs.size === 1 ? { pair: best[0]!.pair, label: best[0]!.label } : null;
 }
