@@ -29,7 +29,8 @@ export async function rowsFor({ symbol, cik, filings, whole }: Listed, { quarter
 async function main(file: string, folder: string, out: string) {
   const find = new DatabaseSync(file, { readOnly: true }).prepare("SELECT data FROM companies WHERE symbol = ?");
   const table: string[] = [], growths: string[] = [], today = new Date().toISOString().slice(0, 10);
-  let failed = 0, read = 0;
+  const failed: string[] = [];
+  let read = 0;
   for (const line of readFileSync(join(folder, "companies.jsonl"), "utf8").trimEnd().split("\n")) {
     const one = JSON.parse(line) as Listed;
     try {
@@ -38,12 +39,13 @@ async function main(file: string, folder: string, out: string) {
       if (growth) growths.push(growthLine(one.symbol, growth));
       if (rows.some((r) => r.adjusted.now !== null)) read++;
     } catch {
-      failed++;
+      // Also where it asks for a page that wasn't fetched: without all of them it isn't compared.
+      failed.push(one.symbol);
     }
   }
   mkdirSync(out, { recursive: true });
   for (const [name, columns, lines] of [["releases.csv", COLUMNS, table], ["growth.csv", GROWTH_COLUMNS, growths]] as const) writeFileSync(join(out, name), `${[columns.map(([c]) => c).join(","), ...lines].join("\n")}\n`);
-  console.log(`${read} companies with an adjusted figure, ${growths.length} read whole, ${failed} failed`);
+  console.log(`${read} companies with an adjusted figure, ${growths.length} read whole, ${failed.length} not read, for want of a page or by an error${failed.length ? `: ${failed.join(" ")}` : ""}`);
 }
 
 if (import.meta.main) {

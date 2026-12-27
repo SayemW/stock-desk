@@ -81,23 +81,25 @@ async function main(file: string, folder: string) {
   mkdirSync(folder, { recursive: true });
   const until = Date.now() + Number(process.env.MINUTES || 150) * 60_000, all = [...companies(file, process.env.DATA_DIR!)], queue = [...all];
   const source = { filings: (cik: number) => announcements(cik, Date.now(), REACH), text: fetchText };
-  let done = 0, whole = 0, none = 0, failed = 0, inARow = 0;
+  const failed: string[] = [];
+  let done = 0, whole = 0, none = 0, inARow = 0;
   const work = async () => {
     while (Date.now() < until && inARow < TOO_MANY) {
       const one = queue.shift();
       if (!one) return;
-      const listed = await gather(one, folder, source).catch((error: unknown) => { failed++; inARow = error instanceof HttpError && error.status === 404 ? 0 : inARow + 1; return undefined; });
+      const listed = await gather(one, folder, source).catch((error: unknown) => { failed.push(one.symbol); inARow = error instanceof HttpError && error.status === 404 ? 0 : inARow + 1; return undefined; });
       if (listed === undefined) continue;
       inARow = 0;
       if (listed) appendFileSync(join(folder, "companies.jsonl"), `${JSON.stringify(listed)}\n`);
       if (!listed) none++; else if (listed.whole) whole++;
-      if (++done % 250 === 0) console.log(`${done} of ${all.length} companies, ${whole} of them whole, ${failed} failed`);
+      if (++done % 250 === 0) console.log(`${done} of ${all.length} companies, ${whole} of them whole, ${failed.length} failed`);
     }
   };
   await Promise.all(Array.from({ length: WORKERS }, work));
-  console.log(`${done} of ${all.length} companies: ${whole} with all their releases, ${none} without one; ${failed} failed, ${queue.length} not asked for`);
+  console.log(`${done} of ${all.length} companies: ${whole} with all their releases, ${none} without one; ${failed.length} failed, ${queue.length} not asked for`);
+  if (failed.length) console.log(`Failed, so in none of the tables: ${failed.join(" ")}`);
   // What there is can still be compared, but the run shows that it isn't all.
-  if (queue.length || failed > all.length / 20) process.exitCode = 1;
+  if (queue.length || failed.length > all.length / 20) process.exitCode = 1;
 }
 
 if (import.meta.main) {
