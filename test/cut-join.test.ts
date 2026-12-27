@@ -1,0 +1,86 @@
+// Only a stock's last days came, with a split: they go on behind the stored ones, or nothing changes.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { barsOf } from "../src/server/bulk.ts";
+import { takeAll, takeEvening, type Source } from "../src/server/evening.ts";
+import { rawRecent, repaired } from "../src/server/yahoo.ts";
+import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
+import { joined, type Stored } from "../src/shared/cut-join.ts";
+import type { RawStock } from "../src/shared/kept.ts";
+import { KEPT } from "../src/shared/past-day.ts";
+import type { Bar, History, Split } from "../src/shared/types.ts";
+import type { ChartAnswer } from "../src/shared/yahoo-chart.ts";
+
+const THURSDAY = "2026-12-24", MONDAY = "2026-12-28", TUESDAY = "2026-12-29";
+const DAYS = [THURSDAY];
+while (DAYS.length < KEPT) DAYS.unshift(sessionBefore(DAYS[0]!));
+const bar = (time: string, price: number, volume = 60_000): Bar => ({ time, open: price, high: price, low: price, close: price, volume });
+const OLD: Split = { date: "2025-06-02", ratio: 0.1 };
+const stored = (price = 0.2, splits = [OLD]): Stored => ({ bars: DAYS.map((d) => bar(d, price)), splits, dividends: [{ date: "2026-03-02", amount: 0.01 }] });
+const cut = (bars: Bar[], splits: Split[], symbol = "X"): History => ({ symbol, bars, splits, dividends: [], firstTradeDate: "2004-01-02", fetchedAt: "" });
+const on = (date: string, n: number): Split => ({ date, ratio: 1 / n });
+const ends = (h: Pick<History, "bars"> | null) => h && [h.bars.length, h.bars.at(-2)!.close, h.bars.at(-1)!.close];
+
+for (const n of [5, 15, 100]) {
+  test(`1 for ${n}: the stored days go onto the new shares, with what the short answer lacks`, () => {
+    // It lost a third on the day.
+    const all = joined(cut([bar(MONDAY, 0.2 * n * 0.67, 900)], [on(MONDAY, n)]), stored())!;
+    assert.deepEqual([all.bars.length, all.bars[0]!.close, all.bars[0]!.volume, all.bars.at(-2)], [KEPT + 1, Number((0.2 * n).toFixed(4)), Math.round(60_000 / n), bar(THURSDAY, Number((0.2 * n).toFixed(4)), Math.round(60_000 / n))]);
+    assert.deepEqual([all.splits, all.dividends!.map((d) => Number(d.amount.toFixed(6)))], [[OLD, on(MONDAY, n)], [Number((0.01 * n).toFixed(6))]]);
+  });
+}
+
+test("a day in common may be on the new shares or still on the old ones, but nothing else", () => {
+  const by = (thursday: number, monday = 0.9) => ends(joined(cut([bar(THURSDAY, thursday), bar(MONDAY, monday)], [on(MONDAY, 5)]), stored()));
+  assert.deepEqual([by(1), by(0.2), by(0.5)], [[KEPT + 1, 1, 0.9], [KEPT + 1, 1, 0.9], null]);
+  // It fell so far that the open alone would say that it's on the old shares.
+  assert.deepEqual([by(1, 0.3), by(0.2, 0.3)], [[KEPT + 1, 1, 0.3], null]);
+});
+
+test("nothing is divided twice", () => {
+  // Yahoo had put the stored days on the new shares before the split.
+  assert.equal(joined(cut([bar(MONDAY, 0.95)], [on(MONDAY, 5)]), stored(1)), null);
+  assert.equal(joined(cut([bar(THURSDAY, 1), bar(MONDAY, 0.95)], [on(MONDAY, 5)]), stored(1)), null);
+  // The same one, which was listed two days earlier when the days were stored.
+  const before = stored(1, [OLD, on("2026-12-23", 5)]), all = joined(cut([bar(THURSDAY, 1), bar(MONDAY, 0.95)], [on("2026-12-25", 5)]), before)!;
+  assert.deepEqual([ends(all), all.splits], [[KEPT + 1, 1, 0.95], [OLD, on("2026-12-25", 5)]]);
+});
+
+test("it stays refused without a listed split, by an older one, with one to come, or where a day is missing between", () => {
+  const thursday = bar(THURSDAY, 0.2), monday = bar(MONDAY, 1);
+  for (const [bars, splits] of [
+    [[thursday, monday], []], [[thursday, monday], [OLD]], [[thursday], [on(MONDAY, 5)]], [[thursday, monday], [on(TUESDAY, 5)]],
+    [[bar(TUESDAY, 1)], [on(MONDAY, 5)]],
+  ] as [Bar[], Split[]][]) assert.equal(joined(cut(bars, splits), stored()), null, JSON.stringify([bars, splits]));
+});
+
+test("two evenings with short answers, and a remake between: each day is there once, and it's to be fetched whole first", async (t) => {
+  const lines: string[] = [], split = on(MONDAY, 5), before: RawStock = { ...stored(), dividends: stored().dividends!, bars: stored().bars, firstTrade: "2004-01-02", whole: THURSDAY };
+  t.mock.method(console, "log", (line: string) => { lines.push(line); });
+  const from = (bars: Bar[]): Source => ({
+    month: async () => ({ spark: { result: [] } }), five: async () => ({ chart: { result: [] } }), putRight: async (raw) => repaired(raw),
+    whole: async (symbol, had) => { const all = joined(cut(bars, [split], symbol), had!); if (!all) throw new Error("refused"); return all; },
+  });
+  const monday = await takeEvening(["TWO"], MONDAY, new Map([["TWO", before]]), "evening", from([bar(MONDAY, 0.9, 700)])), first = monday.whole.get("TWO")!;
+  assert.deepEqual([ends({ bars: barsOf("TWO") }), first.splits, first.whole], [[KEPT, 1, 0.9], [OLD, split], "2000-01-01"]);
+  assert.ok(lines.includes("Their last days alone came, put behind the stored ones by a listed split: TWO"));
+  // In the morning the volume is another.
+  await takeAll(["TWO"], MONDAY, new Map([["TWO", first]]), from([bar(MONDAY, 0.9, 800)]));
+  assert.deepEqual([barsOf("TWO").at(-2)!.close, barsOf("TWO").at(-1)], [1, bar(MONDAY, 0.9, 800)]);
+  await takeEvening(["TWO"], TUESDAY, new Map([["TWO", first]]), "evening", from([bar(MONDAY, 0.9, 800), bar(TUESDAY, 1.1, 900)]));
+  assert.deepEqual(barsOf("TWO").slice(-3), [bar(THURSDAY, 1, 12_000), bar(MONDAY, 0.9, 800), bar(TUESDAY, 1.1, 900)]);
+});
+
+test("Yahoo's own short answer, twice, ends behind the stored days", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: closedAt(MONDAY) + 300_000 });
+  const at = (day: string) => Date.parse(`${day}T14:30:00Z`) / 1000;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ chart: { result: [{
+    meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: at("2004-01-02") }, timestamp: [at(THURSDAY), at(MONDAY)], events: { splits: { one: { date: at(MONDAY), numerator: 1, denominator: 100 } } },
+    indicators: { quote: [{ open: [20, 14], high: [20, 14], low: [20, 14], close: [20, 14], volume: [600, 900] }] },
+  }] } } satisfies ChartAnswer));
+  const all = await rawRecent("ADBT", stored());
+  assert.deepEqual([ends(all), all.splits], [[KEPT + 1, 20, 14], [OLD, { date: MONDAY, ratio: 0.01 }]]);
+  // The repair of splits finds nothing to do in it.
+  assert.deepEqual(repaired(all).bars, all.bars);
+  await assert.rejects(rawRecent("ADBT", stored(3)), /Only the days since 2026-12-24 came for ADBT/);
+});

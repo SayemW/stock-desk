@@ -139,7 +139,7 @@ test("a day that Yahoo has lost stays, for a stock whole too, and nobody is aske
   for (const s of names) change(s, (all) => all.filter((b) => b.time !== lost));
   const { whole, changed } = await takeEvening(names, SESSION, kept, "evening", { ...source, whole: async (symbol, stored) => {
     // As withLostDays does it.
-    const got = await source.whole(symbol, stored), day = stored.find((b) => b.time === lost)!;
+    const got = await source.whole(symbol, stored), day = stored!.bars.find((b) => b.time === lost)!;
     return { ...got, bars: [...got.bars, day].sort((a, b) => a.time.localeCompare(b.time)) };
   } });
   assert.deepEqual([whole.size, changed.size], [5, 95]);
@@ -290,7 +290,7 @@ test("a latest close that Yahoo has only in the head of its answer is taken from
 });
 
 test("one that can't be had whole goes on as it was, and the log names it with the reason", async (t) => {
-  const lines: string[] = [], whole = async (symbol: string, stored: readonly Bar[]) => { if (symbol === "SBC") throw new Error("Only the days since 2026-12-22 came"); return source.whole(symbol, stored); };
+  const lines: string[] = [], whole: Source["whole"] = async (symbol, stored) => { if (symbol === "SBC") throw new Error("Only the days since 2026-12-22 came"); return source.whole(symbol, stored); };
   t.mock.method(console, "log", (line: string) => { lines.push(line); });
   await takeAll(names, SESSION, keptOf(), { ...source, whole });
   assert.ok(lines.includes("Not had whole: SBC (Only the days since 2026-12-22 came)"), lines.join("\n"));

@@ -10,6 +10,7 @@ import { isLarge, openOn } from "./found-splits.ts";
 import { takeOpens, type AskFive } from "./opens.ts";
 import { firstDifference, isCut, keepWhole, mayHavePaid, onTurn } from "../shared/catch-up.ts";
 import { readCloses } from "../shared/closes.ts";
+import { onNewShares, type Joined, type Stored } from "../shared/cut-join.ts";
 import { besideUrl, type BesideAnswer } from "../shared/beside.ts";
 import { canBe, widened, type RawBar, type RawStock } from "../shared/kept.ts";
 import { closedAt, newYork, sessionBefore } from "../shared/calendar.ts";
@@ -17,7 +18,7 @@ import { KEPT } from "../shared/past-day.ts";
 import { monthUrl, readSpark, SPARK_MOST, yahooName, withHead, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 import { isSame } from "../shared/yahoo-chart.ts";
-import { hasVolume, NOT_KNOWN, wholeShares } from "../shared/volume.ts";
+import { hasVolume, NOT_KNOWN } from "../shared/volume.ts";
 
 /** Where prices come from; the tests have their own. */
 export interface Source {
@@ -25,7 +26,7 @@ export interface Source {
   /** The latest days of up to five stocks with their opens. */
   five: AskFive;
   /** Five years as Yahoo gives them, with the days that it has lost out of `stored`. */
-  whole(symbol: string, stored: readonly Bar[]): Promise<History>;
+  whole(symbol: string, stored: Stored | null): Promise<History | Joined>;
   /** With our corrections. A price far from the one before is asked about. */
   putRight(raw: History): Promise<History>;
 }
@@ -85,11 +86,8 @@ function readMonth(given: SparkAnswer, session: string) {
 
 /** Stored days on the shares of today, where a split has come since: a day that Yahoo has lost can then still be put in. */
 function sinceSplit(kept: RawStock | undefined, now: readonly Split[]): Bar[] {
-  const known = new Set(kept?.splits.map((s) => s.date)), later = now.filter((s) => !known.has(s.date));
-  return (kept?.bars ?? []).map(shown).map((b) => {
-    const by = later.reduce((product, s) => (s.date > b.time ? product * s.ratio : product), 1);
-    return by === 1 ? b : { ...b, open: b.open / by, high: b.high / by, low: b.low / by, close: b.close / by, volume: wholeShares(b.volume * by) };
-  });
+  const known = new Set(kept?.splits.map((s) => s.date));
+  return onNewShares((kept?.bars ?? []).map(shown), now.filter((s) => !known.has(s.date)));
 }
 
 /** Whether what was kept of a stock was another than what it is whole: its closes, or only its volumes. */
@@ -159,17 +157,20 @@ function sayWithout(failed: ReadonlyMap<string, string>): void {
 
 /** Fetches stocks whole, one by one, into the store of this machine and into `whole`. */
 async function takeWhole(some: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, source: Source, whole: Prices["whole"]): Promise<void> {
-  const failed = new Map<string, string>();
+  const failed = new Map<string, string>(), behind = new Set<string>();
   await download([...some], async (symbol) => {
-    const before = kept.get(symbol), got = await source.whole(symbol, before?.bars.map(shown) ?? []).catch((error: unknown) => { failed.set(symbol, (error as Error).message); throw error; });
+    const before = kept.get(symbol), got = await source.whole(symbol, before ? { ...before, bars: before.bars.map(shown) } : null).catch((error: unknown) => { failed.set(symbol, (error as Error).message); throw error; });
     failed.delete(symbol);
+    const isJoined = "isJoined" in got;
+    if (isJoined) behind.add(symbol);
     const days = got.bars.filter((b) => b.time <= session).map((b) => widened(b)), isAsGiven = days.every((b) => got.bars.includes(b) || !isMended(b.time, session));
     const all = { ...got, bars: keepWhole(days.filter((b) => canBe(raw(b))), sinceSplit(before, got.splits)) };
     if (!all.bars.length) throw new Error("No day of it can be used");
     const right = await source.putRight(all);
-    whole.set(symbol, unpack(pack({ bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: isAsGiven ? session : SOON })));
+    whole.set(symbol, unpack(pack({ bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: isAsGiven && !isJoined ? session : SOON })));
     return { ...right, bars: right.bars.slice(-KEPT) };
   }, { since: Infinity, progress: (done, of) => { if (done % 500 === 0 || done === of) console.log(`Whole: ${done} of ${of}`); } });
+  if (behind.size) console.log(`Their last days alone came, put behind the stored ones by a listed split: ${[...behind].join(", ")}`);
   sayWithout(failed);
 }
 
