@@ -1,10 +1,11 @@
 // The count of what earnings per share by class would change: which companies and files, and that the second step asks nobody.
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { answersFrom, filesWanted, keepAnswers, wantedIn } from "../scripts/class-eps-count.ts";
 
 test("only companies without the earnings per share of a late period are looked at, with the splits known of them", () => {
@@ -30,6 +31,8 @@ test("what was answered is there again without asking, and the contact address i
   const keep = keepAnswers(dir, async (url) => (asked.push(String(url)), String(url).endsWith("none") ? new Response("", { status: 404 }) : new Response("figures")));
   assert.equal(await (await keep("https://www.sec.gov/one", { headers: { "user-agent": "nobody@example.com" } })).text(), "figures");
   assert.equal((await keep("https://www.sec.gov/none")).status, 404);
-  const later = answersFrom(dir);
-  assert.deepEqual([await (await later("https://www.sec.gov/one")).text(), (await later("https://www.sec.gov/none")).status, (await later("https://www.sec.gov/two")).status, asked.length, readdirSync(dir).length], ["figures", 404, 404, 2, 1]);
+  const unknown: string[] = [], later = answersFrom(dir, (url) => unknown.push(url));
+  assert.deepEqual([await (await later("https://www.sec.gov/one")).text(), (await later("https://www.sec.gov/none")).status, (await later("https://www.sec.gov/two")).status], ["figures", 404, 404]);
+  assert.deepEqual([unknown, asked.length], [["https://www.sec.gov/two"], 2], "only what was never asked is unknown");
+  assert.equal(readdirSync(dir).some((name) => readFileSync(join(dir, name)).includes("nobody") || (readFileSync(join(dir, name)).length > 0 && gunzipSync(readFileSync(join(dir, name))).includes("nobody"))), false);
 });

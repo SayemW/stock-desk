@@ -1,8 +1,10 @@
 // For counting, before it goes in, what earnings per share by class of shares would change: SEC's answers for the companies
 // that lack some, kept on the machine of the run, and read there by the code of a branch. The app and the builds don't use it.
 //   SEC_CONTACT=<address> DATA_DIR=<empty folder> node scripts/class-eps-count.ts get COMPANIES.sqlite DIR
-//   DATA_DIR=<empty folder> node scripts/class-eps-count.ts read COMPANIES.sqlite DIR OUT.jsonl CODE    no address; CODE is a checkout's folder
-// The log is public: it gives counts, and never an error's own text.
+//   DATA_DIR=<another empty folder> node scripts/class-eps-count.ts read COMPANIES.sqlite DIR OUT.jsonl CODE
+// The second has no address. CODE is a checkout's folder; each code is read with in a process and a DATA_DIR of its own, as
+// what one keeps of a report would be taken for the other's.
+// The log is public: it gives counts and symbols, and never an error's own text.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -47,10 +49,11 @@ export function filesWanted(cik: number, { form, accessionNumber, reportDate, pr
 
 const placeOf = (dir: string, url: string) => join(dir, `${createHash("sha256").update(url).digest("hex")}.gz`);
 
-/** From here on each good answer is kept in `dir` by its address. What was asked, and with which address of ours, isn't. */
+/** From here on each good answer is kept in `dir` by its address, and that there is none. What was asked with isn't. */
 export function keepAnswers(dir: string, from = globalThis.fetch): typeof fetch {
   return async (url, init) => {
     const answer = await from(url, init);
+    if (answer.status === 404) writeFileSync(placeOf(dir, String(url)), "");
     if (!answer.ok) return answer;
     const body = Buffer.from(await answer.arrayBuffer());
     writeFileSync(placeOf(dir, String(url)), gzipSync(body, { level: 1 }));
@@ -58,10 +61,12 @@ export function keepAnswers(dir: string, from = globalThis.fetch): typeof fetch 
   };
 }
 
-/** Nothing is asked of anybody: what was kept is the answer, and there is none to anything else. */
-export const answersFrom = (dir: string): typeof fetch => async (url) => {
+/** Nothing is asked of anybody: what was kept is the answer. `unknown` is told what was never asked, and so isn't known to be missing. */
+export const answersFrom = (dir: string, unknown: (url: string) => void = () => {}): typeof fetch => async (url) => {
   const place = placeOf(dir, String(url));
-  return existsSync(place) ? new Response(gunzipSync(readFileSync(place))) : new Response("", { status: 404 });
+  if (!existsSync(place)) unknown(String(url));
+  const kept = existsSync(place) ? readFileSync(place) : null;
+  return kept?.length ? new Response(gunzipSync(kept)) : new Response("", { status: 404 });
 };
 
 const keptJson = async <T>(url: string, dir: string) => (await (await answersFrom(dir)(url)).json()) as T;
@@ -108,25 +113,27 @@ async function get(companies: Wanted[], dir: string): Promise<void> {
   console.log(`${companies.length} companies lack earnings per share of a late period; asked about ${done.companies}, own files ${done.files}, failed ${done.failed}`);
 }
 
-/** Each company as this code reads it and as the other does, from the same answers. */
+/** Each company as the code in the folder `code` reads it. */
 async function read(companies: Wanted[], dir: string, out: string, code: string): Promise<void> {
-  globalThis.fetch = answersFrom(dir);
-  const other = (await import(resolve(code, "src/server/sec.ts"))) as { companyRecord: typeof companyRecord };
+  const unknown = new Set<string>();
+  let now = "";
+  globalThis.fetch = answersFrom(dir, () => void unknown.add(now));
+  const { companyRecord: recordOf } = (await import(resolve(code, "src/server/sec.ts"))) as { companyRecord: typeof companyRecord };
   const numbers = JSON.parse(readFileSync(join(dir, NUMBERS), "utf8")) as Numbers, lines: string[] = [], failed: string[] = [];
-  let changed = 0;
   for (const { symbol, splits } of companies) {
     const cik = numbers[symbol];
     if (!cik) continue;
+    now = symbol;
     try {
-      const before = await companyRecord(symbol, cik, splits), after = await other.companyRecord(symbol, cik, splits);
-      if (JSON.stringify(before) !== JSON.stringify(after)) changed++;
-      lines.push(JSON.stringify({ symbol, before, after }));
+      lines.push(JSON.stringify({ symbol, ...(await recordOf(symbol, cik, splits)) }));
     } catch {
       failed.push(symbol);
     }
   }
   writeFileSync(out, lines.join("\n") + "\n");
-  console.log(`Read ${lines.length} of ${companies.length}, otherwise by the branch ${changed}, failed ${failed.length}`);
+  const named = (list: string[]) => `${list.length}${list.length ? ` (${list.join(", ")})` : ""}`;
+  console.log(`Read ${lines.length} of ${companies.length}; not asked about at SEC: ${named(companies.map((c) => c.symbol).filter((s) => !numbers[s]))}`);
+  console.log(`failed: ${named(failed)}; asked for something that wasn't kept: ${named([...unknown])}`);
 }
 
 if (import.meta.main) {

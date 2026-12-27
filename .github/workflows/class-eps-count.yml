@@ -44,14 +44,21 @@ jobs:
           ref: ${{ inputs.branch }}
           path: branch
           persist-credentials: false
-      - name: Read it by both
-        run: node --disable-warning=ExperimentalWarning scripts/class-eps-count.ts read day/companies.sqlite pages class-eps.jsonl branch
+      # Each code in a process and a folder of its own: one would take what the other kept of a report for its own.
+      - name: Read it by main's code
+        run: node --disable-warning=ExperimentalWarning scripts/class-eps-count.ts read day/companies.sqlite pages class-eps-before.jsonl .
         env:
-          DATA_DIR: ${{ github.workspace }}/data-read
+          DATA_DIR: ${{ github.workspace }}/data-before
+      - name: Read it by the branch's
+        run: node --disable-warning=ExperimentalWarning scripts/class-eps-count.ts read day/companies.sqlite pages class-eps-after.jsonl branch
+        env:
+          DATA_DIR: ${{ github.workspace }}/data-after
       # Figures that the companies filed with SEC, as in the published companies file.
       - uses: actions/upload-artifact@v4
         with:
           name: class-eps
-          path: class-eps.jsonl
+          path: |
+            class-eps-before.jsonl
+            class-eps-after.jsonl
           if-no-files-found: error
           retention-days: 14
