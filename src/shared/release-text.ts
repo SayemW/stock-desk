@@ -121,8 +121,8 @@ export function pairUnder(text: string, asked: Parameters<typeof placesUnder>[2]
     const kind = rowKind(row.label);
     if (kind?.basis !== "adjusted" || kind.diluted === false || isHoped(row.before)) return [];
     const places = placesUnder(words.slice(Math.max(0, row.from - OVER), row.from).join(" "), row.values.length, asked);
-    return places ? [{ pair: { now: row.values[places.at]!, before: row.values[places.then]! }, label: row.label, narrower: kind.narrower }] : [];
+    return places ? [{ pair: { now: row.values[places.at]!, before: row.values[places.then]! }, label: row.label, narrower: kind.narrower, ofFunds: kind.ofFunds }] : [];
   });
-  const plain = found.filter((f) => !f.narrower), best = plain.length ? plain : found, pairs = new Set(best.map(({ pair }) => `${pair.now} ${pair.before}`));
+  const called = found.some((f) => !f.ofFunds) ? found.filter((f) => !f.ofFunds) : found, plain = called.filter((f) => !f.narrower), best = plain.length ? plain : called, pairs = new Set(best.map(({ pair }) => `${pair.now} ${pair.before}`));
   return pairs.size === 1 ? { pair: best[0]!.pair, label: best[0]!.label } : null;
 }
