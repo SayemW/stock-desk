@@ -50,7 +50,7 @@ const only = <T>(found: Iterable<T>): T | null => {
   return first !== undefined && !more.length ? first : null;
 };
 
-function fiscalNumber(text: string): number | null {
+export function fiscalNumber(text: string): number | null {
   const found = [...text.matchAll(/\bq([1-4])(?!\d)|\b([1-4])(?:q|(?:st|nd|rd|th)(?: fiscal)?[- ](?:quarter|qtr)\b)|\b(first|second|third|fourth)(?: fiscal)?[- ]quarter/gi)];
   return only(found.map(([, after, before, word]) => (word ? ORDINALS.indexOf(word.toLowerCase()) + 1 : Number(after ?? before))));
 }
