@@ -40,7 +40,11 @@ export interface LiveAnswer {
 export const MOST_LIVE = 80;
 
 const OPENS = 9 * 60 + 30;
-/** Minutes after the close by which the closing auction has printed everywhere: Yahoo has it from some 15 on, for a third of the stocks with another close, and one of 199 came as late as 20 (28 December 2026). */
+/**
+ * Minutes after the close by which the closing auction has printed everywhere: Yahoo has it from some 15 on, for a third of the stocks
+ * with another close, and one of 199 came as late as 20 (28 December 2026). The evening's round begins its last asking at 20, as people
+ * wait for it; nobody waits for the last look here.
+ */
 export const SETTLE = 25;
 
 export function phaseAt(now: number): Phase {
