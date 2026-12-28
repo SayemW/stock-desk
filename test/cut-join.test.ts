@@ -46,6 +46,14 @@ test("the last stored day has the close that Yahoo names before the split's day,
   assert.deepEqual([last(9.9, [bar(THURSDAY, 6.38), bar(MONDAY, 7.52)])![1], last(9.9, [bar(THURSDAY, 0.06), bar(MONDAY, 7.52)])![1]], [[6.38, 6.38, 6], [6, 6, 6]]);
 });
 
+test("a later look at the day of the split mends the close before it, which was stored in whole cents", () => {
+  const first = joined(cut([bar(MONDAY, 7.52)], [on(MONDAY, 100)]), stored(0.06))!, look = (before: number | null, some = [bar(MONDAY, 7.52)]) => joined(cut(some, [on(MONDAY, 100)]), first, before);
+  assert.deepEqual(ends(first), [KEPT + 1, 6, 7.52]);
+  assert.deepEqual([ends(look(6.38)), ends(look(null)), ends(look(9.9))], [[KEPT + 1, 6.38, 7.52], [KEPT + 1, 6, 7.52], [KEPT + 1, 6, 7.52]]);
+  // The evening after, with both days in the answer.
+  assert.deepEqual(look(6.38, [bar(MONDAY, 7.52), bar(TUESDAY, 7)])!.bars.slice(-3).map((b) => b.close), [6.38, 7.52, 7]);
+});
+
 test("nothing is divided twice", () => {
   // Yahoo had put the stored days on the new shares before the split.
   assert.equal(joined(cut([bar(MONDAY, 0.95)], [on(MONDAY, 5)]), stored(1)), null);
