@@ -210,7 +210,7 @@ class StockTable {
       const cell = tr.insertCell();
       cell.style.overflow = "hidden";
       cell.style.textOverflow = "ellipsis";
-      fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key), earnedOf(entry, c.key));
+      fill(cell, c, c.key === "name" && entry.loadFailed ? (entry.loadFailed === true ? "Couldn't be loaded" : "Not in the list of stocks") : read(entry, c.key), earnedOf(entry, c.key));
       if (c.key !== "symbol") continue;
       this.flags.mark(cell, entry.symbol);
       this.picks.row(cell, entry.symbol);
