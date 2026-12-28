@@ -126,7 +126,7 @@ test("its prices are kept until trading opens or closes", async () => {
   await fundPrices("SPY", Date.parse("2026-12-22T14:31:00Z"));
   assert.equal(asked.length, 2, "a split comes with the open");
   assert.deepEqual([...kept.keys()], [`/n/${NIGHT}/fund/SPY`], "beside the night's files, so that they go with them");
-  const times = ["2026-12-22T15:00:00Z", "2026-12-22T21:05:00Z", "2026-12-22T21:20:00Z", "2026-12-23T03:00:00Z"].map((time) => sessionOf(Date.parse(time)));
+  const times = ["2026-12-22T15:00:00Z", "2026-12-22T21:05:00Z", "2026-12-22T21:25:00Z", "2026-12-23T03:00:00Z"].map((time) => sessionOf(Date.parse(time)));
   assert.deepEqual([new Set(times).size, times[2] === times[3]], [3, true]);
 });
 
