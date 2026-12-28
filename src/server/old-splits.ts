@@ -20,6 +20,7 @@ export interface KnownSplits {
 }
 
 const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
+const byDate = (a: Split, b: Split) => a.date.localeCompare(b.date);
 const yearsBefore = (day: string, years: number) => `${Number(day.slice(0, 4)) - years}${day.slice(4)}`;
 
 function keptOf(symbol: string, firstTrade: string | null, since: string): Split[] | null {
@@ -43,27 +44,39 @@ async function asked(symbol: string, ask: Ask, now: number): Promise<Split[] | n
   });
 }
 
-/** All splits of a stock. Yahoo is asked for those before the stored prices' five years only if they aren't kept yet. */
+/**
+ * All splits of a stock. Yahoo is asked for those before the stored prices' five years only if they aren't kept yet, and for
+ * those since where it cut the prices short: such an answer has only the splits of its own days.
+ */
 export async function everySplit(symbol: string, ask: Ask, now = Date.now()): Promise<KnownSplits> {
-  const today = dayOf(now), since = yearsBefore(today, SPLIT_YEARS), recent = bulkSplits(symbol);
+  const today = dayOf(now), since = yearsBefore(today, SPLIT_YEARS), recent = bulkSplits(symbol), first = cutAt(symbol);
   const firstTrade = (db.prepare("SELECT first_trade AS day FROM prices WHERE symbol = ?").get(symbol)?.day ?? null) as string | null;
-  if (firstTrade && firstTrade >= since) return { splits: recent };
+  if (firstTrade && firstTrade >= since && !first) return { splits: recent };
   let old = keptOf(symbol, firstTrade, since);
-  if (!old) {
-    old = await asked(symbol, ask, now);
-    if (!old) return { splits: recent, since };
+  // Where prices are cut short, an answer over all years can lack some too. So each day's is put together with what is kept.
+  const found = !old || first ? await asked(symbol, ask, now) : null;
+  if (found) {
+    old = [...withoutKnown(old ?? [], found), ...found].sort(byDate);
     db.prepare("INSERT OR REPLACE INTO old_splits VALUES (?, ?, ?, ?)").run(symbol, firstTrade, JSON.stringify(old), today);
   }
+  if (!old) return { splits: recent, since };
   // Of the five years the stored ones are right: some that Yahoo lists there have been put right since.
-  return { splits: [...old.filter((s) => s.date < since), ...recent.filter((s) => s.date >= since)] };
+  const all = [...old.filter((s) => s.date < since), ...recent.filter((s) => s.date >= since)];
+  return { splits: first ? withThose(all, old, first) : all };
 }
 
-/**
- * The splits `found`, and with prices that Yahoo cut short those from before their first day that the figures were `known`
- * to be read with: such an answer has only the splits of its own days.
- */
+/** The first day of prices that were cut short; null for whole ones. */
+function cutAt(symbol: string): string | null {
+  const prices = storedHistory(symbol);
+  return prices && isCut(prices.bars, prices.firstTradeDate) ? prices.bars[0]!.time : null;
+}
+
+/** The splits `found`, and those of `others` from before the day `first` that aren't among them. */
+const withThose = (found: readonly Split[], others: readonly Split[], first: string): Split[] =>
+  [...withoutKnown(others, found).filter((s) => s.date < first), ...found].sort(byDate);
+
+/** The splits `found`, and with prices that were cut short those from before their first day that the figures were `known` to be read with. */
 export function withLost(symbol: string, found: Split[], known: readonly Split[]): Split[] {
-  const prices = known.length ? storedHistory(symbol) : null, first = prices?.bars[0]?.time;
-  if (!prices || !first || !isCut(prices.bars, prices.firstTradeDate)) return found;
-  return [...withoutKnown(known, found).filter((s) => s.date < first), ...found].sort((a, b) => a.date.localeCompare(b.date));
+  const first = known.length ? cutAt(symbol) : null;
+  return first ? withThose(found, known, first) : found;
 }
