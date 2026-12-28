@@ -34,7 +34,8 @@ those not asked about for the longest. A list that is missing or looks wrong has
 Where a company's earnings release at SEC gives adjusted earnings per share, the app uses those and marks
 them "adj."; the official figure stands in the hint. Their change is against what the company itself first gave
 for the same period a year ago, in its release of then. Only where that one couldn't be read, it's against the
-year before as the new release has it. So a change can include a part of the company that was sold since. Elsewhere it's diluted GAAP earnings per share
+year before as the new release has it. So a change can include a part of the company that was sold since.
+Where a release is a set of slides, the headings over a row tell which figure is of which quarter; if they leave any doubt, no figure is taken. Elsewhere it's diluted GAAP earnings per share
 from SEC filings, including one-off items.
 An asterisk marks an amount derived from a full year and earlier quarters. A tilde marks
 an estimate from profit attributable to common shares and the share count.

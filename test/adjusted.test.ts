@@ -4,7 +4,7 @@ import { beforeEach, test } from "node:test";
 import type { Pair } from "../src/shared/release-eps.ts";
 import type { Company, Period, Split } from "../src/shared/types.ts";
 
-const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows, withoutGrowth } = await import("../src/server/adjusted.ts");
+const { adjustedOf, allAdjusted, bringUpToDate, growthRows, outcomes, quarterRows, withoutGrowth, READER } = await import("../src/server/adjusted.ts");
 const { db } = await import("../src/server/db.ts");
 beforeEach(() => { db.exec("DELETE FROM adjusted; DELETE FROM prices"); });
 
@@ -196,7 +196,7 @@ test("of the third reader's a release that was left open is read again, and one 
     return outcomes().size;
   };
   const none = "not sure: it speaks of adjusted EPS but no row was found";
-  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(8, none, 1.37)], [0, 0, 1, 0, 1]);
+  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(READER, none, 1.37)], [0, 0, 1, 0, 1]);
 });
 
 test("what the fourth reader left open is read once more by itself, and shown until then", async () => {
@@ -213,13 +213,14 @@ test("what the fourth reader left open is read once more by itself, and shown un
     assert.equal(await bringUpToDate("ONE", again.source), "read");
     assert.deepEqual([again.asked, outcomes().size], [["filings", "16"], 1]);
   }
-  as(8, { how: "not sure: several adjusted figures" });
+  as(READER, { how: "not sure: several adjusted figures" });
   assert.equal(outcomes().size, 1);
   // Of the fifth's also what a sentence gave, but not what only equals the official figure.
   const open = (how: string, pair = one.pair, reader = 5) => (as(reader, { how, pair }), outcomes().size === 0);
   assert.deepEqual([open("In the text: One side only: a sentence"), open("One side only: Adjusted EPS"), open("not sure: no date"), open("Fee-Related Earnings per Adjusted Share"), open("Adjusted: Diluted EPS", one.official), open("Adjusted diluted EPS")], [true, true, true, true, false, false]);
   // Of the sixth's what a sentence gave and what was left open.
   for (const reader of [6, 7]) assert.deepEqual(["In the text: One side only: a sentence: Adjusted EPS", "not sure: no date", "One side only: Adjusted EPS", "Adjusted diluted EPS"].map((how) => open(how, one.pair, reader)), [true, true, false, false]);
+  assert.deepEqual(["not sure: it speaks of adjusted EPS but no row was found", "not sure: several adjusted figures", "In the text: a sentence: Adjusted EPS", "Adjusted diluted EPS"].map((how) => open(how, one.pair, 8)), [true, false, false, false]);
 });
 
 test("adjusted figures many times the official ones in every quarter aren't taken, and aren't read again for it", async () => {
