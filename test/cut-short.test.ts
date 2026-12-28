@@ -99,3 +99,24 @@ test("a chart opened during trading doesn't keep the price of noon when a cut an
   t.mock.timers.setTime(close + 7_200_000);
   assert.deepEqual(await last(), [505, 5.4, false]);
 });
+
+// Its day is later than the others' too.
+test("on the day of a split a chart has its older days while there is trading, and today's newer price at the next look", async (t) => {
+  const day = "2026-12-29", close = closedAt(day), old = [sessionBefore(day)];
+  while (old.length < 505) old.unshift(sessionBefore(old[0]!));
+  db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, dividends, first_trade) VALUES ('TODAY', 'ok', ?, 1, '[]', '[]', '2020-01-02')")
+    .run(JSON.stringify(old.map((time) => ({ time, open: 0.2, high: 0.2, low: 0.2, close: 0.2, volume: 1500 }))));
+  t.mock.timers.enable({ apis: ["Date"], now: close - 3 * 3_600_000 });
+  let price = 2.9;
+  t.mock.method(globalThis, "fetch", async () => {
+    const given = answer([day], "2020-01-02", price, 3), [result] = given.chart.result!;
+    Object.assign(result!.meta, { currentTradingPeriod: { regular: { end: close / 1000 } } });
+    Object.assign(result!, { events: { splits: { one: { date: Date.parse(`${day}T14:30:00Z`) / 1000, numerator: 1, denominator: 15 } } } });
+    return Response.json(given);
+  });
+  const look = async () => { const { bars, splits } = await history("TODAY"); return [bars.length, bars.at(-2)?.close, bars.at(-2)?.volume, bars.at(-1)!.close, !!bars.at(-1)!.partial, splits.length]; };
+  assert.deepEqual(await look(), [506, 3, 100, 2.9, true, 1], "one for fifteen");
+  price = 3.1;
+  t.mock.timers.setTime(close - 2 * 3_600_000);
+  assert.deepEqual(await look(), [506, 3, 100, 3.1, true, 1], "nothing is divided twice");
+});

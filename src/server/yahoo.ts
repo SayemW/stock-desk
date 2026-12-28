@@ -178,10 +178,13 @@ async function withOlder(cut: History, before: History | null): Promise<History>
   // A day as it was at noon doesn't stand for the whole one that came.
   const older = known.map((h) => ({ ...h, bars: partial ? h.bars : h.bars.filter((b) => !b.partial) })).sort((a, b) => b.bars.at(-1)!.time.localeCompare(a.bars.at(-1)!.time))[0];
   if (!older) return cut;
-  const all = older.bars.at(-1)!.time < day ? withDay(older, day, await oneDay(get, cut.symbol), isLarge) : older;
-  if (all.bars.at(-1)!.time < day) return cut;
-  const splits = new Map([...all.splits, ...cut.splits].map((s) => [s.date, s]));
-  return { ...cut, bars: all.bars, splits: [...splits.values()].sort((a, b) => a.date.localeCompare(b.date)), dividends: all.dividends ?? cut.dividends };
+  // By a split that the answer lists, also while its first day is still trading: `withDay` takes none that is. The stored days go first, as the chart's may be on the new shares already.
+  const all = known.toReversed().map((h) => joined(cut, h)).find((h) => h !== null);
+  if (all) return { ...cut, bars: all.bars, splits: all.splits, dividends: all.dividends ?? cut.dividends };
+  const more = older.bars.at(-1)!.time < day ? withDay(older, day, await oneDay(get, cut.symbol), isLarge) : older;
+  if (more.bars.at(-1)!.time < day) return cut;
+  const splits = new Map([...more.splits, ...cut.splits].map((s) => [s.date, s]));
+  return { ...cut, bars: more.bars, splits: [...splits.values()].sort((a, b) => a.date.localeCompare(b.date)), dividends: more.dividends ?? cut.dividends };
 }
 
 /** An index's volume is too low, too, for the first hour after the bell. That counts as not known, which is 0 for an index (market.ts). */
