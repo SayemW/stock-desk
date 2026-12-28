@@ -73,7 +73,7 @@ test("two evenings with short answers, and a remake between: each day is there o
   });
   const monday = await takeEvening(["TWO"], MONDAY, new Map([["TWO", before]]), "evening", from([bar(MONDAY, 0.9, 700)])), first = monday.whole.get("TWO")!;
   assert.deepEqual([ends({ bars: barsOf("TWO") }), first.splits, first.whole], [[KEPT, 1, 0.9], [OLD, split], "2000-01-01"]);
-  assert.ok(lines.includes("Their last days alone came, put behind the stored ones by a listed split: TWO"));
+  assert.ok(lines.includes("Their last days alone came, put behind the stored ones by a listed split or the close before: TWO"));
   // In the morning the volume is another.
   await takeAll(["TWO"], MONDAY, new Map([["TWO", first]]), from([bar(MONDAY, 0.9, 800)]));
   assert.deepEqual([barsOf("TWO").at(-2)!.close, barsOf("TWO").at(-1)], [1, bar(MONDAY, 0.9, 800)]);

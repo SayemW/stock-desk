@@ -170,7 +170,7 @@ async function takeWhole(some: readonly string[], session: string, kept: Readonl
     whole.set(symbol, unpack(pack({ bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: isAsGiven && !isJoined ? session : SOON })));
     return { ...right, bars: right.bars.slice(-KEPT) };
   }, { since: Infinity, progress: (done, of) => { if (done % 500 === 0 || done === of) console.log(`Whole: ${done} of ${of}`); } });
-  if (behind.size) console.log(`Their last days alone came, put behind the stored ones by a listed split: ${[...behind].join(", ")}`);
+  if (behind.size) console.log(`Their last days alone came, put behind the stored ones by a listed split or the close before: ${[...behind].join(", ")}`);
   sayWithout(failed);
 }
 
