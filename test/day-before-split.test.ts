@@ -15,10 +15,13 @@ const OLD: Split = { date: "2025-06-02", ratio: 0.1 }, PAID = { date: "2026-03-0
 const stored = (price: number, more: Partial<Stored> = {}): Stored => ({ bars: DAYS.map((d) => bar(d, price)), splits: [OLD], dividends: [PAID], ...more });
 const at = (day: string) => Date.parse(`${day}T14:30:00Z`) / 1000;
 
+/** Each time a minute later: requests are spaced by a clock, and one that stood still would have them wait for all before. */
+let now = closedAt(MONDAY) + 1_500_000;
+
 /** Yahoo has `bars` alone, and names `before` as the close before the latest day. Counts the questions for that one day. */
 function yahoo(t: TestContext, bars: Bar[], before: number | null, { splits = [] as Split[], paid = 0 } = {}) {
   const asked = { alone: 0 };
-  t.mock.timers.enable({ apis: ["Date"], now: closedAt(MONDAY) + 1_500_000 });
+  t.mock.timers.enable({ apis: ["Date"], now: now += 60_000 });
   t.mock.method(globalThis, "fetch", async (url: string | URL) => {
     const isAlone = String(url).includes("range=1d"), given = isAlone ? bars.slice(-1) : bars, of = (value: (b: Bar) => number) => given.map(value);
     if (isAlone) asked.alone++;
@@ -43,7 +46,7 @@ test("a later look on the same evening has the newer close and volume, and the d
   assert.deepEqual([bars.length, bars.at(-2), bars.at(-1)], [KEPT + 1, bar(THURSDAY, 1.35), bar(MONDAY, 1.5, 90_000)]);
 });
 
-test("it stays refused where the close before is another or missing, a split or a dividend is there, or a day would be left out", async (t) => {
+test("it stays refused where the close before is another or missing, a split or a dividend is there, or a session is missing between", async (t) => {
   const refused = /Only the days since/;
   await t.test("on other shares", async (t) => { yahoo(t, [bar(MONDAY, 13.5)], 13.4); await assert.rejects(rawRecent("X", stored(1.35)), refused); });
   // The split says 1 for 10 and the price doesn't: `joined` has refused it.
@@ -51,5 +54,6 @@ test("it stays refused where the close before is another or missing, a split or 
   await t.test("a stored split of that day", async (t) => { yahoo(t, [bar(MONDAY, 1.4)], 1.35); await assert.rejects(rawRecent("X", stored(1.35, { splits: [OLD, { date: MONDAY, ratio: 0.1 }] })), refused); });
   await t.test("no close before", async (t) => { yahoo(t, [bar(MONDAY, 1.4)], null); await assert.rejects(rawRecent("X", stored(1.35)), refused); });
   await t.test("a dividend that day", async (t) => { yahoo(t, [bar(MONDAY, 1.4)], 1.35, { paid: 0.05 }); await assert.rejects(rawRecent("X", stored(1.35)), refused); });
+  await t.test("the session before isn't stored, and the close differs by less than half a cent", async (t) => { yahoo(t, [bar(MONDAY, 0.1552)], 0.1346); await assert.rejects(rawRecent("X", stored(0.131, { bars: stored(0.131).bars.slice(0, -1) })), refused); });
   await t.test("two new days", async (t) => { yahoo(t, [bar(THURSDAY, 1.35), bar(MONDAY, 1.4)], 1.35); await assert.rejects(rawRecent("X", stored(1.35, { bars: stored(1.35).bars.slice(0, -1) })), refused); });
 });

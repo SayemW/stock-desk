@@ -6,7 +6,7 @@ import { foundSplits, isLarge, judgeJump, openSince, type DayAsked } from "./fou
 import { storedHistory } from "./bulk.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
-import { closedAt, lastClosedSession } from "../shared/calendar.ts";
+import { closedAt, lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { hasOlder, isCut } from "../shared/catch-up.ts";
 import { joined, type Joined, type Stored } from "../shared/cut-join.ts";
 import { SETTLED } from "../shared/night-due.ts";
@@ -97,8 +97,8 @@ export const SPLIT_YEARS = 5;
  */
 async function dayBehind(cut: History, stored: Stored): Promise<Joined | null> {
   const { time: day } = cut.bars.at(-1)!, had = stored.bars.filter((b) => !b.partial && b.time < day), last = had.at(-1);
-  // With a split or a dividend that day, or with more days than that to come, the close before says too little of the stored days.
-  if (!last || [...cut.splits, ...stored.splits, ...cut.dividends ?? []].some(({ date }) => date > last.time) || cut.bars.filter((b) => b.time > last.time).length > 1) return null;
+  // With a split or a dividend that day, or a session missing before it, the close before says too little: of a price of cents it passes half a cent.
+  if (last?.time !== sessionBefore(day) || [...cut.splits, ...stored.splits, ...cut.dividends ?? []].some(({ date }) => date > last.time)) return null;
   const one = await oneDay(getInBulk, cut.symbol).catch(unlessLimited(() => null)), all = one && withDay({ ...cut, ...stored, bars: had }, day, one, () => false);
   return all?.bars.at(-1)!.time === day ? { ...all, isJoined: true } : null;
 }
