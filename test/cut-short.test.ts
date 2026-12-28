@@ -119,4 +119,5 @@ test("on the day of a split a chart has its older days while there is trading, a
   price = 3.1;
   t.mock.timers.setTime(close - 2 * 3_600_000);
   assert.deepEqual(await look(), [506, 3, 100, 3.1, true, 1], "nothing is divided twice");
+  assert.deepEqual([barsOf("TODAY").length, barsOf("TODAY").at(-1)!.close], [505, 0.2], "the day that is still trading isn't stored");
 });
