@@ -14,6 +14,7 @@ import { checkDay, listedSince, takeIndexes, withoutDay } from "./daily-facts.ts
 import { loadKept, saveEvening } from "./history-file.ts";
 import { mustBeNew, writeSet } from "./ready.ts";
 import { readCount, writePast } from "./ready-past.ts";
+import { allCompanies } from "../src/server/companies.ts";
 import { allBars, download } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { takeAll, takeEvening } from "../src/server/evening.ts";
@@ -21,7 +22,7 @@ import { allFound, isLarge, openOn, takeFound, type Found } from "../src/server/
 import { takeOwners } from "../src/server/owners.ts";
 import { publishedState, updatePublished } from "../src/server/published.ts";
 import { ownRanks, rank, storedIndex } from "../src/server/refresh.ts";
-import { allCounts, downloadShareCounts, takeCounts, type KeptCount } from "../src/server/share-counts.ts";
+import { allCounts, downloadShareCounts, outnumbered, takeCounts, type KeptCount } from "../src/server/share-counts.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history, recentHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession, sessionBefore } from "../src/shared/calendar.ts";
@@ -119,6 +120,7 @@ const fresh = listedSince(db, symbols);
 if (fresh.length) console.log(`Listed since the release was made, so without figures yet: ${fresh.join(", ")}`);
 const saveLean = historyFolder ? await takeKept(symbols, session, historyFolder) : await takePrices(symbols, session);
 await downloadShareCounts(all, { progress: progress("Share counts") });
+console.log(outnumbered(allCompanies(symbols)));
 await rank();
 const { failed } = checkDay(db, { session, symbols, index: await storedIndex(), rankings: ownRanks() });
 console.log(`${session} is whole; ${failed.length} stocks keep older prices or figures.`);

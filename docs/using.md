@@ -77,6 +77,8 @@ drawn as a bar.
 - [Ratings](ratings.md) compare the stock’s price performance, earnings and business results with other companies. [Data and estimates](data.md) explains when EPS is estimated.
 - Growth over 3 years, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
+  The number of shares is the latest one filed. One filed before a reverse split isn't used, as such
+  companies sell many new shares around it: until a newer one is there, a dash stands for it and for the market value.
 - Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
   hand, and split at $10B of market value where both sides have enough members. Where SEC's data
