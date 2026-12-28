@@ -37,6 +37,15 @@ test("a day in common may be on the new shares or still on the old ones, but not
   assert.deepEqual([by(1, 0.3), by(0.2, 0.3)], [[KEPT + 1, 1, 0.3], null]);
 });
 
+test("the last stored day has the close that Yahoo names before the split's day, where ours is that in whole cents", () => {
+  // ADBT on 28 December 2026: +17.9% that day, and not the +25.3% that 0.06 times 100 would give.
+  const last = (before: number | null, some: Bar[] = [bar(MONDAY, 7.52)]) => joined(cut(some, [on(MONDAY, 100)]), stored(0.06), before)?.bars.slice(-3).map((b) => [b.close, b.high, b.low]);
+  assert.deepEqual(last(6.38), [[6, 6, 6], [6.38, 6.38, 6], [7.52, 7.52, 7.52]]);
+  for (const other of [null, 7.1, 0.06]) assert.deepEqual(last(other)![1], [6, 6, 6], String(other));
+  // The short answer has that day itself, on the new shares or on the old ones.
+  assert.deepEqual([last(9.9, [bar(THURSDAY, 6.38), bar(MONDAY, 7.52)])![1], last(9.9, [bar(THURSDAY, 0.06), bar(MONDAY, 7.52)])![1]], [[6.38, 6.38, 6], [6, 6, 6]]);
+});
+
 test("nothing is divided twice", () => {
   // Yahoo had put the stored days on the new shares before the split.
   assert.equal(joined(cut([bar(MONDAY, 0.95)], [on(MONDAY, 5)]), stored(1)), null);

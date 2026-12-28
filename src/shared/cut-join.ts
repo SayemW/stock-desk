@@ -32,7 +32,7 @@ export const onNewShares = (bars: readonly Bar[], splits: readonly Split[]): Bar
  * Where it still has ours, or there is none, the open has to be nearer to that close than to ours, as such a stock can halve on the day.
  */
 function isOnNew(first: Bar, last: Bar, by: number, common: Bar | undefined): boolean {
-  if (common && isSame(common.close, last.close / by)) return true;
+  if (common && isSame(common.close * by, last.close)) return true;
   const isNearer = Math.abs(Math.log(first.open * by / last.close)) < Math.abs(Math.log(first.open / last.close));
   return isNearer && (!common || isSame(common.close, last.close));
 }
@@ -48,18 +48,30 @@ function daysOn(cut: History, stored: Stored, last: Bar, later: readonly Split[]
 }
 
 /**
+ * The stored days with the close of the last one as Yahoo names it on the new shares, where ours is the same
+ * rounded: stored closes can be in whole cents, and 0.06 times 100 isn't yet the 6.38 that the day's change goes by.
+ */
+function exactLast(days: Bar[], before: number | null, by: number): Bar[] {
+  const last = days.at(-1);
+  if (!last || !before || !isSame(before * by, last.close * by)) return days;
+  return days.with(-1, { ...last, high: Math.max(last.high, before), low: Math.min(last.low, before), close: before });
+}
+
+/**
  * The days of an answer that was cut short behind the stored ones; null where it isn't certain that both are on the same
  * shares. That takes a split that the answer lists: one later than the last stored day, by which the stored days are put on
- * the new shares, or one that both know, as on the evenings after.
+ * the new shares, or one that both know, as on the evenings after. `before`: the close before the answer's first day, as it names it.
  */
-export function joined(cut: History, stored: Stored): Joined | null {
+export function joined(cut: History, stored: Stored, before: number | null = null): Joined | null {
   const had = stored.bars.filter((b) => !b.partial), last = had.at(-1), until = cut.bars.at(-1)?.time;
   if (!last || !until || cut.splits.some((s) => s.date > until)) return null;
   const later = cut.splits.filter((s) => s.date > last.time && !isIn(stored, last, s)), days = daysOn(cut, stored, last, later);
   if (!days) return null;
   const from = days[0]!.time, old = stored.dividends?.filter((d) => !cut.dividends?.some((other) => other.date === d.date)).map((d) => ({ ...d, amount: d.amount / sharesSince(later, d.date) }));
+  // Its own day of the session before, or else the close that it names before its first day.
+  const front = onNewShares(had, later).filter((b) => b.time < from), named = from === cut.bars[0]!.time ? before : cut.bars.find((b) => b.time === last.time)?.close ?? null;
   return {
-    ...cut, isJoined: true, bars: [...onNewShares(had, later).filter((b) => b.time < from), ...days],
+    ...cut, isJoined: true, bars: [...(later.length ? exactLast(front, named, sharesSince(later, last.time)) : front), ...days],
     splits: eachOnce([...stored.splits.filter((s) => !cut.splits.some((other) => other.date === s.date)), ...cut.splits].sort((a, b) => a.date.localeCompare(b.date))),
     dividends: old && [...old, ...cut.dividends ?? []].sort((a, b) => a.date.localeCompare(b.date)),
   };
