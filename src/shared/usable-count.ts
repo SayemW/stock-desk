@@ -7,7 +7,7 @@ import type { Company, ShareCount, Split } from "./types.ts";
  */
 const FEWEST = 200_000;
 
-/** Each count with the day of the next reverse split: such companies sell many new shares around it, so that the old number divided by it is far too small. */
+/** Each count with the day of the next reverse split: most such companies sell new shares around it, and the old number divided by it was over a quarter off for more than half of them. */
 export function untilSplit(company: Company, splits: readonly Split[]): Company {
   const ended = (count: ShareCount): ShareCount => {
     const until = splits.filter((s) => s.ratio < 1 && s.date > count.from).map((s) => s.date).sort()[0];
