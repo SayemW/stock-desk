@@ -103,12 +103,12 @@ test("without a connection it stops, what came is taken in at once, and the next
 });
 
 test("it makes way for a new session", async () => {
-  const later = () => (asked.length >= 20 ? closedAt(NEXT) + 6 * 60_000 : morning());
+  const later = () => (asked.length >= 20 ? closedAt(NEXT) + 21 * 60_000 : morning());
   assert.equal(await settleVolumes(NAMES, { month, now: later }), 20);
 });
 
 test("a price from right after the close doesn't pass for a final one, whatever goes wrong here", async () => {
-  const early = closedAt(DUE) + 6 * 60_000;
+  const early = closedAt(DUE) + 21 * 60_000;
   db.prepare("UPDATE prices SET fetched_at = ?").run(early);
   const some = async (symbol: string) => { if (symbol === "S0") return answer(symbol, days().slice(0, -1)); throw new Error("no connection"); };
   await assert.rejects(settleVolumes(NAMES.slice(0, 30), { month: some, now: morning }).then((got) => { if (!got) throw new Error("no connection"); }), /no connection/);

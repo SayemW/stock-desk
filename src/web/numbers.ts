@@ -46,8 +46,15 @@ function marksOf({ official = {}, epsEstimated }: CompanyNumbers) {
   };
 }
 
+/** Its line stands under what the margin is of. */
+function netMargin({ netMargin: margin, isYearMargin }: CompanyNumbers): Record<"quarter" | "year", [string, string][]> {
+  const line: [string, string][] = [["Net margin", percent(margin)]];
+  return isYearMargin ? { quarter: [], year: line } : { quarter: line, year: [] };
+}
+
 function show(container: HTMLElement, numbers: CompanyNumbers, peVsMarket: number | null, officialVsMarket: number | null) {
   const list = (title: string, rows: [label: string, value: string, title?: string][]) => {
+    if (!rows.length) return;
     const dl = el("dl");
     for (const [label, value, title] of rows) dl.append(el("dt", label), el("dd", value, title ? { title } : {}));
     container.append(el("h3", title), dl);
@@ -67,10 +74,12 @@ function show(container: HTMLElement, numbers: CompanyNumbers, peVsMarket: numbe
     ["Sales, a year", signed(numbers.salesGrowth) + (numbers.byYear.sales && numbers.salesGrowth !== null ? " †" : "")],
     ["Years EPS rose", (numbers.official?.yearsUp ? ADJ : "") + yearsText(numbers.yearsUp), title("yearsUp")],
   ]);
+  const { quarter, year } = netMargin(numbers);
+  list("Latest quarter", quarter);
   list("Last fiscal year", [
     ["Gross margin", percent(numbers.grossMargin)],
     ["Operating margin", percent(numbers.operatingMargin)],
-    ["Net margin", percent(numbers.netMargin)],
+    ...year,
     ["Return on equity", percent(numbers.returnOnEquity)],
     ["Cash from operations", money(numbers.operatingCashFlow, numbers.currency)],
     ["Long-term debt", money(numbers.longTermDebt, numbers.currency)],

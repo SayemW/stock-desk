@@ -7,7 +7,7 @@ import { told } from "../scripts/host-tool.ts";
 import { faultOf, lookOnce, shut } from "../scripts/look.ts";
 import { isDue, isEarlyDue, isFirstDue } from "../src/shared/night-due.ts";
 import { putBack } from "../scripts/put-back.ts";
-import { send, steps, waitsFor } from "../scripts/upload.ts";
+import { mustBeNewNight, send, steps, waitsFor } from "../scripts/upload.ts";
 import { FORM } from "../src/shared/ready.ts";
 
 const workflow = (file: string) => readFileSync(`.github/workflows/${file}`, "utf8");
@@ -57,6 +57,20 @@ test("what is wrong from outside goes back to the version from before, and is an
   assert.deepEqual(back.ran.slice(-2), ["Something is wrong: the new page isn't there", `rollback ${OLD}`]);
   assert.match(back.end, /online again/);
   assert.match((await upload({ breaks: "deploy", before: OLD })).ran.at(-1)!, /^rollback/, "it was online before the tool stopped");
+});
+
+test("a night isn't sent under a name that is online or was before", async () => {
+  const names: Record<string, string | null> = { c: "2026-12-24-f1-0438", b: "2026-12-24-f1-0959", a: null }, said: string[] = [];
+  const host = (versions: string[]) => ({
+    versions: async () => versions, say: (line: string) => void said.push(line),
+    message: async (_: string, version: string) => { if (version === "gone") throw new Error("404"); return names[version] ?? null; },
+  });
+  await assert.rejects(mustBeNewNight("2026-12-24-f1-0438", host(["c", "b", "a"])), /name is online or was before/);
+  await assert.rejects(mustBeNewNight("2026-12-24-f1-0959", host(["c", "", "gone", "b", "b"])), /name is online or was before/);
+  assert.equal(said.length, 1);
+  await mustBeNewNight("2026-12-24-f1-2026-12-27T095912004Z", host(["c", "b", "a", "gone"]));
+  await mustBeNewNight("2026-12-24-f1-0959", host([]));
+  await assert.rejects(mustBeNewNight("2026-12-24-f1-1000", host(["gone", "b"])), /404/, "what is online has to be known");
 });
 
 test("without anything new online, or anything before, nothing is put back", async () => {
@@ -181,7 +195,7 @@ test("the first round counts as none of the evening's own, and nothing of the da
 
 test("the first round holds nobody up: it's over before the evening's own begins, leaves nothing for the history and ends well", () => {
   const [{ head, steps: its, all }] = holding("first.yml") as [ReturnType<typeof holding>[number]], step = (name: string) => its.find((one) => one.startsWith(`name: ${name}\n`))!;
-  assert.match(head, /\n {4}continue-on-error: true\n/);
+  assert.match(head, /\n {4}continue-on-error: \$\{\{ inputs\.what != 'rehearse' \}\}\n/);
   assert.match(head, /timeout-minutes: \$\{\{ inputs\.what == 'measure' && 350 \|\| 50 \}\}/);
   assert.match(step("Make the first round"), /timeout-minutes: 40\n/);
   assert.doesNotMatch(all, /history\.ts write/);

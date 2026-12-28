@@ -79,3 +79,40 @@ test("A split that Yahoo lists twice, a day apart, counts once", () => {
   const same = [{ date: "2023-05-01", ratio: 2 }, { date: "2024-05-01", ratio: 2 }];
   assert.deepEqual(eachOnce(same), same);
 });
+
+/** Prices of `days` days up to 23 December, with these splits, of a stock that has traded since 2015. */
+const traded = (symbol: string, days: number, splits: Split[]) => download([symbol], async (): Promise<History> => ({
+  symbol, splits, dividends: [], firstTradeDate: "2015-05-11", fetchedAt: "",
+  bars: Array.from({ length: days }, (_, i) => ({ time: new Date(Date.parse("2026-12-23") - (days - 1 - i) * DAY).toISOString().slice(0, 10), open: 1, high: 1, low: 1, close: 1, volume: 1 })),
+}), { since: Date.now() + DAY });
+
+/** As SCNI, whose prices came for the days since its last split alone. */
+const SPLITS: Split[] = [{ date: "2022-11-25", ratio: 0.1 }, { date: "2026-08-21", ratio: 0.1 }, { date: "2026-12-19", ratio: 0.25 }];
+
+/** Reads a company as a build does; gives the splits that each reading went by. */
+function reader() {
+  const read: Split[][] = [], none = { quarters: [], years: [], shares: null, trailing: null, trailing5: null, annuals: [], counts: [] };
+  const source = { oldSplits: async () => [], state: async () => ({ cik: 1, sic: "", industry: "", latest: "a 2026-11-01" }), record: async (...[, , splits]: Parameters<typeof companyRecord>) => (read.push(splits ?? []), none as never) };
+  return { read, run: (symbol: string, since: number) => downloadCompanies([symbol], { source, since, each: 0 }) };
+}
+
+test("with prices that came cut short the splits known from before stay, and one that a whole answer lacks goes", async () => {
+  const { read, run } = reader();
+  await traded("CUT", 520, SPLITS.slice(0, 2));
+  await run("CUT", Infinity);
+  await traded("CUT", 5, SPLITS.slice(2));
+  await run("CUT", Infinity);
+  await traded("CUT", 520, SPLITS.slice(1));
+  await run("CUT", Infinity);
+  assert.deepEqual(read, [SPLITS.slice(0, 2), SPLITS, SPLITS.slice(1)]);
+});
+
+test("a company read without a split that its prices know is read again at once, and only once", async () => {
+  const { read, run } = reader();
+  await traded("LATE", 5, SPLITS.slice(2));
+  for (let i = 0; i < 2; i++) await run("LATE", 0);
+  assert.equal(read.length, 1);
+  await traded("LATE", 520, SPLITS);
+  for (let i = 0; i < 2; i++) await run("LATE", 0);
+  assert.deepEqual(read, [SPLITS.slice(2), SPLITS]);
+});

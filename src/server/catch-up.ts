@@ -18,8 +18,11 @@ import type { Bar, History } from "../shared/types.ts";
 
 type Client = (url: string) => Promise<Response>;
 
-/** So many minutes after the close most prices are in: a first round goes by them, and a second one once they're final. */
-export const EARLY = 5;
+/**
+ * So many minutes after the close a first round goes by the prices that are in, and a second one once they're final. Up to 14 minutes
+ * after it 36 to 44 of 100 closes were another than from 17 on, as the closing auction came in between (28 December 2026).
+ */
+export const EARLY = 20;
 /** The session that all stocks should reach by now. */
 export const dueSession = (now: number) => lastClosedSession(now, EARLY);
 

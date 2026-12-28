@@ -29,7 +29,7 @@ The project has tested Chromium and Firefox on Linux. Other platforms may behave
   This is only for the first start. While the closing prices come, a small sign in the top bar says how long
   that still takes; how far the full prices are stands in the menu (⋯). You can close the app. It carries on where it stopped.
 - **From then on:** the app works out its own ratings from those prices. While it runs, it looks every
-  hour for new prices and published data. A trading day's own prices come from five minutes after its
+  hour for new prices and published data. A trading day's own prices come from twenty minutes after its
   close, 20 stocks at a time, in some minutes, and the ratings with them. An hour and a quarter after the close,
   when they're final, all of them are asked for once more. The day's volume can still
   change until the next morning. From 3 AM ET each stock is asked for by itself once, the most widely held first, for the final one:

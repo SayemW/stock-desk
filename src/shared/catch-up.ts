@@ -18,9 +18,18 @@ const MONTH = 18;
 
 /** The first days may have come without a trade, or on another date by the source's clock. */
 const LATE = 10;
-/** Whether days are missing at the front: fewer are there than are kept, and the oldest comes well after the first day of trading. */
+/** So many days fewer than are kept don't say that the front is missing: the source loses one here and there, and a rehearsal takes the last one off. */
+const FEW = 10;
+/** Whether days are missing at the front: clearly fewer are there than are kept, and the oldest comes well after the first day of trading. */
 export const isCut = (bars: readonly { time: string }[], firstTrade: string | null | undefined): boolean =>
-  !!firstTrade && bars.length > 0 && bars.length < KEPT && daysBetween(firstTrade, bars[0]!.time) > LATE;
+  !!firstTrade && bars.length > 0 && bars.length < KEPT - FEW && daysBetween(firstTrade, bars[0]!.time) > LATE;
+
+/**
+ * Whether what is `stored` of a stock has the days that a cut answer lacks, and is of these days itself. Yahoo has no more of some for
+ * good: such a stock has none stored either, or would keep its old price for ever.
+ */
+export const hasOlder = (stored: readonly { time: string }[], bars: readonly { time: string }[]): boolean =>
+  stored.length > 0 && bars.length > 0 && daysBetween(stored[0]!.time, bars[0]!.time) > LATE && daysBetween(stored.at(-1)!.time, bars.at(-1)!.time) <= LATE;
 
 /** What one stock lacks. */
 export interface Lack {
