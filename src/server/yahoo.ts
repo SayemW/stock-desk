@@ -8,7 +8,7 @@ import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { closedAt, lastClosedSession } from "../shared/calendar.ts";
 import { hasOlder, isCut } from "../shared/catch-up.ts";
-import { joined, type Joined, type Stored } from "../shared/cut-join.ts";
+import { joined, withFront, type Joined, type Stored } from "../shared/cut-join.ts";
 import { SETTLED } from "../shared/night-due.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
@@ -180,7 +180,7 @@ async function withOlder(cut: History, before: History | null): Promise<History>
   if (!older) return cut;
   // By a split that the answer lists, also while its first day is still trading: `withDay` takes none that is. The stored days go first, as the chart's may be on the new shares already.
   const all = known.toReversed().map((h) => joined(cut, h)).find((h) => h !== null);
-  if (all) return { ...cut, bars: all.bars, splits: all.splits, dividends: all.dividends ?? cut.dividends };
+  if (all) return withFront({ ...cut, bars: all.bars, splits: all.splits, dividends: all.dividends ?? cut.dividends }, before);
   const more = older.bars.at(-1)!.time < day ? withDay(older, day, await oneDay(get, cut.symbol), isLarge) : older;
   if (more.bars.at(-1)!.time < day) return cut;
   const splits = new Map([...more.splits, ...cut.splits].map((s) => [s.date, s]));

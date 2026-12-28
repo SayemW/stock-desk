@@ -64,3 +64,15 @@ export function joined(cut: History, stored: Stored): Joined | null {
     dividends: old && [...old, ...cut.dividends ?? []].sort((a, b) => a.date.localeCompare(b.date)),
   };
 }
+
+/**
+ * `all` with the days from before its first one that the chart had, on the shares of today: only two years are stored. The day
+ * that both have says whether they are on the same shares; where it doesn't, `all` stays as it is.
+ */
+export function withFront(all: History, before: History | null): History {
+  const from = all.bars[0]!, known = new Set(before?.splits.map((s) => s.date)), had = onNewShares(before?.bars ?? [], all.splits.filter((s) => !known.has(s.date)));
+  const front = had.filter((b) => b.time < from.time), same = had.find((b) => b.time === from.time);
+  if (!before || !front.length || !same || !isSame(same.close, from.close)) return all;
+  const first = <T extends { date: string }>(older: readonly T[] = [], now: readonly T[] = []) => [...older.filter((o) => o.date < from.time && !now.some((n) => n.date === o.date)), ...now];
+  return { ...all, bars: [...front, ...all.bars], splits: first(before.splits, all.splits), dividends: first(before.dividends, all.dividends) };
+}
