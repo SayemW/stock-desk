@@ -278,7 +278,7 @@ test("nothing is asked while there is no trading, and once in the evening is eno
   assert.equal(await timed.minute(env, clock("12:00", "2026-12-25")), null);
   assert.equal(requests.length, 0);
   price("NVDA", 100, clock("16:00"));
-  for (const time of ["16:15", "16:16", "17:30"]) await timed.minute(env, clock(time));
+  for (const time of ["16:25", "16:26", "17:30"]) await timed.minute(env, clock(time));
   assert.equal(requests.length, 1);
 });
 
@@ -295,13 +295,13 @@ test("the evening's look goes on until the days of every ETF are there, but not 
 });
 
 test("a check that is missing is known after five minutes, and the night isn't missing one", () => {
-  const evening = clock("16:12", "2026-12-21"), since = (checked: number, now: string, day?: string) => uncheckedSince(checked, clock(now, day));
+  const evening = clock("16:22", "2026-12-21"), since = (checked: number, now: string, day?: string) => uncheckedSince(checked, clock(now, day));
   // Before trading, in its first minutes, and at the weekend.
   assert.deepEqual([since(evening, "09:00"), since(evening, "09:34"), since(evening, "12:00", "2026-12-26")], [null, null, null]);
   assert.equal(since(evening, "09:36"), clock("09:30"));
   assert.deepEqual([since(clock("12:26"), "12:30"), since(clock("12:20"), "12:30")], [null, clock("12:20")]);
   // After the close one more is due, once its prices are final.
-  assert.deepEqual([since(clock("16:09"), "16:14"), since(clock("16:09"), "16:16"), since(clock("16:10"), "20:00")], [null, clock("16:09"), null]);
+  assert.deepEqual([since(clock("16:19"), "16:24"), since(clock("16:19"), "16:26"), since(clock("16:20"), "20:00")], [null, clock("16:19"), null]);
 });
 
 test("only the browsers' push services are taken", async () => {
