@@ -332,6 +332,8 @@ test("tells a split from any other difference between two closes", () => {
   assert.equal(splitSince(0.106, 3.18), 30);
   assert.equal(splitSince(1000, 100.02), 1 / 10);
   assert.equal(splitSince(90, 60), 1 / 1.5);
+  assert.equal(splitSince(2.44, 9.119173).toFixed(4), "3.7374", "SMX, 1 for 3.737367");
+  assert.equal(splitSince(9.119173, 2.44), 1, "a close before that much lower isn't one");
   for (const [stored, before] of [[100, 100], [100, 100.4], [100, 88], [100, 170]] as const) assert.equal(splitSince(stored, before), 1);
 });
 

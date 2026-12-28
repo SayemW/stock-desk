@@ -2,6 +2,7 @@
 import { isOfRange } from "./day-range.ts";
 import { sessionBefore } from "./calendar.ts";
 import type { Bar, History, Split } from "./types.ts";
+import { ODD } from "./volume.ts";
 
 /** Yahoo's answer about daily prices. */
 export interface ChartAnswer {
@@ -34,9 +35,11 @@ type Result = NonNullable<ChartAnswer["chart"]["result"]>[number];
 
 /**
  * Yahoo also lists spin-offs as splits, as ratios like 1253:1000, though the share count stays.
- * Real splits reduce to small numbers: 4:1, 3:2, 21:20, 1:8.
+ * Real splits reduce to small numbers: 4:1, 3:2, 21:20, 1:8. A reverse one can be of odd shares, as 1:3.737367, and no spin-off
+ * makes so few of many.
  */
 function isShareSplit(numerator: number, denominator: number): boolean {
+  if (denominator / numerator >= ODD) return true;
   let a = numerator, b = denominator;
   while (b > 1e-6) [a, b] = [b, a % b];
   return Math.min(numerator, denominator) / a <= 20 + 1e-6;
