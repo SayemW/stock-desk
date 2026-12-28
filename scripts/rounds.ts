@@ -1,4 +1,4 @@
-// How much a later round of the same evening changes what an earlier one showed: the ratings, and who is in each ready-made list.
+// How much a later round of the same evening changes what an earlier one showed: the closes, the ratings, and who is in each ready-made list.
 //   node scripts/rounds.ts EARLIER LATER
 // Each is a folder with those of a night's files that `FILES` names, zipped or not, as `night.ts` leaves them in `files/` and the host hands them on.
 // The log is public and gets counts only: no price, no symbol, and not who is in a list.
@@ -24,6 +24,8 @@ export const FILES = ["first", "table", "reports", ...LENGTHS.map((l) => l.path)
 
 export interface Round {
   day: string | null;
+  /** The close of each stock that has the round's day. */
+  closes: ReadonlyMap<string, number>;
   /** By rating, each stock's; without those that have none. */
   ratings: Record<string, Map<string, number>>;
   /** By list, the symbols in it; null where a file lacks something that a rule asks for. */
@@ -60,6 +62,7 @@ export function roundIn(folder: string): Round {
   const ratingOf = (key: string) => new Map(table.symbols.flatMap((symbol, i) => { const value = stocks.value(i, key); return typeof value === "number" ? [[symbol, value] as const] : []; }));
   return {
     day: table.asOf,
+    closes: new Map([...ratingOf("price")].filter(([symbol]) => stocks.value(table.symbols.indexOf(symbol), "priceDay") === table.asOf)),
     ratings: Object.fromEntries(RATINGS.map((key) => [key, ratingOf(key)])),
     lists: {
       ...Object.fromEntries(READY_LISTS.map(({ name, rules }) => [name, screened(stocks, rules)])),
@@ -68,6 +71,15 @@ export function roundIn(folder: string): Round {
       ...Object.fromEntries(Object.entries(listed).map(([name, symbols]) => [name, new Set(symbols)])),
     },
   };
+}
+
+/** Parts of the later close, and the most that a rounding to whole cents changes, with a little for the way numbers are stored. */
+const OVER = [0.001, 0.01, 0.05], CENT = 0.00501;
+
+function closesLine(before: Round["closes"], after: Round["closes"]): string {
+  const both = [...after].flatMap(([symbol, close]) => (before.has(symbol) ? [{ close, apart: Math.abs(close - before.get(symbol)!) }] : [])), parts = both.map(({ close, apart }) => apart / close);
+  const by = OVER.map((part) => `${parts.filter((x) => x > part).length} by over ${100 * part}%`).join(", ");
+  return `Closes: ${both.length} in both, ${both.filter(({ apart }) => apart > 0).length} differ, ${both.filter(({ apart }) => apart > CENT).length} by more than half a cent, ${by}, at most ${(100 * parts.reduce((most, x) => Math.max(most, x), 0)).toFixed(2)}%; ${after.size - both.length} have the day only now, ${before.size - both.length} no longer`;
 }
 
 /** So many points apart, at least. */
@@ -89,6 +101,7 @@ export function changes(before: Round, after: Round): string[] {
   if (before.day !== after.day) return [`Nothing to compare: the earlier round is of ${before.day ?? "no day"}, this one of ${after.day ?? "no day"}`];
   return [
     `Two rounds of ${after.day}`,
+    closesLine(before.closes, after.closes),
     ...RATINGS.map((key) => ratingLine(key, before.ratings[key]!, after.ratings[key]!)),
     ...[...new Set([...Object.keys(before.lists), ...Object.keys(after.lists)])].map((name) => listLine(name, before.lists[name], after.lists[name])),
   ];

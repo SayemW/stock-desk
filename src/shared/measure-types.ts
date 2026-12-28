@@ -78,6 +78,8 @@ export interface StockValues extends Snapshot {
 export const officialKey = (key: string) => `official:${key}`;
 /** True under this where a change is from a loss; not there otherwise. */
 export const lossKey = (key: string) => `loss:${key}`;
+/** True under this where a figure is of the last fiscal year, as the company gives none by the quarter; not there otherwise. */
+export const yearKey = (key: string) => `year:${key}`;
 /** The key of the value that is shown, for it or for its official one. */
 export const shownKey = (key: string) => key.replace(/^official:/, "");
 

@@ -8,16 +8,16 @@ import { changes, FILES, roundIn } from "../scripts/rounds.ts";
 import { shortTable, type Table } from "../src/shared/files.ts";
 
 const SYMBOLS = ["AAA", "BBB", "CCC", "DDD"];
-interface Made { day?: string; rs?: (number | null)[]; combined?: (number | null)[]; highs?: string[]; body?: (text: string) => string | Buffer; without?: string }
+interface Made { day?: string; price?: number[]; days?: string[]; rs?: (number | null)[]; combined?: (number | null)[]; highs?: string[]; body?: (text: string) => string | Buffer; without?: string }
 
 /** A round's files: every measure of the Strong trend list is met by all but where its RS Rating is too low. */
-function round(t: TestContext, { day = "2026-12-24", rs = [90, 85, 81, 79], combined = [99, 97, 90, null], highs = ["AAA"], body = (text) => text, without }: Made = {}) {
+function round(t: TestContext, { day = "2026-12-24", price = [123.45, 123.45, 123.45, 123.45], days, rs = [90, 85, 81, 79], combined = [99, 97, 90, null], highs = ["AAA"], body = (text) => text, without }: Made = {}) {
   const folder = mkdtempSync(join(tmpdir(), "rounds-")), all = (value: string | number | boolean) => SYMBOLS.map(() => value);
   t.after(() => rmSync(folder, { recursive: true }));
   const table = (symbols: string[], columns: Table["columns"]) => shortTable({ asOf: day, updated: `${day}T21:20:00Z`, symbols, names: symbols, columns });
   const more: Table["columns"] = { longAverages: all(true), aboveLow: all(50), lineOffHigh: all(-1), upDownVolume: all(1.2), average200Rising: all(6), "vsAverage:150:d": all(5) };
   if (without) delete more[without];
-  const first = { priceDay: all(day), price: all(123.45), avgVolume: all(1e6), "vsAverage:50:d": all(5), offHigh: all(-2), strength12: rs, strength6: rs, strength3: rs, combined, earnings: [90, 90, 90, 90] };
+  const first = { priceDay: days ?? all(day), price, avgVolume: all(1e6), "vsAverage:50:d": all(5), offHigh: all(-2), strength12: rs, strength6: rs, strength3: rs, combined, earnings: [90, 90, 90, 90] };
   mkdirSync(join(folder, "period"));
   for (const [name, content] of Object.entries({ first: table(SYMBOLS, first), table: table([], more), reports: { "new-highs": highs }, "period/vsAverage-200d": table([], { "vsAverage:200:d": all(5) }) })) writeFileSync(join(folder, name), body(JSON.stringify(content)));
   return folder;
@@ -33,6 +33,11 @@ test("two rounds are held against each other in counts, zipped or not", (t) => {
   assert.equal(line(lines, "Strong trend"), "Strong trend: 3 before, 3 now; 1 came, 1 went");
   assert.equal(line(lines, "top-rated"), "top-rated: 2 before, 2 now; 1 came, 1 went");
   assert.equal(line(lines, "new-highs"), "new-highs: 1 before, 2 now; 2 came, 1 went");
+});
+
+test("closes that differ are counted by how far, for stocks that have the day in both", (t) => {
+  const before = roundIn(round(t, { price: [100, 50, 7.775, 20], days: ["2026-12-24", "2026-12-24", "2026-12-24", "2026-12-23"] })), after = roundIn(round(t, { price: [100, 50.004, 8.17, 20] }));
+  assert.equal(line(changes(before, after), "Closes"), "Closes: 3 in both, 2 differ, 1 by more than half a cent, 1 by over 0.1%, 1 by over 1%, 0 by over 5%, at most 4.83%; 1 have the day only now, 0 no longer");
 });
 
 test("no symbol and no price is said", (t) => {

@@ -90,7 +90,8 @@ async function first(now: string, { night = "2026-12-22-f1-2230", runs = [], key
     asked.push({ address, init });
     return init.method === "POST" ? new Response(null, { status: answer }) : Response.json({ workflow_runs: runs });
   });
-  return { said, asked, looked, started: asked.filter((a) => a.init.method === "POST").length };
+  const bodies = asked.filter((a) => a.init.method === "POST").map((a) => a.init.body);
+  return { said, asked, looked, bodies, started: bodies.filter((b) => b === '{"ref":"main"}').length, measured: bodies.filter((b) => b === '{"ref":"main","inputs":{"what":"measure"}}').length };
 }
 const minute = (from: string, i: number) => new Date(Date.parse(`${from}Z`) + i * 60_000).toISOString().slice(0, 16);
 
@@ -100,9 +101,10 @@ test("the first round is started minutes after the bell, on ordinary days, short
     for (let i = -10; i < 90; i++) if ((await first(minute(bell, i), { night })).started) at.push(i);
     assert.deepEqual(at, [5, 9, 13, 17, 21], bell);
   }
-  const { said, asked } = await first("2026-12-23T21:05");
-  assert.equal(said, "The first round's start: 204");
-  assert.deepEqual([asked.at(-1)!.address, asked.at(-1)!.init.body], ["https://api.github.com/repos/SayemW/stock-desk/actions/workflows/first.yml/dispatches", '{"ref":"main"}']);
+  const { said, asked, bodies } = await first("2026-12-23T21:05");
+  assert.equal(said, "The first round's start: 204; Its measuring: 204");
+  assert.ok(asked.every(({ address }) => address.startsWith("https://api.github.com/repos/SayemW/stock-desk/actions/workflows/first.yml/")));
+  assert.deepEqual(bodies, ['{"ref":"main"}', '{"ref":"main","inputs":{"what":"measure"}}'], "the round before its measuring");
 });
 
 test("on a day without trading, or once a night of the session is online, nobody is asked", async () => {
@@ -118,11 +120,13 @@ test("one that is under way isn't started twice; one that ended without a night 
   const started = async (runs: object[]) => (await first("2026-12-23T21:09", { runs })).started;
   assert.deepEqual([await started([run("in_progress")]), await started([run("queued")]), await started([run("completed")])], [0, 0, 1]);
   assert.equal(await started([run("in_progress", "First round, measure")]), 1);
+  const measured = async (runs: object[]) => (await first("2026-12-23T21:09", { runs })).measured;
+  assert.deepEqual([await measured([run("completed", "First round, measure")]), await measured([run("in_progress")]), await measured([run("completed", "First round, measure", "2026-12-22T21:05:10Z")])], [0, 1, 1], "once a session");
   assert.equal(await started([run("in_progress", undefined, "2026-12-22T21:05:10Z")]), 1, "one that hangs since the day before");
   // The workflow's own name for it.
   assert.match(readFileSync(".github/workflows/first.yml", "utf8"), /\nrun-name: First round, \$\{\{ inputs\.what \|\| 'send' \}\}\n/);
   assert.equal((await first("2026-12-23T21:05", { key: "" })).said, "The first round's start: GITHUB_START isn't set");
-  assert.equal((await first("2026-12-23T21:05", { answer: 403 })).said, "The first round's start: 403");
+  assert.equal((await first("2026-12-23T21:05", { answer: 403 })).said, "The first round's start: 403; Its measuring: 403");
 });
 
 test("the first round never puts off the evening's build: with it online the build starts at its own time", async () => {

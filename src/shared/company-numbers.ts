@@ -23,7 +23,9 @@ export interface CompanyNumbers {
   /** The last fiscal year's, as percents of sales. */
   grossMargin: number | null;
   operatingMargin: number | null;
+  /** Of the latest quarter, or of the last fiscal year where `isYearMargin` says so. The other two are always of that year. */
   netMargin: number | null;
+  isYearMargin?: true;
   returnOnEquity: number | null;
   operatingCashFlow: number | null;
   longTermDebt: number | null;
@@ -106,12 +108,23 @@ function yearFigures(company: Company, year: Period | null) {
   return {
     grossMargin: percentOf(annual.grossProfit, sales),
     operatingMargin: percentOf(annual.operatingIncome, sales),
-    netMargin: percentOf(annual.netIncome, sales),
     returnOnEquity: percentOf(annual.netIncome, annual.equity),
     operatingCashFlow: annual.operatingCashFlow,
     longTermDebt: annual.longTermDebt,
     debtToEquity: over(annual.longTermDebt, annual.equity),
   };
+}
+
+/** After tax: the latest quarter's, and the last fiscal year's where there's no recent one, as for many from abroad, or its sales or
+    profit are missing. One without sales has no margin: the year's would hide that. */
+function netMargin({ quarters, annual }: Company, year: Period | null, today: number): Pick<CompanyNumbers, "netMargin" | "isYearMargin"> {
+  const latest = quarters.at(-1);
+  if (latest && isRecent(latest.end, today, 200)) {
+    if (latest.margin != null) return { netMargin: latest.margin };
+    if (latest.sales != null && latest.sales <= 0) return { netMargin: null };
+  }
+  const ofYear = year && percentOf(annual.netIncome, year.sales);
+  return ofYear === null ? { netMargin: null } : { netMargin: ofYear, isYearMargin: true };
 }
 
 /** The year ends where the dividends are known to: after it one could be missing while the one of a year before has gone. */
@@ -168,6 +181,7 @@ export function companyNumbers(company: Company, history: History, index: readon
     salesGrowth: sales.rate,
     byYear: { eps: eps.byYear, sales: sales.byYear },
     ...yearFigures(company, year),
+    ...netMargin(company, year, today),
     beta: beta(history.bars, index),
     dividendYield: dividendYield(history, price, today),
   };

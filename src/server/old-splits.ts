@@ -1,9 +1,11 @@
 // The splits from before the five years of prices that are read. Earnings of long ago need them, and nothing else
 // does: so they are kept apart, asked for once, and only `everySplit` puts the two together.
-import { bulkSplits } from "./bulk.ts";
+import { bulkSplits, storedHistory } from "./bulk.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { SPLIT_YEARS } from "./yahoo.ts";
+import { isCut } from "../shared/catch-up.ts";
+import { withoutKnown } from "../shared/later-splits.ts";
 import type { Split } from "../shared/types.ts";
 
 // `first_trade` tells when a symbol has become another company's.
@@ -54,4 +56,14 @@ export async function everySplit(symbol: string, ask: Ask, now = Date.now()): Pr
   }
   // Of the five years the stored ones are right: some that Yahoo lists there have been put right since.
   return { splits: [...old.filter((s) => s.date < since), ...recent.filter((s) => s.date >= since)] };
+}
+
+/**
+ * The splits `found`, and with prices that Yahoo cut short those from before their first day that the figures were `known`
+ * to be read with: such an answer has only the splits of its own days.
+ */
+export function withLost(symbol: string, found: Split[], known: readonly Split[]): Split[] {
+  const prices = known.length ? storedHistory(symbol) : null, first = prices?.bars[0]?.time;
+  if (!prices || !first || !isCut(prices.bars, prices.firstTradeDate)) return found;
+  return [...withoutKnown(known, found).filter((s) => s.date < first), ...found].sort((a, b) => a.date.localeCompare(b.date));
 }

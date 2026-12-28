@@ -14,6 +14,8 @@ export interface Known {
   companies?: string | null;
   /** Which of an evening's rounds these ratings are of, where the whole night is still to come. */
   round?: Round;
+  /** How many stocks' prices of the newest session are still to come; missing on the website. */
+  lacking?: number;
   /** Something is being fetched or worked out: nothing counts as late meanwhile. */
   busy?: boolean;
 }

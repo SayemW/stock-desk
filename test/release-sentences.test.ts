@@ -64,3 +64,39 @@ test("a table of the year before alone isn't taken for the newest", () => {
   assert.equal(read(html, 1.96, 2.22).adjusted.now, null);
   assert.equal(rowKind("MTM-adjusted diluted EPS1")?.basis, "adjusted");
 });
+
+test("\"respectively\" counts only for a figure that is one of the pair", () => {
+  // As Turning Point, FB Financial, Aramark, Concentra, National HealthCare and Avient write it.
+  assert.equal(saidInText("Diluted EPS of $0.18 and Adjusted Diluted EPS of $0.23 compared to $0.79 and $0.98 respectively, in the same period one year ago", 0.18), 0.23);
+  assert.equal(saidInText("Reports Q3 Diluted EPS of $1.20, Adjusted Diluted EPS* of $1.21 Annualized growth of loans and deposits of 9.7% and 8.8%, respectively", 1.2), 1.21);
+  assert.equal(saidInText("• GAAP EPS +34% to $0.36; Adjusted EPS +29% 1 to $0.52 ◦ GAAP EPS and Adjusted EPS growth would have been +55% and +43%, respectively", 0.36), 0.52);
+  assert.equal(saidInText("Earnings per share of $0.52 and Adjusted Earnings per Share of $0.54, an increase of 36.8% and 33.3% over prior year, respectively", 0.52), 0.54);
+  assert.equal(saidInText("GAAP diluted earnings per share were $2.54 and $1.52 for the quarters ending June 30, 2026 and 2025, respectively. Adjusted diluted earnings per share were $1.74 and $1.65 for the quarters ending June 30, 2026 and 2025, respectively.", 2.54), 1.74);
+  assert.equal(saidInText("• Fourth quarter and full-year GAAP EPS of $0.18 and $0.89 compared to $0.52 and $1.84 in the prior year • Fourth quarter adjusted EPS of $0.56 represents 14% growth", 0.18), 0.56);
+  assert.equal(saidInText("GAAP EPS was $1.08. GAAP and adjusted EPS were $1.08 and $1.20, respectively.", 1.08), null, "the first is the official one");
+});
+
+test("a range, a change, the side compared with and a part of the company are no second figure", () => {
+  assert.equal(saidInText("GAAP net loss per share was $0.28. Non-GAAP net loss per share was $0.06, compared to non-GAAP net loss per share of $0.09 in the first quarter of fiscal 2024.", -0.28), -0.06);
+  const year = (text: string, known: number) => saidInText(text, known, 12);
+  assert.equal(year("Diluted EPS for fiscal 2025 rose to $2.40; adjusted EPS decreased 13.9% to $2.30 ● The company is providing fiscal 2026 guidance: o Adjusted EPS between $1.70 and $1.85", 2.4), 2.3);
+  assert.equal(saidInText("Diluted EPS of $7.89 ◦ Adjusted EPS increased by $0.70", 7.89), null);
+  assert.equal(year("Full year diluted earnings per share were $4.26. Full year Fiscal 2025 diluted earnings per share increased 13% versus full year Fiscal 2024 adjusted diluted earnings per share of $3.76", 4.26), null);
+  assert.equal(year("Full year 2025 earnings per diluted share of $9.97 and non-GAAP earnings per diluted share of $13.20; full year 2025 non-GAAP earnings per diluted share for the Outdoor Business of $14.58", 9.97), 13.2);
+});
+
+test("a pair and a word further off don't hide the newest figure", () => {
+  // As Hub Group and LeMaitre write it.
+  const hub = "Q4 Diluted earnings per share (EPS) presented post-split of $0.46 and $2.62 for the full year. Q4 adjusted EPS (non-GAAP) of $0.54 and $2.68 for full year";
+  assert.deepEqual([saidInText(hub, 0.46), saidInText(hub, 2.62, 12)], [0.54, null]);
+  assert.equal(saidInText("Reconciliation between GAAP and Non-GAAP earnings per share growth: For the three months ended September 30, 2026 Earnings per share as reported $ 0.65 Adjusted earnings per share $ 0.67", 0.65), 0.67);
+  assert.equal(saidInText("EPS of $4.10 and $3.90 for fiscal 2026 and 2025. Adjusted EPS of $4.50 and $4.20 for fiscal 2026 and 2025.", 4.1, 12), 4.5);
+});
+
+test("between two amounts or two names is no figure of the quarter, but for a reconciliation between them", () => {
+  for (const said of [
+    "For the full year, adjusted EPS to be between approximately $1.70 and $1.85.", "Full year adjusted EPS is seen between a loss of $0.10 and $0.05.", "Adjusted EPS to be between US$1.70 and US$1.85.",
+    "The difference between GAAP and adjusted EPS of $0.10 for the third quarter is restructuring.", "The difference between EPS and adjusted EPS was $0.10 in the third quarter.",
+  ]) assert.deepEqual([saidInText(`Full year EPS was $1.60. ${said}`, 1.6, 12), saidInText(`Third quarter EPS of $0.40. ${said}`, 0.4)], [null, null], said);
+  assert.equal(saidInText("Fourth quarter EPS of $0.40. Following a strong fourth quarter, adjusted EPS was $1.90 and $1.70 for the full year 2026 versus 2025.", 0.4), null);
+});
