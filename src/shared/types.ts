@@ -9,6 +9,8 @@ export interface Bar {
   volume: number;
   /** The day was still trading when this was fetched: the close and volume are only so far. */
   partial?: boolean;
+  /** Of today's bar: the close before it as Yahoo names it today, on today's shares. The bar before may be on others. */
+  closeBefore?: number;
 }
 
 export interface Split {
@@ -236,6 +238,8 @@ export interface Company {
 export interface ShareCount {
   from: string;
   shares: number;
+  /** The day of a reverse split after it. */
+  until?: string;
 }
 
 /** Yahoo's count of a company's shares, on today's shares, and the day it is of. */

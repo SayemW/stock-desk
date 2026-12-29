@@ -42,6 +42,12 @@ function isShareSplit(numerator: number, denominator: number): boolean {
   return Math.min(numerator, denominator) / a <= 20 + 1e-6;
 }
 
+/** The listed splits that don't count, as Yahoo gives them. */
+export function leftOut({ chart }: ChartAnswer): { date: string; numerator: number; denominator: number }[] {
+  const [result] = chart.result ?? [];
+  return Object.values(result?.events?.splits ?? {}).filter((s) => !isShareSplit(s.numerator, s.denominator)).map((s) => ({ ...s, date: dayIn(result!)(s.date) }));
+}
+
 /** Yahoo lists a split twice now and then, on two days next to each other. The later one is the day of trading. */
 export function eachOnce(splits: Split[]): Split[] {
   const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
