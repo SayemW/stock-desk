@@ -23,7 +23,7 @@ const asked: string[] = [], questions: (string | null)[] = [];
 let said = { x: 20, at: NOW - 30_000 }, minutes = 0, fetched = NOW, beside: Record<string, LiveQuote> = {};
 const answer = (open: string | null) => ({
   phase: "open", quotes: { [first]: { price: as(said.x), change: 0, at: said.at }, ...beside },
-  today: open === first ? { symbol: first, bar: { time: DAY, open: as(20), high: as(20.2), low: as(19.8), close: as(said.x), volume: 1000, partial: true }, previousClose: close, at: said.at } : null,
+  today: open === first ? { symbol: first, bar: { time: DAY, open: as(20.1), high: as(20.2), low: as(19.8), close: as(said.x), volume: 1000, partial: true }, previousClose: close, at: said.at } : null,
 });
 let desk: Awaited<ReturnType<typeof openDesk>>, page: Page, stream: WebSocketRoute | undefined;
 before(async () => {
@@ -72,7 +72,7 @@ test("each trade moves the price, the chart's last bar and the row, and stretche
   await until(async () => (await legend()).includes(`C ${text(20)}`));
   trades(1, 20.5, 19.6, 20.3);
   await until(async () => (await legend()).includes(`C ${text(20.3)}`));
-  has(await legend(), `${DAY} O ${text(20)} H ${text(20.5)} L ${text(19.6)} C ${text(20.3)} +1.`, "Vol 1.0K so far today");
+  has(await legend(), `${DAY} O ${text(20.1)} H ${text(20.5)} L ${text(19.6)} C ${text(20.3)} +1.`, "Vol 1.0K so far today");
   has(await textOf("#last"), text(20.3), "Today so far");
   has(await row(), text(20.3));
 });

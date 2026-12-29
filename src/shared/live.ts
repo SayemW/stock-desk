@@ -107,6 +107,20 @@ function keeping(day: Bar, had: Bar | undefined): Bar {
   return { ...day, volume, open: Number.isNaN(day.open) ? had.open : day.open };
 }
 
+/** Yahoo's prices of one day in two answers can differ by half a cent. */
+const HALF = 0.0051;
+
+/**
+ * `bars` without the opening price of a day still trading where that can't be its own. For some time after the bell Yahoo has the
+ * open of the session before there, for all stocks of the New York Stock Exchange. It can lie within the day's range and look right;
+ * on the old shares, after a split, it's outside. What really opened at the same price goes without one until the close.
+ */
+export function withOwnOpen(bars: Bar[]): Bar[] {
+  const day = bars.at(-1), before = bars.at(-2);
+  if (!day?.partial || (day.open <= day.high + HALF && day.open >= day.low - HALF && !(before && Math.abs(day.open - before.open) <= HALF))) return bars;
+  return bars.with(-1, { ...day, open: NaN });
+}
+
 /**
  * The history with today's bar put in, or as it was if the bar is older than what's there. Null when
  * days between are missing or unfinished, or when a split since it was fetched couldn't be told.
@@ -123,8 +137,8 @@ export function withToday(history: History, { bar: day, previousClose }: Pick<To
   const latest = before.at(-1);
   // Only the close of the session before can be compared with the one Yahoo gives today.
   const follows = !latest || (!latest.partial && latest.time === sessionBefore(bar.time));
-  if (!follows) return last?.time === bar.time ? { ...history, bars: [...before, bar] } : null;
-  return { ...history, bars: [...onTodaysShares(before, previousClose), bar] };
+  if (!follows) return last?.time === bar.time ? { ...history, bars: withOwnOpen([...before, bar]) } : null;
+  return { ...history, bars: withOwnOpen([...onTodaysShares(before, previousClose), bar]) };
 }
 
 /** The index with its latest price put in; null where `withToday` is. A quote has no volume or opening price. */
