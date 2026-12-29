@@ -18,6 +18,8 @@ const STEP = 1000;
 interface Steps {
   /** Some more are there. */
   some?(): void;
+  /** After each part, before the next is asked for: what mustn't wait until all are there. */
+  between?(): Promise<void>;
   month?(symbol: string): Promise<History>;
   now?(): number;
 }
@@ -57,7 +59,7 @@ async function ask(symbols: readonly string[], month: NonNullable<Steps["month"]
  * Asks for the final volumes of `symbols` in their order, those that failed before last. It ends where Yahoo has few of them,
  * or when a new session is due, and the next look goes on from there. Says for how many it got them.
  */
-export async function settleVolumes(symbols: readonly string[], { some, month = (symbol) => updatedHistory(symbol, keptPrices(symbol)), now = Date.now }: Steps = {}): Promise<number> {
+export async function settleVolumes(symbols: readonly string[], { some, between, month = (symbol) => updatedHistory(symbol, keptPrices(symbol)), now = Date.now }: Steps = {}): Promise<number> {
   const due = dueSession(now()), day = mendedSession(now());
   if (!isFinal(due, now())) return 0;
   const before = openOn(day), open = symbols.filter((s) => before.has(s)), queue = [...open.filter((s) => !failed.has(s)), ...open.filter((s) => failed.has(s))];
@@ -74,6 +76,7 @@ export async function settleVolumes(symbols: readonly string[], { some, month = 
     got += had;
     tell(STEP);
     if (had < ENOUGH * part.length) break;
+    await between?.();
   }
   if (queue.length) console.log(`Final volumes up to ${day}: ${got} of ${queue.length} stocks that were without.`);
   return got;

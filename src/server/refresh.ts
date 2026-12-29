@@ -273,7 +273,7 @@ export async function refresh() {
     // Last, as it goes by the stocks' whole days. The first time it takes some minutes, and the published ratings stay until then.
     if (await downloadShareCounts(await allSymbols())) await rank();
     // Not after a refusal: the next look asks for the prices first.
-    if (isDone && await settleVolumes(likelyFirst(await stockSymbols()), { some: rankSoon })) await rank();
+    if (isDone && await settleVolumes(likelyFirst(await stockSymbols()), { some: rankSoon, between: takeAwaited })) await rank();
   } catch (error) {
     console.error("Couldn't bring the data up to date:", (error as Error).message);
   } finally {
@@ -294,17 +294,25 @@ const AFTER_TROUBLE = 15 * 60_000;
 const AWAITED = 10 * 60_000;
 /** When the next look is due; 0 while nothing was fetched yet. */
 let again = 0;
+/** When the published data was last asked for. */
+let asked = 0;
+
+/** The evening's published data, where it may come any moment and wasn't asked for just now. */
+async function takeAwaited() {
+  const now = Date.now();
+  if (now < asked + AWAITED || !PUBLISHED || !isAwaited(publishedState()?.day ?? null, dueSession(now), now)) return;
+  asked = now;
+  await takePublished();
+}
 
 /** Looks now, every hour, some minutes after a session's close and once its prices are final. It goes by the clock, so a computer that slept looks as soon as it wakes. */
 export function keepLooking() {
-  let due = "", asked = 0;
+  let due = "";
   const look = () => {
     const now = Date.now(), session = dueSession(now), round = `${session} ${isFinal(session, now)}`;
     if (refreshing) return;
     if (now < again && round === due) {
-      if (now < asked + AWAITED || !PUBLISHED || !isAwaited(publishedState()?.day ?? null, session, now)) return;
-      asked = now;
-      void takePublished();
+      void takeAwaited();
       return;
     }
     asked = now;

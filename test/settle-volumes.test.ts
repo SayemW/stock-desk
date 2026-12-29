@@ -102,6 +102,13 @@ test("without a connection it stops, what came is taken in at once, and the next
   assert.equal(await settleVolumes(NAMES, { month, now: morning }), 150);
 });
 
+test("what is published meanwhile can be taken between two parts, and none is asked for until that's done", async () => {
+  const at: number[] = [];
+  const between = async () => { at.push(asked.length); await new Promise((done) => { setTimeout(done, 5); }); at.push(asked.length); };
+  assert.equal(await settleVolumes(NAMES, { month, now: morning, between }), 200);
+  assert.deepEqual(at, [20, 20, 120, 120, 200, 200]);
+});
+
 test("it makes way for a new session", async () => {
   const later = () => (asked.length >= 20 ? closedAt(NEXT) + 21 * 60_000 : morning());
   assert.equal(await settleVolumes(NAMES, { month, now: later }), 20);
