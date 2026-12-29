@@ -13,7 +13,9 @@ export interface Joined extends History { isJoined: true }
 
 /** Yahoo lists one split on two days close together now and then, and a short answer may have the other one. */
 const TWICE = 7;
-const isOne = (a: Split, b: Split) => a.ratio === b.ratio && Math.abs(daysBetween(a.date, b.date)) <= TWICE;
+/** On its first day a split can have more digits (1:3.737367) than later (267:1000). */
+const SAME_RATIO = 0.02;
+const isOne = (a: Split, b: Split) => Math.abs(a.ratio / b.ratio - 1) < SAME_RATIO && Math.abs(daysBetween(a.date, b.date)) <= TWICE;
 /** Whether the days up to `last` are on the shares of this split already. One listed ahead of its day may be stored beside days from before it. */
 const isIn = (stored: Stored, last: Bar, split: Split) => stored.splits.some((s) => s.date <= last.time && isOne(s, split));
 
