@@ -1,7 +1,8 @@
 // How much a later round of the same evening changes what an earlier one showed: the closes, the ratings, and who is in each ready-made list.
 //   node scripts/rounds.ts EARLIER LATER
 // Each is a folder with those of a night's files that `FILES` names, zipped or not, as `night.ts` leaves them in `files/` and the host hands them on.
-// The log is public and gets counts only: no price, no symbol, and not who is in a list.
+// The log is public and gets counts: no price, no rating, and not who is in a list. By name only the stocks that had the day in one of
+// the two rounds, and those whose rating moved far, as each of them needs a look.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -73,6 +74,11 @@ export function roundIn(folder: string): Round {
   };
 }
 
+/** So many are named at most. */
+const NAMED = 20;
+const named = (what: string, symbols: readonly string[]): string[] => (symbols.length ? [`${what}: ${symbols.slice(0, NAMED).join(", ")}${symbols.length > NAMED ? ` and ${symbols.length - NAMED} more` : ""}`] : []);
+const onlyIn = (some: ReadonlyMap<string, number>, other: ReadonlyMap<string, number>) => [...some.keys()].filter((symbol) => !other.has(symbol));
+
 /** Parts of the later close, and the most that a rounding to whole cents changes, with a little for the way numbers are stored. */
 const OVER = [0.001, 0.01, 0.05], CENT = 0.00501;
 
@@ -84,6 +90,9 @@ function closesLine(before: Round["closes"], after: Round["closes"]): string {
 
 /** So many points apart, at least. */
 const STEPS = [1, 2, 3, 6, 11];
+/** From so many on a stock is named. */
+const FAR = 6;
+const movedFar = (before: ReadonlyMap<string, number>, after: ReadonlyMap<string, number>) => [...after].flatMap(([symbol, value]) => (Math.abs(value - (before.get(symbol) ?? value)) >= FAR ? [symbol] : []));
 
 function ratingLine(key: (typeof RATINGS)[number], before: ReadonlyMap<string, number>, after: ReadonlyMap<string, number>): string {
   const both = [...after].filter(([symbol]) => before.has(symbol)), apart = both.map(([symbol, value]) => Math.abs(value - before.get(symbol)!));
@@ -102,7 +111,8 @@ export function changes(before: Round, after: Round): string[] {
   return [
     `Two rounds of ${after.day}`,
     closesLine(before.closes, after.closes),
-    ...RATINGS.map((key) => ratingLine(key, before.ratings[key]!, after.ratings[key]!)),
+    ...named("With the day only now", onlyIn(after.closes, before.closes)), ...named("With the day only before", onlyIn(before.closes, after.closes)),
+    ...RATINGS.flatMap((key) => [ratingLine(key, before.ratings[key]!, after.ratings[key]!), ...named(`Moved by ${FAR} or more`, movedFar(before.ratings[key]!, after.ratings[key]!))]),
     ...[...new Set([...Object.keys(before.lists), ...Object.keys(after.lists)])].map((name) => listLine(name, before.lists[name], after.lists[name])),
   ];
 }
