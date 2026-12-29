@@ -1,5 +1,5 @@
 // Prices while the market trades: what the server answers, and how they join the daily bars.
-import { closesAt, isSession, newYork, sessionBefore } from "./calendar.ts";
+import { closesAt, isSession, newYork, OPENS, sessionBefore } from "./calendar.ts";
 import { fullDayValues, type Before, type WholeDay } from "./full-day.ts";
 import { officialKey, type Value } from "./measure-types.ts";
 import type { Outside } from "./outside-hours.ts";
@@ -40,7 +40,6 @@ export interface LiveAnswer {
 /** The most symbols in one request, the stock on the chart included. */
 export const MOST_LIVE = 80;
 
-const OPENS = 9 * 60 + 30;
 /**
  * Minutes after the close by which the closing auction has printed everywhere: Yahoo has it from some 15 on, for a third of the stocks
  * with another close, and one of 199 came as late as 20 (28 December 2026). The evening's round begins its last asking at 20, as people
@@ -107,18 +106,20 @@ function keeping(day: Bar, had: Bar | undefined): Bar {
   return { ...day, volume, open: Number.isNaN(day.open) ? had.open : day.open };
 }
 
-/** Yahoo's prices of one day in two answers can differ by half a cent. */
-const HALF = 0.0051;
+/** Whether Yahoo can still have the open of the session before for today's: until some 15 minutes after the bell, for all stocks of the New York Stock Exchange. */
+export const isEarly = (at: number) => newYork(at).minutes < OPENS + 20;
 
 /**
- * `bars` without the opening price of a day still trading where that can't be its own. For some time after the bell Yahoo has the
- * open of the session before there, for all stocks of the New York Stock Exchange. It can lie within the day's range and look right;
- * on the old shares, after a split, it's outside. What really opened at the same price goes without one until the close.
+ * `bars` with the opening price of a day still trading only where it can be its own, by what was known `at` a time. Early on it isn't where
+ * it's that of the session before, to half a cent, or outside the day's range, as one on the shares of before a split. Later a few cents
+ * outside are the range's fault, which then takes it in, as in the evening (`widened` in kept.ts).
  */
-export function withOwnOpen(bars: Bar[]): Bar[] {
+export function withOwnOpen(bars: Bar[], at = 0): Bar[] {
   const day = bars.at(-1), before = bars.at(-2);
-  if (!day?.partial || (day.open <= day.high + HALF && day.open >= day.low - HALF && !(before && Math.abs(day.open - before.open) <= HALF))) return bars;
-  return bars.with(-1, { ...day, open: NaN });
+  if (!day?.partial || Number.isNaN(day.open)) return bars;
+  const { open } = day, high = Math.max(day.high, open), low = Math.min(day.low, open), off = Math.max(high / day.high, day.low / low) - 1;
+  const isOwn = isEarly(at) ? off < 0.0005 && !(before && Math.abs(open - before.open) < 0.0051) : off < 0.1;
+  return bars.with(-1, isOwn ? { ...day, high, low } : { ...day, open: NaN });
 }
 
 /**
@@ -126,7 +127,7 @@ export function withOwnOpen(bars: Bar[]): Bar[] {
  * days between are missing or unfinished, or when a split since it was fetched couldn't be told.
  * A page left open overnight has all of these: load the history again.
  */
-export function withToday(history: History, { bar: day, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
+export function withToday(history: History, { bar: day, previousClose, at }: Pick<Today, "bar" | "previousClose"> & Partial<Pick<Today, "at">>): History | null {
   const last = history.bars.at(-1);
   const bar = { ...keeping(day, last), ...(previousClose && { closeBefore: previousClose }) };
   if (last && bar.time < last.time) return history;
@@ -137,8 +138,8 @@ export function withToday(history: History, { bar: day, previousClose }: Pick<To
   const latest = before.at(-1);
   // Only the close of the session before can be compared with the one Yahoo gives today.
   const follows = !latest || (!latest.partial && latest.time === sessionBefore(bar.time));
-  if (!follows) return last?.time === bar.time ? { ...history, bars: withOwnOpen([...before, bar]) } : null;
-  return { ...history, bars: withOwnOpen([...onTodaysShares(before, previousClose), bar]) };
+  if (!follows) return last?.time === bar.time ? { ...history, bars: withOwnOpen([...before, bar], at) } : null;
+  return { ...history, bars: withOwnOpen([...onTodaysShares(before, previousClose), bar], at) };
 }
 
 /** The index with its latest price put in; null where `withToday` is. A quote has no volume or opening price. */

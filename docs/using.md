@@ -39,8 +39,9 @@ follow theirs about once a second, in the order they stand in. A trade far from 
 last price counts only once the next one is near it. A stock opened from the table has its row's
 price over the chart and as today's bar from the first drawing. A row has no opening price, so until the stock's
 own answer is there, that bar has no tick on its left, the line over the chart says "O —", and a candle is
-drawn as a bar. It's the same while the market is open where the day's opening price is that of the session before, or
-outside the day's own high and low: Yahoo has yesterday's there for a time, for all stocks of the New York Stock Exchange.
+drawn as a bar. It's the same in the first 20 minutes of trading where the day's opening price is that of the session
+before, or outside the day's own high and low: for about 15 minutes Yahoo has yesterday's there, for all stocks of the New
+York Stock Exchange.
 
 - Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
   back as the data goes: about a week, two months and, by the hour, three years.

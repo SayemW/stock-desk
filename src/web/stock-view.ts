@@ -1,5 +1,5 @@
 // The stock being looked at: its name, chart, header, ratings, fiscal years and side panel.
-import { withOwnOpen, withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
+import { withPrice, withToday, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import type { Rated } from "../shared/strength.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import { withOlder } from "../shared/older.ts";
@@ -117,7 +117,7 @@ export class StockView {
     if (opened !== this.#opened) return;
     if (typeof found === "string") return this.#fail(found);
     const today = pastDay() ? null : this.#days.since(found);
-    const history = (today && withToday(found, this.onto(today))) || { ...found, bars: withOwnOpen(found.bars) };
+    const history = (today && withToday(found, this.onto(today))) || found;
     this.#current = { history, figures: null };
     this.#showPrices(history);
     // Prices show at once; the rest follows as it comes.
