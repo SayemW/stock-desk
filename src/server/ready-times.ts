@@ -1,7 +1,7 @@
 // When an evening's data was there, on the last evenings: for the top bar's "New ratings around 2:30 PM".
 import { closedAt, lastClosedSession } from "../shared/calendar.ts";
 import type { DataTimes } from "../shared/types.ts";
-import { EARLY } from "./catch-up.ts";
+import { EARLY } from "./bulk.ts";
 import { db } from "./db.ts";
 
 db.exec("CREATE TABLE IF NOT EXISTS evenings (kind TEXT, day TEXT, minutes INTEGER NOT NULL, PRIMARY KEY (kind, day))");
