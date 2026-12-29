@@ -51,6 +51,14 @@ test("where they can't be had in the first round, none from midday is left to st
   assert.deepEqual(closes(), [undefined]);
 });
 
+test("nor on a later day, where the app was closed in between", async (t) => {
+  await stoppedAt(t, 5, MIDDAY);
+  // In the first round of the next evening: the 24th closes at 1 PM.
+  at(t, 21.5 * 60);
+  assert.equal(await downloadCloses(MANY, { client: refuse }), "stopped");
+  assert.deepEqual(closes(), [undefined]);
+});
+
 test("while the day trades, and with closes from the first round before the second, what is there stays", async (t) => {
   await stoppedAt(t, NOON, MIDDAY);
   at(t, NOON + 30);
