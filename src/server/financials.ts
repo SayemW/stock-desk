@@ -222,6 +222,21 @@ export function missingReports(data: CompanyFacts, reports: Report[]): Report[] 
   return Object.keys(data.facts ?? {}).length === 0 ? [] : reports.filter((r) => !held.has(r.accn));
 }
 
+/** Reports with accounts among the facts but without earnings per share for the company as a whole: some give them by class of shares alone. */
+export function withoutPerShare(data: CompanyFacts, reports: Report[]): Report[] {
+  const gives = new Set(EPS_TAGS.flatMap((tag) => {
+    const [taxonomy, name] = tag.split(":") as [string, string];
+    return Object.values(data.facts?.[taxonomy]?.[name]?.units ?? {}).flatMap((list) => list.map((f) => f.accn));
+  })), missing = new Set(missingReports(data, reports));
+  return Object.keys(data.facts ?? {}).length === 0 ? [] : reports.filter((r) => !gives.has(r.accn) && !missing.has(r));
+}
+
+/** The yearly report of three years before the newest one: the two have three years each, so that growth over three and five years can be told. */
+export function threeYearsBefore(reports: Report[]): Report | undefined {
+  const yearly = reports.filter((r) => /^(?:10-K|20-F|40-F)/.test(r.form)).sort((a, b) => b.end.localeCompare(a.end)), [newest] = yearly;
+  return newest && yearly.find((r) => Math.abs(days(r.end, newest.end) - 3 * 365.25) <= 40);
+}
+
 /** An empty period where a report is missing, so that the gap shows. */
 function withGaps(list: Period[], ends: string[]): Period[] {
   for (const end of ends) {

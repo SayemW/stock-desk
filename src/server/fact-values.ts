@@ -11,11 +11,14 @@ export interface Value {
   derived: boolean;
   /** Not on the same footing as the shorter periods within it, so that no quarter comes from it. */
   apart?: true;
+  /** The class of shares it is of, where more than one is listed: no difference is taken between two classes, or one and the whole company. */
+  ofClass?: string;
 }
 
 const DAY = 86_400_000;
 export const round = (x: number) => Math.round(x * 10_000) / 10_000;
 export const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY;
+const valueOf = ({ start, end, val, ofClass }: Fact, factor: number): Value => ({ start: start!, end, val: round(val / factor), derived: false, ...(ofClass && { ofClass }) });
 // A quarter is 12 to 16 weeks for companies on 4-4-4 week calendars; a year is 52 or 53 weeks.
 const isQuarter = (v: Value) => days(v.start, v.end) >= 75 && days(v.start, v.end) <= 120;
 export const isYear = (v: Value) => days(v.start, v.end) >= 350 && days(v.start, v.end) <= 380;
@@ -44,7 +47,7 @@ export function collect(data: CompanyFacts, tags: string[], unit: string, splits
       if (periods.has(key)) continue;
       // Per-share values filed before a split are on the old share count.
       const factor = sharesSince(splits ?? [], f.filed);
-      periods.set(key, { start: f.start!, end: f.end, val: round(f.val / factor), derived: false });
+      periods.set(key, valueOf(f, factor));
     }
   }
   return [...periods.values()];
@@ -53,7 +56,7 @@ export function collect(data: CompanyFacts, tags: string[], unit: string, splits
 /** Adds the quarters that only show as the difference of two running totals from the same start. */
 export function withDerivedQuarters(values: Value[]): Value[] {
   const quarters = new Map(values.filter(isQuarter).map((v) => [v.end, v]));
-  const byStart = Map.groupBy(values.filter((v) => !v.apart), (v) => v.start);
+  const byStart = Map.groupBy(values.filter((v) => !v.apart), (v) => `${v.start} ${v.ofClass ?? ""}`);
   for (const totals of byStart.values()) {
     totals.sort((a, b) => a.end.localeCompare(b.end));
     for (let i = 1; i < totals.length; i++) {
