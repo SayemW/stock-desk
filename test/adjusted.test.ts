@@ -89,6 +89,27 @@ test("what was kept before the older ones were read gets them once, and the rest
   assert.deepEqual([adjustedOf("ONE"), outcomes().get("ONE")], [whole, "read"]);
 });
 
+test("a growth that lacks a release from before the old reach gets it once, and what was read isn't read again", async () => {
+  // Without a readable full year it adds up quarters, the first of them 15 before the newest.
+  const all = company(17), older = [3, 2].map((i) => ({ accn: `0000000001-00-00000${i}`, filed: dayBefore(ends[i]!, -20) })), filings = [...await all.source.filings(), ...older];
+  const from = (list: typeof filings) => ({ ...all.source, filings: async () => { all.asked.push("filings"); return list; }, text: async (url: string) => (await all.source.text(url)).replace("Year Ended", "Six Months Ended") });
+  const asked = async (list = filings) => { all.asked.length = 0; await bringUpToDate("ONE", from(list)); return [...all.asked]; };
+  const change = (by: (kept: { reach?: number; growth: { how: string } }) => void) => { const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted").get()!.data)) as Parameters<typeof by>[0]; by(kept); db.prepare("UPDATE adjusted SET data = ?").run(JSON.stringify(kept)); };
+  await asked(filings.slice(0, -1));
+  assert.equal(adjustedOf("ONE")!.growth, null);
+  assert.deepEqual(await asked(), []);
+  change((kept) => { delete kept.reach; });
+  assert.equal(outcomes().size, 0);
+  assert.deepEqual(await asked(), ["filings", "02", "03", "04", "05"]);
+  const { now, then } = adjustedOf("ONE")!.growth!;
+  assert.deepEqual([now, then], [Number(two(sum(17, adjusted))), Number(two(sum(5, adjusted)))]);
+  // One that has its growth, or lacks it for another reason, isn't looked for again.
+  change((kept) => { delete kept.reach; });
+  assert.deepEqual([outcomes().size, await asked()], [1, []]);
+  change((kept) => { kept.growth.how = "no results release of late"; });
+  assert.deepEqual([outcomes().size, await asked()], [1, []]);
+});
+
 test("a release that comes after its quarter's report is looked for during a week", async () => {
   const { source } = company(17), all = await source.filings(), day = (n: number) => dayBefore(new Date().toISOString().slice(0, 10), -n);
   let filings = all.slice(1), looked = 0;
