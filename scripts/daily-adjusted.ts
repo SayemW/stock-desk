@@ -7,8 +7,8 @@ import { db } from "../src/server/db.ts";
 import { carryOn, counts, toRead, type Outcome } from "./releases-carry-on.ts";
 import { noteFailed, standing, takeOver } from "./releases-store.ts";
 
-/** On a busy day some 500 companies report. What is left is read the next day. */
-const MINUTES = 60;
+/** On a busy day some 500 companies report, and a better reader reads many once more. What is left is read the next day. */
+const MINUTES = 90;
 
 const latestOf = (symbol: string) => db.prepare("SELECT latest FROM adjusted WHERE symbol = ?").get(symbol)?.latest;
 
