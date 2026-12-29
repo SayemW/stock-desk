@@ -30,9 +30,12 @@ export const bulk = getInBulk;
 /** Yahoo gave the last days of a stock that has traded for long: at times it has no more of one for some hours, above all when it has just split. */
 class CutShort extends Error {
   readonly cut: History;
-  constructor(cut: History) {
+  /** The close before the first of them, on the shares of that day. */
+  readonly before: number | null;
+  constructor(cut: History, before: number | null) {
     super(`Only the days since ${cut.bars[0]!.time} came for ${cut.symbol}`);
     this.cut = cut;
+    this.before = before;
   }
 }
 
@@ -43,7 +46,7 @@ async function fetchChart(client: typeof get, symbol: string, range: string, { i
   const answer = (await (await client(url)).json()) as ChartAnswer, read = parseChart(symbol, answer, Date.now(), stored), missing = emptyDay(answer);
   noteLeftOut(symbol, answer);
   if (interval !== "1d") return read;
-  if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(read);
+  if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(read, answer.chart.result?.[0]?.meta.chartPreviousClose ?? null);
   const all = await withLostDays(client, answer, read, { stored, hours });
   // A session that isn't over has no close yet, and needn't be asked for.
   if (!missing || missing > lastClosedSession(Date.now())) return all;
@@ -116,7 +119,7 @@ export async function rawRecent(symbol: string, stored: Stored | null = null, ho
     const now = new Date(), since = Date.UTC(now.getUTCFullYear() - SPLIT_YEARS, now.getUTCMonth(), now.getUTCDate());
     return ask(`period1=${since / 1000}&period2=9999999999`, (bars) => hasOlder(had, bars));
   })).catch(cutShort(async (error) => {
-    const all = stored && (joined(error.cut, stored) ?? await dayBehind(error.cut, stored));
+    const all = stored && (joined(error.cut, stored, error.before) ?? await dayBehind(error.cut, stored));
     if (!all) throw error;
     return all;
   }));
