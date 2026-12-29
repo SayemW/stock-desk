@@ -8,7 +8,7 @@ import { withTrades, type Intraday, type IntradayBar } from "../shared/intraday.
 import type { Trade } from "../shared/trades.ts";
 import { closeBefore, percentChange, sma } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
-import { holdSize, pictureOf } from "./chart-picture.ts";
+import type { OnPaper } from "./chart-picture.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { averageText, openChart, paler, QUIET } from "./chart-series.ts";
 import { keepHeights, topRoom, underTools } from "./chart-heights.ts";
@@ -152,8 +152,8 @@ export class IntradayChart {
   isOf = ({ symbol, every }: Intraday) => this.#shown?.symbol === symbol && this.#shown.every === every;
 
   refreshAlerts = () => this.#alerts.refresh();
-  hold = (on: boolean) => holdSize(this.#chart, on);
-  picture = () => this.#view.aside(() => pictureOf(this.#chart, this.#colors, this.#heights.now));
+  hold = (on: boolean, by: OnPaper) => by.holdSize(this.#chart, on);
+  picture = (by: OnPaper) => this.#view.aside(() => by.pictureOf(this.#chart, this.#colors, this.#heights.now));
 
   setType(type: ChartType) {
     this.#typed.show(this.#points(), type);

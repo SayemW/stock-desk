@@ -345,7 +345,7 @@ loadAhead(({ makeLayouts, makeLegendRoom, makeStatus, setupPrinting, showAppUpda
   showAppUpdate();
   const say = makeStatus($("#late"));
   (tellStatus = () => say(known, newest))();
-  setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
+  setupPrinting({ table: () => table.whole(), chart: (by) => chart.picture(by), hold: chart.hold });
   streamOther = startTrades({
     open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),
     rows: table.visible, live, stock, outside: stock.outside, show: (quotes) => showQuotes({ phase: "open", quotes }),

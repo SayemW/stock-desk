@@ -263,6 +263,17 @@ test("the script fetched once the page has opened also prepares what's printed",
   await page.tab.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   assert.equal(await page.tab.locator("#paper").count(), 0);
   assert.ok(await page.tab.locator("#print-chart svg").count());
+  // The chart, at the size of paper and on white; the one on the screen is as before.
+  const size = () => page.tab.evaluate(() => { const { clientWidth, clientHeight } = document.querySelector("#chart canvas")!; return [clientWidth, clientHeight]; }), before = await size();
+  const [width, height, corner] = await page.tab.evaluate(() => {
+    window.print = () => window.dispatchEvent(new Event("beforeprint"));
+    document.querySelector<HTMLElement>("#print-chart")!.click();
+    const picture = document.querySelector<HTMLCanvasElement>("#paper canvas")!;
+    return [picture.width / devicePixelRatio, picture.height / devicePixelRatio, [...picture.getContext("2d")!.getImageData(2, 2, 1, 1).data].join()];
+  });
+  assert.deepEqual([width, height, corner], [1300, 790, "255,255,255,255"]);
+  await page.tab.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  assert.deepEqual(await size(), before);
 });
 
 test("where that script can't be had at first, it's fetched again a minute later", async () => {

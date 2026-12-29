@@ -8,6 +8,9 @@ export interface ServerItem { kind: string; item: string; value: unknown; change
 /** `unchecked` only where the server checks the alerts by itself: since when it hasn't, in ms, or null while all is well. */
 export interface Answer { now: number; whole: boolean; items: ServerItem[]; unchecked?: number | null }
 
+/** The files don't have it for a past day. One's own computer may still work it out. */
+export class NotKept extends Error {}
+
 /** An answer that isn't the one asked for, with its HTTP status. */
 export class Refused extends Error {
   status: number;

@@ -59,6 +59,9 @@ test("a split of odd shares is the same one the evening after, when Yahoo lists 
   const first = joined(cut([bar(MONDAY, 7.705)], [on(MONDAY, 3.737367)]), stored(2.44), 9.119173)!;
   const next = joined(cut([bar(MONDAY, 7.705), bar(TUESDAY, 7)], [{ date: MONDAY, ratio: 0.267 }]), first, 9.119173)!;
   assert.deepEqual([next.bars.slice(-3).map((b) => b.close), next.splits.map((x) => x.date)], [[9.119173, 7.705, 7], [OLD.date, MONDAY]]);
+  // The day before it is in the answer too, by the ratio with fewer digits.
+  const both = joined(cut([bar(THURSDAY, 9.1386), bar(MONDAY, 7.705)], [{ date: MONDAY, ratio: 0.267 }]), first)!;
+  assert.deepEqual(both.bars.slice(-2).map((b) => b.close), [9.119173, 7.705]);
 });
 
 test("nothing is divided twice", () => {

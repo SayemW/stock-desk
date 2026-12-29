@@ -18,7 +18,7 @@ import { makeAbout, type Ask } from "./desk-stock.ts";
 import { byNight, type GetFile, type Night, type Nightly } from "./night.ts";
 import { loadLater } from "./build.ts";
 import { Refused } from "./own.ts";
-import { PastNight, type PastFiles } from "./past-night.ts";
+import type { PastFiles, PastNight } from "./past-night.ts";
 
 const UNITS = { d: "days", w: "weeks", m: "months" };
 
@@ -211,9 +211,10 @@ export function makeDesk(get: GetFile, past?: PastFiles) {
 
   function onDay(day: string, files: PastFiles) {
     let made: { from: Night; cut: PastNight } | null = null;
-    return answersBy((question) => ask((night) => {
+    return answersBy((question) => ask(async (night) => {
+      const later = await loadLater();
       // Another night knows of other splits.
-      if (made?.from !== night) made = { from: night, cut: new PastNight(night, day, files) };
+      if (made?.from !== night) made = { from: night, cut: new later.PastNight(night, day, files) };
       return question(made.cut);
     }));
   }
