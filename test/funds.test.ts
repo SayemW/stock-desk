@@ -116,6 +116,15 @@ test("nothing that is of companies is there for a fund, and it's no stock to be 
   assert.deepEqual(asked, []);
 });
 
+test("a symbol that no list has is told apart from one that can't be looked up now", async () => {
+  const isUnlisted = (night: Record<string, unknown>, symbol: string) => desk(night).ask(`row/${symbol}`).then(() => null, (error: Refused) => error.isUnlisted);
+  const slow = { ...files, etfs: new Error("no connection") };
+  assert.deepEqual([await isUnlisted(files, "GONE"), await isUnlisted(slow, "GONE"), await isUnlisted(slow, "SPY"), await isUnlisted(files, "^NOPE")], [true, false, false, false]);
+  await assert.rejects(desk().ask("history/GONE"), /^Error: GONE isn't in the list of stocks: it may be new, or have another symbol now$/);
+  const some = ["AAPL", "SPY", "GONE", "^GSPC"];
+  assert.deepEqual([await desk().ask("unlisted", some), await desk(slow).ask("unlisted", some)], [["GONE"], []]);
+});
+
 test("its prices are kept until trading opens or closes", async () => {
   const at = Date.parse(spy.fetchedAt), evening = at + 3_600_000;
   await fundPrices("SPY", at);
