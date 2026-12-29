@@ -134,6 +134,14 @@ test("margins and the return on equity go by the owners' profit", () => {
   assert.equal(profit({ ProfitLoss: 400, ProfitLossAttributableToNoncontrollingInterests: 30 }, "ifrs-full")[0], 370);
 });
 
+test("a year's profit by one name and nine months' by another give the last quarter", () => {
+  // ICU Medical's own for 2025.
+  const list = (end: string, val: number, filed: string) => ({ units: { USD: [f("2025-01-01", end, val, filed)] } });
+  const sales = { units: { USD: [f("2025-01-01", "2025-09-30", 1_600_000, "2025-11-06"), f("2025-01-01", "2025-12-31", 2_100_000, "2026-02-26")] } };
+  const { quarters } = financials({ facts: { "us-gaap": { Revenues: sales, NetIncomeLoss: list("2025-12-31", 732, "2026-02-26"), ProfitLoss: list("2025-09-30", 16_466, "2025-11-06") } } } as CompanyFacts, []);
+  assert.equal(quarters.at(-1)?.margin?.toFixed(3), ((100 * (732 - 16_466)) / 500_000).toFixed(3));
+});
+
 test("continuing operations' earnings fill in only where they are the whole company's", () => {
   const fact = (start: string, end: string, val: number) => f(start, end, val, "2026-11-01");
   const quarters = (year: number, continuingYear: number) => financials({ facts: { "us-gaap": {
