@@ -8,15 +8,15 @@ import { companyFinancials, fetchFacts, filingState } from "./sec.ts";
 import { keepingStatements } from "./release-statements.ts";
 import { recentHistory } from "./yahoo.ts";
 import { daysAfter, daysBetween } from "../shared/periods.ts";
-import type { Pair } from "../shared/release-eps.ts";
+import { isSaidToo, type Pair } from "../shared/release-eps.ts";
 import { isOfFunds } from "../shared/release-periods.ts";
 import { onSameShares } from "../shared/share-basis.ts";
 import type { AdjustedEps, Period, Split } from "../shared/types.ts";
 
 /** Raised when releases are read better, so that each company's are read once more. */
-export const READER = 8;
+export const READER = 9;
 /** What these kept is still good, but for the companies with a reading that `isDoubtful`. */
-const STILL_GOOD: readonly unknown[] = [1, 2, 3, 4, 5, 6, 7];
+const STILL_GOOD: readonly unknown[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /** The latest quarters, for the rating. */
 const QUARTERS = 4;
@@ -177,7 +177,7 @@ function doubtedOf(r: Row, later: Row): [Row, string][] {
   const { now } = r.adjusted, { before } = later.adjusted;
   if (now === null || before === null) return [];
   if (isOpposite(now, before)) return [[r, OPPOSITE], [later, OPPOSITE]];
-  return isFar(now, before) ? [r, later].filter(isFromText).map((one) => [one, FAR]) : [];
+  return isFar(now, before) ? [r, later].filter((one) => isFromText(one) && !(one === r && isSaidToo(one.how))).map((one) => [one, FAR]) : [];
 }
 
 /**
@@ -187,7 +187,12 @@ function doubtedOf(r: Row, later: Row): [Row, string][] {
 function withoutDoubted(rows: readonly Row[]): Row[] {
   const isYearLater = (r: Row, later: Row) => Math.abs(daysBetween(r.quarter!, later.quarter!) - YEAR) <= NEAR;
   const why = new Map(rows.flatMap((r) => rows.filter((later) => isYearLater(r, later)).flatMap((later) => doubtedOf(r, later))));
-  return rows.map((r) => (why.has(r) ? { ...r, adjusted: { now: null, before: null }, how: why.get(r)! } : r));
+  // What a sentence says as well stays, without the year before: that can have been given anew, after a part was split off.
+  return rows.map((r) => {
+    const doubt = why.get(r);
+    if (!doubt) return r;
+    return doubt === FAR && isSaidToo(r.how) ? { ...r, adjusted: { now: r.adjusted.now, before: null } } : { ...r, adjusted: { now: null, before: null }, how: doubt };
+  });
 }
 
 const GIVES_WAY = "only by a name of managers of funds, while other quarters have an adjusted figure";
@@ -250,7 +255,7 @@ const isOfFirst = ({ pair, official, how }: Said) => how.startsWith("not sure: i
 const isOfThird = ({ how, official }: Said) => how.endsWith("no row was found") && official.now !== null;
 
 const isDoubtful = (reader: unknown) => (one: Said) =>
-  ![READER, 7, 6, 5, 4].includes(Number(reader)) && (reader === 3 ? isOfThird(one) : isFromText(one) || (reader === 1 && isOfFirst(one)));
+  ![READER, 8, 7, 6, 5, 4].includes(Number(reader)) && (reader === 3 ? isOfThird(one) : isFromText(one) || (reader === 1 && isOfFirst(one)));
 
 /** What is kept in a row of the table; null if it's to be read again. */
 function keptIn(row: Record<string, unknown> | undefined): Kept | null {
@@ -278,10 +283,16 @@ const isOpenOfFifth = ({ how }: Said) => how.startsWith("not sure") || how.inclu
 /** What the seventh and the eighth reader may read otherwise than the sixth: what was left open, and what a sentence gave. */
 const isOpenOfSixth = ({ how }: Said) => how.startsWith("not sure") || how.includes("a sentence");
 
+/** What the ninth reader may read by the headings over a row of slides: only what no row was found for. */
+const isOpenOfEighth = ({ how }: Said) => how.endsWith("no row was found");
+
+/** What a release read by an earlier reader has to say to be read once more, by that reader's number. */
+const OPEN: Readonly<Record<number, (one: Said) => boolean>> = { 5: isOpenOfFifth, 6: isOpenOfSixth, 7: isOpenOfSixth, 8: isOpenOfEighth };
+
 /** Without the releases that are to be read once more by themselves. Until then all that was kept is still shown. */
 function withoutOpen(kept: Kept, reader: unknown): Kept {
   if (reader === READER) return kept;
-  const open = reader === 7 || reader === 6 ? isOpenOfSixth : reader === 5 ? isOpenOfFifth : isOpen(kept), said = Object.entries(kept.said).filter(([, one]) => !open(one));
+  const open = OPEN[Number(reader)] ?? isOpen(kept), said = Object.entries(kept.said).filter(([, one]) => !open(one));
   return said.length === Object.keys(kept.said).length ? kept : { ...kept, said: Object.fromEntries(said) };
 }
 
