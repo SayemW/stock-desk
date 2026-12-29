@@ -7,7 +7,7 @@ import { foundSplits, isLarge, judgeJump, openSince, type DayAsked } from "./fou
 import { storedHistory } from "./bulk.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
-import { closedAt, lastClosedSession } from "../shared/calendar.ts";
+import { closedAt, lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { hasOlder, isCut } from "../shared/catch-up.ts";
 import { joined, type Joined, type Stored } from "../shared/cut-join.ts";
 import { SETTLED } from "../shared/night-due.ts";
@@ -93,18 +93,30 @@ async function looked(client: typeof get, raw: History): Promise<History> {
 /** How far back the splits go that come with a stock's prices. */
 export const SPLIT_YEARS = 5;
 
-/** Five years as Yahoo gives them. `stored` and `hours` as in `fetchChart`. Cut short, they're asked for once more by their dates. If that is, too, it's all there is, but where the older days are stored: then it goes on behind them (`joined`), or is an error. */
+/**
+ * The latest day of an answer that was cut short and lists no split, behind the stored ones: Yahoo leaves the older days out
+ * from the evening before a split on. The answer for that day alone names the close before it. Null where that isn't the stored one.
+ */
+async function dayBehind(cut: History, stored: Stored): Promise<Joined | null> {
+  const { time: day } = cut.bars.at(-1)!, had = stored.bars.filter((b) => !b.partial && b.time < day), last = had.at(-1);
+  // With a split or a dividend that day, or a session missing before it, the close before says too little: of a price of cents it passes half a cent.
+  if (last?.time !== sessionBefore(day) || [...cut.splits, ...stored.splits, ...cut.dividends ?? []].some(({ date }) => date > last.time)) return null;
+  const one = await oneDay(getInBulk, cut.symbol).catch(unlessLimited(() => null)), all = one && withDay({ ...cut, ...stored, bars: had }, day, one, () => false);
+  return all?.bars.at(-1)!.time === day ? { ...all, isJoined: true } : null;
+}
+
+/** Five years as Yahoo gives them. `stored` and `hours` as in `fetchChart`. Cut short, they're asked for once more by their dates. If that is, too, it's all there is, but where the older days are stored: then it goes on behind them (`joined`, `dayBehind`), or is an error. */
 export async function rawRecent(symbol: string, stored: Stored | null = null, hours = true): Promise<History | Joined> {
   const had = stored?.bars ?? [], ask = (range: string, refuses: (bars: readonly Bar[]) => boolean) => fetchChart(getInBulk, symbol, range, { stored: had, hours, refuses });
-  const cutShort = (goOn: (error: CutShort) => History | Joined | Promise<History>) => (error: unknown) => {
+  const cutShort = (goOn: (error: CutShort) => Promise<History | Joined>) => (error: unknown) => {
     if (error instanceof CutShort) return goOn(error);
     throw error;
   };
   return ask(`range=${SPLIT_YEARS}y`, () => true).catch(cutShort(() => {
     const now = new Date(), since = Date.UTC(now.getUTCFullYear() - SPLIT_YEARS, now.getUTCMonth(), now.getUTCDate());
     return ask(`period1=${since / 1000}&period2=9999999999`, (bars) => hasOlder(had, bars));
-  })).catch(cutShort((error) => {
-    const all = stored && joined(error.cut, stored);
+  })).catch(cutShort(async (error) => {
+    const all = stored && (joined(error.cut, stored) ?? await dayBehind(error.cut, stored));
     if (!all) throw error;
     return all;
   }));
