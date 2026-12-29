@@ -29,6 +29,8 @@ before(async () => {
   await page.tab.route("**/api/intraday/**", (route) => route.fulfill({ json: minutesOf(decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-1)!)) }));
   await page.open(`${desk.site}#${long}`);
   await opened(long);
+  // The library takes a mouse's move within half a second of the start for a finger's.
+  await page.tab.waitForFunction(() => performance.now() > 1000);
 });
 after(async () => {
   await page?.close();
@@ -47,6 +49,18 @@ async function open(symbol: string) {
 /** What is drawn, without the tools and the figures over it. */
 const look = async () => (await page.tab.locator("#chartside").screenshot({ style: "#charttools, #block { visibility: hidden }" })).toString("base64");
 const away = () => page.tab.mouse.move(5, 5);
+/** On an earnings mark of the stock shown. Its card, opened by the keys, is just above it, in the middle. */
+async function mark() {
+  const card = page.tab.locator("#earnings-card");
+  await page.tab.locator("#earnings-keys").focus();
+  for (let i = 0; i < 2; i++) await page.tab.keyboard.press("ArrowLeft");
+  await card.waitFor();
+  const { x, y, width, height } = (await card.boundingBox())!;
+  await page.tab.keyboard.press("Escape");
+  await card.waitFor({ state: "hidden" });
+  return [x + width / 2, y + height + 14] as const;
+}
+
 /** On the prices, on the volume, on the figures, and on the prices' room after the latest bar. */
 async function places() {
   const { x, y, width, height } = (await page.tab.locator("#chartside").boundingBox())!;
@@ -76,6 +90,26 @@ async function resting() {
     assert.ok(await look() === alone.get(symbol), `${where}: the chart is this stock's`);
   }
 }
+
+test("the card of an earnings mark is never that of the stock before", async () => {
+  await open(long);
+  const place = await mark(), card = page.tab.locator("#earnings-card");
+  const said = async () => ((await card.isVisible()) ? card.textContent() : null);
+  await page.tab.mouse.move(...place);
+  await card.waitFor();
+  const own = await said();
+  for (const symbol of [middling, long, short, long, other, long]) {
+    await open(symbol);
+    const now = await said();
+    if (symbol !== long) assert.notEqual(now, own, symbol);
+    await page.tab.mouse.move(place[0] + 1, place[1]);
+    await page.tab.mouse.move(...place);
+    await settled();
+    assert.equal(now, await said(), `${symbol}: as after a move`);
+    if (symbol === long) assert.equal(now, own);
+  }
+  await away();
+});
 
 for (const timeframe of ["D", "W", "M"]) test(`another stock is drawn whole under a resting pointer: ${timeframe}`, async () => {
   await page.tab.locator(`#timeframes [data-t="${timeframe}"]`).click();

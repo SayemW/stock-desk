@@ -203,7 +203,7 @@ class StockChart {
     const had = this.#results;
     if (had?.symbol === symbol && had.expected === expected && had.awaited === awaited) return;
     this.#results = { symbol, expected, awaited };
-    if (this.#now?.history.symbol === symbol && !this.#drawing) this.#drawFigures(this.#now);
+    if (this.#now?.history.symbol === symbol && !this.#drawing) this.#showFigures(this.#now);
   }
 
   setNews(symbol: string, days: string[]) {
@@ -214,7 +214,7 @@ class StockChart {
   setFigures(symbol: string, figures: Financials) {
     if (this.#now?.history.symbol !== symbol) return;
     this.#now.figures = figures;
-    this.#drawFigures(this.#now);
+    this.#showFigures(this.#now);
   }
 
   /** What is only loaded once the page has opened. */
@@ -339,6 +339,9 @@ class StockChart {
     this.#indicators.show(bars, bars.map((b) => b.time), this.#hidden, this.#chosen());
     this.#over.strip.fit();
   }
+
+  /** Only what the company reported. The pointer may rest on one of its marks. */
+  #showFigures = (now: Request) => this.#undisturbed(() => this.#drawFigures(now));
 
   /** The strip under the chart, and the announcements. */
   #drawFigures({ history, figures: found, timeframe }: Request) {
