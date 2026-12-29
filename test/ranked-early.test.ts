@@ -5,9 +5,11 @@ import { beforeEach, test, type TestContext } from "node:test";
 process.env.SEC = "0";
 const { cached, db } = await import("../src/server/db.ts");
 const { catchUp, lacking, takeMissing } = await import("../src/server/catch-up.ts");
-const { barsOf } = await import("../src/server/bulk.ts");
+const { barsOf, download, saveBars } = await import("../src/server/bulk.ts");
 const { rank, ranks, waitForCounts } = await import("../src/server/refresh.ts");
 const { stocksOf } = await import("../src/server/measures.ts");
+const { alertQuotes } = await import("../src/server/alerts.ts");
+const { noteUntraded } = await import("../src/server/untraded.ts");
 waitForCounts();
 const { PRICE_READING } = await import("../src/server/yahoo.ts");
 const { anew, atNight, DAYS, DUE, NAMES, past, steps, store, yahoo } = await import("./made-up-home.ts");
@@ -53,11 +55,11 @@ test("with too few left for all closes to come first, none is ranked on the way,
   assert.deepEqual(shown(), [50]);
 });
 
-/** So many were fetched whole so long after the bell, at the price of then, and the others have the days before. */
-function storedAt(minutes: number, some = NAMES) {
+/** All were fetched whole so long after the bell, at the price of then. */
+function storedAt(t: TestContext, minutes: number) {
   db.exec("DELETE FROM closes");
-  const save = db.prepare("UPDATE prices SET bars = ?, fetched_at = ? WHERE symbol = ?");
-  for (const symbol of some) save.run(JSON.stringify(yahoo.get(symbol)!.map((b) => (b.time === DUE ? { ...b, close: MIDDAY, ...(minutes < 0 && { partial: true }) } : b))), past(minutes), symbol);
+  at(t, minutes);
+  for (const symbol of NAMES) saveBars(symbol, yahoo.get(symbol)!.map((b) => (b.time === DUE ? { ...b, close: MIDDAY, ...(minutes < 0 && { partial: true }) } : b)));
 }
 const table = (symbol: string) => { const stocks = stocksOf(ranks()), i = stocks.symbols.indexOf(symbol); return [stocks.value(i, "priceDay"), stocks.value(i, "price"), stocks.value(i, "partial")]; };
 const ratedBy = () => ranks().prices?.date ?? null, YESTERDAY = "2026-12-22";
@@ -65,7 +67,7 @@ const ratedBy = () => ranks().prices?.date ?? null, YESTERDAY = "2026-12-22";
 for (const [when, minutes] of [["at midday", NOON], ["between the bell and the closing auction", 5]] as const) {
   test(`a whole day fetched ${when} is held back from the first round on, and all are ranked by the day before`, async (t) => {
     t.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
-    storedAt(minutes);
+    storedAt(t, minutes);
     at(t, 19);
     await rank();
     assert.deepEqual([table("C20"), ratedBy()], [[DUE, MIDDAY, true], DUE], "until then it's what there is, and marked as still trading");
@@ -99,13 +101,47 @@ test("the ordinary evening: refused halfway, all are ranked by the day before un
   assert.deepEqual([ratedBy(), table("C39")[0]], [DUE, YESTERDAY]);
 });
 
+test("one that didn't trade the day before doesn't push the ratings back by two days", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
+  store(YESTERDAY);
+  saveBars("C39", barsOf("C39").slice(0, -1));
+  noteUntraded("C39", YESTERDAY, past(-22 * 60));
+  const now = at(t, 21);
+  for (const answers of [0, 1]) {
+    let left = answers;
+    await assert.rejects(catchUp(NAMES, { ...steps, now, client: async (url: string) => { if (!left--) throw new Error("refused"); return steps.client(url); } }), /refused/);
+    await rank();
+    assert.equal(ratedBy(), YESTERDAY, `refused after ${answers} answers`);
+  }
+});
+
+test("the list of alerts goes by the day before, too", (t) => {
+  storedAt(t, NOON);
+  const day = () => { const found = alertQuotes(["C20"]).C20!; return [found.date, found.price]; };
+  at(t, 19);
+  assert.deepEqual(day(), [DUE, MIDDAY]);
+  at(t, 21);
+  assert.deepEqual(day(), [YESTERDAY, 50]);
+});
+
+for (const [when, minutes] of [["at midday", NOON], ["between the bell and the closing auction", 5]] as const) {
+  test(`one fetched ${when} doesn't come back where its stock is asked for by itself and that fails`, async (t) => {
+    t.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
+    storedAt(t, minutes);
+    at(t, 21);
+    await download(["C20"], async () => { throw new Error("no answer"); }, { since: Infinity });
+    await rank();
+    assert.deepEqual([table("C20"), barsOf("C20").at(-1)!.close], [[YESTERDAY, 50, false], MIDDAY]);
+  });
+}
+
 test("while the day trades, and from after the closing auction, a last day stays as it is", async (t) => {
   t.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
-  storedAt(NOON);
+  storedAt(t, NOON);
   at(t, NOON + 10);
   await rank();
   assert.deepEqual([table("C20"), ratedBy()], [[DUE, MIDDAY, true], DUE]);
-  storedAt(20);
+  storedAt(t, 20);
   at(t, 76);
   await rank();
   assert.deepEqual([table("C20"), ratedBy()], [[DUE, MIDDAY, false], DUE]);

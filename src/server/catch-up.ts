@@ -1,6 +1,6 @@
 // Brings the stored prices of the app at home up to date with few requests. What a stock lacks is read from its stored
 // days each time, so it doesn't matter where the last run stopped.
-import { barsOf, download, EARLY, isEarly, isNone, keptPrices, saveBars, saveFilled, SETTLED } from "./bulk.ts";
+import { barsOf, download, EARLY, isNone, keptPrices, saveBars, saveFilled, SETTLED } from "./bulk.ts";
 import { downloadCloses, knownCloses } from "./closes.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
@@ -303,9 +303,7 @@ async function askingFor(symbols: readonly string[], due: string, now: number) {
   const known = new Set(db.prepare("SELECT symbol FROM prices").all().map((r) => String(r.symbol)));
   for (const symbol of symbols) if (!known.has(symbol)) lacks.set(symbol, { behind: Infinity, gaps: [] });
   const plan = planOf(symbols, lacks, currentSession(now) === due);
-  // One from after the closing auction counts until the final one is there.
-  const counts = ({ last, fetched }: { last: string; fetched: number }) => last === due && !isEarly(due, fetched);
-  const wanted = new Set(symbols.filter((s) => lacks.get(s)?.behind && !noted.has(s) && !(open.has(s) && counts(open.get(s)!))));
+  const wanted = new Set(symbols.filter((s) => lacks.get(s)?.behind && !noted.has(s) && open.get(s)?.last !== due));
   missing = wanted;
   // Then it's the newest day alone, and quickly: who may have paid, the turn and the lost days wait for the final prices.
   if (isQuick) plan.waiting = [];

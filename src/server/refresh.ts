@@ -12,7 +12,7 @@ import { isFirst, isStep, likelyFirst, unsettled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
 import { arrived, arriving, coming, stopped } from "./arriving.ts";
 import { catchUp, downloadAll, dueSession, fillLost, isFinal, lacking, lostAmong, takeMissing, withoutDay, withoutHours } from "./catch-up.ts";
-import { readPrices } from "./pass.ts";
+import { readPrices, type Collector } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, publishedState, updatePublished } from "./published.ts";
@@ -22,6 +22,7 @@ import { buildReports, reportsBuilder } from "./reports.ts";
 import { areCounted, downloadShareCounts } from "./share-counts.ts";
 import { repairStored } from "./stored-repair.ts";
 import { allSymbols } from "./symbols.ts";
+import { untradedOn } from "./untraded.ts";
 import { history, recentHistory } from "./yahoo.ts";
 import { sessionBefore } from "../shared/calendar.ts";
 import { isAwaited } from "../shared/due.ts";
@@ -52,7 +53,10 @@ let lackIt: number | undefined;
 function dayForAll(day: string, days: ReadonlyMap<string, string>, all: number): string {
   const due = dueSession(Date.now()), quiet = withoutDay(due), before = sessionBefore(day);
   if (day > due) return day;
-  const lack = (of: string) => [...days].filter(([symbol, last]) => last < of && !quiet.has(symbol)).length, now = lack(day), then = lack(before);
+  const lack = (of: string) => {
+    const untraded = untradedOn(of);
+    return [...days].filter(([symbol, last]) => last < of && !quiet.has(symbol) && !untraded.has(symbol)).length;
+  }, now = lack(day), then = lack(before);
   const isEnough = covers(all - now, all) || !covers(all - then, all), found = isEnough ? day : before;
   lackIt = isEnough ? now : then;
   return found;
@@ -159,6 +163,14 @@ async function refreshAll() {
   if (isNew) await rank().catch(sayUnranked);
 }
 
+/** Stocks and groups are ranked by what there was on the day all are ranked by, also where a stock has a later one. */
+const upTo = (day: string | null, ranking: readonly Collector[]): readonly Collector[] => (!waits || !day ? ranking : [{
+  add(symbol, bars) {
+    const upToDay = (bars.at(-1)?.time ?? "") > day ? bars.filter((b) => b.time <= day) : bars;
+    if (upToDay.length) for (const collector of ranking) collector.add(symbol, upToDay);
+  },
+}]);
+
 /** Whether our ratings are by a day before the one that all should have by now. */
 let isBehind = false;
 const areOld = (report: RatingReport) => waits && !!report?.date && report.date < dueSession(Date.now());
@@ -234,7 +246,7 @@ async function rankStored() {
     left++;
     return true;
   }
-  await readPrices(symbols, [reports, strength, others, groups, measures], aside);
+  await readPrices(symbols, [reports, ...upTo(day, [strength, others, groups]), measures], aside);
   whole.prices &&= covers(symbols.length - left, symbols.length);
   // The other collectors go by whole days, and are left without.
   for (const { symbol, bars, firstTrade, ...range } of closesOnly(from)) {

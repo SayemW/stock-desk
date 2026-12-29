@@ -1,5 +1,5 @@
 // What the page asks about the industry groups.
-import { barsOf } from "./bulk.ts";
+import { barsOf, sureBars } from "./bulk.ts";
 import { allCompanies } from "./companies.ts";
 import { HttpError } from "./fetch.ts";
 import { groupOf, groupRows, partOf, stocksIn } from "./groups.ts";
@@ -53,7 +53,7 @@ export function groupHistory(symbol: string, index: readonly { time: string }[])
 function groupBars(symbols: readonly string[], calendar: readonly string[]): Bar[] {
   const days = new Map(calendar.map((day, i) => [day, i])), volume = new Float64Array(calendar.length);
   const holdings = [...allCompanies(symbols)].flatMap((company): Holding[] => {
-    const own = onDays(barsOf(company.symbol), days), part = partOf(company.symbol);
+    const own = onDays(sureBars(barsOf(company.symbol)), days), part = partOf(company.symbol);
     if (!own) return [];
     own.volume.forEach((shares, day) => { volume[day]! += shares; });
     return [{ industry: "group", close: own.close, first: own.first, counts: part === null ? [] : countsOf(company), part: part ?? 0 }];

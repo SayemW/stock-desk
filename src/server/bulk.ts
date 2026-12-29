@@ -5,7 +5,7 @@ import { holdOff, HttpError } from "./fetch.ts";
 import { giveWay } from "./give-way.ts";
 import { lookTogether, sayLost } from "./lost-day.ts";
 import { PRICE_READING, type Kept } from "./yahoo.ts";
-import { closedAt, lastClosedSession, openedAt } from "../shared/calendar.ts";
+import { closedAt, lastClosedSession } from "../shared/calendar.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 import { eachOnce } from "../shared/yahoo-chart.ts";
 
@@ -89,31 +89,28 @@ export function covers(have: number, wanted: number): boolean {
 let holds = false;
 /** From now on a last day from before its closing auction isn't taken for whole. For the app at home: the build looks after its own. */
 export const holdEarly = () => { holds = true; };
-const ends = new Map<string, [from: number, until: number]>();
-/** Whether what was fetched then has `day` from before its closing auction. */
-export function isEarly(day: string, fetched: number): boolean {
-  let end = ends.get(day);
-  if (!end) ends.set(day, end = [openedAt(day), closedAt(day) + EARLY * 60_000]);
-  return fetched >= end[0] && fetched < end[1];
-}
-/** Whether that day is over by `now`: then its early price would pass for the close, and it's held back until a later one is there. */
-const isHeld = (day: string, fetched: number, now: number) => holds && isEarly(day, fetched) && now >= closedAt(day) + EARLY * 60_000;
+/** From when on a day's prices have its closing auction. */
+export const auctionIn = (day: string) => closedAt(day) + EARLY * 60_000;
 
-/** Stored bars as they may be shown and ranked: an early last day counts as still trading until its closing auction is in, and after that not at all. */
-export function sureBars(bars: Bar[], fetched: number, now = Date.now()): Bar[] {
+/** To be stored: until its closing auction is in, a last day is marked as still trading. The mark stays with it, whatever becomes of later answers. */
+function marked(bars: readonly Bar[]): readonly Bar[] {
   const last = bars.at(-1);
-  if (!holds || !last || !isEarly(last.time, fetched)) return bars;
-  return isHeld(last.time, fetched, now) ? bars.slice(0, -1) : bars.with(-1, { ...last, partial: true });
+  return holds && last && !last.partial && Date.now() < auctionIn(last.time) ? bars.with(-1, { ...last, partial: true }) : bars;
 }
+
+/** Whether a day so marked is over by now: its price would pass for the close, so it's held back until a later one is there. */
+const isHeld = (day: string, partial: unknown) => holds && !!partial && Date.now() >= auctionIn(day);
+/** Stored bars as they may be shown and ranked. */
+export const sureBars = (bars: Bar[]): Bar[] => (bars.length && isHeld(bars.at(-1)!.time, bars.at(-1)!.partial) ? bars.slice(0, -1) : bars);
 
 /** The latest day of each of `symbols` with stored prices, but for one held back. */
 export async function lastDays(symbols: Iterable<string>): Promise<Map<string, string>> {
-  const wanted = new Set(symbols), days = new Map<string, string>(), pause = giveWay(), now = Date.now();
-  const query = db.prepare(`SELECT symbol, json_extract(bars, '$[#-1].time') AS day, json_extract(bars, '$[#-2].time') AS before, fetched_at FROM prices
+  const wanted = new Set(symbols), days = new Map<string, string>(), pause = giveWay();
+  const query = db.prepare(`SELECT symbol, json_extract(bars, '$[#-1].time') AS day, json_extract(bars, '$[#-1].partial') AS partial, json_extract(bars, '$[#-2].time') AS before FROM prices
     WHERE outcome = 'ok' AND bars IS NOT NULL`);
   for (const row of query.iterate()) {
     await pause();
-    const day = isHeld(String(row.day), Number(row.fetched_at), now) ? row.before : row.day;
+    const day = row.partial && isHeld(String(row.day), true) ? row.before : row.day;
     if (day !== null && wanted.has(String(row.symbol))) days.set(String(row.symbol), String(day));
   }
   return days;
@@ -155,9 +152,9 @@ export function tradedDays(symbols: Iterable<string>, last: string): string[] {
  */
 export function* allBars(symbols: Iterable<string>): Generator<[string, Bar[]]> {
   const wanted = new Set(symbols);
-  for (const row of db.prepare("SELECT symbol, bars, fetched_at FROM prices WHERE bars IS NOT NULL ORDER BY symbol").iterate()) {
+  for (const row of db.prepare("SELECT symbol, bars FROM prices WHERE bars IS NOT NULL ORDER BY symbol").iterate()) {
     const symbol = String(row.symbol);
-    if (wanted.has(symbol)) yield [symbol, sureBars(JSON.parse(String(row.bars)) as Bar[], Number(row.fetched_at))];
+    if (wanted.has(symbol)) yield [symbol, sureBars(JSON.parse(String(row.bars)) as Bar[])];
   }
 }
 
@@ -177,7 +174,7 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", history: Histor
       first_trade = CASE WHEN excluded.outcome = 'failed' THEN prices.first_trade ELSE excluded.first_trade END,
       dividends = CASE WHEN excluded.outcome = 'failed' THEN prices.dividends ELSE excluded.dividends END,
       reading = CASE WHEN excluded.outcome = 'failed' THEN prices.reading ELSE excluded.reading END`)
-    .run(symbol, outcome, history && JSON.stringify(history.bars), Date.now(), history && JSON.stringify(history.splits),
+    .run(symbol, outcome, history && JSON.stringify(marked(history.bars)), Date.now(), history && JSON.stringify(history.splits),
       history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null, PRICE_READING);
 }
 
@@ -186,7 +183,7 @@ export const saveHistory = (history: History): void => save(history.symbol, "ok"
 
 /** A stock's days with a later one put after them. What came with its history stays. */
 export function saveBars(symbol: string, bars: readonly Bar[]): void {
-  db.prepare("UPDATE prices SET bars = ?, outcome = 'ok', fetched_at = ? WHERE symbol = ?").run(JSON.stringify(bars), Date.now(), symbol);
+  db.prepare("UPDATE prices SET bars = ?, outcome = 'ok', fetched_at = ? WHERE symbol = ?").run(JSON.stringify(marked(bars)), Date.now(), symbol);
 }
 
 /** A stock's days with earlier ones filled in. When it was asked for and how that went stays: this says nothing of its newest day. */
