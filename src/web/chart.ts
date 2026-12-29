@@ -30,6 +30,7 @@ import type { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
 import { makeRuler } from "./ruler.ts";
 import { makePriceMarks } from "./price-marks.ts";
+import { makeUndisturbed } from "./undisturbed.ts";
 
 /** Bars drawn at first, ten years of days: the library takes as long as there are bars, seen or not. */
 const LOADED = 2520;
@@ -125,6 +126,7 @@ class StockChart {
   #pointed: string | undefined;
   #drawing = false;
   #view: ChartView;
+  #undisturbed: ReturnType<typeof makeUndisturbed>;
   /** Asks for the bars from before those there are. */
   #askOlder: () => void = () => {};
 
@@ -143,6 +145,7 @@ class StockChart {
     this.#daily = [toolbar, comparing.box];
     this.#chart = openChart(container, this.#colors);
     this.#view = new ChartView(this.#chart, "scrolled");
+    this.#undisturbed = makeUndisturbed(this.#chart);
     this.#series = makeSeries(this.#chart, this.#colors);
     this.#over = makeOverlays(this.#chart, this.#series, this.#colors, { toolbar, place: container, measuring: () => this.#ruler.inHand() });
     this.#ruler = makeRuler(ruler, this.#colors);
@@ -200,7 +203,7 @@ class StockChart {
     const had = this.#results;
     if (had?.symbol === symbol && had.expected === expected && had.awaited === awaited) return;
     this.#results = { symbol, expected, awaited };
-    if (this.#now?.history.symbol === symbol && !this.#drawing) this.#drawFigures(this.#now);
+    if (this.#now?.history.symbol === symbol && !this.#drawing) this.#showFigures(this.#now);
   }
 
   setNews(symbol: string, days: string[]) {
@@ -211,7 +214,7 @@ class StockChart {
   setFigures(symbol: string, figures: Financials) {
     if (this.#now?.history.symbol !== symbol) return;
     this.#now.figures = figures;
-    this.#drawFigures(this.#now);
+    this.#showFigures(this.#now);
   }
 
   /** What is only loaded once the page has opened. */
@@ -311,6 +314,17 @@ class StockChart {
   #draw(now: Request, bars: Bar[]) {
     // While the series change, the view jumps about.
     this.#drawing = true;
+    this.#undisturbed(() => {
+      try {
+        this.#change(now, bars);
+      } finally {
+        this.#drawing = false;
+      }
+    });
+    this.#describe(this.#places.get(this.#pointed!));
+  }
+
+  #change(now: Request, bars: Bar[]) {
     this.#view.leave();
     this.#shown = bars.slice(this.#hidden);
     this.#places = new Map(this.#shown.map((b, i) => [b.time, i]));
@@ -324,9 +338,10 @@ class StockChart {
     this.#compare.show(now.history.symbol, this.#shown, now.timeframe);
     this.#indicators.show(bars, bars.map((b) => b.time), this.#hidden, this.#chosen());
     this.#over.strip.fit();
-    this.#drawing = false;
-    this.#describe(this.#places.get(this.#pointed!));
   }
+
+  /** Only what the company reported. The pointer may rest on one of its marks. */
+  #showFigures = (now: Request) => this.#undisturbed(() => this.#drawFigures(now));
 
   /** The strip under the chart, and the announcements. */
   #drawFigures({ history, figures: found, timeframe }: Request) {

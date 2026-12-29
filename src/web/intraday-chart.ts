@@ -14,6 +14,7 @@ import { averageText, openChart, paler, QUIET } from "./chart-series.ts";
 import { keepHeights, topRoom, underTools } from "./chart-heights.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, rose, type ChartType } from "./chart-type.ts";
+import { makeUndisturbed } from "./undisturbed.ts";
 import { amount, axisFormat, el, minutesOf, momentText, price, signed } from "./format.ts";
 import { makeIndicators } from "./indicators.ts";
 import type { makeRuler } from "./ruler.ts";
@@ -80,6 +81,7 @@ export class IntradayChart {
   #legend: HTMLElement;
   #chart: IChartApi;
   #view: ChartView;
+  #undisturbed: ReturnType<typeof makeUndisturbed>;
   #heights: ReturnType<typeof keepHeights>;
   #bars: ISeriesApi<"Bar">;
   #typed: ReturnType<typeof makeTypeSeries>;
@@ -101,6 +103,7 @@ export class IntradayChart {
     beside.after(this.#box);
     this.#chart = openChart(this.#box, colors);
     this.#view = new ChartView(this.#chart, "scrolled-within");
+    this.#undisturbed = makeUndisturbed(this.#chart);
     // Within days, equal steps in price say more than equal percentages.
     this.#chart.applyOptions({ rightPriceScale: { mode: PriceScaleMode.Normal, scaleMargins: { top: 0.08, bottom: 0.08 } }, timeScale: { timeVisible: true, secondsVisible: false, tickMarkFormatter: tickText }, localization: { timeFormatter: (time: Time) => momentText(time as number) } });
     this.#box.append(el("span", "ET", { class: "zone", title: "Eastern time, as on New York's clock" }));
@@ -175,6 +178,10 @@ export class IntradayChart {
   #points = () => (this.#shown?.bars ?? []).map(({ open, high, low, close }, i) => ({ time: this.#times[i]!, open, high, low, close }));
 
   #draw(within: Within, type: ChartType, chosen: readonly Indicator[]) {
+    this.#undisturbed(() => this.#change(within, type, chosen));
+  }
+
+  #change(within: Within, type: ChartType, chosen: readonly Indicator[]) {
     const { prices } = within, { bars } = prices;
     const { up, down } = this.#colors;
     this.#view.leave();
