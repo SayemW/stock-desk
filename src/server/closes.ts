@@ -2,7 +2,7 @@
 // needs no more is there for every stock from the start. A store of their own: nothing takes them for whole days.
 import { db } from "./db.ts";
 // Makes the table of the whole days, which take the closes' place.
-import { EARLY, freshSince } from "./bulk.ts";
+import { EARLY, freshSince, isEarly } from "./bulk.ts";
 import { foundSplits } from "./found-splits.ts";
 import { bulk } from "./yahoo.ts";
 import { barsFrom, closesUrl, isLost, onSessions, readCloses, type Closes, type YearRange } from "../shared/closes.ts";
@@ -88,8 +88,10 @@ interface Found extends YearRange { symbol: string; bars: Bar[]; firstTrade: str
 
 /** The closes that reach the session `from`, as bars, one stock at a time: also of those whose whole days came meanwhile, as whoever read the days may have passed their place before. */
 export function* closesOnly(from: string): Generator<Found> {
-  for (const row of db.prepare("SELECT symbol, found FROM closes WHERE json_extract(found, '$.days[#-1]') >= ? ORDER BY symbol").iterate(from)) {
+  for (const row of db.prepare("SELECT symbol, found, fetched_at FROM closes WHERE json_extract(found, '$.days[#-1]') >= ? ORDER BY symbol").iterate(from)) {
     const closes = JSON.parse(String(row.found)) as Closes;
+    // Until the closing auction is in the day isn't over.
+    if (isEarly(closes.days.at(-1)!, Number(row.fetched_at))) closes.partial = true;
     yield { symbol: String(row.symbol), bars: barsFrom(closes), firstTrade: closes.firstTrade, high: closes.high, low: closes.low };
   }
 }

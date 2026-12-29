@@ -3,7 +3,7 @@ import { combine, priceParts, type Grades } from "../shared/combined.ts";
 import { companyGrades } from "./company-grades.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import { PUBLISHED, SEC } from "./config.ts";
-import { bulkStatus, covers, keptPrices, storedDay, tradedDays } from "./bulk.ts";
+import { bulkStatus, commonDay, covers, holdEarly, keptPrices, lastDays, storedDay, tradedDays } from "./bulk.ts";
 import { listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
@@ -33,7 +33,7 @@ export const INDEX = "^GSPC";
 let ratings: RatingReport = null;
 let waits = false;
 /** For the app, which fetches the counts last. The daily build has them before it ranks, and goes on without where Yahoo refuses. */
-export const waitForCounts = () => { waits = true; };
+export const waitForCounts = () => { waits = true; holdEarly(); };
 /** Whether the counts are still to come. What ranks stocks by their size or by the money traded would be off without. */
 export const areCountsDue = (symbols: readonly string[]) => waits && !areCounted(symbols);
 let downloading = false;
@@ -42,9 +42,30 @@ const stockSymbols = async () => (await allSymbols()).map((s) => s.symbol);
 /** The day the stored prices reached when they were last compared; undefined before that. */
 let indexDay: string | null | undefined;
 
+/** How many stocks lack that day; undefined where that isn't looked at. */
+let lackIt: number | undefined;
+
+/**
+ * The day by which the app at home ranks: the one that most stocks have, or the session before while too many are still without it. So all are
+ * ranked by the same one. While today trades it's as it was.
+ */
+function dayForAll(day: string, days: ReadonlyMap<string, string>, all: number): string {
+  const due = dueSession(Date.now()), quiet = withoutDay(due), before = sessionBefore(day);
+  if (day > due) return day;
+  const lack = (of: string) => [...days].filter(([symbol, last]) => last < of && !quiet.has(symbol)).length, now = lack(day), then = lack(before);
+  const isEnough = covers(all - now, all) || !covers(all - then, all), found = isEnough ? day : before;
+  lackIt = isEnough ? now : then;
+  return found;
+}
+
+const isComplete = (symbols: string[]) => bulkStatus(symbols, false, lackIt ?? lacking()).complete;
+
 /** Reads every stock's prices for it. Null while closes reach further than most stocks' days. */
 async function lookForDay(catching = false) {
-  indexDay = catching ? null : await storedDay(await stockSymbols());
+  lackIt = undefined;
+  if (catching) return indexDay = null;
+  const symbols = await stockSymbols(), days = await lastDays(symbols), day = commonDay(days.values());
+  indexDay = day && waits ? dayForAll(day, days, symbols.length) : day;
   return indexDay;
 }
 
@@ -138,6 +159,10 @@ async function refreshAll() {
   if (isNew) await rank().catch(sayUnranked);
 }
 
+/** Whether our ratings are by a day before the one that all should have by now. */
+let isBehind = false;
+const areOld = (report: RatingReport) => waits && !!report?.date && report.date < dueSession(Date.now());
+
 const sayUnranked = (error: unknown) => console.error("Couldn't work out the ratings:", (error as Error).message);
 
 let grades: Grades | null = null;
@@ -217,8 +242,9 @@ async function rankStored() {
     await pause();
   }
   reports.finish();
-  const prices = whole.prices && bulkStatus(symbols, false, lacking()).complete ? strength.finish() : null;
+  const prices = whole.prices && isComplete(symbols) ? strength.finish() : null;
   ratings = prices;
+  isBehind = areOld(prices);
   if (whole.prices) groups.finish();
   if (next && prices && prices.date === days.at(-1)?.time) {
     next.strength = combine(currentGroups(), prices, next, others.parts);
@@ -320,8 +346,8 @@ export interface Rankings { prices: NonNullable<RatingReport>; grades: Grades }
 /** The ratings worked out here; null until all of them are. What is published is made from these alone. */
 export const ownRanks = (): Rankings | null => (ratings && grades?.strength ? { prices: ratings, grades } : null);
 
-/** The published ratings, while our own aren't all worked out. */
-const standIns = () => (ownRanks() ? null : publishedRanks());
+/** The published ratings, while our own aren't all worked out, or not by the newest day. */
+const standIns = () => (ownRanks() && !isBehind ? null : publishedRanks());
 
 /** The ratings as they stand; null where there are none. The published are used whole, never mixed with ours. */
 export const ranks = (): Ranks => standIns() ?? { grades, prices: ratings };

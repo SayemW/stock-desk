@@ -1,6 +1,6 @@
 // Brings the stored prices of the app at home up to date with few requests. What a stock lacks is read from its stored
 // days each time, so it doesn't matter where the last run stopped.
-import { barsOf, download, EARLY, isNone, keptPrices, saveBars, saveFilled, SETTLED } from "./bulk.ts";
+import { barsOf, download, EARLY, isEarly, isNone, keptPrices, saveBars, saveFilled, SETTLED } from "./bulk.ts";
 import { downloadCloses, knownCloses } from "./closes.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
@@ -30,7 +30,7 @@ const askedFrom = (due: string, now: number) => closedAt(due) + (isFinal(due, no
 const wholeSince = (due: string, now: number) => (currentSession(now) === due ? Infinity : openedAt(currentSession(now)));
 
 /** The stocks that have no price of the session `due` to come: by the time of their last trade, or as they were asked for once the source has the day whole. */
-export function withoutDay(due: string, now: number): Set<string> {
+export function withoutDay(due: string, now = Date.now()): Set<string> {
   const asked = db.prepare("SELECT symbol FROM prices WHERE outcome = 'ok' AND fetched_at >= ?").all(Math.min(wholeSince(due, now), Number.MAX_SAFE_INTEGER));
   return new Set([...untradedOn(due), ...asked.map((r) => String(r.symbol))]);
 }
@@ -303,7 +303,9 @@ async function askingFor(symbols: readonly string[], due: string, now: number) {
   const known = new Set(db.prepare("SELECT symbol FROM prices").all().map((r) => String(r.symbol)));
   for (const symbol of symbols) if (!known.has(symbol)) lacks.set(symbol, { behind: Infinity, gaps: [] });
   const plan = planOf(symbols, lacks, currentSession(now) === due);
-  const wanted = new Set(symbols.filter((s) => lacks.get(s)?.behind && !noted.has(s) && open.get(s)?.last !== due));
+  // One from after the closing auction counts until the final one is there.
+  const counts = ({ last, fetched }: { last: string; fetched: number }) => last === due && !isEarly(due, fetched);
+  const wanted = new Set(symbols.filter((s) => lacks.get(s)?.behind && !noted.has(s) && !(open.has(s) && counts(open.get(s)!))));
   missing = wanted;
   // Then it's the newest day alone, and quickly: who may have paid, the turn and the lost days wait for the final prices.
   if (isQuick) plan.waiting = [];

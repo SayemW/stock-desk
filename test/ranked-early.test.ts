@@ -1,14 +1,16 @@
-// What the app at home ranks and shows after the bell never goes by closes that it asked for while the day traded.
+// What the app at home ranks and shows after the bell never goes by prices that it asked for before the closing auction was in.
 import assert from "node:assert/strict";
 import { beforeEach, test, type TestContext } from "node:test";
 
 process.env.SEC = "0";
 const { cached, db } = await import("../src/server/db.ts");
-const { catchUp } = await import("../src/server/catch-up.ts");
-const { rank, ranks } = await import("../src/server/refresh.ts");
+const { catchUp, lacking, takeMissing } = await import("../src/server/catch-up.ts");
+const { barsOf } = await import("../src/server/bulk.ts");
+const { rank, ranks, waitForCounts } = await import("../src/server/refresh.ts");
 const { stocksOf } = await import("../src/server/measures.ts");
+waitForCounts();
 const { PRICE_READING } = await import("../src/server/yahoo.ts");
-const { anew, DAYS, DUE, NAMES, past, steps, yahoo } = await import("./made-up-home.ts");
+const { anew, atNight, DAYS, DUE, NAMES, past, steps, store, yahoo } = await import("./made-up-home.ts");
 
 const MIDDAY = 40, NOON = -180, BEFORE = "2026-12-15", LEFT = NAMES.slice(0, 15), WHOLE = NAMES.slice(15);
 const at = (t: TestContext, minutes: number) => { t.mock.method(Date, "now", () => past(minutes)); return past(minutes); };
@@ -18,6 +20,8 @@ const shown = () => { const stocks = stocksOf(ranks()); return [...new Set(LEFT.
 /** Stopped at midday: some have their days, and of the others the closes are there. */
 beforeEach(async () => {
   anew();
+  // Nobody lacks anything from the test before.
+  await takeMissing([]);
   for (const symbol of NAMES) yahoo.set(symbol, yahoo.get(symbol)!.map((b) => ({ ...b, close: 50, high: 70, low: 30 })));
   const save = db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, dividends, reading) VALUES (?, 'ok', ?, ?, '[]', '[]', ?)");
   for (const symbol of NAMES) save.run(symbol, JSON.stringify(yahoo.get(symbol)!.filter((b) => b.time <= (LEFT.includes(symbol) ? BEFORE : "2026-12-22"))), past(NOON), PRICE_READING);
@@ -47,4 +51,71 @@ test("with too few left for all closes to come first, none is ranked on the way,
   assert.deepEqual([ranked.length, onTheWay], [1, [50]]);
   await rank();
   assert.deepEqual(shown(), [50]);
+});
+
+/** So many were fetched whole so long after the bell, at the price of then, and the others have the days before. */
+function storedAt(minutes: number, some = NAMES) {
+  db.exec("DELETE FROM closes");
+  const save = db.prepare("UPDATE prices SET bars = ?, fetched_at = ? WHERE symbol = ?");
+  for (const symbol of some) save.run(JSON.stringify(yahoo.get(symbol)!.map((b) => (b.time === DUE ? { ...b, close: MIDDAY, ...(minutes < 0 && { partial: true }) } : b))), past(minutes), symbol);
+}
+const table = (symbol: string) => { const stocks = stocksOf(ranks()), i = stocks.symbols.indexOf(symbol); return [stocks.value(i, "priceDay"), stocks.value(i, "price"), stocks.value(i, "partial")]; };
+const ratedBy = () => ranks().prices?.date ?? null, YESTERDAY = "2026-12-22";
+
+for (const [when, minutes] of [["at midday", NOON], ["between the bell and the closing auction", 5]] as const) {
+  test(`a whole day fetched ${when} is held back from the first round on, and all are ranked by the day before`, async (t) => {
+    t.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
+    storedAt(minutes);
+    at(t, 19);
+    await rank();
+    assert.deepEqual([table("C20"), ratedBy()], [[DUE, MIDDAY, true], DUE], "until then it's what there is, and marked as still trading");
+    const now = at(t, 21);
+    await rank();
+    assert.deepEqual([table("C20"), ratedBy()], [[YESTERDAY, 50, false], YESTERDAY]);
+    // Refused after half of them, and then all the way.
+    let left = 1;
+    const refuse = async (url: string) => { if (!left--) throw new Error("refused"); return steps.client(url); };
+    await assert.rejects(catchUp(NAMES, { ...steps, now, client: refuse }), /refused/);
+    await rank();
+    assert.deepEqual([table("C0"), table("C39"), ratedBy()], [[DUE, 50, false], [YESTERDAY, 50, false], YESTERDAY], "the renewed ones show the new day, and nobody is ranked by it yet");
+    assert.equal(barsOf("C39").at(-1)!.close, MIDDAY, "it stays in the store");
+    await catchUp(NAMES, { ...steps, now });
+    await rank();
+    assert.deepEqual([table("C39"), ratedBy(), lacking()], [[DUE, 50, false], DUE, 0]);
+  });
+}
+
+test("the ordinary evening: refused halfway, all are ranked by the day before until enough have the new one", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
+  store(YESTERDAY);
+  const now = at(t, 21);
+  let left = 1;
+  await assert.rejects(catchUp(NAMES, { ...steps, now, client: async (url: string) => { if (!left--) throw new Error("refused"); return steps.client(url); } }), /refused/);
+  await rank();
+  assert.equal(ratedBy(), YESTERDAY);
+  // One that didn't trade isn't waited for.
+  await catchUp(NAMES, { ...steps, ...atNight(["C39"]), now });
+  await rank();
+  assert.deepEqual([ratedBy(), table("C39")[0]], [DUE, YESTERDAY]);
+});
+
+test("while the day trades, and from after the closing auction, a last day stays as it is", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
+  storedAt(NOON);
+  at(t, NOON + 10);
+  await rank();
+  assert.deepEqual([table("C20"), ratedBy()], [[DUE, MIDDAY, true], DUE]);
+  storedAt(20);
+  at(t, 76);
+  await rank();
+  assert.deepEqual([table("C20"), ratedBy()], [[DUE, MIDDAY, false], DUE]);
+});
+
+test("closes asked for between the bell and the closing auction are marked as still trading", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
+  const closes = db.prepare("SELECT found FROM closes").get()!.found as string;
+  db.prepare("UPDATE closes SET found = ?, fetched_at = ?").run(JSON.stringify({ ...JSON.parse(closes) as object, partial: false }), past(5));
+  at(t, 10);
+  await rank();
+  assert.deepEqual(table("C0"), [DUE, MIDDAY, true]);
 });

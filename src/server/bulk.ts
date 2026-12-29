@@ -5,7 +5,7 @@ import { holdOff, HttpError } from "./fetch.ts";
 import { giveWay } from "./give-way.ts";
 import { lookTogether, sayLost } from "./lost-day.ts";
 import { PRICE_READING, type Kept } from "./yahoo.ts";
-import { closedAt, lastClosedSession } from "../shared/calendar.ts";
+import { closedAt, lastClosedSession, openedAt } from "../shared/calendar.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 import { eachOnce } from "../shared/yahoo-chart.ts";
 
@@ -86,21 +86,49 @@ export function covers(have: number, wanted: number): boolean {
   return wanted > 0 && have >= Math.ceil(wanted * 0.99);
 }
 
-/** The latest day most of `symbols` with stored prices have them for; null with nothing stored. */
-export async function storedDay(symbols: Iterable<string>): Promise<string | null> {
-  const wanted = new Set(symbols);
-  const stocks = new Map<string, number>();
-  const query = db.prepare(`SELECT symbol, json_extract(bars, '$[#-1].time') AS day FROM prices
+let holds = false;
+/** From now on a last day from before its closing auction isn't taken for whole. For the app at home: the build looks after its own. */
+export const holdEarly = () => { holds = true; };
+const ends = new Map<string, [from: number, until: number]>();
+/** Whether what was fetched then has `day` from before its closing auction. */
+export function isEarly(day: string, fetched: number): boolean {
+  let end = ends.get(day);
+  if (!end) ends.set(day, end = [openedAt(day), closedAt(day) + EARLY * 60_000]);
+  return fetched >= end[0] && fetched < end[1];
+}
+/** Whether that day is over by `now`: then its early price would pass for the close, and it's held back until a later one is there. */
+const isHeld = (day: string, fetched: number, now: number) => holds && isEarly(day, fetched) && now >= closedAt(day) + EARLY * 60_000;
+
+/** Stored bars as they may be shown and ranked: an early last day counts as still trading until its closing auction is in, and after that not at all. */
+export function sureBars(bars: Bar[], fetched: number, now = Date.now()): Bar[] {
+  const last = bars.at(-1);
+  if (!holds || !last || !isEarly(last.time, fetched)) return bars;
+  return isHeld(last.time, fetched, now) ? bars.slice(0, -1) : bars.with(-1, { ...last, partial: true });
+}
+
+/** The latest day of each of `symbols` with stored prices, but for one held back. */
+export async function lastDays(symbols: Iterable<string>): Promise<Map<string, string>> {
+  const wanted = new Set(symbols), days = new Map<string, string>(), pause = giveWay(), now = Date.now();
+  const query = db.prepare(`SELECT symbol, json_extract(bars, '$[#-1].time') AS day, json_extract(bars, '$[#-2].time') AS before, fetched_at FROM prices
     WHERE outcome = 'ok' AND bars IS NOT NULL`);
-  const pause = giveWay();
   for (const row of query.iterate()) {
     await pause();
-    const day = String(row.day);
-    if (wanted.has(String(row.symbol))) stocks.set(day, (stocks.get(day) ?? 0) + 1);
+    const day = isHeld(String(row.day), Number(row.fetched_at), now) ? row.before : row.day;
+    if (day !== null && wanted.has(String(row.symbol))) days.set(String(row.symbol), String(day));
   }
+  return days;
+}
+
+/** The day that most of them have for their latest; null for none. */
+export function commonDay(days: Iterable<string>): string | null {
+  const stocks = new Map<string, number>();
+  for (const day of days) stocks.set(day, (stocks.get(day) ?? 0) + 1);
   const [most] = [...stocks].sort(([a, m], [b, n]) => n - m || b.localeCompare(a));
   return most?.[0] ?? null;
 }
+
+/** The latest day most of `symbols` with stored prices have them for; null with nothing stored. */
+export const storedDay = async (symbols: Iterable<string>): Promise<string | null> => commonDay((await lastDays(symbols)).values());
 
 /** So many stocks say which days there were; all of them would take too long. */
 const ASKED = 200;
@@ -127,9 +155,9 @@ export function tradedDays(symbols: Iterable<string>, last: string): string[] {
  */
 export function* allBars(symbols: Iterable<string>): Generator<[string, Bar[]]> {
   const wanted = new Set(symbols);
-  for (const row of db.prepare("SELECT symbol, bars FROM prices WHERE bars IS NOT NULL ORDER BY symbol").iterate()) {
+  for (const row of db.prepare("SELECT symbol, bars, fetched_at FROM prices WHERE bars IS NOT NULL ORDER BY symbol").iterate()) {
     const symbol = String(row.symbol);
-    if (wanted.has(symbol)) yield [symbol, JSON.parse(String(row.bars)) as Bar[]];
+    if (wanted.has(symbol)) yield [symbol, sureBars(JSON.parse(String(row.bars)) as Bar[], Number(row.fetched_at))];
   }
 }
 
