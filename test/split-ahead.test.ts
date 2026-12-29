@@ -47,3 +47,10 @@ test("a spin-off, a correction of some days, and few days in common say nothing"
   assert.deepEqual(found(history(bars(20)), bars().slice(-4)), []);
   assert.deepEqual(withAhead(history(bars(20)), null, DAY).splits, []);
 });
+
+test("a split that was listed before the prices followed, or while they still haven't, doesn't count twice", () => {
+  assert.deepEqual(found(history(bars(20), [SPLIT]), bars(), [SPLIT]), [[NEXT, 0.05]]);
+  // Stored at noon of the split's day with the older days put right by us; in the evening Yahoo has these on the old shares still.
+  const noon = [...bars(20).slice(0, -1), { ...bars(20).at(-1)!, partial: true }], evening = [...bars().slice(0, -1), bars(20).at(-1)!];
+  assert.deepEqual(found(history(evening, [{ ...SPLIT, date: DAY }]), noon, [{ ...SPLIT, date: DAY }]), [[DAY, 0.05]]);
+});

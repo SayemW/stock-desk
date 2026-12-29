@@ -4,7 +4,7 @@ import { sessionAfter } from "./calendar.ts";
 import type { Stored } from "./cut-join.ts";
 import { withoutKnown } from "./later-splits.ts";
 import { splitSince } from "./live.ts";
-import type { Bar, History, Split } from "./types.ts";
+import type { Bar, History } from "./types.ts";
 import { ODD } from "./volume.ts";
 import { daysBetween } from "./periods.ts";
 
@@ -33,8 +33,9 @@ export function withAhead(all: History, stored: Stored | null, day: string): His
   if (!stored) return all;
   const { ratio, from, until } = sharesBy(all.bars, stored.bars), missing = withoutKnown(stored.splits.filter((s) => s.date > from), all.splits);
   if (ratio === 1) return { ...all, splits: [...all.splits, ...missing.filter((s) => daysBetween(s.date, day) <= LATE)] };
-  const product = (splits: readonly Split[]) => splits.reduce((by, s) => by * s.ratio, 1);
-  // The stored closes are on the shares of the stored splits, whether Yahoo lists them or not. What it lists since for later days explains its part.
-  const rest = ratio * product(missing) / product(withoutKnown(all.splits, stored.splits).filter((s) => s.date > until));
+  // One listed for after the days in common is what changed them, also where it was listed before the prices followed.
+  if (all.splits.some((s) => s.date > until)) return all;
+  // The stored closes are on the shares of the stored splits, whether Yahoo lists them or not.
+  const rest = missing.reduce((by, s) => by * s.ratio, ratio);
   return Math.abs(Math.log(rest)) < Math.log(ODD) ? all : { ...all, splits: [...all.splits, { date: sessionAfter(day), ratio: rest }] };
 }
