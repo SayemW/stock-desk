@@ -1,6 +1,8 @@
 // Fetches the results releases that two readers are to be compared over, for `reader-count.ts`. For a trial only:
-//   DATA_DIR=<store of releases-all> SEC_CONTACT=<address> [MINUTES=150] node scripts/reader-pages.ts COMPANIES.sqlite PAGES
+//   DATA_DIR=<store of releases-all> SEC_CONTACT=<address> [MINUTES=150] [COMPANIES="KKR OWL"] node scripts/reader-pages.ts COMPANIES.sqlite PAGES
 // Of each company the newest quarter's, and all of the years a rating needs where another reader may find more in it.
+// With COMPANIES only those, each with all of its releases. Where all are read, the official figures of all years come along,
+// as the published ones have nine quarters, and a growth over three years needs twice as many.
 // The pages stay on the machine it runs on. The log is public: it gives counts, and never an error's own text.
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,11 +12,11 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { SEC_CONTACT } from "../src/server/config.ts";
 import { HttpError } from "../src/server/fetch.ts";
 import { announcements, exhibits, fetchText, quarterOf, type Filing } from "../src/server/releases.ts";
+import { REACH } from "../src/server/release-growth.ts";
+import { companyFinancials, fetchFacts } from "../src/server/sec.ts";
 import { textOf } from "../src/shared/html-tables.ts";
-import type { Company } from "../src/shared/types.ts";
+import type { Company, Period } from "../src/shared/types.ts";
 
-/** Releases as old as the adjusted earnings go back. */
-const REACH = 1700;
 /** As many filings of a quarter and exhibits of a filing as the reader looks at. */
 const FILINGS = 3, EXHIBITS = 3;
 const WORKERS = 4;
@@ -29,7 +31,9 @@ const SPEAKS = /\b(?:adjusted|non-?\s?gaap|core|normali[sz]ed|distributable|real
 /** What the readers so far leave out on purpose, so that a figure they have may change too. */
 const LEFT_OUT = /\bdistributable earnings\b|\bafter-tax realized income\b|\bANI per\b|\bDE per\b/;
 
-export interface Listed { symbol: string; cik: number; filings: Filing[]; /** Whether every release is there, not only the newest quarter's. */ whole: boolean }
+export interface Listed { symbol: string; cik: number; filings: Filing[]; /** Whether every release is there, not only the newest quarter's. */ whole: boolean; figures?: Figures }
+/** The official figures that a release is read by. */
+export type Figures = { quarters: readonly Period[]; years: readonly Period[] };
 
 const pathOf = (folder: string, url: string) => join(folder, `${createHash("sha1").update(url).digest("hex")}.gz`);
 export const pageIn = (folder: string) => async (url: string): Promise<string> => gunzipSync(readFileSync(pathOf(folder, url))).toString();
@@ -56,18 +60,22 @@ async function pagesOf({ cik, filings }: Pick<Listed, "cik" | "filings">, text: 
   return pages;
 }
 
-export interface Known { symbol: string; cik: number; ends: string[]; /** Whether the reader in use has a figure and the one of the year before for its newest quarter. */ full: boolean }
+export interface Known { symbol: string; cik: number; ends: string[]; /** Whether the reader in use has a figure and the one of the year before for its newest quarter. */ full: boolean; /** Named by hand, so that all is read. */ named?: boolean }
+interface From { filings(cik: number): Promise<Filing[]>; text(url: string): Promise<string>; figures(symbol: string): Promise<Figures> }
+
+/** The filings by the quarter they are of, newest first, no more of each than the reader looks at. */
+const inQuarters = (all: Filing[], ends: string[]) => [...Map.groupBy(all, (f) => quarterOf(f.filed, ends))]
+  .flatMap(([end, of]) => (end ? [{ end, of: of.slice(0, FILINGS) }] : [])).sort((a, b) => b.end.localeCompare(a.end));
 
 /** Fetches what is needed of one company; null where it has no release. */
-export async function gather({ symbol, cik, ends, full }: Known, folder: string, source: { filings(cik: number): Promise<Filing[]>; text(url: string): Promise<string> }): Promise<Listed | null> {
-  const text = keeping(folder, source.text), all = await source.filings(cik);
-  const byQuarter = [...Map.groupBy(all, (f) => quarterOf(f.filed, ends))].flatMap(([end, of]) => (end ? [{ end, of: of.slice(0, FILINGS) }] : []));
-  const [newest, ...older] = byQuarter.sort((a, b) => b.end.localeCompare(a.end));
+export async function gather({ symbol, cik, ends, full, named = false }: Known, folder: string, source: From): Promise<Listed | null> {
+  const text = keeping(folder, source.text), all = await source.filings(cik), [newest] = inQuarters(all, ends);
   if (!newest) return null;
-  const whole = mayDiffer(await pagesOf({ cik, filings: newest.of }, text), full);
-  const filings = whole ? [newest, ...older].flatMap(({ of }) => of) : newest.of;
-  if (whole) await pagesOf({ cik, filings }, text);
-  return { symbol, cik, filings, whole };
+  if (!named && !mayDiffer(await pagesOf({ cik, filings: newest.of }, text), full)) return { symbol, cik, filings: newest.of, whole: false };
+  const found = await source.figures(symbol), figures = { quarters: found.quarters, years: found.years };
+  const filings = inQuarters(all, figures.quarters.map((q) => q.end)).flatMap(({ of }) => of);
+  await pagesOf({ cik, filings }, text);
+  return { symbol, cik, filings, whole: true, figures };
 }
 
 function* companies(file: string, data: string): Generator<Known> {
@@ -82,13 +90,20 @@ function* companies(file: string, data: string): Generator<Known> {
 async function main(file: string, folder: string) {
   if (!SEC_CONTACT) throw new Error("no contact");
   mkdirSync(folder, { recursive: true });
-  const until = Date.now() + Number(process.env.MINUTES || 150) * 60_000, all = [...companies(file, process.env.DATA_DIR!)], queue = [...all];
+  const until = Date.now() + Number(process.env.MINUTES || 150) * 60_000, only = new Set((process.env.COMPANIES ?? "").split(/\s+/).filter(Boolean));
+  const all = [...companies(file, process.env.DATA_DIR!)].flatMap((one) => (only.size ? (only.has(one.symbol) ? [{ ...one, named: true }] : []) : [one])), queue = [...all];
+  const unknown = [...only].filter((s) => !all.some((one) => one.symbol === s));
+  if (unknown.length) console.log(`Named, but without a release on record: ${unknown.join(" ")}`);
   // The others are in the middle of a company then, and stop there too.
   const unlessRefused = <A, T>(ask: (of: A) => Promise<T>) => async (of: A): Promise<T> => {
     if (refused) throw new Error("refused");
     return ask(of).catch((error: unknown) => { refused ||= isRefusal(error); throw error; });
   };
-  const source = { filings: unlessRefused((cik: number) => announcements(cik, Date.now(), REACH)), text: unlessRefused(fetchText) };
+  const source = {
+    filings: unlessRefused((cik: number) => announcements(cik, Date.now(), REACH)), text: unlessRefused(fetchText),
+    // On the shares of each time, as the releases are.
+    figures: unlessRefused((symbol: string) => companyFinancials(symbol, [], fetchFacts)),
+  };
   const failed: string[] = [];
   let done = 0, whole = 0, none = 0, inARow = 0, refused = false;
   const work = async () => {

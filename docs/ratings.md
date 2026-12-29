@@ -63,7 +63,8 @@ A is the top fifth and E the bottom fifth. The latest annual return on equity
 and the four-quarter mean after-tax margin each count three times. The mean
 of four quarters of sales changes counts twice. Five-year average return on
 equity, latest annual sales change and three- and five-year sales growth each
-count once. Missing measures drop out.
+count once. Missing measures drop out. Profit is that of the company's own
+shareholders, without the part of other owners of its businesses.
 
 ## Composite Rating
 
