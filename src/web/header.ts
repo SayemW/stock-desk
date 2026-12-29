@@ -94,7 +94,7 @@ const BESIDE = "Outside regular trading, against the last close, in Eastern time
 
 /** The price outside regular trading, and beside it the last one of it. While there can be one of the first, it has its room, so that nothing moves from stock to stock. */
 function lastPrices(history: History | null, percent: number | null, symbol: string): HTMLElement[] {
-  const now = Date.now(), outside = pastDay() || !history ? null : outsideNow(symbol, now), bar = history?.bars.at(-1), before = bar ? closeBefore(bar, history?.bars.at(-2)) : null;
+  const now = Date.now(), bar = history?.bars.at(-1), outside = pastDay() || !bar ? null : outsideNow(symbol, now, bar.close), before = bar ? closeBefore(bar, history?.bars.at(-2)) : null;
   const beside = outside ? priceBlock("strong", { ...outside, change: outside.price - outside.close, percent: percentChange(outside.price, outside.close), when: outsideText(outside, now) }, BESIDE) : el("div");
   beside.hidden = !!pastDay() || isOpen(now);
   // A group's index is a mean, so only its percentages say something.
