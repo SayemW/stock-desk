@@ -3,7 +3,7 @@ import { SEC, SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { ACCOUNTS, shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
-import { annualFigures, financials, joinFacts, missingReports, trailing, withoutPerShare, withReports, yearlyReturns, type Report } from "./financials.ts";
+import { annualFigures, financials, joinFacts, missingReports, threeYearsBefore, trailing, withoutPerShare, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { classesIn, ofSymbol } from "./class-eps.ts";
 import { factsIn, filesOf, MOST_ABROAD, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
@@ -299,9 +299,12 @@ async function withOwnFiles(facts: CompanyFacts, reports: Report[]): Promise<Com
 /** Adds the earnings per share of the class that trades as `symbol`, from the own files of reports that give them by class alone. */
 async function withClassEps(facts: CompanyFacts, reports: Report[], symbol: string): Promise<CompanyFacts> {
   const wanted = withoutPerShare(facts, reports), accns = new Set(wanted.map((r) => r.accn));
-  const found = ofSymbol((await filesOf(wanted, readOwnFile)).map((one) => one.classes), symbol);
-  if (found.length) ownFiles.byClass++;
-  for (const more of found) facts = withReports(facts, more, accns);
+  const latest = (await filesOf(wanted, readOwnFile)).map((one) => one.classes);
+  if (!ofSymbol(latest, symbol).length) return facts;
+  ownFiles.byClass++;
+  // Too old to be asked for with those: as on the day it was filed.
+  const older = threeYearsBefore(wanted), before = older ? await filesOf([older], readOwnFile, Date.parse(older.filed)) : [];
+  for (const more of ofSymbol([...latest, ...before.map((one) => one.classes)], symbol)) facts = withReports(facts, more, accns);
   return facts;
 }
 

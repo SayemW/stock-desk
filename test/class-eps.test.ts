@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classesIn, kindOf, ofSymbol } from "../src/server/class-eps.ts";
-import { financials, withoutPerShare } from "../src/server/financials.ts";
+import { financials, threeYearsBefore, withoutPerShare } from "../src/server/financials.ts";
 
 const REPORT = { accn: "0-26-5", form: "10-Q", filed: "2026-11-05" };
 type Eps = [member: string, value: number, more?: string];
@@ -76,4 +76,12 @@ test("where two classes are listed, a year for the whole company gives no quarte
   };
   assert.equal(last({ "BH.A": "A", BH: "B" }), undefined);
   assert.equal(last({ BH: "B" }), -153.32, "with one listed class the year is its own");
+});
+
+test("beside the newest reports the yearly one of three years before is read, which has the years that growth goes back to", () => {
+  const report = (form: string, end: string) => ({ form, end, accn: `${form} ${end}`, filed: end });
+  const all = [report("10-Q", "2026-09-30"), report("10-K", "2025-12-31"), report("10-K", "2024-12-31"), report("10-Q", "2022-12-30"), report("10-K", "2022-12-31"), report("10-K", "2021-12-31")];
+  assert.equal(threeYearsBefore(all)?.accn, "10-K 2022-12-31");
+  assert.equal(threeYearsBefore(all.slice(0, 3)), undefined);
+  assert.equal(threeYearsBefore([]), undefined);
 });
