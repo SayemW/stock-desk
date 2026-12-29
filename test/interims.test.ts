@@ -28,7 +28,7 @@ function sec(t: { mock: { method: typeof import("node:test").mock.method } }, ro
     if (url.includes("/submissions/")) return answer({ tickers: ["ABR"], sic: "", sicDescription: "", filings: { recent: list(rows), files: older.map(({ name, filingTo }) => ({ name, filingTo })) } });
     if (url.includes("/companyfacts/")) {
       const fact = (accn: string, form: string, start: string, end: string, val: number) => ({ accn, form, start, end, val, filed: day(200) });
-      return answer({ facts: { "ifrs-full": { Revenue: { units: { USD: [fact("y", "20-F", day(685), day(321), 40), fact("k1", "6-K", day(320), q1, 11)] } } } } });
+      return answer({ facts: { "ifrs-full": { Revenue: { units: { USD: [fact("y", "20-F", day(685), day(321), 40), fact("k1", "6-K", day(320), q1, 11)] } }, DilutedEarningsLossPerShare: { units: { "USD/shares": [fact("y", "20-F", day(685), day(321), 4)] } } } } });
     }
     const own = files[url.split("/").at(-2)!];
     return own ? new Response(own) : new Response("", { status: 404 });

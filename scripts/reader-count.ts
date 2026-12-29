@@ -16,7 +16,8 @@ import type { Company } from "../src/shared/types.ts";
 const YEAR_ROW = "full year: ";
 
 /** The rows of one company: all that a rating needs where all is there, or else its newest quarter's. A full year's `how` says so. */
-export async function rowsFor({ symbol, cik, filings, whole }: Listed, { quarters, years }: Pick<Company, "quarters" | "years">, text: Source["text"], today: string): Promise<{ rows: ReleaseRow[]; growth: Growth | null }> {
+export async function rowsFor({ symbol, cik, filings, whole, figures }: Listed, published: Pick<Company, "quarters" | "years">, text: Source["text"], today: string): Promise<{ rows: ReleaseRow[]; growth: Growth | null }> {
+  const { quarters, years } = figures ?? published;
   if (!whole) {
     const end = quarterOf(filings[0]!.filed, quarters.map((q) => q.end))!;
     return { rows: [await readQuarter({ symbol, cik, quarters, years, splits: [], text }, end, filings)], growth: null };

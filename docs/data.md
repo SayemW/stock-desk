@@ -38,7 +38,9 @@ year before as the new release has it. So a change can include a part of the com
 Where a release is a set of slides, the headings over a row tell which figure is of which quarter; if they leave any doubt, no figure is taken. Elsewhere it's diluted GAAP earnings per share
 from SEC filings, including one-off items.
 An asterisk marks an amount derived from a full year and earlier quarters. A tilde marks
-an estimate from profit attributable to common shares and the share count.
+an estimate from profit attributable to common shares and the share count. Where a company files EPS for each class of
+shares alone, the app takes the one of the class that the report's cover names beside the stock's
+symbol, from the report's own file; that is filed EPS, not an estimate.
 A company that reports in another currency has its figures in that one, per ordinary share, and no P/E or
 price to sales, as the price is in dollars.
 

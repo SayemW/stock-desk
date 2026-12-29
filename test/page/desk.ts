@@ -47,7 +47,7 @@ function factsOf(i: number) {
   const ends = Array.from({ length: 48 }, (_, back) => new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - back, 0)))
     .filter((end) => end.getUTCMonth() % 3 === 2 && end.getTime() < Date.now() - 45 * DAY).slice(0, 15).reverse();
   const fact = (end: Date, months: number, val: number) => ({
-    start: iso(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1 - months, 1)), end: iso(end.getTime()), val, filed: iso(end.getTime() + 30 * DAY), accn: `${i}-${iso(end.getTime())}`, form: "10-Q",
+    start: iso(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1 - months, 1)), end: iso(end.getTime()), val, filed: iso(end.getTime() + 30 * DAY), accn: `${i}-${iso(end.getTime())}`, form: end.getUTCMonth() === 11 ? "10-K" : "10-Q",
   });
   const of = (at: number, less = 0) => {
     const quarters = ends.map((end, n) => Number((at * (1 + n / 10) - less).toFixed(2)));
