@@ -107,6 +107,12 @@ export function sessionBefore(day: string): string {
   return d;
 }
 
+export function sessionAfter(day: string): string {
+  let d = plus(day, 1);
+  while (!isSession(d)) d = plus(d, 1);
+  return d;
+}
+
 /** The latest session that had been over for `settle` minutes. */
 export function lastClosedSession(now: number, settle = 0): string {
   const { day, minutes } = newYork(now);
