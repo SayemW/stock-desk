@@ -16,7 +16,7 @@ import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, publishedState, updatePublished } from "./published.ts";
-import { closesCount, closesOnly, downloadCloses, forgetCloses, hasCloses, knownCloses, knownRange, wholeFirst } from "./closes.ts";
+import { closesCount, closesOnly, downloadCloses, forgetCloses, forgetEarly, hasCloses, knownCloses, knownRange, wholeFirst } from "./closes.ts";
 import { noteReady } from "./ready-times.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { areCounted, downloadShareCounts } from "./share-counts.ts";
@@ -175,6 +175,8 @@ async function rankStored() {
   const stocks = await allSymbols();
   const symbols = stocks.map((s) => s.symbol);
   const companies = await readCompanies(symbols);
+  // Whatever comes next, no ranking goes by a price from before the closing auction as the day's close.
+  forgetEarly(Date.now());
   // The day before the current one is the base of today's change. Once closes reach it, days that end earlier are left out.
   const from = sessionBefore(currentSession(Date.now())), catching = hasCloses(from);
   // The company ratings are of the prices' day too, or the same figures would give others the next morning. They need

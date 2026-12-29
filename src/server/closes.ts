@@ -50,7 +50,7 @@ export function wholeFirst(likely: readonly string[]): string[] {
  * Forgets what was asked for before the closing auction of its last day was in: as that day's close it would be wrong, also on
  * a later day. One that still trades stays. Gives from when on closes count.
  */
-function forgetEarly(now: number): number {
+export function forgetEarly(now: number): number {
   const settled = (day: string) => closedAt(day) + EARLY * 60_000, last = "json_extract(found, '$.days[#-1]')";
   for (const { day } of db.prepare(`SELECT DISTINCT ${last} AS day FROM closes`).all() as { day: string }[]) {
     if (now >= settled(day)) db.prepare(`DELETE FROM closes WHERE ${last} = ? AND fetched_at < ?`).run(day, settled(day));
