@@ -39,12 +39,12 @@ function isOnNew(first: Bar, last: Bar, by: number, common: Bar | undefined): bo
 
 /**
  * Whether the stored days are on the shares of a split already that comes only after `last`: Yahoo changes the old prices before its first bell
- * (`withAhead`). The close before the split's day is ours then, and the open is nearer to it as it is than on other shares.
+ * (`withAhead`). The close before the split's day is ours then, but for whole cents of the old shares, and the open is nearer to it as it is than on other shares.
  */
 function isAlready(cut: History, stored: Stored, last: Bar, later: readonly Split[], before: number | null): boolean {
-  const first = cut.bars.find((b) => b.time > last.time), common = cut.bars.find((b) => b.time === last.time), named = common?.close ?? before;
+  const first = cut.bars.find((b) => b.time > last.time), common = cut.bars.find((b) => b.time === last.time), named = common?.close ?? before, by = sharesSince(later, last.time);
   return !!first && named !== null && later.every((s) => stored.splits.some((known) => isOne(known, s)))
-    && isSame(named, last.close) && !isOnNew(first, last, sharesSince(later, last.time), common);
+    && (isSame(named, last.close) || isSame(named * by, last.close * by)) && !isOnNew(first, last, by, common);
 }
 
 /** The answer's days after `last`; null with one missing between, as it would be a change over two days. */
@@ -62,6 +62,9 @@ function daysOn(cut: History, stored: Stored, last: Bar, later: readonly Split[]
   return isKnown && common && isSame(common.close, last.close) ? [common, ...now] : null;
 }
 
+/** Whether it's a price in whole cents: beside a finer one it's that one rounded. */
+const isCents = (price: number) => Math.abs(price * 100 - Math.round(price * 100)) < 1e-3;
+
 /**
  * `days` ending with the close that Yahoo names, on the new shares, if theirs is the same but for rounding. Closes can be in
  * whole cents of the old shares (`by` new ones for each), and 0.06 times 100 isn't yet the 6.38 that the day's change goes by.
@@ -69,6 +72,7 @@ function daysOn(cut: History, stored: Stored, last: Bar, later: readonly Split[]
  */
 function endingWith(named: number, days: Bar[], by: number, isDays = false): Bar[] {
   const last = days.at(-1)!;
+  if (isDays && isCents(named * by) && !isCents(last.close * by)) return days;
   if (!isSame(named * by, last.close * by) && (isDays || !isNearly(named, last.close))) return days;
   return days.with(-1, { ...last, high: Math.max(last.high, named), low: Math.min(last.low, named), close: named });
 }

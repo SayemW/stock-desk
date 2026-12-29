@@ -94,6 +94,11 @@ test("stored days that went onto the new shares before the split's first bell ar
   // Listed early beside prices on the old shares: Yahoo's day in common may still be on these, too.
   assert.deepEqual(ends(joined(cut([bar(THURSDAY, 0.2), monday(0.9)], [split]), stored(0.2, [OLD, split]))), [KEPT + 1, 1, 0.9]);
   assert.equal(joined(cut([bar(TUESDAY, 0.9)], [split]), ahead, 1), null, "a day is missing between");
+  // Yahoo has the day in common in whole cents of the old shares, times the split; ours is the finer one.
+  for (const [old, n] of [[0.4637, 10], [0.0638, 100], [0.182, 40]] as const) {
+    const exact = Number((old * n).toFixed(4)), cents = Number((Math.round(old * 100) / 100 * n).toFixed(4)), day = on(MONDAY, n);
+    assert.deepEqual(ends(joined(cut([bar(THURSDAY, cents), monday(exact * 0.8)], [day]), stored(exact, [OLD, day]))), [KEPT + 1, exact, exact * 0.8], `${old} at 1:${n}`);
+  }
 });
 
 test("it stays refused without a listed split, by an older one, with one to come, or where a day is missing between", () => {
