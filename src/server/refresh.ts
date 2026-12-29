@@ -346,8 +346,13 @@ export interface Rankings { prices: NonNullable<RatingReport>; grades: Grades }
 /** The ratings worked out here; null until all of them are. What is published is made from these alone. */
 export const ownRanks = (): Rankings | null => (ratings && grades?.strength ? { prices: ratings, grades } : null);
 
-/** The published ratings, while our own aren't all worked out, or not by the newest day. */
-const standIns = () => (ownRanks() && !isBehind ? null : publishedRanks());
+/** The published ratings, while our own aren't all worked out, or are behind and those aren't older. */
+function standIns(): Ranks | null {
+  const own = ownRanks();
+  if (own && !isBehind) return null;
+  const published = publishedRanks();
+  return own && (published?.prices?.date ?? "") < own.prices.date! ? null : published;
+}
 
 /** The ratings as they stand; null where there are none. The published are used whole, never mixed with ours. */
 export const ranks = (): Ranks => standIns() ?? { grades, prices: ratings };
