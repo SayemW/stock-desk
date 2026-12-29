@@ -1,6 +1,6 @@
 // Today's prices as far as the page has heard them, by stock, so that one opened from the table shows its price at once.
 import { newYork } from "../shared/calendar.ts";
-import { isLater, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
+import { isEarly, isLater, type LiveAnswer, type LiveQuote, type Today } from "../shared/live.ts";
 import type { History } from "../shared/types.ts";
 
 /** The close before, by which a split of today shows. */
@@ -13,7 +13,8 @@ function atRow(seen: Today, quote: LiveQuote | undefined): Today {
   const { bar } = seen, day = dayOf(quote);
   if (!quote || !day || !(bar.partial ? isLater(quote, seen.at) : quote.at > seen.at) || newYork(quote.at).day !== bar.time) return seen;
   const { price: close, at } = quote, { high, low, volume } = day;
-  return { ...seen, at, bar: { ...bar, close, high: Math.max(bar.high, high, close), low: Math.min(bar.low, low, close), volume: Math.max(bar.volume, volume) } };
+  // An opening price from the first minutes may be yesterday's, which can't be told any more by a later time.
+  return { ...seen, at, bar: { ...bar, open: isEarly(seen.at) && !isEarly(at) ? NaN : bar.open, close, high: Math.max(bar.high, high, close), low: Math.min(bar.low, low, close), volume: Math.max(bar.volume, volume) } };
 }
 
 /** The day as a row has it: its opening price isn't known. */

@@ -309,8 +309,9 @@ test("a page left open overnight has to load the days between again", () => {
 
 test("the index takes a price on today's bar, or as a new one", () => {
   const history = prices(["2026-12-21", 5], ["2026-12-22", 6]);
+  history.bars[1]!.open = 2;
   const moved = withPrice(history, { price: 12, change: null, at: TRADING });
-  assert.deepEqual(moved?.bars.at(-1), { time: "2026-12-22", open: 1, high: 12, low: 1, close: 12, volume: 1, partial: true });
+  assert.deepEqual(moved?.bars.at(-1), { time: "2026-12-22", open: 2, high: 12, low: 1, close: 12, volume: 1, partial: true });
   assert.deepEqual(closes(withPrice(prices(["2026-12-21", 5]), { price: 7, change: null, at: TRADING })), [5, 7]);
   assert.equal(withPrice(prices(["2026-12-18", 5]), { price: 7, change: null, at: TRADING }), null, "a day is missing");
 });
