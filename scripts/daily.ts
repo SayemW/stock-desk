@@ -53,7 +53,7 @@ async function bringUpToDate(symbols: string[], session: string) {
   for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { source, since, progress: progress(name) });
   // The figures of a stock go by its splits since it was listed, which are more than come with its prices.
   sayLeftOut();
-  console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}, without accounts: ${ownFiles.empty}; companies with as many as are read: ${ownFiles.full}`);
+  console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}, without accounts: ${ownFiles.empty}; companies with as many as are read: ${ownFiles.full}; with earnings per share by class from there: ${ownFiles.byClass}`);
   report();
   // After the figures, which have just asked who filed something new.
   await readNewReleases(symbols, { read: (symbol) => adjusted.bringUpToDate(symbol, { ...adjusted.FROM_SEC, state }) });

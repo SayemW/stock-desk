@@ -47,7 +47,7 @@ const SPAN = Math.round(3 * YEAR + 1.5);
  * fiscal year before: it ended 18 quarters earlier, and the next release can take 200 days (`LATE` in `adjusted.ts`).
  */
 export const REACH = 1850;
-const CAREFUL = /^((?:Unchecked|One side only|In the text): )+/;
+const CAREFUL = /^((?:Unchecked|One side only|In the text|by its headings(?: and a sentence)?): )+/;
 
 const rounded = (x: number) => Number(x.toFixed(4));
 const labelOf = ({ how }: Reading) => how.replace(CAREFUL, "").trim();

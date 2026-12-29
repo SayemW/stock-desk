@@ -229,6 +229,8 @@ test("going fast from stock to stock loses no trade: not the open one's just bef
 
 test("a stock without a day yet has the server asked, and no bar made up", async () => {
   await page.tab.locator(`#tablewrap tr[data-symbol="${second}"]`).click();
+  // Its own prices have to be there first, or the line is still empty.
+  await until(async () => (await textOf("#last")).includes("At the close"));
   await page.tab.clock.runFor(1000);
   assert.equal(asked.length, 1, "it was followed already, as a row");
   const before = questions.length, shown = await textOf("#last");

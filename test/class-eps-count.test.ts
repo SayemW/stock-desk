@@ -26,6 +26,11 @@ test("of a company the newest reports are read that don't give it for the compan
   assert.deepEqual(filesWanted(7, filings, facts, Date.parse("2026-10-20")).map((url) => url.split("/").slice(-2).join("/")), ["0267/our_htm.xml", "0264/our_htm.xml", "0253/our_htm.xml", "0252/our_htm.xml"]);
 });
 
+test("the yearly report of three years before the newest is read too, and none between", () => {
+  const ends = ["2026-09-30", "2025-12-31", "2024-12-31", "2023-12-31", "2022-12-31", "2021-12-31"], filings = { form: ["10-Q", ...Array<string>(5).fill("10-K")], accessionNumber: ends.map((_, i) => `0-0-${i}`), reportDate: ends, primaryDocument: ends.map(() => "our.htm"), isInlineXBRL: ends.map(() => 1) };
+  assert.deepEqual(filesWanted(7, filings, { facts: {} }, Date.parse("2026-12-29")).map((url) => url.split("/").at(-2)), ["000", "001", "004"]);
+});
+
 test("what was answered is there again without asking, and the contact address isn't kept", async () => {
   const dir = mkdtempSync(join(tmpdir(), "class-eps-")), asked: string[] = [];
   const keep = keepAnswers(dir, async (url) => (asked.push(String(url)), String(url).endsWith("none") ? new Response("", { status: 404 }) : new Response("figures")));
