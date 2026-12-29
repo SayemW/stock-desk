@@ -1,13 +1,13 @@
 // An answer with a stock's last days alone, as Yahoo gave of some that had just split, isn't its history.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
 import { hasOlder, isCut } from "../src/shared/catch-up.ts";
 import { KEPT } from "../src/shared/past-day.ts";
 import type { ChartAnswer } from "../src/shared/yahoo-chart.ts";
 
 const { cut } = await import("../scripts/history-cut.ts");
-const { barsOf, download } = await import("../src/server/bulk.ts");
+const { barsOf, download, keptPrices } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
 const { history, rawRecent, recentHistory } = await import("../src/server/yahoo.ts");
 const DAYS = ["2026-12-23"];
@@ -45,7 +45,7 @@ test("a stock of which Yahoo has only the last days for good goes on with those"
   t.mock.method(globalThis, "fetch", async () => { asked++; return Response.json(answer(DAYS.slice(-20), "2004-01-02")); });
   assert.equal((await rawRecent("SVA")).bars.length, 20, "nothing is stored");
   assert.equal(asked, 2, "the second time by its dates");
-  const { bars } = await rawRecent("SVA", (await rawRecent("SVA")).bars.slice(0, -1));
+  const before = await rawRecent("SVA"), { bars } = await rawRecent("SVA", { ...before, bars: before.bars.slice(0, -1) });
   assert.equal(bars.at(-1)!.time, "2026-12-23");
 });
 
@@ -62,8 +62,8 @@ test("it's asked for once more by its dates, and what was stored stays where tha
   assert.deepEqual(asked, ["5y", "2021-12-23"]);
   await download(["FLD"], (symbol) => recentHistory(symbol));
   byDates = answer(DAYS.slice(-2), "2020-01-02");
-  await assert.rejects(rawRecent("FLD", barsOf("FLD")), /Only the days since 2026-12-22 came for FLD/);
-  await download(["FLD"], (symbol) => recentHistory(symbol, { bars: barsOf(symbol) }), { since: Date.now() + 1 });
+  await assert.rejects(rawRecent("FLD", keptPrices("FLD")), /Only the days since 2026-12-22 came for FLD/);
+  await download(["FLD"], (symbol) => recentHistory(symbol, keptPrices(symbol)), { since: Date.now() + 1 });
   assert.deepEqual([barsOf("FLD").length, db.prepare("SELECT outcome FROM prices WHERE symbol = 'FLD'").get()!.outcome], [30, "failed"]);
 });
 
@@ -98,4 +98,41 @@ test("a chart opened during trading doesn't keep the price of noon when a cut an
   isOver = true;
   t.mock.timers.setTime(close + 7_200_000);
   assert.deepEqual(await last(), [505, 5.4, false]);
+});
+
+/** A stock on the day of its split, one for fifteen: `stored` days are stored, and of today comes what `now` says. Each look is some hours after the last. */
+function onSplitDay(t: TestContext, symbol: string, day: string, stored: number) {
+  const close = closedAt(day), days = [sessionBefore(day)], now = { price: 0.2, isWhole: false };
+  while (days.length < 3000) days.unshift(sessionBefore(days[0]!));
+  db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, dividends, first_trade) VALUES (?, 'ok', ?, 1, '[]', '[]', '2010-01-04')")
+    .run(symbol, JSON.stringify(days.slice(-stored).map((time) => ({ time, open: 0.2, high: 0.2, low: 0.2, close: 0.2, volume: 1500 }))));
+  t.mock.timers.enable({ apis: ["Date"], now: close - 20 * 3_600_000 });
+  t.mock.method(globalThis, "fetch", async () => {
+    const given = now.isWhole ? answer(days, "2010-01-04", now.price, 0.2) : answer([day], "2010-01-04", now.price, 3), [result] = given.chart.result!;
+    Object.assign(result!.meta, { currentTradingPeriod: { regular: { end: close / 1000 } } });
+    const split = { date: Date.parse(`${day}T14:30:00Z`) / 1000, numerator: 1, denominator: 15 };
+    if (!now.isWhole) Object.assign(result!, { events: { splits: { one: split } } });
+    return Response.json(given);
+  });
+  return async (hours: number, price: number, isWhole = false) => {
+    Object.assign(now, { price, isWhole });
+    t.mock.timers.setTime(close + hours * 3_600_000);
+    const { bars, splits } = await history(symbol);
+    return [bars.length, bars[0]!.close, bars.at(-2)!.close, bars.at(-1)!.close, !!bars.at(-1)!.partial, splits.length];
+  };
+}
+
+// The days of these two are later than the others' too.
+test("on the day of a split a chart has its older days while there is trading, and today's newer price at the next look", async (t) => {
+  const look = onSplitDay(t, "TODAY", "2026-12-29", 505);
+  assert.deepEqual(await look(-3, 2.9), [506, 3, 3, 2.9, true, 1], "one for fifteen");
+  assert.deepEqual(await look(-2, 3.1), [506, 3, 3, 3.1, true, 1], "nothing is divided twice");
+  assert.deepEqual([barsOf("TODAY").length, barsOf("TODAY").at(-1)!.close], [505, 0.2], "the day that is still trading isn't stored");
+});
+
+test("a chart longer than what is stored keeps all its days on the day of a split, on the new shares", async (t) => {
+  const look = onSplitDay(t, "LONG", "2026-12-30", 505);
+  assert.deepEqual(await look(-20, 0.2, true), [3000, 0.2, 0.2, 0.2, false, 0], "the evening before");
+  for (const [hours, price] of [[-3, 2.9], [-2, 3.1], [2, 3.2], [3, 3.2]] as const)
+    assert.deepEqual(await look(hours, price), [3001, 3, 3, price, hours < 0, 1], `${hours} hours from the close`);
 });

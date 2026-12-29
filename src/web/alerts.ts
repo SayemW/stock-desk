@@ -75,6 +75,7 @@ function line(store: AlertStore, item: StockAlert, select: (symbol: string) => v
   };
   const { target } = evaluate(item, last), about = el("span", levelText(item, met ? met.level : target));
   if (!met && isGroup(item.symbol)) about.append(el("br"), "Not checked: alerts are for stocks and indexes");
+  else if (!met && store.isUnlisted(item.symbol)) about.append(el("br"), "Not in the list of stocks: if its symbol has changed, this alert can't come");
   else if (!met && last && target === null) about.append(el("br"), "Not known yet: the stock hasn't traded for long enough");
   if (met) about.append(el("br"), `${dayText(newYork(met.at).day)}, ${easternTime(met.at)}`);
   const row = el("li", "", last && !met ? { title: `${price(last.price)} on ${last.date}` } : {});

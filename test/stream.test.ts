@@ -125,7 +125,7 @@ test("a trade of regular hours is one of today's, the closing auction too", () =
   const read = (at: string, now = at, more: Partial<Trade> = {}) => regularOf("NVDA", readMessage(message({ ...trade, at: Date.parse(at), hours: 1, ...more })), Date.parse(now));
   assert.deepEqual(read("2026-12-23T15:00:00Z"), { symbol: "NVDA", price: 133.45, at: Date.parse("2026-12-23T15:00:00Z"), day: "2026-12-23", before: 134.95 });
   assert.ok(read("2026-12-23T21:00:02Z"));
-  assert.equal(read("2026-12-23T21:15:00Z"), null);
+  assert.equal(read("2026-12-23T21:25:00Z"), null);
   assert.equal(read("2026-12-22T20:59:00Z", "2026-12-23T15:00:00Z"), null, "the evening before");
   assert.equal(read("2026-12-23T15:05:00Z", "2026-12-23T15:00:00Z"), null, "from the future");
   assert.equal(read("2026-12-23T15:00:00Z", undefined, { hours: 0 }), null);

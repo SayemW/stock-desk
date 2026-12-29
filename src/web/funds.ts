@@ -3,6 +3,7 @@ import { quote } from "../shared/alerts.ts";
 import { historyOn } from "../shared/as-of.ts";
 import { isOpen, lastClosedSession } from "../shared/calendar.ts";
 import { fundsIn, searchAll } from "../shared/funds.ts";
+import { SETTLE } from "../shared/live.ts";
 import { pack, priceValues } from "../shared/measures.ts";
 import { priceFigures } from "../shared/series.ts";
 import type { History, Row, SymbolInfo } from "../shared/types.ts";
@@ -12,8 +13,6 @@ import type { Nightly } from "./night.ts";
 import { Refused } from "./own.ts";
 import { NIGHT } from "./place.ts";
 
-/** Minutes after the close by which the day's volume is whole. */
-const SETTLE = 10;
 /** Changes with each open and close. Until then what was fetched stays good, as the day so far comes with the live price; a split comes with an open. */
 export const sessionOf = (now: number) => `${lastClosedSession(now, SETTLE)} ${isOpen(now)}`;
 
@@ -40,12 +39,24 @@ export async function findAll(night: Nightly, stocks: readonly SymbolInfo[], tex
   return file ? searchAll(stocks, fundsIn(file), text) : alone;
 }
 
+/** Only of today: on a past day it may not have been traded yet. An index stands in no list. */
+function unlisted(symbol: string): Refused {
+  return Object.assign(new Refused(404, `${symbol} isn't in the list of stocks: it may be new, or have another symbol now`), { isUnlisted: true });
+}
+
+/** Those of the symbols that no list has; none where the list of the funds can't be had. */
+export async function unlistedOf(night: Nightly, symbols: readonly string[]): Promise<string[]> {
+  const [{ symbols: stocks }, file] = await Promise.all([night.table(), night.etfs()]);
+  return file ? symbols.filter((s) => !s.startsWith("^") && !stocks.includes(s) && !file.symbols.includes(s)) : [];
+}
+
 /** What the night's files don't have of a stock may be a fund. If it's none either, `error` says why there's nothing. */
 export async function fundOf(night: Nightly, symbol: string, error: unknown = new Refused(404, `There are no prices of ${symbol}`)) {
   const file = error instanceof Refused && error.status === 404 ? await night.etfs() : null;
   const about = file && fundsIn(file).find((one) => one.symbol === symbol);
-  if (!about) throw error;
-  const { day } = night, all = await fundPrices(symbol), prices = day === null ? all : historyOn(all, day);
+  const { day } = night;
+  if (!about) throw file && day === null && !symbol.startsWith("^") ? unlisted(symbol) : error;
+  const all = await fundPrices(symbol), prices = day === null ? all : historyOn(all, day);
   if (!prices.bars.length) throw new Refused(404, `${symbol} wasn't traded yet`);
   return {
     prices,

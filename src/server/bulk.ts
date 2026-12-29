@@ -3,6 +3,7 @@ import { BULK } from "./config.ts";
 import { countable, db } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
 import { giveWay } from "./give-way.ts";
+import { sayLeftOut } from "./left-out.ts";
 import { lookTogether, sayLost } from "./lost-day.ts";
 import { PRICE_READING, type Kept } from "./yahoo.ts";
 import { closedAt, lastClosedSession } from "../shared/calendar.ts";
@@ -233,6 +234,7 @@ export async function download(
     }),
   );
   sayLost();
+  sayLeftOut();
 }
 
 /** One stock's stored prices, to add new days to; null without any, or if they were put right another way. */

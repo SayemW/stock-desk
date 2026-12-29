@@ -5,7 +5,7 @@ import { releaseEps, type Pair } from "../src/shared/release-eps.ts";
 import { faults, GROWTH_COLUMNS, summary } from "../scripts/releases-check.ts";
 
 process.env.SEC_CONTACT = "nobody@example.com";
-const { adjustedGrowth, growthFrom } = await import("../src/server/release-growth.ts");
+const { adjustedGrowth, growthFrom, REACH } = await import("../src/server/release-growth.ts");
 const { growthLine } = await import("../scripts/releases-growth.ts");
 
 /** Releases by "day months"; a third entry is the row's label. */
@@ -137,4 +137,10 @@ test("a bare year beside numbered quarters is the whole year, and never a quarte
   const read = (months: number, now: number, before: number) => releaseEps(html, { end: "2022-12-31", months, official: { now, before }, number: 4 }).adjusted;
   assert.deepEqual(read(12, 4.31, 3.36), { now: 4.34, before: 3.38 });
   assert.deepEqual(read(3, 0.88, 0.94), { now: 0.9, before: 0.95 });
+});
+
+test("releases are looked for as far back as a third quarter needs, until the next one has come", () => {
+  // The first quarter of 2022 is needed until 200 days after the third of 2026; the next one's release came at least a week after its end.
+  const days = (Date.parse("2026-09-30") - Date.parse("2022-03-31")) / 86_400_000 + 200;
+  assert.ok(REACH >= days, `${REACH} < ${days}`);
 });
