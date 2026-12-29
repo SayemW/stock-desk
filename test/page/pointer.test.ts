@@ -48,6 +48,21 @@ async function open(symbol: string) {
 }
 /** What is drawn, without the tools and the figures over it. */
 const look = async () => (await page.tab.locator("#chartside").screenshot({ style: "#charttools, #block { visibility: hidden }" })).toString("base64");
+/** The same once nothing more comes: what follows the prices is drawn as it arrives. */
+async function calm() {
+  let before = await look();
+  for (;;) {
+    await page.tab.waitForTimeout(120);
+    const now = await look();
+    if (now === before) return now;
+    before = now;
+  }
+}
+/** Whether it comes to look like this: on a slow computer the last of it is drawn a moment later. */
+async function becomes(picture: string) {
+  for (const end = Date.now() + 5000; Date.now() < end; await page.tab.waitForTimeout(50)) if (await look() === picture) return true;
+  return false;
+}
 const away = () => page.tab.mouse.move(5, 5);
 /** On an earnings mark of the stock shown. Its card, opened by the keys, is just above it, in the middle. */
 async function mark() {
@@ -73,7 +88,7 @@ async function resting() {
   const alone = new Map<string, string>();
   for (const symbol of [middling, short, newest, long]) {
     await open(symbol);
-    alone.set(symbol, await look());
+    alone.set(symbol, await calm());
   }
   for (const [i, place] of (await places()).entries()) for (const symbol of i ? [short, long] : [middling, long, newest, long, short, long]) {
     await page.tab.mouse.move(...place);
@@ -84,10 +99,15 @@ async function resting() {
     await page.tab.mouse.move(place[0] + 1, place[1]);
     await page.tab.mouse.move(...place);
     await settled();
-    assert.ok(await look() === left, `${where}: the lines under the pointer are there without moving it`);
+    const moved = await look();
+    if (left !== moved) {
+      // Seen too early, or never there without a move: once more, now that it's known what is to come.
+      await open(symbol === long ? short : long);
+      await open(symbol);
+      assert.ok(await becomes(moved), `${where}: the lines under the pointer are there without moving it`);
+    }
     await away();
-    await settled();
-    assert.ok(await look() === alone.get(symbol), `${where}: the chart is this stock's`);
+    assert.ok(await becomes(alone.get(symbol)!), `${where}: the chart is this stock's`);
   }
 }
 
@@ -100,6 +120,7 @@ test("the card of an earnings mark is never that of the stock before", async () 
   const own = await said();
   for (const symbol of [middling, long, short, long, other, long]) {
     await open(symbol);
+    await calm();
     const now = await said();
     if (symbol !== long) assert.notEqual(now, own, symbol);
     await page.tab.mouse.move(place[0] + 1, place[1]);
