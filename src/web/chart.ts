@@ -10,7 +10,7 @@ import { hasVolume } from "../shared/volume.ts";
 import type { Bar, Financials, ShownFinancials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
-import { holdSize, pictureOf } from "./chart-picture.ts";
+import type { OnPaper } from "./chart-picture.ts";
 import { chartColors, makeColourPicker, type ChartColors } from "./chart-colours.ts";
 import { averageText, AVERAGES, makeSeries, openChart } from "./chart-series.ts";
 import { ChartView } from "./chart-view.ts";
@@ -238,17 +238,17 @@ class StockChart {
   }
 
   /** Keeps the chart's size while the page is printed. */
-  hold = (on: boolean) => {
-    holdSize(this.#chart, on);
-    this.#intraday?.hold(on);
+  hold = (on: boolean, by: OnPaper) => {
+    by.holdSize(this.#chart, on);
+    this.#intraday?.hold(on, by);
   };
 
   /** What the chart shows, for paper. Its size has to be held. */
-  picture(): HTMLCanvasElement {
-    if (this.#within && this.#intraday) return this.#intraday.picture();
+  picture(by: OnPaper): HTMLCanvasElement {
+    if (this.#within && this.#intraday) return this.#intraday.picture(by);
     // The view jumps about meanwhile.
     this.#drawing = true;
-    const picture = this.#view.aside(() => pictureOf(this.#chart, this.#colors, this.#over.strip.fitNow));
+    const picture = this.#view.aside(() => by.pictureOf(this.#chart, this.#colors, this.#over.strip.fitNow));
     this.#drawing = false;
     return picture;
   }
