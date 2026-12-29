@@ -34,8 +34,13 @@ those not asked about for the longest. A list that is missing or looks wrong has
 Where a company's earnings release at SEC gives adjusted earnings per share, the app uses those and marks
 them "adj."; the official figure stands in the hint. Their change is against what the company itself first gave
 for the same period a year ago, in its release of then. Only where that one couldn't be read, it's against the
-year before as the new release has it. So a change can include a part of the company that was sold since. Elsewhere it's diluted GAAP earnings per share
-from SEC filings, including one-off items.
+year before as the new release has it. So a change can include a part of the company that was sold since.
+Where a release is a set of slides, the headings over a row tell which figure is of which quarter; if they leave any
+doubt, no figure is taken. Managers of funds and lenders on property often have names of their own for theirs:
+distributable earnings, ANI (adjusted net income), DE and after-tax realized income per share. These count as adjusted,
+whatever the industry, but only where no quarter of the company has a figure that's called adjusted. Fee-related
+earnings and anything before taxes, per unit or paid out don't count.
+Elsewhere it's diluted GAAP earnings per share from SEC filings, including one-off items.
 An asterisk marks an amount derived from a full year and earlier quarters. A tilde marks
 an estimate from profit attributable to common shares and the share count. Where a company files EPS for each class of
 shares alone, the app takes the one of the class that the report's cover names beside the stock's

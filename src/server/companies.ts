@@ -119,6 +119,9 @@ export function announcedDays(symbol?: string): Map<string, string> {
   }));
 }
 
+/** Banks, insurers, funds, lenders and holders of property: SEC's industries from 6000 to 6999. */
+export const inFinance = (): Set<string> => new Set(db.prepare("SELECT symbol FROM companies WHERE json_extract(data, '$.sic') LIKE '6%'").all().map((r) => String(r.symbol)));
+
 /** What `filingState` said when a company's figures were read; null where that's no use any more. */
 export function knownState(symbol: string): Awaited<ReturnType<typeof filingState>> {
   const row = db.prepare("SELECT filed, json_extract(data, '$.sic') AS sic, json_extract(data, '$.industry') AS industry FROM companies WHERE symbol = ? AND outcome = 'ok'").get(symbol);

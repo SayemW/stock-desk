@@ -46,6 +46,8 @@ Quarterly changes and three-year growth go by the company's adjusted earnings
 where its releases give them for both sides, and else by the official (GAAP)
 ones. The year before is what the company first gave for it, as on the page;
 the three-year growth adds up what the releases of each time say. Five-year growth and the last row always use the official ones.
+So one rating can hold both kinds: where the releases give the latest quarters but not the years for the growth, that
+growth is the official one. At managers of funds the two can lie far apart.
 
 A missing three-year growth rate receives the tenth percentile. Other missing
 inputs drop out. After a loss, the denominator for quarterly change is the
