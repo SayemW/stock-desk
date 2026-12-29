@@ -281,6 +281,20 @@ test("what was read in a text gives way where the release a year apart is far fr
   assert.equal(adjustedOf("TWO")!.quarters[0]!.end, ends[17]);
 });
 
+test("figures by a name of managers of funds don't count beside quarters with one that's called adjusted, and do where all have that name", async () => {
+  const one = company(17), named = (isNamed: (i: number) => boolean) => ({ ...one.source, text: async (url: string) => {
+    const html = await one.source.text(url);
+    return isNamed(Number(url.split("/").at(-2)!.slice(-6))) ? html.replace("Adjusted diluted earnings per share", "Distributable earnings per share") : html;
+  } });
+  await bringUpToDate("ONE", named((i) => i === 17 || i === 12));
+  const { quarters, older, growth } = adjustedOf("ONE")!;
+  assert.deepEqual([quarters[0]!.end, older.some((q) => q.end === ends[12]), older.some((q) => q.end === ends[11])], [ends[16], false, true]);
+  assert.equal(growth, null);
+  await bringUpToDate("TWO", named(() => true));
+  const all = adjustedOf("TWO")!;
+  assert.deepEqual([all.quarters[0]!.end, all.quarters.length, all.older.length, all.growth!.now], [ends[17], 4, 8, Number(two(sum(17, adjusted)))]);
+});
+
 test("a company without releases is remembered with the reason, and a failure leaves what was there", async () => {
   const none = company(17), failing = { ...none.source, state: async () => ({ cik: 1, latest: "newer" }), text: async () => { throw new Error("no answer"); } };
   assert.equal(await bringUpToDate("TWO", { ...none.source, filings: async () => [] }), "no release");
