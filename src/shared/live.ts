@@ -40,8 +40,12 @@ export interface LiveAnswer {
 export const MOST_LIVE = 80;
 
 const OPENS = 9 * 60 + 30;
-/** Minutes after the close by which the closing auction has printed everywhere. */
-const SETTLE = 10;
+/**
+ * Minutes after the close by which the closing auction has printed everywhere: Yahoo has it from some 15 on, for a third of the stocks
+ * with another close, and one of 199 came as late as 20 (28 December 2026). The evening's round begins its last asking at 20, as people
+ * wait for it; nobody waits for the last look here.
+ */
+export const SETTLE = 25;
 
 export function phaseAt(now: number): Phase {
   const { day, minutes } = newYork(now);
@@ -91,6 +95,7 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
   if (ratio === 1) return bars;
   return bars.map((b) => ({
     ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume < 0 ? b.volume : b.volume / ratio,
+    ...(b.closeBefore && { closeBefore: b.closeBefore * ratio }),
   }));
 }
 
@@ -108,7 +113,7 @@ function keeping(day: Bar, had: Bar | undefined): Bar {
  */
 export function withToday(history: History, { bar: day, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
   const last = history.bars.at(-1);
-  const bar = keeping(day, last);
+  const bar = { ...keeping(day, last), ...(previousClose && { closeBefore: previousClose }) };
   if (last && bar.time < last.time) return history;
   // Prices of the evening before may be of other shares: a split since shows only by the close before that Yahoo gives.
   const mayHaveSplit = previousClose === null && !history.symbol.startsWith("^");

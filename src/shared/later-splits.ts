@@ -9,8 +9,12 @@ const HEARD = 30;
 /** One that was found by the jump of the price can be listed some days off from it later. */
 const SAME_SPLIT = 7;
 
+/** Those of `splits` that aren't among the `known` ones. */
+export const withoutKnown = <T extends Pick<Split, "date">>(splits: readonly T[], known: readonly Pick<Split, "date">[]): T[] =>
+  splits.filter(({ date }) => !known.some((k) => Math.abs(daysBetween(k.date, date)) <= SAME_SPLIT));
+
 /** What figures were worked out from: the day of the latest results, "" for none, and the splits known then. */
-export interface Basis { announced: string; splits: Pick<Split, "date">[] }
+export interface Basis { announced: string; splits: Split[] }
 
 /** Reads it from what the figures were read after, as `companies.ts` writes it; null where it isn't there. */
 export function basisOf(filed: string): Basis | null {
