@@ -105,7 +105,10 @@ const stock = new StockView({
     live.opened();
     streamOther();
   },
-  moved: ({ symbol, bars }) => { if (!pastDay()) alerts.moved(symbol, bars); },
+  moved(history) {
+    panels.moved(history);
+    if (!pastDay()) alerts.moved(history.symbol, history.bars);
+  },
   priced({ symbol, bars, fetchedAt }) {
     lookAhead();
     if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);

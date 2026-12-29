@@ -35,6 +35,8 @@ export function strengthLines(now: unknown, before: Rated["before"]): Line[] {
 }
 
 export function technicalPanel(): Panel {
+  /** The lines that end on today's price, and whose they are. */
+  let moving: { symbol: string; lines: HTMLElement } | null = null;
   return {
     id: "technical",
     title: "Technical",
@@ -43,7 +45,9 @@ export function technicalPanel(): Panel {
         if (error) root.append(el("p", error));
         return;
       }
-      root.append(...section("Change", figures(changes(history.bars))));
+      const lines = figures(changes(history.bars));
+      moving = { symbol, lines };
+      root.append(...section("Change", lines));
       const width = widthOf(history.bars);
       if (!symbol.startsWith("^") && await aFund(symbol)) return root.append(...section("Also", figures([width])));
       const about = <T>(name: string) => (symbol.startsWith("^") ? null : api<T>(`${name}/${encodeURIComponent(symbol)}`).catch(() => null));
@@ -56,6 +60,9 @@ export function technicalPanel(): Panel {
         ["RS line at a 52-week high", typeof high === "boolean" ? (high ? "Yes" : "No") : "—"],
         width,
       ])));
+    },
+    moved({ symbol, history }) {
+      if (history && moving?.symbol === symbol) moving.lines.replaceChildren(...figures(changes(history.bars)).children);
     },
   };
 }
