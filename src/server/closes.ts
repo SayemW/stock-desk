@@ -46,11 +46,16 @@ export function wholeFirst(likely: readonly string[]): string[] {
   return [...new Set([...likely.filter(needsDays), ...likely.slice(0, MOST_LOOKED_AT), ...likely.filter((s) => gaps.has(s)), ...likely])];
 }
 
-/** Forgets what was asked for before the closing auction was in: as the day's close it would be wrong. Gives from when on they count. */
+/**
+ * Forgets what was asked for before the closing auction of its last day was in: as that day's close it would be wrong, also on
+ * a later day. One that still trades stays. Gives from when on closes count.
+ */
 function forgetEarly(now: number): number {
-  const day = lastClosedSession(now, EARLY), from = closedAt(day) + EARLY * 60_000;
-  db.prepare("DELETE FROM closes WHERE fetched_at < ? AND json_extract(found, '$.days[#-1]') = ?").run(from, day);
-  return from;
+  const settled = (day: string) => closedAt(day) + EARLY * 60_000, last = "json_extract(found, '$.days[#-1]')";
+  for (const { day } of db.prepare(`SELECT DISTINCT ${last} AS day FROM closes`).all() as { day: string }[]) {
+    if (now >= settled(day)) db.prepare(`DELETE FROM closes WHERE ${last} = ? AND fetched_at < ?`).run(day, settled(day));
+  }
+  return settled(lastClosedSession(now, EARLY));
 }
 
 /**
