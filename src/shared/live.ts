@@ -92,6 +92,7 @@ function onTodaysShares(bars: Bar[], previousClose: number | null): Bar[] {
   if (ratio === 1) return bars;
   return bars.map((b) => ({
     ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume < 0 ? b.volume : b.volume / ratio,
+    ...(b.closeBefore && { closeBefore: b.closeBefore * ratio }),
   }));
 }
 
@@ -109,7 +110,7 @@ function keeping(day: Bar, had: Bar | undefined): Bar {
  */
 export function withToday(history: History, { bar: day, previousClose }: Pick<Today, "bar" | "previousClose">): History | null {
   const last = history.bars.at(-1);
-  const bar = keeping(day, last);
+  const bar = { ...keeping(day, last), ...(previousClose && { closeBefore: previousClose }) };
   if (last && bar.time < last.time) return history;
   // Prices of the evening before may be of other shares: a split since shows only by the close before that Yahoo gives.
   const mayHaveSplit = previousClose === null && !history.symbol.startsWith("^");

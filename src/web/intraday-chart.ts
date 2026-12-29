@@ -6,7 +6,7 @@ import { timeOfDay } from "../shared/eastern.ts";
 import type { Indicator } from "../shared/indicators.ts";
 import { withTrades, type Intraday, type IntradayBar } from "../shared/intraday.ts";
 import type { Trade } from "../shared/trades.ts";
-import { percentChange, sma } from "../shared/series.ts";
+import { closeBefore, percentChange, sma } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { holdSize, pictureOf } from "./chart-picture.ts";
 import type { ChartColors } from "./chart-colours.ts";
@@ -45,8 +45,8 @@ export interface Within {
 }
 
 /** The official close, unless it's far from the last trade: on a split's first day it can still be on the old shares. */
-function nearest(official: number | undefined, traded: number | null): number | null {
-  if (official === undefined) return traded;
+function nearest(official: number | null | undefined, traded: number | null): number | null {
+  if (official == null) return traded;
   return traded === null || Math.abs(official / traded - 1) < 0.2 ? official : traded;
 }
 
@@ -55,7 +55,7 @@ function nearest(official: number | undefined, traded: number | null): number | 
  * one of the daily bars where they have it, as in the header: the last trade within the day can differ.
  */
 export function closesBefore(times: readonly number[], { prices: { bars, previousClose }, daily }: Within): (number | null)[] {
-  const official = new Map(daily.map((bar, i) => [bar.time, daily[i - 1]?.close]));
+  const official = new Map(daily.map((bar, i) => [bar.time, closeBefore(bar, daily[i - 1])]));
   let before = previousClose;
   return bars.map((_, i) => {
     const time = times[i]!, begins = !i || Math.floor(time / DAY) !== Math.floor(times[i - 1]! / DAY);
