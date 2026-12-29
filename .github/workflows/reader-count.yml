@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       readers:
-        description: The commits whose readers are compared with main's (full numbers, spaces between them)
+        description: The commits whose readers are compared with main's, each with today's main in it (full numbers, spaces between them)
         type: string
         required: true
+      companies:
+        description: Only these companies, each with all its releases (symbols, spaces between them); empty for all
+        type: string
+        default: ""
       minutes:
         description: Stop fetching after so many minutes at the latest
         type: number
@@ -58,6 +62,7 @@ jobs:
         env:
           DATA_DIR: ${{ github.workspace }}/data
           MINUTES: ${{ inputs.minutes }}
+          COMPANIES: ${{ inputs.companies }}
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
       # From here on nothing is asked of anybody. A changed reader, not yet merged, sees the pages and no secret. Each
       # runs with main's own scripts, so that only what it reads by differs.
