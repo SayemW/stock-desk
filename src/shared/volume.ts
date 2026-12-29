@@ -12,3 +12,9 @@ export const wholeShares = (volume: number) => (volume < 0 ? NOT_KNOWN : Math.ro
 
 /** For sums and drawings: nothing where it isn't known. */
 export const shares = (volume: number) => Math.max(0, volume);
+
+/**
+ * A reverse split can be of odd shares, as 1000 for 266 or 1 for 3.737367. It counts where at least so many old shares make a
+ * new one: nearer to 1 it may be a spin-off on the same day, and nothing else raises the older prices.
+ */
+export const ODD = 1.9;

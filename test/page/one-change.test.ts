@@ -16,8 +16,8 @@ let desk: Awaited<ReturnType<typeof openDesk>>, page: Page;
 before(async () => {
   desk = await openDesk([], { files: true });
   const stored = ((await (await fetch(`${desk.site}api/history/${first}`)).json()) as { bars: { close: number }[] }).bars.at(-1)!.close;
-  // One new share for 3.737367 old ones, and a fall of a fifth since.
-  const previousClose = stored * 3.737367;
+  // One new share for 1.737367 old ones, and a fall of a fifth since.
+  const previousClose = stored * 1.737367;
   page = await openBrowser(1440, 900);
   await page.tab.clock.install({ time: NOW });
   await page.tab.routeWebSocket(/yahoo/, () => {});

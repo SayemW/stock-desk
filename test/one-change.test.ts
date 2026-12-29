@@ -12,7 +12,7 @@ const prices = (...days: [string, number][]): History => ({ symbol: "A", bars: d
 
 test("the change is against Yahoo's close before wherever it stands, also where a split isn't recognised", () => {
   const history = { ...prices(["2026-12-21", 2.44]), fetchedAt: "2026-12-21T22:30:00Z" };
-  const { bars } = withToday(history, { bar: bar("2026-12-22", 7.455), previousClose: 9.119173 })!;
+  const { bars } = withToday(history, { bar: bar("2026-12-22", 3.46557), previousClose: 4.239175 })!;
   const [before, today] = bars as [Bar, Bar], row = -18.249;
   for (const change of [changeOf(today, before), barValues({ ...history, bars }).change]) assert.ok(Math.abs(Number(change) - row) < 0.001, String(change));
   assert.deepEqual(changes(bars)[0], ["Day", "-18.2%", "down"]);

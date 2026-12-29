@@ -45,6 +45,12 @@ export const CORRECTIONS: readonly Correction[] = [
   { symbol: "ZYN", date: "2026-12-18", ratio: 1 / 12, jump: 12.41, source: "https://www.sec.gov/Archives/edgar/data/2016337/000121390026129929/ea0315703-6k_ptlltd.htm" },
 ];
 
+/** What Yahoo lists as a reverse split and wasn't one: the number of shares stayed. */
+export const NOT_SPLITS: readonly { symbol: string; date: string; source: string }[] = [
+  // The day of a rights plan against a takeover, as 374:1000. 16.2 million shares were filed before it, and 15.9 after.
+  { symbol: "RGR", date: "2025-10-24", source: "https://ruger.com/news/2025-10-14.html" },
+];
+
 /** How far the jump may be from the one in the table: Yahoo rounds low prices. */
 const SAME = 0.02;
 /** A first price without trades is false when the first trade is this far from it, up or down. */

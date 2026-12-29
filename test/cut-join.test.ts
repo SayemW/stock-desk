@@ -54,6 +54,13 @@ test("a later look at the day of the split mends the close before it, which was 
   assert.deepEqual(look(6.38, [bar(MONDAY, 7.52), bar(TUESDAY, 7)])!.bars.slice(-3).map((b) => b.close), [6.38, 7.52, 7]);
 });
 
+test("a split of odd shares is the same one the evening after, when Yahoo lists it with fewer digits", () => {
+  // SMX: 1:3.737367 on 28 December 2026, and 267:1000 that night.
+  const first = joined(cut([bar(MONDAY, 7.705)], [on(MONDAY, 3.737367)]), stored(2.44), 9.119173)!;
+  const next = joined(cut([bar(MONDAY, 7.705), bar(TUESDAY, 7)], [{ date: MONDAY, ratio: 0.267 }]), first, 9.119173)!;
+  assert.deepEqual([next.bars.slice(-3).map((b) => b.close), next.splits.map((x) => x.date)], [[9.119173, 7.705, 7], [OLD.date, MONDAY]]);
+});
+
 test("nothing is divided twice", () => {
   // Yahoo had put the stored days on the new shares before the split.
   assert.equal(joined(cut([bar(MONDAY, 0.95)], [on(MONDAY, 5)]), stored(1)), null);
