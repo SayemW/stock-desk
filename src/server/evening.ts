@@ -7,9 +7,10 @@ import { HttpError } from "./fetch.ts";
 import { bulk, putRight, rawRecent, repaired } from "./yahoo.ts";
 import { pack, unpack } from "./packed.ts";
 import { isLarge, openOn } from "./found-splits.ts";
-import { takeOpens, type AskFive } from "./opens.ts";
+import { isNear, takeOpens, type AskFive } from "./opens.ts";
 import { firstDifference, isCut, keepWhole, mayHavePaid, onTurn } from "../shared/catch-up.ts";
 import { readCloses } from "../shared/closes.ts";
+import { onNewShares, type Joined, type Stored } from "../shared/cut-join.ts";
 import { besideUrl, type BesideAnswer } from "../shared/beside.ts";
 import { canBe, widened, type RawBar, type RawStock } from "../shared/kept.ts";
 import { closedAt, newYork, sessionBefore } from "../shared/calendar.ts";
@@ -17,7 +18,7 @@ import { KEPT } from "../shared/past-day.ts";
 import { monthUrl, readSpark, SPARK_MOST, yahooName, withHead, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History, Split } from "../shared/types.ts";
 import { isSame } from "../shared/yahoo-chart.ts";
-import { hasVolume, NOT_KNOWN, wholeShares } from "../shared/volume.ts";
+import { hasVolume, NOT_KNOWN } from "../shared/volume.ts";
 
 /** Where prices come from; the tests have their own. */
 export interface Source {
@@ -25,7 +26,7 @@ export interface Source {
   /** The latest days of up to five stocks with their opens. */
   five: AskFive;
   /** Five years as Yahoo gives them, with the days that it has lost out of `stored`. */
-  whole(symbol: string, stored: readonly Bar[]): Promise<History>;
+  whole(symbol: string, stored: Stored | null): Promise<History | Joined>;
   /** With our corrections. A price far from the one before is asked about. */
   putRight(raw: History): Promise<History>;
 }
@@ -85,11 +86,8 @@ function readMonth(given: SparkAnswer, session: string) {
 
 /** Stored days on the shares of today, where a split has come since: a day that Yahoo has lost can then still be put in. */
 function sinceSplit(kept: RawStock | undefined, now: readonly Split[]): Bar[] {
-  const known = new Set(kept?.splits.map((s) => s.date)), later = now.filter((s) => !known.has(s.date));
-  return (kept?.bars ?? []).map(shown).map((b) => {
-    const by = later.reduce((product, s) => (s.date > b.time ? product * s.ratio : product), 1);
-    return by === 1 ? b : { ...b, open: b.open / by, high: b.high / by, low: b.low / by, close: b.close / by, volume: wholeShares(b.volume * by) };
-  });
+  const known = new Set(kept?.splits.map((s) => s.date));
+  return onNewShares((kept?.bars ?? []).map(shown), now.filter((s) => !known.has(s.date)));
 }
 
 /** Whether what was kept of a stock was another than what it is whole: its closes, or only its volumes. */
@@ -151,17 +149,29 @@ const isMended = (time: string, session: string): boolean => {
   return time > day;
 };
 
+/** So many are named with what went wrong; without a connection it would be all. */
+const NAMED = 20;
+function sayWithout(failed: ReadonlyMap<string, string>): void {
+  if (failed.size) console.log(`Not had whole: ${[...failed].slice(0, NAMED).map(([symbol, why]) => `${symbol} (${why})`).join(", ")}${failed.size > NAMED ? ` and ${failed.size - NAMED} more` : ""}`);
+}
+
 /** Fetches stocks whole, one by one, into the store of this machine and into `whole`. */
 async function takeWhole(some: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, source: Source, whole: Prices["whole"]): Promise<void> {
+  const failed = new Map<string, string>(), behind = new Set<string>();
   await download([...some], async (symbol) => {
-    const before = kept.get(symbol), got = await source.whole(symbol, before?.bars.map(shown) ?? []);
+    const before = kept.get(symbol), got = await source.whole(symbol, before ? { ...before, bars: before.bars.map(shown) } : null).catch((error: unknown) => { failed.set(symbol, (error as Error).message); throw error; });
+    failed.delete(symbol);
+    const isJoined = "isJoined" in got;
+    if (isJoined) behind.add(symbol);
     const days = got.bars.filter((b) => b.time <= session).map((b) => widened(b)), isAsGiven = days.every((b) => got.bars.includes(b) || !isMended(b.time, session));
     const all = { ...got, bars: keepWhole(days.filter((b) => canBe(raw(b))), sinceSplit(before, got.splits)) };
     if (!all.bars.length) throw new Error("No day of it can be used");
     const right = await source.putRight(all);
-    whole.set(symbol, unpack(pack({ bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: isAsGiven ? session : SOON })));
+    whole.set(symbol, unpack(pack({ bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: isAsGiven && !isJoined ? session : SOON })));
     return { ...right, bars: right.bars.slice(-KEPT) };
   }, { since: Infinity, progress: (done, of) => { if (done % 500 === 0 || done === of) console.log(`Whole: ${done} of ${of}`); } });
+  if (behind.size) console.log(`Their last days alone came, put behind the stored ones by a listed split or the close before: ${[...behind].join(", ")}`);
+  sayWithout(failed);
 }
 
 /** Holds what was kept of the stocks in their turn against what they are now. Says whether so many differ that all have to be looked at. */
@@ -201,9 +211,15 @@ async function daysNow(symbols: readonly string[], session: string, month: Sourc
   return { days, early };
 }
 
+/** The closing auction reaches Yahoo about 15 minutes after the bell, for all stocks within two minutes, and changes a third of the closes. */
+const SETTLED = 20 * 60_000;
+const settled = async (session: string) => {
+  const left = closedAt(session) + SETTLED - Date.now();
+  if (left > 0) await new Promise((go) => setTimeout(go, left));
+};
+
 /**
- * Minutes after the bell many closes still move, as the closing auction and the last trades come late. So the short answer is asked
- * once more: each new day gets what it says by now, and keeps its open. Gives the stocks of `whole` that have another close by now.
+ * Until then the closes are those of the last trades. So the short answer is asked once more: each new day gets what it says by now, and keeps its open. Gives the stocks of `whole` that have another close by now.
  */
 async function settle(session: string, { whole, changed }: Prices, month: Source["month"]): Promise<string[]> {
   const { days, early } = await daysNow([...changed.keys(), ...whole.keys()], session, month), far: string[] = [];
@@ -218,12 +234,12 @@ async function settle(session: string, { whole, changed }: Prices, month: Source
   return far.filter((symbol) => whole.has(symbol));
 }
 
-/** The opens, with the closes asked for before them, as one is taken only beside the same close, and after them, as they take minutes. */
+/** The opens, which take minutes, and after them the closes once more, not before they are the auction's. */
 async function takeSettled(session: string, kept: ReadonlyMap<string, RawStock>, prices: Prices, source: Source): Promise<void> {
   // The round has all of its prices by now. Asking again only makes them better, so it goes on without where Yahoo refuses.
   const again = (what: () => Promise<void>) => what().catch((error: unknown) => console.log(`::warning::Not all closes could be asked for once more: ${(error as Error).message}`));
-  await again(async () => void await settle(session, prices, source.month));
-  await takeOpens(prices.changed, session, source.five);
+  await takeOpens(prices.changed, session, source.five, isNear);
+  await settled(session);
   await again(async () => takeWhole(await settle(session, prices, source.month), session, kept, source, prices.whole));
 }
 

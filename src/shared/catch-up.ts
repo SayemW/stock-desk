@@ -19,6 +19,13 @@ const FEW = 10;
 export const isCut = (bars: readonly { time: string }[], firstTrade: string | null | undefined): boolean =>
   !!firstTrade && bars.length > 0 && bars.length < KEPT - FEW && daysBetween(firstTrade, bars[0]!.time) > LATE;
 
+/**
+ * Whether what is `stored` of a stock has the days that a cut answer lacks, and is of these days itself. Yahoo has no more of some for
+ * good: such a stock has none stored either, or would keep its old price for ever.
+ */
+export const hasOlder = (stored: readonly { time: string }[], bars: readonly { time: string }[]): boolean =>
+  stored.length > 0 && bars.length > 0 && daysBetween(stored[0]!.time, bars[0]!.time) > LATE && daysBetween(stored.at(-1)!.time, bars.at(-1)!.time) <= LATE;
+
 /** What one stock lacks. */
 export interface Lack {
   /** Sessions after its last whole day; Infinity where a month doesn't reach that day. */

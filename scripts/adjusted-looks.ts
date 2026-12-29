@@ -1,4 +1,4 @@
-// Four looks at the adjusted earnings for a human, after the releases are read in another way: what stands out can be
+// Looks at the adjusted earnings for a human, after the releases are read in another way: what stands out can be
 // a mistake of ours or simply so. Nothing is left out by them, and the page doesn't know them.
 import type { DatabaseSync } from "node:sqlite";
 import { named } from "./adjusted-behind.ts";
@@ -31,6 +31,35 @@ function ofYearBefore(list: readonly AdjustedQuarter[], official: readonly Offic
 
 const threeAlike = (list: readonly AdjustedQuarter[]) => list.flatMap((q, i) => (i + 2 < list.length && [1, 2].every((n) => list[i + n]!.now === q.now) ? [q.end] : []));
 
+type Figures = readonly Pick<AdjustedQuarter, "end" | "now">[];
+const at = (list: Figures, end: string) => list.find((one) => Math.abs(daysBetween(one.end, end)) <= NEAR);
+
+/** Whether all that's in both changed by one factor, as after a split: also the figures that stay as they are count, and with one of them it's none. */
+function isScaled(lists: readonly (readonly [Figures, Figures])[]): boolean {
+  const by = lists.flatMap(([was, is]) => was.flatMap((one) => { const now = at(is, one.end); return now && one.now ? [now.now / one.now] : []; }));
+  return by.length > 1 && by.every((one) => one > 0 && Math.abs(one - 1) > 0.02 && Math.abs(one / by[0]! - 1) < 0.02);
+}
+
+/** The figures of `was` that are gone or have another value in `is`. With a newer one the oldest go by themselves. */
+function moved(was: Figures, is: Figures, scaled: boolean): string[] {
+  const ends = is.map((one) => one.end).sort(), came = ends.length > 0 && was.every((one) => daysBetween(one.end, ends.at(-1)!) > NEAR);
+  return was.flatMap(({ end, now }) => {
+    const there = at(is, end);
+    if (!there) return came && end < ends[0]! ? [] : [`${end} ${now} gone`];
+    return scaled || same(there.now, now) ? [] : [`${end} ${now} > ${there.now}`];
+  });
+}
+
+/** Every company with a figure that was shown before and is gone or another now, each by name: none is cut off. */
+function movedIn(before: Shown, now: Shown): string {
+  const lines = [...before].flatMap(([symbol, was]) => {
+    const is = now.get(symbol), quarters = [quartersOf(was), is ? quartersOf(is) : []] as const, years = [was.years, is?.years ?? []] as const, scaled = isScaled([quarters, years]);
+    const all = [...moved(...quarters, scaled), ...moved(...years, scaled).map((one) => `year ${one}`)];
+    return all.length ? [`    ${symbol}: ${all.join(", ")}`] : [];
+  });
+  return [`  companies with figures gone or changed since the last build: ${lines.length}`, ...lines].join("\n");
+}
+
 /** `before`: what was shown before the releases were read. `official`: a company's quarters and years as filed. */
 export function looks(before: Shown, now: Shown, official: (symbol: string) => { quarters: readonly Official[]; years: readonly Official[] } | null): string {
   const found = (look: (one: AdjustedEps, symbol: string) => readonly string[]) => named([...now].flatMap(([symbol, one]) => {
@@ -47,6 +76,7 @@ export function looks(before: Shown, now: Shown, official: (symbol: string) => {
     })}`,
     `  three quarters in a row the same: ${found((one) => threeAlike(quartersOf(one)))}`,
     `  had some before and none now: ${named(lost)}`,
+    movedIn(before, now),
   ].join("\n");
 }
 

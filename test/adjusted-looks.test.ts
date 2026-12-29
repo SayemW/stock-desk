@@ -15,7 +15,7 @@ const company = (values: (number | null)[], year?: number): AdjustedEps => {
 const NAMES = ["a year smaller than three", "equal to the official", "three quarters in a row", "had some before"];
 const told = (before: string[], now: Record<string, AdjustedEps>, db = new DatabaseSync(":memory:")) => {
   db.exec("CREATE TABLE IF NOT EXISTS companies (symbol TEXT, data TEXT)");
-  const lines = looks(new Map(before.map((s) => [s, company([1])])), new Map(Object.entries(now)), officialIn(db)).split("\n").slice(1);
+  const lines = looks(new Map(before.map((s) => [s, company([1])])), new Map(Object.entries(now)), officialIn(db)).split("\n").slice(1, 5);
   return lines.map((line, i) => { assert.ok(line.includes(NAMES[i]!)); return line.slice(line.lastIndexOf(": ") + 2); });
 };
 
@@ -36,4 +36,21 @@ test("a figure that is the official one of the year before stands out where noth
 
 test("three alike in a row, and a company that lost all it had", () => {
   assert.deepEqual(told(["KDP", "RHLD"], { RHLD: company([0.69, 0.69, 0.69, 0.1]), TWO: company([0.69, 0.69, 0.1]) }).slice(2), ["1 (RHLD 2026-09-30)", "1 (KDP)"]);
+});
+
+test("each figure that's gone or changed is told by name, but for what a new quarter or a split does by itself", () => {
+  const seven = [0.65, 0.6, 0.55, 0.5, 0.62, 0.48, 0.4];
+  const moved = (was: AdjustedEps, is?: AdjustedEps) =>
+    looks(new Map([["LMAT", was]]), new Map(is ? [["LMAT", is]] : []), () => null).split("\n").slice(5).map((line) => line.trim());
+  const none = ["companies with figures gone or changed since the last build: 0"], one = none[0]!.replace(": 0", ": 1");
+  assert.deepEqual(moved(company(seven, 2.38), company(seven, 2.38)), none);
+  assert.deepEqual(moved(company([0.65, null, null, null, 0.62], 2.38)), [one, "LMAT: 2026-09-30 0.65 gone, 2025-09-30 0.62 gone, year 2025-12-31 2.38 gone"]);
+  assert.deepEqual(moved(company(seven, 1.08), company([null, ...seven.slice(1, 6), 0.41], 4.54)), [one, "LMAT: 2026-09-30 0.65 gone, 2025-03-31 0.4 > 0.41, year 2025-12-31 1.08 > 4.54"]);
+  // A new quarter, and the oldest one out of reach.
+  assert.deepEqual(moved(company([null, ...seven.slice(1)]), company(seven.slice(0, 6))), none);
+  assert.deepEqual(moved(company([null, ...seven.slice(1)]), company([0.65, null, ...seven.slice(2, 6)])), [one, "LMAT: 2026-06-30 0.6 gone"]);
+  // A small change beside others that stay is no split.
+  assert.deepEqual(moved(company([3.97, 3.9, 3.8], 10.29), company([4.01, 3.9, 3.8], 10.34)), [one, "LMAT: 2026-09-30 3.97 > 4.01, year 2025-12-31 10.29 > 10.34"]);
+  // A split, one for two.
+  assert.deepEqual(moved(company(seven, 2.38), company(seven.map((v) => v / 2), 1.19)), none);
 });

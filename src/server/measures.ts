@@ -23,7 +23,7 @@ import { expectedResults, latestResults, resultsValues } from "../shared/results
 import { percentChange } from "../shared/series.ts";
 import { alike, hasAdjusted, officialOnly, withAdjusted } from "../shared/shown-eps.ts";
 import { COMPANY_ONLY, pick, readAsked, readScreen, screen, values as valuesOf, type Stocks } from "../shared/stocks.ts";
-import { lossKey, officialKey, type ScreenResult, type Snapshot, type TableValues, type StockValues, type Value } from "../shared/measure-types.ts";
+import { lossKey, officialKey, yearKey, type ScreenResult, type Snapshot, type TableValues, type StockValues, type Value } from "../shared/measure-types.ts";
 import type { AdjustedEps, Bar, Company, History, SymbolInfo } from "../shared/types.ts";
 
 /** By the earnings that are shown, and by the official ones. */
@@ -153,7 +153,7 @@ function measure(info: SymbolInfo, bars: Bar[], company: Company | undefined, { 
     marketValue: n.marketValue, shares: n.shares, priceEarnings: n.priceEarnings, priceSales: n.priceSales,
     epsGrowth: n.epsGrowth, salesGrowth: n.salesGrowth, netMargin: n.netMargin, operatingMargin: n.operatingMargin,
     grossMargin: n.grossMargin, returnOnEquity: n.returnOnEquity, debtToEquity: n.debtToEquity, beta: n.beta,
-    dividendYield: n.dividendYield,
+    dividendYield: n.dividendYield, ...(n.isYearMargin && { [yearKey("netMargin")]: true }),
   });
   Object.assign(values, officialValues(shown, values, n.official, today));
   return { ...stock, earned: { shown: yearsEarnings(shown, n.shares, today), official: yearsEarnings(company, n.shares, today) } };

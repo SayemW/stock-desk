@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { barsOf } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
-import { takeEvening, type Source } from "../src/server/evening.ts";
+import { takeAll, takeEvening, type Source } from "../src/server/evening.ts";
 import { HttpError } from "../src/server/fetch.ts";
 import { repaired } from "../src/server/yahoo.ts";
 import type { BesideAnswer } from "../src/shared/beside.ts";
@@ -93,6 +93,33 @@ test("minutes after the bell the closes that still move are the later ones at th
   assert.equal(asked.months, 5);
 });
 
+test("an open is had where the close moved between the two questions, but not where the two may be on other shares", async () => {
+  const [moved, split] = [names[3]!, names[4]!], last = (s: string) => yahoo.get(s)!.bars.at(-1)!, open = last(moved).open;
+  let isAsked = false;
+  await takeEvening(names, SESSION, keptOf(), "first", { ...source, five: (some) => {
+    if (!isAsked) {
+      change(moved, (all) => all.with(-1, { ...last(moved), close: last(moved).close * 1.02 }));
+      change(split, (all) => all.with(-1, { ...last(split), open: last(split).open / 1.05, close: last(split).close / 1.05 }));
+    }
+    isAsked = true;
+    return source.five(some);
+  } });
+  assert.deepEqual([barsOf(moved).at(-1)!.open, barsOf(moved).at(-1)!.close], [open, last(moved).close]);
+  assert.equal(barsOf(split).at(-1)!.open, 0);
+});
+
+test("the closes are asked for once more 20 minutes after the bell, or at once where it's later already", async (t) => {
+  const waited: number[] = [], wait = async (after: string) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${SESSION}T${after}Z`) });
+    await takeEvening(names, SESSION, keptOf(), "first", source);
+    t.mock.timers.reset();
+  };
+  t.mock.method(globalThis, "setTimeout", (then: () => void, ms: number) => (waited.push(ms), setImmediate(then)));
+  await wait("21:14:00");
+  await wait("21:22:00");
+  assert.deepEqual(waited, [6 * 60_000]);
+});
+
 test("where Yahoo refuses to be asked once more, the first round goes on with the closes that it has", async (t) => {
   // It waits a minute before it asks again.
   t.mock.method(globalThis, "setTimeout", (then: () => void) => setImmediate(then));
@@ -139,7 +166,7 @@ test("a day that Yahoo has lost stays, for a stock whole too, and nobody is aske
   for (const s of names) change(s, (all) => all.filter((b) => b.time !== lost));
   const { whole, changed } = await takeEvening(names, SESSION, kept, "evening", { ...source, whole: async (symbol, stored) => {
     // As withLostDays does it.
-    const got = await source.whole(symbol, stored), day = stored.find((b) => b.time === lost)!;
+    const got = await source.whole(symbol, stored), day = stored!.bars.find((b) => b.time === lost)!;
     return { ...got, bars: [...got.bars, day].sort((a, b) => a.time.localeCompare(b.time)) };
   } });
   assert.deepEqual([whole.size, changed.size], [5, 95]);
@@ -287,6 +314,14 @@ test("a latest close that Yahoo has only in the head of its answer is taken from
   // One whose head can't be that day's is asked for by itself.
   const odd = await takeEvening(names, SESSION, keptOf(), "evening", night((s) => (s === "SBC" ? 2 : 1) * closeOf(s)));
   assert.ok(odd.whole.has("SBC") && !odd.whole.has("SBD"));
+});
+
+test("one that can't be had whole goes on as it was, and the log names it with the reason", async (t) => {
+  const lines: string[] = [], whole: Source["whole"] = async (symbol, stored) => { if (symbol === "SBC") throw new Error("Only the days since 2026-12-22 came"); return source.whole(symbol, stored); };
+  t.mock.method(console, "log", (line: string) => { lines.push(line); });
+  await takeAll(names, SESSION, keptOf(), { ...source, whole });
+  assert.ok(lines.includes("Not had whole: SBC (Only the days since 2026-12-22 came)"), lines.join("\n"));
+  assert.ok(barsOf("SBC").length > 0);
 });
 
 test("a stock kept without its older days is fetched whole, though its last closes are right", async () => {

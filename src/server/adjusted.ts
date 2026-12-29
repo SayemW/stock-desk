@@ -2,7 +2,7 @@
 // Kept is what each release said of each period, so that a new one is read by itself, and the others aren't again.
 import { bulkSplits } from "./bulk.ts";
 import { db } from "./db.ts";
-import { growthFrom, type Growth, type Reading } from "./release-growth.ts";
+import { growthFrom, REACH, type Growth, type Reading } from "./release-growth.ts";
 import { announcements, fetchText, fiscalNumber, quarterOf, readQuarter, sinceSplit, times, type Filing, type Known, type ReleaseRow } from "./releases.ts";
 import { companyFinancials, fetchFacts, filingState } from "./sec.ts";
 import { keepingStatements } from "./release-statements.ts";
@@ -13,16 +13,14 @@ import { onSameShares } from "../shared/share-basis.ts";
 import type { AdjustedEps, Period, Split } from "../shared/types.ts";
 
 /** Raised when releases are read better, so that each company's are read once more. */
-export const READER = 6;
+export const READER = 8;
 /** What these kept is still good, but for the companies with a reading that `isDoubtful`. */
-const STILL_GOOD: readonly unknown[] = [1, 2, 3, 4, 5];
+const STILL_GOOD: readonly unknown[] = [1, 2, 3, 4, 5, 6, 7];
 
 /** The latest quarters, for the rating. */
 const QUARTERS = 4;
 /** The quarters before those, and full years: each beside the year before as its own release has it, which may be given anew there. */
 const OLDER = 8, YEARS_BACK = [0, 1, 2, 3], YEAR = 365.25;
-/** Releases as old as the four quarters three years before need, and the time to report them. */
-const REACH = 1700;
 const NEAR = 11;
 /** The newest release is older than this: the company has stopped reporting, or files elsewhere. */
 const LATE = 200;
@@ -63,6 +61,8 @@ export interface Kept {
   years?: Row[];
   /** The newest report came without a release: until this day one is looked for without a new filing of results. */
   until?: string;
+  /** How many days back its releases were looked for; not there in what was kept while that was 1,700. */
+  reach?: number;
 }
 
 /** Where everything comes from; the tests have their own. */
@@ -200,7 +200,7 @@ export async function readAdjusted(symbol: string, cik: number, before: Kept | n
   const rows = await latestRows(symbol, ask, byQuarter);
   const kept = empty(rows.length ? "" : "no results release in its filings", today, splits);
   const late = rows.length && daysBetween(rows[0]!.quarter!, ends.at(-1)!) > NEAR ? { until: daysAfter(today, AFTERWARDS) } : {};
-  return { kept: { ...kept, said, rows, ...await further(), ...late }, read: count() };
+  return { kept: { ...kept, said, rows, ...await further(), ...late, reach: REACH }, read: count() };
 
   async function further(): Promise<Pick<Kept, "growth" | "older" | "years"> & { rows?: Row[] }> {
     // Without an adjusted figure in any of them there is nothing to compare with the years before.
@@ -242,7 +242,7 @@ const isOfFirst = ({ pair, official, how }: Said) => how.startsWith("not sure: i
 const isOfThird = ({ how, official }: Said) => how.endsWith("no row was found") && official.now !== null;
 
 const isDoubtful = (reader: unknown) => (one: Said) =>
-  reader !== READER && reader !== 5 && reader !== 4 && (reader === 3 ? isOfThird(one) : isFromText(one) || (reader === 1 && isOfFirst(one)));
+  ![READER, 7, 6, 5, 4].includes(Number(reader)) && (reader === 3 ? isOfThird(one) : isFromText(one) || (reader === 1 && isOfFirst(one)));
 
 /** What is kept in a row of the table; null if it's to be read again. */
 function keptIn(row: Record<string, unknown> | undefined): Kept | null {
@@ -267,10 +267,13 @@ function isOpen({ rows, older = [] }: Kept): (one: Said) => boolean {
  */
 const isOpenOfFifth = ({ how }: Said) => how.startsWith("not sure") || how.includes("One side only") || /\bfee[- ]related\b/i.test(how);
 
+/** What the seventh and the eighth reader may read otherwise than the sixth: what was left open, and what a sentence gave. */
+const isOpenOfSixth = ({ how }: Said) => how.startsWith("not sure") || how.includes("a sentence");
+
 /** Without the releases that are to be read once more by themselves. Until then all that was kept is still shown. */
 function withoutOpen(kept: Kept, reader: unknown): Kept {
   if (reader === READER) return kept;
-  const open = reader === 5 ? isOpenOfFifth : isOpen(kept), said = Object.entries(kept.said).filter(([, one]) => !open(one));
+  const open = reader === 7 || reader === 6 ? isOpenOfSixth : reader === 5 ? isOpenOfFifth : isOpen(kept), said = Object.entries(kept.said).filter(([, one]) => !open(one));
   return said.length === Object.keys(kept.said).length ? kept : { ...kept, said: Object.fromEntries(said) };
 }
 
@@ -286,8 +289,11 @@ function outcomeOf({ rows }: Pick<Kept, "rows">): Outcome {
   return rows.some((r) => r.how.startsWith("not sure")) ? "not sure" : "no adjusted EPS";
 }
 
+/** Whether the growth lacks a release that wasn't looked for that far back. */
+const isShort = ({ growth, reach = 0 }: Kept) => reach < REACH && /: none; \d+ months to /.test(growth.how);
+
 /** Whether nothing more is to be read without a new filing. */
-const isWhole = ({ older, until }: Kept, today: string) => older !== undefined && (until === undefined || today > until);
+const isWhole = (kept: Kept, today: string) => kept.older !== undefined && !isShort(kept) && (kept.until === undefined || today > kept.until);
 
 /**
  * Brings one company up to date and says how it ended. Without a new filing, SEC isn't asked for more
@@ -328,7 +334,7 @@ export function sure(kept: Kept, splits: readonly Split[]): Kept {
 export function* stored(): Generator<[symbol: string, kept: Kept, open: boolean]> {
   for (const row of db.prepare("SELECT symbol, reader, data FROM adjusted ORDER BY symbol").iterate()) {
     const kept = keptIn(row);
-    if (kept) yield [String(row.symbol), kept, withoutOpen(kept, row.reader) !== kept];
+    if (kept) yield [String(row.symbol), kept, withoutOpen(kept, row.reader) !== kept || isShort(kept)];
   }
 }
 

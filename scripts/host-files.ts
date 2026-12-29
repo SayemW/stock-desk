@@ -2,6 +2,7 @@
 //   node scripts/host-files.ts NIGHT_DIR NAME      after `npm run build` and `scripts/ready.ts NIGHT_DIR`
 // Only this night's set: a page that is open from before begins anew with it when it misses a file.
 import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { NIGHT_NAME } from "../src/shared/ready.ts";
 import { PAGE_RULES, STREAM_PAGE, STREAM_RULES } from "../src/shared/page-rules.ts";
 import { BUILD, isCopied } from "./page.ts";
 
@@ -39,7 +40,7 @@ export function putPage(): number {
 
 /** One night's files, for the Worker that has nothing else and no address. */
 export function putNight(night: string, name: string): number {
-  if (!/^\d{4}-\d\d-\d\d-[\w-]{1,30}$/.test(name)) throw new Error("A night's name is its day and the time it was made, as in 2026-12-22-f1-2230");
+  if (!NIGHT_NAME.test(name)) throw new Error("A night's name is its day and the moment it was made, as in 2026-12-24-f1-2026-12-26T095934123Z");
   rmSync(NIGHT_FILES, { recursive: true, force: true });
   mkdirSync(`${NIGHT_FILES}/n`, { recursive: true });
   cpSync(night, `${NIGHT_FILES}/n/${name}`, { recursive: true });

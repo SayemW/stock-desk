@@ -89,6 +89,27 @@ test("what was kept before the older ones were read gets them once, and the rest
   assert.deepEqual([adjustedOf("ONE"), outcomes().get("ONE")], [whole, "read"]);
 });
 
+test("a growth that lacks a release from before the old reach gets it once, and what was read isn't read again", async () => {
+  // Without a readable full year it adds up quarters, the first of them 15 before the newest.
+  const all = company(17), older = [3, 2].map((i) => ({ accn: `0000000001-00-00000${i}`, filed: dayBefore(ends[i]!, -20) })), filings = [...await all.source.filings(), ...older];
+  const from = (list: typeof filings) => ({ ...all.source, filings: async () => { all.asked.push("filings"); return list; }, text: async (url: string) => (await all.source.text(url)).replace("Year Ended", "Six Months Ended") });
+  const asked = async (list = filings) => { all.asked.length = 0; await bringUpToDate("ONE", from(list)); return [...all.asked]; };
+  const change = (by: (kept: { reach?: number; growth: { how: string } }) => void) => { const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted").get()!.data)) as Parameters<typeof by>[0]; by(kept); db.prepare("UPDATE adjusted SET data = ?").run(JSON.stringify(kept)); };
+  await asked(filings.slice(0, -1));
+  assert.equal(adjustedOf("ONE")!.growth, null);
+  assert.deepEqual(await asked(), []);
+  change((kept) => { delete kept.reach; });
+  assert.equal(outcomes().size, 0);
+  assert.deepEqual(await asked(), ["filings", "02", "03", "04", "05"]);
+  const { now, then } = adjustedOf("ONE")!.growth!;
+  assert.deepEqual([now, then], [Number(two(sum(17, adjusted))), Number(two(sum(5, adjusted)))]);
+  // One that has its growth, or lacks it for another reason, isn't looked for again.
+  change((kept) => { delete kept.reach; });
+  assert.deepEqual([outcomes().size, await asked()], [1, []]);
+  change((kept) => { kept.growth.how = "no results release of late"; });
+  assert.deepEqual([outcomes().size, await asked()], [1, []]);
+});
+
 test("a release that comes after its quarter's report is looked for during a week", async () => {
   const { source } = company(17), all = await source.filings(), day = (n: number) => dayBefore(new Date().toISOString().slice(0, 10), -n);
   let filings = all.slice(1), looked = 0;
@@ -196,7 +217,7 @@ test("of the third reader's a release that was left open is read again, and one 
     return outcomes().size;
   };
   const none = "not sure: it speaks of adjusted EPS but no row was found";
-  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(6, none, 1.37)], [0, 0, 1, 0, 1]);
+  assert.deepEqual([as(3, none, 1.37), as(3, none, null), as(3, "In the text: Adjusted EPS", 1), as(2, none, null), as(8, none, 1.37)], [0, 0, 1, 0, 1]);
 });
 
 test("what the fourth reader left open is read once more by itself, and shown until then", async () => {
@@ -213,11 +234,13 @@ test("what the fourth reader left open is read once more by itself, and shown un
     assert.equal(await bringUpToDate("ONE", again.source), "read");
     assert.deepEqual([again.asked, outcomes().size], [["filings", "16"], 1]);
   }
-  as(6, { how: "not sure: several adjusted figures" });
+  as(8, { how: "not sure: several adjusted figures" });
   assert.equal(outcomes().size, 1);
   // Of the fifth's also what a sentence gave, but not what only equals the official figure.
-  const open = (how: string, pair = one.pair) => (as(5, { how, pair }), outcomes().size === 0);
+  const open = (how: string, pair = one.pair, reader = 5) => (as(reader, { how, pair }), outcomes().size === 0);
   assert.deepEqual([open("In the text: One side only: a sentence"), open("One side only: Adjusted EPS"), open("not sure: no date"), open("Fee-Related Earnings per Adjusted Share"), open("Adjusted: Diluted EPS", one.official), open("Adjusted diluted EPS")], [true, true, true, true, false, false]);
+  // Of the sixth's what a sentence gave and what was left open.
+  for (const reader of [6, 7]) assert.deepEqual(["In the text: One side only: a sentence: Adjusted EPS", "not sure: no date", "One side only: Adjusted EPS", "Adjusted diluted EPS"].map((how) => open(how, one.pair, reader)), [true, true, false, false]);
 });
 
 test("adjusted figures many times the official ones in every quarter aren't taken, and aren't read again for it", async () => {

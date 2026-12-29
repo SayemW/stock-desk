@@ -1,10 +1,11 @@
 // The Checklist panel: the stock on the chart against a list of rules, one of ours or a saved screen.
 import { IN, ruleKey, meets, pack, overPeriod } from "../shared/measures.ts";
-import type { StockValues, Rule } from "../shared/measure-types.ts";
+import { yearKey, type StockValues, type Rule } from "../shared/measure-types.ts";
 import { READY_LISTS } from "../shared/ready-lists.ts";
 import { own } from "./keep.ts";
 import { describe, checklistValue } from "./screen-rules.ts";
 import { api } from "./api.ts";
+import { YEAR } from "./eps-mark.ts";
 import { el } from "./format.ts";
 import { aFund } from "./fund-word.ts";
 import { section, wideButton } from "./panel-parts.ts";
@@ -22,7 +23,7 @@ export function checked(rules: Rule[], values: StockValues["values"]) {
     if (met) count++;
     const [mark, said, look] = value === null ? ["–", "No figure", ""] : met ? ["✓", "Met", "up"] : ["×", "Not met", "down"];
     const row = el("li", "", typeof value === "number" ? { title: String(value) } : {});
-    row.append(el("i", mark, { class: look, role: "img", "aria-label": said, title: said }), el("span", describe(rule).replace(/ · (?=[≥≤])/, " ")), el("b", value === null ? "—" : checklistValue(rule, value)));
+    row.append(el("i", mark, { class: look, role: "img", "aria-label": said, title: said }), el("span", describe(rule).replace(/ · (?=[≥≤])/, " ")), el("b", value === null ? "—" : (values[yearKey(rule.measure)] ? YEAR : "") + checklistValue(rule, value)));
     list.append(row);
   }
   return { list, count };
