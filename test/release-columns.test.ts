@@ -53,6 +53,15 @@ test("where a sentence says the figure of the slides too, the reading says so, a
   assert.equal(isSaidToo(of(slides).how), false);
 });
 
+test("a row that ends in 'Basic' is of basic shares, whatever stands before it", () => {
+  const first = { end: "2025-03-31", number: 1 }, heads = "1Q'24 1Q'25 Net revenues $ 6 $ 10 Diluted figures leave out the warrants. Adjusted income (loss) per share attributable to common shareholders";
+  assert.deepEqual(read(`${heads} Basic $ (0.23) $ 0.12 Diluted $ (0.23) $ (0.10) end`, first), NONE);
+  assert.deepEqual(read(`${heads} Basic and diluted $ (0.23) $ (0.12) end`, first), { now: -0.12, before: -0.23 });
+  assert.deepEqual(read(`${heads} Diluted and basic $ (0.23) $ (0.12) end`, first), { now: -0.12, before: -0.23 });
+  const row = "Diluted figures leave out the warrants. Adjusted loss per share, Basic $ (0.30) $ (0.37) 1", official = { now: -1.05, before: -0.25 };
+  assert.deepEqual(read(`Diluted loss per share $ (0.25) $ (1.05) 9 ${row} end`, { official }), NONE);
+});
+
 test("where a table has the row, the text around it isn't read by headings", () => {
   const row = "<tr><td>Adjusted diluted EPS</td><td>1.56</td><td>1.40</td></tr>";
   assert.deepEqual(read(`<p>Reconciliation of fourth quarter guidance:</p><table><tr><td></td><td>Q3 2026</td><td>Q3 2025</td></tr>${row}</table>`), NONE);

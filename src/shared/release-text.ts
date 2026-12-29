@@ -77,6 +77,10 @@ const HOPED = /\b(?:guidance|outlook)\b|\blow high\b/gi, EARNED = /\bmonths\b|\b
 const lastOf = (text: string, words: RegExp) => [...text.matchAll(words)].at(-1)?.index ?? -1;
 const isHoped = (before: string) => lastOf(before, HOPED) > lastOf(before, EARNED);
 
+/** What stands right before the figures says of which shares they are: "Adjusted diluted figures … per share: Basic". */
+const OF_BASIC = /(?<!\b(?:and|or)\s|[&/]\s?)\bbasic\W*(?:\(\d\))?$/i;
+const isOfBasic = (label: string, kind: Kind) => kind.diluted === false || OF_BASIC.test(label);
+
 type Kind = NonNullable<ReturnType<typeof rowKind>>;
 type Meant = Row & { kind: Kind; at: number };
 
@@ -99,7 +103,7 @@ function placesBeside(row: Meant, officials: readonly Meant[], now: number, befo
 export function pairInText(text: string, known: Known): { pair: { now: number; before: number }; label: string } | null {
   const { now, before } = known;
   if (now === null || before === null || same(now, before)) return null;
-  const rows = rowsOf(text).flatMap((row, at): Meant[] => { const kind = rowKind(row.label); return kind && kind.diluted !== false ? [{ ...row, kind, at }] : []; });
+  const rows = rowsOf(text).flatMap((row, at): Meant[] => { const kind = rowKind(row.label); return kind && !isOfBasic(row.label, kind) ? [{ ...row, kind, at }] : []; });
   const officials = rows.filter((r) => r.kind.basis === "official");
   const found = rows.filter((r) => r.kind.basis === "adjusted" && !isHoped(r.before)).flatMap((row) => placesBeside(row, officials, now, before).flatMap(({ at, then }) => {
     const pair = { now: row.values[at]!, before: row.values[then]! };
@@ -119,7 +123,7 @@ export function pairUnder(text: string, asked: Parameters<typeof placesUnder>[2]
   const words = wordsIn(text);
   const found = rowsOf(text).flatMap((row) => {
     const kind = rowKind(row.label);
-    if (kind?.basis !== "adjusted" || kind.diluted === false || isHoped(row.before)) return [];
+    if (kind?.basis !== "adjusted" || isOfBasic(row.label, kind) || isHoped(row.before)) return [];
     const places = placesUnder(words.slice(Math.max(0, row.from - OVER), row.from).join(" "), row.values.length, asked);
     return places ? [{ pair: { now: row.values[places.at]!, before: row.values[places.then]! }, label: row.label, narrower: kind.narrower }] : [];
   });
