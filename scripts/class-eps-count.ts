@@ -2,7 +2,7 @@
 // that lack some, kept on the machine of the run, and read there by the code of a branch. The app and the builds don't use it.
 //   SEC_CONTACT=<address> DATA_DIR=<empty folder> node scripts/class-eps-count.ts get COMPANIES.sqlite DIR
 //   DATA_DIR=<another empty folder> node scripts/class-eps-count.ts read COMPANIES.sqlite DIR OUT.jsonl CODE
-// The second has no address. CODE is a checkout's folder; each code is read with in a process and a DATA_DIR of its own, as
+// With COMPANIES="V KKR" only those. The second has no address. CODE is a checkout's folder; each code is read with in a process and a DATA_DIR of its own, as
 // what one keeps of a report would be taken for the other's.
 // The log is public: it gives counts and symbols, and never an error's own text.
 import { createHash } from "node:crypto";
@@ -19,7 +19,8 @@ import type { Company, Period, Split } from "../src/shared/types.ts";
 /** What a rating reads: the latest four quarters and two years. */
 const QUARTERS = 4, YEARS = 2;
 /** So many reports of a company, the newest first, and none older: the branch reads four, from abroad six, and those of the last days only later. */
-const MOST = 6, REACH = 500 * 86_400_000;
+const DAY = 86_400_000, MOST = 6, REACH = 500 * DAY;
+const THREE_YEARS = 3 * 365.25 * DAY, NEAR = 40 * DAY;
 /** The build of the evening needs SEC for itself. */
 const LONGEST = 40 * 60_000;
 const PER_SHARE = /^(?:EarningsPerShare(?:Diluted|BasicAndDiluted|Basic)|NetIncomeLossNetOfTaxPerOutstandingLimitedPartnershipUnitDiluted|(?:Diluted|BasicAndDiluted|Basic)EarningsLossPerShare)$/;
@@ -39,12 +40,13 @@ export function wantedIn(db: DatabaseSync): Wanted[] {
 
 interface Filings { form: string[]; accessionNumber: string[]; reportDate: string[]; primaryDocument: string[]; isInlineXBRL: number[] }
 
-/** The own files of a company's newest reports, but for those that give earnings per share for the company as a whole. */
+/** The own files of a company's newest reports and of its yearly one of three years before the newest, but for those that give earnings per share for the company as a whole. */
 export function filesWanted(cik: number, { form, accessionNumber, reportDate, primaryDocument, isInlineXBRL }: Filings, facts: CompanyFacts, now = Date.now()): string[] {
   const labels = ACCOUNTS.flatMap((names) => Object.entries(facts.facts?.[names] ?? {})).filter(([label]) => PER_SHARE.test(label));
   const gives = new Set(labels.flatMap(([, { units }]) => Object.values(units).flatMap((list) => list.map((f) => f.accn))));
-  const all = form.flatMap((name, i) => (/^(?:10-[QK]|20-F|40-F)$/.test(name) && isInlineXBRL[i] && !gives.has(accessionNumber[i]!) && now - Date.parse(reportDate[i]!) < REACH ? [i] : []));
-  return all.sort((a, b) => reportDate[b]!.localeCompare(reportDate[a]!)).slice(0, MOST).map((i) => ownFile(cik, accessionNumber[i]!, primaryDocument[i]!).url);
+  const all = form.flatMap((name, i) => (/^(?:10-[QK]|20-F|40-F)$/.test(name) && isInlineXBRL[i] && !gives.has(accessionNumber[i]!) ? [i] : [])).sort((a, b) => reportDate[b]!.localeCompare(reportDate[a]!));
+  const yearly = all.filter((i) => form[i] !== "10-Q"), older = yearly.filter((i) => Math.abs(Date.parse(reportDate[yearly[0]!]!) - Date.parse(reportDate[i]!) - THREE_YEARS) <= NEAR).slice(0, 1);
+  return [...all.filter((i) => now - Date.parse(reportDate[i]!) < REACH).slice(0, MOST), ...older].map((i) => ownFile(cik, accessionNumber[i]!, primaryDocument[i]!).url);
 }
 
 const placeOf = (dir: string, url: string) => join(dir, `${createHash("sha256").update(url).digest("hex")}.gz`);
@@ -139,7 +141,8 @@ async function read(companies: Wanted[], dir: string, out: string, code: string)
 if (import.meta.main) {
   const [what, stored, dir, out, code] = process.argv.slice(2);
   if (!stored || !dir) throw new Error("Say what to do, the companies and the folder");
-  const companies = wantedIn(new DatabaseSync(stored, { readOnly: true }));
+  const only = new Set((process.env.COMPANIES ?? "").split(/\s+/).filter(Boolean));
+  const companies = wantedIn(new DatabaseSync(stored, { readOnly: true })).filter(({ symbol }) => !only.size || only.has(symbol));
   if (what === "get") await get(companies, dir);
   else if (what === "read" && out && code) await read(companies, dir, out, code);
   else throw new Error("get COMPANIES DIR, or read COMPANIES DIR OUT CODE");
