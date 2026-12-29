@@ -1,6 +1,6 @@
 // Brings the stored prices of the app at home up to date with few requests. What a stock lacks is read from its stored
 // days each time, so it doesn't matter where the last run stopped.
-import { barsOf, download, isNone, keptPrices, saveBars, saveFilled, SETTLED } from "./bulk.ts";
+import { barsOf, download, EARLY, isNone, keptPrices, saveBars, saveFilled, SETTLED } from "./bulk.ts";
 import { downloadCloses, knownCloses } from "./closes.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
@@ -18,11 +18,6 @@ import type { Bar, History } from "../shared/types.ts";
 
 type Client = (url: string) => Promise<Response>;
 
-/**
- * So many minutes after the close a first round goes by the prices that are in, and a second one once they're final. Up to 14 minutes
- * after it 36 to 44 of 100 closes were another than from 17 on, as the closing auction came in between (28 December 2026).
- */
-export const EARLY = 20;
 /** The session that all stocks should reach by now. */
 export const dueSession = (now: number) => lastClosedSession(now, EARLY);
 

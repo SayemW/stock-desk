@@ -82,6 +82,8 @@ const rankSoon = () => void rank().catch(sayUnranked);
 /** The very first download: the closes of all stocks, then their days one by one. */
 async function fillFirst(stocks: readonly SymbolInfo[]) {
   const symbols = stocks.map((s) => s.symbol);
+  // Those that came whole while the day still traded, before a stop on the way, have half of it: they get it whole at once, 20 to a request.
+  await takeMissing(symbols).catch((error: unknown) => console.error("Couldn't get the latest day:", (error as Error).message));
   // What needs only closes is there for all stocks some minutes from the start, and also after a restart on the way.
   const got = await downloadCloses(likelyFirst(unsettled(symbols)), { progress: (done, of) => {
     coming("first", null, done, of);
