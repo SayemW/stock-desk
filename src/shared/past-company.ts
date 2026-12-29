@@ -6,6 +6,7 @@ import { allFigures, type ShortFigures } from "./older-figures.ts";
 import { inSingleShares } from "./share-units.ts";
 import { officialOnly, withAdjusted, type Releases } from "./shown-eps.ts";
 import type { Company, Financials, Period, YahooCount } from "./types.ts";
+import { sharesNow } from "./usable-count.ts";
 
 const DAY = 86_400_000;
 /** An older count says nothing about the company now: a year's report and the time to file it. */
@@ -20,7 +21,7 @@ export function countOn(count: YahooCount | null | undefined, day?: string, now 
 
 /** Figures as filed, as they were known by a past `day`. SEC's share count comes before Yahoo's, and earnings per share are estimated where none are filed. The unit of a count is told by all its figures: by the few known on an early day it often can't be. */
 export function companyFrom(filed: Company, count: YahooCount | null | undefined, day?: string): Company {
-  const single = inSingleShares(filed), company = day ? companyOn(single, day) : single, counted = { ...company, shares: company.shares ?? countOn(count, day) };
+  const single = inSingleShares(filed), company = day ? companyOn(single, day) : single, counted = { ...company, shares: sharesNow(company, day ?? new Date().toISOString().slice(0, 10)) ?? countOn(count, day) };
   return estimated(counted, counted);
 }
 

@@ -7,7 +7,9 @@ import { HttpError } from "./fetch.ts";
 import { bulk, yahooName } from "./yahoo.ts";
 import { WORTH } from "../shared/groups.ts";
 import { countOn, USED_FOR } from "../shared/past-company.ts";
-import type { SymbolInfo, YahooCount } from "../shared/types.ts";
+import { inSingleShares } from "../shared/share-units.ts";
+import type { Company, Split, SymbolInfo, YahooCount } from "../shared/types.ts";
+import { sharesNow, untilSplit } from "../shared/usable-count.ts";
 
 // Without a count, `why` says what stands in its way.
 db.exec(`CREATE TABLE IF NOT EXISTS share_counts (
@@ -90,16 +92,26 @@ function lastClose(symbol: string): number | null {
   return row?.close ? Number(row.close) : null;
 }
 
+/** The companies for which SEC's data has no count that can be used, with what Yahoo was asked. */
+function uncounted(): Map<string, { checked: number; split: boolean }> {
+  const today = new Date().toISOString().slice(0, 10), rows = db.prepare(`SELECT c.symbol, c.data, p.splits, s.checked_at AS checked, s.day
+    FROM companies c LEFT JOIN share_counts s ON s.symbol = c.symbol LEFT JOIN prices p ON p.symbol = c.symbol WHERE c.outcome != 'failed'`);
+  const found = new Map<string, { checked: number; split: boolean }>();
+  for (const r of rows.iterate()) {
+    const splits = JSON.parse(String(r.splits ?? "[]")) as Split[];
+    if (r.data && sharesNow(inSingleShares(untilSplit(JSON.parse(String(r.data)) as Company, splits)), today)) continue;
+    found.set(String(r.symbol), { checked: Number(r.checked ?? 0), split: !!r.day && splits.some((s) => s.date > String(r.day)) });
+  }
+  return found;
+}
+
 /**
- * Of the stocks that SEC was asked about and gave no count for: those never asked for here, those that split after the day of
+ * Of the stocks that SEC gives no usable count for: those never asked for here, those that split after the day of
  * their count, as it can't be used until Yahoo has a later one, and the longest unasked, in the round. With `since` all
  * without an answer from after it.
  */
 function due(symbols: readonly SymbolInfo[], since?: number): SymbolInfo[] {
-  const rows = db.prepare(`SELECT c.symbol, s.checked_at AS checked, s.day < (SELECT max(json_extract(value, '$.date')) FROM json_each(p.splits)) AS split
-    FROM companies c LEFT JOIN share_counts s ON s.symbol = c.symbol LEFT JOIN prices p ON p.symbol = c.symbol
-    WHERE c.outcome != 'failed' AND json_extract(c.data, '$.shares') IS NULL`).all();
-  const found = new Map(rows.map((r) => [String(r.symbol), { checked: Number(r.checked ?? 0), split: !!r.split }]));
+  const found = uncounted();
   const without = symbols.filter((s) => found.has(s.symbol)), checked = (s: SymbolInfo) => found.get(s.symbol)!.checked;
   if (since !== undefined) return without.filter((s) => checked(s) <= since);
   const old = without.filter((s) => checked(s) <= Date.now() - TODAY), now = old.filter((s) => !checked(s) || found.get(s.symbol)!.split);
@@ -165,9 +177,8 @@ export async function downloadShareCounts(
  * good later. A new app gets them last. Until then groups' ranks are up to 32 places off and the RS Rating a point.
  */
 export function areCounted(symbols: readonly string[]): boolean {
-  const listed = new Set(symbols), without = db.prepare(`SELECT c.symbol, s.symbol IS NOT NULL AS asked FROM companies c LEFT JOIN share_counts s ON s.symbol = c.symbol
-    WHERE c.outcome != 'failed' AND json_extract(c.data, '$.shares') IS NULL`).all().filter((r) => listed.has(String(r.symbol)));
-  return !without.length || covers(without.filter((r) => r.asked).length, without.length);
+  const listed = new Set(symbols), without = [...uncounted()].filter(([symbol]) => listed.has(symbol));
+  return !without.length || covers(without.filter(([, { checked }]) => checked).length, without.length);
 }
 
 /**
@@ -184,3 +195,9 @@ export function yahooCount(symbol: string): YahooCount | null {
 
 /** The same, if it counts on a past `day`, or now. */
 export const yahooShares = (symbol: string, day?: string, now?: number): number | null => countOn(yahooCount(symbol), day, now);
+
+/** For the log of a night: stocks of which more are traded in a usual day than there are by the count that is shown. Some are so; it changes nothing. */
+export function outnumbered(companies: Iterable<Pick<Company, "symbol" | "shares">>): string {
+  const names = Array.from(companies).filter(({ symbol, shares }) => shares && usualVolume(symbol) > shares).map((c) => c.symbol);
+  return `Stocks worth less than a usual day's trading: ${names.length}${names.length ? ` (${names.join(", ")})` : ""}`;
+}
