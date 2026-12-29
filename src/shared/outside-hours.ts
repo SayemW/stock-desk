@@ -1,5 +1,6 @@
 // The price after the close, in the night and before the open. Only shown: whatever is worked out stays with regular trading.
 import { closesAt, isOpen, isSession, newYork, OPENS, sessionBefore } from "./calendar.ts";
+import { splitSince } from "./live.ts";
 import { anew, SPARK, yahooName } from "./spark.ts";
 
 export interface Outside {
@@ -56,6 +57,12 @@ export function stillOutside({ when, at }: Pick<Outside, "when" | "at">, now: nu
   if (when !== "after") { const next = dayOf(now); return next.day === dayOf(at).day && next.minutes < OPENS; }
   return of === (isSession(day) && minutes >= closesAt(day) ? day : sessionBefore(day));
 }
+
+/**
+ * Whether its close is on other shares than `close`, the page's own. On the morning of a split Yahoo has the price on the new
+ * shares already and the close beside it still on the old ones, so the change would be the split's. A few cents apart is no split.
+ */
+export const isSplitApart = (outside: Pick<Outside, "close">, close: number) => splitSince(outside.close, close) !== 1 || splitSince(close, outside.close) !== 1;
 
 /** A stock that hasn't traded in the night still has its close there, or its last price of the evening. */
 function ofNight(symbol: string, { regularMarketPrice: close, fulldayPrice: latest }: { regularMarketPrice?: number; fulldayPrice?: number }, evening: Outside | null, now: number): Outside | null {
