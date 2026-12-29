@@ -3,7 +3,7 @@
 import { readTables, textOf } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
 import { perShareOnly } from "./release-doubt.ts";
-import { isOf, mayEndOn, shortened, speaksOfAdjusted, speaksOfDistributable, speaksOfFunds, type Heading } from "./release-periods.ts";
+import { isOf, isOfFunds, mayEndOn, shortened, speaksOfAdjusted, speaksOfDistributable, speaksOfFunds, type Heading } from "./release-periods.ts";
 import { figuresOf, type Figure } from "./release-rows.ts";
 import { joined } from "./release-tables.ts";
 import { sentenceIn, type Said } from "./release-prose.ts";
@@ -192,8 +192,10 @@ export const isSentence = (how: string) => how.startsWith(SENTENCE);
 function besideText(answer: ReleaseEps, said: Said | null, official: Pair): ReleaseEps {
   const { now } = answer.adjusted;
   if (said === null || (now !== null && Math.abs(now - said.value) < 0.0051)) return answer;
-  if (now !== null) return { ...answer, adjusted: NONE, how: "not sure: its text gives another adjusted figure than its tables" };
-  return answer.how.startsWith("not sure") ? { ...answer, official, adjusted: { now: said.value, before: null }, how: `${SENTENCE}: ${said.words.slice(-60)}` } : answer;
+  // One of the names of managers of funds gives way to what the release itself calls adjusted.
+  const givesWay = now !== null && isOfFunds(answer.how);
+  if (now !== null && !givesWay) return { ...answer, adjusted: NONE, how: "not sure: its text gives another adjusted figure than its tables" };
+  return givesWay || answer.how.startsWith("not sure") ? { ...answer, official, adjusted: { now: said.value, before: null }, how: `${SENTENCE}: ${shortened(said.words)}` } : answer;
 }
 
 /** The row's label, after what the figure lacks. */

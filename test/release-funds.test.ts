@@ -44,3 +44,11 @@ test("a long label is cut to its end, but not in the middle of such a name", () 
   assert.equal(shortened(`${"x".repeat(80)} Adjusted EPS`).length, 60);
   assert.deepEqual([isOfFunds(name), isOfFunds("Adjusted EPS")], [true, false]);
 });
+
+test("a sentence with a figure that's called adjusted goes before one of these names in a table", () => {
+  const known = { end: "2026-09-30", official: { now: 0.83, before: 0.8 }, number: 3 };
+  const of = (said: string, name: string) => releaseEps(`<p>EPS was $0.83, and adjusted EPS was $${said}.</p>${table("|Q3 2026|Q3 2025", "Diluted EPS|0.83|0.80", `${name}|1.32|1.52`)}`, known).adjusted;
+  assert.deepEqual(of("1.00", "Distributable earnings per share"), { now: 1, before: null });
+  assert.deepEqual(of("1.32", "Distributable earnings per share"), { now: 1.32, before: 1.52 });
+  assert.deepEqual(of("1.00", "Adjusted diluted EPS"), { now: null, before: null });
+});
