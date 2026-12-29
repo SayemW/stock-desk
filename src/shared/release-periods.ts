@@ -173,6 +173,9 @@ const OF_FUNDS = /\b(?:after-tax )?distributable earnings\b|\bafter-tax realized
 const OF_FUNDS_ANY = new RegExp(OF_FUNDS.source.replaceAll("ANI|DE", "(?!)"), "gi");
 const byName = (label: string) => label.replace(OF_FUNDS, "adjusted earnings").replace(OF_FUNDS_ANY, "adjusted earnings");
 
+/** Whether earnings are called by one of these names. */
+export const isOfFunds = (label: string) => byName(label) !== label;
+
 /** A footnote's mark right behind the last letter: "EPS1". */
 const MARK = /\b(eps)\d\b/gi;
 
@@ -187,7 +190,7 @@ export function rowKind(words: string): RowKind | null {
   const diluted = /\bdilut|\bassuming dilution\b/i.test(label), basic = /\bbasic\b/i.test(label);
   return {
     basis: adjusted ? "adjusted" : "official", diluted: diluted === basic ? null : diluted,
-    narrower: without || (adjusted && AS_IF.test(label)), ofFunds: byName(words) !== words, continuing: /\bcontinuing\b/i.test(label),
+    narrower: without || (adjusted && AS_IF.test(label)), ofFunds: isOfFunds(words), continuing: /\bcontinuing\b/i.test(label),
   };
 }
 

@@ -116,6 +116,15 @@ test("nothing that is of companies is there for a fund, and it's no stock to be 
   assert.deepEqual(asked, []);
 });
 
+test("a symbol that no list has is told apart from one that can't be looked up now", async () => {
+  const isUnlisted = (night: Record<string, unknown>, symbol: string) => desk(night).ask(`row/${symbol}`).then(() => null, (error: Refused) => error.isUnlisted);
+  const slow = { ...files, etfs: new Error("no connection") };
+  assert.deepEqual([await isUnlisted(files, "GONE"), await isUnlisted(slow, "GONE"), await isUnlisted(slow, "SPY"), await isUnlisted(files, "^NOPE")], [true, false, false, false]);
+  await assert.rejects(desk().ask("history/GONE"), /^Error: GONE isn't in the list of stocks: it may be new, or have another symbol now$/);
+  const some = ["AAPL", "SPY", "GONE", "^GSPC"];
+  assert.deepEqual([await desk().ask("unlisted", some), await desk(slow).ask("unlisted", some)], [["GONE"], []]);
+});
+
 test("its prices are kept until trading opens or closes", async () => {
   const at = Date.parse(spy.fetchedAt), evening = at + 3_600_000;
   await fundPrices("SPY", at);
@@ -126,7 +135,7 @@ test("its prices are kept until trading opens or closes", async () => {
   await fundPrices("SPY", Date.parse("2026-12-22T14:31:00Z"));
   assert.equal(asked.length, 2, "a split comes with the open");
   assert.deepEqual([...kept.keys()], [`/n/${NIGHT}/fund/SPY`], "beside the night's files, so that they go with them");
-  const times = ["2026-12-22T15:00:00Z", "2026-12-22T21:05:00Z", "2026-12-22T21:15:00Z", "2026-12-23T03:00:00Z"].map((time) => sessionOf(Date.parse(time)));
+  const times = ["2026-12-22T15:00:00Z", "2026-12-22T21:05:00Z", "2026-12-22T21:25:00Z", "2026-12-23T03:00:00Z"].map((time) => sessionOf(Date.parse(time)));
   assert.deepEqual([new Set(times).size, times[2] === times[3]], [3, true]);
 });
 

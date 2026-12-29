@@ -28,6 +28,8 @@ export interface Panel {
    * is done once all is there: until then, or for a moment, the last stock's figures stay, pale.
    */
   render(root: HTMLElement, stock: Stock): void | Promise<void>;
+  /** The open stock's price has moved, up to a few times a second: only what goes by it is written anew. */
+  moved?(stock: Stock): void;
   /** Called when the panel is closed or another takes its place. */
   closed?(): void;
 }
@@ -49,6 +51,7 @@ export function later(panel: Pick<Panel, "id" | "title" | "general" | "symbolOnl
       }
       await made.render(root, stock);
     },
+    moved: (stock) => made?.moved?.(stock),
     closed: () => made?.closed?.(),
   };
 }
@@ -148,6 +151,7 @@ export function makePanels(strip: HTMLElement, box: HTMLElement, panels: Panel[]
     refresh(id: string) {
       if (open?.id === id) draw(true);
     },
+    moved: (history: History) => { if (history.symbol === stock.symbol) stock = { ...stock, history }; open?.moved?.(stock); },
     show(next: Stock) {
       // Only once it's on screen: the first call is what draws a remembered panel.
       if (!box.hidden && (open?.general || (open?.symbolOnly && stock.symbol === next.symbol))) {

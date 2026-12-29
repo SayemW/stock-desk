@@ -13,7 +13,7 @@ export interface Scores {
   earnings: number | null;
 }
 
-export type Entry = Partial<Row> & Partial<Scores> & { symbol: string; loadFailed?: boolean; flag?: number | null };
+export type Entry = Partial<Row> & Partial<Scores> & { symbol: string; loadFailed?: boolean | "unlisted"; flag?: number | null };
 type Key = string;
 const fallback: Record<string, keyof Entry> = {
   strength12: "strength", epsChange0: "epsChange", salesChange0: "salesChange", "changeOver:12:m": "yearChange",

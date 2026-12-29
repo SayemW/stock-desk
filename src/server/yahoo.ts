@@ -1,13 +1,15 @@
 // Daily prices, volume and splits.
 import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "../shared/corrections.ts";
+import { noteLeftOut } from "./left-out.ts";
 import { withLostDays } from "./lost-day.ts";
 import { foundSplits, isLarge, judgeJump, openSince, type DayAsked } from "./found-splits.ts";
 import { storedHistory } from "./bulk.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
-import { closedAt, lastClosedSession } from "../shared/calendar.ts";
+import { closedAt, lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { hasOlder, isCut } from "../shared/catch-up.ts";
+import { joined, withFront, type Joined, type Stored } from "../shared/cut-join.ts";
 import { SETTLED } from "../shared/night-due.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
@@ -26,15 +28,25 @@ const getInBulk = politeClient(400);
 export const bulk = getInBulk;
 
 /** Yahoo gave the last days of a stock that has traded for long: at times it has no more of one for some hours, above all when it has just split. */
-class CutShort extends Error {}
+class CutShort extends Error {
+  readonly cut: History;
+  /** The close before the first of them, on the shares of that day. */
+  readonly before: number | null;
+  constructor(cut: History, before: number | null) {
+    super(`Only the days since ${cut.bars[0]!.time} came for ${cut.symbol}`);
+    this.cut = cut;
+    this.before = before;
+  }
+}
 
 /** `refuses`: which of the answers without the older days are an error. `stored`: the prices kept from before, for days that Yahoo has lost since. */
 async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true, refuses = (() => false) as (bars: readonly Bar[]) => boolean } = {}): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
   const answer = (await (await client(url)).json()) as ChartAnswer, read = parseChart(symbol, answer, Date.now(), stored), missing = emptyDay(answer);
+  noteLeftOut(symbol, answer);
   if (interval !== "1d") return read;
-  if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(`Only the days since ${read.bars[0]!.time} came for ${symbol}`);
+  if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(read, answer.chart.result?.[0]?.meta.chartPreviousClose ?? null);
   const all = await withLostDays(client, answer, read, { stored, hours });
   // A session that isn't over has no close yet, and needn't be asked for.
   if (!missing || missing > lastClosedSession(Date.now())) return all;
@@ -84,20 +96,39 @@ async function looked(client: typeof get, raw: History): Promise<History> {
 /** How far back the splits go that come with a stock's prices. */
 export const SPLIT_YEARS = 5;
 
-/** Five years as Yahoo gives them. `stored` and `hours` as in `fetchChart`. Cut short, they're asked for once more by their dates. If that is, too, it's an error where the older days are stored, and otherwise all there is. */
-export async function rawRecent(symbol: string, stored?: readonly Bar[], hours = true): Promise<History> {
-  const ask = (range: string, refuses: (bars: readonly Bar[]) => boolean) => fetchChart(getInBulk, symbol, range, { stored, hours, refuses });
-  return ask(`range=${SPLIT_YEARS}y`, () => true).catch((error: unknown) => {
-    if (!(error instanceof CutShort)) throw error;
+/**
+ * The latest day of an answer that was cut short and lists no split, behind the stored ones: Yahoo leaves the older days out
+ * from the evening before a split on. The answer for that day alone names the close before it. Null where that isn't the stored one.
+ */
+async function dayBehind(cut: History, stored: Stored): Promise<Joined | null> {
+  const { time: day } = cut.bars.at(-1)!, had = stored.bars.filter((b) => !b.partial && b.time < day), last = had.at(-1);
+  // With a split or a dividend that day, or a session missing before it, the close before says too little: of a price of cents it passes half a cent.
+  if (last?.time !== sessionBefore(day) || [...cut.splits, ...stored.splits, ...cut.dividends ?? []].some(({ date }) => date > last.time)) return null;
+  const one = await oneDay(getInBulk, cut.symbol).catch(unlessLimited(() => null)), all = one && withDay({ ...cut, ...stored, bars: had }, day, one, () => false);
+  return all?.bars.at(-1)!.time === day ? { ...all, isJoined: true } : null;
+}
+
+/** Five years as Yahoo gives them. `stored` and `hours` as in `fetchChart`. Cut short, they're asked for once more by their dates. If that is, too, it's all there is, but where the older days are stored: then it goes on behind them (`joined`, `dayBehind`), or is an error. */
+export async function rawRecent(symbol: string, stored: Stored | null = null, hours = true): Promise<History | Joined> {
+  const had = stored?.bars ?? [], ask = (range: string, refuses: (bars: readonly Bar[]) => boolean) => fetchChart(getInBulk, symbol, range, { stored: had, hours, refuses });
+  const cutShort = (goOn: (error: CutShort) => Promise<History | Joined>) => (error: unknown) => {
+    if (error instanceof CutShort) return goOn(error);
+    throw error;
+  };
+  return ask(`range=${SPLIT_YEARS}y`, () => true).catch(cutShort(() => {
     const now = new Date(), since = Date.UTC(now.getUTCFullYear() - SPLIT_YEARS, now.getUTCMonth(), now.getUTCDate());
-    return ask(`period1=${since / 1000}&period2=9999999999`, (bars) => hasOlder(stored ?? [], bars));
-  });
+    return ask(`period1=${since / 1000}&period2=9999999999`, (bars) => hasOlder(had, bars));
+  })).catch(cutShort(async (error) => {
+    const all = stored && (joined(error.cut, stored, error.before) ?? await dayBehind(error.cut, stored));
+    if (!all) throw error;
+    return all;
+  }));
 }
 export const putRight = (raw: History): Promise<History> => looked(getInBulk, raw);
 
 /** Two years of bars. Five are asked for, because older splits still matter to older earnings. Without `hours`, a day that Yahoo has lost is left out, for `fillLost` to bring. */
-export async function recentHistory(symbol: string, kept: Pick<Kept, "bars"> | null = null, hours = true): Promise<History> {
-  const all = await looked(getInBulk, await rawRecent(symbol, kept?.bars, hours));
+export async function recentHistory(symbol: string, kept: Stored | null = null, hours = true): Promise<History> {
+  const all = await looked(getInBulk, await rawRecent(symbol, kept, hours));
   return { ...all, bars: all.bars.slice(-KEPT) };
 }
 
@@ -105,7 +136,7 @@ export async function recentHistory(symbol: string, kept: Pick<Kept, "bars"> | n
 export const oldSplits = async (symbol: string) => (await fetchChart(getInBulk, symbol, "range=max", { interval: "3mo" })).splits;
 
 /** What is kept of a stock's prices from one day to the next. */
-export type Kept = Pick<History, "bars" | "splits" | "dividends">;
+export type Kept = Stored;
 
 /** Fewer days in common than this can't show that the two are on the same share count. */
 const COMMON = 5;
@@ -164,10 +195,13 @@ async function withOlder(cut: History, before: History | null): Promise<History>
   // A day as it was at noon doesn't stand for the whole one that came.
   const older = known.map((h) => ({ ...h, bars: partial ? h.bars : h.bars.filter((b) => !b.partial) })).sort((a, b) => b.bars.at(-1)!.time.localeCompare(a.bars.at(-1)!.time))[0];
   if (!older) return cut;
-  const all = older.bars.at(-1)!.time < day ? withDay(older, day, await oneDay(get, cut.symbol), isLarge) : older;
-  if (all.bars.at(-1)!.time < day) return cut;
-  const splits = new Map([...all.splits, ...cut.splits].map((s) => [s.date, s]));
-  return { ...cut, bars: all.bars, splits: [...splits.values()].sort((a, b) => a.date.localeCompare(b.date)), dividends: all.dividends ?? cut.dividends };
+  // By a split that the answer lists, also while its first day is still trading: `withDay` takes none that is. The stored days go first, as the chart's may be on the new shares already.
+  const all = known.toReversed().map((h) => joined(cut, h)).find((h) => h !== null);
+  if (all) return withFront({ ...cut, bars: all.bars, splits: all.splits, dividends: all.dividends ?? cut.dividends }, before);
+  const more = older.bars.at(-1)!.time < day ? withDay(older, day, await oneDay(get, cut.symbol), isLarge) : older;
+  if (more.bars.at(-1)!.time < day) return cut;
+  const splits = new Map([...more.splits, ...cut.splits].map((s) => [s.date, s]));
+  return { ...cut, bars: more.bars, splits: [...splits.values()].sort((a, b) => a.date.localeCompare(b.date)), dividends: more.dividends ?? cut.dividends };
 }
 
 /** An index's volume is too low, too, for the first hour after the bell. That counts as not known, which is 0 for an index (market.ts). */

@@ -40,9 +40,17 @@ test("closes that differ are counted by how far, for stocks that have the day in
   assert.equal(line(changes(before, after), "Closes"), "Closes: 3 in both, 2 differ, 1 by more than half a cent, 1 by over 0.1%, 1 by over 1%, 0 by over 5%, at most 4.83%; 1 have the day only now, 0 no longer");
 });
 
-test("no symbol and no price is said", (t) => {
-  const said = changes(roundIn(round(t)), roundIn(round(t, { rs: [1, 2, 3, 4], highs: [] }))).join("\n");
+test("no price is said, and no symbol where nothing is far off", (t) => {
+  const said = changes(roundIn(round(t)), roundIn(round(t, { rs: [85, 80, 80, 74], highs: [] }))).join("\n");
   assert.doesNotMatch(said, /AAA|BBB|CCC|DDD|123/);
+});
+
+test("the stocks with the day in one round alone are named, and those whose rating moved far, without the rating", (t) => {
+  const on = (...days: string[]) => days.map((d) => `2026-12-${d}`);
+  const lines = changes(roundIn(round(t, { days: on("24", "24", "23", "24") })), roundIn(round(t, { days: on("23", "24", "24", "24"), rs: [90, 79, 84, 60] })));
+  assert.deepEqual(lines.slice(2, 4), ["With the day only now: CCC", "With the day only before: AAA"]);
+  assert.equal(lines[lines.findIndex((l) => l.startsWith("RS Rating")) + 1], "Moved by 6 or more: BBB, DDD");
+  assert.doesNotMatch(lines.join("\n"), /\b(79|60|123)\b/);
 });
 
 test("rounds of two days aren't compared, and a list that a file can't answer says so", (t) => {

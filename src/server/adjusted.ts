@@ -2,13 +2,14 @@
 // Kept is what each release said of each period, so that a new one is read by itself, and the others aren't again.
 import { bulkSplits } from "./bulk.ts";
 import { db } from "./db.ts";
-import { growthFrom, type Growth, type Reading } from "./release-growth.ts";
+import { growthFrom, REACH, type Growth, type Reading } from "./release-growth.ts";
 import { announcements, fetchText, fiscalNumber, quarterOf, readQuarter, sinceSplit, times, type Filing, type Known, type ReleaseRow } from "./releases.ts";
 import { companyFinancials, fetchFacts, filingState } from "./sec.ts";
 import { keepingStatements } from "./release-statements.ts";
 import { recentHistory } from "./yahoo.ts";
 import { daysAfter, daysBetween } from "../shared/periods.ts";
 import type { Pair } from "../shared/release-eps.ts";
+import { isOfFunds } from "../shared/release-periods.ts";
 import { onSameShares } from "../shared/share-basis.ts";
 import type { AdjustedEps, Period, Split } from "../shared/types.ts";
 
@@ -21,8 +22,6 @@ const STILL_GOOD: readonly unknown[] = [1, 2, 3, 4, 5, 6, 7];
 const QUARTERS = 4;
 /** The quarters before those, and full years: each beside the year before as its own release has it, which may be given anew there. */
 const OLDER = 8, YEARS_BACK = [0, 1, 2, 3], YEAR = 365.25;
-/** Releases as old as the four quarters three years before need, and the time to report them. */
-const REACH = 1700;
 const NEAR = 11;
 /** The newest release is older than this: the company has stopped reporting, or files elsewhere. */
 const LATE = 200;
@@ -63,6 +62,8 @@ export interface Kept {
   years?: Row[];
   /** The newest report came without a release: until this day one is looked for without a new filing of results. */
   until?: string;
+  /** How many days back its releases were looked for; not there in what was kept while that was 1,700. */
+  reach?: number;
 }
 
 /** Where everything comes from; the tests have their own. */
@@ -189,6 +190,11 @@ function withoutDoubted(rows: readonly Row[]): Row[] {
   return rows.map((r) => (why.has(r) ? { ...r, adjusted: { now: null, before: null }, how: why.get(r)! } : r));
 }
 
+const GIVES_WAY = "only by a name of managers of funds, while other quarters have an adjusted figure";
+const givingWay = <T extends { how: string }>(one: T, blank: Partial<T>): T => (isOfFunds(one.how) ? { ...one, ...blank, how: GIVES_WAY } : one);
+/** Whether one of these is called adjusted. What managers of funds call theirs then isn't the same figure, and doesn't stand in one row with it. */
+const isCalledAdjusted = (rows: readonly Row[]) => rows.some((r) => r.adjusted.now !== null && !isOfFunds(r.how));
+
 /** What there is to keep of a company after its latest filings, and how many times a release was read for it. */
 export async function readAdjusted(symbol: string, cik: number, before: Kept | null, source: Source = FROM_SEC, today = new Date().toISOString().slice(0, 10)): Promise<{ kept: Kept; read: number }> {
   const filings = await source.filings(cik);
@@ -200,7 +206,7 @@ export async function readAdjusted(symbol: string, cik: number, before: Kept | n
   const rows = await latestRows(symbol, ask, byQuarter);
   const kept = empty(rows.length ? "" : "no results release in its filings", today, splits);
   const late = rows.length && daysBetween(rows[0]!.quarter!, ends.at(-1)!) > NEAR ? { until: daysAfter(today, AFTERWARDS) } : {};
-  return { kept: { ...kept, said, rows, ...await further(), ...late }, read: count() };
+  return { kept: { ...kept, said, rows, ...await further(), ...late, reach: REACH }, read: count() };
 
   async function further(): Promise<Pick<Kept, "growth" | "older" | "years"> & { rows?: Row[] }> {
     // Without an adjusted figure in any of them there is nothing to compare with the years before.
@@ -209,17 +215,19 @@ export async function readAdjusted(symbol: string, cik: number, before: Kept | n
     const newest = rows[0]!.quarter!, number = fiscalNumber(newest, years);
     const yearsBefore = (day: string, n: number) => daysAfter(day, -Math.round(n * YEAR));
     const before = [...byQuarter.keys()].sort().reverse().filter((end) => daysBetween(end, rows.at(-1)!.quarter!) > NEAR);
-    const older = await rowsOf(symbol, ask, before.slice(0, OLDER), 3);
+    const every = [...rows, ...await rowsOf(symbol, ask, before.slice(0, OLDER), 3)], isMixed = isCalledAdjusted(every), none = { now: null, before: null };
+    const all = isMixed ? every.map((r) => givingWay(r, { adjusted: none })) : every;
+    const plain: Ask = async (day, months) => { const one = await ask(day, months); return one && isMixed ? givingWay(one, { pair: none }) : one; };
     const yearEnd = number ? yearsBefore(newest, (number % 4) / 4) : years.at(-1)?.end;
-    if (isNeverPerShare([...rows, ...older])) return { ...without(rows), older: [], years: [] };
-    const full = yearEnd ? await rowsOf(symbol, ask, YEARS_BACK.map((n) => yearsBefore(yearEnd, n)), 12) : [];
-    const sure = withoutDoubted([...rows, ...older]), growth = await growthOf(newest, number);
+    if (isNeverPerShare(all)) return { ...without(rows), older: [], years: [] };
+    const full = yearEnd ? await rowsOf(symbol, plain, YEARS_BACK.map((n) => yearsBefore(yearEnd, n)), 12) : [];
+    const sure = withoutDoubted(all), growth = await growthOf(plain, newest, number);
     // The growth adds up what the same releases say, so it goes with them.
     const doubted = sure.find((r) => (r.how === OPPOSITE || r.how === FAR) && r.filing && growth.filings.includes(r.filing));
     return { growth: doubted ? noGrowth(doubted.how) : growth, rows: sure.slice(0, rows.length), older: sure.slice(rows.length).filter((r) => r.adjusted.now !== null), years: full };
   }
 
-  async function growthOf(newest: string, number: number | null): Promise<Growth> {
+  async function growthOf(ask: Ask, newest: string, number: number | null): Promise<Growth> {
     if (daysBetween(newest, today) > LATE) return noGrowth("no results release of late");
     return number ? growthFrom(ask, newest, number) : noGrowth("not sure: which quarter of its fiscal year the newest is");
   }
@@ -289,8 +297,11 @@ function outcomeOf({ rows }: Pick<Kept, "rows">): Outcome {
   return rows.some((r) => r.how.startsWith("not sure")) ? "not sure" : "no adjusted EPS";
 }
 
+/** Whether the growth lacks a release that wasn't looked for that far back. */
+const isShort = ({ growth, reach = 0 }: Kept) => reach < REACH && /: none; \d+ months to /.test(growth.how);
+
 /** Whether nothing more is to be read without a new filing. */
-const isWhole = ({ older, until }: Kept, today: string) => older !== undefined && (until === undefined || today > until);
+const isWhole = (kept: Kept, today: string) => kept.older !== undefined && !isShort(kept) && (kept.until === undefined || today > kept.until);
 
 /**
  * Brings one company up to date and says how it ended. Without a new filing, SEC isn't asked for more
@@ -331,7 +342,7 @@ export function sure(kept: Kept, splits: readonly Split[]): Kept {
 export function* stored(): Generator<[symbol: string, kept: Kept, open: boolean]> {
   for (const row of db.prepare("SELECT symbol, reader, data FROM adjusted ORDER BY symbol").iterate()) {
     const kept = keptIn(row);
-    if (kept) yield [String(row.symbol), kept, withoutOpen(kept, row.reader) !== kept];
+    if (kept) yield [String(row.symbol), kept, withoutOpen(kept, row.reader) !== kept || isShort(kept)];
   }
 }
 

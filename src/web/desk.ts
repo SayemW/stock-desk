@@ -175,6 +175,8 @@ function answersBy(ask: Ask) {
   const answers: Record<string, (arg: string, payload: unknown, query: URLSearchParams) => Promise<unknown> | null> = {
     ...about.answers, row,
     "alert-quotes": (_, _payload, query) => ask((night) => quotesIn(night, query.getAll("symbol"), about)),
+    /** Those of the symbols sent that no list has any more, or yet. */
+    unlisted: (_, symbols) => ask(async (night) => (await loadLater()).unlistedOf(night, symbols as string[])),
     whole: about.whole,
     groups: () => ask((night) => night.file<Groups>("groups")),
     industry: (symbol) => stocks({ keys: IN_GROUPS }).then((found) => inGroup(found, symbol)),
