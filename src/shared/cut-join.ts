@@ -4,7 +4,7 @@ import { sessionBefore } from "./calendar.ts";
 import type { Bar, History, Split } from "./types.ts";
 import { wholeShares } from "./volume.ts";
 import { daysBetween } from "./periods.ts";
-import { eachOnce, isSame } from "./yahoo-chart.ts";
+import { eachOnce, isNearly, isSame } from "./yahoo-chart.ts";
 
 /** What is stored of a stock's prices. */
 export type Stored = Pick<History, "bars" | "splits" | "dividends">;
@@ -13,9 +13,7 @@ export interface Joined extends History { isJoined: true }
 
 /** Yahoo lists one split on two days close together now and then, and a short answer may have the other one. */
 const TWICE = 7;
-/** On its first day a split can have more digits (1:3.737367) than later (267:1000). */
-const SAME_RATIO = 0.02;
-const isOne = (a: Split, b: Split) => Math.abs(a.ratio / b.ratio - 1) < SAME_RATIO && Math.abs(daysBetween(a.date, b.date)) <= TWICE;
+const isOne = (a: Split, b: Split) => isNearly(a.ratio, b.ratio) && Math.abs(daysBetween(a.date, b.date)) <= TWICE;
 /** Whether the days up to `last` are on the shares of this split already. One listed ahead of its day may be stored beside days from before it. */
 const isIn = (stored: Stored, last: Bar, split: Split) => stored.splits.some((s) => s.date <= last.time && isOne(s, split));
 
@@ -52,10 +50,11 @@ function daysOn(cut: History, stored: Stored, last: Bar, later: readonly Split[]
 /**
  * `days` ending with the close that Yahoo names, on the new shares, if theirs is the same but for rounding. Closes can be in
  * whole cents of the old shares (`by` new ones for each), and 0.06 times 100 isn't yet the 6.38 that the day's change goes by.
+ * By a ratio cut to three digits they are off as well.
  */
 function endingWith(named: number, days: Bar[], by: number): Bar[] {
   const last = days.at(-1)!;
-  if (!isSame(named * by, last.close * by)) return days;
+  if (!isSame(named * by, last.close * by) && !isNearly(named, last.close)) return days;
   return days.with(-1, { ...last, high: Math.max(last.high, named), low: Math.min(last.low, named), close: named });
 }
 

@@ -65,6 +65,11 @@ test("where an answer comes whole on the day of a split, the close before is the
     return [bars.at(-2)!.high, bars.at(-2)!.close, bars.at(-1)!.close, asked.alone];
   };
   await t.test("the rounding is gone", async (t) => { assert.deepEqual(await read(t, 6.38, [split]), [6.38, 6.38, 7.52, 1]); });
+  await t.test("nor is it off by a ratio of odd shares that was cut to three digits", async (t) => {
+    // SMX, 1:3.737367 on 28 December: 2.44 became 9.1386 by 267:1000.
+    yahoo(t, [...DAYS.map((d) => bar(d, 9.1386)), bar(MONDAY, 7.705)], 9.11917, { splits: [{ date: MONDAY, ratio: 0.267 }], whole: true });
+    assert.equal((await rawRecent("SMX", null)).bars.at(-2)!.close, 9.11917);
+  });
   await t.test("another close than by a rounding changes nothing", async (t) => { assert.deepEqual(await read(t, 6.6, [split]), [6, 6, 7.52, 1]); });
   await t.test("neither does an answer without one", async (t) => { assert.deepEqual(await read(t, null, [split]), [6, 6, 7.52, 1]); });
   await t.test("and without a split that day it isn't asked for", async (t) => { assert.deepEqual(await read(t, 6.38, [OLD]), [6, 6, 7.52, 0]); });

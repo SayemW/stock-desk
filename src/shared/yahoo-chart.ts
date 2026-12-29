@@ -57,12 +57,18 @@ export function oddOnes(symbol: string, { chart }: ChartAnswer): (Ratio & { date
   return result ? listedIn(result).filter(isOdd).map((s) => ({ ...s, counts: isShareSplit(symbol, s) })) : [];
 }
 
+/**
+ * Yahoo cuts a split of odd shares to three digits, 1:3.737367 to 267:1000, some hours after its first day, and has all older
+ * prices by that. Two ratios so near to each other are the same split, and two closes the same close.
+ */
+export const isNearly = (one: number, other: number) => Math.abs(one / other - 1) < 0.02;
+
 /** Yahoo lists a split twice now and then, on two days next to each other. The later one is the day of trading. */
 export function eachOnce(splits: Split[]): Split[] {
   const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
   return splits.filter((s, i) => {
     const next = splits[i + 1];
-    return !next || next.ratio !== s.ratio || days(s.date, next.date) > 7;
+    return !next || !isNearly(next.ratio, s.ratio) || days(s.date, next.date) > 7;
   });
 }
 
