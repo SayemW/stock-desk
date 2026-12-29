@@ -13,6 +13,8 @@ export class Refused extends Error {
   status: number;
   /** There is nothing more to be had today, however often one asks. */
   forToday = false;
+  /** Neither the stocks nor the funds have this symbol, and both lists are there: it's new, or has changed. */
+  isUnlisted = false;
   constructor(status: number, message: string) {
     super(message);
     this.status = status;
