@@ -2,13 +2,14 @@
 // Kept is what each release said of each period, so that a new one is read by itself, and the others aren't again.
 import { bulkSplits } from "./bulk.ts";
 import { db } from "./db.ts";
+import { FAR, isFromText, OPPOSITE, withoutDoubted } from "./release-apart.ts";
 import { growthFrom, REACH, type Growth, type Reading } from "./release-growth.ts";
 import { announcements, fetchText, fiscalNumber, quarterOf, readQuarter, sinceSplit, times, type Filing, type Known, type ReleaseRow } from "./releases.ts";
 import { companyFinancials, fetchFacts, filingState } from "./sec.ts";
 import { keepingStatements } from "./release-statements.ts";
 import { recentHistory } from "./yahoo.ts";
 import { daysAfter, daysBetween } from "../shared/periods.ts";
-import { isSaidToo, type Pair } from "../shared/release-eps.ts";
+import type { Pair } from "../shared/release-eps.ts";
 import { isOfFunds } from "../shared/release-periods.ts";
 import { onSameShares } from "../shared/share-basis.ts";
 import type { AdjustedEps, Period, Split } from "../shared/types.ts";
@@ -164,36 +165,6 @@ function empty(none: string, today: string, splits: readonly Split[] = []): Kept
 
 const NOT_PER_SHARE = "not sure: its adjusted figures are many times the official ones";
 const without = (rows: readonly Row[]) => ({ rows: rows.map((r): Row => ({ ...r, adjusted: { now: null, before: null }, how: NOT_PER_SHARE })), growth: noGrowth(NOT_PER_SHARE) });
-
-/** Texts without tables were read worse by the first two readers: it took a running total, or didn't know a row by its name. */
-const isFromText = ({ how }: Pick<Row, "how">) => how.includes("In the text") || how.endsWith("no row was found");
-
-const OPPOSITE = "not sure: a year later it has the other sign", FAR = "not sure: read in a text, and far from what the release a year apart says";
-const isOpposite = (now: number, before: number) => Math.abs(now) >= 0.05 && Math.abs(now + before) < 0.0051;
-const isFar = (now: number, before: number) => Math.abs(now - before) > Math.max(0.03, 0.1 * Math.abs(before)) + 1e-9;
-
-/** What is doubted of a release `r` of a quarter and the one of a year `later`, and why. */
-function doubtedOf(r: Row, later: Row): [Row, string][] {
-  const { now } = r.adjusted, { before } = later.adjusted;
-  if (now === null || before === null) return [];
-  if (isOpposite(now, before)) return [[r, OPPOSITE], [later, OPPOSITE]];
-  return isFar(now, before) ? [r, later].filter((one) => isFromText(one) && !(one === r && isSaidToo(one.how))).map((one) => [one, FAR]) : [];
-}
-
-/**
- * A quarter stands in its own release and in the one a year later. With the other sign there, one of them is misread,
- * and nobody knows which. Where they are far apart, what was read in a text gives way: a table is surer.
- */
-function withoutDoubted(rows: readonly Row[]): Row[] {
-  const isYearLater = (r: Row, later: Row) => Math.abs(daysBetween(r.quarter!, later.quarter!) - YEAR) <= NEAR;
-  const why = new Map(rows.flatMap((r) => rows.filter((later) => isYearLater(r, later)).flatMap((later) => doubtedOf(r, later))));
-  // What a sentence says as well stays, without the year before: that can have been given anew, after a part was split off.
-  return rows.map((r) => {
-    const doubt = why.get(r);
-    if (!doubt) return r;
-    return doubt === FAR && isSaidToo(r.how) ? { ...r, adjusted: { now: r.adjusted.now, before: null } } : { ...r, adjusted: { now: null, before: null }, how: doubt };
-  });
-}
 
 const GIVES_WAY = "only by a name of managers of funds, while other quarters have an adjusted figure";
 const givingWay = <T extends { how: string }>(one: T, blank: Partial<T>): T => (isOfFunds(one.how) ? { ...one, ...blank, how: GIVES_WAY } : one);
