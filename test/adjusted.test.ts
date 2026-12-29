@@ -244,6 +244,30 @@ test("what the fourth reader left open is read once more by itself, and shown un
   assert.deepEqual(["not sure: it speaks of adjusted EPS but no row was found", "not sure: several adjusted figures", "In the text: a sentence: Adjusted EPS", "Adjusted diluted EPS"].map((how) => open(how, one.pair, 8)), [true, false, false, false]);
 });
 
+test("a manager of funds and a lender kept with nothing adjusted are read once more, whichever reader kept them, with their older quarters", async () => {
+  const one = company(17), named = (label: string) => ({ ...one.source, text: async (url: string) => (await one.source.text(url)).replace("Adjusted diluted earnings per share", label) });
+  /** As a reader before kept it: the latest four with nothing adjusted, so the older ones never looked at. */
+  const keptBy = (reader: number, how: string) => {
+    const kept = JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'ONE'").get()!.data)) as { said: Record<string, object>; rows: object[] }, none = { now: null, before: null };
+    const latest = Object.fromEntries(Object.entries(kept.said).filter(([key]) => /-0000(?:17|16|15|14) 3$/.test(key)).map(([key, said]) => [key, { ...said, pair: none, how }]));
+    db.prepare("UPDATE adjusted SET reader = ?, data = ? WHERE symbol = 'ONE'").run(reader, JSON.stringify({ ...kept, said: latest, rows: kept.rows.map((row) => ({ ...row, adjusted: none, how })), older: [], years: [], growth: { quarters: { end: null, now: null, then: null }, year: { end: null, now: null, then: null }, filings: [], how: "no adjusted EPS in its latest quarters" } }));
+  };
+  const lender = "Diluted distributable earnings per share", manager = "DE per Common Share", realized = "After-tax Realized Income per share of Class A and non-voting common stock";
+  for (const [label, how] of [[manager, "no adjusted EPS in its tables (distributable earnings only)"], [lender, "no EPS in its tables (distributable earnings only)"], [realized, "no EPS in its tables"]] as const) {
+    for (const reader of [8, 7, 6, 5, 4]) {
+      await bringUpToDate("ONE", named(label));
+      keptBy(reader, how);
+      assert.deepEqual([adjustedOf("ONE"), outcomes().size], [null, 0], `${reader} ${how}`);
+      assert.equal(await bringUpToDate("ONE", named(label)), "read");
+      const { quarters, older, growth } = adjustedOf("ONE")!;
+      assert.deepEqual([quarters.length, quarters[0]!.now, older.length, growth!.now, outcomes().size], [4, Number(two(adjusted(17))), 8, Number(two(sum(17, adjusted))), 1]);
+    }
+  }
+  // Where a table has EPS and nothing speaks of another name, nothing new is to be found.
+  keptBy(8, "no adjusted EPS in its tables");
+  assert.equal(outcomes().size, 1);
+});
+
 test("adjusted figures many times the official ones in every quarter aren't taken, and aren't read again for it", async () => {
   assert.equal(await bringUpToDate("ONE", swollen(10).source), "not sure");
   assert.deepEqual([adjustedOf("ONE"), quarterRows()[0]!.how], [null, "not sure: its adjusted figures are many times the official ones"]);

@@ -254,16 +254,19 @@ const isOpenOfFifth = ({ how }: Said) => how.startsWith("not sure") || how.inclu
 /** What the seventh and the eighth reader may read otherwise than the sixth: what was left open, and what a sentence gave. */
 const isOpenOfSixth = ({ how }: Said) => how.startsWith("not sure") || how.includes("a sentence");
 
-/** What the ninth reader may read by the headings over a row of slides: only what no row was found for. */
-const isOpenOfEighth = ({ how }: Said) => how.endsWith("no row was found");
+/**
+ * What the ninth reader may read where none before it did: slides, by the headings over a row that wasn't found, and
+ * the names that managers of funds have for theirs. "No EPS" was said of a release that has it only by such a name.
+ */
+const isOpenToNinth = ({ how }: Said) => how.endsWith("no row was found") || how.endsWith("(distributable earnings only)") || how.startsWith("no EPS in its tables");
 
-/** What a release read by an earlier reader has to say to be read once more, by that reader's number. */
-const OPEN: Readonly<Record<number, (one: Said) => boolean>> = { 5: isOpenOfFifth, 6: isOpenOfSixth, 7: isOpenOfSixth, 8: isOpenOfEighth };
+/** What else a release has to say to be read once more, by the number of the reader that kept it. */
+const OPEN: Readonly<Record<number, (one: Said) => boolean>> = { 5: isOpenOfFifth, 6: isOpenOfSixth, 7: isOpenOfSixth, 8: isOpenToNinth };
 
 /** Without the releases that are to be read once more by themselves. Until then all that was kept is still shown. */
 function withoutOpen(kept: Kept, reader: unknown): Kept {
   if (reader === READER) return kept;
-  const open = OPEN[Number(reader)] ?? isOpen(kept), said = Object.entries(kept.said).filter(([, one]) => !open(one));
+  const open = OPEN[Number(reader)] ?? isOpen(kept), said = Object.entries(kept.said).filter(([, one]) => !open(one) && !isOpenToNinth(one));
   return said.length === Object.keys(kept.said).length ? kept : { ...kept, said: Object.fromEntries(said) };
 }
 
