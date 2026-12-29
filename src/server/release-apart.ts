@@ -34,3 +34,6 @@ export function withoutDoubted(rows: readonly Row[]): Row[] {
     return doubt === FAR && isSaidToo(r.how) ? { ...r, adjusted: { now: r.adjusted.now, before: null } } : { ...r, adjusted: { now: null, before: null }, how: doubt };
   });
 }
+
+/** Whether something was taken from a row above; the figures it goes with are then on two footings, and don't add up. */
+export const isDoubted = ({ how, adjusted }: Row) => how === OPPOSITE || how === FAR || (isSaidToo(how) && adjusted.before === null);

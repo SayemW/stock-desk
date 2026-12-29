@@ -2,7 +2,7 @@
 // Kept is what each release said of each period, so that a new one is read by itself, and the others aren't again.
 import { bulkSplits } from "./bulk.ts";
 import { db } from "./db.ts";
-import { FAR, isFromText, OPPOSITE, withoutDoubted } from "./release-apart.ts";
+import { FAR, isDoubted, isFromText, OPPOSITE, withoutDoubted } from "./release-apart.ts";
 import { growthFrom, REACH, type Growth, type Reading } from "./release-growth.ts";
 import { announcements, fetchText, fiscalNumber, quarterOf, readQuarter, sinceSplit, times, type Filing, type Known, type ReleaseRow } from "./releases.ts";
 import { companyFinancials, fetchFacts, filingState } from "./sec.ts";
@@ -191,8 +191,8 @@ export async function readAdjusted(symbol: string, cik: number, before: Kept | n
     const full = yearEnd ? await rowsOf(symbol, ask, YEARS_BACK.map((n) => yearsBefore(yearEnd, n)), 12) : [];
     const sure = withoutDoubted([...rows, ...older]), growth = await growthOf(newest, number);
     // The growth adds up what the same releases say, so it goes with them.
-    const doubted = sure.find((r) => (r.how === OPPOSITE || r.how === FAR) && r.filing && growth.filings.includes(r.filing));
-    return { growth: doubted ? noGrowth(doubted.how) : growth, rows: sure.slice(0, rows.length), older: sure.slice(rows.length).filter((r) => r.adjusted.now !== null), years: full };
+    const doubted = sure.find((r) => isDoubted(r) && r.filing && growth.filings.includes(r.filing));
+    return { growth: doubted ? noGrowth(doubted.how === OPPOSITE ? OPPOSITE : FAR) : growth, rows: sure.slice(0, rows.length), older: sure.slice(rows.length).filter((r) => r.adjusted.now !== null), years: full };
   }
 
   async function growthOf(newest: string, number: number | null): Promise<Growth> {

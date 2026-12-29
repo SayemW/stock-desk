@@ -293,6 +293,17 @@ test("slides that a sentence bears out keep their figure where the year before w
   assert.equal(adjustedOf("TWO")!.quarters[0]!.end, ends[16]);
 });
 
+test("a growth doesn't add up a release that lost its year before, as that was given anew", async () => {
+  const one = company(17), day = long(ends[17]!).slice(0, -5), years = `${ends[17]!.slice(0, 4)} ${ends[13]!.slice(0, 4)}`;
+  const slides = (before: number) => `<p>Quarterly diluted earnings per share were $${two(official(17))}, and adjusted diluted earnings per share were $${two(adjusted(17))}.</p><p>Three months ended ${day} ${years} Net revenues $ 1,201 $ 1,063 Adjusted diluted earnings per share $${two(adjusted(17))} $${two(before)} end</p>`;
+  const withYearBefore = (before: number) => ({ ...one.source, text: async (url: string) => { const html = await one.source.text(url); return url.includes("000017/") && html !== INDEX ? slides(before) : html; } });
+  await bringUpToDate("ONE", withYearBefore(adjusted(13)));
+  assert.equal(adjustedOf("ONE")!.growth!.now, Number(two(sum(17, adjusted))));
+  await bringUpToDate("TWO", withYearBefore(adjusted(13) - 0.7));
+  const { quarters, growth } = adjustedOf("TWO")!;
+  assert.deepEqual([quarters[0]!.now, quarters[0]!.before, growth], [Number(two(adjusted(17))), null, null]);
+});
+
 test("a company without releases is remembered with the reason, and a failure leaves what was there", async () => {
   const none = company(17), failing = { ...none.source, state: async () => ({ cik: 1, latest: "newer" }), text: async () => { throw new Error("no answer"); } };
   assert.equal(await bringUpToDate("TWO", { ...none.source, filings: async () => [] }), "no release");
