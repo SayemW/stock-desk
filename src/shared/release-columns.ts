@@ -31,10 +31,13 @@ function spread(columns: readonly Column[], over: string): Column[] | null {
   return spans.length && Number.isInteger(each) ? columns.map((c, i) => { const span = spans[Math.floor(i / each)]; return { ...c, months: span?.months ?? null, day: span?.day ?? null }; }) : null;
 }
 
+/** So many words before the figures are the row's own name. A period in it says what the row is of: "2024 Non-GAAP Diluted EPS". */
+const NAME = 8;
+
 /** The columns named last in `before`, the text over a row; null where it isn't sure what they are of. */
 export function columnsOver(before: string): Column[] | null {
   const near = before.slice(-ABOVE), last = [...near.matchAll(RUN)].at(-1);
-  if (!last) return null;
+  if (!last || new RegExp(PERIOD.source, "i").test(near.slice(last.index + last[0].length).trim().split(/\s+/).slice(-NAME).join(" "))) return null;
   const names = [...inOrder(last[0].replace(CHANGE, "")).matchAll(new RegExp(PERIOD.source, "gi"))].map(([name]) => columnOf(name));
   return spread(names, near.slice(Math.max(0, last.index - OVER), last.index));
 }

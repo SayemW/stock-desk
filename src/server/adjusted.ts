@@ -8,7 +8,7 @@ import { companyFinancials, fetchFacts, filingState } from "./sec.ts";
 import { keepingStatements } from "./release-statements.ts";
 import { recentHistory } from "./yahoo.ts";
 import { daysAfter, daysBetween } from "../shared/periods.ts";
-import type { Pair } from "../shared/release-eps.ts";
+import { isSaidToo, type Pair } from "../shared/release-eps.ts";
 import { onSameShares } from "../shared/share-basis.ts";
 import type { AdjustedEps, Period, Split } from "../shared/types.ts";
 
@@ -176,7 +176,7 @@ function doubtedOf(r: Row, later: Row): [Row, string][] {
   const { now } = r.adjusted, { before } = later.adjusted;
   if (now === null || before === null) return [];
   if (isOpposite(now, before)) return [[r, OPPOSITE], [later, OPPOSITE]];
-  return isFar(now, before) ? [r, later].filter(isFromText).map((one) => [one, FAR]) : [];
+  return isFar(now, before) ? [r, later].filter((one) => isFromText(one) && !(one === r && isSaidToo(one.how))).map((one) => [one, FAR]) : [];
 }
 
 /**
@@ -186,7 +186,12 @@ function doubtedOf(r: Row, later: Row): [Row, string][] {
 function withoutDoubted(rows: readonly Row[]): Row[] {
   const isYearLater = (r: Row, later: Row) => Math.abs(daysBetween(r.quarter!, later.quarter!) - YEAR) <= NEAR;
   const why = new Map(rows.flatMap((r) => rows.filter((later) => isYearLater(r, later)).flatMap((later) => doubtedOf(r, later))));
-  return rows.map((r) => (why.has(r) ? { ...r, adjusted: { now: null, before: null }, how: why.get(r)! } : r));
+  // What a sentence says as well stays, without the year before: that can have been given anew, after a part was split off.
+  return rows.map((r) => {
+    const doubt = why.get(r);
+    if (!doubt) return r;
+    return doubt === FAR && isSaidToo(r.how) ? { ...r, adjusted: { now: r.adjusted.now, before: null } } : { ...r, adjusted: { now: null, before: null }, how: doubt };
+  });
 }
 
 /** What there is to keep of a company after its latest filings, and how many times a release was read for it. */

@@ -282,6 +282,17 @@ test("what was read in a text gives way where the release a year apart is far fr
   assert.equal(adjustedOf("TWO")!.quarters[0]!.end, ends[17]);
 });
 
+test("slides that a sentence bears out keep their figure where the year before was given anew, and lose that alone", async () => {
+  const one = company(17), day = long(ends[17]!).slice(0, -5), years = `${ends[17]!.slice(0, 4)} ${ends[13]!.slice(0, 4)}`, figures = `$${two(adjusted(17))} $${two(adjusted(13) - 0.7)}`;
+  const slides = (said: string) => `<p>Quarterly diluted earnings per share were $${two(official(17))}, and adjusted diluted earnings per share were $${said}.</p><p>Three months ended ${day} ${years} Net revenues $ 1,201 $ 1,063 Adjusted diluted earnings per share ${figures} end</p>`;
+  const withSlides = (said: string) => ({ ...one.source, text: async (url: string) => { const html = await one.source.text(url); return url.includes("000017/") && html !== INDEX ? slides(said) : html; } });
+  await bringUpToDate("ONE", withSlides(two(adjusted(17))));
+  const [first] = adjustedOf("ONE")!.quarters;
+  assert.deepEqual([first!.end, first!.now, first!.before], [ends[17], Number(two(adjusted(17))), null]);
+  await bringUpToDate("TWO", withSlides("9.99"));
+  assert.equal(adjustedOf("TWO")!.quarters[0]!.end, ends[16]);
+});
+
 test("a company without releases is remembered with the reason, and a failure leaves what was there", async () => {
   const none = company(17), failing = { ...none.source, state: async () => ({ cik: 1, latest: "newer" }), text: async () => { throw new Error("no answer"); } };
   assert.equal(await bringUpToDate("TWO", { ...none.source, filings: async () => [] }), "no release");

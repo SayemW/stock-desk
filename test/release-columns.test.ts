@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { columnsOver, placesUnder } from "../src/shared/release-columns.ts";
-import { releaseEps } from "../src/shared/release-eps.ts";
+import { isSaidToo, releaseEps } from "../src/shared/release-eps.ts";
 
 const asked = { end: "2026-09-30", number: 3 };
 const read = (text: string, more = {}) => releaseEps(`<div>${text}</div>`, { ...asked, official: { now: null, before: null }, ...more }).adjusted;
@@ -37,6 +37,20 @@ test("nothing is taken where the headings don't fit the row, or rows disagree", 
   assert.deepEqual(read(`${heads} ${ROWS} $ 1.41 $ 1.50 $ 1.78 Net loss 1 2 3 Adjusted earnings per share $ 1.41 $ 1.50 $ 1.79 end`), NONE);
   assert.deepEqual(read(`3Q'26 3Q'26 3Q'25 ${ROWS} $ 1.41 $ 1.50 $ 1.78 end`), NONE);
   assert.equal(placesUnder("3Q'25 3Q'26", 2, { ...asked, months: 12 }), null);
+});
+
+test("a row that names its own period isn't read by headings further up", () => {
+  const heads = "Q1 2025 Q1 2024 GAAP net income $ 100 $ 109", first = { end: "2025-03-31", number: 1 };
+  assert.deepEqual(read(`${heads} 2024 Non-GAAP diluted EPS (3) $3.14 $0.91 Q1 Q2 Q3 Q4 2025 end`, first), NONE);
+  assert.deepEqual(read(`${heads} Non-GAAP diluted EPS (3) $0.91 $1.21 end`, first), { now: 0.91, before: 1.21 });
+});
+
+test("where a sentence says the figure of the slides too, the reading says so, and another figure leaves none", () => {
+  const slides = `<div>3Q'25 3Q'26 ${ROWS} $ 1.48 $ 1.42 end</div>`, of = (html: string) => releaseEps(html, { ...asked, official: { now: 1.10, before: null } });
+  const both = (said: string) => of(`<p>Third quarter diluted earnings per share were $1.10, and adjusted earnings per share were $${said}.</p>${slides}`);
+  assert.deepEqual([isSaidToo(both("1.42").how), both("1.42").adjusted], [true, { now: 1.42, before: 1.48 }]);
+  assert.deepEqual(both("1.62").adjusted, NONE);
+  assert.equal(isSaidToo(of(slides).how), false);
 });
 
 test("where a table has the row, the text around it isn't read by headings", () => {

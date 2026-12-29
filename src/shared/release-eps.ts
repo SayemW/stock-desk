@@ -185,13 +185,17 @@ const isDatedByDay = (...lists: (readonly Placed[])[]) => lists.every((list) => 
 type Reading = { pair: Pair; label: string };
 /** How it was read where only a sentence has it. */
 const SENTENCE = "In the text: One side only: a sentence";
+/** What slides give by the headings over a row, and where a sentence of the release says the same figure. */
+const BY_HEADINGS = "In the text: by its headings: ", SAID_TOO = "In the text: by its headings and a sentence: ";
+export const isSaidToo = (how: string) => how.startsWith(SAID_TOO);
 
 export const isSentence = (how: string) => how.startsWith(SENTENCE);
 
 /** What the tables give, or a sentence of the release where they leave it open; where the two differ, neither is sure. */
 function besideText(answer: ReleaseEps, said: Said | null, official: Pair): ReleaseEps {
   const { now } = answer.adjusted;
-  if (said === null || (now !== null && Math.abs(now - said.value) < 0.0051)) return answer;
+  if (said === null) return answer;
+  if (now !== null && Math.abs(now - said.value) < 0.0051) return answer.how.startsWith(BY_HEADINGS) ? { ...answer, how: answer.how.replace(BY_HEADINGS, SAID_TOO) } : answer;
   if (now !== null) return { ...answer, adjusted: NONE, how: "not sure: its text gives another adjusted figure than its tables" };
   return answer.how.startsWith("not sure") ? { ...answer, official, adjusted: { now: said.value, before: null }, how: `${SENTENCE}: ${said.words.slice(-60)}` } : answer;
 }
@@ -207,9 +211,9 @@ const hasRowOfEps = (tables: ReturnType<typeof readTables>) => tables.some(({ ro
 function fromText(text: string, found: Omit<ReleaseEps, "how">, expected: Expected, inTables: boolean): ReleaseEps | null {
   if (!speaksOfAdjusted(text)) return null;
   const { official: known } = expected;
-  const read = perShareOnly(pairInText(text, known) ?? (inTables ? null : pairUnder(text, expected)) ?? "not sure: it speaks of adjusted EPS but no row was found", known.now);
+  const placed = pairInText(text, known), read = perShareOnly(placed ?? (inTables ? null : pairUnder(text, expected)) ?? "not sure: it speaks of adjusted EPS but no row was found", known.now);
   if (typeof read === "string") return { ...found, how: read };
-  return { ...found, official: known, adjusted: read.pair, how: `In the text: ${read.label.slice(-60)}` };
+  return { ...found, official: known, adjusted: read.pair, how: `${placed ? "In the text: " : BY_HEADINGS}${read.label.slice(-60)}` };
 }
 
 /** Whether a heading says by itself which quarter it is: by a day, or by the right number in about the right fiscal year. */
