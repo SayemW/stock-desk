@@ -9,7 +9,7 @@ import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { closedAt, lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { hasOlder, isCut } from "../shared/catch-up.ts";
-import { joined, withFront, type Joined, type Stored } from "../shared/cut-join.ts";
+import { exactBefore, joined, splitsOnLast, withFront, type Joined, type Stored } from "../shared/cut-join.ts";
 import { SETTLED } from "../shared/night-due.ts";
 import { yahooName } from "../shared/spark.ts";
 import { KEPT } from "../shared/past-day.ts";
@@ -49,9 +49,16 @@ async function fetchChart(client: typeof get, symbol: string, range: string, { i
   if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(read, answer.chart.result?.[0]?.meta.chartPreviousClose ?? null);
   const all = await withLostDays(client, answer, read, { stored, hours });
   // A session that isn't over has no close yet, and needn't be asked for.
-  if (!missing || missing > lastClosedSession(Date.now())) return all;
+  if (!missing || missing > lastClosedSession(Date.now())) return onSplitDay(client, all);
   const one = await oneDay(client, symbol).catch(unlessLimited(() => null));
   return one ? withDay(all, missing, one, isLarge) : all;
+}
+
+/** On the day of a split the close before it is asked for: the long answers can have it in whole cents of the old shares, times the split. */
+async function onSplitDay(client: typeof get, all: History): Promise<History> {
+  if (!splitsOnLast(all)) return all;
+  const asked = await closeBefore(client, all.symbol, all.bars.at(-1)!.time).catch(unlessLimited(() => null));
+  return asked ? { ...all, bars: exactBefore(all.bars, all.splits, asked.close) } : all;
 }
 
 /** The latest day alone. For hours of the night Yahoo can leave a day empty in the longer answers that it has here. */
