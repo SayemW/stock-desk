@@ -67,11 +67,19 @@ export function classesIn(xml: string, cik: number, { accn, form, filed }: Pick<
   return { cover: coverOf(xml), facts: Object.fromEntries(told.map(([name, kind]) => [kind!, { facts: byName[name]! }])) };
 }
 
+const marked = ({ facts }: CompanyFacts, ofClass: string): CompanyFacts => ({
+  facts: Object.fromEntries(Object.entries(facts ?? {}).map(([taxonomy, tags]) => [taxonomy, Object.fromEntries(Object.entries(tags).map(([tag, { units }]) =>
+    [tag, { units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, list.map((f) => ({ ...f, ofClass }))])) }]))])),
+});
+
 /**
  * The figures of the class that trades under `symbol`, from the newest report on: all of one class, as another one may earn
- * many times as much a share. Of a report whose cover gives the symbol another class there are none.
+ * many times as much a share. Of a report whose cover gives the symbol another class there are none. Where more than one
+ * class is listed they say which they are of: a year's for the whole company can then be another class's.
  */
 export function ofSymbol(reports: readonly Classes[], symbol: string): CompanyFacts[] {
   const kindIn = ({ cover }: Classes) => cover[plain(symbol)], kind = reports[0] && kindIn(reports[0]);
-  return kind ? reports.flatMap((one) => (kindIn(one) === kind && one.facts[kind] ? [one.facts[kind]] : [])) : [];
+  if (!kind) return [];
+  const isOneOfMore = Object.keys(reports[0]!.cover).length > 1;
+  return reports.flatMap((one) => (kindIn(one) === kind && one.facts[kind] ? [isOneOfMore ? marked(one.facts[kind], kind) : one.facts[kind]] : []));
 }

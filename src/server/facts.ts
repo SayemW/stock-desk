@@ -8,6 +8,8 @@ export interface Fact {
   filed: string;
   accn?: string;
   form?: string;
+  /** The class of shares it is of, where more than one is listed. */
+  ofClass?: string;
 }
 
 // Proxy statements repeat some figures, at times rounded to millions and tagged as dollars.

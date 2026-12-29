@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classesIn, kindOf, ofSymbol } from "../src/server/class-eps.ts";
-import { withoutPerShare } from "../src/server/financials.ts";
+import { financials, withoutPerShare } from "../src/server/financials.ts";
 
 const REPORT = { accn: "0-26-5", form: "10-Q", filed: "2026-11-05" };
 type Eps = [member: string, value: number, more?: string];
@@ -64,4 +64,16 @@ test("only reports that have accounts and no earnings per share for the whole co
   const facts = { "us-gaap": { Revenues: { units: { USD: [fact("one"), fact("two")] } }, EarningsPerShareBasic: { units: { "USD/shares": [fact("two")] } } } };
   assert.deepEqual(withoutPerShare({ facts }, ["one", "two", "three"].map(report)).map((r) => r.accn), ["one"]);
   assert.deepEqual(withoutPerShare({ facts: {} }, [report("one")]), []);
+});
+
+test("where two classes are listed, a year for the whole company gives no quarter with a class's nine months", () => {
+  // Biglari's own: the year in SEC's data, -143.86, is class A's, and class B earns a fifth of that a share.
+  const year = { start: "2025-01-01", end: "2025-12-31", val: -143.86, filed: "2026-02-28", accn: "year" }, months = (cover: Record<string, string>) =>
+    ({ cover, facts: { B: { facts: { "us-gaap": { EarningsPerShareDiluted: { units: { "USD/shares": [{ start: "2025-01-01", end: "2025-09-30", val: 9.46, filed: "2025-11-07", accn: "nine" }] } } } } } } });
+  const last = (cover: Record<string, string>) => {
+    const own = ofSymbol([months(cover)], "BH")[0]!.facts!["us-gaap"]!.EarningsPerShareDiluted!.units["USD/shares"]!;
+    return financials({ facts: { "us-gaap": { EarningsPerShareDiluted: { units: { "USD/shares": [year, ...own] } } } } }, []).quarters.at(-1)?.eps;
+  };
+  assert.equal(last({ "BH.A": "A", BH: "B" }), undefined);
+  assert.equal(last({ BH: "B" }), -153.32, "with one listed class the year is its own");
 });
