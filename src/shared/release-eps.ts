@@ -3,7 +3,7 @@
 import { readTables, textOf } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
 import { perShareOnly } from "./release-doubt.ts";
-import { isOf, mayEndOn, rowKind, speaksOfAdjusted, speaksOfDistributable, speaksOfFunds, type Heading } from "./release-periods.ts";
+import { isOf, mayEndOn, rowKind, shortened, speaksOfAdjusted, speaksOfDistributable, speaksOfFunds, type Heading } from "./release-periods.ts";
 import { figuresOf, type Figure } from "./release-rows.ts";
 import { joined } from "./release-tables.ts";
 import { sentenceIn, type Said } from "./release-prose.ts";
@@ -214,7 +214,7 @@ function fromText(text: string, found: Omit<ReleaseEps, "how">, expected: Expect
   if (!isCalledSo && !inText) return null;
   const read = perShareOnly(inText ?? "not sure: it speaks of adjusted EPS but no row was found", known.now);
   if (typeof read === "string") return { ...found, how: read };
-  return { ...found, official: known, adjusted: read.pair, how: `${placed ? "In the text: " : BY_HEADINGS}${read.label.slice(-60)}` };
+  return { ...found, official: known, adjusted: read.pair, how: `${placed ? "In the text: " : BY_HEADINGS}${shortened(read.label)}` };
 }
 
 /** Whether a heading says by itself which quarter it is: by a day, or by the right number in about the right fiscal year. */

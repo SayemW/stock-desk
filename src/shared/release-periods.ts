@@ -176,6 +176,12 @@ const byName = (label: string) => label.replace(OF_FUNDS, "adjusted earnings").r
 /** Whether earnings are called by one of these names. */
 export const isOfFunds = (label: string) => byName(label) !== label;
 
+/** The end of a long label, which begins with such a name if there's one in it. */
+export function shortened(label: string): string {
+  const end = label.slice(-60), at = [OF_FUNDS, OF_FUNDS_ANY].map((name) => label.search(name)).filter((i) => i >= 0);
+  return at.length && !isOfFunds(end) ? label.slice(Math.min(...at)) : end;
+}
+
 /** A footnote's mark right behind the last letter: "EPS1". */
 const MARK = /\b(eps)\d\b/gi;
 
