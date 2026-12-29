@@ -108,7 +108,7 @@ export class StockView {
   async #open(next: string) {
     const opened = ++this.#opened;
     this.symbol = next;
-    // The chart is still another stock's or day's. Where the prices can't be had, it stays so.
+    // The chart is still another stock's or day's. Where the prices can't be had, it goes.
     $("#chartside").classList.add("waiting");
     this.#parts.chosen(next);
     this.#clear();
@@ -128,14 +128,13 @@ export class StockView {
   #withIndex = (index: History | null) => (index && this.#index && !pastDay() && withPrice(index, this.#index)) || index;
 
   async redraw() {
-    const asked = this.#current;
-    const every = this.#parts.timeframe();
+    const asked = this.#current, every = this.#parts.timeframe();
     if (asked && typeof every === "number") return this.#drawIntraday(asked, every);
     const index = asked?.index ?? await getIndex();
     const timeframe = this.#parts.timeframe();
     // Another stock or timeframe may have come meanwhile, and draws itself.
     if (!asked || asked !== this.#current || typeof timeframe === "number") return;
-    $("#chartside").classList.remove("waiting");
+    $("#chartside").classList.remove("waiting", "none");
     this.#parts.chart.show(asked.history, this.#withIndex(index), asked.figures, timeframe);
     // Two years are few weeks and hardly any months.
     if (timeframe !== "D") void this.#reachBack();
@@ -168,7 +167,7 @@ export class StockView {
     asked.within = typeof found === "string" ? none : onDailyShares(found, asked.history.bars);
     // Just fetched, they needn't be asked for again with the next price. Those kept from an earlier look are, and where there are none.
     if (asked.within.bars.length) this.#minutesAsked = Math.min(now, Date.parse(asked.within.fetchedAt));
-    $("#chartside").classList.remove("waiting");
+    $("#chartside").classList.remove("waiting", "none");
     this.#parts.chart.showIntraday(later.IntradayChart, this.#withRecent(asked.within), asked.history.bars);
   }
 
@@ -326,6 +325,7 @@ export class StockView {
 
   #fail(message: string) {
     $("#status").textContent = message;
+    $("#chartside").classList.add("none");
     showYears($("#years"), "");
     this.#parts.panels.show({ symbol: this.symbol, history: null, error: message });
   }

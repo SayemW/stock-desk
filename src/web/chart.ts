@@ -5,7 +5,7 @@ import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
 import type { Trade } from "../shared/trades.ts";
 import { withAwaited } from "../shared/results.ts";
-import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
+import { aggregate, changeOf, type Timeframe } from "../shared/series.ts";
 import { hasVolume } from "../shared/volume.ts";
 import type { Bar, Financials, ShownFinancials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
@@ -66,10 +66,9 @@ function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: Retur
 
 /** The line over the chart: a bar's prices, and what each line is. */
 function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLElement[]): HTMLElement[] {
-  const change = previous ? percentChange(bar.close, previous.close) : null;
   const prices = `O\u00a0${Number.isNaN(bar.open) ? "—" : price(bar.open)}  H\u00a0${price(bar.high)}  L\u00a0${price(bar.low)}  C\u00a0${price(bar.close)}`;
   return [
-    el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${hasVolume(bar) ? amount(bar.volume) : "not known"}${bar.partial ? " so far today" : ""}   `),
+    el("span", `${bar.time}  ${prices}  ${signed(changeOf(bar, previous))}  Vol ${hasVolume(bar) ? amount(bar.volume) : "not known"}${bar.partial ? " so far today" : ""}   `),
     ...averages,
   ];
 }
