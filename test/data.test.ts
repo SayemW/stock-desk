@@ -145,13 +145,13 @@ test("a company's own units and its traded receipts are stocks, bundles and warr
 });
 
 test("spin-offs that Yahoo lists as splits aren't counted, and reverse splits of odd shares are", () => {
-  const ratios = [[4, 1], [3, 2], [21, 20], [1, 8], [1128, 1000], [1196, 1000], [1253, 1000], [1061, 1000], [1907, 2000], [1, 3.737367], [266, 1000]];
+  const ratios = [[4, 1], [3, 2], [21, 20], [1, 8], [1128, 1000], [1196, 1000], [1253, 1000], [1061, 1000], [1907, 2000], [1, 3.737367], [357, 1000]];
   const splits = Object.fromEntries(ratios.map(([numerator, denominator], i) => [i, { date: 86_400 * (i + 1), numerator: numerator!, denominator: denominator! }]));
   const history = parseChart("X", { chart: { result: [{
     meta: { exchangeTimezoneName: "UTC" }, timestamp: [0], events: { splits },
     indicators: { quote: [{ open: [1], high: [1], low: [1], close: [1], volume: [1] }] },
   }] } });
-  assert.deepEqual(history.splits.map((s) => s.ratio), [4, 1.5, 1.05, 0.125, 1 / 3.737367, 0.266]);
+  assert.deepEqual(history.splits.map((s) => s.ratio), [4, 1.5, 1.05, 0.125, 1 / 3.737367, 0.357]);
 });
 
 test("a rights plan that Yahoo lists as a reverse split is none, for that stock and day alone", () => {
