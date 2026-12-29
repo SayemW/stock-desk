@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { releaseEps } from "../src/shared/release-eps.ts";
-import { rowKind } from "../src/shared/release-periods.ts";
+import { isOfFunds, rowKind, shortened } from "../src/shared/release-periods.ts";
 
 const table = (...rows: string[]) => `<table>${rows.map((row) => `<tr>${row.split("|").map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("")}</table>`;
 const read = (...rows: string[]) => releaseEps(table("|Q3 2026|Q3 2025", "Diluted EPS|0.83|0.80", ...rows), { end: "2026-09-30", official: { now: 0.83, before: 0.8 }, number: 3 }).adjusted;
@@ -35,4 +35,12 @@ test("a figure that's called adjusted goes before one of these names, in a table
   assert.deepEqual(releaseEps("<div>Diluted EPS $ 0.83 $ 0.80 4 Adjusted EPS $ 1.00 $ 0.90 11 Distributable earnings per share $ 1.32 $ 1.52 9 end</div>", known).adjusted, adjusted);
   const said = "<p>EPS was $0.83; distributable earnings per share were $1.32.</p>";
   assert.deepEqual(releaseEps(said + table("|Q3 2026|Q3 2025", "Diluted EPS|0.83|0.80", "Adjusted EPS|1.00|0.90"), known).adjusted, adjusted);
+});
+
+test("a long label is cut to its end, but not in the middle of such a name", () => {
+  const name = "After-tax Realized Income per share of Class A and non-voting common stock4";
+  assert.equal(shortened(`Net income 1 2 3 ${name}`), name);
+  assert.equal(shortened("ANI per share"), "ANI per share");
+  assert.equal(shortened(`${"x".repeat(80)} Adjusted EPS`).length, 60);
+  assert.deepEqual([isOfFunds(name), isOfFunds("Adjusted EPS")], [true, false]);
 });
