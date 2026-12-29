@@ -19,14 +19,14 @@ const at = (day: string) => Date.parse(`${day}T14:30:00Z`) / 1000;
 let now = closedAt(MONDAY) + 1_500_000;
 
 /** Yahoo has `bars` alone, and names `before` as the close before the latest day. Counts the questions for that one day. */
-function yahoo(t: TestContext, bars: Bar[], before: number | null, { splits = [] as Split[], paid = 0 } = {}) {
+function yahoo(t: TestContext, bars: Bar[], before: number | null, { splits = [] as Split[], paid = 0, whole = false } = {}) {
   const asked = { alone: 0 };
   t.mock.timers.enable({ apis: ["Date"], now: now += 60_000 });
   t.mock.method(globalThis, "fetch", async (url: string | URL) => {
     const isAlone = String(url).includes("range=1d"), given = isAlone ? bars.slice(-1) : bars, of = (value: (b: Bar) => number) => given.map(value);
     if (isAlone) asked.alone++;
     return Response.json({ chart: { result: [{
-      meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: at("2004-01-02"), ...(isAlone && { chartPreviousClose: before }) }, timestamp: of((b) => at(b.time)),
+      meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: at(whole ? DAYS[0]! : "2004-01-02"), ...(isAlone && { chartPreviousClose: before }) }, timestamp: of((b) => at(b.time)),
       events: { splits: Object.fromEntries(splits.map((s) => [s.date, { date: at(s.date), numerator: 1, denominator: 1 / s.ratio }])), ...(paid && { dividends: { one: { date: at(MONDAY), amount: paid } } }) },
       indicators: { quote: [{ open: of((b) => b.open), high: of((b) => b.high), low: of((b) => b.low), close: of((b) => b.close), volume: of((b) => b.volume) }] },
     }] } } satisfies ChartAnswer);
@@ -56,4 +56,16 @@ test("it stays refused where the close before is another or missing, a split or 
   await t.test("a dividend that day", async (t) => { yahoo(t, [bar(MONDAY, 1.4)], 1.35, { paid: 0.05 }); await assert.rejects(rawRecent("X", stored(1.35)), refused); });
   await t.test("the session before isn't stored, and the close differs by less than half a cent", async (t) => { yahoo(t, [bar(MONDAY, 0.1552)], 0.1346); await assert.rejects(rawRecent("X", stored(0.131, { bars: stored(0.131).bars.slice(0, -1) })), refused); });
   await t.test("two new days", async (t) => { yahoo(t, [bar(THURSDAY, 1.35), bar(MONDAY, 1.4)], 1.35); await assert.rejects(rawRecent("X", stored(1.35, { bars: stored(1.35).bars.slice(0, -1) })), refused); });
+});
+
+test("where an answer comes whole on the day of a split, the close before is the one that Yahoo names, not cents times the split", async (t) => {
+  const split = { date: MONDAY, ratio: 0.01 }, days = [...DAYS.map((d) => bar(d, 6)), bar(MONDAY, 7.52)];
+  const read = async (t: TestContext, named: number | null, splits: Split[]) => {
+    const asked = yahoo(t, days, named, { splits, whole: true }), { bars } = await rawRecent("ADBT", null);
+    return [bars.at(-2)!.high, bars.at(-2)!.close, bars.at(-1)!.close, asked.alone];
+  };
+  await t.test("the rounding is gone", async (t) => { assert.deepEqual(await read(t, 6.38, [split]), [6.38, 6.38, 7.52, 1]); });
+  await t.test("another close than by a rounding changes nothing", async (t) => { assert.deepEqual(await read(t, 6.6, [split]), [6, 6, 7.52, 1]); });
+  await t.test("neither does an answer without one", async (t) => { assert.deepEqual(await read(t, null, [split]), [6, 6, 7.52, 1]); });
+  await t.test("and without a split that day it isn't asked for", async (t) => { assert.deepEqual(await read(t, 6.38, [OLD]), [6, 6, 7.52, 0]); });
 });

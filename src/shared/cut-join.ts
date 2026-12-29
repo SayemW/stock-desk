@@ -48,17 +48,32 @@ function daysOn(cut: History, stored: Stored, last: Bar, later: readonly Split[]
 }
 
 /**
- * The stored days before the answer's own, where the first of these is the day of a split: the last one has the close that
- * Yahoo names before it, if ours is the same but for rounding. Stored closes can be in whole cents, and 0.06 times 100 isn't yet
- * the 6.38 that the day's change goes by. `before`: the close before the answer's first day.
+ * `days` ending with the close that Yahoo names, on the new shares, if theirs is the same but for rounding. Closes can be in
+ * whole cents of the old shares (`by` new ones for each), and 0.06 times 100 isn't yet the 6.38 that the day's change goes by.
  */
+function endingWith(named: number, days: Bar[], by: number): Bar[] {
+  const last = days.at(-1)!;
+  if (!isSame(named * by, last.close * by)) return days;
+  return days.with(-1, { ...last, high: Math.max(last.high, named), low: Math.min(last.low, named), close: named });
+}
+
+/** The stored days before the answer's own, where the first of these is the day of a split. `before`: the close before the answer's first day. */
 function exactLast(days: Bar[], cut: History, before: number | null): Bar[] {
   const last = days.at(-1), by = last ? sharesSince(cut.splits, last.time) : 1;
   if (!last || by === 1) return days;
   const own = cut.bars.find((b) => b.time === last.time), named = own ? own.close : before;
-  if (!named || (!own && sessionBefore(cut.bars[0]!.time) !== last.time) || !isSame(named * by, last.close * by)) return days;
-  return days.with(-1, { ...last, high: Math.max(last.high, named), low: Math.min(last.low, named), close: named });
+  return named && (own || sessionBefore(cut.bars[0]!.time) === last.time) ? endingWith(named, days, by) : days;
 }
+
+/** Whether the latest day is that of a split and has the session before it: only then its change can be off by cents times the split. */
+export function splitsOnLast({ bars, splits }: Pick<History, "bars" | "splits">): boolean {
+  const day = bars.at(-1)?.time;
+  return !!day && bars.at(-2)?.time === sessionBefore(day) && splits.some((s) => s.date === day);
+}
+
+/** Such days with the close before the latest one as Yahoo names it (`before`). It gives them whole with old closes in cents times the split, too. */
+export const exactBefore = (bars: readonly Bar[], splits: readonly Split[], before: number): Bar[] =>
+  [...endingWith(before, bars.slice(0, -1), sharesSince(splits, bars.at(-2)!.time)), bars.at(-1)!];
 
 /**
  * The days of an answer that was cut short behind the stored ones; null where it isn't certain that both are on the same
