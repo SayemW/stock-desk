@@ -7,7 +7,7 @@ import { NAMES } from "../shared/names.ts";
 import type { Outside } from "../shared/outside-hours.ts";
 import { closesAt, isOpen, newYork } from "../shared/calendar.ts";
 import { eastern, easternTime } from "../shared/eastern.ts";
-import { percentChange } from "../shared/series.ts";
+import { changeOf, closeBefore, percentChange } from "../shared/series.ts";
 import type { Bar, History } from "../shared/types.ts";
 import { amount, dayText, direction, el, moved, price, shortDay, signed } from "./format.ts";
 import { keepOutside, outsideNow } from "./outside.ts";
@@ -22,7 +22,7 @@ type Values = Record<string, Value>;
 const number = (values: Values, id: string) => (typeof values[id] === "number" ? (values[id] as number) : null);
 
 /** What follows from the bars on the chart, so that the band never lags behind it. */
-export const barValues = ({ bars }: History): Values => (bars.length ? priceValues(pack(bars), new Map()) : {});
+export const barValues = ({ bars }: History): Values => (bars.length ? { ...priceValues(pack(bars), new Map()), change: changeOf(bars.at(-1)!, bars.at(-2)) } : {});
 
 /** What the server measured, with the figures of the chart's bars (`own`) over it, whose latest day is `day`. The market value goes with that price, as in the table. */
 export function together({ values, asOf }: Pick<StockValues, "values" | "asOf">, own: Values, day = ""): Values {
@@ -94,11 +94,11 @@ const BESIDE = "Outside regular trading, against the last close, in Eastern time
 
 /** The price outside regular trading, and beside it the last one of it. While there can be one of the first, it has its room, so that nothing moves from stock to stock. */
 function lastPrices(history: History | null, percent: number | null, symbol: string): HTMLElement[] {
-  const now = Date.now(), outside = pastDay() || !history ? null : outsideNow(symbol, now), bar = history?.bars.at(-1), before = history?.bars.at(-2);
+  const now = Date.now(), outside = pastDay() || !history ? null : outsideNow(symbol, now), bar = history?.bars.at(-1), before = bar ? closeBefore(bar, history?.bars.at(-2)) : null;
   const beside = outside ? priceBlock("strong", { ...outside, change: outside.price - outside.close, percent: percentChange(outside.price, outside.close), when: outsideText(outside, now) }, BESIDE) : el("div");
   beside.hidden = !!pastDay() || isOpen(now);
   // A group's index is a mean, so only its percentages say something.
-  const last = bar ? priceBlock("b", { price: bar.close, change: before && !isGroup(symbol) ? bar.close - before.close : null, percent, when: closeText(bar, now) }, "The last price of regular trading, and its change against the close before") : el("div");
+  const last = bar ? priceBlock("b", { price: bar.close, change: before !== null && !isGroup(symbol) ? bar.close - before : null, percent, when: closeText(bar, now) }, "The last price of regular trading, and its change against the close before") : el("div");
   return [beside, last];
 }
 

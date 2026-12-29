@@ -65,6 +65,15 @@ export function percentChange(now: number, before: number): number {
   return ((now - before) / Math.abs(before)) * 100;
 }
 
+/** The close that a bar's price is compared with: Yahoo's own for today, where there is one, or else that of the bar before. */
+export const closeBefore = (bar: Pick<Bar, "closeBefore">, previous: Bar | undefined): number | null => bar.closeBefore ?? previous?.close ?? null;
+
+/** A bar's change in percent, the same wherever it stands. */
+export function changeOf(bar: Bar, previous: Bar | undefined): number | null {
+  const before = closeBefore(bar, previous);
+  return before ? percentChange(bar.close, before) : null;
+}
+
 /** Earnings against those of a year before, in percent of the size of those; from nothing there is no percentage. */
 export function epsChangeFrom(now: number | null | undefined, before: number | null | undefined): Pick<Period, "epsChange" | "epsFromLoss"> {
   if (now == null || !before) return { epsChange: null };
