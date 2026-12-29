@@ -74,6 +74,8 @@ test("A split that Yahoo lists twice, a day apart, counts once", () => {
   // Covenant's 2:1, which its shares made once.
   const twice = [{ date: "2025-01-01", ratio: 2 }, { date: "2025-01-02", ratio: 2 }];
   assert.deepEqual(eachOnce(twice), [{ date: "2025-01-02", ratio: 2 }]);
+  // One of odd shares, with fewer digits the second time.
+  assert.deepEqual(eachOnce([{ date: "2026-12-28", ratio: 1 / 3.737367 }, { date: "2026-12-29", ratio: 0.267 }]), [{ date: "2026-12-29", ratio: 0.267 }]);
   // German American's: two of its own, three weeks apart.
   const two = [{ date: "1997-11-03", ratio: 2 }, { date: "1997-11-25", ratio: 1.05 }];
   assert.deepEqual(eachOnce(two), two);
