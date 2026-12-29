@@ -37,11 +37,26 @@ function isOnNew(first: Bar, last: Bar, by: number, common: Bar | undefined): bo
   return isNearer && (!common || isSame(common.close, last.close));
 }
 
+/**
+ * Whether the stored days are on the shares of a split already that comes only after `last`: Yahoo changes the old prices before its first bell
+ * (`withAhead`). The close before the split's day is ours then, and the open is nearer to it as it is than on other shares.
+ */
+function isAlready(cut: History, stored: Stored, last: Bar, later: readonly Split[], before: number | null): boolean {
+  const first = cut.bars.find((b) => b.time > last.time), common = cut.bars.find((b) => b.time === last.time), named = common?.close ?? before;
+  return !!first && named !== null && later.every((s) => stored.splits.some((known) => isOne(known, s)))
+    && isSame(named, last.close) && !isOnNew(first, last, sharesSince(later, last.time), common);
+}
+
+/** The answer's days after `last`; null with one missing between, as it would be a change over two days. */
+function daysAfter(cut: History, last: Bar): Bar[] | null {
+  const now = cut.bars.filter((b) => b.time > last.time), [first] = now;
+  return first && sessionBefore(first.time) !== last.time ? null : now;
+}
+
 /** The answer's days that go on from `last`: from a split later than it, or from that day itself where both sides know the split and have the same close. */
 function daysOn(cut: History, stored: Stored, last: Bar, later: readonly Split[]): Bar[] | null {
-  const now = cut.bars.filter((b) => b.time > last.time), [first] = now, common = cut.bars.find((b) => b.time === last.time);
-  // With a day missing between, it would be a change over two days.
-  if (first && sessionBefore(first.time) !== last.time) return null;
+  const now = daysAfter(cut, last), first = now?.[0], common = cut.bars.find((b) => b.time === last.time);
+  if (!now) return null;
   if (later.length) return first && isOnNew(first, last, sharesSince(later, last.time), common) ? now : null;
   const newest = cut.splits.at(-1), isKnown = newest && daysBetween(cut.bars[0]!.time, newest.date) >= -TWICE && isIn(stored, last, newest);
   return isKnown && common && isSame(common.close, last.close) ? [common, ...now] : null;
@@ -84,7 +99,8 @@ export const exactBefore = (bars: readonly Bar[], splits: readonly Split[], befo
 export function joined(cut: History, stored: Stored, before: number | null = null): Joined | null {
   const had = stored.bars.filter((b) => !b.partial), last = had.at(-1), until = cut.bars.at(-1)?.time;
   if (!last || !until || cut.splits.some((s) => s.date > until)) return null;
-  const later = cut.splits.filter((s) => s.date > last.time && !isIn(stored, last, s)), days = daysOn(cut, stored, last, later);
+  const unknown = cut.splits.filter((s) => s.date > last.time && !isIn(stored, last, s)), isDone = unknown.length > 0 && isAlready(cut, stored, last, unknown, before);
+  const later = isDone ? [] : unknown, days = isDone ? daysAfter(cut, last) : daysOn(cut, stored, last, later);
   if (!days) return null;
   const from = days[0]!.time, old = stored.dividends?.filter((d) => !cut.dividends?.some((other) => other.date === d.date)).map((d) => ({ ...d, amount: d.amount / sharesSince(later, d.date) }));
   return {
