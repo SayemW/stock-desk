@@ -238,6 +238,8 @@ export interface Company {
 export interface ShareCount {
   from: string;
   shares: number;
+  /** The day of a reverse split after it. */
+  until?: string;
 }
 
 /** Yahoo's count of a company's shares, on today's shares, and the day it is of. */

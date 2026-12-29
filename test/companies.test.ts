@@ -160,6 +160,21 @@ test("share counts are kept for each report, newest last", () => {
     [{ from: "2026-05-01", shares: 10 }, { from: "2026-08-01", shares: 30 }, { from: "2026-11-01", shares: 90 }]);
 });
 
+test("the count is the one that tells of the latest day, on the cover or in the earnings per share, and none is ever 0", () => {
+  const today = Date.parse("2026-12-22");
+  type Fact = { start?: string; end: string; filed: string; val: number };
+  const facts = (tag: string, list: Fact[]) => ({ [tag]: { units: { shares: list } } });
+  const cover = (end: string, filed: string, val: number) => ({ end, filed, val });
+  const quarter = { start: "2026-07-01", end: "2026-09-30", filed: "2026-11-05", val: 700 };
+  const read = (covers: Fact[], averages: Fact[]) => shareCounts({ facts: {
+    dei: facts("EntityCommonStockSharesOutstanding", covers),
+    "us-gaap": facts("WeightedAverageNumberOfDilutedSharesOutstanding", averages),
+  } }, [], today).at(-1);
+  assert.deepEqual(read([cover("2026-10-30", "2026-11-05", 710)], [quarter]), { from: "2026-11-05", shares: 710 }, "the cover's day is later");
+  assert.deepEqual(read([cover("2026-04-30", "2026-05-05", 11)], [quarter]), { from: "2026-11-05", shares: 700 }, "the cover is half a year old");
+  assert.deepEqual(read([cover("2026-10-30", "2026-11-05", 0)], [quarter]), { from: "2026-11-05", shares: 700 }, "a cover with 0");
+});
+
 test("a foreign company's yearly count isn't used: the listing may be a receipt for several shares", () => {
   const counted = (form: string) => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-03-31", val: 13e9, filed: "2026-06-20", form }] } } } } });
   const today = Date.parse("2026-12-22");

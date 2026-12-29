@@ -3,6 +3,7 @@ import { quote } from "../shared/alerts.ts";
 import { historyOn } from "../shared/as-of.ts";
 import { isOpen, lastClosedSession } from "../shared/calendar.ts";
 import { fundsIn, searchAll } from "../shared/funds.ts";
+import { SETTLE } from "../shared/live.ts";
 import { pack, priceValues } from "../shared/measures.ts";
 import { priceFigures } from "../shared/series.ts";
 import type { History, Row, SymbolInfo } from "../shared/types.ts";
@@ -12,8 +13,6 @@ import type { Nightly } from "./night.ts";
 import { Refused } from "./own.ts";
 import { NIGHT } from "./place.ts";
 
-/** Minutes after the close by which the day's volume is whole. */
-const SETTLE = 10;
 /** Changes with each open and close. Until then what was fetched stays good, as the day so far comes with the live price; a split comes with an open. */
 export const sessionOf = (now: number) => `${lastClosedSession(now, SETTLE)} ${isOpen(now)}`;
 
