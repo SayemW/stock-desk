@@ -14,6 +14,7 @@ import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
 import { downloadCompanies, FROM_SEC } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
 import { foundOn, openOn } from "../src/server/found-splits.ts";
+import { sayLeftOut } from "../src/server/left-out.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { ownRanks, rank } from "../src/server/refresh.ts";
 import { allSymbols } from "../src/server/symbols.ts";
@@ -50,6 +51,8 @@ async function bringUpToDate(symbols: string[], session: string) {
   const { state, report } = await whomToAsk(symbols, modeOf(process.env.SEC_LISTS)), source = { ...FROM_SEC, state };
   // After the prices: earnings per share depend on the splits.
   for (const name of ["Figures", "Figures, again"]) await downloadCompanies(symbols, { source, since, progress: progress(name) });
+  // The figures of a stock go by its splits since it was listed, which are more than come with its prices.
+  sayLeftOut();
   console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}, without accounts: ${ownFiles.empty}; companies with as many as are read: ${ownFiles.full}`);
   report();
   // After the figures, which have just asked who filed something new.

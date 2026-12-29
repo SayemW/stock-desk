@@ -1,6 +1,7 @@
 // Daily prices, volume and splits.
 import { createHash } from "node:crypto";
 import { corrected, CORRECTIONS } from "../shared/corrections.ts";
+import { noteLeftOut } from "./left-out.ts";
 import { withLostDays } from "./lost-day.ts";
 import { foundSplits, isLarge, judgeJump, openSince, type DayAsked } from "./found-splits.ts";
 import { storedHistory } from "./bulk.ts";
@@ -40,6 +41,7 @@ async function fetchChart(client: typeof get, symbol: string, range: string, { i
   const name = encodeURIComponent(yahooName(symbol));
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
   const answer = (await (await client(url)).json()) as ChartAnswer, read = parseChart(symbol, answer, Date.now(), stored), missing = emptyDay(answer);
+  noteLeftOut(symbol, answer);
   if (interval !== "1d") return read;
   if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(read);
   const all = await withLostDays(client, answer, read, { stored, hours });
