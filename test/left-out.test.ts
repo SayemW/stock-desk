@@ -12,11 +12,11 @@ test("each listed split that was left out is named once, those with fewer shares
   const lines: string[] = [], log = mock.method(console, "log", (line: string) => lines.push(line));
   noteLeftOut("SPUN", listing([1253, 1000], [4, 1]));
   noteLeftOut("BOTH", listing([1907, 2000]));
-  noteLeftOut("ODD", listing([1, 3.737367], [1, 8]));
-  noteLeftOut("ODD", listing([1, 3.737367]));
+  noteLeftOut("ODD", listing([1, 1.737367], [1, 8]));
+  noteLeftOut("ODD", listing([1, 1.737367]));
   noteLeftOut("NONE", { chart: {} });
   sayLeftOut();
   sayLeftOut();
   log.mock.restore();
-  assert.deepEqual(lines, ["Listed splits left out as spin-offs, with fewer shares after them 2: ODD 1970-01-02 1:3.737367, BOTH 1970-01-02 1907:2000; with more 1: SPUN 1970-01-02 1253:1000"]);
+  assert.deepEqual(lines, ["Listed splits left out as spin-offs, with fewer shares after them 2: ODD 1970-01-02 1:1.737367, BOTH 1970-01-02 1907:2000; with more 1: SPUN 1970-01-02 1253:1000"]);
 });
