@@ -34,6 +34,8 @@ test("nothing is found where the split is listed, or the prices are as they were
 test("one that was found stays until it's listed, and goes where the old prices are back", () => {
   assert.deepEqual(found(history(bars(20)), bars(20), [SPLIT]), [[NEXT, 0.05]]);
   assert.deepEqual(found(history(bars(20), [SPLIT]), bars(20), [SPLIT]), [[NEXT, 0.05]]);
+  const later = (day: string) => withAhead(history(bars(20)), { bars: bars(20), splits: [SPLIT] }, day).splits;
+  assert.deepEqual([later(NEXT), later("2027-01-05"), later("2027-01-06")], [[SPLIT], [SPLIT], []], "still not listed on its own evening");
   assert.deepEqual(found(history(bars()), bars(20), [SPLIT]), []);
   // A split that we found by a jump of the price, and that Yahoo neither lists nor has in its older days: no second one comes of it.
   assert.deepEqual(found(history(bars()), bars(20), [{ ...SPLIT, date: DAY }]), []);

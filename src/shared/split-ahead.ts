@@ -6,11 +6,14 @@ import { withoutKnown } from "./later-splits.ts";
 import { splitSince } from "./live.ts";
 import type { Bar, History, Split } from "./types.ts";
 import { ODD } from "./volume.ts";
+import { daysBetween } from "./periods.ts";
 
 /** Days in common that are held against each other: the latest ones, and fewer than the least say nothing. */
 const DAYS = 20, LEAST = 5;
 /** A close of a few cents is rounded, so a single one can be off by this much. */
 const ROUNDED = 0.05;
+/** So many days after its first one a split may still not be listed. */
+const LATE = 7;
 
 /** How many of today's shares each one that `stored` was in has become, and the days that say so. The closes that both have must all have changed by one ratio; else it's 1. A spin-off changes them too, by less, so nothing smaller than nearly 2:1 counts. */
 function sharesBy(bars: readonly Bar[], stored: readonly Bar[]): { ratio: number; from: string; until: string } {
@@ -24,12 +27,12 @@ function sharesBy(bars: readonly Bar[], stored: readonly Bar[]): { ratio: number
 
 /**
  * `all` with the split of the next session where its closes are on the shares of after it and it isn't listed. `day` is the latest
- * session that is over. One found by an earlier look stays until Yahoo lists it, or has the old prices again.
+ * session that is over. One found by an earlier look stays until Yahoo lists it, for a week after it at most, or has the old prices again.
  */
 export function withAhead(all: History, stored: Stored | null, day: string): History {
   if (!stored) return all;
   const { ratio, from, until } = sharesBy(all.bars, stored.bars), missing = withoutKnown(stored.splits.filter((s) => s.date > from), all.splits);
-  if (ratio === 1) return { ...all, splits: [...all.splits, ...missing.filter((s) => s.date > day)] };
+  if (ratio === 1) return { ...all, splits: [...all.splits, ...missing.filter((s) => daysBetween(s.date, day) <= LATE)] };
   const product = (splits: readonly Split[]) => splits.reduce((by, s) => by * s.ratio, 1);
   // The stored closes are on the shares of the stored splits, whether Yahoo lists them or not. What it lists since for later days explains its part.
   const rest = ratio * product(missing) / product(withoutKnown(all.splits, stored.splits).filter((s) => s.date > until));
