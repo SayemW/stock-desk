@@ -292,7 +292,7 @@ class StockChart {
     this.#now.history = history;
     this.#shown[end] = latest;
     this.#series.move(bars);
-    this.#indicators.move(bars, latest.time);
+    this.#indicators.move(bars, latest.time, history.bars);
     this.#describe(this.#places.get(this.#pointed!));
   }
 
@@ -334,7 +334,7 @@ class StockChart {
     this.#drawPrices(now, bars);
     this.#view.look(bars.length, () => this.#reachBack());
     this.#compare.show(now.history.symbol, this.#shown, now.timeframe);
-    this.#indicators.show(bars, bars.map((b) => b.time), this.#hidden, this.#chosen(), now.timeframe);
+    this.#indicators.show({ bars, times: bars.map((b) => b.time), from: this.#hidden, timeframe: now.timeframe, days: now.history.bars }, this.#chosen());
     this.#over.strip.fit();
   }
 

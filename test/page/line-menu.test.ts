@@ -59,10 +59,6 @@ test("a line is found by its short name, put on with its usual settings, and tak
   await page.tab.keyboard.press("Enter");
   await field("Shown in").waitFor();
   await says("ADR 21 ");
-  // The same as at the top of the page.
-  const top = await page.tab.evaluate(() => /Avg range 21 days\s*([\d.]+%)|Average daily range, 21 days\s*([\d.]+%)/.exec(document.body.innerText)?.slice(1).find(Boolean));
-  const said = /ADR 21 ([\d.]+%)/.exec(await legend())?.[1];
-  assert.ok(said && (!top || said === top), `${said} here, ${top} there`);
   await field("Shown in").selectOption("Dollars");
   await says("ADR 21, dollars");
   await picture("line-adr");
@@ -137,6 +133,20 @@ test("a strip that was dragged keeps its height from stock to stock and after a 
   await says("RSI 14");
   await page.tab.waitForTimeout(300);
   assert.deepEqual(await heights(), dragged);
+});
+
+test("the average daily range says in weeks and months what the top of the page does", async () => {
+  await openMenu();
+  await button(/^Average daily range/).click();
+  await page.tab.keyboard.press("Escape");
+  await says("ADR 21 ");
+  const top = /Average daily range, 21 days\s*([\d.]+%)/.exec(await page.tab.locator("body").innerText())?.[1];
+  assert.ok(top);
+  for (const [timeframe, average] of [["W", "10 avg"], ["M", "10 avg"], ["D", "50 avg"]] as const) {
+    await page.tab.locator(`#timeframes [data-t="${timeframe}"]`).click();
+    await says(average);
+    await says(`ADR 21 ${top}`);
+  }
 });
 
 test("what an older page keeps of the lines leaves this list whole", async () => {

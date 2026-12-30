@@ -35,23 +35,24 @@ const COLOURS = { text: "", short: "#1d87cd", long: "#4c1698" };
 const RSI = "#662200", MACD_COLUMNS = "#b9bbc2", ATR = "#4da6ff";
 const bars = Array.from({ length: 60 }, (_, i) => ({ high: i + 2, low: i, close: i + 1 }));
 const times = bars.map((_, i) => String(i));
+const drawing = (from = 0) => ({ bars, times, from, timeframe: "D" as const, days: [] });
 
 test("before the others are loaded their strips stand empty in their places, and are drawn once they've come", async () => {
   const { chart, order, panes } = fakeChart(), indicators = makeIndicators(chart, COLOURS), chosen = added(added(added([...READY], "rsi"), "bands"), "atr");
-  indicators.show(bars, times, 0, chosen);
+  indicators.show(drawing(0), chosen);
   assert.deepEqual([order(), panes[0]!.length], [["prices", "volume", RSI, ATR, "figures"], 3]);
   assert.deepEqual(panes.slice(2, 4).map((pane) => (pane[0] as { data: object[] }).data.length), [0, 0]);
   assert.deepEqual([await loadOthers([...READY]), await loadOthers(chosen), await loadOthers(chosen)], [false, true, false]);
-  indicators.show(bars, times, 0, chosen);
+  indicators.show(drawing(0), chosen);
   assert.deepEqual([order(), panes[0]!.length], [["prices", "volume", RSI, ATR, "figures"], 6]);
   assert.ok(panes.slice(2, 4).every((pane) => (pane[0] as { data: object[] }).data.length > 40));
 });
 
 test("strips chosen in another order stand as they would after a reload, and each line looks as chosen", () => {
   const { chart, order, panes } = fakeChart(), indicators = makeIndicators(chart, COLOURS), chosen = added(added([], "rsi"), "atr");
-  indicators.show(bars, times, 0, chosen);
+  indicators.show(drawing(0), chosen);
   const turned: Indicator[] = [chosen[1]!, { ...chosen[0]!, paint: "#123456", width: 3 }];
-  indicators.show(bars, times, 0, turned);
+  indicators.show(drawing(0), turned);
   assert.deepEqual([order(), (panes[3]![0] as { width: number }).width], [["prices", "volume", "#8800cc", "#123456", "figures"], 3]);
 });
 
@@ -67,18 +68,18 @@ test("panes come in the order chosen, over the figures, and go with their indica
   let chosen: Indicator[] = [];
   for (const kind of ["rsi", "macd", "atr", "bands"] as const) chosen = added(chosen, kind);
   // All at once, as after a reload.
-  indicators.show(bars, times, 0, chosen);
+  indicators.show(drawing(0), chosen);
   assert.deepEqual(order(), ["prices", "volume", RSI, MACD_COLUMNS, ATR, "figures"]);
   assert.equal(panes[0]!.length, 4);
-  indicators.show(bars, times, 0, chosen.filter((i) => i.kind !== "macd"));
+  indicators.show(drawing(0), chosen.filter((i) => i.kind !== "macd"));
   assert.deepEqual(order(), ["prices", "volume", RSI, ATR, "figures"]);
-  indicators.show(bars, times, 0, []);
+  indicators.show(drawing(0), []);
   assert.deepEqual([order(), panes[0]!.length], [["prices", "volume", "figures"], 1]);
 });
 
 test("values are worked out from all bars, and only those of the bars shown are drawn", () => {
   const { chart, panes } = fakeChart();
-  makeIndicators(chart, COLOURS).show(bars, times, 50, [{ kind: "sma", values: [20, 0, 1], color: 0 }]);
+  makeIndicators(chart, COLOURS).show(drawing(50), [{ kind: "sma", values: [20, 0, 1], color: 0 }]);
   const { data } = panes[0]![1] as { data: object[] };
   assert.deepEqual([data.length, data[0]], [10, { time: "50", value: 41.5 }]);
 });

@@ -29,7 +29,7 @@ export const KINDS = {
   rsi: { name: "RSI", short: "RSI", inputs: [length(14)], pane: true, scale: [0, 100], marks: [70, 30] },
   macd: { name: "MACD", short: "MACD", inputs: [length(12, "Fast"), length(26, "Slow"), length(9, "Signal")], pane: true },
   atr: { name: "Average true range", short: "ATR", inputs: [length(14)], pane: true },
-  adr: { name: "Average daily range", short: "ADR", inputs: [length(21), choice("Shown in", "Percent", "Dollars")], pane: true, note: "Up to the last full day, as the figure at the top of the page." },
+  adr: { name: "Average daily range", short: "ADR", inputs: [length(21, "Days"), choice("Shown in", "Percent", "Dollars")], pane: true, note: "Of days on every timeframe, up to the last full one, as the figure at the top of the page." },
 } satisfies Record<string, Kind>;
 export type KindName = keyof typeof KINDS;
 /** Null for one that a newer page knows. */
@@ -139,7 +139,7 @@ export const atr = (bars: readonly Candle[], length: number): Values => smoothed
 /** Averages of what begins with the second bar. */
 const late = (values: Values, length: number): Values => [null, ...sma(values.slice(1) as number[], length)];
 
-/** The plain mean of so many true ranges, as `dailyRange` has it: in percent of the close before, or in dollars. A bar still trading has the value of the last full one. */
+/** The plain mean of so many true ranges, as `dailyRange` has it: in percent of the close before, or in dollars. A day still trading has the value of the last full one. */
 export function adr(bars: readonly Candle[], length: number, inDollars: boolean): Values {
   const partial = bars.at(-1)?.partial, full = partial ? bars.slice(0, -1) : bars;
   if (!full.length) return bars.map(() => null);
@@ -164,8 +164,20 @@ export function macd(closes: number[], one: number, other: number, signalLength:
   return { line, signal, difference: minus(line, signal) };
 }
 
-/** What an indicator draws, worked out from all bars. */
-export function linesOf(indicator: Indicator, bars: readonly Candle[], timeframe: Timeframe | "" = "D"): Line[] {
+/** The values of days on longer or shorter bars: at each that of its own day, or of the last one before. */
+function onBars(values: Values, { days, dayOf }: Days): Values {
+  let at = -1;
+  return dayOf().map((day) => {
+    while (at + 1 < days.length && days[at + 1]!.time <= day) at++;
+    return values[at] ?? null;
+  });
+}
+
+/** The stock's days, and which of them each bar on the chart ends with. */
+export interface Days { days: readonly (Candle & { time: string })[]; dayOf(): readonly string[] }
+
+/** What an indicator draws, worked out from all bars. What goes by days on every timeframe takes `daily`, where the bars aren't days. */
+export function linesOf(indicator: Indicator, bars: readonly Candle[], timeframe: Timeframe | "" = "D", daily: Days | null = null): Line[] {
   const { kind, values: [a = 0, b = 0, c = 0] } = indicator;
   const closes = bars.map((bar) => bar.close);
   const main = (values: Values): Line => ({ values, as: "main" });
@@ -175,7 +187,7 @@ export function linesOf(indicator: Indicator, bars: readonly Candle[], timeframe
     case "ema": return [main(averageLine(indicator, bars, timeframe) ?? [])];
     case "rsi": return [main(rsi(closes, a))];
     case "atr": return [main(atr(bars, a))];
-    case "adr": return [main(adr(bars, a, b === 1))];
+    case "adr": return [main(daily ? onBars(adr(daily.days, a, b === 1), daily) : adr(bars, a, b === 1))];
     case "bands": {
       const { middle, over, under } = bands(closes, a, b);
       return [main(over), side(middle), main(under)];

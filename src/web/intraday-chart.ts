@@ -146,7 +146,7 @@ export class IntradayChart {
     this.#within = { prices, daily };
     const { open, high, low, close } = prices.bars[end]!;
     this.#typed.move({ time: this.#times[end]!, open, high, low, close }, prices.bars[end - 1]?.close ?? null);
-    this.#indicators.move(prices.bars, this.#times[end]!);
+    this.#indicators.move(prices.bars, this.#times[end]!, daily);
     this.#describe(this.#times.indexOf(this.#pointed as UTCTimestamp));
   }
 
@@ -168,7 +168,7 @@ export class IntradayChart {
   }
 
   setIndicators(chosen: readonly Indicator[]) {
-    this.#indicators.show(this.#shown?.bars ?? [], this.#times, 0, chosen, "");
+    this.#indicators.show({ bars: this.#shown?.bars ?? [], times: this.#times, from: 0, timeframe: "", days: this.#within?.daily ?? [] }, chosen);
     this.#heights.soon();
     this.#describe();
   }

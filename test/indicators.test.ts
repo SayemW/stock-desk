@@ -95,6 +95,10 @@ test("the average daily range is the figure at the top of the page, without a da
   const full = Array.from({ length: 30 }, (_, i) => day(i + 1)), now = [...full, { ...day(31), high: 90, partial: true }];
   const last = (bars: typeof now) => adr(bars, 21, false).at(-1)!;
   assert.ok(Math.abs(last(full) - dailyRange(full)!) < 1e-9 && last(now) === last(full) && dailyRange(now) === dailyRange(full));
+  // In weeks and within the day each bar has the value of the day it ends with, or of the last one before.
+  const adrOf = { kind: "adr" as const, values: [21, 0], color: 0 }, days = now.map((bar) => bar.time), all = adr(now, 21, false);
+  const at = (...wanted: string[]) => linesOf(adrOf, wanted.map(() => day(1)), "W", { days: now, dayOf: () => wanted })[0]!.values;
+  assert.deepEqual(at("2025-12-31", days[24]!, days[29]!, days[30]!, "2026-02-03"), [null, all[24], all[29], last(full), last(full)]);
   // By hand: 3 and 5 dollars, of closes of 20 and 25.
   const two = [{ high: 1, low: 1, close: 20 }, { high: 22, low: 19, close: 25 }, { high: 24, low: 20, close: 21 }];
   assert.deepEqual([adr(two, 2, true), adr(two, 2, false)], [[null, null, 4], [null, null, 17.5]]);

@@ -2,6 +2,7 @@
 import { HistogramSeries, LineSeries, LineStyle, MismatchDirection, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { isPlain, plainLabel, plainLine, type Candle, type Indicator, type Line } from "../shared/lines.ts";
 import type { Timeframe } from "../shared/series.ts";
+import type { Bar } from "../shared/types.ts";
 import type { Own } from "./chart-colours.ts";
 import { el, price } from "./format.ts";
 import { colourOf, swatch } from "./line-colours.ts";
@@ -12,6 +13,8 @@ const COLUMNS = "#b9bbc2";
 const FIRST_PANE = 2;
 
 type Series = ISeriesApi<"Line"> | ISeriesApi<"Histogram">;
+/** All bars and the time of each, from which on they're drawn, and the stock's days. */
+export interface Drawing { bars: readonly Candle[]; times: readonly (Time | string)[]; from: number; timeframe: Timeframe | ""; days: readonly Bar[] }
 interface Spot { x: number; y: number }
 type Colors = { text: string } & Pick<Own, "short" | "long">;
 /** `early`: drawn before it could be worked out. */
@@ -97,10 +100,11 @@ function lineAt(chart: IChartApi, drawn: readonly Drawn[], { x, y }: Spot, pane:
 
 export function makeIndicators(chart: IChartApi, colors: Colors) {
   let drawn: Drawn[] = [];
-  let hidden = 0, timeframe: Timeframe | "" = "D";
+  let hidden = 0, timeframe: Timeframe | "" = "D", times: Drawing["times"] = [];
 
-  const work = (indicator: Indicator, bars: readonly Candle[]): Line[] =>
-    (isPlain(indicator) ? [plainLine(indicator, bars, timeframe)] : (others?.kindOf(indicator.kind) && others.linesOf(indicator, bars, timeframe)) || (indicator.strip ? [{ values: [], as: "main" }] : []));
+  const dayOf = () => times.map((time) => (typeof time === "number" ? new Date(time * 1000).toISOString().slice(0, 10) : String(time)));
+  const work = (indicator: Indicator, bars: readonly Candle[], days: readonly Bar[]): Line[] =>
+    (isPlain(indicator) ? [plainLine(indicator, bars, timeframe)] : (others?.kindOf(indicator.kind) && others.linesOf(indicator, bars, timeframe, timeframe === "D" ? null : { days, dayOf })) || (indicator.strip ? [{ values: [], as: "main" }] : []));
 
   function draw(indicator: Indicator, lines: Line[]): Drawn {
     const kept = drawn.find((d) => isAlike(d.indicator, indicator));
@@ -121,15 +125,15 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
       for (const { series } of drawn) for (const one of series) one.setData([]);
     },
     /** Works everything out from all the bars, and draws it from the first that isn't hidden. */
-    show(bars: readonly Candle[], times: readonly (Time | string)[], from: number, chosen: readonly Indicator[], by: Timeframe | "" = "D") {
+    show({ bars, days, from, ...by }: Drawing, chosen: readonly Indicator[]) {
+      ({ timeframe, times } = by);
       hidden = from;
-      timeframe = by;
       const gone = leaving(drawn, chosen);
       // A pane goes with its last series.
       for (const { series } of gone) for (const one of series) chart.removeSeries(one);
       drawn = drawn.filter((d) => !gone.includes(d));
       for (const indicator of chosen) {
-        const next = draw(indicator, work(indicator, bars));
+        const next = draw(indicator, work(indicator, bars, days));
         drawn = [...drawn.filter((d) => d.indicator.color !== indicator.color), next];
         dress(next, colors);
         next.series.forEach((series, i) => {
@@ -138,9 +142,9 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
       }
     },
     /** The latest bar has moved: only the last value of each line goes with it. */
-    move(bars: readonly Candle[], time: Time | string) {
+    move(bars: readonly Candle[], time: Time | string, days: readonly Bar[]) {
       for (const one of drawn) {
-        one.lines = work(one.indicator, bars);
+        one.lines = work(one.indicator, bars, days);
         one.series.forEach((series, i) => moveEnd(series, time, one.lines[i]!.values));
       }
     },
