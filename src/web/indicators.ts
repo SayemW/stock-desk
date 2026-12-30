@@ -3,6 +3,7 @@ import { LineSeries, MismatchDirection, type AutoscaleInfo, type IChartApi, type
 import { isPlain, plainLabel, plainLine, type Candle, type Indicator, type Line } from "../shared/lines.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
+import { beginIfGone, loadLater } from "./build.ts";
 import type { Own } from "./chart-colours.ts";
 import { el, price } from "./format.ts";
 import { colourOf, swatch } from "./line-colours.ts";
@@ -25,8 +26,8 @@ let others: typeof import("./other-lines.ts") | null = null;
 export async function loadOthers(chosen: readonly Indicator[]): Promise<boolean> {
   if (chosen.every(isPlain)) return false;
   const came = !others;
-  others ??= await import("./other-lines.ts");
-  return await others.loadMore(chosen) || came;
+  others ??= (await loadLater()).lines;
+  return await others.loadMore(chosen).catch(beginIfGone) || came;
 }
 /** Whether it can't be worked out: not yet, or because only a newer page knows it. */
 const early = (indicator: Indicator) => !isPlain(indicator) && !others?.canDraw(indicator);

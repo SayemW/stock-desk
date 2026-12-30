@@ -42,7 +42,9 @@ export function addLines(chart: IChartApi, indicator: Indicator, lines: readonly
 /** An indicator's name and values at a bar, for the legend; nothing for a line over the prices that has none there. */
 export function wordsOf(indicator: Indicator, lines: readonly Line[], at: number, timeframe: Timeframe | ""): string {
   const { digits, unit } = formOf(indicator);
-  const show = (value: number | null | undefined) => (value == null ? "—" : digits === undefined ? price(value) : (digits === "amount" ? amount(value) : value.toFixed(digits)) + unit);
+  const written = (value: number) => (digits === undefined ? price(value) : digits === "amount" ? amount(value) : value.toFixed(digits));
+  // What is just under zero isn't "-0.00".
+  const show = (value: number | null | undefined) => (value == null ? "—" : written(value).replace(/^-(?=[0.]+$)/, "") + unit);
   // Columns say nothing of their own beside a line.
   const said = lines.filter((line) => line.as !== "columns"), values = (said.length ? said : lines).map((line) => line.values[at]);
   return !indicator.strip && values.every((value) => value == null) ? "" : `${labelOf(indicator, timeframe)}  ${values.map(show).join(" / ")}`;

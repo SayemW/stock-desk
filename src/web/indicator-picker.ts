@@ -31,7 +31,11 @@ function makeExtras(heard: () => void) {
 export function makeIndicatorPicker(box: HTMLElement, colors: ChartColors, changed: () => void) {
   const kept = () => readIndicators(own.getItem(KEPT) ?? own.getItem(OLD));
   let chosen = kept(), wanted: number | undefined;
-  const complete = () => void loadOthers(chosen).then((came) => { if (came) changed(); }, () => setTimeout(complete, MINUTE));
+  const complete = () => void loadOthers(chosen).then((came) => { if (came) changed(); }, () => {
+    // Some of them may be there.
+    changed();
+    setTimeout(complete, MINUTE);
+  });
   function show(next: Indicator[]) {
     chosen = next;
     setIcon(menu.button, "indicators", `Indicators: ${chosen.length} on the chart`);

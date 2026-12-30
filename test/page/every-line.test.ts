@@ -28,7 +28,7 @@ before(async () => {
   });
   page = await openBrowser(1440, 1000);
   page.tab.setDefaultTimeout(8_000);
-  await page.tab.route("**/api/intraday/**", (route) => route.fulfill({ json: { symbol, every: 5, previousClose: day.close, bars: minutes.map(({ time: _, ...bar }) => bar), fetchedAt: new Date().toISOString() } }));
+  await page.tab.route("**/api/intraday/**", (route) => route.fulfill({ json: { symbol, every: 5, previousClose: day.close, bars: minutes, fetchedAt: new Date().toISOString() } }));
   await page.open(`${desk.site}#${symbol}`);
   await page.tab.waitForFunction((s) => document.querySelector("#title")?.textContent?.startsWith(`${s} `) && document.querySelector("#chartside:not(.waiting) #legend span"), symbol);
 });

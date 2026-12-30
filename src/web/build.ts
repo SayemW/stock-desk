@@ -52,14 +52,15 @@ export async function mayBeginAnew() {
   void look();
 }
 
-/** What a click opens. Where an upload has taken it away, the page begins anew. */
-export function loadLater() {
-  return import("./later.ts").catch(async (error: unknown) => {
-    const build = await newer();
-    if (build) begin(build);
-    throw error;
-  });
+/** Where an upload has taken away what was asked for, the page begins anew. */
+export async function beginIfGone(error: unknown): Promise<never> {
+  const build = await newer();
+  if (build) begin(build);
+  throw error;
 }
+
+/** What a click opens. */
+export const loadLater = () => import("./later.ts").catch(beginIfGone);
 
 /** Fetches that once the page has opened and has nothing to do, so that no upload can take it away from it, and begins what comes with it.
  *  Until it's there, it's tried again each minute. */
