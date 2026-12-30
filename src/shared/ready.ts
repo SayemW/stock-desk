@@ -41,6 +41,7 @@ export interface StockFile extends SymbolInfo, CompanyFile {
   /** Null where they weren't fetched, which isn't the same as none paid. */
   dividends: NonNullable<History["dividends"]> | null;
   firstTrade: string | null;
+  /** As in `History`. */
   wasCut?: true;
   /** The day of the latest results, which may be out before their figures are. */
   announced: string | null;
