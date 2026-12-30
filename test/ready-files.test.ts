@@ -16,7 +16,7 @@ import type { Bar, History, Period } from "../src/shared/types.ts";
 import { NOT_KNOWN } from "../src/shared/volume.ts";
 
 const bars: Bar[] = ["2026-12-17", "2026-12-18", "2026-12-21"].map((time, i) => ({ time, open: 10 + i, high: 11.5 + i, low: 9.25 + i, close: 10.1234 + i, volume: 1000 * i }));
-const stored: History = { symbol: "AAA", bars, splits: [{ date: "2026-12-18", ratio: 4 }], dividends: [{ date: "2026-12-17", amount: 0.21 }], firstTradeDate: "2026-12-17", fetchedAt: "now" };
+const stored: History = { symbol: "AAA", bars, splits: [{ date: "2026-12-18", ratio: 4 }], dividends: [{ date: "2026-12-17", amount: 0.21 }], firstTradeDate: "2026-12-17", fetchedAt: "now", wasCut: true };
 const INFOS = ["AAA", "GONE"].map((symbol) => ({ symbol, name: `${symbol} Inc.`, exchange: "NYSE" }));
 
 test("a stock's history comes back from its file as it was stored, and a stock without prices has no file", async () => {

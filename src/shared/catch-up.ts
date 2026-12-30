@@ -2,7 +2,7 @@
 // network is in here: whoever fetches brings both, and its own limits.
 import { isSession, lastClosedSession, newYork, OPENS, sessionBefore } from "./calendar.ts";
 import type { SparkDay } from "./spark.ts";
-import type { Bar } from "./types.ts";
+import type { Bar, History } from "./types.ts";
 import { daysAfter, daysBetween } from "./periods.ts";
 import { KEPT } from "./past-day.ts";
 import { hasVolume } from "./volume.ts";
@@ -23,6 +23,18 @@ const FEW = 10;
 /** Whether days are missing at the front: clearly fewer are there than are kept, and the oldest comes well after the first day of trading. */
 export const isCut = (bars: readonly { time: string }[], firstTrade: string | null | undefined): boolean =>
   !!firstTrade && bars.length > 0 && bars.length < KEPT - FEW && daysBetween(firstTrade, bars[0]!.time) > LATE;
+
+/** So many sessions before the latest one a stock with its days has, also one that Yahoo has no older ones of for good. */
+const WEEK = 5;
+/**
+ * Whether Yahoo gave only the last days of a stock and lists no split since the week before, as it does from the evening before
+ * one on, a day or two early at times. `day`: the latest session that is over.
+ */
+export function isEve({ bars, splits, firstTradeDate }: Pick<History, "bars" | "splits" | "firstTradeDate">, day: string): boolean {
+  if (!isCut(bars, firstTradeDate)) return false;
+  const week = lastSessions(day, WEEK + 1), had = new Set(bars.map((b) => b.time));
+  return !week.every((d) => had.has(d)) && !splits.some((s) => s.date >= week[0]!);
+}
 
 /**
  * Whether what is `stored` of a stock has the days that a cut answer lacks, and is of these days itself. Yahoo has no more of some for

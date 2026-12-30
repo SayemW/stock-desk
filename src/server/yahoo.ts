@@ -8,7 +8,7 @@ import { storedHistory } from "./bulk.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { closedAt, lastClosedSession, sessionBefore } from "../shared/calendar.ts";
-import { hasOlder, isCut } from "../shared/catch-up.ts";
+import { hasOlder, isCut, isEve } from "../shared/catch-up.ts";
 import { exactBefore, joined, splitsOnLast, withFront, type Joined, type Stored } from "../shared/cut-join.ts";
 import { SETTLED } from "../shared/night-due.ts";
 import { yahooName } from "../shared/spark.ts";
@@ -40,13 +40,16 @@ class CutShort extends Error {
   }
 }
 
+const eveMarked = (given: History): History => (isEve(given, lastClosedSession(Date.now())) ? { ...given, wasCut: true } : given);
+
 /** `refuses`: which of the answers without the older days are an error. `stored`: the prices kept from before, for days that Yahoo has lost since. */
 async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true, refuses = (() => false) as (bars: readonly Bar[]) => boolean } = {}): Promise<History> {
   const name = encodeURIComponent(yahooName(symbol));
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${name}?${range}&interval=${interval}&events=div%7Csplit`;
-  const answer = (await (await client(url)).json()) as ChartAnswer, read = parseChart(symbol, answer, Date.now(), stored), missing = emptyDay(answer);
+  const answer = (await (await client(url)).json()) as ChartAnswer, given = parseChart(symbol, answer, Date.now(), stored), missing = emptyDay(answer);
   noteOdd(symbol, answer);
-  if (interval !== "1d") return read;
+  if (interval !== "1d") return given;
+  const read = eveMarked(given);
   if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(read, answer.chart.result?.[0]?.meta.chartPreviousClose ?? null);
   const all = await withLostDays(client, answer, read, { stored, hours });
   // A session that isn't over has no close yet, and needn't be asked for.
