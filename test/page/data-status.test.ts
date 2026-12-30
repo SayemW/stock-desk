@@ -143,3 +143,9 @@ test("on a past day the line stays away", async () => {
   assert.ok(await line().isHidden());
   assert.deepEqual(page.errors, []);
 });
+
+test("late in the evening, already the next day elsewhere, the day to show is at most today's in New York", async () => {
+  await opens({ now: at("21:30"), day: WED });
+  await page.tab.locator("#today").click();
+  assert.equal(await page.tab.getByLabel("Day to show").getAttribute("max"), WED);
+});
