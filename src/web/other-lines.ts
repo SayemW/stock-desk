@@ -33,7 +33,7 @@ function setScale(all: readonly Series[], indicator: Indicator, color: string) {
   for (const at of marks) first!.createPriceLine({ price: at, color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: "" });
 }
 
-/** A series for each line, The first beside the main one is dashed, a second one dotted. */
+/** A series for each line. The first beside the main one is dashed, a second one dotted. */
 export function addLines(chart: IChartApi, indicator: Indicator, lines: readonly Line[], { place, quiet, text }: Where): Series[] {
   const { strip } = indicator, sides = lines.filter(({ as }) => as === "side");
   const all = lines.map((line): Series => {
