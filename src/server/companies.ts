@@ -2,11 +2,11 @@
 import { bulkSplits, covers } from "./bulk.ts";
 import { countable, db, lastCached } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
-import { everySplit, withLost } from "./old-splits.ts";
+import { everySplit, lacksSplit, withLost } from "./old-splits.ts";
 import { yahooCount } from "./share-counts.ts";
 import { companyRecord, filingState } from "./sec.ts";
 import { oldSplits } from "./yahoo.ts";
-import { basisOf, companyOnShares, newShares, olderOnShares, withoutKnown } from "../shared/later-splits.ts";
+import { basisOf, companyOnShares, newShares, olderOnShares } from "../shared/later-splits.ts";
 import { shortFigures, type OlderFigures, type ShortFigures } from "../shared/older-figures.ts";
 import { hasFigures, isRecent } from "../shared/periods.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
@@ -29,7 +29,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-export const READING = 12;
+export const READING = 16;
 
 /** Ends what a record was read after where its older splits couldn't be had. */
 const UNKNOWN = " and older ones";
@@ -63,9 +63,12 @@ export function companyStatus(symbols: string[], running: boolean): CompanyStatu
   };
 }
 
+/** Whether a row's figures are left alone by a new split. */
+const PER_SHARE = "json_extract(data, '$.isPerShare') AS per_share";
+
 /** How many of today's shares a share of a row's figures has become, by the splits that its prices know. */
-function sharesSince({ filed, checked_at }: Record<string, unknown>, splits: readonly Split[]): number {
-  const basis = splits.length ? basisOf(String(filed)) : null;
+function sharesSince({ filed, checked_at, per_share }: Record<string, unknown>, splits: readonly Split[]): number {
+  const basis = splits.length && !per_share ? basisOf(String(filed)) : null;
   return basis ? newShares(basis, new Date(Number(checked_at)).toISOString().slice(0, 10), splits) : 1;
 }
 
@@ -75,7 +78,7 @@ const fromStored = (row: Record<string, unknown>, splits: readonly Split[], day:
 /** Each of `symbols` whose figures are here, one at a time; with a past `day`, as they were known then. */
 export function* allCompanies(symbols: Iterable<string>, day?: string): Generator<Company> {
   const wanted = new Set(symbols);
-  for (const row of db.prepare("SELECT symbol, filed, checked_at, data FROM companies WHERE data IS NOT NULL ORDER BY symbol").iterate()) {
+  for (const row of db.prepare(`SELECT symbol, filed, checked_at, data, ${PER_SHARE} FROM companies WHERE data IS NOT NULL ORDER BY symbol`).iterate()) {
     const symbol = String(row.symbol);
     if (wanted.has(symbol)) yield fromStored(row, bulkSplits(symbol), day);
   }
@@ -83,19 +86,19 @@ export function* allCompanies(symbols: Iterable<string>, day?: string): Generato
 
 /** One company's figures, without going through all of them. `splits`: those of the prices they're shown with. */
 export function storedCompany(symbol: string, day?: string, splits: readonly Split[] = bulkSplits(symbol)): Company | undefined {
-  const row = db.prepare("SELECT symbol, filed, checked_at, data FROM companies WHERE symbol = ? AND data IS NOT NULL").get(symbol);
+  const row = db.prepare(`SELECT symbol, filed, checked_at, data, ${PER_SHARE} FROM companies WHERE symbol = ? AND data IS NOT NULL`).get(symbol);
   return row && fromStored(row, splits, day);
 }
 
 /** The same as filed: with no estimates, and SEC's share counts alone. */
 export function filedCompany(symbol: string, splits: readonly Split[] = bulkSplits(symbol)): Company | undefined {
-  const row = db.prepare("SELECT filed, checked_at, data FROM companies WHERE symbol = ? AND data IS NOT NULL").get(symbol);
+  const row = db.prepare(`SELECT filed, checked_at, data, ${PER_SHARE} FROM companies WHERE symbol = ? AND data IS NOT NULL`).get(symbol);
   return row && asFiled(row, splits);
 }
 
 /** The quarters and years from before those in `storedCompany`. */
 export function olderFigures(symbol: string, splits: readonly Split[] = bulkSplits(symbol)): ShortFigures | null {
-  const row = db.prepare("SELECT filed, checked_at, older FROM companies WHERE symbol = ?").get(symbol);
+  const row = db.prepare(`SELECT filed, checked_at, older, ${PER_SHARE} FROM companies WHERE symbol = ?`).get(symbol);
   return row?.older ? olderOnShares(JSON.parse(String(row.older)) as ShortFigures, sharesSince(row, splits)) : null;
 }
 
@@ -166,12 +169,6 @@ type Stored = Record<string, unknown> | undefined;
 /** A recent report was missing from SEC's data. It can turn up later, without a new filing to tell. */
 const hasGap = (symbol: string) => storedCompany(symbol)?.quarters.slice(-4).some((q) => !hasFigures(q)) ?? false;
 
-/** Whether the stored prices know a split that the figures don't: Yahoo's answer had left it out when they were read. */
-function lacksSplit(symbol: string, filed: string): boolean {
-  const known = basisOf(filed)?.splits;
-  return !!known && withoutKnown(bulkSplits(symbol), known).length > 0;
-}
-
 /** Fetches a company's figures if something was filed or split since, or some were missing. Whether it did; null once shut out. */
 async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean | null> {
   await pass.gate.wait();
@@ -182,7 +179,7 @@ async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean 
     return false;
   }
   // Earnings depend on the splits known, as well as on what was filed.
-  const { splits: found, since } = await everySplit(symbol, pass.source.oldSplits), splits = withLost(symbol, found, basisOf(String(old?.filed))?.splits ?? []);
+  const { splits: found, since } = await everySplit(symbol, pass.source.oldSplits), splits = withLost(symbol, found, splitsIn(String(old?.filed)) ?? []);
   const basis = `${READING} ${state.latest} ${JSON.stringify(splits)}${since ? UNKNOWN : ""}`;
   if (old?.outcome === "ok" && old.filed === basis && !hasGap(symbol)) {
     db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
@@ -214,11 +211,14 @@ async function persist(symbol: string, old: Stored, pass: Pass): Promise<boolean
   }
 }
 
+/** The splits that figures were read with, from what is stored beside them. */
+const splitsIn = (filed: string) => basisOf(filed)?.splits;
+
 function due(symbols: string[], before: ReadonlyMap<string, Stored>, since: number): string[] {
   return symbols.filter((s) => {
     const row = before.get(s);
     // Figures read the old way, or without some of the splits, don't wait for tomorrow's look.
-    const filed = String(row?.filed), old = row?.outcome === "ok" && (!filed.startsWith(`${READING} `) || filed.endsWith(UNKNOWN) || lacksSplit(s, filed));
+    const filed = String(row?.filed), old = row?.outcome === "ok" && (!filed.startsWith(`${READING} `) || filed.endsWith(UNKNOWN) || lacksSplit(s, splitsIn(filed) ?? bulkSplits(s)));
     return !row || old || row.outcome === "failed" || Number(row.checked_at) < since;
   });
 }

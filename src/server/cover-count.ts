@@ -2,6 +2,7 @@
 // none of these; the report's own file does.
 import type { CompanyFacts, Fact } from "./facts.ts";
 import { classOf, kindOf, type Classes } from "./class-eps.ts";
+import { byRow } from "./cover-rows.ts";
 import { blocks, inside, periodsOf } from "./filing-facts.ts";
 import type { Report } from "./financials.ts";
 
@@ -47,8 +48,9 @@ export function coverSum(xml: string, cik: number, classes: Classes, { accn, for
     if (name === "") return {};
     if (name && isShare(name) && end && end >= (latest.get(name)?.end ?? "")) latest.set(name, { end, val: Number(text) });
   }
-  if (!canAdd([...latest.keys()], classes)) return {};
-  const each = [...latest.values()], all = each.reduce((sum, { val }) => sum + val, 0), end = each.map((one) => one.end).sort().at(-1)!;
+  const counted = byRow(cik, latest);
+  if (!canAdd([...counted.keys()], classes)) return {};
+  const each = [...counted.values()], all = each.reduce((sum, { val }) => sum + val, 0), end = each.map((one) => one.end).sort().at(-1)!;
   return factOf({ end, val: isWholeAmong(each, all) ? all / 2 : all, accn, form, filed });
 }
 

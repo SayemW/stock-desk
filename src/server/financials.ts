@@ -1,4 +1,5 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
+import { onSameShares } from "../shared/periods.ts";
 import { epsChangeFrom, percentChange } from "../shared/series.ts";
 import { commonProfit, ownersProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
@@ -21,7 +22,7 @@ export interface Report {
 }
 
 /** Tags in order of preference: for each period the first that has it wins. */
-const EPS_TAGS = [
+export const EPS_TAGS = [
   "us-gaap:EarningsPerShareDiluted",
   "us-gaap:EarningsPerShareBasicAndDiluted",
   "us-gaap:EarningsPerShareBasic",
@@ -32,7 +33,7 @@ const EPS_TAGS = [
 ];
 const DILUTED_TAGS = [...EPS_TAGS.slice(0, 2), "ifrs-full:DilutedEarningsLossPerShare"];
 /** The same figure for a company with no discontinued business, and all that many of them give. */
-const CONTINUING_TAGS = ["us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare", "ifrs-full:DilutedEarningsLossPerShareFromContinuingOperations"];
+export const CONTINUING_TAGS = ["us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare", "ifrs-full:DilutedEarningsLossPerShareFromContinuingOperations"];
 
 /** Profit for common shares, and the average number of shares it's spread over. */
 const COMMON_INCOME_TAGS = [
@@ -56,36 +57,42 @@ const BASIC_SHARES_TAGS = [AVERAGE_SHARES_TAGS[2]!, AVERAGE_SHARES_TAGS[4]!, AVE
 const ALL_CLASSES = 0.2;
 /** Profit through the average count may be so many times the earnings per share given for the same days. Further off it's of one class of shares, or another kind of profit. */
 const SAME_KIND = 1.4;
+/** What a report's own file gives for one class of shares is beside them only where the two are as good as the same: SY Holdings gives it per ADS, of which thirteen are ten shares. */
+const SAME_SHARE = 1.05;
 /** Below this, cents say too little about how many shares there are. */
 const ROUNDED = 0.05;
 
-/** Whether what is worked out isn't what the company gave, by the last period that has both: Bradesco's average is of one of its two classes, and Main Street gave its investment income. */
-function isOfAnother(given: readonly Value[], incomes: readonly Value[], shares: ReadonlyMap<string, number>): boolean {
-  const known = given.flatMap((eps) => {
-    const count = shares.get(`${eps.start} ${eps.end}`), income = incomes.find((v) => v.start === eps.start && v.end === eps.end);
+/** How many times the earnings per share given the ones worked out are, by the last period that has both. */
+function timesGiven(given: readonly Value[], incomes: readonly Value[], shares: ReadonlyMap<string, Value>): number | undefined {
+  return given.flatMap((eps) => {
+    const count = shares.get(`${eps.start} ${eps.end}`)?.val, income = incomes.find((v) => v.start === eps.start && v.end === eps.end);
     return count && income && Math.abs(eps.val) >= ROUNDED && eps.val * income.val > 0 ? [{ end: eps.end, times: income.val / eps.val / count }] : [];
-  }).sort((a, b) => a.end.localeCompare(b.end)).at(-1);
-  return known !== undefined && (known.times > SAME_KIND || known.times < 1 / SAME_KIND);
+  }).sort((a, b) => a.end.localeCompare(b.end)).at(-1)?.times;
 }
+const isWithin = (times: number, most: number) => times <= most && times >= 1 / most;
 
 /**
  * Earnings per share worked out for a company that gives none, or has stopped: for the periods after
- * the last one it gave.
+ * the last one it gave. What only a report's own file has, by class of shares, ends nothing where the
+ * two agree: such files are read of the newest reports alone, and the periods before keep the estimate.
  */
 function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[], currency: string): Value[] {
-  const last = given.reduce((day, v) => (v.end > day ? v.end : day), "");
-  const incomes = collect(data, COMMON_INCOME_TAGS, currency, null), income = incomes.filter((v) => v.end > last);
+  const incomes = collect(data, COMMON_INCOME_TAGS, currency, null);
   // On today's shares, as the averages are.
   const counts = filed(data, "dei:EntityCommonStockSharesOutstanding", "shares").map((f) => ({ end: f.end, val: f.val * sharesSince(splits, f.filed) }));
   /** The shares outstanding nearest to a day: the number can grow many times over in some years. */
   const outstanding = (day: string) => counts.reduce<(typeof counts)[number] | null>((a, b) => (a && Math.abs(days(a.end, day)) <= Math.abs(days(b.end, day)) ? a : b), null)?.val ?? 0;
   // Dividing by the ratio, as for amounts per share, is the wrong way round for a count.
   const shares = new Map(collect(data, AVERAGE_SHARES_TAGS, "shares", splits.map((s) => ({ ...s, ratio: 1 / s.ratio })))
-    .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v.val]));
-  if (isOfAnother(given, incomes, shares)) return [];
-  return income.flatMap((v) => {
+    .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v]));
+  const times = timesGiven(given, incomes, shares), beside = timesGiven(given.filter((v) => v.byClass), incomes, shares);
+  if (times !== undefined && !isWithin(times, SAME_KIND)) return [];
+  const ending = beside !== undefined && isWithin(beside, SAME_SHARE) ? given.filter((v) => !v.byClass) : given;
+  const last = ending.reduce((day, v) => (v.end > day ? v.end : day), ""), has = new Set(given.map((v) => `${v.start} ${v.end}`));
+  return incomes.filter((v) => v.end > last && !has.has(`${v.start} ${v.end}`)).flatMap((v) => {
     const count = shares.get(`${v.start} ${v.end}`);
-    return count && count > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count) }] : [];
+    const isWhole = count && count.val > outstanding(v.end) * ALL_CLASSES;
+    return isWhole ? [{ ...v, val: round(v.val / count.val), workedOut: true as const, ...(count.beforeSplit && { beforeSplit: count.beforeSplit }) }] : [];
   });
 }
 
@@ -126,7 +133,8 @@ function periods(eps: Value[], sales: Value[], income: Value[], common: Value[])
   /** The period's value of one figure, and the one a year before. */
   const figure = (list: Value[], end: string) => {
     const found = list.find((v) => v.end === end);
-    return { found, val: found?.val ?? null, before: yearBefore(list, end)?.val, derived: found?.derived ?? false };
+    const before = yearBefore(list, end);
+    return { found, val: found?.val ?? null, before: before && found && onSameShares(before, found) ? before.val : undefined, derived: found?.derived ?? false };
   };
   return ends.map((end) => {
     const e = figure(eps, end);
@@ -142,6 +150,8 @@ function periods(eps: Value[], sales: Value[], income: Value[], common: Value[])
       margin: marginOf(profit, s.found),
       ...(forCommon && forCommon.val !== profit?.val && { common: forCommon.val }),
       epsDerived: e.derived,
+      ...(e.found?.beforeSplit && { beforeSplit: e.found.beforeSplit }),
+      ...(e.found?.workedOut && { epsWorkedOut: true as const }),
       salesDerived: s.derived,
       announced: null,
     };
@@ -191,14 +201,23 @@ function agree(older: CompanyFacts, newer: CompanyFacts): boolean {
   return same.size >= 2 && different <= equal / 4;
 }
 
+/** Whether there are earnings or sales among the facts, other than zero: a new parent has only the number of its shares at first, or the balance sheet of an empty company. */
+export const hasBusiness = (data: CompanyFacts): boolean => [...EPS_TAGS, ...SALES_TAGS].some((tag) => {
+  const [taxonomy, name] = tag.split(":") as [string, string];
+  return Object.values(data.facts?.[taxonomy]?.[name]?.units ?? {}).some((list) => list.some((f) => f.val !== 0));
+});
+
 /**
  * One company's facts under two SEC numbers, as when a new holding company takes over. Null unless
  * the two report the same figures, other than zero, for periods ending on at least two days, and
- * seldom different ones: a name alone doesn't make them one company. Only what the old company
- * reports for periods up to `succeeded` is taken: it may go on reporting on its own.
+ * seldom different ones: a name alone doesn't make them one company. While the new one has no
+ * earnings or sales they are the old one's. Only what the old company reports for periods up to
+ * `succeeded` is taken: it may go on reporting on its own.
  */
 export function joinFacts(former: CompanyFacts, newer: CompanyFacts, succeeded: string): CompanyFacts | null {
   const older = only(former, (f) => f.end <= succeeded);
+  // What an empty company had before it became the parent, some hundred dollars, isn't the old one's.
+  if (!hasBusiness(newer)) return merged(older, only(newer, (f) => f.end > succeeded));
   return agree(older, newer) ? merged(older, newer) : null;
 }
 
@@ -312,7 +331,7 @@ export function trailing(quarters: readonly Period[], key: "eps" | "sales", span
   // Four in a row: a missing quarter would let five quarters' time pass.
   const total = (end: number) => {
     const four = reported.slice(Math.max(0, end - 3), end + 1);
-    return four.length === 4 && days(four[0]!.end, four[3]!.end) < 300 ? four.reduce((sum, q) => sum + q[key]!, 0) : null;
+    return four.length === 4 && days(four[0]!.end, four[3]!.end) < 300 && (key === "sales" || four.every((q) => onSameShares(q, last))) ? four.reduce((sum, q) => sum + q[key]!, 0) : null;
   };
   const now = total(reported.length - 1);
   if (now === null) return null;

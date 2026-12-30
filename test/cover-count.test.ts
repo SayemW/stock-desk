@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classesIn } from "../src/server/class-eps.ts";
 import { coverSum, withoutCover } from "../src/server/cover-count.ts";
+import { byRow, COVER_ROWS, unfitRows } from "../src/server/cover-rows.ts";
 
 const REPORT = { accn: "0-26-5", form: "10-Q", filed: "2026-11-05" };
 type Part = [axis: string, member: string];
@@ -58,4 +59,19 @@ test("only the newest report is read for it, and only if its number is missing",
   const reports = [{ accn: "0-26-5", form: "10-Q", end: "2026-09-30", filed: "2026-11-05" }, { accn: "0-26-3", form: "10-Q", end: "2026-06-30", filed: "2026-08-05" }];
   const given = (accn: string) => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-07-30", val: 1, filed: "2026-08-05", accn }] } } } } });
   assert.deepEqual([withoutCover(given("0-26-3"), reports), withoutCover(given("0-26-5"), reports), withoutCover({}, [{ ...reports[0]!, form: "20-F" }])], [[reports[0]], [], []]);
+});
+
+test("a class that a row names isn't counted, and a row that fits the cover no more is noticed", () => {
+  const rows = [{ cik: 1, symbol: "VOTE", without: "CommonClassBMember", why: "", source: "" }, { cik: 2, symbol: "MEAN", why: "", source: "" }];
+  const cover = new Map([["us-gaap:CommonClassAMember", 498], ["us-gaap:CommonClassBMember", 393]]), only = new Map([["us-gaap:CommonClassAMember", 498]]);
+  assert.deepEqual([...byRow(1, cover, rows)], [...only]);
+  assert.deepEqual([byRow(2, cover, rows).size, byRow(3, cover, rows).size], [0, 2], "the average instead, and no row");
+  assert.deepEqual([...unfitRows], []);
+  assert.equal(byRow(1, only, rows).size, 0, "the average until somebody has looked");
+  assert.deepEqual([...unfitRows], ["VOTE"]);
+});
+
+test("each row has a company of its own, a reason and a source", () => {
+  assert.equal(new Set(COVER_ROWS.map((r) => r.cik)).size, COVER_ROWS.length);
+  assert.ok(COVER_ROWS.every((r) => r.why && r.source.startsWith("https://www.sec.gov/")));
 });

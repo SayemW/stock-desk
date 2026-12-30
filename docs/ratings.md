@@ -27,7 +27,9 @@ history starts at its first close. Longer periods count as flat.
 
 Blank-check companies, stocks below $16 million in market value and stocks with
 no trade for 21 sessions have no displayed RS Rating. Nor does a stock whose
-stored prices cover less than a year though it has traded for longer.
+stored prices cover less than a year though it has traded for longer, or though
+our source names no first day of trading: that is how an old stock looks for its
+first days under a new symbol.
 
 ## EPS Rating
 
@@ -58,6 +60,9 @@ The last row is how closely consecutive four-quarter EPS totals follow a
 straight line. It counts inside the EPS Rating only and isn't shown by itself.
 Even declining earnings can be steady. The calculation needs at least five
 totals and at least one positive total. See [data and estimates](data.md).
+
+Blank-check companies have no EPS Rating and no letter for their business, and nobody is placed against them: what they
+earn is interest on their cash.
 
 ## Sales, margins and return on equity
 

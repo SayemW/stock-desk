@@ -33,6 +33,12 @@ function keptOf(symbol: string, firstTrade: string | null, since: string): Split
 const REST = 15 * 60_000;
 let resume = 0;
 
+/** Whether a stock's prices know a split that isn't among those its figures were read with. Not one that has just passed the five years: `everySplit` takes those from Yahoo's older ones. */
+export function lacksSplit(symbol: string, read: readonly Split[], now = Date.now()): boolean {
+  const since = yearsBefore(dayOf(now), SPLIT_YEARS);
+  return withoutKnown(bulkSplits(symbol), read).some((s) => s.date >= since);
+}
+
 type Ask = (symbol: string) => Promise<Split[]>;
 
 /** Null where they can't be had just now. */
