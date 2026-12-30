@@ -9,6 +9,7 @@ import type { ChartColors } from "./chart-colours.ts";
 import { rose, makeTypeSeries, type ChartType } from "./chart-type.ts";
 import { align } from "./compare.ts";
 import { axisFormat, el, price } from "./format.ts";
+import { moveEnd } from "./indicators.ts";
 
 /** Moving averages by timeframe: length and colour. The ten months are about the 200 days, so they have the longer one's. */
 export const AVERAGES: Record<Timeframe, [number, "short" | "long"][]> = {
@@ -85,10 +86,12 @@ function averageAt(chart: IChartApi, averages: readonly ISeriesApi<"Line">[], { 
   return (["sma50", "sma200"] as const)[nearest(heights, y)] ?? null;
 }
 
-/** For when the latest bar has moved. What is worked out from all bars waits until they're shown again. */
-const moveLast = (typed: ReturnType<typeof makeTypeSeries>, volume: ISeriesApi<"Histogram">, colors: ChartColors) => (bar: Bar, before: Bar | undefined) => {
+/** For when the latest of all bars has moved: the averages end where they now do. */
+const moveLast = (typed: ReturnType<typeof makeTypeSeries>, volume: ISeriesApi<"Histogram">, colors: ChartColors, averages: readonly ISeriesApi<"Line">[]) => (all: readonly Bar[], timeframe: Timeframe) => {
+  const bar = all.at(-1)!, before = all.at(-2), closes = all.map((b) => b.close);
   typed.move(bar, before?.close ?? null);
   volume.update({ time: bar.time, value: shares(bar.volume), color: paler(rose(bar.close, before?.close, bar.open) ? colors.up : colors.down) });
+  AVERAGES[timeframe].forEach(([length], i) => moveEnd(averages[i]!, bar.time, sma(closes, length)));
 };
 
 export function makeSeries(chart: IChartApi, colors: ChartColors) {
@@ -125,7 +128,7 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
       typed.clear();
       index.setData([]);
     },
-    move: moveLast(typed, volume, colors),
+    move: moveLast(typed, volume, colors, averages),
     /**
      * Draws the bars but the first `hidden`, and what is worked out from all of them, with the
      * index's bars (none for no index).

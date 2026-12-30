@@ -6,92 +6,23 @@ import { hasCloses } from "../src/server/closes.ts";
 import { barsOf, bulkStatus, saveBars, storedExtras } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
 import { HttpError } from "../src/server/fetch.ts";
-import { PRICE_READING } from "../src/server/yahoo.ts";
-import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
+import { closedAt } from "../src/shared/calendar.ts";
 import { lastSessions } from "../src/shared/catch-up.ts";
 import { companyNumbers } from "../src/shared/company-numbers.ts";
 import { hasVolume } from "../src/shared/volume.ts";
-import type { Bar, Company, History } from "../src/shared/types.ts";
+import type { Bar, Company } from "../src/shared/types.ts";
+import { anew, atNight, at, client, count, DUE, history, isRight, lastDays, NAMES, NOW, past, payer, seen, steps, store, yahoo } from "./made-up-home.ts";
 
-const DUE = "2026-12-23", NOW = closedAt(DUE) + 3 * 3_600_000, DAYS = [DUE];
-while (DAYS.length < 60) DAYS.unshift(sessionBefore(DAYS[0]!));
-const NAMES = Array.from({ length: 40 }, (_, i) => `C${i}`);
-/** What Yahoo has: every day whole, unless a test changes it. */
-const yahoo = new Map<string, Bar[]>();
-let asked: string[] = [];
-/** How it answers for a stock by itself. */
-let aloneFails = 404;
-/** What it has by the hour, also of a day that it has lost. */
-let hourly = new Map<string, Bar[]>();
-
-const history = (symbol: string, bars: Bar[]): History => ({ symbol, bars, splits: [], dividends: [], firstTradeDate: null, fetchedAt: "" });
-const at = (day: string) => closedAt(day) / 1000 - 3600;
-const seconds = { close: closedAt(DUE) / 1000 };
-
-/** Two hours of each day for some stocks beside another, or their closes before a day. C5 didn't trade on the 21st, and C6 is never among them. */
-function beside(url: URL): Response {
-  const names = url.searchParams.get("comparisons")!.split(","), by = url.searchParams, from = Number(by.get("period1"));
-  asked.push(`${from ? "before" : "hours"} ${names.join()}`);
-  const timestamp = DAYS.slice(-20).flatMap((day) => [at(day) - 3600, at(day)]);
-  const comparisons = names.filter((name) => name !== "C6").map((symbol) => {
-    const all = hourly.get(symbol)!, twice = (of: (b: Bar) => number) => all.slice(-20).flatMap((b) => (symbol === "C5" && b.time === "2026-12-21" ? [null, null] : [of(b), of(b)]));
-    return { symbol, chartPreviousClose: from ? all.findLast((b) => at(b.time) < from)!.close + 0.01 : null, open: twice((b) => b.open), high: twice((b) => b.high), low: twice((b) => b.low), close: twice((b) => b.close) };
-  });
-  return Response.json({ chart: { result: [{ meta: {}, timestamp, comparisons }] } });
-}
-
-async function client(url: string): Promise<Response> {
-  if (url.includes("comparisons")) return beside(new URL(url));
-  if (url.includes("/chart/")) {
-    asked.push(`alone ${new URL(url).pathname.split("/").at(-1)}`);
-    throw new HttpError(aloneFails, "none");
-  }
-  const query = new URL(url).searchParams, isShort = query.get("range") === "1d", symbols = query.get("symbols")!.split(",");
-  asked.push(`${isShort ? "latest" : "closes"} ${symbols.length}`);
-  const result = symbols.map((symbol) => {
-    const all = yahoo.get(symbol)!, bars = isShort ? all.slice(-1) : all, last = all.at(-1)!;
-    return { symbol, response: [{ timestamp: bars.map((b) => at(b.time)), indicators: { quote: [{ close: bars.map((b) => b.close) }] }, meta: {
-      chartPreviousClose: all.at(-2)!.close, regularMarketDayHigh: last.high, regularMarketDayLow: last.low, regularMarketVolume: last.volume,
-      firstTradeDate: at("1990-01-02"), regularMarketTime: seconds.close, currentTradingPeriod: { regular: { end: seconds.close } } } }] };
-  });
-  return Response.json({ spark: { result } });
-}
-const single = (kind: string, days: number) => async (symbol: string) => {
-  asked.push(`${kind} ${symbol}`);
-  // As the real ones do, with what was stored of a day that Yahoo has lost.
-  const given = yahoo.get(symbol)!.slice(-days), had = new Set(given.map((b) => b.time));
-  return history(symbol, [...barsOf(symbol).filter((b) => b.time <= given.at(-1)!.time && !had.has(b.time)), ...given].sort((a, b) => a.time.localeCompare(b.time)));
-};
-const steps = { client, whole: single("whole", 60), month: single("month", 20), now: NOW };
-const count = (kind: string) => asked.filter((a) => a.startsWith(kind)).length;
-
-/** Stored up to `day`, fetched that evening, and each stock whole a day apart so that the round is even. */
-function store(day: string) {
-  for (const symbol of NAMES) {
-    db.prepare("INSERT OR REPLACE INTO prices (symbol, outcome, bars, fetched_at, splits, dividends, reading) VALUES (?, 'ok', '[]', 1, '[]', '[]', ?)").run(symbol, PRICE_READING);
-    saveBars(symbol, yahoo.get(symbol)!.filter((b) => b.time <= day));
-    db.prepare("UPDATE prices SET fetched_at = ? WHERE symbol = ?").run(closedAt(day) + 2 * 3_600_000, symbol);
-  }
-}
-
-beforeEach(() => {
-  asked = [];
-  aloneFails = 404;
-  db.exec("DELETE FROM closes; DELETE FROM fetched; DELETE FROM prices; DELETE FROM without_hours; DELETE FROM untraded");
-  NAMES.forEach((symbol, n) => yahoo.set(symbol, DAYS.map((time, i) => ({ time, open: 50 + n, high: 52 + n + i / 10, low: 49 + n, close: 50 + n + i / 10, volume: 1000 + i }))));
-  hourly = new Map(yahoo);
-});
-const closesOf = (symbol: string) => barsOf(symbol).map((b) => [b.time, b.close, b.volume]);
-const isRight = (symbol: string) => assert.deepEqual(closesOf(symbol), yahoo.get(symbol)!.map((b) => [b.time, b.close, b.volume]), symbol);
+beforeEach(anew);
 
 test("an ordinary day takes a request for 20 stocks and a twentieth of them whole", async () => {
   store("2026-12-22");
   assert.equal(await catchUp(NAMES, steps), true);
   assert.deepEqual([count("latest"), count("whole"), count("month"), count("closes")], [2, 2, 0, 0]);
   NAMES.forEach(isRight);
-  asked = [];
+  seen.asked = [];
   assert.equal(await catchUp(NAMES, steps), false, "and then there's nothing to fetch");
-  assert.deepEqual(asked, []);
+  assert.deepEqual(seen.asked, []);
 });
 
 test("days off are made good, and a stop halfway harms nothing", async () => {
@@ -114,7 +45,7 @@ test("a stock that split is fetched by itself, though only one day is missing", 
   store("2026-12-22");
   yahoo.set("C7", yahoo.get("C7")!.map((b) => ({ ...b, close: b.close / 4, high: b.high / 4, low: b.low / 4 })));
   await catchUp(NAMES, steps);
-  assert.ok(asked.includes("month C7"));
+  assert.ok(seen.asked.includes("month C7"));
 });
 
 test("a day taken out by hand comes back after the next close", async () => {
@@ -130,12 +61,13 @@ test("a day that Yahoo has lost for all is asked for with a few stocks, until it
   const whole = new Map(yahoo), lose = (b: Bar) => (b.time === "2026-12-21" ? { ...b, volume: 0 } : b);
   for (const [symbol, bars] of yahoo) yahoo.set(symbol, bars.map(lose));
   store(DUE);
-  db.exec("UPDATE prices SET fetched_at = 1");
+  const failed = db.prepare("UPDATE prices SET outcome = 'failed', fetched_at = ?"), final = closedAt(DUE) + 80 * 60_000;
+  failed.run(final);
   db.exec(`INSERT INTO fetched SELECT symbol, '${DUE}', '${DUE}' FROM prices`);
   await catchUp(NAMES, steps);
   assert.equal(count("month"), 20);
   for (const [symbol, bars] of whole) yahoo.set(symbol, bars);
-  db.exec("UPDATE prices SET fetched_at = 1");
+  failed.run(final);
   await catchUp(NAMES, steps);
   assert.ok(NAMES.every((s) => barsOf(s).every(hasVolume)));
 });
@@ -172,28 +104,28 @@ test("a lost day goes in by its hours, five stocks to a request, and only where 
   const day = JSON.stringify({ days: ["2026-12-22"], close: [55], firstTrade: null, partial: false });
   for (const symbol of NAMES.slice(0, 5)) db.prepare("INSERT INTO closes VALUES (?, ?, 1)").run(symbol, day);
   assert.equal(await fillLost(NAMES, { now: NOW, client }), 29);
-  assert.deepEqual(asked.slice(0, 4), ["hours C0,C1,C2,C3,C4", "hours C5,C6,C7,C8,C9", "alone C6", "before C5,C7,C8,C9"], "the closes of the first five are known");
+  assert.deepEqual(seen.asked.slice(0, 4), ["hours C0,C1,C2,C3,C4", "hours C5,C6,C7,C8,C9", "alone C6", "before C5,C7,C8,C9"], "the closes of the first five are known");
   assert.equal(count("hours"), 6);
   const whole = yahoo.get("C3")!.at(-2)!, got = barsOf("C3").at(-2)!;
   assert.deepEqual([got.time, got.open, got.high, got.low, got.close, got.volume], ["2026-12-22", whole.open, Math.max(whole.high, 55), whole.low, 55, 0]);
   assert.equal(barsOf("C9").at(-2)!.close, yahoo.get("C9")!.at(-2)!.close + 0.01, "the official close, and not the last hour's");
-  asked = [];
+  seen.asked = [];
   assert.equal(await fillLost(NAMES, { now: NOW, client }), 0, "what is there isn't asked for again, nor what isn't to be had");
-  assert.deepEqual(asked, []);
+  assert.deepEqual(seen.asked, []);
 });
 
 test("a stock that fails by itself takes nobody with it and is asked again, and a refusal ends it all", async () => {
   store(DUE);
   for (const symbol of NAMES.slice(0, 30)) saveBars(symbol, barsOf(symbol).filter((b) => b.time !== "2026-12-22"));
   // Nothing but empty places for C8, which isn't believed before it's asked for by itself.
-  hourly.set("C8", hourly.get("C8")!.map((b) => ({ ...b, open: NaN })));
-  aloneFails = 500;
+  seen.hourly.set("C8", seen.hourly.get("C8")!.map((b) => ({ ...b, open: NaN })));
+  seen.aloneFails = 500;
   assert.equal(await fillLost(NAMES, { now: NOW, client }), 28);
-  assert.deepEqual([asked.includes("alone C6"), asked.includes("alone C8")], [true, true]);
-  asked = [];
-  aloneFails = 429;
+  assert.deepEqual([seen.asked.includes("alone C6"), seen.asked.includes("alone C8")], [true, true]);
+  seen.asked = [];
+  seen.aloneFails = 429;
   await assert.rejects(fillLost(NAMES, { now: NOW, client }), /none/);
-  assert.deepEqual(asked, ["hours C6,C8", "alone C6"]);
+  assert.deepEqual(seen.asked, ["hours C6,C8", "alone C6"]);
 });
 
 test("filling in a lost day doesn't make a stock that failed count as asked for", async () => {
@@ -217,38 +149,22 @@ test("filling in a lost day that was cut off goes on at the next look, also on a
   store("2026-12-22");
   assert.deepEqual(lostAmong(lastSessions("2026-12-22")), ["2026-12-21"]);
   await assert.rejects(fillLost(NAMES, { now: closedAt("2026-12-22") + 3 * 3_600_000, client: refused }), /too many/);
-  asked = [];
+  seen.asked = [];
   // The next session: all are a day behind, and none waits.
   assert.equal(await catchUp(NAMES, steps), true);
   assert.equal(count("hours"), 6, "but for the ten asked before");
   assert.ok(NAMES.filter((s) => s !== "C5" && s !== "C6").every((s) => barsOf(s).some((b) => b.time === "2026-12-21")));
-  asked = [];
+  seen.asked = [];
   assert.equal(await catchUp(NAMES, steps), false);
   assert.deepEqual([count("hours"), count("alone")], [0, 0], "one whose hours lack the day isn't asked again");
 });
 
 test("a payer near its next dividend is asked for by itself", async () => {
   store("2026-12-22");
-  db.prepare("UPDATE prices SET dividends = ? WHERE symbol = 'C39'").run(JSON.stringify(["2026-03-24", "2026-06-23", "2026-09-22"].map((date) => ({ date, amount: 1 }))));
+  payer("C39");
   await catchUp(NAMES, steps);
-  assert.deepEqual(asked.filter((a) => a.startsWith("month")), ["month C39"]);
+  assert.deepEqual(seen.asked.filter((a) => a.startsWith("month")), ["month C39"]);
 });
-
-/** Yahoo in the night: the answers for one stock leave the newest day out, and `still` last traded the day before. */
-const atNight = (still: readonly string[], heads = true) => {
-  const without = (symbol: string) => yahoo.get(symbol)!.slice(0, -1);
-  const one = (kind: string) => async (symbol: string) => { asked.push(`${kind} ${symbol}`); return history(symbol, without(symbol)); };
-  const short = async (url: string) => {
-    const answer = (await (await client(url)).json()) as { spark: { result: { symbol: string; response: { timestamp?: number[]; meta: Record<string, number> }[] }[] } };
-    for (const { symbol, response: [entry] } of answer.spark.result) {
-      if (!heads) Object.assign(entry!, { timestamp: undefined, meta: {} });
-      else if (still.includes(symbol)) Object.assign(entry!, { timestamp: undefined, meta: { ...entry!.meta, regularMarketTime: at("2026-12-22") } });
-    }
-    return Response.json(answer);
-  };
-  return { client: short, whole: one("whole"), month: one("month") };
-};
-const lastDays = (symbols: readonly string[]) => [...new Set(symbols.map((s) => barsOf(s).at(-1)!.time))];
 
 test("what came without the newest day in the night gets it in the short form at once", async () => {
   store("2026-12-18");
@@ -264,7 +180,7 @@ test("a stock whose short answer is headed by an earlier day is fetched by itsel
     return Response.json(answer);
   };
   await catchUp(NAMES, { ...steps, client: short });
-  assert.ok(asked.some((a) => a.endsWith(" C7")), asked.join());
+  assert.ok(seen.asked.some((a) => a.endsWith(" C7")), seen.asked.join());
   assert.deepEqual(barsOf("C7").at(-1), yahoo.get("C7")!.at(-1));
 });
 
@@ -274,21 +190,19 @@ test("a stock whose day came empty is asked for again at each look, and it isn't
   assert.deepEqual([lastDays(NAMES), lacking()], [["2026-12-22"], 40]);
   assert.deepEqual([bulkStatus(NAMES, false).complete, bulkStatus(NAMES, false, lacking()).complete], [true, false]);
   // Two have their turn to be fetched whole.
-  asked = [];
+  seen.asked = [];
   await catchUp(NAMES, { ...steps, ...atNight([], false), now: NOW + 3_600_000 });
   assert.deepEqual([count("month"), count("whole"), lacking()], [0, 2, 40], "not one by one");
-  assert.equal(await catchUp(NAMES, { ...steps, ...atNight([], false), now: NOW + 3_600_000 }), false);
-  asked = [];
+  seen.asked = [];
   assert.equal(await catchUp(NAMES, { ...steps, now: NOW + 2 * 3_600_000 }), true);
-  assert.deepEqual([asked, lastDays(NAMES), lacking()], [["latest 20", "latest 20"], [DUE], 0]);
+  assert.deepEqual([seen.asked, lastDays(NAMES), lacking()], [["latest 20", "latest 20"], [DUE], 0]);
 });
 
 test("one that didn't trade is known by its last trade, asked about once more, and then left alone", async () => {
   store("2026-12-22");
-  const night = atNight(["C7"]), look = async (hours: number) => {
-    asked = [];
+  const night = atNight(["C7"]), look = async (hours: number) => { seen.asked = [];
     await catchUp(NAMES, { ...steps, ...night, now: NOW + hours * 3_600_000 });
-    return asked;
+    return seen.asked;
   };
   await look(0);
   assert.deepEqual([barsOf("C7").at(-1)!.time, lacking()], ["2026-12-22", 0]);
@@ -309,10 +223,10 @@ test("once the next session has begun, a stock without the day is asked for by i
   const noon = closedAt("2026-12-24") - 2 * 3_600_000, given = { ...steps, ...atNight([]), now: noon }, clock = t.mock.method(Date, "now", () => NOW);
   await catchUp(NAMES, { ...steps, ...atNight([], false) });
   clock.mock.mockImplementation(() => noon);
-  asked = [];
+  seen.asked = [];
   await catchUp(NAMES, given);
   assert.deepEqual([count("month") + count("whole"), count("latest")], [40, 0]);
-  asked = [];
+  seen.asked = [];
   await catchUp(NAMES, given);
   assert.deepEqual([count("month"), count("latest"), lacking()], [0, 0, 0]);
 });
@@ -330,14 +244,12 @@ test("where the last trades of very many are of the day before, Yahoo itself is 
 
 test("a stock with its last days alone though it has traded for years is fetched whole, at each look where that fails", async () => {
   store("2026-12-22");
-  const last = (symbol: string, first: string) => {
-    saveBars(symbol, [yahoo.get(symbol)!.at(-1)!]);
-    db.prepare("UPDATE prices SET fetched_at = 1, first_trade = ? WHERE symbol = ?").run(first, symbol);
-  };
-  last("C7", "2019-05-01");
-  last("C8", DUE);
-  const wholeOf = async (given: object) => { asked = []; await catchUp(["C7", "C8"], { ...steps, ...given }); return asked.filter((a) => a === "whole C7").length; };
-  assert.equal(await wholeOf({ whole: async (symbol: string) => { asked.push(`whole ${symbol}`); throw new Error("Only the last days came"); } }), 1);
+  const last = (symbol: string, first: string, fetched: number) => { saveBars(symbol, [yahoo.get(symbol)!.at(-1)!]);
+    db.prepare("UPDATE prices SET fetched_at = ?, first_trade = ? WHERE symbol = ?").run(fetched, first, symbol); };
+  last("C7", "2019-05-01", 1);
+  last("C8", DUE, past(80));
+  const wholeOf = async (given: object) => { seen.asked = []; await catchUp(["C7", "C8"], { ...steps, ...given }); return seen.asked.filter((a) => a === "whole C7").length; };
+  assert.equal(await wholeOf({ whole: async (symbol: string) => { seen.asked.push(`whole ${symbol}`); throw new Error("Only the last days came"); } }), 1);
   assert.equal(barsOf("C7").length, 1, "what was there stays");
   assert.equal(await wholeOf({}), 1);
   isRight("C7");

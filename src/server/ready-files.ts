@@ -1,5 +1,5 @@
 // Makes the ready-made files from what is stored: at home when one is asked for, for the host all of them each night.
-import { allBars, bulkSplits, storedExtras, storedHistory } from "./bulk.ts";
+import { allBars, bulkSplits, storedExtras, storedHistory, sureBars } from "./bulk.ts";
 import { announcedDays, filedCompany, olderFigures, storedCompany } from "./companies.ts";
 import type { Ranks } from "./measures.ts";
 import { namesakes, ownersOf } from "./owners.ts";
@@ -63,7 +63,7 @@ export function* stockFiles(all: readonly SymbolInfo[], stocks: Stocks, ranks: R
 /** One stock's file, without going through all that is stored; null where it has none. */
 export function oneStockFile(info: SymbolInfo, stocks: Stocks, { alike, ranks }: Pick<About, "alike" | "ranks">): StockFile | null {
   const { symbol } = info, history = storedHistory(symbol);
-  return history && fileOf(info, history, { alike, ranks, announced: announcedDays(symbol), measured: measuredOf(stocks, [symbol]), updated: stocks.updated });
+  return history && fileOf(info, { ...history, bars: sureBars(history.bars) }, { alike, ranks, announced: announcedDays(symbol), measured: measuredOf(stocks, [symbol]), updated: stocks.updated });
 }
 
 /** `indexes` are whole histories; the file has the days that the stocks' files have. */

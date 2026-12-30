@@ -2,11 +2,11 @@
 // needs no more is there for every stock from the start. A store of their own: nothing takes them for whole days.
 import { db } from "./db.ts";
 // Makes the table of the whole days, which take the closes' place.
-import { freshSince } from "./bulk.ts";
+import { auctionIn, EARLY, freshSince } from "./bulk.ts";
 import { foundSplits } from "./found-splits.ts";
 import { bulk } from "./yahoo.ts";
 import { barsFrom, closesUrl, isLost, onSessions, readCloses, type Closes, type YearRange } from "../shared/closes.ts";
-import { newYork, sessionBefore } from "../shared/calendar.ts";
+import { lastClosedSession, newYork, sessionBefore } from "../shared/calendar.ts";
 import { CORRECTIONS } from "../shared/corrections.ts";
 import { readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
 import type { Bar } from "../shared/types.ts";
@@ -47,11 +47,24 @@ export function wholeFirst(likely: readonly string[]): string[] {
 }
 
 /**
+ * Forgets what was asked for before the closing auction of its last day was in: as that day's close it would be wrong, also on
+ * a later day. One that still trades stays. Gives from when on closes count.
+ */
+export function forgetEarly(now: number): number {
+  const last = "json_extract(found, '$.days[#-1]')";
+  for (const { day } of db.prepare(`SELECT DISTINCT ${last} AS day FROM closes`).all() as { day: string }[]) {
+    if (now >= auctionIn(day)) db.prepare(`DELETE FROM closes WHERE ${last} = ? AND fetched_at < ?`).run(day, auctionIn(day));
+  }
+  return auctionIn(lastClosedSession(now, EARLY));
+}
+
+/**
  * The closes of all `symbols` that have no fresh ones yet: for those without days, or whose days end too early. The first refusal or failure ends it, and
  * says so: the whole days come all the same.
  */
 export async function downloadCloses(symbols: readonly string[], { client = bulk, progress }: { client?: Client; progress?(done: number, of: number): void } = {}): Promise<"all" | "stopped"> {
-  const have = new Set(db.prepare("SELECT symbol FROM closes WHERE fetched_at > ? UNION SELECT symbol FROM prices WHERE outcome = 'none'").all(freshSince(Date.now())).map((r) => String(r.symbol)));
+  const now = Date.now(), since = Math.max(freshSince(now), forgetEarly(now));
+  const have = new Set(db.prepare("SELECT symbol FROM closes WHERE fetched_at >= ? UNION SELECT symbol FROM prices WHERE outcome = 'none'").all(since).map((r) => String(r.symbol)));
   const queue = symbols.filter((s) => !have.has(s) && !needsDays(s));
   const save = db.prepare("INSERT OR REPLACE INTO closes VALUES (?, ?, ?)");
   for (let at = 0; at < queue.length; at += SPARK_MOST) {
@@ -75,8 +88,10 @@ interface Found extends YearRange { symbol: string; bars: Bar[]; firstTrade: str
 
 /** The closes that reach the session `from`, as bars, one stock at a time: also of those whose whole days came meanwhile, as whoever read the days may have passed their place before. */
 export function* closesOnly(from: string): Generator<Found> {
-  for (const row of db.prepare("SELECT symbol, found FROM closes WHERE json_extract(found, '$.days[#-1]') >= ? ORDER BY symbol").iterate(from)) {
+  for (const row of db.prepare("SELECT symbol, found, fetched_at FROM closes WHERE json_extract(found, '$.days[#-1]') >= ? ORDER BY symbol").iterate(from)) {
     const closes = JSON.parse(String(row.found)) as Closes;
+    // Until the closing auction is in the day isn't over.
+    closes.partial ||= Number(row.fetched_at) < auctionIn(closes.days.at(-1)!);
     yield { symbol: String(row.symbol), bars: barsFrom(closes), firstTrade: closes.firstTrade, high: closes.high, low: closes.low };
   }
 }
