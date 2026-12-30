@@ -82,6 +82,35 @@ test("as far beyond the bar before on both sides counts for neither, also where 
   assert.deepEqual(moreLines("adx", both, [2]).map((l) => l.values.at(-1)), [0, 0, 0]);
 });
 
+test("another way to average has its length as the only setting and looks at the closes alone", () => {
+  const averages = NAMES.filter((name) => KINDS[name].average), other = BARS.map((b) => (b.volume ? { ...b, open: 1, high: 90, low: 1 } : b));
+  assert.equal(averages.length, 14);
+  for (const name of averages) {
+    assert.deepEqual(KINDS[name].inputs.map((i) => i.name), ["Bars"], name);
+    assert.deepEqual(lines(name, other), lines(name), name);
+  }
+});
+
+test("each strip's numbers have decimals enough to tell its bars apart, on a calm stock too, and none is written as a price of millions", () => {
+  for (const name of NAMES.filter((n) => KINDS[n].pane)) {
+    const { digits = 2 } = KINDS[name], values = lines(name)[0]!.values.filter((v) => v !== null), largest = Math.max(...values.map(Math.abs));
+    assert.equal(digits === "amount", largest > 1e4, `${name}: ${largest}`);
+    if (digits !== "amount") assert.ok(Math.max(...values) - Math.min(...values) > 20 * 10 ** -digits, `${name}: ${digits} decimals`);
+  }
+  const calm = Array.from({ length: 130 }, (_, i) => ({ ...BARS[i]!, close: 50 + 0.4 * Math.sin(i / 5) + 0.01 * i }));
+  for (const name of ["gravity", "trix"] as const) {
+    const shown = new Set(lines(name, calm)[0]!.values.map((v) => v?.toFixed(KINDS[name].digits as number)));
+    assert.ok(shown.size > 20, `${name}: ${shown.size} different numbers`);
+  }
+});
+
+test("the search finds them by the words people use", () => {
+  const found = (query: string) => NAMES.filter((n) => query.toLowerCase().split(" ").every((word) => `${KINDS[n].name} ${KINDS[n].short} ${KINDS[n].also ?? ""}`.toLowerCase().includes(word)));
+  assert.ok(NAMES.filter((name) => KINDS[name].average).every((name) => found("moving").includes(name)));
+  assert.deepEqual([found("bollinger"), found("dmi"), found("bull power"), found("moving average hull")], [["bandwidth", "percentB"], ["adx"], ["elderRay"], ["hma"]]);
+  assert.ok(["natr", "trueRange", "bandwidth", "deviation"].every((name) => found("volatility").includes(name as MoreName)));
+});
+
 test("the names and settings come without what works them out", async () => {
   const { metafile, outputFiles: [file] } = await build({ entryPoints: ["src/shared/more-kinds.ts"], bundle: true, minify: true, format: "esm", write: false, metafile: true });
   assert.deepEqual(Object.keys(metafile.inputs), ["src/shared/more-kinds.ts"]);

@@ -180,7 +180,7 @@ export const VOLUME = {
     return [{ name: "KVO", values: line, as: "main" }, { name: "Signal", values: ema(line, n!), as: "side" }];
   },
   easeOfMovement: (bars, [n]) => one(run(new EMV(n!), [...bars])),
-  facilitation: (bars) => one(run(new MarketFacilitationIndex(), [...bars])),
+  facilitation: (bars) => one(map(run(new MarketFacilitationIndex(), [...bars]), (v) => 1e6 * v)),
   relativeVolume(bars, [n]) {
     const usual = sma(volumes(bars), n!);
     return one(bars.map((b, i) => (usual[i - 1] ? b.volume / usual[i - 1]! : null)));
