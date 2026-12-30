@@ -16,7 +16,7 @@ import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, rose, type ChartType } from "./chart-type.ts";
 import { makeUndisturbed } from "./undisturbed.ts";
 import { amount, axisFormat, el, minutesOf, momentText, price, signed } from "./format.ts";
-import { makeIndicators } from "./indicators.ts";
+import { makeIndicators, moveEnd } from "./indicators.ts";
 import type { makeRuler } from "./ruler.ts";
 
 /** One average, of so many bars. */
@@ -138,7 +138,7 @@ export class IntradayChart {
     this.#draw(within, type, chosen);
   }
 
-  /** The stock has traded: only the last bar moves, until another begins. */
+  /** The stock has traded: only the last bar and the ends of the lines move, until another begins. */
   traded(trades: readonly Trade[], daily: readonly Bar[], type: ChartType, chosen: readonly Indicator[]) {
     const held = this.#shown;
     if (!held?.bars.length || trades[0]?.symbol !== held.symbol) return;
@@ -148,6 +148,8 @@ export class IntradayChart {
     this.#within = { prices, daily };
     const { open, high, low, close } = prices.bars[end]!;
     this.#typed.move({ time: this.#times[end]!, open, high, low, close }, prices.bars[end - 1]?.close ?? null);
+    moveEnd(this.#average, this.#times[end]!, sma(prices.bars.slice(-AVERAGE).map((b) => b.close), AVERAGE));
+    this.#indicators.move(prices.bars, this.#times[end]!);
     this.#describe(this.#times.indexOf(this.#pointed as UTCTimestamp));
   }
 

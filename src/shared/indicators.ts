@@ -4,7 +4,7 @@ import { sma } from "./series.ts";
 type Values = (number | null)[];
 interface Candle { high: number; low: number; close: number }
 
-interface Input { name: string; start: number; min: number; max: number; step: number }
+export interface Input { name: string; start: number; min: number; max: number; step: number }
 const length = (start: number, name = "Bars"): Input => ({ name, start, min: 2, max: 400, step: 1 });
 
 interface Kind {
@@ -78,7 +78,7 @@ export function labelOf({ kind, values }: Indicator): string {
 }
 
 /** A mean that moves by `share` of the way to each new value, from the plain mean of the first `length` on. */
-function smoothed(values: Values, length: number, share: number): Values {
+export function smoothed(values: Values, length: number, share: number): Values {
   let sum = 0, count = 0, mean: number | null = null;
   return values.map((value) => {
     if (value === null) return mean;

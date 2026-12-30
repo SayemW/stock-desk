@@ -285,16 +285,16 @@ class StockChart {
     this.#redraw(this.#now);
   }
 
-  /** The stock has traded. The averages, the lines and the marks follow with the next `update`: to draw all of it a few times a second would be too much. */
+  /** The stock has traded: the latest bar moves, and with it the end of each line worked out from the bars. The rest follows with the next `update`. */
   traded(history: History, trades: readonly Trade[]) {
     if (this.#within) return this.#intraday?.traded(trades, history.bars, this.#type(), this.#chosen());
     if (this.#now?.history.symbol !== history.symbol) return;
-    // Enough days for the whole of a month.
-    const latest = aggregate(history.bars.slice(-31), this.#now.timeframe).at(-1), end = this.#shown.length - 1;
+    const { timeframe } = this.#now, bars = aggregate(history.bars, timeframe), latest = bars.at(-1), end = this.#shown.length - 1;
     if (!latest || latest.time !== this.#shown[end]?.time) return this.update(history, null);
     this.#now.history = history;
     this.#shown[end] = latest;
-    this.#series.move(latest, this.#shown[end - 1]);
+    this.#series.move(bars, timeframe);
+    this.#indicators.move(bars, latest.time);
     this.#describe(this.#places.get(this.#pointed!));
   }
 

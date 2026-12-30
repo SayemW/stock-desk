@@ -1,5 +1,5 @@
 // Checks the alerts a page sends against prices of right now. The page keeps them, and asks once a minute.
-import { bulkSplits } from "./bulk.ts";
+import { bulkSplits, sureBars } from "./bulk.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { intraday } from "./intraday.ts";
@@ -15,7 +15,7 @@ const MOST = 100;
 
 function known(symbol: string): Known | null {
   const row = db.prepare("SELECT bars FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
-  return row ? knownFrom(JSON.parse(String(row.bars)) as Bar[], bulkSplits(symbol), newYork(Date.now()).day) : null;
+  return row ? knownFrom(sureBars(JSON.parse(String(row.bars)) as Bar[]), bulkSplits(symbol), newYork(Date.now()).day) : null;
 }
 
 /** No download has an ETF, so its days are asked for when an alert waits for one. */
