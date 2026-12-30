@@ -7,6 +7,10 @@ on:
         description: The companies to look at (symbols, spaces between them)
         type: string
         required: true
+      reports:
+        description: How many of the newest reports of each (1 to 9; 8 are two years)
+        type: string
+        default: "1"
 permissions:
   contents: read
 concurrency:
@@ -27,12 +31,13 @@ jobs:
         with:
           node-version: 22
       # No packages are installed: it uses Node alone.
-      - name: Read the newest report of each
+      - name: Read the newest reports of each
         shell: bash
         # The log is public. The script prints counts and symbols only; should a line hold an address all the same, it is left out.
         run: node --disable-warning=ExperimentalWarning scripts/covers-count.ts covers.jsonl 2>&1 | sed -uE '/@|%40/d'
         env:
           COMPANIES: ${{ inputs.companies }}
+          REPORTS: ${{ inputs.reports }}
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
           DATA_DIR: ${{ github.workspace }}/data-get
       # Figures that the companies filed with SEC.

@@ -1,7 +1,7 @@
 // The count of shares by the covers of reports: what is taken from a report's own file, and from which report.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { newestReport, sharesIn } from "../scripts/covers-count.ts";
+import { newestReport, newestReports, sharesIn } from "../scripts/covers-count.ts";
 
 const context = (id: string, member = "", cik = 7) => `<context id="${id}"><entity><identifier scheme="http://www.sec.gov/CIK">000000000${cik}</identifier>${member && `<segment><xbrldi:explicitMember dimension="us-gaap:StatementClassOfStockAxis">us-gaap:${member}</xbrldi:explicitMember></segment>`}</entity><period><instant>2026-10-30</instant></period></context>`;
 
@@ -17,4 +17,9 @@ test("it's the newest report of a quarter or a year, of a changed year too, and 
   assert.equal(newestReport({ form: ["8-K", "10-K/A", "10-QT", "10-K"], isInlineXBRL: [1, 1, 1, 1] }), 2);
   assert.equal(newestReport({ form: ["10-Q", "10-K"], isInlineXBRL: [0, 1] }), 1);
   assert.equal(newestReport({ form: ["20-F"], isInlineXBRL: [1] }), -1);
+});
+
+test("of the newest so many reports each is one of a quarter or a year with a file of its own", () => {
+  const list = { form: ["10-Q", "8-K", "10-Q/A", "10-Q", "10-K", "10-Q"], isInlineXBRL: [1, 1, 1, 0, 1, 1] };
+  assert.deepEqual([newestReports(list, 2), newestReports(list, 8), newestReports({ form: ["20-F"], isInlineXBRL: [1] }, 8)], [[0, 4], [0, 4, 5], []]);
 });
