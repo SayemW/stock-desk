@@ -25,6 +25,14 @@ function notStock(security: string): boolean {
   return /\bunits?\b/i.test(security) && !OWN_UNITS.test(security);
 }
 
+/**
+ * A line that trades for some days before the shares themselves are given out. The symbol says so, by the fifth letter V at
+ * Nasdaq and by .V or .Z at the other exchanges, and so do the words. Either alone won't do: CEG and SNDK are still called
+ * "When-Issued" long after, and MKC.V are McCormick's voting shares.
+ */
+const isWhenIssued = (symbol: string, security: string): boolean =>
+  /^[A-Z]{4}V$|\.[VZ]$/.test(symbol) && /\bwhen[- ](issued|distributed)\b/i.test(security);
+
 /** The exchange writes "American Depositary Shares", but also "Depository", "Depositary Receipts", "ADS", "Sponsored ADR", a bank's own "SNATS", or only what each stands for. */
 function isReceipt(security: string): boolean {
   return /\bdeposit[ao]ry (shares?|receipts?)|\beach representing/i.test(security) || /\b(AD[RS]s?|SNATS)\b(?!-)/.test(security);
@@ -53,7 +61,7 @@ export const parseEtfs = (file: string): Etf[] =>
 
 export function parseSymbols(file: string): SymbolInfo[] {
   return listings(file).flatMap(({ symbol, security, exchange, isEtf }) => {
-    if (isEtf || notStock(security)) return [];
+    if (isEtf || notStock(security) || isWhenIssued(symbol, security)) return [];
     const name = security
       .replace(/\s+-\s+.*$/, "")
       .replace(/\s+(Class [A-Z] )?(Common Stock|Common Shares|Ordinary Shares|American Depositary Shares|Common Units|Depositary Units).*$/i, "")

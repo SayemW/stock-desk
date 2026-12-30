@@ -1,5 +1,6 @@
 // What goes on paper: the whole table, or the chart with its header on one page. It's put together
 // when printing starts, by a button or by the browser, and taken away afterwards.
+import { holdSize, pictureOf, type OnPaper } from "./chart-picture.ts";
 import { printedAsOf } from "./data-status.ts";
 import { $ } from "./dom.ts";
 import { newYork } from "../shared/calendar.ts";
@@ -9,10 +10,12 @@ interface Sources {
   /** Every row of the table as it stands. */
   table(): HTMLTableElement;
   /** The chart as it stands. */
-  chart(): HTMLCanvasElement;
+  chart(by: OnPaper): HTMLCanvasElement;
   /** Whether the chart on the screen has to keep its size, whatever happens to its place. */
-  hold(on: boolean): void;
+  hold(on: boolean, by: OnPaper): void;
 }
+
+const ON_PAPER: OnPaper = { holdSize, pictureOf };
 
 /** The width in pixels of the narrower usual sheet, Letter on its side, within its margins. */
 const SHEET = 980;
@@ -27,10 +30,10 @@ function copy(selector: string) {
   return part;
 }
 
-function chartSheet(chart: () => HTMLCanvasElement): HTMLElement[] {
+function chartSheet(chart: Sources["chart"]): HTMLElement[] {
   // Then the chart on the screen is still that of the stock or the day before.
   if ($("#chartside").classList.contains("waiting")) return [copy("#masthead"), el("p", "The chart wasn't there yet. Please print again.")];
-  const picture = chart();
+  const picture = chart(ON_PAPER);
   return [copy("#masthead"), copy("#legend"), picture];
 }
 
@@ -57,7 +60,7 @@ export function setupPrinting({ table, chart, hold }: Sources) {
   };
   window.addEventListener("beforeprint", () => {
     clear();
-    hold(true);
+    hold(true, ON_PAPER);
     // Printed from the browser's menu, it's what has more of the window.
     const what = asked ?? ($("#bottom").offsetHeight > $("#top").offsetHeight ? "table" : "chart");
     paper = el("div", "", { id: "paper", class: what });
@@ -68,7 +71,7 @@ export function setupPrinting({ table, chart, hold }: Sources) {
   });
   window.addEventListener("afterprint", () => {
     clear();
-    hold(false);
+    hold(false, ON_PAPER);
   });
   $("#print-table").onclick = print("table");
   $("#print-chart").onclick = print("chart");

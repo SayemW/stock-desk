@@ -47,11 +47,11 @@ function fake(start = TRADING) {
 test("the phases of a day, a half day and a holiday", () => {
   assert.equal(phaseAt(at("2026-12-22T14:29:00Z")), "closed");
   assert.equal(phaseAt(at("2026-12-22T14:30:00Z")), "open");
-  assert.equal(phaseAt(at("2026-12-22T21:09:00Z")), "open", "the closing auction is still printing");
-  assert.equal(phaseAt(at("2026-12-22T21:10:00Z")), "after");
-  assert.equal(phaseAt(at("2026-12-24T18:10:00Z")), "after");
+  assert.equal(phaseAt(at("2026-12-22T21:24:00Z")), "open", "the closing auction is still printing");
+  assert.equal(phaseAt(at("2026-12-22T21:25:00Z")), "after");
+  assert.equal(phaseAt(at("2026-12-24T18:25:00Z")), "after");
   assert.equal(phaseAt(at("2026-12-25T17:00:00Z")), "closed");
-  assert.equal(settledAt(at("2026-12-22T23:30:20Z")), at("2026-12-22T21:10:00Z"));
+  assert.equal(settledAt(at("2026-12-22T23:30:20Z")), at("2026-12-22T21:25:00Z"));
 });
 
 test("reads a price and its change, and leaves out what has none", () => {
@@ -192,10 +192,10 @@ test("asks for no price of the day while the market is closed, and once after th
   const { state, live } = fake(at("2026-12-22T13:00:00Z")), ofDay = () => state.urls.filter((url) => url.includes("interval=1d"));
   assert.deepEqual(await live({ symbols: ["AAPL"], open: null }), { phase: "closed", quotes: {}, today: null });
   assert.equal(ofDay().length, 0);
-  state.now = at("2026-12-22T21:09:50Z");
+  state.now = at("2026-12-22T21:24:50Z");
   state.traded = at("2026-12-22T21:00:00Z");
   await live({ symbols: ["AAPL"], open: null });
-  state.now = at("2026-12-22T21:10:20Z");
+  state.now = at("2026-12-22T21:25:20Z");
   await live({ symbols: ["AAPL"], open: null });
   assert.equal(ofDay().length, 2);
   state.now = at("2026-12-23T02:00:00Z");
@@ -204,7 +204,7 @@ test("asks for no price of the day while the market is closed, and once after th
 });
 
 test("once the day is over a row has its volume, and the open stock that of its own bar", async () => {
-  const { state, live } = fake(at("2026-12-22T21:10:20Z"));
+  const { state, live } = fake(at("2026-12-22T21:25:20Z"));
   state.traded = at("2026-12-22T21:00:00Z");
   const { quotes, today } = await live({ symbols: ["AAPL", "AXP"], open: "AAPL" });
   assert.deepEqual(quotes.AXP!.whole, { close: 105, high: 112, low: 99, volume: 7000 });
@@ -216,7 +216,7 @@ test("once the day is over a row has its volume, and the open stock that of its 
 test("the open stock's volume shows from the close on, and is asked for again every half hour of the evening, as it still grows", async () => {
   const { state, live } = fake(), found: number[][] = [];
   state.traded = at("2026-12-22T21:00:00Z");
-  for (const [time, volume] of [["21:02:00", 5000], ["21:10:20", 5100], ["21:40:10", 5200], ["21:40:20", 5300], ["22:10:20", 6900]] as const) {
+  for (const [time, volume] of [["21:02:00", 5000], ["21:25:20", 5100], ["21:55:10", 5200], ["21:55:20", 5300], ["22:25:20", 6900]] as const) {
     Object.assign(state, { now: at(`2026-12-22T${time}Z`), volume });
     const { today } = await live({ symbols: ["AAPL"], open: "AAPL" });
     found.push([today!.bar.volume, state.urls.filter((url) => url.includes("/chart/AAPL?range=1d&interval=1d")).length]);
@@ -309,8 +309,9 @@ test("a page left open overnight has to load the days between again", () => {
 
 test("the index takes a price on today's bar, or as a new one", () => {
   const history = prices(["2026-12-21", 5], ["2026-12-22", 6]);
+  history.bars[1]!.open = 2;
   const moved = withPrice(history, { price: 12, change: null, at: TRADING });
-  assert.deepEqual(moved?.bars.at(-1), { time: "2026-12-22", open: 1, high: 12, low: 1, close: 12, volume: 1, partial: true });
+  assert.deepEqual(moved?.bars.at(-1), { time: "2026-12-22", open: 2, high: 12, low: 1, close: 12, volume: 1, partial: true });
   assert.deepEqual(closes(withPrice(prices(["2026-12-21", 5]), { price: 7, change: null, at: TRADING })), [5, 7]);
   assert.equal(withPrice(prices(["2026-12-18", 5]), { price: 7, change: null, at: TRADING }), null, "a day is missing");
 });
@@ -332,6 +333,8 @@ test("tells a split from any other difference between two closes", () => {
   assert.equal(splitSince(0.106, 3.18), 30);
   assert.equal(splitSince(1000, 100.02), 1 / 10);
   assert.equal(splitSince(90, 60), 1 / 1.5);
+  assert.equal(splitSince(2.44, 9.119173).toFixed(4), "3.7374", "SMX, 1 for 3.737367");
+  assert.equal(splitSince(9.119173, 2.44), 1, "a close before that much lower isn't one");
   for (const [stored, before] of [[100, 100], [100, 100.4], [100, 88], [100, 170]] as const) assert.equal(splitSince(stored, before), 1);
 });
 

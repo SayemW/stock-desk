@@ -27,7 +27,9 @@ history starts at its first close. Longer periods count as flat.
 
 Blank-check companies, stocks below $16 million in market value and stocks with
 no trade for 21 sessions have no displayed RS Rating. Nor does a stock whose
-stored prices cover less than a year though it has traded for longer.
+stored prices cover less than a year though it has traded for longer, or though
+our source names no first day of trading: that is how an old stock looks for its
+first days under a new symbol.
 
 ## EPS Rating
 
@@ -46,6 +48,8 @@ Quarterly changes and three-year growth go by the company's adjusted earnings
 where its releases give them for both sides, and else by the official (GAAP)
 ones. The year before is what the company first gave for it, as on the page;
 the three-year growth adds up what the releases of each time say. Five-year growth and the last row always use the official ones.
+So one rating can hold both kinds: where the releases give the latest quarters but not the years for the growth, that
+growth is the official one. At managers of funds the two can lie far apart.
 
 A missing three-year growth rate receives the tenth percentile. Other missing
 inputs drop out. After a loss, the denominator for quarterly change is the
@@ -57,13 +61,17 @@ straight line. It counts inside the EPS Rating only and isn't shown by itself.
 Even declining earnings can be steady. The calculation needs at least five
 totals and at least one positive total. See [data and estimates](data.md).
 
+Blank-check companies have no EPS Rating and no letter for their business, and nobody is placed against them: what they
+earn is interest on their cash.
+
 ## Sales, margins and return on equity
 
 A is the top fifth and E the bottom fifth. The latest annual return on equity
 and the four-quarter mean after-tax margin each count three times. The mean
 of four quarters of sales changes counts twice. Five-year average return on
 equity, latest annual sales change and three- and five-year sales growth each
-count once. Missing measures drop out.
+count once. Missing measures drop out. Profit is that of the company's own
+shareholders, without the part of other owners of its businesses.
 
 ## Composite Rating
 

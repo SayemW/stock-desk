@@ -8,6 +8,10 @@ export interface Fact {
   filed: string;
   accn?: string;
   form?: string;
+  /** The class of shares it is of, where more than one is listed. */
+  ofClass?: string;
+  /** From a report's own file, which gives it by class of shares alone. */
+  byClass?: true;
 }
 
 // Proxy statements repeat some figures, at times rounded to millions and tagged as dollars.
@@ -99,30 +103,35 @@ const SHARES_TAGS = [
   "us-gaap:WeightedAverageNumberOfSharesOutstandingBasic",
 ];
 
+/** The day whose number of shares a fact tells: for an average, the middle of its period. */
+const middle = ({ start, end }: Fact) => (Date.parse(start ?? end) + Date.parse(end)) / 2;
+
+/** The facts of one tag that say how many shares there were in the last two years, the latest of them last. */
+function recentCounts(data: CompanyFacts, tag: string, today: number): Fact[] {
+  const age = (f: Fact) => today - Date.parse(f.end);
+  const facts = filed(data, tag, "shares").filter((f) => f.val > 0 && !isProxy(f) && !isForeign(f) && age(f) >= 0 && age(f) <= COUNTS_FOR);
+  // Of those ending last, the one filed last: the shortest period where a report gives two.
+  facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? ""));
+  return facts.length && age(facts.at(-1)!) <= SHARES_FOR ? facts : [];
+}
+
 /**
- * The counts on the covers of the last two years' reports, newest last. Companies with
- * several share classes often give none there that SEC's data keeps (or only one from years ago), so
- * then they are the average numbers of shares in earnings per share. Empty when neither is recent.
+ * The counts on the covers of the last two years' reports, newest last. Companies with several share classes often
+ * give none there that SEC's data keeps, or only up to some report. Then they are the average numbers of shares in
+ * earnings per share, once those are of a later day: a cover's count is of after its report's period. Empty when neither is recent.
  * A count filed before a split is put on today's shares, as prices are.
  * Foreign companies' counts are left out: they can be a year old, and nothing tells whether what is
  * listed here is one of those shares or a receipt for several. Yahoo's stand in where they fit.
  */
 export function shareCounts(data: CompanyFacts, splits: readonly Split[], today = Date.now()): ShareCount[] {
-  for (const tag of SHARES_TAGS) {
-    const age = (f: Fact) => today - Date.parse(f.end);
-    const facts = filed(data, tag, "shares").filter((f) => !isProxy(f) && !isForeign(f) && age(f) >= 0 && age(f) <= COUNTS_FOR);
-    if (!facts.some((f) => age(f) <= SHARES_FOR)) continue;
-    // Of those ending last, the one filed last: the shortest period where a report gives two.
-    facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? ""));
-    const latest = new Map<string, ShareCount>();
-    for (const { filed: from, val } of facts) {
-      // Set again at the end, to stay in the order of what they count.
-      latest.delete(from);
-      latest.set(from, { from, shares: Math.round(val * sharesSince(splits, from)) });
-    }
-    // An older count filed again later, in an amended report, was no news by then.
-    const counts = [...latest.values()];
-    return counts.filter((count, i) => counts.slice(i + 1).every((later) => later.from > count.from));
+  const lists = SHARES_TAGS.map((tag) => recentCounts(data, tag, today)), day = (list: readonly Fact[]) => (list.length ? middle(list.at(-1)!) : 0);
+  const facts = lists.reduce((best, list) => (day(list) > day(best) ? list : best)), latest = new Map<string, ShareCount>();
+  for (const { filed: from, val } of facts) {
+    // Set again at the end, to stay in the order of what they count.
+    latest.delete(from);
+    latest.set(from, { from, shares: Math.round(val * sharesSince(splits, from)) });
   }
-  return [];
+  // An older count filed again later, in an amended report, was no news by then.
+  const counts = [...latest.values()];
+  return counts.filter((count, i) => counts.slice(i + 1).every((later) => later.from > count.from));
 }

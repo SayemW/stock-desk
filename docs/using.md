@@ -28,7 +28,8 @@
 ## The chart
 
 Outside regular trading hours, a second price of the same size shows the last trade after
-hours, overnight or pre-market, and its change from the regular close. The open stock's new
+hours, overnight or pre-market, and its change from the regular close. It is left out on the morning of a
+split while Yahoo gives it beside a close from before the split. The open stock's new
 trades come straight from Yahoo's stream to the browser. It does not change the table, screens,
 ratings or alert levels.
 
@@ -38,7 +39,9 @@ follow theirs about once a second, in the order they stand in. A trade far from 
 last price counts only once the next one is near it. A stock opened from the table has its row's
 price over the chart and as today's bar from the first drawing. A row has no opening price, so until the stock's
 own answer is there, that bar has no tick on its left, the line over the chart says "O —", and a candle is
-drawn as a bar.
+drawn as a bar. It's the same in the first 20 minutes of trading where the day's opening price is that of the session
+before, or outside the day's own high and low: for about 15 minutes Yahoo has yesterday's there, for all stocks of the New
+York Stock Exchange.
 
 - Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
   back as the data goes: about a week, two months and, by the hour, three years.
@@ -77,6 +80,8 @@ drawn as a bar.
 - [Ratings](ratings.md) compare the stock’s price performance, earnings and business results with other companies. [Data and estimates](data.md) explains when EPS is estimated.
 - Growth over 3 years, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
+  The number of shares is the latest one filed. One filed before a reverse split isn't used, as most
+  such companies sell new shares around it: until a newer one is there, a dash stands for it and for the market value.
 - Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
   hand, and split at $10B of market value where both sides have enough members. Where SEC's data

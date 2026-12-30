@@ -93,6 +93,33 @@ test("minutes after the bell the closes that still move are the later ones at th
   assert.equal(asked.months, 5);
 });
 
+test("an open is had where the close moved between the two questions, but not where the two may be on other shares", async () => {
+  const [moved, split] = [names[3]!, names[4]!], last = (s: string) => yahoo.get(s)!.bars.at(-1)!, open = last(moved).open;
+  let isAsked = false;
+  await takeEvening(names, SESSION, keptOf(), "first", { ...source, five: (some) => {
+    if (!isAsked) {
+      change(moved, (all) => all.with(-1, { ...last(moved), close: last(moved).close * 1.02 }));
+      change(split, (all) => all.with(-1, { ...last(split), open: last(split).open / 1.05, close: last(split).close / 1.05 }));
+    }
+    isAsked = true;
+    return source.five(some);
+  } });
+  assert.deepEqual([barsOf(moved).at(-1)!.open, barsOf(moved).at(-1)!.close], [open, last(moved).close]);
+  assert.equal(barsOf(split).at(-1)!.open, 0);
+});
+
+test("the closes are asked for once more 20 minutes after the bell, or at once where it's later already", async (t) => {
+  const waited: number[] = [], wait = async (after: string) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${SESSION}T${after}Z`) });
+    await takeEvening(names, SESSION, keptOf(), "first", source);
+    t.mock.timers.reset();
+  };
+  t.mock.method(globalThis, "setTimeout", (then: () => void, ms: number) => (waited.push(ms), setImmediate(then)));
+  await wait("21:14:00");
+  await wait("21:22:00");
+  assert.deepEqual(waited, [6 * 60_000]);
+});
+
 test("where Yahoo refuses to be asked once more, the first round goes on with the closes that it has", async (t) => {
   // It waits a minute before it asks again.
   t.mock.method(globalThis, "setTimeout", (then: () => void) => setImmediate(then));
@@ -225,7 +252,9 @@ test("a close outside the day's range, as Yahoo gives some on the evening itself
   assert.equal(whole.get("SBB")!.bars.at(-1)!.time, before);
 });
 
-test("an open that isn't surely that day's stays unknown, and the evening goes on without opens where Yahoo refuses", async () => {
+test("an open that isn't surely that day's stays unknown, and the evening goes on without opens where Yahoo refuses; the log names those without", async (t) => {
+  const lines: string[] = [], said = () => lines.splice(0).find((line) => line.startsWith("Opens: "));
+  t.mock.method(console, "log", (line: string) => { lines.push(line); });
   const other: Source = { ...source, five: async (symbols) => {
     const answer = await source.five(symbols), result = answer.chart.result![0]!;
     // Another close than the short answer's, so not the same day's; an open far outside of the range, and one a bit; one left out.
@@ -239,11 +268,13 @@ test("an open that isn't surely that day's stays unknown, and the evening goes o
   } };
   const kept = keptOf(), { changed } = await takeEvening(names, SESSION, kept, "evening", other), openOf = (s: string) => changed.get(s)!.at(-1)!.open;
   assert.deepEqual(["SBC", "SBD", "SBE"].map(openOf), [null, null, null]);
+  assert.match(said()!, /^Opens: 92 of 95; none for SBC, SBD, SBE$/);
   const wide = changed.get("SBB")!.at(-1)!;
   assert.ok(wide.open! > yahoo.get("SBB")!.bars.at(-1)!.high && wide.high === wide.open);
   let times = 0;
   const refused = await takeEvening(names, SESSION, kept, "evening", { ...source, five: () => (times++, Promise.reject(new HttpError(429, "too many"))) });
   assert.deepEqual([times, refused.changed.size], [1, 95]);
+  assert.match(said()!, /^Opens: 0 of 95; none for (S[A-Z]{2}, ){19}S[A-Z]{2} and 75 more; no more were asked for: too many$/);
   assert.ok([...refused.changed.values()].every(([day]) => day!.open === null));
 });
 
