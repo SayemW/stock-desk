@@ -37,7 +37,7 @@ const isOther = (names: readonly string[], listed: Classes["cover"]) => names.le
 
 const canAdd = (names: readonly string[], classes: Classes) => names.length > 0 && !isOther(names, classes.cover) && earnAlike(classes);
 
-const factOf = (fact: Fact): CompanyFacts => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [fact] } } } } });
+const factOf = (fact: Fact): CompanyFacts => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ ...fact, byClass: true }] } } } } });
 
 /** All classes on the cover added, as one fact of the company, without receipts, which stand for shares that are in there; none where the cover has the whole, or where the classes don't earn the same. */
 export function coverSum(xml: string, cik: number, classes: Classes, { accn, form, filed }: Pick<Report, "accn" | "form" | "filed">): CompanyFacts {
@@ -54,9 +54,9 @@ export function coverSum(xml: string, cik: number, classes: Classes, { accn, for
   return factOf({ end, val: isWholeAmong(each, all) ? all / 2 : all, accn, form, filed });
 }
 
-/** The newest report, if SEC's data has no number of shares from its cover. */
+/** The newest report, if SEC's data has no number of shares from its cover, and the one before for when the newest one's file can't be had yet. */
 export function withoutCover(data: CompanyFacts, reports: readonly Report[]): Report[] {
-  const newest = reports.filter((r) => r.form.startsWith("10-")).sort((a, b) => b.filed.localeCompare(a.filed))[0];
-  const given = data.facts?.dei?.EntityCommonStockSharesOutstanding?.units.shares ?? [];
-  return newest && !given.some((f) => f.accn === newest.accn) ? [newest] : [];
+  const newest = reports.filter((r) => r.form.startsWith("10-")).sort((a, b) => b.filed.localeCompare(a.filed)).slice(0, 2);
+  const given = new Set((data.facts?.dei?.EntityCommonStockSharesOutstanding?.units.shares ?? []).map((f) => f.accn)), first = newest.findIndex((r) => given.has(r.accn));
+  return first < 0 ? newest : newest.slice(0, first);
 }

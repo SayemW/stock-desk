@@ -10,7 +10,7 @@ export interface Fact {
   form?: string;
   /** The class of shares it is of, where more than one is listed. */
   ofClass?: string;
-  /** From a report's own file, which gives it by class of shares alone. */
+  /** From a report's own file, which gives it by class of shares alone; a number of shares is the sum of the classes. */
   byClass?: true;
   /** Of one receipt for shares, not of one share. */
   perReceipt?: true;
@@ -111,11 +111,14 @@ const REPORT = /^10-[KQ]T?(?:\/A)?$/;
 /** The day whose number of shares a fact tells: for an average, the middle of its period. */
 const middle = ({ start, end }: Fact) => (Date.parse(start ?? end) + Date.parse(end)) / 2;
 
+/** The day of the last cover that was read from a report's own file. The report after it is in SEC's data some days before its own file is read: until then its average, which may leave a class out, says nothing. */
+const lastRead = (data: CompanyFacts) => filed(data, SHARES_TAGS[0]!, "shares").filter((f) => f.byClass).map((f) => f.filed).sort().at(-1) ?? "9999";
+
 /** The number of shares by each day's reports: the one on the cover, or else the first tag's that there is, for the latest and shortest period. */
 function byReport(data: CompanyFacts, today: number): Fact[] {
-  const found = new Map<string, Fact>(), age = (f: Fact) => today - Date.parse(f.end);
+  const found = new Map<string, Fact>(), age = (f: Fact) => today - Date.parse(f.end), until = lastRead(data);
   for (const tag of SHARES_TAGS) {
-    const list = filed(data, tag, "shares").filter((f) => f.val > 0 && REPORT.test(f.form ?? "10-Q") && age(f) >= 0 && age(f) <= COUNTS_FOR);
+    const list = filed(data, tag, "shares").filter((f) => f.val > 0 && REPORT.test(f.form ?? "10-Q") && age(f) >= 0 && age(f) <= COUNTS_FOR && (tag === SHARES_TAGS[0] || f.filed <= until));
     list.sort((a, b) => a.end.localeCompare(b.end) || (a.start ?? "").localeCompare(b.start ?? ""));
     for (const [day, fact] of new Map(list.map((f) => [f.filed, f]))) if (!found.has(day)) found.set(day, fact);
   }

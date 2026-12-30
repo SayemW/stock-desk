@@ -32,8 +32,11 @@ export async function withClassEps(facts: CompanyFacts, reports: Report[], symbo
   return facts;
 }
 
-/** Adds the number of shares on the newest report's cover, from its own file where it's given by class alone. */
+/** Adds the number of shares on the newest report's cover, from its own file where it's given by class alone. While that file can't be had, it's the one on the cover before. */
 export async function withCover(facts: CompanyFacts, reports: Report[], read: Read): Promise<CompanyFacts> {
-  const wanted = withoutCover(facts, reports), accns = new Set(wanted.map((r) => r.accn));
-  return (await filesOf(wanted, read)).reduce((all, { cover }) => withReports(all, cover, accns), facts);
+  for (const report of withoutCover(facts, reports)) {
+    const [file] = await filesOf([report], read);
+    if (file) return withReports(facts, file.cover, new Set([report.accn]));
+  }
+  return facts;
 }
