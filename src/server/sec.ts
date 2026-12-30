@@ -6,6 +6,7 @@ import { ACCOUNTS, shareCounts, withoutShares, type CompanyFacts } from "./facts
 import { annualFigures, financials, joinFacts, missingReports, threeYearsBefore, trailing, withoutPerShare, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { classesIn, ofSymbol } from "./class-eps.ts";
 import { factsIn, filesOf, MOST_ABROAD, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
+import { ofShares } from "./receipt-splits.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
@@ -314,6 +315,11 @@ async function cikOf(symbol: string): Promise<number | null> {
   return cik ?? cached(`cik:2:${symbol}`, HOUR, () => findCik(symbol));
 }
 
+/** The splits that its earnings per share are put right for: of a receipt only those that were the shares' too. */
+async function splitsOf(symbol: string, facts: CompanyFacts, splits: Split[]): Promise<Split[]> {
+  return splits.length && (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ? ofShares(facts, splits) : splits;
+}
+
 /** `factsOf` is `fetchFacts` where many companies are read and their facts aren't to be kept. */
 export async function companyFinancials(symbol: string, splits: Split[], factsOf = companyFacts): Promise<Financials> {
   const cik = await cikOf(symbol);
@@ -322,7 +328,7 @@ export async function companyFinancials(symbol: string, splits: Split[], factsOf
   // The company's own figures still show if the other lists can't be had.
   const all = await withJointReports(facts, reports, factsOf).then((joint) => withOwnFiles(joint, [...reports, ...interims]).catch(() => joint)).catch(() => facts);
   const told = await withClassEps(all, reports, symbol).catch(() => all);
-  return financials(told, splits, announcements, reports);
+  return financials(told, await splitsOf(symbol, told, splits), announcements, reports);
 }
 
 /** What a company has filed lately; `latest` changes when there's a new report. */
@@ -343,7 +349,7 @@ export async function companyRecord(symbol: string, cik: number, splits: Split[]
   const { facts: own, announcements, reports, interims } = await withPredecessor(cik, symbol, await fetchFacts(cik));
   const joint = await withOwnFiles(await withJointReports(own, reports, fetchFacts), [...reports, ...interims]);
   const all = await withClassEps(joint, reports, symbol), facts = since ? withoutShares(all, since) : all;
-  const { quarters, years, currency, missing } = financials(facts, splits, announcements, reports);
+  const { quarters, years, currency, missing } = financials(facts, await splitsOf(symbol, facts, splits), announcements, reports);
   const counts = shareCounts(facts, splits);
   return {
     ...(currency && { currency }),

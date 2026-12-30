@@ -21,7 +21,7 @@ export interface Report {
 }
 
 /** Tags in order of preference: for each period the first that has it wins. */
-const EPS_TAGS = [
+export const EPS_TAGS = [
   "us-gaap:EarningsPerShareDiluted",
   "us-gaap:EarningsPerShareBasicAndDiluted",
   "us-gaap:EarningsPerShareBasic",
