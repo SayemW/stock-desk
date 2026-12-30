@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { added, atr, bands, canAdd, ema, fitting, labelOf, linesOf, macd, readIndicators, rsi, type Indicator } from "../src/shared/indicators.ts";
+import { added, adr, atr, bands, canAdd, ema, fitting, KIND_NAMES, labelOf, linesOf, macd, MOST, rsi, titleOf, unitOf, usual } from "../src/shared/indicators.ts";
+import { barsOf, keptForm, READY, readIndicators, type Indicator } from "../src/shared/lines.ts";
+import { dailyRange } from "../src/shared/series.ts";
 
 const rounded = (values: (number | null)[], digits = 2) => values.map((v) => v && Number(v.toFixed(digits)));
 
@@ -38,25 +40,70 @@ test("MACD is the fast average less the slow, whichever is given first", () => {
 test("as many as fit are chosen, each in a colour of its own", () => {
   let chosen: Indicator[] = [];
   for (const kind of ["rsi", "macd", "atr", "rsi", "ema"] as const) chosen = added(chosen, kind);
-  assert.deepEqual(chosen.map(labelOf), ["RSI 14", "MACD 12/26/9", "ATR 14", "EMA 21"]);
+  assert.deepEqual(chosen.map((i) => labelOf(i)), ["RSI 14", "MACD 12/26/9", "ATR 14", "EMA 21"]);
   assert.equal(canAdd(chosen, "rsi"), false);
   chosen = added(added(added(chosen.slice(1), "bands"), "sma"), "sma");
   assert.deepEqual(chosen.map((i) => i.color), [1, 2, 3, 0, 4, 5]);
-  assert.equal(canAdd(chosen, "sma"), false);
+  for (const ready of READY) chosen.push(ready);
+  while (canAdd(chosen, "sma")) chosen = added(chosen, "sma");
+  assert.deepEqual([chosen.length, new Set(chosen.map((i) => i.color)).size], [MOST, MOST]);
 });
 
-test("what was kept comes back, and what isn't right is left out", () => {
-  const chosen = added(added([], "bands"), "macd");
-  assert.deepEqual(readIndicators(JSON.stringify(chosen)), chosen);
-  const odd = [null, { kind: "x", values: [1] }, { kind: "rsi" }, { kind: "rsi", values: ["9"] }, { kind: "ema", values: [9999] }];
-  assert.deepEqual(readIndicators(JSON.stringify(odd)).map(labelOf), ["EMA 400"]);
-  for (const text of [null, "", "{", "3", "{}"]) assert.deepEqual(readIndicators(text), []);
-  assert.deepEqual([fitting("sma", 0, 0), fitting("bands", 1, 2.3), fitting("sma", 0, NaN), fitting("sma", 1, 5)], [2, 2.5, null, null]);
+const said = (chosen: readonly Indicator[]) => chosen.map((i) => titleOf(i));
+const BOTH = ["50-day average", "200-day average"];
+
+test("an old list gets the two averages, one from the menu has only what is in it", () => {
+  const old = JSON.stringify([{ kind: "ema", values: [21], color: 3 }, { kind: "rsi", values: [14], color: 4 }]);
+  assert.deepEqual(said(readIndicators(old)), [...BOTH, "Exponential average 21", "RSI 14"]);
+  // Its colours were given out anew at each visit.
+  assert.deepEqual(readIndicators(old).map((i) => [i.color, i.strip]), [[6, undefined], [7, undefined], [0, undefined], [1, true]]);
+  for (const text of [null, "", "{", "3", "{}", "[]"]) assert.deepEqual(readIndicators(text), READY);
+  const chosen: Indicator[] = [...added(added([READY[1]!], "adr"), "bands").with(0, { ...READY[1]!, values: [150, 2, 1], paint: "#123456", width: 2 })];
+  assert.deepEqual(readIndicators(JSON.stringify(keptForm(chosen))), chosen);
+  assert.deepEqual(readIndicators(JSON.stringify(keptForm([]))), []);
+});
+
+test("what isn't right in a kept list is left out", () => {
+  const odd = [null, { kind: "x" }, { kind: "rsi" }, { kind: "rsi", values: ["9"] }, { kind: "rsi", values: [] }, { kind: "ema", values: [40], paint: "red", width: 9, color: "1" }];
+  assert.deepEqual(readIndicators(JSON.stringify([...keptForm([]), ...odd])), [{ kind: "ema", values: [40, 0, 0], color: 0 }]);
+  assert.deepEqual([fitting("sma", 0, 0), fitting("bands", 1, 2.3), fitting("sma", 0, NaN), fitting("sma", 9, 5), fitting("sma", 1, 9)], [2, 2.5, null, null, 5]);
+});
+
+test("an average that counts days is as long in weeks and months, and isn't drawn where it would be under four bars", () => {
+  const over = (days: number) => (["D", "W", "M", ""] as const).map((timeframe) => barsOf({ ...READY[0]!, values: [days, 0, 1] }, timeframe));
+  assert.deepEqual([over(50), over(200), over(21), over(3)], [[50, 10, null, 50], [200, 40, 10, null], [21, 4, null, 21], [3, null, null, 3]]);
+  assert.equal(barsOf({ ...READY[0]!, values: [50, 0, 0] }, "M"), 50);
+});
+
+test("what a line is called has all that was set but how its length counts", () => {
+  const one = (kind: Indicator["kind"], ...values: number[]): Indicator => ({ kind, values, color: 0 });
+  const named = [one("ema", 21, 0, 1), one("sma", 20, 2, 0), one("adr", 21, 1), one("adr", 14, 0), one("bands", 20, 2)];
+  assert.deepEqual(named.map((i) => titleOf(i)), ["21-day exponential average", "Simple average 20 high", "Average daily range 21 dollars", "Average daily range 14", "Bands 20 ± 2"]);
+  assert.deepEqual(named.map((i) => labelOf(i, "W")), ["EMA 4", "SMA 20 high", "ADR 21 dollars", "ADR 14", "Bands 20 ± 2"]);
+  assert.deepEqual([unitOf(one("adr", 21, 0)), unitOf(one("adr", 21, 1)), unitOf(one("rsi", 14)), unitOf(one("atr", 14))], ["%", undefined, "", undefined]);
+  assert.deepEqual([usual({ kind: "ema", color: 7 }), usual({ kind: "ema", color: 1 })], [READY[1], { kind: "ema", values: [21, 0, 0], color: 1 }]);
+});
+
+test("an average is of the price chosen, and passes over a bar without it", () => {
+  const bars = [{ open: 1, high: 9, low: 1, close: 2 }, { open: NaN, high: 9, low: 3, close: 4 }, { open: 5, high: 9, low: 5, close: 7 }];
+  const of = (price: number) => linesOf({ kind: "sma", values: [2, price, 0], color: 0 }, bars)[0]!.values;
+  assert.deepEqual([of(0), of(1), of(3), of(4), of(5)], [[null, 3, 5.5], [null, null, 3], [null, 2, 4], [null, 5.5, 6.5], [null, (4 + 16 / 3) / 2, (16 / 3 + 7) / 2]]);
+});
+
+test("the average daily range is the figure at the top of the page, without a day that still trades", () => {
+  const day = (i: number) => ({ time: `2026-01-${String(i).padStart(2, "0")}`, open: 20, high: 21 + (i % 5), low: 19 - (i % 3), close: 20 + (i % 4), volume: 1 });
+  const full = Array.from({ length: 30 }, (_, i) => day(i + 1)), now = [...full, { ...day(31), high: 90, partial: true }];
+  const last = (bars: typeof now) => adr(bars, 21, false).at(-1)!;
+  assert.ok(Math.abs(last(full) - dailyRange(full)!) < 1e-9 && last(now) === last(full) && dailyRange(now) === dailyRange(full));
+  // By hand: 3 and 5 dollars, of closes of 20 and 25.
+  const two = [{ high: 1, low: 1, close: 20 }, { high: 22, low: 19, close: 25 }, { high: 24, low: 20, close: 21 }];
+  assert.deepEqual([adr(two, 2, true), adr(two, 2, false)], [[null, null, 4], [null, null, 17.5]]);
+  assert.deepEqual([adr([], 2, true), adr([{ high: 1, low: 1, close: 1, partial: true }], 2, true)], [[], [null]]);
 });
 
 test("every kind draws a value for the latest bar", () => {
   const bars = Array.from({ length: 80 }, (_, i) => ({ high: 12 + i % 7, low: 9 + i % 5, close: 10 + i % 6 }));
-  for (const kind of ["sma", "ema", "bands", "rsi", "macd", "atr"] as const) {
+  for (const kind of KIND_NAMES) {
     for (const { values } of linesOf(added([], kind)[0]!, bars)) assert.ok(values.length === 80 && Number.isFinite(values.at(-1)), kind);
   }
 });

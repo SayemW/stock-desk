@@ -231,7 +231,7 @@ export function drawStrip({ context, mediaSize }: Scope, strip: Strip, x: (time:
   drawNames({ context, mediaSize }, strip.names, margin, middles, colors);
 }
 
-export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: (now: Fitted) => void) {
+export function makeFiguresStrip(chart: IChartApi, colors: StripColors, { fitted, strips }: { fitted: (now: Fitted) => void; strips: () => string[] }) {
   let series: ISeriesApi<"Line"> | null = null;
   let strip: Strip = { boxes: [], names: [] };
   let held: string[] = [];
@@ -239,7 +239,7 @@ export function makeFiguresStrip(chart: IChartApi, colors: StripColors, fitted: 
   let pointed: string | null = null, lit: string | null = null;
   let tell: (from: string | null, to: string | null) => void = () => {};
   const x = (time: string) => chart.timeScale().timeToCoordinate(time as Time);
-  const heights = keepHeights(chart, fitted, () => series?.getPane() ?? null);
+  const heights = keepHeights(chart, fitted, strips, () => series?.getPane() ?? null);
 
   chart.subscribeCrosshairMove(({ time, paneIndex }) => {
     const inside = series !== null && time !== undefined && paneIndex === series.getPane().paneIndex();

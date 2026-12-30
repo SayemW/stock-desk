@@ -1,7 +1,9 @@
 // Other stocks drawn over the chart, each scaled to meet this one at the left edge of what's in view.
 import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
+import { loadLater } from "./build.ts";
 import { BACKGROUND } from "./chart-colours.ts";
+import type { Chip } from "./compare-menu.ts";
 import type { Bar, History, SymbolInfo } from "../shared/types.ts";
 import { makeEndLabel } from "./end-label.ts";
 import { el, signed } from "./format.ts";
@@ -78,42 +80,25 @@ function moved(c: Compared, shown: readonly Bar[], symbol: string): HTMLElement[
   return [el("div", `${c.history.symbol} ${signed(theirs)} · ${symbol} ${signed(ours)} from ${shown[c.anchor]!.time} to ${shown[last]!.time}`, { style: `color:${c.color}` })];
 }
 
-/** The box to choose another stock in, after a place for a button for each one chosen. */
+/** The button; what it opens is in compare-menu.ts. */
 function makePicker(source: CompareSource, add: (text: string) => Promise<void>) {
-  const asks = "Compare with…";
-  const input = el("input", "", { type: "search", placeholder: asks, "aria-label": "Compare with another stock or index", list: "compare-found" });
-  const found = el("datalist", "", { id: "compare-found" });
-  const chips = el("span");
   const button = iconButton("compare", "Compare with other stocks or an index");
   const list = el("div", "", { class: "indicators", role: "dialog", "aria-label": "Compare" });
-  list.append(input, chips, found);
   source.box.append(button, list);
   opensUnder(button, list);
-  list.addEventListener("toggle", (event) => { if ((event as ToggleEvent).newState === "open") input.focus({ preventScroll: true }); });
-
-  async function suggest() {
-    const text = input.value;
-    input.placeholder = asks;
-    const matches = text.trim() ? await source.search(text).catch(() => []) : [];
-    if (input.value === text) found.replaceChildren(...matches.map((m) => new Option(m.name, m.symbol)));
-  }
-  input.oninput = () => void suggest();
-  input.onchange = () => {
-    const text = input.value.trim();
-    input.value = "";
-    if (text) add(text).catch((error: Error) => (input.placeholder = error.message));
-  };
-
-  return {
-    show(compared: readonly Compared[], remove: (c: Compared) => void) {
-      chips.replaceChildren(...compared.map((c) => {
-        const chip = el("button", `${c.history.symbol} ×`, { type: "button", style: `color:${c.color}`, title: `Stop comparing with ${c.history.symbol}` });
-        chip.onclick = () => remove(c);
-        return chip;
-      }));
-      button.classList.toggle("on", compared.length > 0);
-      input.hidden = compared.length >= COLORS.length;
-    },
+  let chips: Chip[] = [], show: ((chips: readonly Chip[], isFull: boolean) => void) | undefined;
+  const fill = () => show?.(chips, chips.length >= COLORS.length);
+  list.addEventListener("toggle", () => {
+    if (list.matches(":popover-open")) loadLater().then(({ fillCompare }) => {
+      show ??= fillCompare(list, source.search, add);
+      fill();
+      list.querySelector("input")!.focus({ preventScroll: true });
+    }, () => {});
+  });
+  return (compared: readonly Compared[], remove: (c: Compared) => void) => {
+    chips = compared.map((c) => ({ symbol: c.history.symbol, color: c.color, remove: () => remove(c) }));
+    button.classList.toggle("on", compared.length > 0);
+    fill();
   };
 }
 
@@ -122,7 +107,7 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
   let shown: Bar[] = [];
   let timeframe: Timeframe = "D";
   let symbol = "";
-  const picker = makePicker(source, add);
+  const show = makePicker(source, add);
   const has = (other: string) => compared.some((c) => c.history.symbol === other);
 
   const draw = (c: Compared) => drawFrom(c, Math.ceil(chart.timeScale().getVisibleLogicalRange()?.from ?? 0), shown, symbol);
@@ -133,7 +118,7 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
   function remove(c: Compared) {
     chart.removeSeries(c.series);
     compared = compared.filter((other) => other !== c);
-    picker.show(compared, remove);
+    show(compared, remove);
     changed();
   }
 
@@ -152,7 +137,7 @@ export function makeCompare(chart: IChartApi, source: CompareSource, changed: ()
     compared.push(next);
     prepare(next);
     draw(next);
-    picker.show(compared, remove);
+    show(compared, remove);
     changed();
   }
 

@@ -2,13 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FRAMES, frameOn } from "../src/web/arrangement.ts";
 import { layout } from "../src/web/columns.ts";
+import { keptForm, READY } from "../src/shared/lines.ts";
 import { fitting, readLayouts, sameArrangement, withLayout } from "../src/web/layouts.ts";
 
+/** As it goes into the storage. */
+const stored = (layout: typeof one, indicators: readonly object[] = keptForm(layout.indicators)) => ({ ...layout, indicators });
 const one = { name: "Screening", parts: { table: { size: 300, away: false }, block: { size: null, away: true } }, panel: "news", timeframe: "W", type: "candles",
-  indicators: [{ kind: "rsi" as const, values: [14], color: 0 }], columns: { visible: ["symbol", "price", "change"], locked: ["symbol"] } };
+  indicators: [{ kind: "rsi" as const, values: [14], color: 0, strip: true as const }], columns: { visible: ["symbol", "price", "change"], locked: ["symbol"] } };
 
 test("a layout is read as it was kept, without columns there no longer are", () => {
-  assert.deepEqual(readLayouts(JSON.stringify([one])), [one]);
+  assert.deepEqual(readLayouts(JSON.stringify([stored(one)])), [one]);
+  // One from before the two averages could be taken off.
+  assert.deepEqual(readLayouts(JSON.stringify([one]))[0]!.indicators.map((i) => i.color), [6, 7, 0]);
   const old = { ...one, columns: { visible: ["symbol", "gone", "price"], locked: ["gone"] } };
   assert.deepEqual(readLayouts(JSON.stringify([old]))[0]!.columns, { visible: ["symbol", "price"], locked: [] });
 });
@@ -16,7 +21,7 @@ test("a layout is read as it was kept, without columns there no longer are", () 
 test("anything else in the storage is passed over, and missing parts get what a new visitor has", () => {
   for (const raw of [null, "{", "3", '{"name":"A"}']) assert.deepEqual(readLayouts(raw), []);
   assert.deepEqual(readLayouts('[null,{"panel":"news"},{"name":""},{"name":"A","parts":4}]'),
-    [{ name: "A", parts: {}, panel: "", timeframe: "", type: "", indicators: [], columns: layout(null) }]);
+    [{ name: "A", parts: {}, panel: "", timeframe: "", type: "", indicators: [...READY], columns: layout(null) }]);
 });
 
 test("a layout is in use while all its parts are, whatever its name and the order of the locks", () => {
@@ -37,7 +42,7 @@ test("a panel, part or indicator there no longer is gets skipped, and the rest i
   const known = { panel: ["", "news"], timeframe: FRAMES.map(String), type: ["bars", "candles"] };
   const now = { ...one, parts: { table: { size: 90, away: false }, block: { size: null, away: false } }, panel: "", timeframe: "D", type: "bars" };
   assert.ok(sameArrangement(fitting(one, known, now), one));
-  const old = readLayouts(JSON.stringify([{ ...one, parts: { gone: { size: 5, away: false }, block: { size: null, away: true } }, panel: "gone", type: "dots", indicators: [{ kind: "gone", values: [1], color: 0 }, ...one.indicators] }]))[0]!;
+  const old = readLayouts(JSON.stringify([{ ...stored(one, [...keptForm([]), { kind: "gone", values: [1], color: 1 }, ...one.indicators]), parts: { gone: { size: 5, away: false }, block: { size: null, away: true } }, panel: "gone", type: "dots" }]))[0]!;
   const next = fitting(old, known, now);
   assert.deepEqual([next.parts, next.panel, next.type, next.timeframe], [{ table: now.parts.table, block: old.parts.block }, "", "bars", "W"]);
   assert.deepEqual(next.indicators.map((i) => i.kind), ["rsi"]);

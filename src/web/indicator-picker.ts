@@ -1,88 +1,83 @@
-// The button over the chart that opens the list of indicators, where they are added, changed and removed.
-import { readIndicators, type Indicator } from "../shared/indicators.ts";
+// The button over the chart that opens the menu of its lines, and what is chosen there. The menu itself is only loaded for that: line-menu.ts.
+import { keptForm, READY, readIndicators, type Indicator } from "../shared/lines.ts";
 import { loadLater } from "./build.ts";
+import type { ChartColors } from "./chart-colours.ts";
 import { el } from "./format.ts";
 import { iconButton, setIcon } from "./icons.ts";
+import { loadOthers } from "./indicators.ts";
 import { own } from "./keep.ts";
 import { opensUnder, putUnder } from "./menu.ts";
 
-/** Those least like the chart's own lines first. An indicator keeps its colour while it's there. */
-export const COLORS = ["#662200", "#8800cc", "#4da6ff", "#001166", "#d6408f", "#a07800"];
-/** What the chart can also write or draw, each off until it's switched on. */
-export const EXTRAS = { splits: "Splits and the first trading day", selling: "Heavy selling, on an index", volume: "Average volume, 50 bars" };
-type Extra = keyof typeof EXTRAS;
-const KEPT_EXTRAS = "chart-extras";
-const EXTRA_NAMES = Object.keys(EXTRAS) as Extra[];
-export const swatch = ({ color }: Indicator) => el("i", "", { class: "swatch", style: `background:${COLORS[color]}` });
+/** A page from before this list only knows the old one, and would cut the new one short: so that has a key of its own, and the old is only read. */
+const KEPT = "chart-lines", OLD = "indicators", KEPT_EXTRAS = "chart-extras";
+const MINUTE = 60_000;
 
-function makeExtras(changed: () => void) {
-  const read = (value: string | null) => EXTRA_NAMES.filter((name) => (value ?? "").split(" ").includes(name));
-  let on = new Set(read(own.getItem(KEPT_EXTRAS)));
-  const switches = el("div", "", { class: "extras" });
-  const inputs = EXTRA_NAMES.map((name) => {
-    const input = el("input", "", { type: "checkbox" });
-    input.checked = on.has(name);
-    input.onchange = () => {
-      if (input.checked) on.add(name);
-      else on.delete(name);
-      own.setItem(KEPT_EXTRAS, [...on].join(" "));
-      changed();
-    };
-    return input;
-  });
-  switches.append(...inputs.map((input, i) => {
-    const label = el("label", EXTRAS[EXTRA_NAMES[i]!]);
-    label.prepend(input);
-    return label;
-  }));
-  own.on(KEPT_EXTRAS, (value) => {
-    on = new Set(read(value));
-    inputs.forEach((input, i) => { input.checked = on.has(EXTRA_NAMES[i]!); });
-    changed();
-  });
-  return { switches, has: (extra: Extra) => on.has(extra) };
-}
-
-/** The button, and the list it opens; `changed` is called after every change. The choice stays for the next visit. */
-export function makeIndicatorPicker(box: HTMLElement, changed: () => void) {
-  let chosen = readIndicators(own.getItem("indicators"));
-  const extras = makeExtras(changed);
+/** `changed` is called after every change. The choice stays for the next visit. */
+export function makeIndicatorPicker(box: HTMLElement, colors: ChartColors, changed: () => void) {
+  const kept = () => readIndicators(own.getItem(KEPT) ?? own.getItem(OLD));
+  let chosen = kept(), extras = own.getItem(KEPT_EXTRAS) ?? "";
+  /** The line whose settings are asked for. */
+  let wanted: number | undefined;
   const button = iconButton("indicators", "");
   const list = el("div", "", { class: "indicators", role: "dialog", "aria-label": "Indicators" });
-  const rows = el("div"), adds = el("div", "", { class: "adds" });
-  list.append(rows, adds, extras.switches);
   box.append(button, list);
   opensUnder(button, list);
 
-  function choose(next: Indicator[]) {
+  const has = (extra: string) => extras.split(" ").includes(extra);
+  const complete = () => void loadOthers(chosen).then((came) => { if (came) changed(); }, () => setTimeout(complete, MINUTE));
+  function show(next: Indicator[]) {
     chosen = next;
-    own.setItem("indicators", JSON.stringify(chosen));
+    setIcon(button, "indicators", `Indicators: ${chosen.length} on the chart`);
+    button.classList.toggle("on", chosen.some(({ color }) => READY.every((ready) => ready.color !== color)));
+    complete();
+  }
+  function choose(next: Indicator[]) {
+    own.setItem(KEPT, JSON.stringify(keptForm(next)));
+    show(next);
     changed();
   }
-
-  function draw() {
-    setIcon(button, "indicators", chosen.length ? `Indicators (${chosen.length})` : "Indicators: averages, bands, RSI, MACD and true range");
-    button.classList.toggle("on", chosen.length > 0);
-    if (list.matches(":popover-open")) void fill();
-  }
-  // What the list holds is only made when it's opened.
-  const fill = () => loadLater().then(({ fillIndicators }) => {
-    fillIndicators({ rows, adds }, { now: () => chosen, choose, again: draw });
-    putUnder(button, list);
-  }, () => {});
-  list.addEventListener("toggle", (event) => { if ((event as ToggleEvent).newState === "open") void fill(); });
-  draw();
-  own.on("indicators", (value) => {
-    choose(readIndicators(value));
-    draw();
+  let made: Promise<(at?: number) => void> | null = null;
+  const fill = () => {
+    if (!list.matches(":popover-open")) return;
+    made ??= loadLater().then(({ makeLineMenu }) => makeLineMenu(list, {
+      colors, now: () => chosen, choose, has,
+      switchExtra(extra) {
+        extras = has(extra) ? extras.split(" ").filter((one) => one !== extra).join(" ") : `${extras} ${extra}`.trim();
+        own.setItem(KEPT_EXTRAS, extras);
+        changed();
+      },
+    }));
+    made.then((show) => {
+      show(wanted);
+      wanted = undefined;
+      putUnder(button, list);
+    }, () => { made = null; });
+  };
+  list.addEventListener("toggle", fill);
+  show(chosen);
+  // What comes from elsewhere is only shown: written back, it would be news again.
+  for (const key of [KEPT, OLD]) own.on(key, () => {
+    show(kept());
+    fill();
+    changed();
+  });
+  own.on(KEPT_EXTRAS, (value) => {
+    extras = value ?? "";
+    fill();
+    changed();
   });
   return {
     now: () => chosen,
-    has: extras.has,
+    has,
     /** All of them at once, in place of those there are. */
-    choose(next: Indicator[]) {
-      choose(next);
-      draw();
+    choose,
+    /** Opens the settings of one. */
+    open(at: Indicator) {
+      wanted = at.color;
+      list.showPopover();
     },
+    /** The names of those that have a strip, from the top. */
+    strips: () => chosen.filter(({ strip }) => strip).map(({ kind, color }) => `${kind}${color}`),
   };
 }
+export type Picker = ReturnType<typeof makeIndicatorPicker>;

@@ -4,7 +4,8 @@ import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { WebSocketRoute } from "playwright-core";
 import { closedAt, isSession } from "../../src/shared/calendar.ts";
-import { linesOf, type Indicator } from "../../src/shared/indicators.ts";
+import { linesOf } from "../../src/shared/indicators.ts";
+import type { Indicator } from "../../src/shared/lines.ts";
 import { aggregate } from "../../src/shared/series.ts";
 import type { Bar } from "../../src/shared/types.ts";
 import { openBrowser, type Page } from "../../scripts/browser.ts";
@@ -18,7 +19,7 @@ const DAY = (() => {
 })();
 const NOW = closedAt(DAY) - 61 * 60_000;
 /** On the price, then the three strips, as they are put on below. */
-const CHOSEN: Indicator[] = [{ kind: "sma", values: [50], color: 0 }, { kind: "rsi", values: [14], color: 1 }, { kind: "macd", values: [12, 26, 9], color: 2 }, { kind: "atr", values: [14], color: 3 }];
+const CHOSEN: Indicator[] = [{ kind: "sma", values: [50, 0, 0], color: 0 }, { kind: "rsi", values: [14], color: 1 }, { kind: "macd", values: [12, 26, 9], color: 2 }, { kind: "atr", values: [14], color: 3 }];
 /** The strips' colours in the order they stand in. */
 const STRIPS = ["#8800cc", "#4da6ff", "#001166"];
 
@@ -92,7 +93,10 @@ async function putOn() {
   await page.tab.locator("#indicators > button").first().click();
   const adds = page.tab.getByRole("dialog", { name: "Indicators", exact: true }).locator(".adds button");
   await adds.first().waitFor();
-  for (const name of [/simple average/i, /RSI/, /MACD/, /true range/i]) await adds.filter({ hasText: name }).click();
+  for (const name of [/simple average/i, /RSI/, /MACD/, /true range/i]) {
+    await adds.filter({ hasText: name }).click();
+    await page.tab.getByRole("button", { name: "Done" }).click();
+  }
   await page.tab.keyboard.press("Escape");
   await page.tab.clock.runFor(1000);
 }

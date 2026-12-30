@@ -37,8 +37,8 @@ const SHELVES: Record<string, Shelf> = {
     apart: (raw) => (JSON.parse(raw) as string[]).map((id) => [id, true]),
     together: (items) => JSON.stringify(items.map(([id]) => id)),
   },
-  ...each("setting", ["stock-columns", "indicators", "chart-extras", "chart-type", "chart-colours", "checklist", "news-marks"]),
-  ...each("part", ["parts", "bar-width", "volume-share"]),
+  ...each("setting", ["stock-columns", "indicators", "chart-lines", "chart-layouts", "chart-extras", "chart-type", "chart-colours", "checklist", "news-marks"]),
+  ...each("part", ["parts", "bar-width", "volume-share", "strip-heights"]),
 };
 
 /** Kinds with a key for each stock. */

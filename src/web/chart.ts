@@ -12,7 +12,7 @@ import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
 import type { OnPaper } from "./chart-picture.ts";
 import { chartColors, makeColourPicker, type ChartColors } from "./chart-colours.ts";
-import { averageText, AVERAGES, makeSeries, openChart } from "./chart-series.ts";
+import { makeSeries, openChart } from "./chart-series.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypePicker, type ChartType } from "./chart-type.ts";
 import { rearranged } from "./parts.ts";
@@ -25,7 +25,7 @@ import { makeEarningsMarks } from "./earnings-marks.ts";
 import { makeFiguresStrip, whyNone } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
 import { own } from "./keep.ts";
-import { makeIndicators } from "./indicators.ts";
+import { averageOf, makeIndicators, opensSettings } from "./indicators.ts";
 import type { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
 import { makeRuler } from "./ruler.ts";
@@ -51,7 +51,7 @@ const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: nu
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
-function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, { toolbar, place, measuring }: { toolbar: HTMLElement; place: HTMLElement; measuring: () => boolean }) {
+function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, { toolbar, place, measuring, strips }: { toolbar: HTMLElement; place: HTMLElement; measuring: () => boolean; strips: () => string[] }) {
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
@@ -60,18 +60,15 @@ function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: Retur
   // The line's own colour is too faint to read.
   nameLine(chart, index, bars, () => ({ color: colors.text, background: colors.background }));
   const prices = makePriceMarks(chart, bars, colors.text);
-  const strip = makeFiguresStrip(chart, colors, fitted);
+  const strip = makeFiguresStrip(chart, colors, { fitted, strips });
   const earnings = makeEarningsCard({ chart, place, strip, busy: () => drawings.inHand() || measuring(), marks: makeEarningsMarks(chart, bars, colors.text, colors.background) });
   return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
 }
 
-/** The line over the chart: a bar's prices, and what each line is. */
-function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLElement[]): HTMLElement[] {
+/** What the line over the chart says of a bar. */
+function legendOf(bar: Bar, previous: Bar | undefined): HTMLElement {
   const prices = `O\u00a0${Number.isNaN(bar.open) ? "—" : price(bar.open)}  H\u00a0${price(bar.high)}  L\u00a0${price(bar.low)}  C\u00a0${price(bar.close)}`;
-  return [
-    el("span", `${bar.time}  ${prices}  ${signed(changeOf(bar, previous))}  Vol ${hasVolume(bar) ? amount(bar.volume) : "not known"}${bar.partial ? " so far today" : ""}   `),
-    ...averages,
-  ];
+  return el("span", `${bar.time}  ${prices}  ${signed(changeOf(bar, previous))}  Vol ${hasVolume(bar) ? amount(bar.volume) : "not known"}${bar.partial ? " so far today" : ""}   `);
 }
 
 /** The first bar's day, where it's the stock's first day of trading. */
@@ -147,14 +144,14 @@ class StockChart {
     this.#view = new ChartView(this.#chart, "scrolled");
     this.#undisturbed = makeUndisturbed(this.#chart);
     this.#series = makeSeries(this.#chart, this.#colors);
-    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, { toolbar, place: container, measuring: () => this.#ruler.inHand() });
+    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, { toolbar, place: container, measuring: () => this.#ruler.inHand(), strips: () => this.#picker.strips() });
     this.#ruler = makeRuler(ruler, this.#colors);
     this.#ruler.over({ chart: this.#chart, series: this.#series.bars, bars: () => this.#shown, busy: this.#over.drawings.inHand });
     // Only one of them has the pointer.
     toolbar.addEventListener("click", this.#ruler.end);
     ruler.addEventListener("click", this.#over.drawings.drop);
     this.#alerts = makeAlertLines(this.#chart, this.#series.bars, {
-      colors: this.#colors, alerts, busy: () => this.#over.drawings.inHand() || this.#ruler.inHand(), averageAt: (at) => (this.#now?.timeframe === "D" ? this.#series.averageAt(at) : null),
+      colors: this.#colors, alerts, busy: () => this.#over.drawings.inHand() || this.#ruler.inHand(), averageAt: (at) => (this.#now?.timeframe === "D" ? averageOf(this.#indicators.at(at)) : null),
     });
     this.#types = makeTypePicker(types, () => {
       rearranged();
@@ -163,12 +160,13 @@ class StockChart {
     });
     this.#compare = makeCompare(this.#chart, comparing, () => this.#describe());
     this.#indicators = makeIndicators(this.#chart, this.#colors);
-    this.#picker = makeIndicatorPicker(indicators, () => {
+    this.#picker = makeIndicatorPicker(indicators, this.#colors, () => {
       rearranged();
       if (this.#within) return this.#intraday?.setIndicators(this.#chosen());
       if (this.#now) this.#redraw(this.#now);
     });
-    makeColourPicker(indicators, this.#colors, () => (this.#within ? "" : this.#now?.timeframe ?? "D"), () => this.#recolour());
+    makeColourPicker(indicators, this.#colors, () => this.#recolour());
+    opensSettings(this.#chart, this.#indicators, this.#picker);
     this.#chart.subscribeCrosshairMove((move) => {
       // While the bars change, the library says that the pointer is nowhere.
       if (this.#drawing) return;
@@ -224,7 +222,7 @@ class StockChart {
   showIntraday(Within: typeof IntradayChart, prices: Intraday, daily: readonly Bar[]) {
     const wasWithin = this.#within;
     this.#setWithin(true);
-    this.#intraday ??= new Within(this.#place, this.#legend, this.#colors, { alerts: this.#asked, ruler: this.#ruler });
+    this.#intraday ??= new Within(this.#place, this.#legend, this.#colors, { alerts: this.#asked, ruler: this.#ruler, picker: this.#picker });
     if (!wasWithin || !this.#intraday.isOf(prices)) this.#ruler.end();
     this.#intraday.show({ prices, daily }, this.#type(), this.#chosen());
   }
@@ -293,7 +291,7 @@ class StockChart {
     if (!latest || latest.time !== this.#shown[end]?.time) return this.update(history, null);
     this.#now.history = history;
     this.#shown[end] = latest;
-    this.#series.move(bars, timeframe);
+    this.#series.move(bars);
     this.#indicators.move(bars, latest.time);
     this.#describe(this.#places.get(this.#pointed!));
   }
@@ -336,7 +334,7 @@ class StockChart {
     this.#drawPrices(now, bars);
     this.#view.look(bars.length, () => this.#reachBack());
     this.#compare.show(now.history.symbol, this.#shown, now.timeframe);
-    this.#indicators.show(bars, bars.map((b) => b.time), this.#hidden, this.#chosen());
+    this.#indicators.show(bars, bars.map((b) => b.time), this.#hidden, this.#chosen(), now.timeframe);
     this.#over.strip.fit();
   }
 
@@ -375,17 +373,12 @@ class StockChart {
     });
   }
 
-  #averages(at: number): HTMLElement[] {
-    const values = this.#series.averagesAt(at);
-    return AVERAGES[this.#now!.timeframe].flatMap(([length, color], i) => averageText(length, values[i], this.#colors[color]));
-  }
-
   /** Writes the legend for the bar at a place, or the latest. */
   #describe(at = this.#shown.length - 1) {
     // Changing a series moves the crosshair, when the bars and what is compared don't match yet.
     if (this.#drawing || this.#within) return;
     const bar = this.#shown[at];
-    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#averages(at)), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
+    this.#legend.replaceChildren(...(bar ? [legendOf(bar, this.#shown[at - 1]), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
   }
 }
 
