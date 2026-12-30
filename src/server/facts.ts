@@ -12,6 +12,10 @@ export interface Fact {
   ofClass?: string;
   /** From a report's own file, which gives it by class of shares alone. */
   byClass?: true;
+  /** Of one receipt for shares, not of one share. */
+  perReceipt?: true;
+  /** Of a share as it was before this day's split of the receipt for it: no report since tells whether the shares were split too. */
+  beforeSplit?: string;
 }
 
 // Proxy statements repeat some figures, at times rounded to millions and tagged as dollars.

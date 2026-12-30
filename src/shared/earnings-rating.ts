@@ -1,7 +1,7 @@
 // What the earnings rating is worked out from: how fast, and how lastingly, a company's EPS has grown.
 import { ADJUSTED, EARNINGS_WEIGHTS, yearlyRate } from "./formulas.ts";
 import { unsteadiness } from "./measures.ts";
-import { daysBetween, growthOver, isRecent, type Grown } from "./periods.ts";
+import { daysBetween, growthOver, isRecent, onSameShares, type Grown } from "./periods.ts";
 import { NEAR } from "./shown-eps.ts";
 import type { AdjustedEarnings, Company, Period } from "./types.ts";
 
@@ -22,7 +22,7 @@ function earlier(list: readonly Reported[], end: string, ago: number, leeway: nu
 function changeOverYear(quarters: readonly Reported[], now: Reported | undefined): number | null {
   if (!now) return null;
   const then = earlier(quarters, now.end, 365, 20);
-  return then?.eps ? (now.eps - then.eps) / Math.abs(then.eps) : null;
+  return then?.eps && onSameShares(then, now) ? (now.eps - then.eps) / Math.abs(then.eps) : null;
 }
 
 /** The growth figures that a company's adjusted earnings give, for the same quarters as the official ones. */
@@ -57,7 +57,7 @@ export function earningsGrowth(company: Rated, today: number, isUsed = ADJUSTED)
   if (!last) return reported(company.years).length ? "it files earnings per share only by the year" : "no earnings per share for it in SEC's data";
   if (!isRecent(last.end, today, 200)) return "its latest quarter with earnings per share is over 200 days old";
 
-  const strays = unsteadiness(company.quarters);
+  const strays = unsteadiness(company.quarters.filter((q) => onSameShares(q, last)));
   const growth = {
     latest: changeOverYear(quarters, last),
     before: changeOverYear(quarters, earlier(quarters, last.end, 91, 25)),

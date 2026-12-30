@@ -1,6 +1,6 @@
 // A company's numbers beside its quarters: what it's valued at, how it has grown and what it owes.
 import { yearlyRate } from "./formulas.ts";
-import { daysBetween, hasFigures, isRecent, settled } from "./periods.ts";
+import { daysBetween, hasFigures, isRecent, onSameShares, settled } from "./periods.ts";
 import { alike, hasAdjusted, officialOnly, restsOnEstimates, yearBeforeEps } from "./shown-eps.ts";
 import type { Bar, Company, History, Period } from "./types.ts";
 
@@ -72,16 +72,17 @@ const over = (part: number | null, whole: number | null) => (part !== null && wh
 function lastFour(quarters: readonly Period[], today: number) {
   const four = alike(quarters.slice(-4));
   const inARow = four.length === 4 && isRecent(four[3]!.end, today, 200) && daysBetween(four[0]!.end, four[3]!.end) < 300;
-  return (key: Figure) => (inARow && four.every((q) => q[key] !== null) ? settled(four.reduce((total, q) => total + q[key]!, 0)) : null);
+  return (key: Figure) => (inARow && four.every((q) => q[key] !== null && (key === "sales" || onSameShares(q, four[3]!))) ? settled(four.reduce((total, q) => total + q[key]!, 0)) : null);
 }
 
 /** Percent a year over three years, and whether it had to be worked out from fiscal years. */
 function threeYearGrowth(company: Company, year: Period | null, today: number) {
   const then = year && company.years.find((y) => hasFigures(y) && Math.abs(daysBetween(y.end, year.end) - 3 * 365) < 45);
+  const both = (key: Figure) => alike(then && year && (key === "sales" || onSameShares(then, year)) ? [then, year] : []);
   return (key: Figure) => {
     const found = company.trailing?.[key];
     const quarterly = found?.years === 3 && isRecent(found.end, today, 200) ? found : null;
-    const [first, last] = alike(then && year ? [then, year] : []);
+    const [first, last] = both(key);
     const now = quarterly ? settled(quarterly.now) : last?.[key], before = quarterly ? settled(quarterly.then) : first?.[key];
     return {
       rate: now != null && before != null && now > 0 && before > 0 ? 100 * yearlyRate(before, now, 3) : null,

@@ -1,12 +1,10 @@
 // The button over the chart that opens the menu of its lines, and what is chosen there. The menu itself is only loaded for that: line-menu.ts.
 import { keptForm, READY, readIndicators, type Indicator } from "../shared/lines.ts";
-import { loadLater } from "./build.ts";
 import type { ChartColors } from "./chart-colours.ts";
-import { el } from "./format.ts";
-import { iconButton, setIcon } from "./icons.ts";
+import { setIcon } from "./icons.ts";
 import { loadOthers } from "./indicators.ts";
 import { own } from "./keep.ts";
-import { opensUnder, putUnder } from "./menu.ts";
+import { lateMenu } from "./late-menu.ts";
 
 /** A page from before this list only knows the old one, and would cut the new one short: so that has a key of its own, and the old is only read. */
 const KEPT = "chart-lines", OLD = "indicators", KEPT_EXTRAS = "chart-extras";
@@ -33,16 +31,11 @@ function makeExtras(heard: () => void) {
 export function makeIndicatorPicker(box: HTMLElement, colors: ChartColors, changed: () => void) {
   const kept = () => readIndicators(own.getItem(KEPT) ?? own.getItem(OLD));
   let chosen = kept(), wanted: number | undefined;
-  const button = iconButton("indicators", "");
-  const list = el("div", "", { class: "indicators", role: "dialog", "aria-label": "Indicators" });
-  box.append(button, list);
-  opensUnder(button, list);
-
   const complete = () => void loadOthers(chosen).then((came) => { if (came) changed(); }, () => setTimeout(complete, MINUTE));
   function show(next: Indicator[]) {
     chosen = next;
-    setIcon(button, "indicators", `Indicators: ${chosen.length} on the chart`);
-    button.classList.toggle("on", chosen.some(({ color }) => READY.every((ready) => ready.color !== color)));
+    setIcon(menu.button, "indicators", `Indicators: ${chosen.length} on the chart`);
+    menu.button.classList.toggle("on", chosen.some(({ color }) => READY.every((ready) => ready.color !== color)));
     complete();
   }
   function choose(next: Indicator[]) {
@@ -50,22 +43,14 @@ export function makeIndicatorPicker(box: HTMLElement, colors: ChartColors, chang
     show(next);
     changed();
   }
-  let made: Promise<(at?: number) => void> | null = null;
-  const fill = () => {
-    if (!list.matches(":popover-open")) return;
-    made ??= loadLater().then(({ makeLineMenu }) => makeLineMenu(list, {
-      colors, now: () => chosen, choose, has: extras.has,
-      switchExtra: (extra) => { extras.turn(extra); changed(); },
-    }));
-    made.then((show) => {
-      show(wanted);
-      wanted = undefined;
-      putUnder(button, list);
-    }, () => { made = null; });
-  };
-  list.addEventListener("toggle", fill);
+  let fill: ((at?: number) => void) | undefined;
+  const menu = lateMenu(box, "indicators", { title: "", name: "Indicators" }, ({ makeLineMenu }, list) => {
+    fill ??= makeLineMenu(list, { colors, now: () => chosen, choose, has: extras.has, switchExtra: (extra) => { extras.turn(extra); changed(); } });
+    fill(wanted);
+    wanted = undefined;
+  });
   const again = () => {
-    fill();
+    menu.again();
     changed();
   }, extras = makeExtras(again);
   show(chosen);
@@ -82,7 +67,7 @@ export function makeIndicatorPicker(box: HTMLElement, colors: ChartColors, chang
     /** Opens the settings of one. */
     open(at: Indicator) {
       wanted = at.color;
-      list.showPopover();
+      menu.box.showPopover();
     },
     /** The names of those that have a strip, from the top. */
     strips: () => chosen.filter(({ strip }) => strip).map(({ kind, color }) => `${kind}${color}`),

@@ -1,14 +1,12 @@
 // Other stocks drawn over the chart, each scaled to meet this one at the left edge of what's in view.
 import { LineSeries, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
-import { loadLater } from "./build.ts";
 import { BACKGROUND } from "./chart-colours.ts";
 import type { Chip } from "./compare-menu.ts";
 import type { Bar, History, SymbolInfo } from "../shared/types.ts";
 import { makeEndLabel } from "./end-label.ts";
 import { el, signed } from "./format.ts";
-import { iconButton } from "./icons.ts";
-import { opensUnder } from "./menu.ts";
+import { lateMenu } from "./late-menu.ts";
 
 const COLORS = ["#662200", "#00838f", "#8800cc"];
 const LINE = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false } as const;
@@ -82,18 +80,12 @@ function moved(c: Compared, shown: readonly Bar[], symbol: string): HTMLElement[
 
 /** The button; what it opens is in compare-menu.ts. */
 function makePicker(source: CompareSource, add: (text: string) => Promise<void>) {
-  const button = iconButton("compare", "Compare with other stocks or an index");
-  const list = el("div", "", { class: "indicators", role: "dialog", "aria-label": "Compare" });
-  source.box.append(button, list);
-  opensUnder(button, list);
   let chips: Chip[] = [], show: ((chips: readonly Chip[], isFull: boolean) => void) | undefined;
   const fill = () => show?.(chips, chips.length >= COLORS.length);
-  list.addEventListener("toggle", () => {
-    if (list.matches(":popover-open")) loadLater().then(({ fillCompare }) => {
-      show ??= fillCompare(list, source.search, add);
-      fill();
-      list.querySelector("input")!.focus({ preventScroll: true });
-    }, () => {});
+  const { button } = lateMenu(source.box, "compare", { title: "Compare with other stocks or an index", name: "Compare" }, ({ fillCompare }, list) => {
+    show ??= fillCompare(list, source.search, add);
+    fill();
+    list.querySelector("input")!.focus({ preventScroll: true });
   });
   return (compared: readonly Compared[], remove: (c: Compared) => void) => {
     chips = compared.map((c) => ({ symbol: c.history.symbol, color: c.color, remove: () => remove(c) }));

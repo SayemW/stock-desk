@@ -1,7 +1,7 @@
 // Which earnings per share are shown: a company's adjusted ones where its releases give them for a period and for
 // the same one a year before, and otherwise the official ones for both. This is the only place that decides
 // it. The ratings start from the official figures, and take the year before from here (`besideYearBefore`).
-import { daysBetween } from "./periods.ts";
+import { daysBetween, onSameShares } from "./periods.ts";
 import { epsChangeFrom } from "./series.ts";
 import type { AdjustedQuarter, Company, Period, Trailing } from "./types.ts";
 
@@ -100,7 +100,7 @@ export function yearBeforeEps(period: Period, before: Period | undefined): numbe
   if (period.adjusted) return period.adjusted.before;
   const official = before && officialPeriod(before);
   // A filed figure and an estimate aren't for comparing.
-  return official && official.epsEstimated === period.epsEstimated ? official.eps : null;
+  return official && official.epsEstimated === period.epsEstimated && onSameShares(official, period) ? official.eps : null;
 }
 
 /** Whether a period's earnings aren't as filed, nor adjusted. */

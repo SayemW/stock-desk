@@ -1,9 +1,6 @@
 // The chart's colours: ours, and those that can be changed over the chart, which are kept. The two averages' are changed with their lines.
-import { loadLater } from "./build.ts";
-import { el } from "./format.ts";
-import { iconButton } from "./icons.ts";
 import { own } from "./keep.ts";
-import { opensUnder, putUnder } from "./menu.ts";
+import { lateMenu } from "./late-menu.ts";
 import { rearranged } from "./parts.ts";
 
 /**
@@ -40,22 +37,15 @@ export type ChartColors = ReturnType<typeof chartColors>;
 
 /** The button, and what it opens: colour-menu.ts. `colors` themselves are changed, then `changed` is called. */
 export function makeColourPicker(box: HTMLElement, colors: ChartColors, changed: () => void) {
-  const button = iconButton("colours", "Colours");
-  const list = el("div", "", { class: "indicators colours", role: "dialog", "aria-label": "The chart's colours" });
   function choose(next: Partial<Own>) {
     Object.assign(colors, next);
     own.setItem(KEPT, JSON.stringify(Object.fromEntries(KEYS.map((key) => [key, colors[key]]))));
     changed();
     rearranged();
   }
-  const fill = () => {
-    if (list.matches(":popover-open")) loadLater().then(({ fillColours }) => { fillColours(list, colors, choose); putUnder(button, list); }, () => {});
-  };
-  opensUnder(button, list);
-  list.addEventListener("toggle", fill);
+  const { again } = lateMenu(box, "colours", { title: "Colours", name: "The chart's colours", look: "colours" }, ({ fillColours }, list) => fillColours(list, colors, choose));
   own.on(KEPT, (value) => {
     choose(readColours(value));
-    fill();
+    again();
   });
-  box.append(button, list);
 }

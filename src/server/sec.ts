@@ -6,6 +6,7 @@ import { ACCOUNTS, shareCounts, withoutShares, type CompanyFacts } from "./facts
 import { annualFigures, financials, hasBusiness, joinFacts, missingReports, threeYearsBefore, trailing, withoutPerShare, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { classesIn, ofSymbol } from "./class-eps.ts";
 import { ALL_QUARTERS, factsIn, filesOf, MOST_ABROAD, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
+import { onItsShares } from "./receipt-splits.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
@@ -358,7 +359,8 @@ export async function companyFinancials(symbol: string, splits: Split[], factsOf
   // The company's own figures still show if the other lists can't be had.
   const all = await withJointReports(facts, reports, factsOf).then((joint) => withOwnFiles(joint, [...reports, ...interims]).catch(() => joint)).catch(() => facts);
   const told = await withClassEps(all, reports, symbol).catch(() => all);
-  return financials(told, splits, announcements, reports);
+  const on = await onItsShares(symbol, told, splits);
+  return financials(on.facts, on.splits, announcements, reports);
 }
 
 /** What a company has filed lately; `latest` changes when there's a new report. */
@@ -380,10 +382,10 @@ export async function companyRecord(symbol: string, cik: number, splits: Split[]
   const { facts: own, announcements, reports, interims } = await withPredecessor(cik, symbol, await fetchFacts(cik));
   const joint = await withOwnFiles(await withJointReports(own, reports, fetchFacts), [...reports, ...interims]);
   const all = await withClassEps(joint, reports, symbol), facts = since ? withoutShares(all, since) : all;
-  const { quarters, years, currency, missing } = financials(facts, splits, announcements, reports);
+  const on = await onItsShares(symbol, facts, splits), { quarters, years, currency, missing } = financials(on.facts, on.splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {
-    ...(currency && { currency }),
+    ...(currency && { currency }), ...(on.isPerShare && { isPerShare: on.isPerShare }),
     quarters: quarters.slice(-QUARTERS),
     trailing: { eps: trailing(quarters, "eps"), sales: trailing(quarters, "sales") },
     trailing5: { eps: trailing(quarters, "eps", [5]), sales: trailing(quarters, "sales", [5]) },
