@@ -1,6 +1,6 @@
-// For counting, before it goes in, what the number of shares on the cover of the newest report would change: the figures
-// per class of shares that SEC's collected data leaves out, taken from the report's own file. The app and the builds don't use it.
-//   COMPANIES="V KKR" SEC_CONTACT=<address> DATA_DIR=<empty folder> node scripts/covers-count.ts OUT.jsonl
+// For counting, before it goes in, what the number of shares on the cover of the newest report would change, or on those of
+// the newest REPORTS: the figures per class of shares that SEC's collected data leaves out, taken from each report's own file. The app and the builds don't use it.
+//   COMPANIES="V KKR" REPORTS=1 SEC_CONTACT=<address> DATA_DIR=<empty folder> node scripts/covers-count.ts OUT.jsonl
 // The log is public: it gives counts and symbols, and never an error's own text.
 import { writeFileSync } from "node:fs";
 import { HttpError } from "../src/server/fetch.ts";
@@ -31,24 +31,30 @@ export function sharesIn(xml: string, cik: number) {
 /** The place in a company's list of filings of its newest report of a quarter or a year that has a file of its own. */
 export const newestReport = ({ form, isInlineXBRL }: Pick<Filings, "form" | "isInlineXBRL">) => form.findIndex((name, i) => REPORT.test(name) && !!isInlineXBRL[i]);
 
-/** The newest report's figures of one company; null without such a report. */
-async function read(symbol: string) {
+/** The places of the newest so many of them, the newest first. */
+export const newestReports = ({ form, isInlineXBRL }: Pick<Filings, "form" | "isInlineXBRL">, most: number) => form.flatMap((name, i) => (REPORT.test(name) && isInlineXBRL[i] ? [i] : [])).slice(0, most);
+
+/** The figures of one company's newest reports, one after the other; none without such a report. */
+async function* read(symbol: string, most: number) {
   const cik = (await filingState(symbol))?.cik;
-  if (!cik) return null;
+  if (!cik) return;
   const list = (await (await askSec(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`)).json()) as { filings: { recent: Filings } };
-  const all = list.filings.recent, i = newestReport(all);
-  if (i < 0) return null;
-  const accn = all.accessionNumber[i]!, xml = await textOfOwnFile(ownFile(cik, accn, all.primaryDocument[i]!).url);
-  return { symbol, cik, accn, form: all.form[i], filed: all.filingDate[i], end: all.reportDate[i], shares: sharesIn(xml, cik) };
+  const all = list.filings.recent;
+  for (const i of newestReports(all, most)) {
+    const accn = all.accessionNumber[i]!, xml = await textOfOwnFile(ownFile(cik, accn, all.primaryDocument[i]!).url);
+    yield { symbol, cik, accn, form: all.form[i], filed: all.filingDate[i], end: all.reportDate[i], shares: sharesIn(xml, cik) };
+  }
 }
 
-async function count(symbols: string[], out: string): Promise<void> {
+async function count(symbols: string[], most: number, out: string): Promise<void> {
   const until = Date.now() + LONGEST, lines: string[] = [], without: string[] = [], failed: string[] = [];
+  let companies = 0;
   for (const symbol of symbols) {
     if (Date.now() > until) break;
+    const before = lines.length;
     try {
-      const one = await read(symbol);
-      if (one) lines.push(JSON.stringify(one));
+      for await (const one of read(symbol, most)) lines.push(JSON.stringify(one));
+      if (lines.length > before) companies++;
       else without.push(symbol);
     } catch (error) {
       // Refused: not one more question.
@@ -57,11 +63,11 @@ async function count(symbols: string[], out: string): Promise<void> {
     }
   }
   writeFileSync(out, lines.join("\n") + "\n");
-  console.log(`${symbols.length} companies: ${lines.length} read, ${without.length} without a report (${without.join(", ")}), failed: ${failed.join(", ") || "none"}`);
+  console.log(`${symbols.length} companies: ${lines.length} reports of ${companies} read, ${without.length} without a report (${without.join(", ")}), failed: ${failed.join(", ") || "none"}`);
 }
 
 if (import.meta.main) {
-  const [out] = process.argv.slice(2), symbols = (process.env.COMPANIES ?? "").split(/\s+/).filter(Boolean);
-  if (!out || !symbols.length) throw new Error("Give the file to write, and the companies in COMPANIES");
-  await count(symbols, out);
+  const [out] = process.argv.slice(2), symbols = (process.env.COMPANIES ?? "").split(/\s+/).filter(Boolean), most = Number(process.env.REPORTS || 1);
+  if (!out || !symbols.length || !(most >= 1 && most <= 9)) throw new Error("Give the file to write, the companies in COMPANIES, and 1 to 9 reports of each in REPORTS");
+  await count(symbols, most, out);
 }
