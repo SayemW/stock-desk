@@ -45,7 +45,8 @@ An asterisk marks an amount derived from a full year and earlier quarters. A til
 an estimate from profit attributable to common shares and the share count. Where a company files EPS for each class of
 shares alone, the app takes the one of the class that the report's cover names beside the stock's
 symbol, from the report's own file; that is filed EPS, not an estimate. These files are read for the newest six reports.
-Periods before them keep the estimate where the two agree within 5% for the latest period that has both.
+For periods they lack, the app divides the profit for common shares by the average number of shares, both as filed,
+if that comes within 5% of the filed EPS for the latest period that has both. These have no mark of their own yet.
 A company that reports in another currency has its figures in that one, per ordinary share (per ADS where its report
 gives EPS for the ADS alone), and no P/E or price to sales, as the price is in dollars.
 
