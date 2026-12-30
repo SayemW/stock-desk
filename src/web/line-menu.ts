@@ -1,7 +1,7 @@
 // What the menu of the chart's lines holds: those on the chart, a search over all there are, and a screen of settings for each.
 import { added, canAdd, fitting, isFound, KIND_NAMES, KINDS, kindOf, MOST, MOST_PANES, titleOf, usual, type KindName, type Input } from "../shared/indicators.ts";
-import { AVERAGES, isAverage, READY, type Indicator } from "../shared/lines.ts";
-import type { Own } from "./chart-colours.ts";
+import { AVERAGES, isAverage, PLACES, READY, type Indicator } from "../shared/lines.ts";
+import { OURS, type Own } from "./chart-colours.ts";
 import { el } from "./format.ts";
 import { colourOf, swatch } from "./line-colours.ts";
 
@@ -113,7 +113,8 @@ export function makeLineMenu(list: HTMLElement, menu: Menu) {
     }));
     search.oninput = look;
     look();
-    const full = now().length === MOST ? `There can be ${MOST} lines at most.` : canAdd(now(), "rsi") ? "" : `There can be ${MOST_PANES} strips under the prices at most.`;
+    const full = now().length === MOST ? `There can be ${MOST} lines at most.` : !canAdd(now(), "sma") ? `Beside the 50- and 200-day averages there can be ${PLACES.length} lines at most.`
+      : canAdd(now(), "rsi") ? "" : `There can be ${MOST_PANES} strips under the prices at most.`;
     list.replaceChildren(el("b", "On the chart"), ...(rows.length ? rows : [el("p", "Only the prices.")]), search, adds, ...(full ? [el("p", full)] : []), switches(menu));
   }
 
@@ -134,7 +135,11 @@ export function makeLineMenu(list: HTMLElement, menu: Menu) {
       without(menu, at);
       all();
     }), button("Usual settings", () => {
-      set(usual);
+      // In our own colour, also where the old menu for colours had another for it.
+      set((i) => {
+        const next = usual(i), paint = colourOf(next, OURS);
+        return paint === colourOf(next, colors) ? next : { ...next, paint };
+      });
       settings(at);
     }), button("Done", back));
     list.replaceChildren(head, ...fieldsOf(one, colors, set), foot);

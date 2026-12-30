@@ -58,6 +58,22 @@ test("the two averages stand in the list, and one that is set changes the chart 
   assert.equal(await page.tab.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Settings: 50-day average");
 });
 
+test("on a page just opened an average of another price is drawn, and the chart stays", async () => {
+  for (const [name, choice, label] of [["Price", "High", "SMA 50, high"], ["Length counts", "Bars", "SMA 50"]] as const) {
+    await page.tab.evaluate(() => localStorage.removeItem("chart-lines"));
+    await page.tab.reload();
+    await opened(first);
+    await openMenu();
+    await button("Settings: 50-day average").click();
+    await field(name).selectOption(choice);
+    await says(`${label} `);
+    assert.ok(await page.tab.locator("#chart canvas").first().isVisible());
+  }
+  await button("Usual settings").click();
+  await button("Done").click();
+  assert.deepEqual(page.errors, []);
+});
+
 test("a line is found by its short name, put on with its usual settings, and taken off", async () => {
   await list().getByRole("searchbox").fill("adr");
   assert.deepEqual(await list().locator(".adds button").allInnerTexts().then((all) => all.map((text) => text.replace(/\s+/g, " "))), ["Average daily range ADR"]);

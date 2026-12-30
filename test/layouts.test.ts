@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { FRAMES, frameOn } from "../src/web/arrangement.ts";
 import { layout } from "../src/web/columns.ts";
 import { keptForm, READY } from "../src/shared/lines.ts";
-import { fitting, readLayouts, sameArrangement, withLayout } from "../src/web/layouts.ts";
+import { fitting, readLayouts, sameArrangement, withLayout, withoutLayout } from "../src/web/layouts.ts";
 
 /** As it goes into the storage. */
 const stored = (layout: typeof one, indicators: readonly object[] = keptForm(layout.indicators)) => ({ ...layout, indicators });
@@ -36,6 +36,12 @@ test("saving under a name that is there takes its place in the list", () => {
   const all = [one, { ...one, name: "B" }];
   assert.deepEqual(withLayout(all, { ...one, panel: "" }).map((l) => l.name + l.panel), ["Screening", "Bnews"]);
   assert.deepEqual(withLayout(all, { ...one, name: "C" }).map((l) => l.name), ["Screening", "B", "C"]);
+});
+
+test("a deleted layout goes from the old list too, and nothing else of it changes", () => {
+  const old = JSON.stringify([null, { name: "A", newer: [1] }, { name: "B" }]);
+  assert.equal(withoutLayout(old, "B"), JSON.stringify([null, { name: "A", newer: [1] }]));
+  assert.deepEqual([withoutLayout(old, "C"), withoutLayout("{broken", "A"), withoutLayout("3", "A")], [old, "{broken", "3"]);
 });
 
 test("a panel, part or indicator there no longer is gets skipped, and the rest is used", () => {

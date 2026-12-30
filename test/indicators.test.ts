@@ -68,6 +68,9 @@ test("what isn't right in a kept list is left out", () => {
   assert.deepEqual(readIndicators(JSON.stringify([...keptForm([]), ...odd])), [{ kind: "ema", values: [40, 0, 0], color: 0 }]);
   // One with nothing to set stays, as a newer page may know it; one whose numbers don't fit isn't worked out.
   const lines = readIndicators(JSON.stringify([...keptForm([]), { kind: "newer", values: [], strip: true }, { kind: "rsi", values: [] }, { kind: "rsi", values: [9] }]));
+  // As is a price that only a newer page offers.
+  const newer: Indicator = { kind: "sma", values: [50, 9, 1], color: 6 };
+  assert.deepEqual([isKnown(newer), titleOf(newer), labelOf(newer)], [false, "50-day average", "SMA 50"]);
   assert.deepEqual([lines.map((i) => i.kind), lines.map(isKnown)], [["newer", "rsi", "rsi"], [false, false, true]]);
   assert.deepEqual([fitting("sma", 0, 0), fitting("bands", 1, 2.3), fitting("sma", 0, NaN), fitting("sma", 9, 5), fitting("sma", 1, 9)], [2, 2.5, null, null, 5]);
 });

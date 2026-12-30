@@ -39,6 +39,12 @@ const drawing = (from = 0) => ({ bars, times, from, timeframe: "D" as const, day
 
 test("before the others are loaded their strips stand empty in their places, and are drawn once they've come", async () => {
   const { chart, order, panes } = fakeChart(), indicators = makeIndicators(chart, COLOURS), chosen = added(added(added([...READY], "rsi"), "bands"), "atr");
+  // A plain average that is set to the opens has to wait as well, and one set back has not.
+  const opens = READY.map((one) => ({ ...one, values: one.values.with(1, 1) }));
+  for (const [lines, count] of [[READY, 3], [opens, 1], [READY, 3]] as const) {
+    indicators.show(drawing(), lines);
+    assert.equal(panes[0]!.length, count);
+  }
   indicators.show(drawing(0), chosen);
   assert.deepEqual([order(), panes[0]!.length], [["prices", "volume", RSI, ATR, "figures"], 3]);
   assert.deepEqual(panes.slice(2, 4).map((pane) => (pane[0] as { data: object[] }).data.length), [0, 0]);

@@ -68,7 +68,7 @@ export function fitting(kind: KindName, place: number, value: unknown): number |
 /** Its numbers, and what was chosen beside them. */
 function settingsOf({ kind, values }: Indicator): string {
   const inputs = kindOf(kind)?.inputs ?? [];
-  const chosen = inputs.flatMap(({ choices, start, name }, i) => (choices && values[i] !== start && name !== "Length counts" ? [`, ${choices[values[i]!]!.toLowerCase()}`] : []));
+  const chosen = inputs.flatMap(({ choices, start, name }, i) => (choices && values[i] !== start && name !== "Length counts" && choices[values[i]!] ? [`, ${choices[values[i]!]!.toLowerCase()}`] : []));
   return values.filter((_, i) => !inputs[i]?.choices).join(kind === "bands" ? " ± " : "/") + chosen.join("");
 }
 
@@ -81,8 +81,8 @@ export function labelOf(indicator: Indicator, timeframe: Timeframe | "" = "D"): 
   return `${kindOf(indicator.kind)?.short ?? indicator.kind} ${settingsOf(length === null ? indicator : { ...indicator, values: values.with(0, length) })}`;
 }
 
-/** Whether it's of a kind known here, with a number for each thing to set. */
-export const isKnown = ({ kind, values }: Indicator) => kindOf(kind)?.inputs.every((_, i) => fitting(kind, i, values[i]) !== null) ?? false;
+/** Whether it's of a kind known here, with a number that fits for each thing to set: a newer page may have more to choose from. */
+export const isKnown = ({ kind, values }: Indicator) => kindOf(kind)?.inputs.every((_, i) => fitting(kind, i, values[i]) === values[i]) ?? false;
 
 /** What stands after its values, which then have one decimal; undefined where they're prices. */
 export const unitOf = ({ kind, values }: Indicator) => (kind === "adr" && !values[1] ? "%" : kindOf(kind)?.scale && "");

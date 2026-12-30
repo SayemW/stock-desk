@@ -80,9 +80,9 @@ function describe({ indicator, lines }: Drawn, at: number, { colors, timeframe }
 }
 
 const early = (indicator: Indicator) => !others && !isPlain(indicator);
-/** Those no longer chosen, or not worked out before; and all strips where they'd stand in another order, as they do after a reload. */
+/** Those no longer chosen, or that were worked out and can't be yet, or the other way about; and all strips where they'd stand in another order, as they do after a reload. */
 function leaving(drawn: readonly Drawn[], chosen: readonly Indicator[]): Drawn[] {
-  const stay = drawn.filter((d) => d.early === early(d.indicator) && chosen.some((i) => isAlike(i, d.indicator)));
+  const stay = drawn.filter((d) => chosen.some((i) => isAlike(i, d.indicator) && d.early === early(i)));
   const strips = stay.filter((d) => d.indicator.strip), next = chosen.filter((i) => i.strip);
   const inOrder = strips.every((d, i) => isAlike(d.indicator, next[i]!));
   return drawn.filter((d) => !stay.includes(d) || (!inOrder && strips.includes(d)));

@@ -6,7 +6,7 @@ import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import { readParts, type Part } from "./parts.ts";
 
-/** A page from before the chart's lines were all in one list would cut a layout's short: so this is a key of its own, and the old is only read. */
+/** A page from before the chart's lines were all in one list would cut a layout's short: so this is a key of its own. The old one is read until there is a new one, and only loses what is deleted here. */
 const KEPT = "chart-layouts", OLD = "stock-layouts";
 
 /** How the page is arranged, apart from what it shows. */
@@ -65,6 +65,12 @@ export function withLayout(all: readonly Layout[], next: Layout): Layout[] {
   return at < 0 ? [...all, next] : all.with(at, next);
 }
 
+/** A kept list without the one of that name; all else in it stays as it is. */
+export function withoutLayout(raw: string, name: string): string {
+  try { return JSON.stringify((JSON.parse(raw) as (Partial<Layout> | null)[]).filter((one) => one?.name !== name)); }
+  catch { return raw; }
+}
+
 interface Page {
   known: Known;
   now(): Arrangement;
@@ -85,6 +91,13 @@ export function makeLayouts(menu: HTMLElement, page: Page) {
     draw();
   }
 
+  function drop(one: Layout) {
+    keep(layouts.filter((l) => l !== one));
+    // With the last one gone, another device would read the old ones again.
+    const old = own.getItem(OLD), left = old && withoutLayout(old, one.name);
+    if (left && left !== old) own.setItem(OLD, left);
+  }
+
   function save() {
     const name = prompt("Name of this layout: sizes, side panel, columns, timeframe, chart type and indicators")?.trim();
     if (!name || (layouts.some((l) => l.name === name) && !confirm(`Replace the layout “${name}”?`))) return;
@@ -99,7 +112,7 @@ export function makeLayouts(menu: HTMLElement, page: Page) {
       page.arrange(fitting(one, page.known, page.now()));
       draw();
     };
-    remove.onclick = () => { if (confirm(`Delete the layout “${one.name}”?`)) keep(layouts.filter((l) => l !== one)); };
+    remove.onclick = () => { if (confirm(`Delete the layout “${one.name}”?`)) drop(one); };
     line.append(choose, remove);
     return line;
   }
