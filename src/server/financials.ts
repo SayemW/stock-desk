@@ -63,9 +63,9 @@ const SAME_SHARE = 1.05;
 const ROUNDED = 0.05;
 
 /** How many times the earnings per share given the ones worked out are, by the last period that has both. */
-function timesGiven(given: readonly Value[], incomes: readonly Value[], shares: ReadonlyMap<string, number>): number | undefined {
+function timesGiven(given: readonly Value[], incomes: readonly Value[], shares: ReadonlyMap<string, Value>): number | undefined {
   return given.flatMap((eps) => {
-    const count = shares.get(`${eps.start} ${eps.end}`), income = incomes.find((v) => v.start === eps.start && v.end === eps.end);
+    const count = shares.get(`${eps.start} ${eps.end}`)?.val, income = incomes.find((v) => v.start === eps.start && v.end === eps.end);
     return count && income && Math.abs(eps.val) >= ROUNDED && eps.val * income.val > 0 ? [{ end: eps.end, times: income.val / eps.val / count }] : [];
   }).sort((a, b) => a.end.localeCompare(b.end)).at(-1)?.times;
 }
@@ -84,14 +84,14 @@ function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[],
   const outstanding = (day: string) => counts.reduce<(typeof counts)[number] | null>((a, b) => (a && Math.abs(days(a.end, day)) <= Math.abs(days(b.end, day)) ? a : b), null)?.val ?? 0;
   // Dividing by the ratio, as for amounts per share, is the wrong way round for a count.
   const shares = new Map(collect(data, AVERAGE_SHARES_TAGS, "shares", splits.map((s) => ({ ...s, ratio: 1 / s.ratio })))
-    .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v.val]));
+    .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v]));
   const times = timesGiven(given, incomes, shares), beside = timesGiven(given.filter((v) => v.byClass), incomes, shares);
   if (times !== undefined && !isWithin(times, SAME_KIND)) return [];
   const ending = beside !== undefined && isWithin(beside, SAME_SHARE) ? given.filter((v) => !v.byClass) : given;
   const last = ending.reduce((day, v) => (v.end > day ? v.end : day), ""), has = new Set(given.map((v) => `${v.start} ${v.end}`));
   return incomes.filter((v) => v.end > last && !has.has(`${v.start} ${v.end}`)).flatMap((v) => {
     const count = shares.get(`${v.start} ${v.end}`);
-    return count && count > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count) }] : [];
+    return count && count.val > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count.val), ...(count.beforeSplit && { beforeSplit: count.beforeSplit }) }] : [];
   });
 }
 
