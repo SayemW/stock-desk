@@ -3,6 +3,7 @@ import { HistogramSeries, LineSeries, LineStyle, MismatchDirection, PriceScaleMo
 import { isPlain, plainLabel, plainLine, type Candle, type Indicator, type Line } from "../shared/lines.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
+import { loadLater } from "./build.ts";
 import type { Own } from "./chart-colours.ts";
 import { el, price } from "./format.ts";
 import { colourOf, swatch } from "./line-colours.ts";
@@ -23,7 +24,7 @@ interface Drawn { indicator: Indicator; lines: Line[]; series: Series[]; early: 
 /** All there is to know of the others than the plain averages, which are only loaded once somebody has one. Until then its strip stands empty. */
 let others: typeof import("../shared/indicators.ts") | null = null;
 /** Whether they've come with it, because one of these asks for them. */
-export const loadOthers = async (chosen: readonly Indicator[]) => !others && !chosen.every(isPlain) && !!(others = await import("../shared/indicators.ts"));
+export const loadOthers = async (chosen: readonly Indicator[]) => !others && !chosen.every(isPlain) && !!(others = (await loadLater()).lines);
 
 /**
  * What a line over the prices adds to their scale: nothing once it falls to zero or under, as wide

@@ -6,6 +6,7 @@ export { offerAlerts } from "./alert-offer.ts";
 export { makeStatus } from "./data-status.ts";
 export { showAppUpdate } from "./app-update.ts";
 export { currentBase, findBases } from "../shared/bases.ts";
+export * as lines from "../shared/indicators.ts";
 export { basesPanel } from "./bases-panel.ts";
 export { editColumns } from "./column-editor.ts";
 export { checklist } from "./checklist.ts";
