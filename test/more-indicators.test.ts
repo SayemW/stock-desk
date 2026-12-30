@@ -82,6 +82,23 @@ test("as far beyond the bar before on both sides counts for neither, also where 
   assert.deepEqual(moreLines("adx", both, [2]).map((l) => l.values.at(-1)), [0, 0, 0]);
 });
 
+test("another way to average has its length as the only setting and looks at the closes alone", () => {
+  const averages = NAMES.filter((name) => KINDS[name].average), other = BARS.map((b) => (b.volume ? { ...b, open: 1, high: 90, low: 1 } : b));
+  assert.equal(averages.length, 14);
+  for (const name of averages) {
+    assert.deepEqual(KINDS[name].inputs.map((i) => i.name), ["Bars"], name);
+    assert.deepEqual(lines(name, other), lines(name), name);
+  }
+});
+
+test("each strip's numbers have decimals enough to tell its bars apart, and none is written as a price of millions", () => {
+  for (const name of NAMES.filter((n) => KINDS[n].pane)) {
+    const { digits = 2 } = KINDS[name], values = lines(name)[0]!.values.filter((v) => v !== null), largest = Math.max(...values.map(Math.abs));
+    assert.equal(digits === "amount", largest > 1e4, `${name}: ${largest}`);
+    if (digits !== "amount") assert.ok(Math.max(...values) - Math.min(...values) > 20 * 10 ** -digits, `${name}: ${digits} decimals`);
+  }
+});
+
 test("the names and settings come without what works them out", async () => {
   const { metafile, outputFiles: [file] } = await build({ entryPoints: ["src/shared/more-kinds.ts"], bundle: true, minify: true, format: "esm", write: false, metafile: true });
   assert.deepEqual(Object.keys(metafile.inputs), ["src/shared/more-kinds.ts"]);
