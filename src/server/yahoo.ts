@@ -41,8 +41,15 @@ class CutShort extends Error {
 }
 
 const A_MONTH = "range=1mo";
-/** A month never has the older days, so it can't say that they are gone. */
-const eveMarked = (given: History, range: string): History => (range !== A_MONTH && isEve(given, lastClosedSession(Date.now())) ? { ...given, wasCut: true } : given);
+/**
+ * An answer that was cut short with the mark for that. A split listed for after its last day, as Yahoo does some hours ahead, isn't
+ * in its prices, and the figures would go by it at once: it's left out until its day has come. A month never has the older days, so it can't say that they are gone.
+ */
+function eveMarked(given: History, range: string): History {
+  if (range === A_MONTH || !isCut(given.bars, given.firstTradeDate)) return given;
+  const until = given.bars.at(-1)!.time, all = { ...given, splits: given.splits.filter((s) => s.date <= until) };
+  return isEve(all, lastClosedSession(Date.now())) ? { ...all, wasCut: true } : all;
+}
 
 /** `refuses`: which of the answers without the older days are an error. `stored`: the prices kept from before, for days that Yahoo has lost since. */
 async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true, refuses = (() => false) as (bars: readonly Bar[]) => boolean } = {}): Promise<History> {

@@ -1,7 +1,7 @@
 // On the evening before a split Yahoo gives a stock's latest day alone, and lists no split yet.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { rawRecent, updatedHistory } from "../src/server/yahoo.ts";
+import { rawRecent, recentHistory, updatedHistory } from "../src/server/yahoo.ts";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
 import { isEve } from "../src/shared/catch-up.ts";
 import type { Stored } from "../src/shared/cut-join.ts";
@@ -50,6 +50,34 @@ test("the mark of a cut answer goes with the first whole one, and one that lists
     assert.deepEqual([all.bars.at(-2)!.close, all.wasCut], [13.5, undefined]);
   });
   await t.test("nothing is stored", async (t) => { yahoo(t, [bar(MONDAY, 1.55)], 1.35); const all = await rawRecent("BOXL"); assert.deepEqual([all.bars.length, all.wasCut], [1, true]); });
+});
+
+test("a split listed for the next session leaves the mark, and isn't in the figures until its day has come", async (t) => {
+  const LISTED: Split = { date: "2026-12-29", ratio: 0.1 }, eve = [bar(MONDAY, 1.55)];
+  await t.test("nothing is stored", async (t) => {
+    yahoo(t, eve, 1.35, { splits: [OLD, LISTED] });
+    const all = await recentHistory("BOXL");
+    assert.deepEqual([all.bars, all.splits, all.wasCut], [eve, [OLD], true]);
+  });
+  for (const [name, bars] of [["the days before it are", stored(1.35).bars], ["that day is, too", [...stored(1.35).bars, bar(MONDAY, 1.55)]]] as const)
+    await t.test(`${name} stored`, async (t) => {
+      yahoo(t, eve, 1.35, { splits: [LISTED] });
+      const all = await updatedHistory("BOXL", stored(1.35, { bars: [...bars] }));
+      assert.deepEqual([all.bars.length, all.bars.slice(-2), all.splits, all.wasCut], [KEPT, [bar(THURSDAY, 1.35), ...eve], [OLD], true]);
+      t.mock.reset();
+      yahoo(t, [bar(LISTED.date, 15.9)], 1.55, { splits: [LISTED] });
+      const next = await updatedHistory("BOXL", all as Stored);
+      assert.deepEqual([next.bars.slice(-3).map((b) => b.close), next.splits, next.wasCut], [[13.5, 15.5, 15.9], [OLD, LISTED], undefined]);
+    });
+  await t.test("the stored days are on the new shares already", async (t) => {
+    yahoo(t, eve, 1.35, { splits: [LISTED] });
+    await assert.rejects(rawRecent("BOXL", stored(13.5, { splits: [OLD, LISTED] })), /Only the days since/);
+  });
+  await t.test("its day has come", async (t) => {
+    yahoo(t, [bar(LISTED.date, 15.9)], 1.55, { splits: [LISTED] });
+    const all = await recentHistory("BOXL");
+    assert.deepEqual([all.splits, all.wasCut], [[LISTED], undefined]);
+  });
 });
 
 test("a month that comes with a day missing isn't one that was cut", async (t) => {
