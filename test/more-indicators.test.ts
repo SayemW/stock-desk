@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { moreLines } from "../src/shared/more-indicators.ts";
 import { MORE_KINDS, type MoreKind, type MoreName } from "../src/shared/more-kinds.ts";
 import type { Bar } from "../src/shared/types.ts";
+import { threeDigits } from "../src/web/other-lines.ts";
 
 type Numbers = Record<string, [from: number, ...values: number[]]>;
 const made = JSON.parse(readFileSync("test/indicator-numbers.json", "utf8")) as { bars: [number, number, number, number, number][]; talib: Numbers; other: Numbers; pandas: Numbers };
@@ -20,7 +21,7 @@ const lines = (name: MoreName, bars = BARS, values = usual(name)) => moreLines(n
 /** Those that take another first value, by the bar from which on that has faded: a mean of averages has no agreed beginning. */
 const FADED: Partial<Record<MoreName, number>> = { keltner: 100, pmo: 140, sar: 10, vidya: 90, mcginley: 90, superSmoother: 20, schaff: 110, klinger: 120, laguerre: 30 };
 /** They begin elsewhere: here all lines of one begin together, or the first bar without a move has no value. */
-const BEGINS = new Set<MoreName>(["kama", "stochRsi", "obv", "ichimoku", "chandeKroll", "alligator", "pmo", "vigor", "williamsAd", "kdj", "smi", "klinger", "laguerre"]);
+const BEGINS = new Set<MoreName>(["kama", "stochRsi", "obv", "ichimoku", "chandeKroll", "alligator", "pmo", "vigor", "williamsAd", "kdj", "smi", "klinger", "laguerre", "mama"]);
 
 for (const source of ["talib", "other", "pandas"] as const) test(`the numbers are those of ${{ talib: "TA-Lib", other: "a second library", pandas: "a third" }[source]}`, () => {
   for (const [key, [from, ...expected]] of Object.entries(made[source])) {
@@ -76,6 +77,17 @@ test("every number is one, with the smallest and the largest settings, on few ba
   }
 });
 
+test("after a day that falls or jumps far each value is a number within its scale, and McGinley's stays by the price", () => {
+  for (const by of [0.05, 0.3, 0.4, 0.7, 3, 20]) {
+    const bars = BARS.map((b, i) => (i < 100 ? b : { ...b, open: b.open * by, high: b.high * by, low: b.low * by, close: b.close * by }));
+    for (const name of NAMES) for (const values of [usual(name), KINDS[name].inputs.map((i) => i.min)]) {
+      const [low, high] = KINDS[name].scale ?? [-Infinity, Infinity];
+      for (const line of lines(name, bars, values)) assert.ok(line.values.every((v) => v === null || (Number.isFinite(v) && v > low - 1e-6 && v < high + 1e-6)), `${name} ${values.join("/")} at ${by}`);
+    }
+    if (by < 1) assert.ok(Math.abs(lines("mcginley", bars)[0]!.values.at(-1)! / bars.at(-1)!.close - 1) < 0.15, `McGinley at ${by}`);
+  }
+});
+
 test("as far beyond the bar before on both sides counts for neither, also where 10.3 less 10.1 isn't quite 0.2", () => {
   const day = (high: number, low: number): Bar => ({ time: "", open: low, high, low, close: low, volume: 1 });
   const both = Array.from({ length: 6 }, (_, i) => day(10.1 + 0.2 * i, 9.9 - 0.2 * i));
@@ -95,8 +107,10 @@ test("each strip's numbers have decimals enough to tell its bars apart, on a cal
   for (const name of NAMES.filter((n) => KINDS[n].pane)) {
     const { digits = 2 } = KINDS[name], values = lines(name)[0]!.values.filter((v) => v !== null), largest = Math.max(...values.map(Math.abs));
     assert.equal(digits === "amount", largest > 1e4, `${name}: ${largest}`);
-    if (digits !== "amount") assert.ok(Math.max(...values) - Math.min(...values) > 20 * 10 ** -digits, `${name}: ${digits} decimals`);
+    if (typeof digits === "number") assert.ok(Math.max(...values) - Math.min(...values) > 20 * 10 ** -digits, `${name}: ${digits} decimals`);
   }
+  // What is a thousand times as large in one stock as in another: thinly traded, usual, and at the largest.
+  assert.deepEqual([17_240_123, -64.5494, 6.197, 0.0714, 0.00000619, 0].map(threeDigits), ["17.2M", "-64.5", "6.20", "0.0714", "0.000006", "0"]);
   const calm = Array.from({ length: 130 }, (_, i) => ({ ...BARS[i]!, close: 50 + 0.4 * Math.sin(i / 5) + 0.01 * i }));
   for (const name of ["gravity", "trix"] as const) {
     const shown = new Set(lines(name, calm)[0]!.values.map((v) => v?.toFixed(KINDS[name].digits as number)));

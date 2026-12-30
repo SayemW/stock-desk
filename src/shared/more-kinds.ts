@@ -17,8 +17,8 @@ export interface MoreKind {
   only?: "day";
   /** What it needs beside high, low and close. A bar without it is passed over, and has no value. */
   needs?: "volume" | "open";
-  /** Its decimals, or "amount" for what is as large as a volume. Without it, it's written as a price. */
-  digits?: number | "amount";
+  /** Its decimals, "amount" for what is as large as a volume, or "three" for three digits wherever the point is. Without it, it's written as a price. */
+  digits?: number | "amount" | "three";
   /** One more way to average: its only setting is the length, and it looks at nothing but `close`, so it can be of any other price. */
   average?: true;
   /** Other words it's looked for by, which only the search knows. */
@@ -122,7 +122,8 @@ const TREND = {
   percentB: strip("Place within the bands (%B)", "%B", [length(20), times(2, "Deviations")], { marks: [1, 0], digits: 2, also: "Bollinger" }),
   adxr: strip("Average directional rating", "ADXR", [length(14)], { marks: [25], digits: 1, also: "ADX directional movement" }),
   aroonOscillator: strip("Aroon oscillator", "Aroon osc", [length(25)], { scale: [-100, 100], marks: [0] }),
-  choppiness: strip("Choppiness index", "CHOP", [length(14)], { scale: [0, 100], marks: [61.8, 38.2], also: "trend sideways" }),
+  // Over 100 for the days after a large gap.
+  choppiness: strip("Choppiness index", "CHOP", [length(14)], { digits: 1, marks: [61.8, 38.2], also: "trend sideways" }),
   efficiency: strip("Efficiency ratio", "ER", [length(10)], { scale: [0, 1], also: "Kaufman trend" }),
   verticalHorizontal: strip("Vertical horizontal filter", "VHF", [length(28)], { digits: 2, also: "trend" }),
   trendCorrelation: strip("Correlation with a straight trend", "CTI", [length(20)], { scale: [-1, 1], marks: [0.5, -0.5], also: "indicator" }),
@@ -148,8 +149,8 @@ const VOLUME = {
   nvi: strip("Negative volume index", "NVI", [], { needs: "volume", ...SUM, digits: 2 }),
   pvi: strip("Positive volume index", "PVI", [], { needs: "volume", ...SUM, digits: 2 }),
   klinger: strip("Klinger oscillator", "Klinger", [length(34, "Fast"), length(55, "Slow"), length(13, "Signal")], { marks: [0], needs: "volume", digits: "amount" }),
-  easeOfMovement: strip("Ease of movement", "EOM", [length(14)], { marks: [0], needs: "volume", digits: 2 }),
-  facilitation: strip("Market facilitation index", "MFI (Williams)", [], { needs: "volume", digits: 3, note: "How many dollars the price went for each million shares.", also: "BW" }),
+  easeOfMovement: strip("Ease of movement", "EOM", [length(14)], { marks: [0], needs: "volume", digits: "three" }),
+  facilitation: strip("Market facilitation index", "MFI (Williams)", [], { needs: "volume", digits: "three", note: "How many dollars the price went for each million shares.", also: "BW" }),
   relativeVolume: strip("Relative volume", "RVOL", [length(20)], { marks: [1], needs: "volume", digits: 2, also: "average" }),
   volumeRoc: strip("Rate of change of the volume, %", "VROC", [length(10)], { marks: [0], needs: "volume", digits: 2 }),
   // Without the volume, though its name has it from there.

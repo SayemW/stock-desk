@@ -6,7 +6,7 @@ import { sma, type Timeframe } from "./series.ts";
 export type Values = (number | null)[];
 export interface Candle { open?: number; high: number; low: number; close: number; partial?: boolean }
 /** What an indicator draws: its own line first, and those beside it. */
-export interface Line { values: Values; as: "main" | "side" | "columns" }
+export interface Line { values: Values; as: "main" | "side" | "columns" | "dots"; /** Where there are several. */ name?: string }
 
 export interface Indicator {
   kind: KindName;
@@ -22,9 +22,8 @@ export interface Indicator {
   width?: 2 | 3 | undefined;
 }
 
-/** The kinds a moving average can be of: they have the same settings, which are its length, the price, and whether it counts days. */
-export const AVERAGES: readonly KindName[] = ["sma", "ema"];
-export const isAverage = ({ kind }: Pick<Indicator, "kind">) => AVERAGES.includes(kind);
+/** Those an old list may have with a length alone. An average has three settings: its length, the price, and whether it counts days. */
+const WITH_LENGTH: readonly string[] = ["sma", "ema"];
 
 /** On from the start, in places of their own. */
 export const READY: readonly Indicator[] = [50, 200].map((length, i) => ({ kind: "sma", values: [length, 0, 1], color: 6 + i }));
@@ -41,7 +40,7 @@ const STRIPS = ["rsi", "macd", "atr"];
 function readOne({ kind, values, strip, paint, width }: Partial<Indicator>, color: number): Indicator | null {
   if (typeof kind !== "string" || !Array.isArray(values) || !values.every(Number.isFinite)) return null;
   return {
-    kind, values: isAverage({ kind }) ? [...values, 0, 0].slice(0, 3) : values, color,
+    kind, values: WITH_LENGTH.includes(kind) ? [...values, 0, 0].slice(0, 3) : values, color,
     ...((strip || STRIPS.includes(kind)) && { strip: true }), ...(/^#[0-9a-f]{6}$/i.test(String(paint)) && { paint }), ...((width === 2 || width === 3) && { width }),
   };
 }

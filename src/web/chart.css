@@ -38,6 +38,7 @@
 /* In a list, buttons have words again. */
 #titlebar .indicators button { padding: 1px 8px; font-size: 12px; border: 1px solid var(--line); color: var(--ink); }
 #titlebar .adds button { width: 100%; padding: 3px 4px; justify-content: space-between; border: 0; }
+.adds { max-height: 260px; overflow: auto; }
 .adds small { margin: 0; }
 #compare .indicators { width: 220px; }
 #compare .indicators input { width: 100%; margin: 0 0 6px; }

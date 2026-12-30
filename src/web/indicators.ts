@@ -1,15 +1,14 @@
 // The indicators' lines: over the prices, or in panes of their own between the volume and the figures.
-import { HistogramSeries, LineSeries, LineStyle, MismatchDirection, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
+import { LineSeries, MismatchDirection, type AutoscaleInfo, type IChartApi, type ISeriesApi, type Time } from "lightweight-charts";
 import { isPlain, plainLabel, plainLine, type Candle, type Indicator, type Line } from "../shared/lines.ts";
 import type { Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
-import { loadLater } from "./build.ts";
+import { beginIfGone, loadLater } from "./build.ts";
 import type { Own } from "./chart-colours.ts";
 import { el, price } from "./format.ts";
 import { colourOf, swatch } from "./line-colours.ts";
 import { nearest } from "./near.ts";
 
-const COLUMNS = "#b9bbc2";
 /** Prices and volume come first. */
 const FIRST_PANE = 2;
 
@@ -22,9 +21,16 @@ type Colors = { text: string } & Pick<Own, "short" | "long">;
 interface Drawn { indicator: Indicator; lines: Line[]; series: Series[]; early: boolean }
 
 /** All there is to know of the others than the plain averages, which are only loaded once somebody has one. Until then its strip stands empty. */
-let others: typeof import("../shared/indicators.ts") | null = null;
-/** Whether they've come with it, because one of these asks for them. */
-export const loadOthers = async (chosen: readonly Indicator[]) => !others && !chosen.every(isPlain) && !!(others = (await loadLater()).lines);
+let others: typeof import("./other-lines.ts") | null = null;
+/** Whether something has come with it, because one of these asks for it. */
+export async function loadOthers(chosen: readonly Indicator[]): Promise<boolean> {
+  if (chosen.every(isPlain)) return false;
+  const came = !others;
+  others ??= (await loadLater()).lines;
+  return await others.loadMore(chosen).catch(beginIfGone) || came;
+}
+/** Whether it can't be worked out: not yet, or because only a newer page knows it. */
+const early = (indicator: Indicator) => !isPlain(indicator) && !others?.canDraw(indicator);
 
 /**
  * What a line over the prices adds to their scale: nothing once it falls to zero or under, as wide
@@ -35,30 +41,12 @@ export function overZero(own: () => AutoscaleInfo | null): AutoscaleInfo | null 
   return info?.priceRange && info.priceRange.minValue > 0 ? info : null;
 }
 
-/** A series for each line, all in the pane at `place`. */
-function addSeries(chart: IChartApi, { strip: pane }: Indicator, lines: readonly Line[], place: number): Series[] {
-  const quiet = { priceLineVisible: false, lastValueVisible: false, ...(pane ? {} : { autoscaleInfoProvider: overZero }) };
-  return lines.map(({ as }): Series => {
-    if (as === "columns") return chart.addSeries(HistogramSeries, { ...quiet, color: COLUMNS }, place);
-    return chart.addSeries(LineSeries, {
-      ...quiet, lineStyle: as === "side" ? LineStyle.Dashed : LineStyle.Solid,
-      lastValueVisible: !!pane && as === "main", crosshairMarkerVisible: false,
-    }, place);
-  });
-}
+const QUIET = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: overZero };
 
 /** Moves a line's value at the latest bar, where it has one. */
 export function moveEnd(series: Series, time: Time | string, values: readonly (number | null)[]) {
   const value = values.at(-1);
   if (value != null) series.update({ time: time as Time, value });
-}
-
-/** The pane's own scale: the chart's is logarithmic, which has no zero. Some kinds always show all of theirs. */
-function setScale(series: Series, kind: Indicator["kind"], color: string) {
-  series.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0.1 } });
-  const { scale, marks = [] } = others?.kindOf(kind) ?? {};
-  if (scale) series.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: scale[0], maxValue: scale[1] } }), priceFormat: { type: "price", precision: 1, minMove: 0.1 } });
-  for (const at of marks) series.createPriceLine({ price: at, color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: "" });
 }
 
 /** Its lines in the colour and as thick as was chosen. */
@@ -70,18 +58,17 @@ function dress({ indicator, lines, series }: Drawn, colors: Colors) {
 /** Whether two draw the same but for what they're worked out from. */
 const isAlike = (a: Indicator, b: Indicator) => a.color === b.color && a.kind === b.kind;
 
-/** An indicator's values at a bar, for the legend; nothing for a line over the prices that has none there. */
-function describe({ indicator, lines }: Drawn, at: number, { colors, timeframe }: { colors: Colors; timeframe: Timeframe | "" }): HTMLElement[] {
-  const unit = others?.unitOf(indicator), show = (value: number | null | undefined) => (value == null ? "—" : unit === undefined ? price(value) : `${value.toFixed(1)}${unit}`);
-  const values = lines.filter((line) => line.as !== "columns").map((line) => line.values[at]);
-  if (!indicator.strip && values.every((value) => value == null)) return [];
+/** An indicator's name and values at a bar, for the legend; nothing for a line over the prices that has none there. */
+function describe({ indicator, lines, early }: Drawn, at: number, { colors, timeframe }: { colors: Colors; timeframe: Timeframe | "" }): HTMLElement[] {
+  if (early) return [];
+  const value = lines[0]?.values[at];
+  const words = !isPlain(indicator) ? others!.wordsOf(indicator, lines, at, timeframe) : value == null ? "" : `${plainLabel(indicator, timeframe)}  ${price(value)}`;
+  if (!words) return [];
   const part = el("span", "", { class: "indicator" });
-  part.append(swatch(colourOf(indicator, colors)), `${isPlain(indicator) ? plainLabel(indicator, timeframe) : others!.labelOf(indicator, timeframe)}  ${values.map(show).join(" / ")}`);
+  part.append(swatch(colourOf(indicator, colors)), words);
   return [part];
 }
 
-/** Whether it can't be worked out: not yet, or because only a newer page knows it. */
-const early = (indicator: Indicator) => !isPlain(indicator) && !others?.isKnown(indicator);
 /** Those no longer chosen, or that were worked out and can't be yet, or the other way about; and all strips where they'd stand in another order, as they do after a reload. */
 function leaving(drawn: readonly Drawn[], chosen: readonly Indicator[]): Drawn[] {
   const stay = drawn.filter((d) => chosen.some((i) => isAlike(i, d.indicator) && d.early === early(i)));
@@ -111,14 +98,14 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
   function draw(indicator: Indicator, lines: Line[]): Drawn {
     const kept = drawn.find((d) => isAlike(d.indicator, indicator));
     if (kept) return { ...kept, indicator, lines };
-    const series = addSeries(chart, indicator, lines, indicator.strip ? chart.panes().length : 0);
+    const isEarly = early(indicator), place = indicator.strip ? chart.panes().length : 0;
+    const series = isPlain(indicator) || isEarly ? lines.map(() => chart.addSeries(LineSeries, QUIET, place)) : others!.addLines(chart, indicator, lines, { place, quiet: QUIET, text: colors.text });
     if (indicator.strip) {
-      setScale(series[0]!, indicator.kind, colors.text);
       // New ones come last, but over the figures. A pane's own `moveTo` fails until it has been painted.
       const place = FIRST_PANE + drawn.filter((d) => d.indicator.strip).length;
       for (let at = chart.panes().length - 1; at > place; at--) chart.swapPanes(at, at - 1);
     }
-    return { indicator, lines, series, early: early(indicator) };
+    return { indicator, lines, series, early: isEarly };
   }
 
   return {
@@ -151,7 +138,7 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
       }
     },
     /** The values at a bar, counted from the first one drawn. */
-    describe: (place: number): HTMLElement[] => drawn.flatMap((d) => (d.early ? [] : describe(d, place + hidden, { colors, timeframe }))),
+    describe: (place: number): HTMLElement[] => drawn.flatMap((d) => describe(d, place + hidden, { colors, timeframe })),
     /** The one whose line runs through a place on the prices or in a strip, `y` from the top of that pane. */
     at: (spot: Spot, pane = 0) => lineAt(chart, drawn, spot, pane),
   };

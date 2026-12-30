@@ -72,8 +72,9 @@ York Stock Exchange.
 - Layouts kept under a name, in the table's menu: chart type, indicators, timeframe, columns,
   the open side panel, and what was made smaller or put away.
 - One menu for every line on the chart, on every timeframe: the 50- and 200-day averages, and simple and exponential
-  averages, bands, RSI, MACD, average true range and average daily range to add. Each has its own settings, colour and
-  thickness, and strips keep the height you drag them to.
+  averages, bands, RSI, MACD, average true range and average daily range to add, with about a hundred more behind the
+  search: stochastic, ADX, VWAP, on-balance volume and others. Each has its own settings, colour and thickness, and
+  strips keep the height you drag them to.
 - Seeing everything as it was on a past day of the last year: prices, RS Ratings, tables, screens
   and reports, with only the figures that were out by then.
 
