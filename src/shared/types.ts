@@ -95,8 +95,10 @@ export interface Period {
   epsEstimated?: true;
   /** There where `eps` is of one share, as filed, and the receipt for it has split since, first on this day: no report tells whether the shares were split too. */
   beforeSplit?: string;
+  /** Not filed either, but close enough to what is to stand beside it: the filed profit over the filed average number of shares. */
+  epsWorkedOut?: true;
   /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too and as first given, and the official figures. */
-  adjusted?: { before: number; /** The day its release came out. */ filed: string } & Pick<Period, "eps" | "epsChange" | "epsFromLoss" | "epsEstimated">;
+  adjusted?: { before: number; /** The day its release came out. */ filed: string } & Pick<Period, "eps" | "epsChange" | "epsFromLoss" | "epsEstimated" | "epsWorkedOut">;
   salesDerived: boolean;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;

@@ -9,6 +9,8 @@ export interface Value {
   end: string;
   val: number;
   derived: boolean;
+  /** Not filed, but the profit over the average number of shares; and so what is a difference with such a figure. */
+  workedOut?: true;
   /** Not on the same footing as the shorter periods within it, so that no quarter comes from it. */
   apart?: true;
   /** The class of shares it is of, where more than one is listed: no difference is taken between two classes, or one and the whole company. */
@@ -67,7 +69,10 @@ export function withDerivedQuarters(values: Value[]): Value[] {
       const before = totals[i - 1]!;
       const after = totals[i]!;
       const next = new Date(Date.parse(before.end) + DAY).toISOString().slice(0, 10);
-      const quarter: Value = { start: next, end: after.end, val: round(after.val - before.val), derived: true, ...(after.beforeSplit && { beforeSplit: after.beforeSplit }) };
+      const quarter: Value = {
+        start: next, end: after.end, val: round(after.val - before.val), derived: true,
+        ...(after.beforeSplit && { beforeSplit: after.beforeSplit }), ...((before.workedOut || after.workedOut) && { workedOut: true as const }),
+      };
       if (isQuarter(quarter) && !quarters.has(after.end)) quarters.set(after.end, quarter);
     }
   }

@@ -45,11 +45,11 @@ whatever the industry, but only where no quarter of the company has a figure tha
 earnings and anything before taxes, per unit or paid out don't count.
 Elsewhere it's diluted GAAP earnings per share from SEC filings, including one-off items.
 An asterisk marks an amount derived from a full year and earlier quarters. A tilde marks
-an estimate from profit attributable to common shares and the share count. Where a company files EPS for each class of
+an estimate from profit attributable to common shares and the share count, or a figure that rests on one. Where a company files EPS for each class of
 shares alone, the app takes the one of the class that the report's cover names beside the stock's
 symbol, from the report's own file; that is filed EPS, not an estimate. These files are read for the newest six reports.
 For periods they lack, the app divides the profit for common shares by the average number of shares, both as filed,
-if that comes within 5% of the filed EPS for the latest period that has both. These have no mark of their own yet.
+if that comes within 5% of the filed EPS for the latest period that has both. A tilde marks these too.
 A company that gets a new parent keeps its figures: while SEC has the ticker under neither, or the new parent hasn't
 filed any accounts, they're those of the one company of exactly that name that has lost its ticker and announced results
 in the last 200 days. From the parent's first report on, the two have to agree.
