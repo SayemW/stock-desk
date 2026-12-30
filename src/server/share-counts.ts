@@ -87,8 +87,9 @@ function wrong(info: SymbolInfo, count: Count | null): string | null {
   return unlike(info, count.currency) ?? (usualVolume(info.symbol) > count.shares ? "more traded in a day" : null);
 }
 
+/** Of its last whole day. */
 function lastClose(symbol: string): number | null {
-  const row = db.prepare("SELECT json_extract(bars, '$[#-1].close') AS close FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+  const row = db.prepare("SELECT json_extract(bars, iif(json_extract(bars, '$[#-1].partial'), '$[#-2].close', '$[#-1].close')) AS close FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
   return row?.close ? Number(row.close) : null;
 }
 
