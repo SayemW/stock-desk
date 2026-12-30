@@ -283,6 +283,7 @@ stock.strengthBefore[].date: string
 stock.strengthBefore[].rank: null | number
 stock.symbol: string
 stock.unrated?: string
+stock.wasCut?: boolean
 stock.updated: null | string
 stock.yahooCount?.day: string
 stock.yahooCount?.shares: number
