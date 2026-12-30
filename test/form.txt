@@ -114,6 +114,7 @@ stock.company.counts?[].shares: number
 stock.company.counts?[].until?: string
 stock.company.currency?: string
 stock.company.industry: string
+stock.company.isPerShare?: boolean
 stock.company.quarters[].adjusted?.before: number
 stock.company.quarters[].adjusted?.eps: null | number
 stock.company.quarters[].adjusted?.epsChange: null | number
@@ -122,6 +123,7 @@ stock.company.quarters[].adjusted?.epsFromLoss?: boolean
 stock.company.quarters[].adjusted?.epsWorkedOut?: boolean
 stock.company.quarters[].adjusted?.filed: string
 stock.company.quarters[].announced: null | string
+stock.company.quarters[].beforeSplit?: string
 stock.company.quarters[].common?: number
 stock.company.quarters[].end: string
 stock.company.quarters[].eps: null | number
@@ -178,6 +180,7 @@ stock.company.years[].adjusted?.epsFromLoss?: boolean
 stock.company.years[].adjusted?.epsWorkedOut?: boolean
 stock.company.years[].adjusted?.filed: string
 stock.company.years[].announced: null | string
+stock.company.years[].beforeSplit?: string
 stock.company.years[].common?: number
 stock.company.years[].end: string
 stock.company.years[].eps: null | number
@@ -236,6 +239,7 @@ stock.older.quarters.adjusted?.*.epsFromLoss?: boolean
 stock.older.quarters.adjusted?.*.epsWorkedOut?: boolean
 stock.older.quarters.adjusted?.*.filed: string
 stock.older.quarters.announced[]: null | number
+stock.older.quarters.beforeSplit?.*: string
 stock.older.quarters.days[]: null | number
 stock.older.quarters.end[]: string
 stock.older.quarters.epsChange[]: null | number
@@ -253,6 +257,7 @@ stock.older.years.adjusted?.*.epsFromLoss?: boolean
 stock.older.years.adjusted?.*.epsWorkedOut?: boolean
 stock.older.years.adjusted?.*.filed: string
 stock.older.years.announced[]: null | number
+stock.older.years.beforeSplit?.*: string
 stock.older.years.days[]: null | number
 stock.older.years.end[]: string
 stock.older.years.epsChange[]: null | number
