@@ -142,13 +142,12 @@ test("a share count from years ago gives way to the one in the latest earnings p
   assert.equal(sharesOutstanding({ facts: { dei: data.facts.dei } }, [], today), null);
 });
 
-test("a share count filed before a split is put on today's shares, a later one left as it is, and one of before it that was filed after it isn't used", () => {
+test("a share count filed before a split is put on today's shares, and a later one left as it is", () => {
   const today = Date.parse("2026-12-22");
-  const counted = (filed: string, end = "2026-11-02") => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end, val: 14_191_136, filed }] } } } } });
+  const counted = (filed: string) => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-11-02", val: 14_191_136, filed }] } } } } });
   const splits = [{ date: "2024-05-01", ratio: 3 }, { date: "2026-12-08", ratio: 0.125 }];
   assert.equal(sharesOutstanding(counted("2026-11-04"), splits, today), 1_773_892);
-  assert.equal(sharesOutstanding(counted("2026-12-09", "2026-12-08"), splits, today), 14_191_136);
-  assert.equal(sharesOutstanding(counted("2026-12-09"), splits, today), null, "nothing tells which shares it's on");
+  assert.equal(sharesOutstanding(counted("2026-12-09"), splits, today), 14_191_136);
 });
 
 test("share counts are kept for each report, newest last", () => {

@@ -111,14 +111,11 @@ const REPORT = /^10-[KQ]T?(?:\/A)?$/;
 /** The day whose number of shares a fact tells: for an average, the middle of its period. */
 const middle = ({ start, end }: Fact) => (Date.parse(start ?? end) + Date.parse(end)) / 2;
 
-/** On a cover, a number of before a split can be on the shares of before or after it when the report came after. The accounts have to be on those of after. */
-const isUnclear = (f: Fact, splits: readonly Split[]) => !f.start && splits.some((s) => s.date > f.end && s.date <= f.filed);
-
 /** The number of shares by each day's reports: the one on the cover, or else the first tag's that there is, for the latest and shortest period. */
-function byReport(data: CompanyFacts, splits: readonly Split[], today: number): Fact[] {
+function byReport(data: CompanyFacts, today: number): Fact[] {
   const found = new Map<string, Fact>(), age = (f: Fact) => today - Date.parse(f.end);
   for (const tag of SHARES_TAGS) {
-    const list = filed(data, tag, "shares").filter((f) => f.val > 0 && REPORT.test(f.form ?? "10-Q") && age(f) >= 0 && age(f) <= COUNTS_FOR && !isUnclear(f, splits));
+    const list = filed(data, tag, "shares").filter((f) => f.val > 0 && REPORT.test(f.form ?? "10-Q") && age(f) >= 0 && age(f) <= COUNTS_FOR);
     list.sort((a, b) => a.end.localeCompare(b.end) || (a.start ?? "").localeCompare(b.start ?? ""));
     for (const [day, fact] of new Map(list.map((f) => [f.filed, f]))) if (!found.has(day)) found.set(day, fact);
   }
@@ -132,7 +129,7 @@ function byReport(data: CompanyFacts, splits: readonly Split[], today: number): 
  * A count filed before a split is put on today's shares, as prices are.
  */
 export function shareCounts(data: CompanyFacts, splits: readonly Split[], today = Date.now()): ShareCount[] {
-  const counts = byReport(data, splits, today).map(({ filed: from, val }) => ({ from, shares: Math.round(val * sharesSince(splits, from)) }));
+  const counts = byReport(data, today).map(({ filed: from, val }) => ({ from, shares: Math.round(val * sharesSince(splits, from)) }));
   // An older count filed again later, in an amended report, was no news by then.
   return counts.filter((count, i) => counts.slice(i + 1).every((later) => later.from > count.from));
 }
