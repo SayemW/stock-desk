@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { allCompanies, companyStatus, downloadCompanies, quarterlyGrowth } = await import("../src/server/companies.ts");
+const { allCompanies, companyStatus, downloadCompanies, quarterlyGrowth, storedCompany } = await import("../src/server/companies.ts");
 const { download } = await import("../src/server/bulk.ts");
 const { annualFigures, yearlyReturns } = await import("../src/server/financials.ts");
 const { shareCounts } = await import("../src/server/facts.ts");
@@ -217,6 +217,23 @@ test("figures read the old way are fetched again without waiting a day", async (
   assert.equal(fetched, 1);
   db.prepare("UPDATE companies SET filed = 'x []' WHERE symbol = 'OLD'").run();
   await downloadCompanies(["OLD"], { source, each: 0 });
+  assert.equal(fetched, 2);
+});
+
+test("a company with covers left to read is read again the next day, not twice in a night", async () => {
+  let fetched = 0;
+  const source = {
+    oldSplits: async () => [],
+    state: async () => ({ cik: 1, sic: "1", industry: "", latest: "x y" }),
+    record: async () => ({ quarters: [], years: [], annual: {} as never, shares: 1, trailing: none, trailing5: none, annuals: [], counts: [], unread: ++fetched === 1 }),
+  };
+  const night = (since: number) => downloadCompanies(["LEFT"], { source, each: 0, since });
+  await night(Date.now() - 1000);
+  await night(Date.now() - 1000);
+  assert.equal(fetched, 1);
+  assert.ok(!("unread" in storedCompany("LEFT")!));
+  await night(Date.now() + 1000);
+  await night(Date.now() + 1000);
   assert.equal(fetched, 2);
 });
 

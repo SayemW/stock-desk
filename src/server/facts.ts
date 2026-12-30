@@ -111,28 +111,35 @@ const REPORT = /^10-[KQ]T?(?:\/A)?$/;
 /** The day whose number of shares a fact tells: for an average, the middle of its period. */
 const middle = ({ start, end }: Fact) => (Date.parse(start ?? end) + Date.parse(end)) / 2;
 
-/** The day of the last cover that was read from a report's own file. The report after it is in SEC's data some days before its own file is read: until then its average, which may leave a class out, says nothing. */
-const lastRead = (data: CompanyFacts) => filed(data, SHARES_TAGS[0]!, "shares").filter((f) => f.byClass).map((f) => f.filed).sort().at(-1) ?? "9999";
+/** The facts of one tag that say how many shares there were in the last two years, the latest of them last. */
+function recentCounts(data: CompanyFacts, tag: string, today: number): Fact[] {
+  const age = (f: Fact) => today - Date.parse(f.end);
+  const facts = filed(data, tag, "shares").filter((f) => f.val > 0 && REPORT.test(f.form ?? "10-Q") && age(f) >= 0 && age(f) <= COUNTS_FOR);
+  // Of those ending last, the one filed last: the shortest period where a report gives two.
+  facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? ""));
+  return facts.length && age(facts.at(-1)!) <= SHARES_FOR ? facts : [];
+}
 
-/** The number of shares by each day's reports: the one on the cover, or else the first tag's that there is, for the latest and shortest period. */
-function byReport(data: CompanyFacts, today: number): Fact[] {
-  const found = new Map<string, Fact>(), age = (f: Fact) => today - Date.parse(f.end), until = lastRead(data);
-  for (const tag of SHARES_TAGS) {
-    const list = filed(data, tag, "shares").filter((f) => f.val > 0 && REPORT.test(f.form ?? "10-Q") && age(f) >= 0 && age(f) <= COUNTS_FOR && (tag === SHARES_TAGS[0] || f.filed <= until));
-    list.sort((a, b) => a.end.localeCompare(b.end) || (a.start ?? "").localeCompare(b.start ?? ""));
-    for (const [day, fact] of new Map(list.map((f) => [f.filed, f]))) if (!found.has(day)) found.set(day, fact);
-  }
-  const all = [...found.values()].sort((a, b) => middle(a) - middle(b) || a.filed.localeCompare(b.filed));
-  return all.length && age(all.at(-1)!) <= SHARES_FOR ? all : [];
+/** All from covers, or all averages, whichever tell of the latest day: never both, as an average may leave a class out. A cover read from a
+ * report's own file goes before any average: that of the report after it is in SEC's data some days before its own file is read. */
+function ofOneKind(data: CompanyFacts, today: number): Fact[] {
+  const lists = SHARES_TAGS.map((tag) => recentCounts(data, tag, today)), day = (list: readonly Fact[]) => (list.length ? middle(list.at(-1)!) : 0);
+  return lists[0]!.some((f) => f.byClass) ? lists[0]! : lists.reduce((best, list) => (day(list) > day(best) ? list : best));
 }
 
 /**
- * The number of shares by each report of the last two years, newest last: the one on its cover. Where that gives none,
- * it's the average number in earnings per share. Empty when none is recent.
+ * The number of shares by each report of the last two years, newest last: the one on its cover. For a company whose covers
+ * give none, or none lately, they are the average numbers in earnings per share. Empty when none is recent.
  * A count filed before a split is put on today's shares, as prices are.
  */
 export function shareCounts(data: CompanyFacts, splits: readonly Split[], today = Date.now()): ShareCount[] {
-  const counts = byReport(data, today).map(({ filed: from, val }) => ({ from, shares: Math.round(val * sharesSince(splits, from)) }));
+  const latest = new Map<string, ShareCount>();
+  for (const { filed: from, val } of ofOneKind(data, today)) {
+    // Set again at the end, to stay in the order of what they count.
+    latest.delete(from);
+    latest.set(from, { from, shares: Math.round(val * sharesSince(splits, from)) });
+  }
   // An older count filed again later, in an amended report, was no news by then.
+  const counts = [...latest.values()];
   return counts.filter((count, i) => counts.slice(i + 1).every((later) => later.from > count.from));
 }

@@ -1,13 +1,13 @@
 // Company figures from SEC filings.
 import { SEC, SEC_CONTACT, USER_AGENT } from "./config.ts";
-import { cached } from "./db.ts";
+import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { ACCOUNTS, shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, hasBusiness, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { classesIn } from "./class-eps.ts";
 import { factsIn, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
 import { coverSum } from "./cover-count.ts";
-import { ownFiles, withClassEps, withCover, withOwnFiles } from "./own-files.ts";
+import { ownFiles, withClassEps, withCovers, withOwnFiles, type Covers } from "./own-files.ts";
 import { onItsShares } from "./receipt-splits.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
@@ -312,14 +312,28 @@ export async function textOfOwnFile(url: string): Promise<string> {
   }
 }
 
+/** What was filed doesn't change, so a cover is read once. Of all that a file has only the sum of its classes is kept. */
+const coverKey = ({ accn }: Report) => `cover:1:${accn}`;
+const keepCover = (report: Report, find: () => Promise<CompanyFacts>) => cached(coverKey(report), Infinity, find);
+const coverFiles: Covers = {
+  kept: (report) => lastCached(coverKey(report)),
+  read: (report, { cik, url }) => keepCover(report, async () => {
+    ownFiles.covers++;
+    const text = await textOfOwnFile(url);
+    return coverSum(text, cik, classesIn(text, cik, report), report);
+  }),
+};
+
 /** A file has some megabytes, what is taken from it far less; and it never changes. */
 const readOwnFile = (report: Report, { cik, url }: OwnFile) =>
-  cached(`report:3:${report.accn}`, 90 * 24 * HOUR, async () => {
+  cached(`report:2:${report.accn}`, 90 * 24 * HOUR, async () => {
     ownFiles.read++;
     const text = await textOfOwnFile(url), found = factsIn(text, cik, report);
     if (!ACCOUNTS.some((names) => found.facts?.[names])) ownFiles.empty++;
     const classes = classesIn(text, cik, report);
-    return { ...found, classes, cover: coverSum(text, cik, classes, report) };
+    // The same file would else be asked for again.
+    await keepCover(report, async () => coverSum(text, cik, classes, report));
+    return { ...found, classes };
   });
 
 /** The company's number, remembered for a week; a miss for an hour. One without a ticker is looked for again the next day, as a new parent may have it by then; where nothing else is found it stays for its week. */
@@ -360,7 +374,7 @@ const QUARTERS = 9, YEARS = 6;
 export async function companyRecord(symbol: string, cik: number, splits: Split[], since?: string) {
   const { facts: own, announcements, reports, interims } = await withPredecessor(cik, symbol, await fetchFacts(cik));
   const joint = await withOwnFiles(await withJointReports(own, reports, fetchFacts), [...reports, ...interims], readOwnFile);
-  const all = await withCover(await withClassEps(joint, reports, symbol, readOwnFile), reports, readOwnFile), facts = since ? withoutShares(all, since) : all;
+  const { facts: all, unread } = await withCovers(await withClassEps(joint, reports, symbol, readOwnFile), reports, coverFiles), facts = since ? withoutShares(all, since) : all;
   const on = await onItsShares(symbol, facts, splits), { quarters, years, currency, missing } = financials(on.facts, on.splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {
@@ -373,6 +387,6 @@ export async function companyRecord(symbol: string, cik: number, splits: Split[]
     annual: annualFigures(facts, years.findLast((y) => y.eps !== null || y.sales !== null)?.end),
     shares: counts.at(-1)?.shares ?? null,
     counts,
-    older: { quarters: quarters.slice(0, -QUARTERS), years: years.slice(0, -YEARS), missing },
+    unread, older: { quarters: quarters.slice(0, -QUARTERS), years: years.slice(0, -YEARS), missing },
   };
 }

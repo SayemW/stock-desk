@@ -5,7 +5,7 @@ import type { Company, ShareCount, Split } from "./types.ts";
  * With fewer shares in public hands than this no American exchange keeps a stock: the lowest limit is that of NYSE American
  * (Company Guide 1003(b)); Nasdaq has 500,000 and NYSE 600,000. Less is what a company was founded with, as 1 or 100.
  */
-const FEWEST = 200_000;
+export const FEWEST = 200_000;
 
 /** Each count with the day of the next reverse split: most such companies sell new shares around it, and the old number divided by it was over a quarter off for more than half of them. */
 export function untilSplit(company: Company, splits: readonly Split[]): Company {

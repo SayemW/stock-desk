@@ -1,10 +1,12 @@
 // The number of shares on a report's cover, where it's given for each class alone.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classesIn, type Classes } from "../src/server/class-eps.ts";
+import { classesIn } from "../src/server/class-eps.ts";
 import { coverSum, withoutCover } from "../src/server/cover-count.ts";
-import { withCover } from "../src/server/own-files.ts";
-import { shareCounts } from "../src/server/facts.ts";
+import { olderCovers, withCovers } from "../src/server/own-files.ts";
+import { shareCounts, type CompanyFacts } from "../src/server/facts.ts";
+import type { Report } from "../src/server/financials.ts";
+import type { Split } from "../src/shared/types.ts";
 import { HttpError } from "../src/server/fetch.ts";
 import { byRow, COVER_ROWS, unfitRows } from "../src/server/cover-rows.ts";
 
@@ -58,40 +60,74 @@ test("a cover that gives only a class that isn't listed is no number of the comp
   assert.deepEqual([read([[[B], 138]], [], { listed }), read([[[A], 100]], [], { listed })?.[0]!.val, read([[[A], 100], [[B], 138]], [], { listed })?.[0]!.val], [undefined, 100, 238]);
 });
 
-const REPORTS = ["2026-11-05", "2026-08-05", "2026-05-05"].map((filed, i) => {
+const REPORTS = ["2026-11-05", "2026-08-05", "2026-05-05", "2026-02-20"].map((filed, i) => {
   const accn = `0-26-${5 - i}`;
-  return { accn, form: "10-Q", end: ["2026-09-30", "2026-06-30", "2026-03-31"][i]!, filed, file: { cik: 7, url: accn } };
+  return { accn, form: i === 3 ? "10-K" : "10-Q", end: ["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31"][i]!, filed, file: { cik: 7, url: accn } };
 });
-const [LAST, BEFORE] = REPORTS as [typeof REPORTS[number], typeof REPORTS[number]];
+type One = typeof REPORTS[number];
+const [LAST, BEFORE, SPRING, YEAR] = REPORTS as [One, One, One, One];
+const coverFact = ({ accn, form, end, filed }: One, val: number): CompanyFacts => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end, val, accn, form, filed, byClass: true }] } } } } });
 
-test("the newest report is read for it, and the one before if need be, unless SEC's data has its number", () => {
+test("of the last eight reports those are read whose number SEC's data lacks, the newest first", () => {
   const given = (accn: string) => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: "2026-07-30", val: 1, filed: "2026-08-05", accn }] } } } } });
-  assert.deepEqual([withoutCover(given(BEFORE.accn), REPORTS), withoutCover(given(LAST.accn), REPORTS), withoutCover({}, REPORTS), withoutCover({}, [{ ...LAST, form: "20-F" }])], [[LAST], [], [LAST, BEFORE], []]);
+  assert.deepEqual([withoutCover(given(BEFORE.accn), REPORTS), withoutCover({}, [{ ...LAST, form: "20-F" }])], [[LAST, SPRING, YEAR], []]);
+  assert.equal(withoutCover({}, Array.from({ length: 12 }, (_, i) => ({ ...LAST, accn: `${i}` }))).length, 8);
 });
 
-/** The number of shares shown when SEC's data has the averages of these reports, `known` are listed, and these files can be had: their covers' sums, or null for one that gives none. */
-async function shown(averages: [typeof LAST, number][], known: typeof REPORTS, files: Record<string, number | null>) {
-  const data = { facts: { "us-gaap": { WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: averages.map(([{ accn, form, end, filed }, val]) => ({ start: `${end.slice(0, 5)}0${Number(end.slice(5, 7)) - 2}-01`, end, val, accn, form, filed })) } } } } };
-  const all = await withCover(data, known, async ({ accn, form, end, filed }) => {
-    const val = files[accn];
-    if (val === undefined) throw new HttpError(404, accn);
-    return { classes: { facts: {}, cover: {} } as Classes, cover: val === null ? {} : { facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end, val, accn, form, filed, byClass: true }] } } } } } };
-  });
-  return shareCounts(all, [], Date.parse("2026-11-07")).at(-1)?.shares;
-}
+/** What a file gives: its cover's sum, null for none, or an error in its place. */
+type Files = Record<string, number | null | Error>;
+const files = (all: Files, kept: Files = {}) => {
+  const asked: string[] = [], sum = (r: Report, val: number | null) => (val === null ? {} : coverFact(r as One, val));
+  return { asked, kept: (r: Report) => (r.accn in kept ? sum(r, kept[r.accn] as number | null) : null), read: async (r: Report) => {
+    asked.push(r.accn);
+    const val = r.accn in all ? all[r.accn]! : new HttpError(404, r.accn);
+    if (val instanceof Error) throw val;
+    return sum(r, val);
+  } };
+};
+const averages = (list: [One, number][]): CompanyFacts => ({ facts: { "us-gaap": { WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: list.map(([{ accn, form, end, filed }, val]) => ({ start: `${end.slice(0, 5)}0${Number(end.slice(5, 7)) - 2}-01`.replace("010-", "10-"), end, val, accn, form, filed })) } } } } });
+const TODAY = Date.parse("2026-11-07");
+const shares = (facts: CompanyFacts, splits: Split[] = []) => shareCounts(facts, splits, TODAY).map((c) => c.shares);
+const numbers = async (data: CompanyFacts, known: One[], covers: ReturnType<typeof files>) => shares((await withCovers(data, known, covers)).facts);
+const ALL: Files = { [YEAR.accn]: 590, [SPRING.accn]: 600, [BEFORE.accn]: 606, [LAST.accn]: 610 };
+
+test("a company's counts are all from covers or all averages", async () => {
+  const data = averages([[YEAR, 120], [SPRING, 125], [BEFORE, 130], [LAST, 132]]);
+  assert.deepEqual(await numbers(data, REPORTS, files(ALL)), [590, 600, 606, 610]);
+  assert.deepEqual(await numbers(data, REPORTS, files({ ...ALL, [SPRING.accn]: null })), [590, 606, 610], "one that gives no sum is left out");
+  const none = files({ ...ALL, [LAST.accn]: null });
+  assert.deepEqual([await numbers(data, REPORTS, none), none.asked], [[120, 125, 130, 132], [LAST.accn]], "the newest gives none: the older ones aren't asked for");
+});
 
 test("a new report whose own file isn't read yet leaves the number of the cover before", async () => {
-  const both: [typeof LAST, number][] = [[BEFORE, 130], [LAST, 132]], covers = { [BEFORE.accn]: 606, [LAST.accn]: 610 };
-  assert.equal(await shown([[BEFORE, 130]], REPORTS.slice(1), covers), 606, "before the new report");
-  assert.equal(await shown(both, REPORTS.slice(1), covers), 606, "its average is there, and it isn't listed");
-  assert.equal(await shown(both, REPORTS, { [BEFORE.accn]: 606 }), 606, "it's listed, and its file can't be had");
-  assert.equal(await shown(both, REPORTS, covers), 610, "its file is there");
+  const both = averages([[BEFORE, 130], [LAST, 132]]), known = REPORTS.slice(0, 2), before = files({ [BEFORE.accn]: 606 });
+  assert.deepEqual(await numbers(averages([[BEFORE, 130]]), [BEFORE], before), [606], "before the new report");
+  assert.deepEqual(await numbers(both, [BEFORE], before), [606], "its average is there, and it isn't listed");
+  assert.deepEqual(await numbers(both, known, before), [606], "it's listed, and its file can't be had");
+  assert.deepEqual(await numbers(both, known, files(ALL)), [606, 610], "its file is there");
+  assert.deepEqual(await numbers(both, [BEFORE], files({ [BEFORE.accn]: null })), [130, 132], "no cover ever gave a sum: the new average counts at once");
 });
 
-test("where no cover gives a sum, the new report's average counts at once", async () => {
-  const both: [typeof LAST, number][] = [[BEFORE, 130], [LAST, 132]];
-  assert.equal(await shown(both, REPORTS.slice(1), { [BEFORE.accn]: null }), 132);
-  assert.equal(await shown(both, REPORTS, { [BEFORE.accn]: 606, [LAST.accn]: null }), 132, "the new cover was read, and has none");
+test("covers from before and after a split are all on today's shares", async () => {
+  const { facts } = await withCovers({}, REPORTS, files({ [YEAR.accn]: 59, [SPRING.accn]: 60, [BEFORE.accn]: 606, [LAST.accn]: 610 }));
+  assert.deepEqual(shares(facts, [{ date: "2026-06-10", ratio: 10 }]), [590, 600, 606, 610]);
+  const back = await withCovers({}, REPORTS, files({ [YEAR.accn]: 5900, [SPRING.accn]: 6000, [BEFORE.accn]: 606, [LAST.accn]: 610 }));
+  assert.deepEqual(shares(back.facts, [{ date: "2026-06-10", ratio: 0.1 }]), [590, 600, 606, 610]);
+});
+
+test("a night that can't read all covers has the newest, and the next one reads on", async () => {
+  const data = averages([[YEAR, 120], [SPRING, 125], [BEFORE, 130], [LAST, 132]]);
+  const down = await withCovers(data, REPORTS, files({ ...ALL, [SPRING.accn]: new HttpError(502, "x"), [YEAR.accn]: new Error("offline") }));
+  assert.deepEqual([shares(down.facts), down.unread], [[606, 610], true]);
+  const gone = await withCovers(data, REPORTS, files({ ...ALL, [SPRING.accn]: new HttpError(404, "x") }));
+  assert.deepEqual([shares(gone.facts), gone.unread], [[590, 606, 610], false], "a file that isn't there isn't waited for");
+  await assert.rejects(withCovers(data, REPORTS, files({ ...ALL, [YEAR.accn]: new HttpError(403, "x") })), HttpError, "refused: the company stays as it was");
+  Object.assign(olderCovers, { since: Date.now(), spent: Infinity });
+  const late = files(ALL, { [SPRING.accn]: 600 }), first = await withCovers(data, REPORTS, late);
+  assert.deepEqual([shares(first.facts), first.unread, late.asked], [[600, 610], true, [LAST.accn]], "no time left: the newest, and what is kept");
+  Object.assign(olderCovers, { since: 0 });
+  const next = files(ALL, { [SPRING.accn]: 600, [LAST.accn]: 610 }), second = await withCovers(data, REPORTS, next);
+  assert.deepEqual([shares(second.facts), second.unread, next.asked], [[590, 600, 606, 610], false, [BEFORE.accn, YEAR.accn]]);
 });
 
 test("a class that a row names isn't counted, and a row that fits the cover no more is noticed", () => {

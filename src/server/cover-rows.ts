@@ -1,6 +1,6 @@
 // Companies whose cover counts more, or less, than the shares that have a part in the company. No figure tells: looked up
 // by hand in the report's text, with its own words and a source each. The number itself still comes from each new report.
-// A row added or changed needs `READING` one up, and the key of `readOwnFile` too.
+// A row added or changed needs `READING` one up, and `coverKey` in sec.ts too.
 
 interface CoverRow {
   cik: number;

@@ -54,9 +54,11 @@ export function coverSum(xml: string, cik: number, classes: Classes, { accn, for
   return factOf({ end, val: isWholeAmong(each, all) ? all / 2 : all, accn, form, filed });
 }
 
-/** The newest report, if SEC's data has no number of shares from its cover, and the one before for when the newest one's file can't be had yet. */
+/** As many as there are in two years: what a past day, a year's comparison and the estimates go by. */
+const REPORTS = 8;
+
+/** Those of the last two years' reports whose cover has no number of shares in SEC's data, newest first. */
 export function withoutCover(data: CompanyFacts, reports: readonly Report[]): Report[] {
-  const newest = reports.filter((r) => r.form.startsWith("10-")).sort((a, b) => b.filed.localeCompare(a.filed)).slice(0, 2);
-  const given = new Set((data.facts?.dei?.EntityCommonStockSharesOutstanding?.units.shares ?? []).map((f) => f.accn)), first = newest.findIndex((r) => given.has(r.accn));
-  return first < 0 ? newest : newest.slice(0, first);
+  const given = new Set((data.facts?.dei?.EntityCommonStockSharesOutstanding?.units.shares ?? []).map((f) => f.accn));
+  return reports.filter((r) => r.form.startsWith("10-")).sort((a, b) => b.filed.localeCompare(a.filed)).slice(0, REPORTS).filter((r) => !given.has(r.accn));
 }
