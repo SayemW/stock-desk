@@ -1,14 +1,16 @@
 // The chart's further indicators against numbers from elsewhere, for made-up bars (indicator-numbers.json, every fourth bar): `talib` is
-// TA-Lib 0.8.4, `other` the standard ones of lightweight-charts-indicators 0.30.0, for what TA-Lib doesn't have. A new version of the library has to pass.
+// TA-Lib 0.8.4, `other` the standard ones of lightweight-charts-indicators 0.30.0, for what TA-Lib doesn't have, and
+// `pandas` is pandas-ta-classic 0.9.0, for what neither has. A new version of the library has to pass.
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MORE_KINDS, moreLines, type MoreKind, type MoreName } from "../src/shared/more-indicators.ts";
+import { moreLines } from "../src/shared/more-indicators.ts";
+import { MORE_KINDS, type MoreKind, type MoreName } from "../src/shared/more-kinds.ts";
 import type { Bar } from "../src/shared/types.ts";
 
 type Numbers = Record<string, [from: number, ...values: number[]]>;
-const made = JSON.parse(readFileSync("test/indicator-numbers.json", "utf8")) as { bars: [number, number, number, number, number][]; talib: Numbers; other: Numbers };
+const made = JSON.parse(readFileSync("test/indicator-numbers.json", "utf8")) as { bars: [number, number, number, number, number][]; talib: Numbers; other: Numbers; pandas: Numbers };
 const BARS: Bar[] = made.bars.map(([open, high, low, close, volume], i) => ({ time: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), open, high, low, close, volume }));
 const NAMES = Object.keys(MORE_KINDS) as MoreName[], KINDS: Record<MoreName, MoreKind> = MORE_KINDS;
 const usual = (name: MoreName) => KINDS[name].inputs.map((i) => i.start);
@@ -16,11 +18,11 @@ const DAYS = BARS.map((_, i) => String(Math.floor(i / 20)));
 const lines = (name: MoreName, bars = BARS, values = usual(name)) => moreLines(name, bars, values, DAYS);
 
 /** Those that take another first value, by the bar from which on that has faded: a mean of averages has no agreed beginning. */
-const FADED: Partial<Record<MoreName, number>> = { keltner: 100, pmo: 140, sar: 10 };
+const FADED: Partial<Record<MoreName, number>> = { keltner: 100, pmo: 140, sar: 10, vidya: 90, mcginley: 90, superSmoother: 20, schaff: 110, klinger: 120, laguerre: 30 };
 /** They begin elsewhere: here all lines of one begin together, or the first bar without a move has no value. */
-const BEGINS = new Set<MoreName>(["kama", "stochRsi", "obv", "ichimoku", "chandeKroll", "alligator", "pmo", "vigor"]);
+const BEGINS = new Set<MoreName>(["kama", "stochRsi", "obv", "ichimoku", "chandeKroll", "alligator", "pmo", "vigor", "williamsAd", "kdj", "smi", "klinger", "laguerre"]);
 
-for (const source of ["talib", "other"] as const) test(`the numbers are those of ${source === "talib" ? "TA-Lib" : "a second library"}`, () => {
+for (const source of ["talib", "other", "pandas"] as const) test(`the numbers are those of ${{ talib: "TA-Lib", other: "a second library", pandas: "a third" }[source]}`, () => {
   for (const [key, [from, ...expected]] of Object.entries(made[source])) {
     const at = key.indexOf("."), name = (at < 0 ? key : key.slice(0, at)) as MoreName, line = lines(name).find((l) => l.name === (at < 0 ? "" : key.slice(at + 1)))!;
     const begins = line.values.findIndex((v) => v !== null), span = Math.max(...expected) - Math.min(...expected);
@@ -38,12 +40,15 @@ for (const source of ["talib", "other"] as const) test(`the numbers are those of
   }
 });
 
-test("each has a second source, but VWAP, which is the sum of one session's trades by hand", () => {
-  const has = new Set([...Object.keys(made.talib), ...Object.keys(made.other)].map((key) => key.split(".")[0]));
-  assert.deepEqual(NAMES.filter((name) => !has.has(name)), ["vwap"]);
+test("each has a second source, but VWAP and the rating by hand: the sum of one session's trades, and the mean of two values of the ADX", () => {
+  const has = new Set([...Object.keys(made.talib), ...Object.keys(made.other), ...Object.keys(made.pandas)].map((key) => key.split(".")[0]));
+  assert.deepEqual(NAMES.filter((name) => !has.has(name)), ["vwap", "adxr"]);
   const values = lines("vwap")[0]!.values as number[], day = BARS.slice(40, 53), worth = (b: Bar) => ((b.high + b.low + b.close) / 3) * b.volume;
   assert.ok(Math.abs(values[52]! - day.reduce((sum, b) => sum + worth(b), 0) / day.reduce((sum, b) => sum + b.volume, 0)) < 1e-9);
   assert.ok(Math.abs(values[40]! - (BARS[40]!.high + BARS[40]!.low + BARS[40]!.close) / 3) < 1e-9, "anew each session");
+  // TA-Lib's lies as far back, but counts where a bar goes as far beyond on both sides.
+  const strength = lines("adx")[0]!.values, rating = lines("adxr")[0]!.values;
+  assert.deepEqual([rating[39], rating[40], rating[159]], [null, (strength[40]! + strength[27]!) / 2, (strength[159]! + strength[146]!) / 2]);
 });
 
 test("no value goes by a later bar, so a past day shows what was known then", () => {
@@ -75,6 +80,12 @@ test("as far beyond the bar before on both sides counts for neither, also where 
   const day = (high: number, low: number): Bar => ({ time: "", open: low, high, low, close: low, volume: 1 });
   const both = Array.from({ length: 6 }, (_, i) => day(10.1 + 0.2 * i, 9.9 - 0.2 * i));
   assert.deepEqual(moreLines("adx", both, [2]).map((l) => l.values.at(-1)), [0, 0, 0]);
+});
+
+test("the names and settings come without what works them out", async () => {
+  const { metafile, outputFiles: [file] } = await build({ entryPoints: ["src/shared/more-kinds.ts"], bundle: true, minify: true, format: "esm", write: false, metafile: true });
+  assert.deepEqual(Object.keys(metafile.inputs), ["src/shared/more-kinds.ts"]);
+  assert.ok(file!.contents.length < 12_000, `${file!.contents.length} bytes`);
 });
 
 test("the library's license goes with it, and it stays small", async () => {
