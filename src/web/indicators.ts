@@ -4,10 +4,11 @@ import { isPlain, plainLabel, plainLine, type Candle, type Indicator, type Line 
 import type { Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import type { Own } from "./chart-colours.ts";
-import { el, price } from "./format.ts";
+import { amount, el, price } from "./format.ts";
 import { colourOf, swatch } from "./line-colours.ts";
 import { nearest } from "./near.ts";
 
+const DOTS = { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 };
 const COLUMNS = "#b9bbc2";
 /** Prices and volume come first. */
 const FIRST_PANE = 2;
@@ -20,10 +21,16 @@ type Colors = { text: string } & Pick<Own, "short" | "long">;
 /** `early`: drawn before it could be worked out. */
 interface Drawn { indicator: Indicator; lines: Line[]; series: Series[]; early: boolean }
 
+const early = (indicator: Indicator) => !isPlain(indicator) && !others?.canDraw(indicator);
 /** All there is to know of the others than the plain averages, which are only loaded once somebody has one. Until then its strip stands empty. */
 let others: typeof import("../shared/indicators.ts") | null = null;
-/** Whether they've come with it, because one of these asks for them. */
-export const loadOthers = async (chosen: readonly Indicator[]) => !others && !chosen.every(isPlain) && !!(others = await import("../shared/indicators.ts"));
+/** Whether something has come with it, because one of these asks for it. */
+export async function loadOthers(chosen: readonly Indicator[]): Promise<boolean> {
+  if (!chosen.some(early)) return false;
+  others ??= await import("../shared/indicators.ts");
+  if (!chosen.every(others.canDraw)) await others.loadMore();
+  return true;
+}
 
 /**
  * What a line over the prices adds to their scale: nothing once it falls to zero or under, as wide
@@ -37,10 +44,12 @@ export function overZero(own: () => AutoscaleInfo | null): AutoscaleInfo | null 
 /** A series for each line, all in the pane at `place`. */
 function addSeries(chart: IChartApi, { strip: pane }: Indicator, lines: readonly Line[], place: number): Series[] {
   const quiet = { priceLineVisible: false, lastValueVisible: false, ...(pane ? {} : { autoscaleInfoProvider: overZero }) };
-  return lines.map(({ as }): Series => {
+  return lines.map(({ as }, at): Series => {
     if (as === "columns") return chart.addSeries(HistogramSeries, { ...quiet, color: COLUMNS }, place);
+    // The first beside it is dashed, a second one dotted.
+    const isSide = as === "side", second = isSide && lines.slice(0, at).some((line) => line.as === "side");
     return chart.addSeries(LineSeries, {
-      ...quiet, lineStyle: as === "side" ? LineStyle.Dashed : LineStyle.Solid,
+      ...quiet, lineStyle: second ? LineStyle.Dotted : isSide ? LineStyle.Dashed : LineStyle.Solid, ...(as === "dots" && DOTS),
       lastValueVisible: !!pane && as === "main", crosshairMarkerVisible: false,
     }, place);
   });
@@ -53,11 +62,14 @@ export function moveEnd(series: Series, time: Time | string, values: readonly (n
 }
 
 /** The pane's own scale: the chart's is logarithmic, which has no zero. Some kinds always show all of theirs. */
-function setScale(series: Series, kind: Indicator["kind"], color: string) {
-  series.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0.1 } });
-  const { scale, marks = [] } = others?.kindOf(kind) ?? {};
-  if (scale) series.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: scale[0], maxValue: scale[1] } }), priceFormat: { type: "price", precision: 1, minMove: 0.1 } });
-  for (const at of marks) series.createPriceLine({ price: at, color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: "" });
+function setScale(all: readonly Series[], indicator: Indicator, color: string) {
+  const [first] = all, { scale, marks = [] } = others?.kindOf(indicator.kind) ?? {}, digits = others?.formOf(indicator).digits;
+  first!.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0.1 } });
+  for (const one of all) {
+    if (scale) one.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: scale[0], maxValue: scale[1] } }) });
+    if (digits !== undefined) one.applyOptions({ priceFormat: digits === "amount" ? { type: "volume" } : { type: "price", precision: digits, minMove: 10 ** -digits } });
+  }
+  for (const at of marks) first!.createPriceLine({ price: at, color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: "" });
 }
 
 /** Its lines in the colour and as thick as was chosen. */
@@ -71,15 +83,16 @@ const isAlike = (a: Indicator, b: Indicator) => a.color === b.color && a.kind ==
 
 /** An indicator's values at a bar, for the legend; nothing for a line over the prices that has none there. */
 function describe({ indicator, lines }: Drawn, at: number, { colors, timeframe }: { colors: Colors; timeframe: Timeframe | "" }): HTMLElement[] {
-  const unit = others?.unitOf(indicator), show = (value: number | null | undefined) => (value == null ? "—" : unit === undefined ? price(value) : `${value.toFixed(1)}${unit}`);
-  const values = lines.filter((line) => line.as !== "columns").map((line) => line.values[at]);
+  const { digits, unit } = others?.formOf(indicator) ?? { unit: "" };
+  const show = (value: number | null | undefined) => (value == null ? "—" : digits === undefined ? price(value) : (digits === "amount" ? amount(value) : value.toFixed(digits)) + unit);
+  // Columns say nothing of their own beside a line.
+  const said = lines.filter((line) => line.as !== "columns"), values = (said.length ? said : lines).map((line) => line.values[at]);
   if (!indicator.strip && values.every((value) => value == null)) return [];
   const part = el("span", "", { class: "indicator" });
   part.append(swatch(colourOf(indicator, colors)), `${isPlain(indicator) ? plainLabel(indicator, timeframe) : others!.labelOf(indicator, timeframe)}  ${values.map(show).join(" / ")}`);
   return [part];
 }
 
-const early = (indicator: Indicator) => !others && !isPlain(indicator);
 /** Those no longer chosen, or that were worked out and can't be yet, or the other way about; and all strips where they'd stand in another order, as they do after a reload. */
 function leaving(drawn: readonly Drawn[], chosen: readonly Indicator[]): Drawn[] {
   const stay = drawn.filter((d) => chosen.some((i) => isAlike(i, d.indicator) && d.early === early(i)));
@@ -111,7 +124,7 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
     if (kept) return { ...kept, indicator, lines };
     const series = addSeries(chart, indicator, lines, indicator.strip ? chart.panes().length : 0);
     if (indicator.strip) {
-      setScale(series[0]!, indicator.kind, colors.text);
+      setScale(series, indicator, colors.text);
       // New ones come last, but over the figures. A pane's own `moveTo` fails until it has been painted.
       const place = FIRST_PANE + drawn.filter((d) => d.indicator.strip).length;
       for (let at = chart.panes().length - 1; at > place; at--) chart.swapPanes(at, at - 1);

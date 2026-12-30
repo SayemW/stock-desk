@@ -1,6 +1,6 @@
 // What the menu of the chart's lines holds: those on the chart, a search over all there are, and a screen of settings for each.
-import { added, canAdd, fitting, isFound, KIND_NAMES, KINDS, kindOf, MOST, MOST_PANES, titleOf, usual, type KindName, type Input } from "../shared/indicators.ts";
-import { AVERAGES, isAverage, PLACES, READY, type Indicator } from "../shared/lines.ts";
+import { added, AVERAGES, canAdd, fitting, found, isAverage, isFound, KIND_NAMES, kindOf, MOST, MOST_PANES, titleOf, usual, type KindName, type Input } from "../shared/indicators.ts";
+import { PLACES, READY, type Indicator } from "../shared/lines.ts";
 import { OURS, type Own } from "./chart-colours.ts";
 import { el } from "./format.ts";
 import { colourOf, swatch } from "./line-colours.ts";
@@ -55,8 +55,8 @@ const without = ({ now, choose }: Menu, at: number) => choose(now().filter((i) =
 /** What can be put on whose name has the words looked for. `put` is called with how the list is then, the new one last. */
 function offers(menu: Menu, query: string, put: (next: Indicator[]) => void): HTMLElement[] {
   const missing = READY.filter((ready) => !find(menu, ready.color) && isFound(query, ready.kind, titleOf(ready))).map((ready) => button(titleOf(ready), () => put([...menu.now(), ready])));
-  const kinds = KIND_NAMES.filter((kind) => isFound(query, kind)).map((kind) => {
-    const { name, short } = KINDS[kind], add = button(name, () => put(added(menu.now(), kind)));
+  const kinds = found(query).map((kind) => {
+    const { name, short } = kindOf(kind)!, add = button(name, () => put(added(menu.now(), kind)));
     if (short !== name) add.append(" ", el("small", short));
     add.disabled = !canAdd(menu.now(), kind);
     return add;
@@ -78,16 +78,16 @@ function switches({ has, switchExtra }: Menu): HTMLElement {
 
 /** A row for each setting of a line. `set` changes it. */
 function fieldsOf(one: Indicator, colors: Menu["colors"], set: (how: (one: Indicator) => Indicator) => void): HTMLElement[] {
-  const { kind } = one, known = kindOf(kind);
+  const { kind } = one, known = kindOf(kind), notes = [known?.only && "Only drawn within the day.", known?.note].filter((note) => !!note);
   const fields = (known?.inputs ?? []).map((input, place) => {
     const take = (value: number) => set((i) => ({ ...i, values: i.values.with(place, value) })), value = one.values[place]!;
     return setting(input.name, input.choices ? select(input.choices, value, take) : numberField(kind, place, input, value, take));
   });
-  if (isAverage(one)) fields.unshift(setting("Type", select(AVERAGES.map((k) => KINDS[k].name), AVERAGES.indexOf(kind), (to) => set((i) => ({ ...i, kind: AVERAGES[to]! })))));
+  if (isAverage(one)) fields.unshift(setting("Type", select(AVERAGES.map((k) => kindOf(k)!.name), AVERAGES.indexOf(kind), (to) => set((i) => ({ ...i, kind: AVERAGES[to]! })))));
   const colour = el("input", "", { type: "color", value: colourOf(one, colors) });
   colour.oninput = () => set((i) => ({ ...i, paint: colour.value }));
   const width = select(WIDTHS, (one.width ?? 1) - 1, (to) => set((i) => ({ ...i, width: to ? (to + 1) as 2 | 3 : undefined })));
-  return [...fields, setting("Colour", colour), setting("Line", width), ...(known?.note ? [el("p", known.note)] : [])];
+  return [...fields, setting("Colour", colour), setting("Line", width), ...notes.map((note) => el("p", note!))];
 }
 
 /** Returns what shows the menu, or the settings of the line at a place. */
@@ -106,7 +106,7 @@ export function makeLineMenu(list: HTMLElement, menu: Menu) {
   }
 
   function all() {
-    const rows = now().map(row), search = el("input", "", { type: "search", placeholder: "Search indicators", "aria-label": "Search indicators" }), adds = el("div", "", { class: "adds" });
+    const rows = now().map(row), search = el("input", "", { type: "search", placeholder: `Search ${KIND_NAMES.length} indicators`, "aria-label": "Search indicators" }), adds = el("div", "", { class: "adds" });
     const look = () => adds.replaceChildren(...offers(menu, search.value.trim(), (next) => {
       choose(next);
       settings(next.at(-1)!.color);
