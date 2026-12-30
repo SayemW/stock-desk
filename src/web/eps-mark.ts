@@ -28,11 +28,14 @@ export const figureMark = (p: Period) => (p.beforeSplit ? PRE_SPLIT : "") + mark
 /** `shown` says more of the adjusted figure, `official` what it is by the official ones. */
 export const officially = (official: string, shown = "") => `Adjusted by the company${shown}. Official (GAAP): ${official}`;
 
-/** For pointing at a period's earnings; "" where there is nothing to say of them. */
-export const epsTitle = (p: Period): string => [kindTitle(p), splitTitle(p)].filter(Boolean).join(". ");
+const joined = (...texts: string[]) => texts.filter(Boolean).join(". ");
+/** What the marks before a period's earnings say; "" where there are none. */
+export const marksTitle = (p: Period): string =>
+  joined(isMarked(p) ? adjustedTitle(p) : p.epsEstimated ? "~ Our estimate, from the profit and the number of shares" : "", splitTitle(p));
+/** For pointing at a period's earnings, or their change. */
+export const epsTitle = (p: Period): string => joined(!isMarked(p) && p.epsFromLoss ? FROM_LOSS : "", marksTitle(p));
 
-function kindTitle(p: Period): string {
-  if (!isMarked(p)) return p.epsFromLoss ? FROM_LOSS : "";
+function adjustedTitle(p: Period): string {
   const { before, eps, epsChange, epsEstimated } = p.adjusted!;
   const official = eps === null ? "none" : `${epsEstimated ? "~" : ""}${eps.toFixed(2)}${epsChange === null ? "" : `, ${changeText(p.adjusted!)}`}`;
   return officially(official, `: ${p.eps!.toFixed(2)}, and ${before.toFixed(2)} the year before`);

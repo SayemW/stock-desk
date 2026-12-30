@@ -61,6 +61,8 @@ test("a figure from before a receipt's split says so everywhere, its change does
   assert.deepEqual([at(1, 23), at(1, 13), at(0, 22), at(0, 21), at(0, 16)], [["+172%"], ["+172%"], ["pre-split 5.16", "", ""], ["pre-split"], undefined]);
   const title = "As filed, before the split of May 2026. No report since tells whether the shares were split too";
   assert.deepEqual([epsTitle(periods[1]!), epsTitle(periods[2]!), epsTitle({ ...periods[1]!, epsFromLoss: true })], [title, "", `${FROM_LOSS}. ${title}`]);
+  assert.equal(epsTitle({ ...periods[1]!, epsEstimated: true }), `~ Our estimate, from the profit and the number of shares. ${title}`, "both at once");
+  assert.deepEqual(reported({ ...periods[0]!, epsEstimated: true }, periods).lines.map((l) => l.text).filter((t) => /pre-split|~/.test(t)), ["EPS pre-split ~5.16", `~ Our estimate, from the profit and the number of shares. ${title}`]);
   assert.deepEqual(reported(periods[1]!, periods).lines.map((l) => l.text), ["Quarter ended Dec 2025", "EPS pre-split 14.02 vs 5.16", "Sales 20.0B vs 20.0B", title]);
 });
 
