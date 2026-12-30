@@ -44,6 +44,7 @@ export interface CompanyRank {
 
 /** What a blank-check company earns is interest on the cash it holds until it buys a business: that says as little as its strength, and nobody is placed against it. */
 const BLANK_CHECK = "it's a blank-check company, which earns only interest on its cash";
+const NO_BUSINESS: ReturnType<typeof businessFigures> = { roe: null, roe5: null, margin: null, salesQuarters: null, salesYear: null, sales3: null, sales5: null };
 
 export function companyRatings(companies: Iterable<Company>, asOf = new Date().toISOString().slice(0, 10), usesAdjusted = ADJUSTED, blankChecks: ReadonlySet<string> = new Set()) {
   const today = Date.parse(asOf);
@@ -53,8 +54,9 @@ export function companyRatings(companies: Iterable<Company>, asOf = new Date().t
   const adjusted = new Map<string, (keyof Growth)[]>();
   for (const company of companies) {
     if (business.has(company.symbol)) throw new Error("Duplicate symbol " + company.symbol);
-    business.set(company.symbol, businessFigures(company, today));
-    const found = blankChecks.has(company.symbol) ? BLANK_CHECK : earningsGrowth(company, today, usesAdjusted);
+    const isBlank = blankChecks.has(company.symbol);
+    business.set(company.symbol, isBlank ? NO_BUSINESS : businessFigures(company, today));
+    const found = isBlank ? BLANK_CHECK : earningsGrowth(company, today, usesAdjusted);
     if (typeof found === "string") {
       unrated[company.symbol] = found;
       continue;

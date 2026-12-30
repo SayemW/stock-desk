@@ -59,7 +59,7 @@ straight line. It counts inside the EPS Rating only and isn't shown by itself.
 Even declining earnings can be steady. The calculation needs at least five
 totals and at least one positive total. See [data and estimates](data.md).
 
-Blank-check companies have no EPS Rating, and nobody is placed against them: what they
+Blank-check companies have no EPS Rating and no letter for their business, and nobody is placed against them: what they
 earn is interest on their cash.
 
 ## Sales, margins and return on equity
