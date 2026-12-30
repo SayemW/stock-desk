@@ -19,6 +19,8 @@ interface ShortPeriods {
   margin: (number | null)[];
   /** What holds, added up: 1 for earnings that were worked out, 2 for such sales, 4 for a change in earnings from a loss. */
   marks: number[];
+  /** The places in the order of earnings that aren't filed but worked out from the profit; absent where there are none. */
+  workedOut?: number[];
   /** By its place in the order: what stands beside a company's adjusted earnings. Only in a stock's ready-made file. */
   adjusted?: Record<string, NonNullable<Period["adjusted"]>>;
 }
@@ -42,6 +44,7 @@ const short = (periods: readonly Period[]): ShortPeriods => ({
   salesChange: periods.map((p) => percent(p.salesChange)),
   margin: periods.map((p) => percent(p.margin)),
   marks: periods.map((p) => (p.epsDerived ? 1 : 0) + (p.salesDerived ? 2 : 0) + (p.epsFromLoss ? 4 : 0)),
+  ...(periods.some((p) => p.epsWorkedOut) && { workedOut: periods.flatMap((p, i) => (p.epsWorkedOut ? [i] : [])) }),
   ...(periods.some((p) => p.adjusted) && { adjusted: Object.fromEntries(periods.flatMap((p, i) => (p.adjusted ? [[i, p.adjusted]] : []))) }),
 });
 
@@ -49,6 +52,7 @@ const read = (s: ShortPeriods): Period[] => s.end.map((end, i) => ({
   start: s.days[i] == null ? "" : daysAfter(end, -s.days[i]), end, eps: s.eps[i]!, sales: s.sales[i]!,
   epsChange: s.epsChange[i]!, ...(s.marks[i]! >= 4 && { epsFromLoss: true as const }), salesChange: s.salesChange[i]!, margin: s.margin[i]!,
   epsDerived: s.marks[i]! % 2 === 1, salesDerived: s.marks[i]! % 4 >= 2, announced: s.announced[i] == null ? null : daysAfter(end, s.announced[i]),
+  ...(s.workedOut?.includes(i) && { epsWorkedOut: true as const }),
   ...(s.adjusted?.[i] && { adjusted: s.adjusted[i] }),
 }));
 

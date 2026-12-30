@@ -90,7 +90,7 @@ function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[],
   const last = ending.reduce((day, v) => (v.end > day ? v.end : day), ""), has = new Set(given.map((v) => `${v.start} ${v.end}`));
   return incomes.filter((v) => v.end > last && !has.has(`${v.start} ${v.end}`)).flatMap((v) => {
     const count = shares.get(`${v.start} ${v.end}`);
-    return count && count > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count) }] : [];
+    return count && count > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count), workedOut: true as const }] : [];
   });
 }
 
@@ -147,6 +147,7 @@ function periods(eps: Value[], sales: Value[], income: Value[], common: Value[])
       margin: marginOf(profit, s.found),
       ...(forCommon && forCommon.val !== profit?.val && { common: forCommon.val }),
       epsDerived: e.derived,
+      ...(e.found?.workedOut && { epsWorkedOut: true as const }),
       salesDerived: s.derived,
       announced: null,
     };

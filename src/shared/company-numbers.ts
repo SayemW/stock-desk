@@ -1,7 +1,7 @@
 // A company's numbers beside its quarters: what it's valued at, how it has grown and what it owes.
 import { yearlyRate } from "./formulas.ts";
 import { daysBetween, hasFigures, isRecent, settled } from "./periods.ts";
-import { alike, hasAdjusted, officialOnly, yearBeforeEps } from "./shown-eps.ts";
+import { alike, hasAdjusted, officialOnly, restsOnEstimates, yearBeforeEps } from "./shown-eps.ts";
 import type { Bar, Company, History, Period } from "./types.ts";
 
 export interface CompanyNumbers {
@@ -174,7 +174,7 @@ export function companyNumbers(company: Company, history: History, index: readon
     ...(company.currency && { currency: company.currency }),
     marketValue,
     shares,
-    epsEstimated: officialOnly(company).quarters.at(-1)?.epsEstimated ?? false,
+    epsEstimated: restsOnEstimates(officialOnly(company).quarters),
     ...epsNumbers(company, priced, today),
     ...officialNumbers(company, priced, today),
     priceSales: company.currency ? null : over(marketValue, total("sales")),
