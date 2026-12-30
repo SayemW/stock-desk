@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["1/4", "2/4", "3/4", "4/4"]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,8 +38,9 @@ jobs:
       - run: npm ci
       - run: npm run test:page
         env:
-          NODE_OPTIONS: --test-shard=${{ matrix.part }}
-  # Under the name that the rule for main asks for: green only if every part is.
+          NODE_OPTIONS: --test-shard=${{ matrix.part }}/${{ strategy.job-total }}
+  # Under the name that the rule for main asks for: green only if every part is. Without `always()` a red part would have
+  # this skipped, and what is skipped counts as green.
   page-whole:
     name: check (test:page)
     needs: page
