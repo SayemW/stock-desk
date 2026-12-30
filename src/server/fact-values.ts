@@ -13,12 +13,14 @@ export interface Value {
   apart?: true;
   /** The class of shares it is of, where more than one is listed: no difference is taken between two classes, or one and the whole company. */
   ofClass?: string;
+  /** Of one class of shares, by the report's own file. */
+  byClass?: true;
 }
 
 const DAY = 86_400_000;
 export const round = (x: number) => Math.round(x * 10_000) / 10_000;
 export const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY;
-const valueOf = ({ start, end, val, ofClass }: Fact, factor: number): Value => ({ start: start!, end, val: round(val / factor), derived: false, ...(ofClass && { ofClass }) });
+const valueOf = ({ start, end, val, ofClass, byClass }: Fact, factor: number): Value => ({ start: start!, end, val: round(val / factor), derived: false, ...(ofClass && { ofClass }), ...(byClass && { byClass }) });
 // A quarter is 12 to 16 weeks for companies on 4-4-4 week calendars; a year is 52 or 53 weeks.
 const isQuarter = (v: Value) => days(v.start, v.end) >= 75 && days(v.start, v.end) <= 120;
 export const isYear = (v: Value) => days(v.start, v.end) >= 350 && days(v.start, v.end) <= 380;

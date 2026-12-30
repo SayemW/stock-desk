@@ -85,3 +85,17 @@ test("beside the newest reports the yearly one of three years before is read, wh
   assert.equal(threeYearsBefore(all.slice(0, 3)), undefined);
   assert.equal(threeYearsBefore([]), undefined);
 });
+
+test("figures by class from the newest reports leave the estimates of the periods before them", () => {
+  // Marcus: its reports of 2025 on are read by class, those of 2024 aren't, and its profit and shares are known for all.
+  const quarter = (year: number, val: number) => ({ start: `${year}-07-01`, end: `${year}-09-30`, val, filed: `${year}-11-05`, accn: `r${year}` }), years = [2024, 2025, 2026];
+  const own = ofSymbol([{ cover: { MCS: "common" }, facts: { common: { facts: { "us-gaap": { EarningsPerShareDiluted: { units: { "USD/shares": [quarter(2025, 0.52), quarter(2026, 0.6)] } } } } } } }], "MCS")[0]!.facts!["us-gaap"]!;
+  const known = (count: number) => ({
+    NetIncomeLoss: { units: { USD: years.map((year, i) => quarter(year, [23.3e6, 16.2e6, 18.4e6][i]!)) } },
+    WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: years.map((year) => quarter(year, count)) } },
+  });
+  const all = (count: number, more = own) => financials({ facts: { "us-gaap": { ...known(count), ...more } } }, []).quarters.map((q) => q.eps);
+  assert.deepEqual(all(32e6), [0.7281, 0.52, 0.6]);
+  assert.deepEqual(all(41e6), [0.52, 0.6], "per ADS, or of a class that earns less, they aren't of one kind with ours");
+  assert.deepEqual(all(32e6, { EarningsPerShareDiluted: { units: { "USD/shares": [quarter(2025, 0.52)] } } }), [0.52, 0.575], "what a company gave itself still ends them");
+});

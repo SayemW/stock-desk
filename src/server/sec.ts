@@ -5,7 +5,7 @@ import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { ACCOUNTS, hasAccounts, shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
 import { annualFigures, financials, joinFacts, missingReports, threeYearsBefore, trailing, withoutPerShare, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { classesIn, ofSymbol } from "./class-eps.ts";
-import { factsIn, filesOf, MOST_ABROAD, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
+import { ALL_QUARTERS, factsIn, filesOf, MOST_ABROAD, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
@@ -333,7 +333,7 @@ async function withOwnFiles(facts: CompanyFacts, reports: Report[]): Promise<Com
 /** Adds the earnings per share of the class that trades as `symbol`, from the own files of reports that give them by class alone. */
 async function withClassEps(facts: CompanyFacts, reports: Report[], symbol: string): Promise<CompanyFacts> {
   const wanted = withoutPerShare(facts, reports), accns = new Set(wanted.map((r) => r.accn));
-  const latest = (await filesOf(wanted, readOwnFile)).map((one) => one.classes);
+  const latest = (await filesOf(wanted, readOwnFile, Date.now(), ALL_QUARTERS)).map((one) => one.classes);
   if (!ofSymbol(latest, symbol).length) return facts;
   ownFiles.byClass++;
   // Too old to be asked for with those: as on the day it was filed.
