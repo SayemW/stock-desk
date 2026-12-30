@@ -52,6 +52,8 @@ test("earnings per share that are worked out from the profit and the average num
   const years = [2023, 2024, 2025], each = (val: (i: number) => number) => years.map((y, i) => year(y, val(i), `${y + 1}-05-01`));
   const data = { facts: { "us-gaap": { NetIncomeLoss: { units: { USD: each((i) => (i + 1) * 1e6) } }, WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: each(() => 1e6) } } } } };
   assert.deepEqual(shown(data, [{ date: "2025-08-01", ratio: 1 / 10 }]), [[1, null, "2025-08-01"], [2, 100, "2025-08-01"], [3, null, ""]]);
+  const on = ofReceipt(data, [{ date: "2025-08-01", ratio: 1 / 10 }]);
+  assert.deepEqual(financials(on.facts, on.splits).years.map((y) => y.epsWorkedOut), [true, true, true]);
 });
 
 test("a quarter isn't worked out from a year and nine months on other shares", () => {
