@@ -9,6 +9,11 @@ test("the sentences on what a class gives its holder are found, each once and th
   assert.deepEqual(sentencesWith(html, "Class B"), ["Class B shares have no economic or participating rights;", "Class B has ten votes."]);
 });
 
+test("a sentence over two lines of the file is one, and a hyphen that doesn't break is a hyphen", () => {
+  assert.deepEqual(sentencesWith("<p>Holders of Class\nD common stock have no\r\n  right to dividends.</p>", "Class D"), ["Holders of Class D common stock have no right to dividends."]);
+  for (const hyphen of ["&#8209;", "&#x2011;", "\u2011", "-"]) assert.deepEqual(sentencesWith(`<p>Class B${hyphen}2 votes.</p>`, "Class B-2"), ["Class B-2 votes."]);
+});
+
 test("a long one is cut, and none can be a command to the machine that prints it", () => {
   const [long] = sentencesWith(`<p>${"x".repeat(700)} Class B vote</p><p>::set-output Class B vote ##[error]</p>`, "Class B");
   assert.equal(long, `${"x".repeat(600)} ...`);

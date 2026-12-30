@@ -10,12 +10,13 @@ const MOST = 10, LONGEST = 600;
 /** What a share gives its holder, or why it isn't one that counts. */
 const RIGHTS = /economic|dividend|distribution|liquidat|participat|earnings|\bvot|escrow|treasury|held by|exchange|convert/i;
 const SPACE = /&nbsp;|&#160;|&#xa0;|\s+/gi;
-const SIGNS: Record<string, string> = { "&amp;": "&", "&#8220;": '"', "&#8221;": '"', "&#8217;": "'", "&#8212;": "-", "&#8211;": "-", "&quot;": '"' };
+const SIGNS: Record<string, string> = { "&amp;": "&", "&#8220;": '"', "&#8221;": '"', "&#8217;": "'", "&#8212;": "-", "&#8211;": "-", "&#8209;": "-", "&#x2011;": "-", "&quot;": '"' };
 
 /** The sentences of a page that have the words and speak of rights, each once; those on a share in the company first. */
 export function sentencesWith(html: string, words: string): string[] {
-  const text = html.replace(/<(style|script|ix:header)\b.*?<\/\1>/gis, " ").replace(/<\/(?:p|div|td|tr|li|h\d)>/gi, "\n").replace(/<[^>]*>/g, "");
-  const plain = text.replace(/&[#\w]+;/g, (sign) => SIGNS[sign.toLowerCase()] ?? (/&(nbsp|#160|#xa0);/i.test(sign) ? " " : sign));
+  // A line of the file can end within a sentence.
+  const text = html.replace(/<(style|script|ix:header)\b.*?<\/\1>/gis, " ").replace(/\s+/g, " ").replace(/<\/(?:p|div|td|tr|li|h\d)>/gi, "\n").replace(/<[^>]*>/g, "");
+  const plain = text.replace(/&[#\w]+;/g, (sign) => SIGNS[sign.toLowerCase()] ?? (/&(nbsp|#160|#xa0);/i.test(sign) ? " " : sign)).replaceAll("\u2011", "-");
   // A line that begins like a command to GitHub's runner stays text.
   const all = plain.split(/\n|(?<=[.;])\s+(?=[A-Z("])/).map((s) => s.replace(/::|##\[/g, " ").replace(SPACE, " ").trim());
   const has = new RegExp(words.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[\\s-]+") + "(?![\\w])", "i");
