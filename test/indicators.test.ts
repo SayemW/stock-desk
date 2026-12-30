@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { added, adr, atr, bands, canAdd, ema, fitting, KIND_NAMES, labelOf, linesOf, macd, MOST, rsi, titleOf, unitOf, usual } from "../src/shared/indicators.ts";
+import { added, adr, atr, bands, canAdd, ema, fitting, isFound, isKnown, KIND_NAMES, labelOf, linesOf, macd, MOST, rsi, titleOf, unitOf, usual } from "../src/shared/indicators.ts";
 import { barsOf, keptForm, READY, readIndicators, type Indicator } from "../src/shared/lines.ts";
 import { dailyRange } from "../src/shared/series.ts";
 
@@ -64,8 +64,11 @@ test("an old list gets the two averages, one from the menu has only what is in i
 });
 
 test("what isn't right in a kept list is left out", () => {
-  const odd = [null, { kind: "x" }, { kind: "rsi" }, { kind: "rsi", values: ["9"] }, { kind: "rsi", values: [] }, { kind: "ema", values: [40], paint: "red", width: 9, color: "1" }];
+  const odd = [null, { kind: "x" }, { kind: "rsi" }, { kind: "rsi", values: ["9"] }, { kind: "ema", values: [40], paint: "red", width: 9, color: "1" }];
   assert.deepEqual(readIndicators(JSON.stringify([...keptForm([]), ...odd])), [{ kind: "ema", values: [40, 0, 0], color: 0 }]);
+  // One with nothing to set stays, as a newer page may know it; one whose numbers don't fit isn't worked out.
+  const lines = readIndicators(JSON.stringify([...keptForm([]), { kind: "newer", values: [], strip: true }, { kind: "rsi", values: [] }, { kind: "rsi", values: [9] }]));
+  assert.deepEqual([lines.map((i) => i.kind), lines.map(isKnown)], [["newer", "rsi", "rsi"], [false, false, true]]);
   assert.deepEqual([fitting("sma", 0, 0), fitting("bands", 1, 2.3), fitting("sma", 0, NaN), fitting("sma", 9, 5), fitting("sma", 1, 9)], [2, 2.5, null, null, 5]);
 });
 
@@ -84,6 +87,14 @@ test("what a line is called has all that was set but how its length counts", () 
   assert.deepEqual([usual({ kind: "ema", color: 7 }), usual({ kind: "ema", color: 1 })], [READY[1], { kind: "ema", values: [21, 0, 0], color: 1 }]);
 });
 
+test("a kind is found by the words people know it by", () => {
+  const found = (query: string) => KIND_NAMES.filter((kind) => isFound(query, kind));
+  assert.deepEqual(["bollinger", "moving average", "Volatility", "macd", "relative strength", "adr", "average range", "nothing"].map(found),
+    [["bands"], ["sma", "ema"], ["atr", "adr"], ["macd"], ["rsi"], ["adr"], ["atr", "adr"], []]);
+  assert.equal(found("").length, KIND_NAMES.length);
+  assert.ok(isFound("200 moving", "sma", "200-day average") && !isFound("200", "sma"));
+});
+
 test("an average is of the price chosen, and passes over a bar without it", () => {
   const bars = [{ open: 1, high: 9, low: 1, close: 2 }, { open: NaN, high: 9, low: 3, close: 4 }, { open: 5, high: 9, low: 5, close: 7 }];
   const of = (price: number) => linesOf({ kind: "sma", values: [2, price, 0], color: 0 }, bars)[0]!.values;
@@ -99,6 +110,8 @@ test("the average daily range is the figure at the top of the page, without a da
   const adrOf = { kind: "adr" as const, values: [21, 0], color: 0 }, days = now.map((bar) => bar.time), all = adr(now, 21, false);
   const at = (...wanted: string[]) => linesOf(adrOf, wanted.map(() => day(1)), "W", { days: now, dayOf: () => wanted })[0]!.values;
   assert.deepEqual(at("2025-12-31", days[24]!, days[29]!, days[30]!, "2026-02-03"), [null, all[24], all[29], last(full), last(full)]);
+  // Within the day a day only counts from its last bar on: before that nobody knew its range.
+  assert.deepEqual(at(days[24]!, days[24]!, days[24]!, days[25]!, days[25]!), [all[23], all[23], all[24], all[24], all[25]]);
   // By hand: 3 and 5 dollars, of closes of 20 and 25.
   const two = [{ high: 1, low: 1, close: 20 }, { high: 22, low: 19, close: 25 }, { high: 24, low: 20, close: 21 }];
   assert.deepEqual([adr(two, 2, true), adr(two, 2, false)], [[null, null, 4], [null, null, 17.5]]);

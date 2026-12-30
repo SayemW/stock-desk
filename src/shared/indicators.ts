@@ -11,6 +11,8 @@ const ofAverage = (start: number) => [length(start), choice("Price", "Close", "O
 interface Kind {
   name: string;
   short: string;
+  /** Other words people know it by, for the search alone. */
+  also?: string;
   inputs: Input[];
   /** Whether it has a scale, and so a pane, of its own. */
   pane: boolean;
@@ -23,13 +25,13 @@ interface Kind {
 }
 
 export const KINDS = {
-  sma: { name: "Simple average", short: "SMA", inputs: ofAverage(50), pane: false },
-  ema: { name: "Exponential average", short: "EMA", inputs: ofAverage(21), pane: false },
-  bands: { name: "Bands", short: "Bands", inputs: [length(20), { name: "Deviations", start: 2, min: 0.5, max: 5, step: 0.5 }], pane: false },
-  rsi: { name: "RSI", short: "RSI", inputs: [length(14)], pane: true, scale: [0, 100], marks: [70, 30] },
-  macd: { name: "MACD", short: "MACD", inputs: [length(12, "Fast"), length(26, "Slow"), length(9, "Signal")], pane: true },
-  atr: { name: "Average true range", short: "ATR", inputs: [length(14)], pane: true },
-  adr: { name: "Average daily range", short: "ADR", inputs: [length(21, "Days"), choice("Shown in", "Percent", "Dollars")], pane: true, note: "Of days on every timeframe, up to the last full one, as the figure at the top of the page." },
+  sma: { name: "Simple average", short: "SMA", also: "moving", inputs: ofAverage(50), pane: false },
+  ema: { name: "Exponential average", short: "EMA", also: "moving", inputs: ofAverage(21), pane: false },
+  bands: { name: "Bands", short: "Bands", also: "Bollinger", inputs: [length(20), { name: "Deviations", start: 2, min: 0.5, max: 5, step: 0.5 }], pane: false },
+  rsi: { name: "RSI", short: "RSI", also: "relative strength index", inputs: [length(14)], pane: true, scale: [0, 100], marks: [70, 30] },
+  macd: { name: "MACD", short: "MACD", also: "convergence divergence", inputs: [length(12, "Fast"), length(26, "Slow"), length(9, "Signal")], pane: true },
+  atr: { name: "Average true range", short: "ATR", also: "volatility", inputs: [length(14)], pane: true },
+  adr: { name: "Average daily range", short: "ADR", also: "volatility", inputs: [length(21, "Days"), choice("Shown in", "Percent", "Dollars")], pane: true, note: "Of days on every timeframe, up to the last full one, as the figure at the top of the page." },
 } satisfies Record<string, Kind>;
 export type KindName = keyof typeof KINDS;
 /** Null for one that a newer page knows. */
@@ -79,8 +81,17 @@ export function labelOf(indicator: Indicator, timeframe: Timeframe | "" = "D"): 
   return `${kindOf(indicator.kind)?.short ?? indicator.kind} ${settingsOf(length === null ? indicator : { ...indicator, values: values.with(0, length) })}`;
 }
 
+/** Whether it's of a kind known here, with a number for each thing to set. */
+export const isKnown = ({ kind, values }: Indicator) => kindOf(kind)?.inputs.every((_, i) => fitting(kind, i, values[i]) !== null) ?? false;
+
 /** What stands after its values, which then have one decimal; undefined where they're prices. */
 export const unitOf = ({ kind, values }: Indicator) => (kind === "adr" && !values[1] ? "%" : kindOf(kind)?.scale && "");
+
+/** Whether what is looked for is this kind, or the line called `title`: each word is in one of its names. */
+export function isFound(query: string, kind: KindName, title = ""): boolean {
+  const { name, short, also = "" } = KINDS[kind] as Kind, names = `${title} ${name} ${short} ${also}`.toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((word) => names.includes(word));
+}
 
 /** In words, for a list. */
 export function titleOf(indicator: Indicator): string {
@@ -164,11 +175,13 @@ export function macd(closes: number[], one: number, other: number, signalLength:
   return { line, signal, difference: minus(line, signal) };
 }
 
-/** The values of days on longer or shorter bars: at each that of its own day, or of the last one before. */
+/** The values of days on longer or shorter bars: at each that of the last day over when it ends. Within a day that's the one before, and at its last bar its own. */
 function onBars(values: Values, { days, dayOf }: Days): Values {
+  const ends = dayOf();
   let at = -1;
-  return dayOf().map((day) => {
-    while (at + 1 < days.length && days[at + 1]!.time <= day) at++;
+  return ends.map((day, i) => {
+    const isLast = ends[i + 1] !== day;
+    while (at + 1 < days.length && (days[at + 1]!.time < day || (isLast && days[at + 1]!.time === day))) at++;
     return values[at] ?? null;
   });
 }

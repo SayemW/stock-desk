@@ -39,7 +39,7 @@ const STRIPS = ["rsi", "macd", "atr"];
 
 /** One of a kept list at a place, or null for what isn't a line. */
 function readOne({ kind, values, strip, paint, width }: Partial<Indicator>, color: number): Indicator | null {
-  if (typeof kind !== "string" || !Array.isArray(values) || !values.length || !values.every(Number.isFinite)) return null;
+  if (typeof kind !== "string" || !Array.isArray(values) || !values.every(Number.isFinite)) return null;
   return {
     kind, values: isAverage({ kind }) ? [...values, 0, 0].slice(0, 3) : values, color,
     ...((strip || STRIPS.includes(kind)) && { strip: true }), ...(/^#[0-9a-f]{6}$/i.test(String(paint)) && { paint }), ...((width === 2 || width === 3) && { width }),

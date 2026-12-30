@@ -13,6 +13,12 @@ before(async () => {
   desk = await openDesk([], { files: true });
   page = await openBrowser(1440, 1000);
   page.tab.setDefaultTimeout(8_000);
+  // An hour of the last day's five minutes.
+  await page.tab.route("**/api/intraday/**", async (route) => {
+    const { bars } = (await (await fetch(`${desk.site}api/history/${first}`)).json()) as { bars: { time: string }[] };
+    const opens = Date.parse(`${bars.at(-1)!.time}T19:55:00Z`) / 1000 - 3600;
+    await route.fulfill({ json: { symbol: first, every: 5, previousClose: 20, bars: Array.from({ length: 13 }, (_, i) => ({ at: opens + i * 300, open: 20, high: 21, low: 19, close: 20 + i / 100, volume: 1000 })), fetchedAt: new Date().toISOString() } });
+  });
   await page.open(`${desk.site}#${first}`);
   await opened(first);
 });
@@ -135,7 +141,7 @@ test("a strip that was dragged keeps its height from stock to stock and after a 
   assert.deepEqual(await heights(), dragged);
 });
 
-test("the average daily range says in weeks and months what the top of the page does", async () => {
+test("the average daily range says on every timeframe what the top of the page does", async () => {
   await openMenu();
   await button(/^Average daily range/).click();
   await page.tab.keyboard.press("Escape");
@@ -147,6 +153,14 @@ test("the average daily range says in weeks and months what the top of the page 
     await says(average);
     await says(`ADR 21 ${top}`);
   }
+  await page.tab.evaluate((s) => { location.hash = `#${s}`; }, first);
+  await opened(first);
+  const daily = /Average daily range, 21 days\s*([\d.]+%)/.exec(await page.tab.locator("body").innerText())![1]!;
+  await page.tab.locator("#minutes-button").click();
+  await page.tab.locator('#timeframes [data-t="5"]').click();
+  await page.tab.waitForSelector("#chartside.within");
+  await says(`ADR 21 ${daily}`);
+  await page.tab.locator('#timeframes [data-t="D"]').click();
 });
 
 test("what an older page keeps of the lines leaves this list whole", async () => {

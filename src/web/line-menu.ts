@@ -1,5 +1,5 @@
 // What the menu of the chart's lines holds: those on the chart, a search over all there are, and a screen of settings for each.
-import { added, canAdd, fitting, KIND_NAMES, KINDS, kindOf, MOST, MOST_PANES, titleOf, usual, type KindName, type Input } from "../shared/indicators.ts";
+import { added, canAdd, fitting, isFound, KIND_NAMES, KINDS, kindOf, MOST, MOST_PANES, titleOf, usual, type KindName, type Input } from "../shared/indicators.ts";
 import { AVERAGES, isAverage, READY, type Indicator } from "../shared/lines.ts";
 import type { Own } from "./chart-colours.ts";
 import { el } from "./format.ts";
@@ -54,9 +54,8 @@ const without = ({ now, choose }: Menu, at: number) => choose(now().filter((i) =
 
 /** What can be put on whose name has the words looked for. `put` is called with how the list is then, the new one last. */
 function offers(menu: Menu, query: string, put: (next: Indicator[]) => void): HTMLElement[] {
-  const words = query.toLowerCase().split(/\s+/), fits = (name: string) => words.every((word) => name.toLowerCase().includes(word));
-  const missing = READY.filter((ready) => !find(menu, ready.color) && fits(titleOf(ready))).map((ready) => button(titleOf(ready), () => put([...menu.now(), ready])));
-  const kinds = KIND_NAMES.filter((kind) => fits(`${KINDS[kind].name} ${KINDS[kind].short}`)).map((kind) => {
+  const missing = READY.filter((ready) => !find(menu, ready.color) && isFound(query, ready.kind, titleOf(ready))).map((ready) => button(titleOf(ready), () => put([...menu.now(), ready])));
+  const kinds = KIND_NAMES.filter((kind) => isFound(query, kind)).map((kind) => {
     const { name, short } = KINDS[kind], add = button(name, () => put(added(menu.now(), kind)));
     if (short !== name) add.append(" ", el("small", short));
     add.disabled = !canAdd(menu.now(), kind);

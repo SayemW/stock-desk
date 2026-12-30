@@ -104,7 +104,7 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
 
   const dayOf = () => times.map((time) => (typeof time === "number" ? new Date(time * 1000).toISOString().slice(0, 10) : String(time)));
   const work = (indicator: Indicator, bars: readonly Candle[], days: readonly Bar[]): Line[] =>
-    (isPlain(indicator) ? [plainLine(indicator, bars, timeframe)] : (others?.kindOf(indicator.kind) && others.linesOf(indicator, bars, timeframe, timeframe === "D" ? null : { days, dayOf })) || (indicator.strip ? [{ values: [], as: "main" }] : []));
+    (isPlain(indicator) ? [plainLine(indicator, bars, timeframe)] : (others?.isKnown(indicator) && others.linesOf(indicator, bars, timeframe, timeframe === "D" ? null : { days, dayOf })) || (indicator.strip ? [{ values: [], as: "main" }] : []));
 
   function draw(indicator: Indicator, lines: Line[]): Drawn {
     const kept = drawn.find((d) => isAlike(d.indicator, indicator));
