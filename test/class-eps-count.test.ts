@@ -18,6 +18,7 @@ test("only companies without the earnings per share of a late period are looked 
   put("V", [null, null], [null], '11 0-26-2 2026-10-27 [{"date":"2015-03-19","ratio":4}]');
   put("YEAR", [1, 1, 1, 1], [1, null]);
   assert.deepEqual(wantedIn(db), [{ symbol: "V", splits: [{ date: "2015-03-19", ratio: 4 }] }, { symbol: "YEAR", splits: [] }]);
+  assert.deepEqual(wantedIn(db, new Set(["ALL", "NONE"])), [{ symbol: "ALL", splits: [] }], "a named one is looked at though it lacks none");
 });
 
 test("of a company the newest reports are read that don't give it for the company as a whole", () => {

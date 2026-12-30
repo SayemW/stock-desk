@@ -2,7 +2,7 @@
 // that lack some, kept on the machine of the run, and read there by the code of a branch. The app and the builds don't use it.
 //   SEC_CONTACT=<address> DATA_DIR=<empty folder> node scripts/class-eps-count.ts get COMPANIES.sqlite DIR
 //   DATA_DIR=<another empty folder> node scripts/class-eps-count.ts read COMPANIES.sqlite DIR OUT.jsonl CODE
-// With COMPANIES="V KKR" only those. The second has no address. CODE is a checkout's folder; each code is read with in a process and a DATA_DIR of its own, as
+// With COMPANIES="V KKR" those, whether they lack any or not: one with estimates everywhere lacks none, and gets other figures all the same. The second has no address. CODE is a checkout's folder; each code is read with in a process and a DATA_DIR of its own, as
 // what one keeps of a report would be taken for the other's.
 // The log is public: it gives counts and symbols, and never an error's own text.
 import { createHash } from "node:crypto";
@@ -18,8 +18,8 @@ import type { Company, Period, Split } from "../src/shared/types.ts";
 
 /** What a rating reads: the latest four quarters and two years. */
 const QUARTERS = 4, YEARS = 2;
-/** So many reports of a company, the newest first, and none older: the branch reads four, from abroad six, and those of the last days only later. */
-const DAY = 86_400_000, MOST = 6, REACH = 500 * DAY;
+/** So many reports of a company, the newest first, and none older: as many as nine quarters need. */
+const DAY = 86_400_000, MOST = 6, REACH = 640 * DAY;
 const THREE_YEARS = 3 * 365.25 * DAY, NEAR = 40 * DAY;
 /** The build of the evening needs SEC for itself. */
 const LONGEST = 40 * 60_000;
@@ -29,12 +29,12 @@ export interface Wanted { symbol: string; splits: Split[] }
 
 const lacks = (list: readonly Period[], last: number) => list.slice(-last).some((p) => p.eps === null);
 
-/** The stored companies without the earnings per share of one of the latest periods, and the splits known of them. */
-export function wantedIn(db: DatabaseSync): Wanted[] {
+/** The stored companies that are named, or else those without the earnings per share of one of the latest periods, and the splits known of them. */
+export function wantedIn(db: DatabaseSync, named: ReadonlySet<string> = new Set()): Wanted[] {
   const rows = db.prepare("SELECT symbol, filed, data FROM companies WHERE outcome = 'ok' AND data IS NOT NULL ORDER BY symbol").all();
   return rows.flatMap(({ symbol, filed, data }) => {
     const { quarters, years } = JSON.parse(String(data)) as Company;
-    return lacks(quarters, QUARTERS) || lacks(years, YEARS) ? [{ symbol: String(symbol), splits: JSON.parse(/\[.*\]$/.exec(String(filed))?.[0] ?? "[]") as Split[] }] : [];
+    return (named.size ? named.has(String(symbol)) : lacks(quarters, QUARTERS) || lacks(years, YEARS)) ? [{ symbol: String(symbol), splits: JSON.parse(/\[.*\]$/.exec(String(filed))?.[0] ?? "[]") as Split[] }] : [];
   });
 }
 
@@ -112,7 +112,7 @@ async function get(companies: Wanted[], dir: string): Promise<void> {
     }
   }
   writeFileSync(join(dir, NUMBERS), JSON.stringify(numbers));
-  console.log(`${companies.length} companies lack earnings per share of a late period; asked about ${done.companies}, own files ${done.files}, failed ${done.failed}`);
+  console.log(`${companies.length} companies are named or lack earnings per share of a late period; asked about ${done.companies}, own files ${done.files}, failed ${done.failed}`);
 }
 
 /** Each company as the code in the folder `code` reads it. */
@@ -141,8 +141,7 @@ async function read(companies: Wanted[], dir: string, out: string, code: string)
 if (import.meta.main) {
   const [what, stored, dir, out, code] = process.argv.slice(2);
   if (!stored || !dir) throw new Error("Say what to do, the companies and the folder");
-  const only = new Set((process.env.COMPANIES ?? "").split(/\s+/).filter(Boolean));
-  const companies = wantedIn(new DatabaseSync(stored, { readOnly: true })).filter(({ symbol }) => !only.size || only.has(symbol));
+  const companies = wantedIn(new DatabaseSync(stored, { readOnly: true }), new Set((process.env.COMPANIES ?? "").split(/\s+/).filter(Boolean)));
   if (what === "get") await get(companies, dir);
   else if (what === "read" && out && code) await read(companies, dir, out, code);
   else throw new Error("get COMPANIES DIR, or read COMPANIES DIR OUT CODE");
