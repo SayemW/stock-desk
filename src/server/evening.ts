@@ -157,12 +157,13 @@ function sayWithout(failed: ReadonlyMap<string, string>): void {
 
 /** Fetches stocks whole, one by one, into the store of this machine and into `whole`. */
 async function takeWhole(some: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, source: Source, whole: Prices["whole"]): Promise<void> {
-  const failed = new Map<string, string>(), behind = new Set<string>();
+  const failed = new Map<string, string>(), behind = new Set<string>(), ahead = new Map<string, number>();
   await download([...some], async (symbol) => {
     const before = kept.get(symbol), got = await source.whole(symbol, before ? { ...before, bars: before.bars.map(shown) } : null).catch((error: unknown) => { failed.set(symbol, (error as Error).message); throw error; });
     failed.delete(symbol);
     const isJoined = "isJoined" in got;
     if (isJoined) behind.add(symbol);
+    for (const s of got.splits) if (s.date > session) ahead.set(symbol, s.ratio);
     const days = got.bars.filter((b) => b.time <= session).map((b) => widened(b)), isAsGiven = days.every((b) => got.bars.includes(b) || !isMended(b.time, session));
     const all = { ...got, bars: keepWhole(days.filter((b) => canBe(raw(b))), sinceSplit(before, got.splits)) };
     if (!all.bars.length) throw new Error("No day of it can be used");
@@ -171,6 +172,7 @@ async function takeWhole(some: readonly string[], session: string, kept: Readonl
     return { ...right, bars: right.bars.slice(-KEPT) };
   }, { since: Infinity, progress: (done, of) => { if (done % 500 === 0 || done === of) console.log(`Whole: ${done} of ${of}`); } });
   if (behind.size) console.log(`Their last days alone came, put behind the stored ones by a listed split or the close before: ${[...behind].join(", ")}`);
+  if (ahead.size) console.log(`On the shares of a split after ${session} already: ${[...ahead].map(([symbol, ratio]) => `${symbol} 1:${Number((1 / ratio).toFixed(3))}`).join(", ")}`);
   sayWithout(failed);
 }
 
