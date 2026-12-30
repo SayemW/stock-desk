@@ -5,9 +5,10 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { eveningSql, together, type Evening, type Kept, type Piece } from "../scripts/history-form.ts";
-import { barsOf } from "../src/server/bulk.ts";
+import { barsOf, bulkSplits } from "../src/server/bulk.ts";
+import { storedCompany } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
-import { takeAll } from "../src/server/evening.ts";
+import { takeAll, takeEvening } from "../src/server/evening.ts";
 import { DAYS, eveningOf, madeUpYahoo } from "./made-up-yahoo.ts";
 
 const COUNT = 40;
@@ -129,4 +130,30 @@ test("a stock that can't be had is asked for once more, goes on as it was, and c
   yahoo.instead = undefined;
   await evening(0);
   assert.deepEqual(wrong(), []);
+});
+
+test("in the night before a split its old prices are on the new shares and it isn't listed: the figures go along, and still do minutes after the next bell", async () => {
+  const [date, eve] = [day(0), day(1)], stock = yahoo.stocks.get("MAE")!, last = stock.bars.at(-1)!, by = 20;
+  const figures = { symbol: "MAE", sic: "", industry: "", quarters: [], years: [{ end: "2025-12-31", eps: -0.31 }], trailing: null, trailing5: null, annual: {}, shares: 334e6, counts: [{ from: "2026-11-12", shares: 334e6 }] };
+  db.prepare("INSERT OR REPLACE INTO companies (symbol, outcome, filed, data, checked_at) VALUES ('MAE', 'ok', '12 a 2026-11-12 []', ?, ?)").run(JSON.stringify(figures), eveningOf(eve));
+  const shown = () => { const c = storedCompany("MAE")!; return [c.years[0]!.eps, c.shares, bulkSplits("MAE").map((s) => [s.date, Math.round(1 / s.ratio)])]; };
+  await evening(1);
+  assert.deepEqual(shown(), [-0.31, 334e6, []]);
+  stock.splits.push({ date, ratio: 1 / by, known: eve, listed: date });
+  stock.bars = stock.bars.with(-1, { ...last, open: last.open * by, high: last.high * by, low: last.low * by, close: last.close * by, volume: last.volume / by });
+  // The night is made once more in the morning, on the day of the split.
+  for (const minute of [50, 55]) {
+    await evening(1, minute);
+    mock.timers.setTime(Date.parse(`${date}T09:17:00Z`));
+    assert.deepEqual([shown(), wrong()], [[-6.2, null, [[date, by]]], []], "a second look keeps it");
+  }
+  const kept = read()!;
+  yahoo.now = date;
+  mock.timers.setTime(eveningOf(date));
+  db.exec("DELETE FROM prices");
+  yahoo.asked.whole = [];
+  await takeEvening(yahoo.names, date, kept.stocks, "first");
+  assert.deepEqual([yahoo.asked.whole, shown()], [[], [-6.2, null, [[date, by]]]], "nothing had it fetched whole");
+  await evening(0);
+  assert.deepEqual([shown(), wrong()], [[-6.2, null, [[date, by]]], []]);
 });
