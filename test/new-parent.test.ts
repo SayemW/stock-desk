@@ -53,6 +53,14 @@ async function night() {
   await downloadCompanies(["GRO"], { each: 0, pause: 0 });
   return [...allCompanies(["GRO"])].flatMap((c) => c.quarters.map((q) => q.eps));
 }
+/** Another night, so many days after the last. */
+async function later(days: number) {
+  db.prepare("UPDATE cache SET fetched_at = fetched_at - ? WHERE key NOT LIKE 'symbols:%'").run(days * DAY);
+  db.exec("UPDATE companies SET checked_at = 0");
+  keep("sec:filers:3", { grocer: named });
+  await downloadCompanies(["GRO"], { each: 0, pause: 0 });
+  return [...allCompanies(["GRO"])].flatMap((c) => c.quarters.map((q) => q.eps));
+}
 const FIVE = [0.9, 1, 1.1, 1.2, 1.3];
 
 beforeEach(() => {
@@ -87,22 +95,14 @@ test("a company keeps its figures from the day it gets a new parent until the pa
 });
 
 test("a number without a ticker is looked for again the next day, one with a ticker after a week", async (t) => {
-  /** Another night, so many hours after the last. */
-  const later = async (hours: number) => {
-    db.prepare("UPDATE cache SET fetched_at = fetched_at - ? WHERE key NOT LIKE 'symbols:%'").run(hours * 3_600_000);
-    db.exec("UPDATE companies SET checked_at = 0");
-    keep("sec:filers:3", { grocer: named });
-    await downloadCompanies(["GRO"], { each: 0, pause: 0 });
-    return [...allCompanies(["GRO"])].flatMap((c) => c.quarters.map((q) => q.eps));
-  };
   sec(t, { [OLD]: old(), [NEW]: fresh() }, [OLD]);
   assert.deepEqual(await night(), FIVE);
   t.mock.restoreAll();
   const report = accounts(`${NEW}-${ago(0)}`, ago(0), [[q0, 14], [q4, 10], [q1, 13]]), reported = { tickers: ["GRO"], filed: [{ ...RESULTS, day: ago(1) }, ...fresh().filed], facts: report };
   sec(t, { [OLD]: old(), [NEW]: reported }, [OLD]);
-  assert.deepEqual(await later(24), [...FIVE, 1.4]);
+  assert.deepEqual(await later(1), [...FIVE, 1.4]);
   const asked = () => (fetch as unknown as { mock: { calls: { arguments: [string] }[] } }).mock.calls.filter((c) => c.arguments[0].includes("company_tickers")).length, before = asked();
-  await later(24 * 5);
+  await later(5);
   assert.equal(asked(), before);
 });
 
@@ -129,4 +129,16 @@ test("the old company's releases go on counting, under its own number", async (t
   sec(t, { [OLD]: old(), [NEW]: { ...fresh(), tickers: ["GRO"] } }, [OLD]);
   assert.deepEqual(await allAnnouncements(NEW, "GRO", Date.now()), [ago(60), ago(150)].map((day) => ({ accn: `${OLD}-${day}`, filed: day, cik: OLD })));
   assert.deepEqual((await allAnnouncements(NEW, "GRO", Date.now(), 100)).map((f) => f.filed), [ago(60)]);
+});
+
+test("a company whose ticker is gone at SEC for some days, and that nothing else is found for, keeps its number", async (t) => {
+  // From abroad, say: no results by 8-K.
+  const abroad = (tickers: string[]): Company => ({ ...old(), tickers, filed: [{ form: "10-Q", day: ago(58), end: q1 }] });
+  sec(t, { [OLD]: abroad(["GRO"]) });
+  assert.deepEqual(await night(), FIVE);
+  for (const [days, tickers, there] of [[1, [], FIVE], [1, [], FIVE], [6, [], []], [1, ["GRO"], FIVE]] as [number, string[], number[]][]) {
+    t.mock.restoreAll();
+    sec(t, { [OLD]: abroad(tickers) });
+    assert.deepEqual(await later(days), there, there.length ? undefined : "after a week it's gone, as before");
+  }
 });

@@ -342,11 +342,12 @@ async function withClassEps(facts: CompanyFacts, reports: Report[], symbol: stri
   return facts;
 }
 
-/** The company's number, remembered for a week; a miss for an hour, and one that has no ticker until the next day, as a new parent may have it by then. */
+/** The company's number, remembered for a week; a miss for an hour. One without a ticker is looked for again the next day, as a new parent may have it by then; where nothing else is found it stays for its week. */
 async function cikOf(symbol: string): Promise<number | null> {
-  const cik = await cached(`cik:2:${symbol}`, 7 * 24 * HOUR, () => findCik(symbol));
-  if (cik && (await submissions(cik)).tickers.length) return cik;
-  return cached(`cik:2:${symbol}`, cik ? 20 * HOUR : HOUR, () => findCik(symbol));
+  const key = `cik:2:${symbol}`, find = () => findCik(symbol), cik = (await cached(key, 7 * 24 * HOUR, find)) ?? (await cached(key, HOUR, find));
+  if (!cik || (await submissions(cik)).tickers.length) return cik;
+  const now = await cached(`${key}:again`, 20 * HOUR, find);
+  return now && now !== cik ? cached(key, 0, () => Promise.resolve(now)) : cik;
 }
 
 /** `factsOf` is `fetchFacts` where many companies are read and their facts aren't to be kept. */
