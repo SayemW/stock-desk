@@ -2,11 +2,11 @@
 // needs no more is there for every stock from the start. A store of their own: nothing takes them for whole days.
 import { db } from "./db.ts";
 // Makes the table of the whole days, which take the closes' place.
-import { freshSince } from "./bulk.ts";
+import { EARLY, freshSince } from "./bulk.ts";
 import { foundSplits } from "./found-splits.ts";
 import { bulk } from "./yahoo.ts";
 import { barsFrom, closesUrl, isLost, onSessions, readCloses, type Closes, type YearRange } from "../shared/closes.ts";
-import { newYork, sessionBefore } from "../shared/calendar.ts";
+import { closedAt, lastClosedSession, newYork, sessionBefore } from "../shared/calendar.ts";
 import { CORRECTIONS } from "../shared/corrections.ts";
 import { readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
 import type { Bar } from "../shared/types.ts";
@@ -47,11 +47,24 @@ export function wholeFirst(likely: readonly string[]): string[] {
 }
 
 /**
+ * Forgets what was asked for before the closing auction of its last day was in: as that day's close it would be wrong, also on
+ * a later day. One that still trades stays. Gives from when on closes count.
+ */
+export function forgetEarly(now: number): number {
+  const settled = (day: string) => closedAt(day) + EARLY * 60_000, last = "json_extract(found, '$.days[#-1]')";
+  for (const { day } of db.prepare(`SELECT DISTINCT ${last} AS day FROM closes`).all() as { day: string }[]) {
+    if (now >= settled(day)) db.prepare(`DELETE FROM closes WHERE ${last} = ? AND fetched_at < ?`).run(day, settled(day));
+  }
+  return settled(lastClosedSession(now, EARLY));
+}
+
+/**
  * The closes of all `symbols` that have no fresh ones yet: for those without days, or whose days end too early. The first refusal or failure ends it, and
  * says so: the whole days come all the same.
  */
 export async function downloadCloses(symbols: readonly string[], { client = bulk, progress }: { client?: Client; progress?(done: number, of: number): void } = {}): Promise<"all" | "stopped"> {
-  const have = new Set(db.prepare("SELECT symbol FROM closes WHERE fetched_at > ? UNION SELECT symbol FROM prices WHERE outcome = 'none'").all(freshSince(Date.now())).map((r) => String(r.symbol)));
+  const now = Date.now(), since = Math.max(freshSince(now), forgetEarly(now));
+  const have = new Set(db.prepare("SELECT symbol FROM closes WHERE fetched_at >= ? UNION SELECT symbol FROM prices WHERE outcome = 'none'").all(since).map((r) => String(r.symbol)));
   const queue = symbols.filter((s) => !have.has(s) && !needsDays(s));
   const save = db.prepare("INSERT OR REPLACE INTO closes VALUES (?, ?, ?)");
   for (let at = 0; at < queue.length; at += SPARK_MOST) {

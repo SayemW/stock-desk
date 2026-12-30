@@ -11,12 +11,12 @@ import { measuresBuilder, type Ranks } from "./measures.ts";
 import { isFirst, isStep, likelyFirst, unsettled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
 import { arrived, arriving, coming, stopped } from "./arriving.ts";
-import { catchUp, downloadAll, dueSession, fillLost, lacking, lostAmong, takeMissing, withoutDay, withoutHours } from "./catch-up.ts";
+import { catchUp, downloadAll, dueSession, fillLost, isFinal, lacking, lostAmong, takeMissing, withoutDay, withoutHours } from "./catch-up.ts";
 import { readPrices } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
 import { covered, lateSince, publishedRanks, publishedState, updatePublished } from "./published.ts";
-import { closesCount, closesOnly, downloadCloses, forgetCloses, hasCloses, knownCloses, knownRange, wholeFirst } from "./closes.ts";
+import { closesCount, closesOnly, downloadCloses, forgetCloses, forgetEarly, hasCloses, knownCloses, knownRange, wholeFirst } from "./closes.ts";
 import { noteReady } from "./ready-times.ts";
 import { buildReports, reportsBuilder } from "./reports.ts";
 import { areCounted, downloadShareCounts } from "./share-counts.ts";
@@ -81,6 +81,8 @@ const rankSoon = () => void rank().catch(sayUnranked);
 /** The very first download: the closes of all stocks, then their days one by one. */
 async function fillFirst(stocks: readonly SymbolInfo[]) {
   const symbols = stocks.map((s) => s.symbol);
+  // Those that came whole while the day still traded, before a stop on the way, have half of it: they get it whole at once, 20 to a request.
+  await takeMissing(symbols).catch((error: unknown) => console.error("Couldn't get the latest day:", (error as Error).message));
   // What needs only closes is there for all stocks some minutes from the start, and also after a restart on the way.
   const got = await downloadCloses(likelyFirst(unsettled(symbols)), { progress: (done, of) => {
     coming("first", null, done, of);
@@ -173,6 +175,8 @@ async function rankStored() {
   const stocks = await allSymbols();
   const symbols = stocks.map((s) => s.symbol);
   const companies = await readCompanies(symbols);
+  // Whatever comes next, no ranking goes by a price from before the closing auction as the day's close.
+  forgetEarly(Date.now());
   // The day before the current one is the base of today's change. Once closes reach it, days that end earlier are left out.
   const from = sessionBefore(currentSession(Date.now())), catching = hasCloses(from);
   // The company ratings are of the prices' day too, or the same figures would give others the next morning. They need
@@ -290,20 +294,20 @@ const AWAITED = 10 * 60_000;
 /** When the next look is due; 0 while nothing was fetched yet. */
 let again = 0;
 
-/** Looks now, every hour, and once a session's prices are final. It goes by the clock, so a computer that slept looks as soon as it wakes. */
+/** Looks now, every hour, some minutes after a session's close and once its prices are final. It goes by the clock, so a computer that slept looks as soon as it wakes. */
 export function keepLooking() {
   let due = "", asked = 0;
   const look = () => {
-    const now = Date.now(), session = dueSession(now);
+    const now = Date.now(), session = dueSession(now), round = `${session} ${isFinal(session, now)}`;
     if (refreshing) return;
-    if (now < again && session === due) {
+    if (now < again && round === due) {
       if (now < asked + AWAITED || !PUBLISHED || !isAwaited(publishedState()?.day ?? null, session, now)) return;
       asked = now;
       void takePublished();
       return;
     }
     asked = now;
-    due = session;
+    due = round;
     again = now + HOUR;
     void refresh();
   };

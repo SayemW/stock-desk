@@ -36,6 +36,11 @@ export function bulkSplits(symbol: string): Split[] {
 const FRESH = 12 * 3_600_000;
 /** So many minutes after the close a session's prices are taken for final, as by the daily build. */
 export const SETTLED = 75;
+/**
+ * So many minutes after the close the app at home goes by the prices that are in, and once more when they're final. Up to 14 minutes
+ * after it 36 to 44 of 100 closes were another than from 17 on, as the closing auction came in between (28 December 2026).
+ */
+export const EARLY = 20;
 /** Prices fetched before this are fetched again: those from during a session have its day half done, and right after it the closing auction can be missing. */
 export const freshSince = (now: number): number => Math.max(now - FRESH, closedAt(lastClosedSession(now, SETTLED)) + SETTLED * 60_000);
 /** Older than this and they can't be compared with the rest. */
