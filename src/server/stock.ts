@@ -7,7 +7,7 @@ import { INDEXES, indexFigures } from "../shared/market.ts";
 import { figuresFrom } from "../shared/past-company.ts";
 import { priceFigures } from "../shared/series.ts";
 import { financialsOf, recentFinancials } from "../shared/ready.ts";
-import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
+import { isMarked, restsOnEstimates, withAdjusted } from "../shared/shown-eps.ts";
 import { ratedBefore, type Rated } from "../shared/strength.ts";
 import type { Bar, Company, Etf, Financials, History, Row, SymbolInfo } from "../shared/types.ts";
 import { filedCompany, olderFigures, storedCompany } from "./companies.ts";
@@ -92,7 +92,7 @@ async function companyRow(symbol: string, prices: History, receipt: boolean | un
   return {
     epsChange: last?.epsChange ?? null, salesChange: last?.salesChange ?? null,
     ...(last?.epsFromLoss && { epsFromLoss: true }),
-    ...(last?.epsEstimated && { epsEstimated: true }),
+    ...(found && restsOnEstimates(found.quarters) && { epsEstimated: true }),
     ...(last && isMarked(last) && { epsOfficial: last.adjusted!.epsChange }),
     ...aboutCompany(storedCompany(symbol, day, prices.splits), prices.bars.at(-1)!.close, receipt),
   };
