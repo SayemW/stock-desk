@@ -56,7 +56,7 @@ in the last 200 days. From the parent's first report on, the two have to agree.
 A receipt for shares abroad (ADR) can split while the shares stay as they are: only the number of shares behind one
 receipt changes then, and earnings per share stay as filed. So a receipt's split counts for them only where the
 company's own later reports have put earlier earnings right for it. Until a report tells, the figures from before the
-split are shown as filed, with a mark, and aren't compared with later ones. What a company files per receipt goes with
+split are shown as filed, marked "pre-split", and aren't compared with later ones. What a company files per receipt goes with
 the receipt's splits.
 A company that reports in another currency has its figures in that one, per ordinary share (per ADS where its report
 gives EPS for the ADS alone), and no P/E or price to sales, as the price is in dollars.
