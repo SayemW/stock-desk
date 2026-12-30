@@ -124,6 +124,7 @@ test("the library of indicators is fetched for who has one of its lines, and whe
   await page.tab.getByRole("searchbox", { name: "Search indicators" }).fill("obv");
   await page.tab.getByRole("button", { name: /^On-balance volume/ }).click();
   await page.tab.waitForFunction(() => sessionStorage.getItem("begun-for")?.startsWith("fifth"));
+  await begunAnew();
   // The line was kept, and is drawn once the file is there.
   await page.tab.unroute(`**/${library}`);
   await page.tab.reload();
