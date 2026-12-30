@@ -21,16 +21,17 @@ type Colors = { text: string } & Pick<Own, "short" | "long">;
 /** `early`: drawn before it could be worked out. */
 interface Drawn { indicator: Indicator; lines: Line[]; series: Series[]; early: boolean }
 
-const early = (indicator: Indicator) => !isPlain(indicator) && !others?.canDraw(indicator);
 /** All there is to know of the others than the plain averages, which are only loaded once somebody has one. Until then its strip stands empty. */
 let others: typeof import("../shared/indicators.ts") | null = null;
 /** Whether something has come with it, because one of these asks for it. */
 export async function loadOthers(chosen: readonly Indicator[]): Promise<boolean> {
-  if (!chosen.some(early)) return false;
+  if (chosen.every(isPlain)) return false;
+  const came = !others;
   others ??= await import("../shared/indicators.ts");
-  if (!chosen.every(others.canDraw)) await others.loadMore();
-  return true;
+  return await others.loadMore(chosen) || came;
 }
+/** Whether it can't be worked out: not yet, or because only a newer page knows it. */
+const early = (indicator: Indicator) => !isPlain(indicator) && !others?.canDraw(indicator);
 
 /**
  * What a line over the prices adds to their scale: nothing once it falls to zero or under, as wide
@@ -117,7 +118,7 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
 
   const dayOf = () => times.map((time) => (typeof time === "number" ? new Date(time * 1000).toISOString().slice(0, 10) : String(time)));
   const work = (indicator: Indicator, bars: readonly Candle[], days: readonly Bar[]): Line[] =>
-    (isPlain(indicator) ? [plainLine(indicator, bars, timeframe)] : (others?.isKnown(indicator) && others.linesOf(indicator, bars, timeframe, timeframe === "D" ? null : { days, dayOf })) || (indicator.strip ? [{ values: [], as: "main" }] : []));
+    (isPlain(indicator) ? [plainLine(indicator, bars, timeframe)] : (!early(indicator) && others?.linesOf(indicator, bars, timeframe, timeframe === "D" ? null : { days, dayOf })) || (indicator.strip ? [{ values: [], as: "main" }] : []));
 
   function draw(indicator: Indicator, lines: Line[]): Drawn {
     const kept = drawn.find((d) => isAlike(d.indicator, indicator));

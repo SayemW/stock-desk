@@ -123,8 +123,14 @@ const PRICES: ((bar: Candle) => number)[] = [(b) => b.close, (b) => b.open ?? Na
 /** What works out the further kinds: a larger file, only loaded for who has one of them. */
 let more: typeof moreLines | null = null;
 const isMore = (kind: string): kind is MoreName => Object.hasOwn(MORE_KINDS, kind);
-export const canDraw = ({ kind }: Indicator) => !!more || !isMore(kind);
-export async function loadMore() { more = (await import("./more-indicators.ts")).moreLines; }
+/** Whether it has come, because one of these asks for it. */
+export async function loadMore(chosen: readonly Indicator[]): Promise<boolean> {
+  if (more || !chosen.some(({ kind }) => isMore(kind))) return false;
+  more = (await import("./more-indicators.ts")).moreLines;
+  return true;
+}
+/** Whether it can be worked out here and now. */
+export const canDraw = (indicator: Indicator) => isKnown(indicator) && (!!more || !isMore(indicator.kind));
 
 /** An average of one of the bars' prices, null in a timeframe it isn't drawn in. A bar without that price is passed over. */
 function averageLine(indicator: Indicator, bars: readonly Candle[], timeframe: Timeframe | ""): Values | null {
@@ -203,11 +209,17 @@ function onBars(values: Values, { days, dayOf }: Days): Values {
 /** The stock's days, and which of them each bar on the chart ends with. */
 export interface Days { days: readonly (Candle & { time: string })[]; dayOf(): readonly string[] }
 
+/** The same of the further kinds. Some are only drawn within the day, and those need each bar's day. */
+function moreOf(kind: MoreName, values: number[], bars: readonly Candle[], timeframe: Timeframe | "", daily: Days | null): Line[] {
+  if (known(kind).only === "day" && timeframe) return [];
+  return more!(kind, bars as Bar[], values, timeframe ? [] : daily?.dayOf());
+}
+
 /** What an indicator draws, worked out from all bars. What goes by days on every timeframe takes `daily`, where the bars aren't days. */
 export function linesOf(indicator: Indicator, bars: readonly Candle[], timeframe: Timeframe | "" = "D", daily: Days | null = null): Line[] {
   const { kind, values: [a = 0, b = 0, c = 0] } = indicator;
   if (isAverage(indicator)) return [{ values: averageLine(indicator, bars, timeframe) ?? [], as: "main" }];
-  if (isMore(kind)) return known(kind).only === "day" && timeframe ? [] : more!(kind, bars as Bar[], indicator.values, timeframe ? [] : daily?.dayOf());
+  if (isMore(kind)) return moreOf(kind, indicator.values, bars, timeframe, daily);
   const closes = bars.map((bar) => bar.close);
   const main = (values: Values): Line => ({ values, as: "main" });
   const side = (values: Values): Line => ({ values, as: "side" });
@@ -223,5 +235,6 @@ export function linesOf(indicator: Indicator, bars: readonly Candle[], timeframe
       const { line, signal, difference } = macd(closes, a, b, c);
       return [{ values: difference, as: "columns" }, main(line), side(signal)];
     }
+    default: return [];
   }
 }

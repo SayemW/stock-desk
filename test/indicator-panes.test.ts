@@ -33,7 +33,7 @@ function fakeChart() {
 }
 const COLOURS = { text: "", short: "#1d87cd", long: "#4c1698" };
 const RSI = "#662200", MACD_COLUMNS = "#b9bbc2", ATR = "#4da6ff";
-const bars = Array.from({ length: 60 }, (_, i) => ({ high: i + 2, low: i, close: i + 1 }));
+const bars = Array.from({ length: 60 }, (_, i) => ({ open: i, high: i + 2, low: i, close: i + 1 }));
 const times = bars.map((_, i) => String(i));
 const drawing = (from = 0) => ({ bars, times, from, timeframe: "D" as const, days: [] });
 
@@ -52,6 +52,21 @@ test("before the others are loaded their strips stand empty in their places, and
   indicators.show(drawing(0), chosen);
   assert.deepEqual([order(), panes[0]!.length], [["prices", "volume", RSI, ATR, "figures"], 6]);
   assert.ok(panes.slice(2, 4).every((pane) => (pane[0] as { data: object[] }).data.length > 40));
+});
+
+test("a line drawn already that a newer page sets to something unknown here goes, and comes back with a known one", async () => {
+  await loadOthers(added([], "rsi"));
+  for (const [kind, known, unknown] of [["ema", [21, 1, 0], [21, 9, 0]], ["macd", [12, 26, 9], [12, 26, 900]]] as const) {
+    const { chart, panes } = fakeChart(), indicators = makeIndicators(chart, COLOURS), strip = kind === "macd" ? { strip: true as const } : {};
+    const of = (values: readonly number[]): Indicator => ({ kind, values: [...values], color: 0, ...strip });
+    const lines = () => panes.flat().filter((s) => (s as { data?: object[] }).data?.length).length;
+    indicators.show(drawing(), [of(known)]);
+    const before = lines();
+    indicators.show(drawing(), [of(unknown)]);
+    const gone = lines();
+    indicators.show(drawing(), [of(known)]);
+    assert.deepEqual([gone, lines()], [0, before], kind);
+  }
 });
 
 test("strips chosen in another order stand as they would after a reload, and each line looks as chosen", () => {

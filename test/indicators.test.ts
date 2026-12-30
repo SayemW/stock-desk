@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { added, adr, atr, bands, canAdd, ema, fitting, isFound, isKnown, KIND_NAMES, labelOf, linesOf, macd, MOST, rsi, titleOf, unitOf, usual } from "../src/shared/indicators.ts";
+import { added, adr, atr, AVERAGES, bands, canAdd, canDraw, ema, fitting, formOf, found, isFound, isKnown, KIND_NAMES, kindOf, labelOf, linesOf, loadMore, macd, MOST, rsi, titleOf, USUAL, usual } from "../src/shared/indicators.ts";
 import { barsOf, keptForm, READY, readIndicators, type Indicator } from "../src/shared/lines.ts";
 import { dailyRange } from "../src/shared/series.ts";
 
@@ -84,18 +84,29 @@ test("an average that counts days is as long in weeks and months, and isn't draw
 test("what a line is called has all that was set but how its length counts", () => {
   const one = (kind: Indicator["kind"], ...values: number[]): Indicator => ({ kind, values, color: 0 });
   const named = [one("ema", 21, 0, 1), one("sma", 20, 2, 0), one("adr", 21, 1), one("adr", 14, 0), one("bands", 20, 2)];
-  assert.deepEqual(named.map((i) => titleOf(i)), ["21-day exponential average", "Simple average 20, high", "Average daily range 21, dollars", "Average daily range 14", "Bands 20 ± 2"]);
+  assert.deepEqual(named.map((i) => titleOf(i)), ["Exponential average 21 days", "Simple average 20, high", "Average daily range 21, dollars", "Average daily range 14", "Bands 20 ± 2"]);
   assert.deepEqual(named.map((i) => labelOf(i, "W")), ["EMA 4", "SMA 20, high", "ADR 21, dollars", "ADR 14", "Bands 20 ± 2"]);
-  assert.deepEqual([unitOf(one("adr", 21, 0)), unitOf(one("adr", 21, 1)), unitOf(one("rsi", 14)), unitOf(one("atr", 14))], ["%", undefined, "", undefined]);
+  assert.deepEqual([formOf(one("adr", 21, 0)), formOf(one("adr", 21, 1)).digits, formOf(one("rsi", 14)).digits, formOf(one("obv")).digits], [{ digits: 1, unit: "%" }, undefined, 1, "amount"]);
   assert.deepEqual([usual({ kind: "ema", color: 7 }), usual({ kind: "ema", color: 1 })], [READY[1], { kind: "ema", values: [21, 0, 0], color: 1 }]);
 });
 
-test("a kind is found by the words people know it by", () => {
-  const found = (query: string) => KIND_NAMES.filter((kind) => isFound(query, kind));
-  assert.deepEqual(["bollinger", "moving average", "Volatility", "macd", "relative strength", "adr", "average range", "nothing"].map(found),
-    [["bands"], ["sma", "ema"], ["atr", "adr"], ["macd"], ["rsi"], ["adr"], ["atr", "adr"], []]);
-  assert.equal(found("").length, KIND_NAMES.length);
+test("a kind is found by the words people know it by, the one of that name first", () => {
+  assert.deepEqual(["bollinger", "moving average", "RSI", "macd", "relative strength", "adr", "stochastic", "obv", "psar"].map((query) => found(query)[0]), ["bands", "sma", "rsi", "macd", "rsi", "adr", "stochastic", "obv", "sar"]);
+  assert.ok(["atr", "adr", "ulcer"].every((kind) => found("volatility").includes(kind as Indicator["kind"])));
+  assert.deepEqual([found("nothing"), found(" "), found("average daily range")], [[], USUAL, ["adr"]]);
   assert.ok(isFound("200 moving", "sma", "200-day average") && !isFound("200", "sma"));
+});
+
+test("every average can be of another price and count days", async () => {
+  await loadMore([{ kind: "hma", values: [20, 0, 0], color: 0 }]);
+  const bars = Array.from({ length: 300 }, (_, i) => ({ time: "", open: i % 9 === 4 ? NaN : 20 + i % 6, high: 24 + i % 7, low: 9 + i % 5, close: 15 + i % 6, volume: 10 + i % 4 }));
+  for (const kind of AVERAGES) {
+    const line = (...values: number[]) => linesOf({ kind, values, color: 0 }, bars, "W")[0]!.values, last = (values: ReturnType<typeof line>) => values.at(-1)!;
+    assert.ok(last(line(50, 2, 0)) > last(line(50, 0, 0)) && last(line(50, 0, 0)) > last(line(50, 3, 0)), kind);
+    assert.deepEqual(line(50, 0, 1), line(10, 0, 0), kind);
+    const opens = line(10, 1, 0);
+    assert.ok(opens.length === 300 && opens.every((value, i) => i % 9 !== 4 || value === null) && Number.isFinite(opens[298]), kind);
+  }
 });
 
 test("an average is of the price chosen, and passes over a bar without it", () => {
@@ -121,9 +132,17 @@ test("the average daily range is the figure at the top of the page, without a da
   assert.deepEqual([adr([], 2, true), adr([{ high: 1, low: 1, close: 1, partial: true }], 2, true)], [[], [null]]);
 });
 
-test("every kind draws a value for the latest bar", () => {
-  const bars = Array.from({ length: 80 }, (_, i) => ({ high: 12 + i % 7, low: 9 + i % 5, close: 10 + i % 6 }));
+test("every kind draws a value for the latest bar, and none before its file has come", async () => {
+  const bars = Array.from({ length: 200 }, (_, i) => ({ time: "2026-01-01", open: 10 + i % 4, high: 12 + i % 7, low: 9 + i % 5, close: 10 + i % 6, volume: 100 + i % 11 }));
   for (const kind of KIND_NAMES) {
-    for (const { values } of linesOf(added([], kind)[0]!, bars)) assert.ok(values.length === 80 && Number.isFinite(values.at(-1)), kind);
+    const one = added([], kind)[0]!;
+    await loadMore([one]);
+    assert.ok(canDraw(one) && one.strip === (kindOf(kind)!.pane || undefined), kind);
+    const lines = linesOf(one, bars, "", { days: bars, dayOf: () => bars.map((bar) => bar.time) });
+    assert.ok(lines.length > 0, kind);
+    for (const { values } of lines) assert.ok(values.length === 200, kind);
+    assert.ok(lines.some(({ values }) => Number.isFinite(values.at(-1))), kind);
+    assert.ok(readIndicators(JSON.stringify(keptForm([one]))).every((again) => labelOf(again) === labelOf(one) && isKnown(again)), kind);
   }
+  assert.deepEqual(linesOf(added([], "vwap")[0]!, bars, "W"), []);
 });
