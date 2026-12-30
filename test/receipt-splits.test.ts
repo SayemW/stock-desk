@@ -36,6 +36,25 @@ test("until a report after the split has a year again, the earnings stay as file
   assert.deepEqual(shown(read(...before, year(2023, 6, "2025-05-01"), year(2024, 9, "2025-05-01")), [split]), [[5, null, ""], [6, 20, ""], [9, 50, ""]], "one year again tells of all before");
 });
 
+test("a report from shortly before the split can have it in already: then the split counts from that report on, also once a later one repeats it", () => {
+  const five = { date: "2026-05-07", ratio: 5 }, old = [year(2022, 4.57, "2025-04-25"), year(2023, 5.16, "2025-04-25"), year(2024, 14.02, "2025-04-25")];
+  const now = [year(2023, 1.03, "2026-04-29"), year(2024, 2.8, "2026-04-29"), year(2025, 2.47, "2026-04-29")], next = [year(2024, 2.8, "2027-04-29"), year(2025, 2.47, "2027-04-29"), year(2026, 3, "2027-04-29")];
+  const right = [[0.914, null, ""], [1.03, 13, ""], [2.8, 172, ""], [2.47, -12, ""]];
+  assert.deepEqual(shown(read(...old, ...now), [five]), right);
+  assert.deepEqual(shown(read(...old, ...now, ...next), [five]), [...right, [3, 21, ""]]);
+});
+
+test("a report from shortly before the split that doesn't have it tells nothing", () => {
+  const data = read(year(2023, 6, "2024-05-01"), year(2023, 6, "2025-05-01"), year(2024, 9, "2025-05-01")), day = "2025-08-01";
+  assert.deepEqual(shown(data, [{ date: day, ratio: 1 / 10 }]), [[6, null, day], [9, 50, day]]);
+});
+
+test("a company that files its earnings from continuing operations only tells by those", () => {
+  const list = [year(2023, 245.65, "2024-06-25"), year(2023, 245.65, "2025-06-25"), year(2024, 298.05, "2025-06-25")];
+  const data = { facts: { "us-gaap": { IncomeLossFromContinuingOperationsPerDilutedShare: { units: { "USD/shares": list } } } } };
+  assert.deepEqual(shown(data, [{ date: "2025-02-28", ratio: 5 }]), [[245.65, null, ""], [298.05, 21, ""]]);
+});
+
 test("of two splits between two reports each is told by itself", () => {
   const splits = [split, { date: "2025-01-10", ratio: 1 / 30 }], data = (again: number) => read(year(2022, 1, "2023-05-01"), year(2023, 2, "2024-05-01"), year(2023, again, "2025-05-01"));
   assert.deepEqual([2, 12, 60, 360].map((again) => ofReceipt(data(again), splits).splits.length), [0, 1, 1, 2]);

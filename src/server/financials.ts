@@ -33,7 +33,7 @@ export const EPS_TAGS = [
 ];
 const DILUTED_TAGS = [...EPS_TAGS.slice(0, 2), "ifrs-full:DilutedEarningsLossPerShare"];
 /** The same figure for a company with no discontinued business, and all that many of them give. */
-const CONTINUING_TAGS = ["us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare", "ifrs-full:DilutedEarningsLossPerShareFromContinuingOperations"];
+export const CONTINUING_TAGS = ["us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare", "ifrs-full:DilutedEarningsLossPerShareFromContinuingOperations"];
 
 /** Profit for common shares, and the average number of shares it's spread over. */
 const COMMON_INCOME_TAGS = [
