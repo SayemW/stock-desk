@@ -38,6 +38,12 @@ function addSeries(chart: IChartApi, { kind, color }: Indicator, lines: readonly
   });
 }
 
+/** Moves a line's value at the latest bar, where it has one. */
+export function moveEnd(series: Series, time: Time | string, values: readonly (number | null)[]) {
+  const value = values.at(-1);
+  if (value != null) series.update({ time: time as Time, value });
+}
+
 /** The pane's own scale: the chart's is logarithmic, which has no zero. RSI always shows all of 0 to 100. */
 function setScale(series: Series, isRsi: boolean, color: string) {
   series.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0.1 } });
@@ -90,6 +96,13 @@ export function makeIndicators(chart: IChartApi, colors: { text: string }) {
         next.series.forEach((series, i) => {
           series.setData(next.lines[i]!.values.flatMap((value, at) => (value === null || at < hidden ? [] : [{ time: times[at] as Time, value }])));
         });
+      }
+    },
+    /** The latest bar has moved: only the last value of each line goes with it. */
+    move(bars: readonly Candle[], time: Time | string) {
+      for (const one of drawn) {
+        one.lines = linesOf(one.indicator, bars);
+        one.series.forEach((series, i) => moveEnd(series, time, one.lines[i]!.values));
       }
     },
     /** The values at a bar, counted from the first one drawn. */
