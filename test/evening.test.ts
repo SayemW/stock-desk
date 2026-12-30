@@ -252,7 +252,9 @@ test("a close outside the day's range, as Yahoo gives some on the evening itself
   assert.equal(whole.get("SBB")!.bars.at(-1)!.time, before);
 });
 
-test("an open that isn't surely that day's stays unknown, and the evening goes on without opens where Yahoo refuses", async () => {
+test("an open that isn't surely that day's stays unknown, and the evening goes on without opens where Yahoo refuses; the log names those without", async (t) => {
+  const lines: string[] = [], said = () => lines.splice(0).find((line) => line.startsWith("Opens: "));
+  t.mock.method(console, "log", (line: string) => { lines.push(line); });
   const other: Source = { ...source, five: async (symbols) => {
     const answer = await source.five(symbols), result = answer.chart.result![0]!;
     // Another close than the short answer's, so not the same day's; an open far outside of the range, and one a bit; one left out.
@@ -266,11 +268,13 @@ test("an open that isn't surely that day's stays unknown, and the evening goes o
   } };
   const kept = keptOf(), { changed } = await takeEvening(names, SESSION, kept, "evening", other), openOf = (s: string) => changed.get(s)!.at(-1)!.open;
   assert.deepEqual(["SBC", "SBD", "SBE"].map(openOf), [null, null, null]);
+  assert.match(said()!, /^Opens: 92 of 95; none for SBC, SBD, SBE$/);
   const wide = changed.get("SBB")!.at(-1)!;
   assert.ok(wide.open! > yahoo.get("SBB")!.bars.at(-1)!.high && wide.high === wide.open);
   let times = 0;
   const refused = await takeEvening(names, SESSION, kept, "evening", { ...source, five: () => (times++, Promise.reject(new HttpError(429, "too many"))) });
   assert.deepEqual([times, refused.changed.size], [1, 95]);
+  assert.match(said()!, /^Opens: 0 of 95; none for (S[A-Z]{2}, ){19}S[A-Z]{2} and 75 more; no more were asked for: too many$/);
   assert.ok([...refused.changed.values()].every(([day]) => day!.open === null));
 });
 

@@ -1,38 +1,69 @@
 // Which splits of a receipt were splits of the company's shares: its own reports tell.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { CompanyFacts } from "../src/server/facts.ts";
 import { financials } from "../src/server/financials.ts";
-import { ofShares } from "../src/server/receipt-splits.ts";
+import { ofReceipt } from "../src/server/receipt-splits.ts";
+import type { Split } from "../src/shared/types.ts";
 
+const { downloadCompanies, olderFigures, storedCompany } = await import("../src/server/companies.ts");
 const { cached } = await import("../src/server/db.ts");
 const { companyRecord } = await import("../src/server/sec.ts");
 
-const year = (y: number, val: number, filed: string) => ({ start: `${y}-01-01`, end: `${y}-12-31`, val, filed, form: "20-F" });
-const read = (...list: ReturnType<typeof year>[]) => ({ facts: { "us-gaap": { EarningsPerShareDiluted: { units: { "USD/shares": list } } } } });
+const year = (y: number, val: number, filed: string, more = {}) => ({ start: `${y}-01-01`, end: `${y}-12-31`, val, filed, form: "20-F", ...more });
+const read = (...list: ReturnType<typeof year>[]): CompanyFacts => ({ facts: { "us-gaap": { EarningsPerShareDiluted: { units: { "USD/shares": list } } } } });
+/** Each year's earnings, with the split that nothing is known of. */
+const shown = (data: CompanyFacts, splits: Split[]) => {
+  const on = ofReceipt(data, splits);
+  return financials(on.facts, on.splits).years.map((y) => [y.eps, y.epsChange && Math.round(y.epsChange), y.beforeSplit ?? ""]);
+};
 const split = { date: "2024-10-04", ratio: 1 / 6 };
 
 test("a receipt that stands for more shares changes nothing in the earnings of one share", () => {
   const same = read(year(2022, 8.45, "2023-05-01"), year(2022, 8.45, "2024-05-01"), year(2023, 6.73, "2024-05-01"), year(2023, 6.73, "2025-05-01"), year(2024, 3.64, "2025-05-01"));
-  assert.deepEqual(ofShares(same, [split]), []);
-  assert.deepEqual(financials(same, ofShares(same, [split])).years.map((y) => y.eps), [8.45, 6.73, 3.64]);
+  assert.deepEqual(shown(same, [split]), [[8.45, null, ""], [6.73, -20, ""], [3.64, -46, ""]]);
 });
 
 test("a split that the company put its earlier earnings right for was one of the shares too", () => {
-  const five = { date: "2024-10-09", ratio: 5 }, data = read(year(2022, 700, "2023-06-20"), year(2023, 810, "2024-06-20"), year(2023, 161.97, "2025-06-20"), year(2024, 157.14, "2025-06-20"));
-  assert.deepEqual(ofShares(data, [five]), [five]);
-  assert.deepEqual(financials(data, ofShares(data, [five])).years.map((y) => y.eps), [140, 161.97, 157.14]);
+  const data = read(year(2022, 700, "2023-06-20"), year(2023, 810, "2024-06-20"), year(2023, 162, "2025-06-20"), year(2024, 157.14, "2025-06-20"));
+  assert.deepEqual(shown(data, [{ date: "2024-10-09", ratio: 5 }]), [[140, null, ""], [162, 16, ""], [157.14, -3, ""]]);
 });
 
-test("until a report after the split has a year again, the earnings stay as filed", () => {
-  assert.deepEqual(ofShares(read(year(2023, 6.73, "2024-05-01")), [split]), []);
-  assert.deepEqual(ofShares(read(year(2023, 6.73, "2024-05-01"), year(2023, 40.4, "2025-05-01")), [split, { date: "2025-01-10", ratio: 1 / 3 }]), [], "two splits between them: neither is told");
+test("until a report after the split has a year again, the earnings stay as filed and say so, and aren't compared with later ones", () => {
+  const before = [year(2022, 5, "2023-05-01"), year(2023, 6, "2024-05-01")], day = "2024-10-04";
+  assert.deepEqual(shown(read(...before), [split]), [[5, null, day], [6, 20, day]]);
+  assert.deepEqual(shown(read(...before, year(2024, 9, "2025-05-01")), [split]), [[5, null, day], [6, 20, day], [9, null, ""]]);
+  assert.deepEqual(shown(read(...before, year(2023, 6, "2025-05-01"), year(2024, 9, "2025-05-01")), [split]), [[5, null, ""], [6, 20, ""], [9, 50, ""]], "one year again tells of all before");
 });
 
-test("only a receipt's splits are looked at so", async (t) => {
-  const facts = read(year(2024, 8.45, "2025-05-01"), year(2024, 8.45, "2026-05-01"), year(2025, 6.73, "2026-05-01")), later = { date: "2026-10-04", ratio: 1 / 6 };
+test("of two splits between two reports each is told by itself", () => {
+  const splits = [split, { date: "2025-01-10", ratio: 1 / 30 }], data = (again: number) => read(year(2022, 1, "2023-05-01"), year(2023, 2, "2024-05-01"), year(2023, again, "2025-05-01"));
+  assert.deepEqual([2, 12, 60, 360].map((again) => ofReceipt(data(again), splits).splits.length), [0, 1, 1, 2]);
+  assert.deepEqual(shown(data(60), splits)[0], [30, null, ""]);
+});
+
+test("what was filed per receipt goes with the receipt, and tells nothing of the shares", () => {
+  const each = { perReceipt: true }, data = read(year(2022, 5, "2023-05-01"), year(2023, 6, "2024-05-01", each), year(2024, 40, "2025-05-01", each));
+  assert.deepEqual(shown(data, [split]), [[5, null, "2024-10-04"], [36, null, ""], [40, 11, ""]]);
+  assert.deepEqual([ofReceipt(data, [split]).isPerShare, ofReceipt(read(year(2022, 5, "2023-05-01")), []).isPerShare], [undefined, true]);
+});
+
+test("a quarter isn't worked out from a year and nine months on other shares", () => {
+  const nine = { start: "2024-01-01", end: "2024-09-30", val: 6, filed: "2024-10-01", form: "6-K" }, data = read(nine as ReturnType<typeof year>, year(2024, 9, "2025-05-01"));
+  const on = ofReceipt(data, [split]);
+  assert.deepEqual(financials(on.facts, on.splits).quarters.map((q) => q.eps), []);
+  assert.deepEqual(financials(data, []).quarters.map((q) => q.eps), [3]);
+});
+
+test("only a receipt's splits are looked at so, and a new one leaves its stored earnings alone", async (t) => {
+  const years = Array.from({ length: 8 }, (_, i) => year(2018 + i, 1 + i, `${2019 + i}-05-01`)), facts = read(...years, year(2024, 7, "2026-05-01"));
   await cached("symbols:3", 3_600_000, async () => [{ symbol: "RCPT", name: "Receipt", exchange: "NASDAQ", receipt: true }, { symbol: "SHR", name: "Share", exchange: "NASDAQ" }]);
   t.mock.method(globalThis, "fetch", async (url: string) => (String(url).includes("companyfacts") ? new Response(JSON.stringify(facts))
     : String(url).includes("submissions") ? new Response(JSON.stringify({ tickers: ["RCPT", "SHR"], sic: "7372", filings: { recent: { form: [], filingDate: [], reportDate: [], accessionNumber: [], items: [], primaryDocument: [], isInlineXBRL: [] }, files: [] } })) : new Response("", { status: 404 })));
-  const shown = async (symbol: string) => (await companyRecord(symbol, 78, [later])).years.map((y) => y.eps);
-  assert.deepEqual([await shown("RCPT"), await shown("SHR")], [[8.45, 6.73], [50.7, 40.38]]);
+  const old = { date: "2025-10-04", ratio: 1 / 2 }, eps = async (symbol: string) => (await companyRecord(symbol, 78, [old])).years.map((y) => y.eps);
+  assert.deepEqual([(await eps("RCPT")).at(-3), (await eps("SHR")).at(-3)], [6, 12]);
+  const state = async () => ({ cik: 78, sic: "7372", industry: "", latest: "a 2026-05-01" });
+  await downloadCompanies(["RCPT", "SHR"], { source: { state, record: companyRecord, oldSplits: async () => [] }, each: 0 });
+  const today = new Date().toISOString().slice(0, 10), now = [{ date: today, ratio: 1 / 10 }], of = (symbol: string) => [storedCompany(symbol, undefined, now)!.years.at(-1)!.eps, olderFigures(symbol, now)!.years.eps[0]];
+  assert.deepEqual([of("RCPT"), of("SHR")], [[8, 1], [80, 10]]);
 });

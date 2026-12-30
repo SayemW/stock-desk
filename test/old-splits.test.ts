@@ -8,7 +8,7 @@ const { download } = await import("../src/server/bulk.ts");
 const { downloadCompanies, olderFigures, READING, storedCompany } = await import("../src/server/companies.ts");
 const { cached, db } = await import("../src/server/db.ts");
 const { HttpError } = await import("../src/server/fetch.ts");
-const { everySplit } = await import("../src/server/old-splits.ts");
+const { everySplit, lacksSplit } = await import("../src/server/old-splits.ts");
 const { companyRecord } = await import("../src/server/sec.ts");
 const { allFigures } = await import("../src/shared/older-figures.ts");
 
@@ -119,6 +119,12 @@ test("a company read without a split that its prices know is read again at once,
   await traded("LATE", 520, SPLITS);
   for (let i = 0; i < 2; i++) await run("LATE", 0);
   assert.deepEqual(read, [SPLITS.slice(2), SPLITS]);
+});
+
+test("a split that has just passed the five years of prices doesn't have its company read at every look", async () => {
+  await prices("PAST", "2015-05-11", [old, recent]);
+  assert.equal(lacksSplit("PAST", [recent], NOW), false);
+  assert.equal(lacksSplit("PAST", [recent], Date.parse("2026-07-19")), true, "until then it counts");
 });
 
 test("splits that neither prices cut short nor the figures know come from the answer over all years, for a young stock too", async () => {

@@ -93,6 +93,8 @@ export interface Period {
   epsDerived: boolean;
   /** Not filed, but worked out from the profit and the share count. */
   epsEstimated?: true;
+  /** There where `eps` is of one share, as filed, and the receipt for it has split since, first on this day: no report tells whether the shares were split too. */
+  beforeSplit?: string;
   /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too and as first given, and the official figures. */
   adjusted?: { before: number; /** The day its release came out. */ filed: string } & Pick<Period, "eps" | "epsChange" | "epsFromLoss" | "epsEstimated">;
   salesDerived: boolean;
@@ -218,6 +220,8 @@ export interface Company {
   /** Newest last. */
   quarters: Period[];
   years: Period[];
+  /** Its stock is a receipt, and its earnings are of one share: a new split leaves them as they are until a report tells otherwise. */
+  isPerShare?: true;
   /** The latest four quarters against the same four years earlier; missing in figures stored before this was kept. */
   trailing?: { eps: Trailing | null; sales: Trailing | null };
   /** The same against five years earlier; null where the quarters don't go back that far. */
