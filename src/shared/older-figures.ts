@@ -1,5 +1,6 @@
 // The quarters and years from before those that a company is stored with. Only the page of one stock shows
 // them, so they are kept apart from what every rating and screen reads, as lists that take little room.
+import { percentKept } from "./kept-digits.ts";
 import { daysAfter, daysBetween } from "./periods.ts";
 import type { Company, Financials, Period } from "./types.ts";
 
@@ -32,7 +33,7 @@ export interface ShortFigures {
 }
 
 /** Percentages, to as many decimals as the page can show. */
-const percent = (value: number | null | undefined) => (value == null ? null : Number(value.toFixed(2)));
+const percent = (value: number | null | undefined) => (value == null ? null : percentKept(value));
 
 const short = (periods: readonly Period[]): ShortPeriods => ({
   end: periods.map((p) => p.end),

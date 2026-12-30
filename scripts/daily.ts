@@ -54,7 +54,7 @@ async function bringUpToDate(symbols: string[], session: string) {
   // The figures of a stock go by its splits since it was listed, which are more than come with its prices.
   sayOdd();
   console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}, without accounts: ${ownFiles.empty}; companies with as many as are read: ${ownFiles.full}; with earnings per share by class from there: ${ownFiles.byClass}`);
-  console.log(`Without a ticker at SEC, or their new parent without accounts, so with the figures of the company of that name: ${said([...underFormer.keys()].sort())}`);
+  console.log(`Without a ticker at SEC, or their new parent without earnings or sales, so with the figures of the company of that name: ${said([...underFormer.keys()].sort())}`);
   report();
   // After the figures, which have just asked who filed something new.
   await readNewReleases(symbols, { read: (symbol) => adjusted.bringUpToDate(symbol, { ...adjusted.FROM_SEC, state }) });

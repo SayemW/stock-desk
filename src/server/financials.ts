@@ -2,7 +2,7 @@
 import { epsChangeFrom, percentChange } from "../shared/series.ts";
 import { commonProfit, ownersProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
-import { ACCOUNTS, credible, currencyOf, filed, hasAccounts, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
+import { ACCOUNTS, credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { OwnFile } from "./filing-facts.ts";
 import { withOneFooting } from "./one-footing.ts";
 import { quarterlyEps } from "./quarter-eps.ts";
@@ -197,16 +197,24 @@ function agree(older: CompanyFacts, newer: CompanyFacts): boolean {
   return same.size >= 2 && different <= equal / 4;
 }
 
+/** Whether there are earnings or sales among the facts, other than zero: a new parent has only the number of its shares at first, or the balance sheet of an empty company. */
+export const hasBusiness = (data: CompanyFacts): boolean => [...EPS_TAGS, ...SALES_TAGS].some((tag) => {
+  const [taxonomy, name] = tag.split(":") as [string, string];
+  return Object.values(data.facts?.[taxonomy]?.[name]?.units ?? {}).some((list) => list.some((f) => f.val !== 0));
+});
+
 /**
  * One company's facts under two SEC numbers, as when a new holding company takes over. Null unless
  * the two report the same figures, other than zero, for periods ending on at least two days, and
- * seldom different ones: a name alone doesn't make them one company. Before the new one has any
- * accounts they are the old one's. Only what the old company reports for periods up to `succeeded`
- * is taken: it may go on reporting on its own.
+ * seldom different ones: a name alone doesn't make them one company. While the new one has no
+ * earnings or sales they are the old one's. Only what the old company reports for periods up to
+ * `succeeded` is taken: it may go on reporting on its own.
  */
 export function joinFacts(former: CompanyFacts, newer: CompanyFacts, succeeded: string): CompanyFacts | null {
   const older = only(former, (f) => f.end <= succeeded);
-  return !hasAccounts(newer) || agree(older, newer) ? merged(older, newer) : null;
+  // What an empty company had before it became the parent, some hundred dollars, isn't the old one's.
+  if (!hasBusiness(newer)) return merged(older, only(newer, (f) => f.end > succeeded));
+  return agree(older, newer) ? merged(older, newer) : null;
 }
 
 function only(data: CompanyFacts, wanted: (f: Fact) => boolean): CompanyFacts {

@@ -83,6 +83,24 @@ test("a split that was listed and stored before its day still puts the stored da
   assert.equal(joined(cut([bar(MONDAY, 0.95)], [on(MONDAY, 5)]), stored(1, [on(MONDAY, 5)])), null);
 });
 
+test("stored days that went onto the new shares before the split's first bell aren't divided again", () => {
+  const split = on(MONDAY, 5), ahead = stored(1, [OLD, split]), thursday = bar(THURSDAY, 1), monday = (price: number) => bar(MONDAY, price);
+  const both = joined(cut([thursday, monday(0.9)], [split]), ahead)!;
+  assert.deepEqual([ends(both), both.bars[0]!.close, both.splits], [[KEPT + 1, 1, 0.9], 1, [OLD, split]]);
+  assert.deepEqual(both.dividends!.map((d) => d.amount), [0.01], "nor is a dividend");
+  assert.deepEqual(ends(joined(cut([monday(0.9)], [split]), ahead, 1)), [KEPT + 1, 1, 0.9], "the day alone, by the close that is named before it");
+  assert.equal(joined(cut([monday(0.9)], [split]), ahead), null, "and not without that one");
+  assert.equal(joined(cut([thursday, monday(0.9)], [split]), stored(1, [OLD])), null, "nor where the stored days don't know the split");
+  // Listed early beside prices on the old shares: Yahoo's day in common may still be on these, too.
+  assert.deepEqual(ends(joined(cut([bar(THURSDAY, 0.2), monday(0.9)], [split]), stored(0.2, [OLD, split]))), [KEPT + 1, 1, 0.9]);
+  assert.equal(joined(cut([bar(TUESDAY, 0.9)], [split]), ahead, 1), null, "a day is missing between");
+  // Yahoo has the day in common in whole cents of the old shares, times the split; ours is the finer one.
+  for (const [old, n] of [[0.4637, 10], [0.0638, 100], [0.182, 40]] as const) {
+    const exact = Number((old * n).toFixed(4)), cents = Number((Math.round(old * 100) / 100 * n).toFixed(4)), day = on(MONDAY, n);
+    assert.deepEqual(ends(joined(cut([bar(THURSDAY, cents), monday(exact * 0.8)], [day]), stored(exact, [OLD, day]))), [KEPT + 1, exact, exact * 0.8], `${old} at 1:${n}`);
+  }
+});
+
 test("it stays refused without a listed split, by an older one, with one to come, or where a day is missing between", () => {
   const thursday = bar(THURSDAY, 0.2), monday = bar(MONDAY, 1);
   for (const [bars, splits] of [

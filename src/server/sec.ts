@@ -2,8 +2,8 @@
 import { SEC, SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
-import { ACCOUNTS, hasAccounts, shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
-import { annualFigures, financials, joinFacts, missingReports, threeYearsBefore, trailing, withoutPerShare, withReports, yearlyReturns, type Report } from "./financials.ts";
+import { ACCOUNTS, shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
+import { annualFigures, financials, hasBusiness, joinFacts, missingReports, threeYearsBefore, trailing, withoutPerShare, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { classesIn, ofSymbol } from "./class-eps.ts";
 import { ALL_QUARTERS, factsIn, filesOf, MOST_ABROAD, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
@@ -146,7 +146,7 @@ const LATELY = 200;
 const isUnlisted = ({ tickers, announcements }: Awaited<ReturnType<typeof submissions>>, day: string) =>
   !tickers.length && (announcements.filter((a) => a <= day).at(-1) ?? "") > new Date(Date.parse(day) - LATELY * 24 * HOUR).toISOString().slice(0, 10);
 
-/** Stocks that go by such a company, with its number: while no company has the ticker, and when the figures of a new parent without accounts are read. For a build's log. */
+/** Stocks that go by such a company, with its number: while no company has the ticker, and when the figures of a new parent without earnings or sales are read. For a build's log. */
 export const underFormer = new Map<string, number>();
 
 /** SEC's own ticker list, or null where it can't be had: it wants a contact address, and the other ways do without it. */
@@ -214,7 +214,7 @@ async function interimsOf(cik: number): Promise<Report[]> {
 /**
  * A new holding company gets a new number and leaves its history under the old one. Finds the old
  * one by name, among companies that no longer list a ticker, and checks that the figures agree. Until
- * the new one has filed accounts there's nothing to check by: then the old one has to have been listed until lately.
+ * the new one has filed any earnings or sales there's nothing to check by: then the old one has to have been listed until lately.
  */
 async function formerOf(cik: number, symbol: string, facts: CompanyFacts) {
   const current = await submissions(cik), name = current.succeeded && (await allSymbols()).find((s) => s.symbol === symbol)?.name;
@@ -226,7 +226,7 @@ async function formerOf(cik: number, symbol: string, facts: CompanyFacts) {
     await addFilers(then, new Date(current.succeeded!), 1);
     return [...new Set([...((await filersByName())[key] ?? []), ...(then[key] ?? [])])].filter((c) => c !== cik);
   });
-  const day = current.succeeded!, isNew = !hasAccounts(facts);
+  const day = current.succeeded!, isNew = !hasBusiness(facts);
   const matches = [];
   for (const old of candidates) {
     const former = await submissions(old);
@@ -342,10 +342,12 @@ async function withClassEps(facts: CompanyFacts, reports: Report[], symbol: stri
   return facts;
 }
 
-/** The company's number, remembered for a week; a miss for an hour. */
+/** The company's number, remembered for a week; a miss for an hour. One without a ticker is looked for again the next day, as a new parent may have it by then; where nothing else is found it stays for its week. */
 async function cikOf(symbol: string): Promise<number | null> {
-  const cik = await cached(`cik:2:${symbol}`, 7 * 24 * HOUR, () => findCik(symbol));
-  return cik ?? cached(`cik:2:${symbol}`, HOUR, () => findCik(symbol));
+  const key = `cik:2:${symbol}`, find = () => findCik(symbol), cik = (await cached(key, 7 * 24 * HOUR, find)) ?? (await cached(key, HOUR, find));
+  if (!cik || (await submissions(cik)).tickers.length) return cik;
+  const now = await cached(`${key}:again`, 20 * HOUR, find);
+  return now && now !== cik ? cached(key, 0, () => Promise.resolve(now)) : cik;
 }
 
 /** `factsOf` is `fetchFacts` where many companies are read and their facts aren't to be kept. */
