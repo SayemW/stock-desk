@@ -91,11 +91,16 @@ test("another way to average has its length as the only setting and looks at the
   }
 });
 
-test("each strip's numbers have decimals enough to tell its bars apart, and none is written as a price of millions", () => {
+test("each strip's numbers have decimals enough to tell its bars apart, on a calm stock too, and none is written as a price of millions", () => {
   for (const name of NAMES.filter((n) => KINDS[n].pane)) {
     const { digits = 2 } = KINDS[name], values = lines(name)[0]!.values.filter((v) => v !== null), largest = Math.max(...values.map(Math.abs));
     assert.equal(digits === "amount", largest > 1e4, `${name}: ${largest}`);
     if (digits !== "amount") assert.ok(Math.max(...values) - Math.min(...values) > 20 * 10 ** -digits, `${name}: ${digits} decimals`);
+  }
+  const calm = Array.from({ length: 130 }, (_, i) => ({ ...BARS[i]!, close: 50 + 0.4 * Math.sin(i / 5) + 0.01 * i }));
+  for (const name of ["gravity", "trix"] as const) {
+    const shown = new Set(lines(name, calm)[0]!.values.map((v) => v?.toFixed(KINDS[name].digits as number)));
+    assert.ok(shown.size > 20, `${name}: ${shown.size} different numbers`);
   }
 });
 
