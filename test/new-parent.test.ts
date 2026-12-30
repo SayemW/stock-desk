@@ -69,9 +69,11 @@ test("a company keeps its figures from the day it gets a new parent until the pa
   assert.deepEqual([await night(), [...underFormer]], [FIVE, [["GRO", OLD]]], "the ticker is with neither");
   t.mock.restoreAll();
 
-  // The number of shares, from the cover of some paper, isn't accounts.
+  // Neither the number of shares, from the cover of some paper, nor what an empty company had before the change are the parent's figures.
   const shares = { facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: CHANGED, val: 5e6, accn: "c", filed: CHANGED, form: "8-K12B" }] } } } } };
-  for (const facts of [shares, undefined]) {
+  const usd = (end: string, val: number) => ({ units: { USD: [{ end, val, accn: "s", filed: ago(30), form: "S-4" }] } });
+  const empty = { facts: { "us-gaap": { Assets: usd(q1, 100), Revenues: { units: { USD: [{ start: q2, end: q1, val: 0, accn: "s", filed: ago(30), form: "S-4" }] } } } } };
+  for (const facts of [shares, empty, undefined]) {
     // Each from what the night before left. Without a new filing nothing would be read.
     db.exec("UPDATE companies SET filed = 'before'");
     sec(t, { [OLD]: old(), [NEW]: { ...fresh(), tickers: ["GRO"], ...(facts && { facts }) } }, [OLD]);
@@ -82,6 +84,26 @@ test("a company keeps its figures from the day it gets a new parent until the pa
   const report = accounts(`${NEW}-${ago(0)}`, ago(0), [[q0, 14], [q4, 10], [q1, 13]]);
   sec(t, { [OLD]: old(), [NEW]: { tickers: ["GRO"], filed: [{ ...RESULTS, day: ago(1) }, ...fresh().filed], facts: report } });
   assert.deepEqual([await night(), [...underFormer]], [[...FIVE, 1.4], []], "its first report agrees with the old one's");
+});
+
+test("a number without a ticker is looked for again the next day, one with a ticker after a week", async (t) => {
+  /** Another night, so many hours after the last. */
+  const later = async (hours: number) => {
+    db.prepare("UPDATE cache SET fetched_at = fetched_at - ? WHERE key NOT LIKE 'symbols:%'").run(hours * 3_600_000);
+    db.exec("UPDATE companies SET checked_at = 0");
+    keep("sec:filers:3", { grocer: named });
+    await downloadCompanies(["GRO"], { each: 0, pause: 0 });
+    return [...allCompanies(["GRO"])].flatMap((c) => c.quarters.map((q) => q.eps));
+  };
+  sec(t, { [OLD]: old(), [NEW]: fresh() }, [OLD]);
+  assert.deepEqual(await night(), FIVE);
+  t.mock.restoreAll();
+  const report = accounts(`${NEW}-${ago(0)}`, ago(0), [[q0, 14], [q4, 10], [q1, 13]]), reported = { tickers: ["GRO"], filed: [{ ...RESULTS, day: ago(1) }, ...fresh().filed], facts: report };
+  sec(t, { [OLD]: old(), [NEW]: reported }, [OLD]);
+  assert.deepEqual(await later(24), [...FIVE, 1.4]);
+  const asked = () => (fetch as unknown as { mock: { calls: { arguments: [string] }[] } }).mock.calls.filter((c) => c.arguments[0].includes("company_tickers")).length, before = asked();
+  await later(24 * 5);
+  assert.equal(asked(), before);
 });
 
 test("the new parent is taken once it announces results, though the ticker is with neither still", async (t) => {

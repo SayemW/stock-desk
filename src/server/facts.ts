@@ -36,8 +36,6 @@ const LATELY = 550 * 86_400_000;
 
 /** The names for what stands in a company's accounts. Others say what it pays SEC for the notes it sells, always in dollars. */
 export const ACCOUNTS = ["us-gaap", "ifrs-full"];
-/** SEC's data can have the number of shares, from a cover page, before anything of the accounts. */
-export const hasAccounts = (data: CompanyFacts) => ACCOUNTS.some((names) => Object.keys(data.facts?.[names] ?? {}).length > 0);
 
 /**
  * The currency a company reports in, like "EUR": the one most of its amounts of late are in. Some also
