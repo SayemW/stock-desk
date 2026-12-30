@@ -11,12 +11,12 @@ const earnings = ({ quarters, older, growth }: AdjustedEps): AdjustedEarnings =>
   growth: growth && { end: growth.end, now: growth.now, then: growth.then },
 });
 
-/** `asOf` is the day to rate for, today if undefined. */
-export function companyGrades(companies: Iterable<Company>, asOf?: string, usesAdjusted = ADJUSTED) {
-  if (!usesAdjusted) return companyRatings(companies, asOf, false);
+/** `asOf` is the day to rate for, today if undefined; `blankChecks` get no EPS Rating. */
+export function companyGrades(companies: Iterable<Company>, asOf?: string, usesAdjusted = ADJUSTED, blankChecks?: ReadonlySet<string>) {
+  if (!usesAdjusted) return companyRatings(companies, asOf, false, blankChecks);
   const all = allAdjusted();
   return companyRatings([...companies].map((company) => {
     const found = all.get(company.symbol);
     return found ? { ...company, adjusted: earnings(found) } : company;
-  }), asOf, true);
+  }), asOf, true, blankChecks);
 }
