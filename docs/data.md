@@ -46,7 +46,7 @@ an estimate from profit attributable to common shares and the share count. Where
 shares alone, the app takes the one of the class that the report's cover names beside the stock's
 symbol, from the report's own file; that is filed EPS, not an estimate.
 A company that gets a new parent keeps its figures: while SEC has the ticker under neither, or the new parent hasn't
-filed any earnings or sales, they're those of the one company of exactly that name that has lost its ticker and announced results
+filed any accounts, they're those of the one company of exactly that name that has lost its ticker and announced results
 in the last 200 days. From the parent's first report on, the two have to agree.
 A company that reports in another currency has its figures in that one, per ordinary share, and no P/E or
 price to sales, as the price is in dollars.
