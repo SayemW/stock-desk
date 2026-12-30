@@ -40,8 +40,8 @@ test("one quarter without earnings per share doesn't replace the filed ones; two
 
 test("fiscal years are estimated from their profits, the oldest by the first count, and only with the quarters", () => {
   const year = (y: number, eps: number | null = null) => quarter(`${y}-12-31`, 9000, null, eps);
-  const annuals = [2022, 2023, 2024, 2025].map((y, i) => ({ end: `${y}-12-31`, netIncome: 100_000 * (i + 1), equity: null }));
-  const known = { counts: [{ from: "2024-02-20", shares: 100_000 }, { from: "2026-02-20", shares: 50_000 }], shares: 50_000, annuals };
+  const annuals = [2022, 2023, 2024, 2025].map((y, i) => ({ end: `${y}-12-31`, netIncome: 1_000_000 * (i + 1), equity: null }));
+  const known = { counts: [{ from: "2024-02-20", shares: 1_000_000 }, { from: "2026-02-20", shares: 500_000 }], shares: 500_000, annuals };
   const figures = { quarters: [quarter("2025-12-31", 1000, 10)], years: [year(2021, 0.7), year(2022), year(2023), year(2024), year(2025)] };
   assert.deepEqual(estimated(figures, known).years.map((y) => [y.eps, y.epsChange, y.epsEstimated ?? false]),
     [[0.7, null, false], [1, null, true], [2, 100, true], [6, 200, true], [8, (8 / 6 - 1) * 100, true]]);
@@ -54,6 +54,9 @@ test("fiscal years are estimated from their profits, the oldest by the first cou
 test("counts of next to nothing aren't used", () => {
   assert.deepEqual(countsOf({ counts: [{ from: "2025-02-20", shares: 1 }, { from: "2026-02-20", shares: 50_000_000 }], shares: 50_000_000 }).map((c) => c.from), ["2026-02-20"]);
   assert.deepEqual(countsOf({ shares: 0 }), []);
+  // A cover may count units of which each listed receipt is a thirtieth.
+  const figures = { quarters: [quarter("2026-09-30", 20_000_000, -15)], years: [] };
+  assert.equal(estimated(figures, { counts: [{ from: "2026-11-05", shares: 114_319 }], shares: 114_319, annuals: [] }), figures);
 });
 
 test("an estimate goes by the profit for common shares where that differs", () => {

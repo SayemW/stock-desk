@@ -1,11 +1,13 @@
 // Company figures from SEC filings.
 import { SEC, SEC_CONTACT, USER_AGENT } from "./config.ts";
-import { cached } from "./db.ts";
+import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { ACCOUNTS, shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
-import { annualFigures, financials, hasBusiness, joinFacts, missingReports, threeYearsBefore, trailing, withoutPerShare, withReports, yearlyReturns, type Report } from "./financials.ts";
-import { classesIn, ofSymbol } from "./class-eps.ts";
-import { ALL_QUARTERS, factsIn, filesOf, MOST_ABROAD, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
+import { annualFigures, financials, hasBusiness, joinFacts, missingReports, trailing, withReports, yearlyReturns, type Report } from "./financials.ts";
+import { classesIn } from "./class-eps.ts";
+import { factsIn, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
+import { coverSum } from "./cover-count.ts";
+import { ownFiles, withClassEps, withCovers, withOwnFiles, type Covers } from "./own-files.ts";
 import { onItsShares } from "./receipt-splits.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
@@ -293,9 +295,6 @@ async function withJointReports(facts: CompanyFacts, reports: Report[], factsOf:
   return facts;
 }
 
-/** For the log of a build: how many reports' own files were asked for, how many companies got earnings per share by class from them, how many files couldn't be had or had no accounts, and how many companies had as many as are read. */
-export const ownFiles = { read: 0, byClass: 0, absent: 0, empty: 0, full: 0 };
-
 /** The file goes by the name of the document with the figures, which in a 40-F is an attachment. Then the filing's list has it. */
 export async function textOfOwnFile(url: string): Promise<string> {
   const text = async (from: string) => (await askSec(from, 120_000)).text();
@@ -313,35 +312,29 @@ export async function textOfOwnFile(url: string): Promise<string> {
   }
 }
 
+/** What was filed doesn't change, so a cover is read once. Of all that a file has only the sum of its classes is kept. */
+const coverKey = ({ accn }: Report) => `cover:1:${accn}`;
+const keepCover = (report: Report, find: () => Promise<CompanyFacts>) => cached(coverKey(report), Infinity, find);
+const coverFiles: Covers = {
+  kept: (report) => lastCached(coverKey(report)),
+  read: (report, { cik, url }) => keepCover(report, async () => {
+    ownFiles.covers++;
+    const text = await textOfOwnFile(url);
+    return coverSum(text, cik, classesIn(text, cik, report), report);
+  }),
+};
+
 /** A file has some megabytes, what is taken from it far less; and it never changes. */
 const readOwnFile = (report: Report, { cik, url }: OwnFile) =>
   cached(`report:2:${report.accn}`, 90 * 24 * HOUR, async () => {
     ownFiles.read++;
     const text = await textOfOwnFile(url), found = factsIn(text, cik, report);
     if (!ACCOUNTS.some((names) => found.facts?.[names])) ownFiles.empty++;
-    return { ...found, classes: classesIn(text, cik, report) };
+    const classes = classesIn(text, cik, report);
+    // The same file would else be asked for again.
+    await keepCover(report, async () => coverSum(text, cik, classes, report));
+    return { ...found, classes };
   });
-
-/** Adds the reports that are filed and that SEC's data has under no number, from their own files. */
-async function withOwnFiles(facts: CompanyFacts, reports: Report[]): Promise<CompanyFacts> {
-  const missing = missingReports(facts, reports), accns = new Set(missing.map((r) => r.accn));
-  const found = await filesOf(missing, readOwnFile);
-  if (found.length === MOST_ABROAD) ownFiles.full++;
-  for (const more of found) facts = withReports(facts, more, accns);
-  return facts;
-}
-
-/** Adds the earnings per share of the class that trades as `symbol`, from the own files of reports that give them by class alone. */
-async function withClassEps(facts: CompanyFacts, reports: Report[], symbol: string): Promise<CompanyFacts> {
-  const wanted = withoutPerShare(facts, reports), accns = new Set(wanted.map((r) => r.accn));
-  const latest = (await filesOf(wanted, readOwnFile, Date.now(), ALL_QUARTERS)).map((one) => one.classes);
-  if (!ofSymbol(latest, symbol).length) return facts;
-  ownFiles.byClass++;
-  // Too old to be asked for with those: as on the day it was filed.
-  const older = threeYearsBefore(wanted), before = older ? await filesOf([older], readOwnFile, Date.parse(older.filed)) : [];
-  for (const more of ofSymbol([...latest, ...before.map((one) => one.classes)], symbol)) facts = withReports(facts, more, accns);
-  return facts;
-}
 
 /** The company's number, remembered for a week; a miss for an hour. One without a ticker is looked for again the next day, as a new parent may have it by then; where nothing else is found it stays for its week. */
 async function cikOf(symbol: string): Promise<number | null> {
@@ -357,8 +350,8 @@ export async function companyFinancials(symbol: string, splits: Split[], factsOf
   if (cik === null) return NOT_FOUND;
   const { facts, announcements, reports, interims } = await withPredecessor(cik, symbol, await factsOf(cik));
   // The company's own figures still show if the other lists can't be had.
-  const all = await withJointReports(facts, reports, factsOf).then((joint) => withOwnFiles(joint, [...reports, ...interims]).catch(() => joint)).catch(() => facts);
-  const told = await withClassEps(all, reports, symbol).catch(() => all);
+  const all = await withJointReports(facts, reports, factsOf).then((joint) => withOwnFiles(joint, [...reports, ...interims], readOwnFile).catch(() => joint)).catch(() => facts);
+  const told = await withClassEps(all, reports, symbol, readOwnFile).catch(() => all);
   const on = await onItsShares(symbol, told, splits);
   return financials(on.facts, on.splits, announcements, reports);
 }
@@ -380,8 +373,8 @@ const QUARTERS = 9, YEARS = 6;
 /** Everything kept about a company, worked out the same way as the panel's figures. `since`: splits before that day aren't known. */
 export async function companyRecord(symbol: string, cik: number, splits: Split[], since?: string) {
   const { facts: own, announcements, reports, interims } = await withPredecessor(cik, symbol, await fetchFacts(cik));
-  const joint = await withOwnFiles(await withJointReports(own, reports, fetchFacts), [...reports, ...interims]);
-  const all = await withClassEps(joint, reports, symbol), facts = since ? withoutShares(all, since) : all;
+  const joint = await withOwnFiles(await withJointReports(own, reports, fetchFacts), [...reports, ...interims], readOwnFile);
+  const { facts: all, unread } = await withCovers(await withClassEps(joint, reports, symbol, readOwnFile), reports, coverFiles), facts = since ? withoutShares(all, since) : all;
   const on = await onItsShares(symbol, facts, splits), { quarters, years, currency, missing } = financials(on.facts, on.splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {
@@ -394,6 +387,6 @@ export async function companyRecord(symbol: string, cik: number, splits: Split[]
     annual: annualFigures(facts, years.findLast((y) => y.eps !== null || y.sales !== null)?.end),
     shares: counts.at(-1)?.shares ?? null,
     counts,
-    older: { quarters: quarters.slice(0, -QUARTERS), years: years.slice(0, -YEARS), missing },
+    unread, older: { quarters: quarters.slice(0, -QUARTERS), years: years.slice(0, -YEARS), missing },
   };
 }

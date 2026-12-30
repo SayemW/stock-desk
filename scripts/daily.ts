@@ -18,7 +18,9 @@ import { sayOdd } from "../src/server/odd-splits.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { ownRanks, rank } from "../src/server/refresh.ts";
 import { allSymbols } from "../src/server/symbols.ts";
-import { ownFiles, underFormer } from "../src/server/sec.ts";
+import { unfitRows } from "../src/server/cover-rows.ts";
+import { olderCovers, ownFiles } from "../src/server/own-files.ts";
+import { underFormer } from "../src/server/sec.ts";
 import { history, updatedHistory } from "../src/server/yahoo.ts";
 import { closedAt, lastClosedSession } from "../src/shared/calendar.ts";
 import type { History } from "../src/shared/types.ts";
@@ -54,6 +56,8 @@ async function bringUpToDate(symbols: string[], session: string) {
   // The figures of a stock go by its splits since it was listed, which are more than come with its prices.
   sayOdd();
   console.log(`Reports that SEC's data lacks, asked for by their own files: ${ownFiles.read}, not had: ${ownFiles.absent}, without accounts: ${ownFiles.empty}; companies with as many as are read: ${ownFiles.full}; with earnings per share by class from there: ${ownFiles.byClass}`);
+  console.log(`Covers of reports read for their number of shares by class: ${ownFiles.covers}, in ${Math.round(olderCovers.spent / 60_000)} minutes of both workers; companies with some left for the next night: ${ownFiles.unread}`);
+  console.log(`Share counts whose row in cover-rows.ts no longer fits the report: ${said([...unfitRows].sort())}`);
   console.log(`Without a ticker at SEC, or their new parent without earnings or sales, so with the figures of the company of that name: ${said([...underFormer.keys()].sort())}`);
   report();
   // After the figures, which have just asked who filed something new.

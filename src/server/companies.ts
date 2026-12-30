@@ -29,10 +29,12 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-export const READING = 15;
+export const READING = 16;
 
 /** Ends what a record was read after where its older splits couldn't be had. */
 const UNKNOWN = " and older ones";
+/** The same where covers of its reports are left to read: it's no basis to stay with, so the next day's look reads on. */
+const UNREAD = " and older covers";
 
 /** How often to look for a new filing. */
 const FRESH = 24 * 3_600_000;
@@ -138,7 +140,7 @@ type CompanyRecord = Awaited<ReturnType<typeof companyRecord>>;
 export interface Source {
   state: typeof filingState;
   oldSplits: typeof oldSplits;
-  record: (...asked: Parameters<typeof companyRecord>) => Promise<Omit<CompanyRecord, "older"> & { older?: OlderFigures }>;
+  record: (...asked: Parameters<typeof companyRecord>) => Promise<Omit<CompanyRecord, "older" | "unread"> & { older?: OlderFigures; unread?: boolean }>;
 }
 
 export const FROM_SEC: Source = { state: filingState, record: companyRecord, oldSplits };
@@ -189,8 +191,8 @@ async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean 
   await pass.gate.wait();
   if (pass.shutOut) return null;
   const { cik, sic, industry } = state;
-  const { older, ...record } = await pass.source.record(symbol, cik, splits, since);
-  save(symbol, "ok", basis, { symbol, sic, industry, ...record }, older);
+  const { older, unread, ...record } = await pass.source.record(symbol, cik, splits, since);
+  save(symbol, "ok", unread ? basis + UNREAD : basis, { symbol, sic, industry, ...record }, older);
   return true;
 }
 

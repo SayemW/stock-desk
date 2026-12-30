@@ -93,7 +93,7 @@ const written = (check: Check): Check => (value, at) => {
   }
 };
 /** What the stored figures were read from: the reader's number, the filing's (of a company abroad also that of its latest quarter), its day and the splits known. */
-const basis = text("a mark of what was read", /^\d+ (?:[\d-]+(?:\+[\d-]+)?)? [\d-]* \[[\d.,:{}"a-z-]*\]( and older ones)?$/);
+const basis = text("a mark of what was read", /^\d+ (?:[\d-]+(?:\+[\d-]+)?)? [\d-]* \[[\d.,:{}"a-z-]*\]( and older ones)?( and older covers)?$/);
 
 /** A row of the table `companies`. */
 export const companyRow = fields({

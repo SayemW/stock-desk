@@ -51,6 +51,10 @@ shares alone, the app takes the one of the class that the report's cover names b
 symbol, from the report's own file; that is filed EPS, not an estimate. These files are read for the newest six reports.
 For periods they lack, the app divides the profit for common shares by the average number of shares, both as filed,
 if that comes within 5% of the filed EPS for the latest period that has both. A tilde marks these too.
+A company's numbers of shares are those on the covers of its reports of the last two years, or, where the newest cover gives
+none that can be used, the average numbers in earnings per share: always of one kind, so that two days can be compared. Where a
+cover gives a number for each class of shares alone, SEC's collected data lacks it; it's read from the report's own file, once,
+and the classes are added. If a night can't read all of them, the newest comes first and the older ones follow the night after.
 A company that gets a new parent keeps its figures: while SEC has the ticker under neither, or the new parent hasn't
 filed any accounts, they're those of the one company of exactly that name that has lost its ticker and announced results
 in the last 200 days. From the parent's first report on, the two have to agree.

@@ -37,7 +37,7 @@ const refOf = (attributes: string, name: string) => new RegExp(`\\b${name}="([^"
 const inWords = (text: string) => text.replace(/&#(?:160|xA0);|&nbsp;/gi, " ");
 
 /** The class a part of the file is of, by its name there; "" if of the company as a whole, null if it's of anything else besides. */
-function classOf(context: string): string | null {
+export function classOf(context: string): string | null {
   const all = [...context.matchAll(/<(?:\w+:)?(explicit|typed)Member\s[^>]*?\bdimension="([^"]+)"[^>]*>\s*([^<\s]*)/g)], [only] = all;
   if (!only) return "";
   return all.length === 1 && only[1] === "explicit" && AXES.test(only[2]!) ? only[3]! : null;
