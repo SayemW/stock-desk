@@ -78,8 +78,8 @@ test("an average that counts days is as long in weeks and months, and isn't draw
 test("what a line is called has all that was set but how its length counts", () => {
   const one = (kind: Indicator["kind"], ...values: number[]): Indicator => ({ kind, values, color: 0 });
   const named = [one("ema", 21, 0, 1), one("sma", 20, 2, 0), one("adr", 21, 1), one("adr", 14, 0), one("bands", 20, 2)];
-  assert.deepEqual(named.map((i) => titleOf(i)), ["21-day exponential average", "Simple average 20 high", "Average daily range 21 dollars", "Average daily range 14", "Bands 20 ± 2"]);
-  assert.deepEqual(named.map((i) => labelOf(i, "W")), ["EMA 4", "SMA 20 high", "ADR 21 dollars", "ADR 14", "Bands 20 ± 2"]);
+  assert.deepEqual(named.map((i) => titleOf(i)), ["21-day exponential average", "Simple average 20, high", "Average daily range 21, dollars", "Average daily range 14", "Bands 20 ± 2"]);
+  assert.deepEqual(named.map((i) => labelOf(i, "W")), ["EMA 4", "SMA 20, high", "ADR 21, dollars", "ADR 14", "Bands 20 ± 2"]);
   assert.deepEqual([unitOf(one("adr", 21, 0)), unitOf(one("adr", 21, 1)), unitOf(one("rsi", 14)), unitOf(one("atr", 14))], ["%", undefined, "", undefined]);
   assert.deepEqual([usual({ kind: "ema", color: 7 }), usual({ kind: "ema", color: 1 })], [READY[1], { kind: "ema", values: [21, 0, 0], color: 1 }]);
 });

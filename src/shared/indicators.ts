@@ -66,7 +66,7 @@ export function fitting(kind: KindName, place: number, value: unknown): number |
 /** Its numbers, and what was chosen beside them. */
 function settingsOf({ kind, values }: Indicator): string {
   const inputs = kindOf(kind)?.inputs ?? [];
-  const chosen = inputs.flatMap(({ choices, start, name }, i) => (choices && values[i] !== start && name !== "Length counts" ? [` ${choices[values[i]!]!.toLowerCase()}`] : []));
+  const chosen = inputs.flatMap(({ choices, start, name }, i) => (choices && values[i] !== start && name !== "Length counts" ? [`, ${choices[values[i]!]!.toLowerCase()}`] : []));
   return values.filter((_, i) => !inputs[i]?.choices).join(kind === "bands" ? " ± " : "/") + chosen.join("");
 }
 

@@ -1,14 +1,13 @@
 // The chart's window and its lines: the prices, their averages, the S&P 500, relative strength and volume.
-import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, MismatchDirection, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi, type LineData } from "lightweight-charts";
-import { nearest } from "./near.ts";
+import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi } from "lightweight-charts";
 import { shares } from "../shared/volume.ts";
-import { averageVolume, relativeStrength, sma, type Timeframe } from "../shared/series.ts";
+import { averageVolume, relativeStrength, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { topRoom, underTools, type Fitted } from "./chart-heights.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { rose, makeTypeSeries, type ChartType } from "./chart-type.ts";
 import { align } from "./compare.ts";
-import { axisFormat, el, price } from "./format.ts";
+import { axisFormat } from "./format.ts";
 
 /** A colour as see-through as volume is, for the prices over it to stand out. */
 export const paler = (color: string) => `${color}80`;

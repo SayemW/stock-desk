@@ -64,7 +64,7 @@ test("a line is found by its short name, put on with its usual settings, and tak
   const said = /ADR 21 ([\d.]+%)/.exec(await legend())?.[1];
   assert.ok(said && (!top || said === top), `${said} here, ${top} there`);
   await field("Shown in").selectOption("Dollars");
-  await says("ADR 21 dollars");
+  await says("ADR 21, dollars");
   await picture("line-adr");
   await button("Remove").click();
   await says("ADR", false);
@@ -93,7 +93,7 @@ test("an average that's taken off stays off, on every timeframe and after a relo
 
 test("a double click on a line opens its settings", async () => {
   const box = (await page.tab.locator("#chart").boundingBox())!;
-  const found = await page.tab.evaluate(({ x, y, width, height }) => {
+  const found = await page.tab.evaluate(({ y, width, height }) => {
     // Where the line is, by its colour.
     for (const canvas of document.querySelectorAll<HTMLCanvasElement>("#chart canvas")) {
       const at = canvas.getBoundingClientRect(), scale = canvas.width / at.width;

@@ -12,18 +12,32 @@ import { opensUnder, putUnder } from "./menu.ts";
 const KEPT = "chart-lines", OLD = "indicators", KEPT_EXTRAS = "chart-extras";
 const MINUTE = 60_000;
 
+/** What the chart can also write or draw, by name. `heard` is called when it was switched elsewhere. */
+function makeExtras(heard: () => void) {
+  let on = own.getItem(KEPT_EXTRAS) ?? "";
+  const has = (extra: string) => on.split(" ").includes(extra);
+  own.on(KEPT_EXTRAS, (value) => {
+    on = value ?? "";
+    heard();
+  });
+  return {
+    has,
+    turn(extra: string) {
+      on = has(extra) ? on.split(" ").filter((one) => one !== extra).join(" ") : `${on} ${extra}`.trim();
+      own.setItem(KEPT_EXTRAS, on);
+    },
+  };
+}
+
 /** `changed` is called after every change. The choice stays for the next visit. */
 export function makeIndicatorPicker(box: HTMLElement, colors: ChartColors, changed: () => void) {
   const kept = () => readIndicators(own.getItem(KEPT) ?? own.getItem(OLD));
-  let chosen = kept(), extras = own.getItem(KEPT_EXTRAS) ?? "";
-  /** The line whose settings are asked for. */
-  let wanted: number | undefined;
+  let chosen = kept(), wanted: number | undefined;
   const button = iconButton("indicators", "");
   const list = el("div", "", { class: "indicators", role: "dialog", "aria-label": "Indicators" });
   box.append(button, list);
   opensUnder(button, list);
 
-  const has = (extra: string) => extras.split(" ").includes(extra);
   const complete = () => void loadOthers(chosen).then((came) => { if (came) changed(); }, () => setTimeout(complete, MINUTE));
   function show(next: Indicator[]) {
     chosen = next;
@@ -40,12 +54,8 @@ export function makeIndicatorPicker(box: HTMLElement, colors: ChartColors, chang
   const fill = () => {
     if (!list.matches(":popover-open")) return;
     made ??= loadLater().then(({ makeLineMenu }) => makeLineMenu(list, {
-      colors, now: () => chosen, choose, has,
-      switchExtra(extra) {
-        extras = has(extra) ? extras.split(" ").filter((one) => one !== extra).join(" ") : `${extras} ${extra}`.trim();
-        own.setItem(KEPT_EXTRAS, extras);
-        changed();
-      },
+      colors, now: () => chosen, choose, has: extras.has,
+      switchExtra: (extra) => { extras.turn(extra); changed(); },
     }));
     made.then((show) => {
       show(wanted);
@@ -54,21 +64,19 @@ export function makeIndicatorPicker(box: HTMLElement, colors: ChartColors, chang
     }, () => { made = null; });
   };
   list.addEventListener("toggle", fill);
+  const again = () => {
+    fill();
+    changed();
+  }, extras = makeExtras(again);
   show(chosen);
   // What comes from elsewhere is only shown: written back, it would be news again.
   for (const key of [KEPT, OLD]) own.on(key, () => {
     show(kept());
-    fill();
-    changed();
-  });
-  own.on(KEPT_EXTRAS, (value) => {
-    extras = value ?? "";
-    fill();
-    changed();
+    again();
   });
   return {
     now: () => chosen,
-    has,
+    has: extras.has,
     /** All of them at once, in place of those there are. */
     choose,
     /** Opens the settings of one. */

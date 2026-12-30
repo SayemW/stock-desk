@@ -12,6 +12,7 @@ const COLUMNS = "#b9bbc2";
 const FIRST_PANE = 2;
 
 type Series = ISeriesApi<"Line"> | ISeriesApi<"Histogram">;
+interface Spot { x: number; y: number }
 type Colors = { text: string } & Pick<Own, "short" | "long">;
 /** `early`: drawn before it could be worked out. */
 interface Drawn { indicator: Indicator; lines: Line[]; series: Series[]; early: boolean }
@@ -75,11 +76,29 @@ function describe({ indicator, lines }: Drawn, at: number, { colors, timeframe }
   return [part];
 }
 
+const early = (indicator: Indicator) => !others && !isPlain(indicator);
+/** Those no longer chosen, or not worked out before; and all strips where they'd stand in another order, as they do after a reload. */
+function leaving(drawn: readonly Drawn[], chosen: readonly Indicator[]): Drawn[] {
+  const stay = drawn.filter((d) => d.early === early(d.indicator) && chosen.some((i) => isAlike(i, d.indicator)));
+  const strips = stay.filter((d) => d.indicator.strip), next = chosen.filter((i) => i.strip);
+  const inOrder = strips.every((d, i) => isAlike(d.indicator, next[i]!));
+  return drawn.filter((d) => !stay.includes(d) || (!inOrder && strips.includes(d)));
+}
+
+function lineAt(chart: IChartApi, drawn: readonly Drawn[], { x, y }: Spot, pane: number): Indicator | null {
+  const at = chart.timeScale().coordinateToLogical(x);
+  const lines = at === null ? [] : drawn.flatMap(({ indicator, lines, series }) => series.flatMap((one, i) => {
+    if (lines[i]!.as === "columns" || one.getPane().paneIndex() !== pane) return [];
+    const value = (one.dataByIndex(at, MismatchDirection.NearestLeft) as { value?: number } | null)?.value;
+    return value === undefined ? [] : [{ indicator, height: one.priceToCoordinate(value) }];
+  }));
+  return lines[nearest(lines.map(({ height }) => height), y)]?.indicator ?? null;
+}
+
 export function makeIndicators(chart: IChartApi, colors: Colors) {
   let drawn: Drawn[] = [];
   let hidden = 0, timeframe: Timeframe | "" = "D";
 
-  const early = (indicator: Indicator) => !others && !isPlain(indicator);
   const work = (indicator: Indicator, bars: readonly Candle[]): Line[] =>
     (isPlain(indicator) ? [plainLine(indicator, bars, timeframe)] : (others?.kindOf(indicator.kind) && others.linesOf(indicator, bars, timeframe)) || (indicator.strip ? [{ values: [], as: "main" }] : []));
 
@@ -96,14 +115,6 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
     return { indicator, lines, series, early: early(indicator) };
   }
 
-  /** Those no longer chosen, or not worked out before; and all strips where they'd stand in another order, as they do after a reload. */
-  function leaving(chosen: readonly Indicator[]): Drawn[] {
-    const stay = drawn.filter((d) => d.early === early(d.indicator) && chosen.some((i) => isAlike(i, d.indicator)));
-    const strips = stay.filter((d) => d.indicator.strip), next = chosen.filter((i) => i.strip);
-    const inOrder = strips.every((d, i) => isAlike(d.indicator, next[i]!));
-    return drawn.filter((d) => !stay.includes(d) || (!inOrder && strips.includes(d)));
-  }
-
   return {
     /** Takes the lines off before the bars change, so that no days are left over from them. */
     clear() {
@@ -113,7 +124,7 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
     show(bars: readonly Candle[], times: readonly (Time | string)[], from: number, chosen: readonly Indicator[], by: Timeframe | "" = "D") {
       hidden = from;
       timeframe = by;
-      const gone = leaving(chosen);
+      const gone = leaving(drawn, chosen);
       // A pane goes with its last series.
       for (const { series } of gone) for (const one of series) chart.removeSeries(one);
       drawn = drawn.filter((d) => !gone.includes(d));
@@ -136,15 +147,7 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
     /** The values at a bar, counted from the first one drawn. */
     describe: (place: number): HTMLElement[] => drawn.flatMap((d) => (d.early ? [] : describe(d, place + hidden, { colors, timeframe }))),
     /** The one whose line runs through a place on the prices or in a strip, `y` from the top of that pane. */
-    at({ x, y }: { x: number; y: number }, pane = 0): Indicator | null {
-      const at = chart.timeScale().coordinateToLogical(x);
-      const lines = at === null ? [] : drawn.flatMap(({ indicator, lines, series }) => series.flatMap((one, i) => {
-        if (lines[i]!.as === "columns" || one.getPane().paneIndex() !== pane) return [];
-        const value = (one.dataByIndex(at, MismatchDirection.NearestLeft) as { value?: number } | null)?.value;
-        return value === undefined ? [] : [{ indicator, height: one.priceToCoordinate(value) }];
-      }));
-      return lines[nearest(lines.map(({ height }) => height), y)]?.indicator ?? null;
-    },
+    at: (spot: Spot, pane = 0) => lineAt(chart, drawn, spot, pane),
   };
 }
 

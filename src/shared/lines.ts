@@ -19,7 +19,7 @@ export interface Indicator {
   /** A colour chosen for it. */
   paint?: string;
   /** How thick its lines are; thin if it isn't there. */
-  width?: 2 | 3;
+  width?: 2 | 3 | undefined;
 }
 
 /** The kinds a moving average can be of: they have the same settings, which are its length, the price, and whether it counts days. */
@@ -37,7 +37,16 @@ export const keptForm = (chosen: readonly Indicator[]): object[] => [{ kind: ALL
 /** Those in an old list that have a strip: it didn't say so. */
 const STRIPS = ["rsi", "macd", "atr"];
 
-/** The lines kept from an earlier visit, without what isn't one. Whether a kind and its numbers are right shows when it's worked out. */
+/** One of a kept list at a place, or null for what isn't a line. */
+function readOne({ kind, values, strip, paint, width }: Partial<Indicator>, color: number): Indicator | null {
+  if (typeof kind !== "string" || !Array.isArray(values) || !values.length || !values.every(Number.isFinite)) return null;
+  return {
+    kind, values: isAverage({ kind }) ? [...values, 0, 0].slice(0, 3) : values, color,
+    ...((strip || STRIPS.includes(kind)) && { strip: true }), ...(/^#[0-9a-f]{6}$/i.test(String(paint)) && { paint }), ...((width === 2 || width === 3) && { width }),
+  };
+}
+
+/** The lines kept from an earlier visit. Whether a kind and its numbers are right shows when it's worked out. */
 export function readIndicators(text: string | null): Indicator[] {
   let saved: unknown = null;
   try {
@@ -45,13 +54,10 @@ export function readIndicators(text: string | null): Indicator[] {
   } catch { /* Nothing chosen, then. */ }
   const list = Array.isArray(saved) ? (saved as (Partial<Indicator> | null)[]).map((i) => i ?? {}) : [];
   const isWhole = (list[0]?.kind as string) === ALL, chosen: Indicator[] = isWhole ? [] : [...READY];
-  for (const { kind, values, color, strip, paint, width } of list) {
+  for (const one of list) {
     const free = [...PLACES, ...READY.map((ready) => ready.color)].filter((place) => chosen.every((c) => c.color !== place));
-    if (typeof kind !== "string" || !Array.isArray(values) || !values.length || !values.every(Number.isFinite) || !free.length) continue;
-    chosen.push({
-      kind, values: isAverage({ kind }) ? [...values, 0, 0].slice(0, 3) : values, color: isWhole && free.includes(color!) ? color! : free[0]!,
-      ...((strip || STRIPS.includes(kind)) && { strip: true }), ...(/^#[0-9a-f]{6}$/i.test(String(paint)) && { paint }), ...((width === 2 || width === 3) && { width }),
-    });
+    const next = free.length ? readOne(one, isWhole && free.includes(one.color!) ? one.color! : free[0]!) : null;
+    if (next) chosen.push(next);
   }
   return chosen;
 }
