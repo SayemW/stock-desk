@@ -97,6 +97,18 @@ test("receipts are told from ordinary shares, however the exchange writes it", (
   assert.deepEqual(list.filter((s) => s.ordinary).map((s) => s.symbol), ["ADSE", "ASML"]);
 });
 
+test("a line that trades before the shares are given out is left out, by its symbol and its name together", () => {
+  // As Nasdaq's file had them on 29 December 2026, but for the last two: other exchanges mark such a line with .V or .Z.
+  const rows = [
+    ["AXMVV", "Axiom Solutions International, Inc. - Common Stock When Issued"], ["FLEXV", "Flex Ltd. - Ex Distribution When Issued Ordinary Shares"],
+    ["CEG", "Constellation Energy Corporation - Common Stock When-Issued"], ["SNDK", "Sandisk Corporation - Common Stock When-Issued"],
+    ["MKC.V", "McCormick & Company, Incorporated Common Stock"],
+    ["AAA.V", "Triple A Common Stock When Issued"], ["BBB.Z", "Triple B Common Stock When Distributed"],
+  ];
+  const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|Q|N|N`)].join("\n");
+  assert.deepEqual(parseSymbols(file).map((s) => [s.symbol, s.name]), [["CEG", "Constellation Energy Corporation"], ["SNDK", "Sandisk Corporation"], ["MKC.V", "McCormick & Company, Incorporated"]]);
+});
+
 test("company names match however they are punctuated", () => {
   assert.equal(companyKey("ARISTA NETWORKS,INC."), companyKey("Arista Networks, Inc."));
   assert.equal(companyKey("ASML Holding N.V."), "asml");
@@ -144,14 +156,22 @@ test("a company's own units and its traded receipts are stocks, bundles and warr
   ]);
 });
 
-test("spin-offs that Yahoo lists as splits aren't counted", () => {
-  const ratios = [[4, 1], [3, 2], [21, 20], [1, 8], [1128, 1000], [1196, 1000], [1253, 1000], [1061, 1000]];
+test("spin-offs that Yahoo lists as splits aren't counted, and reverse splits of odd shares are", () => {
+  const ratios = [[4, 1], [3, 2], [21, 20], [1, 8], [1128, 1000], [1196, 1000], [1253, 1000], [1061, 1000], [1907, 2000], [1, 3.737367], [357, 1000]];
   const splits = Object.fromEntries(ratios.map(([numerator, denominator], i) => [i, { date: 86_400 * (i + 1), numerator: numerator!, denominator: denominator! }]));
   const history = parseChart("X", { chart: { result: [{
     meta: { exchangeTimezoneName: "UTC" }, timestamp: [0], events: { splits },
     indicators: { quote: [{ open: [1], high: [1], low: [1], close: [1], volume: [1] }] },
   }] } });
-  assert.deepEqual(history.splits.map((s) => s.ratio), [4, 1.5, 1.05, 0.125]);
+  assert.deepEqual(history.splits.map((s) => s.ratio), [4, 1.5, 1.05, 0.125, 1 / 3.737367, 0.357]);
+});
+
+test("a rights plan that Yahoo lists as a reverse split is none, for that stock and day alone", () => {
+  const listed = (symbol: string, day: string) => parseChart(symbol, { chart: { result: [{
+    meta: { exchangeTimezoneName: "America/New_York" }, timestamp: [Date.parse("2025-10-23T14:30Z") / 1000], events: { splits: { 0: { date: Date.parse(`${day}T13:30Z`) / 1000, numerator: 374, denominator: 1000 } } },
+    indicators: { quote: [{ open: [46], high: [47], low: [45], close: [46.11], volume: [1] }] },
+  }] } }).splits;
+  assert.deepEqual([listed("RGR", "2025-10-24"), listed("RGR", "2027-05-03"), listed("ELAB", "2025-10-24")].map((s) => s.length), [0, 1, 1]);
 });
 
 test("turns are the highs and lows of the bars around them, not the latest ones", () => {

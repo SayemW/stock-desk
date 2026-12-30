@@ -7,7 +7,7 @@ import { HttpError } from "./fetch.ts";
 import { bulk, putRight, rawRecent, repaired } from "./yahoo.ts";
 import { pack, unpack } from "./packed.ts";
 import { isLarge, openOn } from "./found-splits.ts";
-import { takeOpens, type AskFive } from "./opens.ts";
+import { isNear, takeOpens, type AskFive } from "./opens.ts";
 import { firstDifference, isCut, keepWhole, mayHavePaid, onTurn } from "../shared/catch-up.ts";
 import { readCloses } from "../shared/closes.ts";
 import { onNewShares, type Joined, type Stored } from "../shared/cut-join.ts";
@@ -157,12 +157,13 @@ function sayWithout(failed: ReadonlyMap<string, string>): void {
 
 /** Fetches stocks whole, one by one, into the store of this machine and into `whole`. */
 async function takeWhole(some: readonly string[], session: string, kept: ReadonlyMap<string, RawStock>, source: Source, whole: Prices["whole"]): Promise<void> {
-  const failed = new Map<string, string>(), behind = new Set<string>();
+  const failed = new Map<string, string>(), behind = new Set<string>(), ahead = new Map<string, number>();
   await download([...some], async (symbol) => {
     const before = kept.get(symbol), got = await source.whole(symbol, before ? { ...before, bars: before.bars.map(shown) } : null).catch((error: unknown) => { failed.set(symbol, (error as Error).message); throw error; });
     failed.delete(symbol);
     const isJoined = "isJoined" in got;
     if (isJoined) behind.add(symbol);
+    for (const s of got.splits) if (s.date > session) ahead.set(symbol, s.ratio);
     const days = got.bars.filter((b) => b.time <= session).map((b) => widened(b)), isAsGiven = days.every((b) => got.bars.includes(b) || !isMended(b.time, session));
     const all = { ...got, bars: keepWhole(days.filter((b) => canBe(raw(b))), sinceSplit(before, got.splits)) };
     if (!all.bars.length) throw new Error("No day of it can be used");
@@ -170,7 +171,8 @@ async function takeWhole(some: readonly string[], session: string, kept: Readonl
     whole.set(symbol, unpack(pack({ bars: all.bars.slice(-KEPT).map(raw), splits: all.splits, dividends: all.dividends ?? [], firstTrade: all.firstTradeDate, whole: isAsGiven && !isJoined ? session : SOON })));
     return { ...right, bars: right.bars.slice(-KEPT) };
   }, { since: Infinity, progress: (done, of) => { if (done % 500 === 0 || done === of) console.log(`Whole: ${done} of ${of}`); } });
-  if (behind.size) console.log(`Their last days alone came, put behind the stored ones by a listed split: ${[...behind].join(", ")}`);
+  if (behind.size) console.log(`Their last days alone came, put behind the stored ones by a listed split or the close before: ${[...behind].join(", ")}`);
+  if (ahead.size) console.log(`On the shares of a split after ${session} already: ${[...ahead].map(([symbol, ratio]) => `${symbol} 1:${Number((1 / ratio).toFixed(3))}`).join(", ")}`);
   sayWithout(failed);
 }
 
@@ -211,9 +213,15 @@ async function daysNow(symbols: readonly string[], session: string, month: Sourc
   return { days, early };
 }
 
+/** The closing auction reaches Yahoo about 15 minutes after the bell, for all stocks within two minutes, and changes a third of the closes. */
+const SETTLED = 20 * 60_000;
+const settled = async (session: string) => {
+  const left = closedAt(session) + SETTLED - Date.now();
+  if (left > 0) await new Promise((go) => setTimeout(go, left));
+};
+
 /**
- * Minutes after the bell many closes still move, as the closing auction and the last trades come late. So the short answer is asked
- * once more: each new day gets what it says by now, and keeps its open. Gives the stocks of `whole` that have another close by now.
+ * Until then the closes are those of the last trades. So the short answer is asked once more: each new day gets what it says by now, and keeps its open. Gives the stocks of `whole` that have another close by now.
  */
 async function settle(session: string, { whole, changed }: Prices, month: Source["month"]): Promise<string[]> {
   const { days, early } = await daysNow([...changed.keys(), ...whole.keys()], session, month), far: string[] = [];
@@ -228,12 +236,12 @@ async function settle(session: string, { whole, changed }: Prices, month: Source
   return far.filter((symbol) => whole.has(symbol));
 }
 
-/** The opens, with the closes asked for before them, as one is taken only beside the same close, and after them, as they take minutes. */
+/** The opens, which take minutes, and after them the closes once more, not before they are the auction's. */
 async function takeSettled(session: string, kept: ReadonlyMap<string, RawStock>, prices: Prices, source: Source): Promise<void> {
   // The round has all of its prices by now. Asking again only makes them better, so it goes on without where Yahoo refuses.
   const again = (what: () => Promise<void>) => what().catch((error: unknown) => console.log(`::warning::Not all closes could be asked for once more: ${(error as Error).message}`));
-  await again(async () => void await settle(session, prices, source.month));
-  await takeOpens(prices.changed, session, source.five);
+  await takeOpens(prices.changed, session, source.five, isNear);
+  await settled(session);
   await again(async () => takeWhole(await settle(session, prices, source.month), session, kept, source, prices.whole));
 }
 

@@ -5,9 +5,10 @@ import type { History, Split } from "../src/shared/types.ts";
 import { eachOnce } from "../src/shared/yahoo-chart.ts";
 
 const { download } = await import("../src/server/bulk.ts");
-const { downloadCompanies, olderFigures, storedCompany } = await import("../src/server/companies.ts");
+const { downloadCompanies, olderFigures, READING, storedCompany } = await import("../src/server/companies.ts");
+const { db } = await import("../src/server/db.ts");
 const { HttpError } = await import("../src/server/fetch.ts");
-const { everySplit } = await import("../src/server/old-splits.ts");
+const { everySplit, lacksSplit } = await import("../src/server/old-splits.ts");
 const { companyRecord } = await import("../src/server/sec.ts");
 const { allFigures } = await import("../src/shared/older-figures.ts");
 
@@ -73,6 +74,8 @@ test("A split that Yahoo lists twice, a day apart, counts once", () => {
   // Covenant's 2:1, which its shares made once.
   const twice = [{ date: "2025-01-01", ratio: 2 }, { date: "2025-01-02", ratio: 2 }];
   assert.deepEqual(eachOnce(twice), [{ date: "2025-01-02", ratio: 2 }]);
+  // One of odd shares, with fewer digits the second time.
+  assert.deepEqual(eachOnce([{ date: "2026-12-28", ratio: 1 / 3.737367 }, { date: "2026-12-29", ratio: 0.267 }]), [{ date: "2026-12-29", ratio: 0.267 }]);
   // German American's: two of its own, three weeks apart.
   const two = [{ date: "1997-11-03", ratio: 2 }, { date: "1997-11-25", ratio: 1.05 }];
   assert.deepEqual(eachOnce(two), two);
@@ -81,18 +84,18 @@ test("A split that Yahoo lists twice, a day apart, counts once", () => {
 });
 
 /** Prices of `days` days up to 23 December, with these splits, of a stock that has traded since 2015. */
-const traded = (symbol: string, days: number, splits: Split[]) => download([symbol], async (): Promise<History> => ({
-  symbol, splits, dividends: [], firstTradeDate: "2015-05-11", fetchedAt: "",
+const traded = (symbol: string, days: number, splits: Split[], firstTradeDate = "2015-05-11") => download([symbol], async (): Promise<History> => ({
+  symbol, splits, dividends: [], firstTradeDate, fetchedAt: "",
   bars: Array.from({ length: days }, (_, i) => ({ time: new Date(Date.parse("2026-12-23") - (days - 1 - i) * DAY).toISOString().slice(0, 10), open: 1, high: 1, low: 1, close: 1, volume: 1 })),
 }), { since: Date.now() + DAY });
 
 /** As SCNI, whose prices came for the days since its last split alone. */
 const SPLITS: Split[] = [{ date: "2022-11-25", ratio: 0.1 }, { date: "2026-08-21", ratio: 0.1 }, { date: "2026-12-19", ratio: 0.25 }];
 
-/** Reads a company as a build does; gives the splits that each reading went by. */
-function reader() {
+/** Reads a company as a build does; gives the splits that each reading went by. `all`: those that Yahoo's small answer over all years has. */
+function reader(all: Split[] = []) {
   const read: Split[][] = [], none = { quarters: [], years: [], shares: null, trailing: null, trailing5: null, annuals: [], counts: [] };
-  const source = { oldSplits: async () => [], state: async () => ({ cik: 1, sic: "", industry: "", latest: "a 2026-11-01" }), record: async (...[, , splits]: Parameters<typeof companyRecord>) => (read.push(splits ?? []), none as never) };
+  const source = { oldSplits: async () => all, state: async () => ({ cik: 1, sic: "", industry: "", latest: "a 2026-11-01" }), record: async (...[, , splits]: Parameters<typeof companyRecord>) => (read.push(splits ?? []), none as never) };
   return { read, run: (symbol: string, since: number) => downloadCompanies([symbol], { source, since, each: 0 }) };
 }
 
@@ -115,4 +118,36 @@ test("a company read without a split that its prices know is read again at once,
   await traded("LATE", 520, SPLITS);
   for (let i = 0; i < 2; i++) await run("LATE", 0);
   assert.deepEqual(read, [SPLITS.slice(2), SPLITS]);
+});
+
+test("a split that has just passed the five years of prices doesn't have its company read at every look", async () => {
+  await prices("PAST", "2015-05-11", [old, recent]);
+  assert.equal(lacksSplit("PAST", [recent], NOW), false);
+  assert.equal(lacksSplit("PAST", [recent], Date.parse("2026-07-19")), true, "until then it counts");
+});
+
+test("splits that neither prices cut short nor the figures know come from the answer over all years, for a young stock too", async () => {
+  for (const [symbol, firstTrade] of [["LOST", "2015-05-11"], ["YOUNG", "2024-04-22"]] as const) {
+    const { read, run } = reader(SPLITS), [, , last] = SPLITS;
+    // As a build left it that read the figures with the last split alone.
+    db.prepare("INSERT INTO companies (symbol, outcome, filed, data, checked_at) VALUES (?, 'ok', ?, '{}', 1)").run(symbol, `${READING} a 2026-11-01 ${JSON.stringify([last])}`);
+    await traded(symbol, 5, [last!], firstTrade);
+    for (let i = 0; i < 2; i++) await run(symbol, Infinity);
+    // Whole prices are right about the last five years: one that they lack was taken back.
+    await traded(symbol, 520, SPLITS.slice(1), firstTrade);
+    await run(symbol, Infinity);
+    assert.deepEqual(read, [SPLITS, SPLITS.slice(1)], symbol);
+  }
+});
+
+test("with prices cut short the list over all years is asked for again, and lacks nothing that is kept", async () => {
+  let asked = 0;
+  const [first, second, last] = SPLITS as [Split, Split, Split], ask = (list: Split[] | null) => async () => { asked++; if (!list) throw new Error("no answer"); return list; };
+  await traded("AGAIN", 5, [last]);
+  const looks: Split[][] = [];
+  for (const list of [[second, last], [first, last], null]) looks.push((await everySplit("AGAIN", ask(list), NOW + DAY)).splits);
+  assert.deepEqual(looks, [[second, last], SPLITS, SPLITS]);
+  await traded("AGAIN", 520, SPLITS);
+  await everySplit("AGAIN", ask([]), NOW + DAY);
+  assert.equal(asked, 3, "once the prices are whole, what is kept will do");
 });

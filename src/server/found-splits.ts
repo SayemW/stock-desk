@@ -6,7 +6,7 @@ import { splitSince } from "../shared/live.ts";
 import { isAhead } from "../shared/ticks.ts";
 import { median } from "../shared/split-repair.ts";
 import type { Bar, History } from "../shared/types.ts";
-import { hasVolume } from "../shared/volume.ts";
+import { hasVolume, ODD } from "../shared/volume.ts";
 import { db } from "./db.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS found_splits
@@ -79,9 +79,8 @@ function isCalmRise(bars: readonly Bar[], least: number | null): boolean {
 
 /** How many of the days' prices before make one of the new, by the close before that Yahoo gives; null where that's no split. */
 function sharesBy(before: number, close: number, jump: number): number | null {
-  const whole = splitSince(before, close), times = close / before;
-  // Only a reverse split raises the close before, so there any ratio will do, such as 1000 for 266.
-  const shares = whole >= 1.9 || whole <= 1 / 1.9 ? whole : times >= 1.9 ? times : null;
+  const whole = splitSince(before, close);
+  const shares = whole >= ODD || whole <= 1 / ODD ? whole : null;
   return shares && Math.abs(Math.log(jump / shares)) <= FITS ? shares : null;
 }
 

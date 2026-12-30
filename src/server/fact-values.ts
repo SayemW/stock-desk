@@ -11,20 +11,25 @@ export interface Value {
   derived: boolean;
   /** Not on the same footing as the shorter periods within it, so that no quarter comes from it. */
   apart?: true;
+  /** The class of shares it is of, where more than one is listed: no difference is taken between two classes, or one and the whole company. */
+  ofClass?: string;
+  /** Of one class of shares, by the report's own file. */
+  byClass?: true;
 }
 
 const DAY = 86_400_000;
 export const round = (x: number) => Math.round(x * 10_000) / 10_000;
 export const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY;
+const valueOf = ({ start, end, val, ofClass, byClass }: Fact, factor: number): Value => ({ start: start!, end, val: round(val / factor), derived: false, ...(ofClass && { ofClass }), ...(byClass && { byClass }) });
 // A quarter is 12 to 16 weeks for companies on 4-4-4 week calendars; a year is 52 or 53 weeks.
 const isQuarter = (v: Value) => days(v.start, v.end) >= 75 && days(v.start, v.end) <= 120;
 export const isYear = (v: Value) => days(v.start, v.end) >= 350 && days(v.start, v.end) <= 380;
 
-/** A quarter's report has no reason to give a whole year: where it does, it's often last year's first quarter under the wrong dates. */
+/**
+ * A year is what a year's report gives. In a quarter's report it's last year's first quarter under the wrong dates,
+ * a year to a quarter's end, or a part of the company; left out, even where nothing else has those days.
+ */
 const isAside = (f: Fact) => !!f.start && days(f.start, f.end) >= 350 && /^10-Q/.test(f.form ?? "");
-
-/** Whether `f` goes before what was seen for the same period: the latest filed does, so that restatements win. */
-const goesBefore = (f: Fact, seen: Fact) => (isAside(f) === isAside(seen) ? f.filed >= seen.filed : isAside(seen));
 
 /** One value per period, on today's share count. */
 export function collect(data: CompanyFacts, tags: string[], unit: string, splits: Split[] | null): Value[] {
@@ -34,16 +39,17 @@ export function collect(data: CompanyFacts, tags: string[], unit: string, splits
   for (const facts of scaled.map((list) => withoutUnsplit(list, splits ?? []))) {
     const latest = new Map<string, Fact>();
     for (const f of facts) {
-      if (!f.start) continue;
+      if (!f.start || isAside(f)) continue;
       const key = `${f.start} ${f.end}`;
       const seen = latest.get(key);
-      if (!seen || goesBefore(f, seen)) latest.set(key, f);
+      // The latest filed goes first, so that restatements win.
+      if (!seen || f.filed >= seen.filed) latest.set(key, f);
     }
     for (const [key, f] of latest) {
       if (periods.has(key)) continue;
       // Per-share values filed before a split are on the old share count.
       const factor = sharesSince(splits ?? [], f.filed);
-      periods.set(key, { start: f.start!, end: f.end, val: round(f.val / factor), derived: false });
+      periods.set(key, valueOf(f, factor));
     }
   }
   return [...periods.values()];
@@ -52,7 +58,7 @@ export function collect(data: CompanyFacts, tags: string[], unit: string, splits
 /** Adds the quarters that only show as the difference of two running totals from the same start. */
 export function withDerivedQuarters(values: Value[]): Value[] {
   const quarters = new Map(values.filter(isQuarter).map((v) => [v.end, v]));
-  const byStart = Map.groupBy(values.filter((v) => !v.apart), (v) => v.start);
+  const byStart = Map.groupBy(values.filter((v) => !v.apart), (v) => `${v.start} ${v.ofClass ?? ""}`);
   for (const totals of byStart.values()) {
     totals.sort((a, b) => a.end.localeCompare(b.end));
     for (let i = 1; i < totals.length; i++) {

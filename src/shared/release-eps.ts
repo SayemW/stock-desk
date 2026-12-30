@@ -3,11 +3,11 @@
 import { readTables, textOf } from "./html-tables.ts";
 import { daysBetween } from "./periods.ts";
 import { perShareOnly } from "./release-doubt.ts";
-import { isOf, mayEndOn, speaksOfAdjusted, speaksOfDistributable, type Heading } from "./release-periods.ts";
+import { isOf, isOfFunds, mayEndOn, rowKind, shortened, speaksOfAdjusted, speaksOfDistributable, speaksOfFunds, type Heading } from "./release-periods.ts";
 import { figuresOf, type Figure } from "./release-rows.ts";
 import { joined } from "./release-tables.ts";
 import { sentenceIn, type Said } from "./release-prose.ts";
-import { pairInText } from "./release-text.ts";
+import { pairInText, pairUnder } from "./release-text.ts";
 
 export interface Pair {
   now: number | null;
@@ -80,7 +80,7 @@ function agreed(all: readonly Placed[]): ReturnType<typeof agreedBest> {
 
 /** The one pair the figures agree on; "several" if they don't, null without any. */
 function agreedBest(all: readonly Placed[]): { pair: Pair; label: string } | string | null {
-  let figures = prefer(prefer(all.filter((f) => f.diluted !== false), (f) => !f.implied), (f) => f.diluted === true);
+  let figures = prefer(prefer(prefer(all.filter((f) => f.diluted !== false), (f) => !f.ofFunds), (f) => !f.implied), (f) => f.diluted === true);
   figures = prefer(prefer(figures, (f) => !f.narrower), (f) => !f.continuing);
   if (!figures.length) return null;
   const rows = [...Map.groupBy(figures, (f) => f.row).values()].flatMap((row) => {
@@ -153,7 +153,7 @@ export function releaseEps(html: string, expected: Expected): ReleaseEps {
 
 function fromTables(html: string, text: string, expected: Expected): ReleaseEps {
   let rows = 0;
-  const figures = joined(readTables(html)).flatMap((table, index) => {
+  const tables = readTables(html), figures = joined(tables).flatMap((table, index) => {
     const found = figuresOf(table, rows).map((f) => ({ ...f, table: index }));
     rows += table.rows.length;
     return found;
@@ -169,7 +169,7 @@ function fromTables(html: string, text: string, expected: Expected): ReleaseEps 
   };
   if (!theirs && figures.every((f) => f.basis === "official")) {
     const none = figures.length ? "no adjusted EPS in its tables" : "no EPS in its tables";
-    return fromText(text, found, expected.official) ?? { ...found, how: speaksOfDistributable(text) ? `${none} (distributable earnings only)` : none };
+    return fromText(text, found, expected, hasRowOfEps(tables)) ?? { ...found, how: speaksOfDistributable(text) ? `${none} (distributable earnings only)` : none };
   }
   const undated = match === null && !adjusted.some((f) => isDated(f.heading, expected));
   const answer = perShareOnly(answerOf(theirs, match === false && isOther(official, adjusted, expected), undated), known);
@@ -185,27 +185,38 @@ const isDatedByDay = (...lists: (readonly Placed[])[]) => lists.every((list) => 
 type Reading = { pair: Pair; label: string };
 /** How it was read where only a sentence has it. */
 const SENTENCE = "In the text: One side only: a sentence";
+/** What slides give by the headings over a row, and where a sentence of the release says the same figure. */
+const BY_HEADINGS = "In the text: by its headings: ", SAID_TOO = "In the text: by its headings and a sentence: ";
+export const isSaidToo = (how: string) => how.startsWith(SAID_TOO);
 
 export const isSentence = (how: string) => how.startsWith(SENTENCE);
 
 /** What the tables give, or a sentence of the release where they leave it open; where the two differ, neither is sure. */
 function besideText(answer: ReleaseEps, said: Said | null, official: Pair): ReleaseEps {
   const { now } = answer.adjusted;
-  if (said === null || (now !== null && Math.abs(now - said.value) < 0.0051)) return answer;
-  if (now !== null) return { ...answer, adjusted: NONE, how: "not sure: its text gives another adjusted figure than its tables" };
-  return answer.how.startsWith("not sure") ? { ...answer, official, adjusted: { now: said.value, before: null }, how: `${SENTENCE}: ${said.words.slice(-60)}` } : answer;
+  if (said === null) return answer;
+  if (now !== null && Math.abs(now - said.value) < 0.0051) return answer.how.startsWith(BY_HEADINGS) ? { ...answer, how: answer.how.replace(BY_HEADINGS, SAID_TOO) } : answer;
+  // One of the names of managers of funds gives way to what the release itself calls adjusted.
+  const givesWay = now !== null && isOfFunds(answer.how);
+  if (now !== null && !givesWay) return { ...answer, adjusted: NONE, how: "not sure: its text gives another adjusted figure than its tables" };
+  return givesWay || answer.how.startsWith("not sure") ? { ...answer, official, adjusted: { now: said.value, before: null }, how: `${SENTENCE}: ${shortened(said.words)}` } : answer;
 }
 
 /** The row's label, after what the figure lacks. */
 const labelled = ({ pair, label }: Reading, unchecked: boolean) =>
   [unchecked ? "Unchecked" : "", pair.before === null ? "One side only" : "", label].filter(Boolean).join(": ");
 
+/** Whether a table names earnings per share in a row: then it was left out for a reason, as what's hoped for, and the text around it isn't read by its headings. */
+const hasRowOfEps = (tables: ReturnType<typeof readTables>) => tables.some(({ rows }) => rows.some((row) => row.some((cell) => rowKind(cell.text)?.basis === "adjusted")));
+
 /** What the text gives where the tables have nothing adjusted; null if it doesn't speak of it. */
-function fromText(text: string, found: Omit<ReleaseEps, "how">, known: Pair): ReleaseEps | null {
-  if (!speaksOfAdjusted(text)) return null;
-  const read = perShareOnly(pairInText(text, known) ?? "not sure: it speaks of adjusted EPS but no row was found", known.now);
+function fromText(text: string, found: Omit<ReleaseEps, "how">, expected: Expected, inTables: boolean): ReleaseEps | null {
+  const { official: known } = expected, isCalledSo = speaksOfAdjusted(text), isSpokenOf = isCalledSo || speaksOfFunds(text);
+  const placed = isSpokenOf ? pairInText(text, known) : null, inText = placed ?? (isSpokenOf && !inTables ? pairUnder(text, expected) : null);
+  if (!isCalledSo && !inText) return null;
+  const read = perShareOnly(inText ?? "not sure: it speaks of adjusted EPS but no row was found", known.now);
   if (typeof read === "string") return { ...found, how: read };
-  return { ...found, official: known, adjusted: read.pair, how: `In the text: ${read.label.slice(-60)}` };
+  return { ...found, official: known, adjusted: read.pair, how: `${placed ? "In the text: " : BY_HEADINGS}${shortened(read.label)}` };
 }
 
 /** Whether a heading says by itself which quarter it is: by a day, or by the right number in about the right fiscal year. */

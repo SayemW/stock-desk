@@ -2,17 +2,18 @@
 import { bulkSplits, covers } from "./bulk.ts";
 import { countable, db, lastCached } from "./db.ts";
 import { holdOff, HttpError } from "./fetch.ts";
-import { everySplit, withLost } from "./old-splits.ts";
+import { everySplit, lacksSplit, withLost } from "./old-splits.ts";
 import { yahooCount } from "./share-counts.ts";
 import { companyRecord, filingState } from "./sec.ts";
 import { oldSplits } from "./yahoo.ts";
-import { basisOf, companyOnShares, newShares, olderOnShares, withoutKnown } from "../shared/later-splits.ts";
+import { basisOf, companyOnShares, newShares, olderOnShares } from "../shared/later-splits.ts";
 import { shortFigures, type OlderFigures, type ShortFigures } from "../shared/older-figures.ts";
 import { hasFigures, isRecent } from "../shared/periods.ts";
 import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import { companyFrom } from "../shared/past-company.ts";
 import type { Growth } from "../shared/screens.ts";
 import type { AdjustedEps, Company, Period, Split } from "../shared/types.ts";
+import { untilSplit } from "../shared/usable-count.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS companies (
   symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT
@@ -28,7 +29,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-export const READING = 11;
+export const READING = 13;
 
 /** Ends what a record was read after where its older splits couldn't be had. */
 const UNKNOWN = " and older ones";
@@ -68,7 +69,7 @@ function sharesSince({ filed, checked_at }: Record<string, unknown>, splits: rea
   return basis ? newShares(basis, new Date(Number(checked_at)).toISOString().slice(0, 10), splits) : 1;
 }
 
-const asFiled = (row: Record<string, unknown>, splits: readonly Split[]) => companyOnShares(JSON.parse(String(row.data)) as Company, sharesSince(row, splits));
+const asFiled = (row: Record<string, unknown>, splits: readonly Split[]) => untilSplit(companyOnShares(JSON.parse(String(row.data)) as Company, sharesSince(row, splits)), splits);
 const fromStored = (row: Record<string, unknown>, splits: readonly Split[], day: string | undefined) => companyFrom(asFiled(row, splits), yahooCount(String(row.symbol)), day);
 
 /** Each of `symbols` whose figures are here, one at a time; with a past `day`, as they were known then. */
@@ -118,6 +119,9 @@ export function announcedDays(symbol?: string): Map<string, string> {
   }));
 }
 
+/** Banks, insurers, funds, lenders and holders of property: SEC's industries from 6000 to 6999. */
+export const inFinance = (): Set<string> => new Set(db.prepare("SELECT symbol FROM companies WHERE json_extract(data, '$.sic') LIKE '6%'").all().map((r) => String(r.symbol)));
+
 /** What `filingState` said when a company's figures were read; null where that's no use any more. */
 export function knownState(symbol: string): Awaited<ReturnType<typeof filingState>> {
   const row = db.prepare("SELECT filed, json_extract(data, '$.sic') AS sic, json_extract(data, '$.industry') AS industry FROM companies WHERE symbol = ? AND outcome = 'ok'").get(symbol);
@@ -162,12 +166,6 @@ type Stored = Record<string, unknown> | undefined;
 /** A recent report was missing from SEC's data. It can turn up later, without a new filing to tell. */
 const hasGap = (symbol: string) => storedCompany(symbol)?.quarters.slice(-4).some((q) => !hasFigures(q)) ?? false;
 
-/** Whether the stored prices know a split that the figures don't: Yahoo's answer had left it out when they were read. */
-function lacksSplit(symbol: string, filed: string): boolean {
-  const known = basisOf(filed)?.splits;
-  return !!known && withoutKnown(bulkSplits(symbol), known).length > 0;
-}
-
 /** Fetches a company's figures if something was filed or split since, or some were missing. Whether it did; null once shut out. */
 async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean | null> {
   await pass.gate.wait();
@@ -178,7 +176,7 @@ async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean 
     return false;
   }
   // Earnings depend on the splits known, as well as on what was filed.
-  const { splits: found, since } = await everySplit(symbol, pass.source.oldSplits), splits = withLost(symbol, found, basisOf(String(old?.filed))?.splits ?? []);
+  const { splits: found, since } = await everySplit(symbol, pass.source.oldSplits), splits = withLost(symbol, found, splitsIn(String(old?.filed)) ?? []);
   const basis = `${READING} ${state.latest} ${JSON.stringify(splits)}${since ? UNKNOWN : ""}`;
   if (old?.outcome === "ok" && old.filed === basis && !hasGap(symbol)) {
     db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
@@ -210,11 +208,14 @@ async function persist(symbol: string, old: Stored, pass: Pass): Promise<boolean
   }
 }
 
+/** The splits that figures were read with, from what is stored beside them. */
+const splitsIn = (filed: string) => basisOf(filed)?.splits;
+
 function due(symbols: string[], before: ReadonlyMap<string, Stored>, since: number): string[] {
   return symbols.filter((s) => {
     const row = before.get(s);
     // Figures read the old way, or without some of the splits, don't wait for tomorrow's look.
-    const filed = String(row?.filed), old = row?.outcome === "ok" && (!filed.startsWith(`${READING} `) || filed.endsWith(UNKNOWN) || lacksSplit(s, filed));
+    const filed = String(row?.filed), old = row?.outcome === "ok" && (!filed.startsWith(`${READING} `) || filed.endsWith(UNKNOWN) || lacksSplit(s, splitsIn(filed) ?? bulkSplits(s)));
     return !row || old || row.outcome === "failed" || Number(row.checked_at) < since;
   });
 }

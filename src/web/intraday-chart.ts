@@ -6,14 +6,15 @@ import { timeOfDay } from "../shared/eastern.ts";
 import type { Indicator } from "../shared/indicators.ts";
 import { withTrades, type Intraday, type IntradayBar } from "../shared/intraday.ts";
 import type { Trade } from "../shared/trades.ts";
-import { percentChange, sma } from "../shared/series.ts";
+import { closeBefore, percentChange, sma } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
-import { holdSize, pictureOf } from "./chart-picture.ts";
+import type { OnPaper } from "./chart-picture.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { averageText, openChart, paler, QUIET } from "./chart-series.ts";
 import { keepHeights, topRoom, underTools } from "./chart-heights.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypeSeries, rose, type ChartType } from "./chart-type.ts";
+import { makeUndisturbed } from "./undisturbed.ts";
 import { amount, axisFormat, el, minutesOf, momentText, price, signed } from "./format.ts";
 import { makeIndicators } from "./indicators.ts";
 import type { makeRuler } from "./ruler.ts";
@@ -45,8 +46,8 @@ export interface Within {
 }
 
 /** The official close, unless it's far from the last trade: on a split's first day it can still be on the old shares. */
-function nearest(official: number | undefined, traded: number | null): number | null {
-  if (official === undefined) return traded;
+function nearest(official: number | null | undefined, traded: number | null): number | null {
+  if (official == null) return traded;
   return traded === null || Math.abs(official / traded - 1) < 0.2 ? official : traded;
 }
 
@@ -55,7 +56,7 @@ function nearest(official: number | undefined, traded: number | null): number | 
  * one of the daily bars where they have it, as in the header: the last trade within the day can differ.
  */
 export function closesBefore(times: readonly number[], { prices: { bars, previousClose }, daily }: Within): (number | null)[] {
-  const official = new Map(daily.map((bar, i) => [bar.time, daily[i - 1]?.close]));
+  const official = new Map(daily.map((bar, i) => [bar.time, closeBefore(bar, daily[i - 1])]));
   let before = previousClose;
   return bars.map((_, i) => {
     const time = times[i]!, begins = !i || Math.floor(time / DAY) !== Math.floor(times[i - 1]! / DAY);
@@ -80,6 +81,7 @@ export class IntradayChart {
   #legend: HTMLElement;
   #chart: IChartApi;
   #view: ChartView;
+  #undisturbed: ReturnType<typeof makeUndisturbed>;
   #heights: ReturnType<typeof keepHeights>;
   #bars: ISeriesApi<"Bar">;
   #typed: ReturnType<typeof makeTypeSeries>;
@@ -101,6 +103,7 @@ export class IntradayChart {
     beside.after(this.#box);
     this.#chart = openChart(this.#box, colors);
     this.#view = new ChartView(this.#chart, "scrolled-within");
+    this.#undisturbed = makeUndisturbed(this.#chart);
     // Within days, equal steps in price say more than equal percentages.
     this.#chart.applyOptions({ rightPriceScale: { mode: PriceScaleMode.Normal, scaleMargins: { top: 0.08, bottom: 0.08 } }, timeScale: { timeVisible: true, secondsVisible: false, tickMarkFormatter: tickText }, localization: { timeFormatter: (time: Time) => momentText(time as number) } });
     this.#box.append(el("span", "ET", { class: "zone", title: "Eastern time, as on New York's clock" }));
@@ -152,8 +155,8 @@ export class IntradayChart {
   isOf = ({ symbol, every }: Intraday) => this.#shown?.symbol === symbol && this.#shown.every === every;
 
   refreshAlerts = () => this.#alerts.refresh();
-  hold = (on: boolean) => holdSize(this.#chart, on);
-  picture = () => this.#view.aside(() => pictureOf(this.#chart, this.#colors, this.#heights.now));
+  hold = (on: boolean, by: OnPaper) => by.holdSize(this.#chart, on);
+  picture = (by: OnPaper) => this.#view.aside(() => by.pictureOf(this.#chart, this.#colors, this.#heights.now));
 
   setType(type: ChartType) {
     this.#typed.show(this.#points(), type);
@@ -175,6 +178,10 @@ export class IntradayChart {
   #points = () => (this.#shown?.bars ?? []).map(({ open, high, low, close }, i) => ({ time: this.#times[i]!, open, high, low, close }));
 
   #draw(within: Within, type: ChartType, chosen: readonly Indicator[]) {
+    this.#undisturbed(() => this.#change(within, type, chosen));
+  }
+
+  #change(within: Within, type: ChartType, chosen: readonly Indicator[]) {
     const { prices } = within, { bars } = prices;
     const { up, down } = this.#colors;
     this.#view.leave();

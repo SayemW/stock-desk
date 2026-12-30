@@ -10,6 +10,9 @@ These answered without a key on 22 December 2026:
 | Which companies filed something: a day's index, made overnight, and the latest filings since | `https://www.sec.gov/Archives/edgar/daily-index/2026/QTR4/master.20261222.idx`, `https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&count=100&output=atom` |
 | Every US stock and fund, with its exchange | `https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt` |
 
+Left out of the stocks are warrants, preferred shares, notes and units, and "when issued" lines, which trade for some days
+before the shares themselves are given out.
+
 The prices are for personal use, so downloaded data stays out of this repository. After each
 close the [daily build](../.github/workflows/daily.yml) works out the company figures and ratings for all
 stocks and publishes them as a release. Yahoo's prices aren't part of it unless the repository's owner
@@ -34,12 +37,24 @@ those not asked about for the longest. A list that is missing or looks wrong has
 Where a company's earnings release at SEC gives adjusted earnings per share, the app uses those and marks
 them "adj."; the official figure stands in the hint. Their change is against what the company itself first gave
 for the same period a year ago, in its release of then. Only where that one couldn't be read, it's against the
-year before as the new release has it. So a change can include a part of the company that was sold since. Elsewhere it's diluted GAAP earnings per share
-from SEC filings, including one-off items.
+year before as the new release has it. So a change can include a part of the company that was sold since.
+Where a release is a set of slides, the headings over a row tell which figure is of which quarter; if they leave any
+doubt, no figure is taken. Managers of funds and lenders on property often have names of their own for theirs:
+distributable earnings, ANI (adjusted net income), DE and after-tax realized income per share. These count as adjusted,
+whatever the industry, but only where no quarter of the company has a figure that's called adjusted. Fee-related
+earnings and anything before taxes, per unit or paid out don't count.
+Elsewhere it's diluted GAAP earnings per share from SEC filings, including one-off items.
 An asterisk marks an amount derived from a full year and earlier quarters. A tilde marks
-an estimate from profit attributable to common shares and the share count.
-A company that reports in another currency has its figures in that one, per ordinary share, and no P/E or
-price to sales, as the price is in dollars.
+an estimate from profit attributable to common shares and the share count. Where a company files EPS for each class of
+shares alone, the app takes the one of the class that the report's cover names beside the stock's
+symbol, from the report's own file; that is filed EPS, not an estimate. These files are read for the newest six reports.
+For periods they lack, the app divides the profit for common shares by the average number of shares, both as filed,
+if that comes within 5% of the filed EPS for the latest period that has both. These have no mark of their own yet.
+A company that gets a new parent keeps its figures: while SEC has the ticker under neither, or the new parent hasn't
+filed any accounts, they're those of the one company of exactly that name that has lost its ticker and announced results
+in the last 200 days. From the parent's first report on, the two have to agree.
+A company that reports in another currency has its figures in that one, per ordinary share (per ADS where its report
+gives EPS for the ADS alone), and no P/E or price to sales, as the price is in dollars.
 
 Reports above the table use stocks with prices on the latest stored session. New highs exceed every
 high in the preceding 252 sessions and are sorted by daily price change. Biggest volume rises lists

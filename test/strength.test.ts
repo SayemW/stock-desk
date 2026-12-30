@@ -57,6 +57,21 @@ test("without its older days a stock has no rating and moves no other's, but a y
   assert.deepEqual(kept.prior.map((p) => p.ranks.X !== undefined), [true, true, false, false]);
 });
 
+test("a short history without a first day of trading has no rating, as it may be an old stock's under a new symbol", () => {
+  const without = rate();
+  const report = (since: number, begun: Map<string, string>) => ratingReport([...field, ["X", stock((i) => 50 + i, since)] as const], benchmark, { ...names, begun })!;
+  for (const since of [last, last - 9, last - 200]) {
+    // As stored after an answer that named none, and as noted once it was asked for by itself.
+    for (const begun of [new Map<string, string>(), new Map([["X", ""]])]) {
+      const { ratings, ranked } = report(since, begun);
+      assert.deepEqual([ratings.X, ranked], [{ months3: null, months6: null, months12: null }, 100]);
+      assert.deepEqual(ratings.S50, without.ratings.S50);
+    }
+  }
+  assert.ok(report(last - 9, new Map([["X", calendar[last - 9]!]])).ratings.X!.months12, "it's new, and the source says since when");
+  assert.ok(report(last - 300, new Map()).ratings.X!.months12, "a year is there");
+});
+
 test("a company that has crashed since stays among the ranked ones", () => {
   const crashed = stock((i) => (i > last - 50 ? 0.5 : 100));
   const listed = { ...names, outstanding: new Map([["X", 40e6 / 100]]) };

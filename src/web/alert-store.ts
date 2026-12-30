@@ -45,17 +45,20 @@ async function look(symbols: readonly string[]): Promise<Record<string, Quote>> 
 
 /** The latest price known for each stock with an alert. */
 function makeQuotes(symbols: () => string[], changed: () => void) {
-  let quotes: Record<string, Quote> = {};
+  let quotes: Record<string, Quote> = {}, unlisted: string[] = [];
   let state: "checking" | "ready" | "failed" = "checking";
   let request = 0;
   const viewed = new Map<string, Quote>();
   return {
     state: () => state,
     latest: (symbol: string) => newer(viewed.get(symbol), quotes[symbol]),
+    isUnlisted: (symbol: string) => unlisted.includes(symbol),
     async refresh() {
       const id = ++request, wanted = [...new Set(symbols())];
       const found = wanted.length ? await api<Record<string, Quote>>(`alert-quotes?${new URLSearchParams(wanted.map((s) => ["symbol", s]))}`).catch(() => null) : {};
+      const blank = found ? wanted.filter((symbol) => !found[symbol]) : [], none = blank.length ? await post<string[]>("unlisted", blank).catch(() => []) : [];
       if (request !== id) return;
+      unlisted = none;
       if (found) quotes = found;
       state = found ? "ready" : "failed";
       changed();
@@ -108,6 +111,7 @@ export function makeAlertStore(changed: () => void) {
     all: () => alerts,
     state: quotes.state,
     latest: quotes.latest,
+    isUnlisted: quotes.isUnlisted,
     look,
     refresh: quotes.refresh,
     observe: quotes.observe,

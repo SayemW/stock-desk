@@ -1,18 +1,15 @@
 // A night's files cut back to a past day. It is read like a night, so all that answers from one also
-// answers for that day (desk.ts), and nothing from after it can get into an answer.
+// answers for that day (desk.ts), and nothing from after it can get into an answer. It's fetched with the first such day (later.ts).
 import { announcedBy, historyOn } from "../shared/as-of.ts";
 import { readBars, shortBars, type ShortBars, type Table } from "../shared/files.ts";
 import { MEASURES } from "../shared/measures.ts";
+import { pastCompany, pastFigures } from "../shared/past-company.ts";
 import { readPast, type PastFile, type SplitsFile } from "../shared/ready-past.ts";
 import { financialsOf, historyOf, type MarketFile, type StockFile } from "../shared/ready.ts";
 import { fromTable, values } from "../shared/stocks.ts";
 import type { Financials } from "../shared/types.ts";
-import { loadLater } from "./build.ts";
 import type { Night, Nightly } from "./night.ts";
-import { Refused } from "./own.ts";
-
-/** The files don't have it for a past day. One's own computer may still work it out. */
-export class NotKept extends Error {}
+import { NotKept, Refused } from "./own.ts";
 
 /** Where the files of past days come from. */
 export interface PastFiles {
@@ -74,7 +71,6 @@ export class PastNight implements Nightly {
     const file = await this.#night.stock(symbol), { day } = this;
     const { bars, dividends = null } = historyOn(historyOf(file, ""), day);
     if (!bars.length) throw new Refused(404, `${symbol} wasn't traded yet`);
-    const { pastCompany } = await loadLater();
     // Left out is what isn't known of then: the older figures and all measures are asked for by themselves (below).
     return { ...file, bars: shortBars(bars), dividends, company: pastCompany(file, day), older: null, announced: announcedBy(file.announced, day), strengthBefore: [], unrated: undefined,
       measured: { symbol, name: file.name, values: {}, priceDay: day, partial: false, before: null } };
@@ -92,6 +88,6 @@ export class PastNight implements Nightly {
 
   async figures(symbol: string): Promise<Financials | null> {
     const file = await this.#night.stock(symbol);
-    return file.company ? (await loadLater()).pastFigures(file, this.day) : financialsOf(file);
+    return file.company ? pastFigures(file, this.day) : financialsOf(file);
   }
 }

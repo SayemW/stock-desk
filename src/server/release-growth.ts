@@ -42,9 +42,12 @@ interface Found {
 
 const QUARTER = 91, YEAR = 364.5, NEAR = 11, DAY = 86_400_000;
 const SPAN = Math.round(3 * YEAR + 1.5);
-/** Three years, the fiscal year before that, and the time to report. */
-const REACH = 1700;
-const CAREFUL = /^((?:Unchecked|One side only|In the text): )+/;
+/**
+ * How old a release may be, in days. Up to a third quarter, the four three years before take the first quarter of the
+ * fiscal year before: it ended 18 quarters earlier, and the next release can take 200 days (`LATE` in `adjusted.ts`).
+ */
+export const REACH = 1850;
+const CAREFUL = /^((?:Unchecked|One side only|In the text|by its headings(?: and a sentence)?): )+/;
 
 const rounded = (x: number) => Number(x.toFixed(4));
 const labelOf = ({ how }: Reading) => how.replace(CAREFUL, "").trim();

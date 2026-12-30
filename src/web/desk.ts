@@ -18,7 +18,7 @@ import { makeAbout, type Ask } from "./desk-stock.ts";
 import { byNight, type GetFile, type Night, type Nightly } from "./night.ts";
 import { loadLater } from "./build.ts";
 import { Refused } from "./own.ts";
-import { PastNight, type PastFiles } from "./past-night.ts";
+import type { PastFiles, PastNight } from "./past-night.ts";
 
 const UNITS = { d: "days", w: "weeks", m: "months" };
 
@@ -175,6 +175,8 @@ function answersBy(ask: Ask) {
   const answers: Record<string, (arg: string, payload: unknown, query: URLSearchParams) => Promise<unknown> | null> = {
     ...about.answers, row,
     "alert-quotes": (_, _payload, query) => ask((night) => quotesIn(night, query.getAll("symbol"), about)),
+    /** Those of the symbols sent that no list has any more, or yet. */
+    unlisted: (_, symbols) => ask(async (night) => (await loadLater()).unlistedOf(night, symbols as string[])),
     whole: about.whole,
     groups: () => ask((night) => night.file<Groups>("groups")),
     industry: (symbol) => stocks({ keys: IN_GROUPS }).then((found) => inGroup(found, symbol)),
@@ -209,9 +211,10 @@ export function makeDesk(get: GetFile, past?: PastFiles) {
 
   function onDay(day: string, files: PastFiles) {
     let made: { from: Night; cut: PastNight } | null = null;
-    return answersBy((question) => ask((night) => {
+    return answersBy((question) => ask(async (night) => {
+      const later = await loadLater();
       // Another night knows of other splits.
-      if (made?.from !== night) made = { from: night, cut: new PastNight(night, day, files) };
+      if (made?.from !== night) made = { from: night, cut: new later.PastNight(night, day, files) };
       return question(made.cut);
     }));
   }

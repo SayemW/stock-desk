@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { HttpError } from "../src/server/fetch.ts";
 import { makeIntraday, readEvery } from "../src/server/intraday.ts";
 import { patient } from "../src/server/patient.ts";
-import { barStart, joined, onGrid, parseEntries, type IntradayBar } from "../src/shared/intraday.ts";
+import { barStart, joined, onDailyShares, onGrid, parseEntries, type IntradayBar } from "../src/shared/intraday.ts";
 
 const sec = (text: string) => Date.parse(text) / 1000;
 const bar = (at: string, close: number, volume = 10): IntradayBar => ({ at: sec(at), open: close, high: close + 1, low: close - 1, close, volume });
@@ -98,10 +98,10 @@ test("where Yahoo refuses the longest range, two years are asked for, and nothin
 });
 
 /** A stock at 0.1 on the 21st and at 3 on the 22nd, where Yahoo gives 3.1 as the close before. */
-function splitClient(previousClose: number | null, now: () => number, failing = () => false) {
+function splitClient(previousClose: number | null, now: () => number, failing = () => false, before = "2026-12-21") {
   const urls: string[] = [];
   const minutes = answer([bar("2026-12-21T20:55:00Z", 0.1, 3000), bar("2026-12-22T14:30:00Z", 3)]);
-  const days = answer([bar("2026-12-21T14:30:00Z", 0.103), bar("2026-12-22T14:30:00Z", 3)]);
+  const days = answer([bar(`${before}T14:30:00Z`, 0.103), bar("2026-12-22T14:30:00Z", 3)]);
   Object.assign(days.chart.result[0]!.meta, { exchangeTimezoneName: "America/New_York", chartPreviousClose: previousClose });
   const client = patient((url) => {
     urls.push(new URL(url).search);
@@ -121,6 +121,29 @@ test("on a split's first day the older bars go on the new shares, once", async (
   now += 60_000;
   assert.equal((await intraday("ZBAO", 5)).bars.length, 2);
   assert.equal(urls.length, 4, "only the latest bars are asked for after that");
+});
+
+test("where Yahoo has lost the day before, an older close doesn't make a split", async () => {
+  const { intraday } = splitClient(3.09, () => Date.parse("2026-12-22T18:00:10Z"), undefined, "2026-12-18");
+  assert.equal((await intraday("ZBAO", 5)).bars[0]!.close, 0.1);
+});
+
+test("a closing price still on the shares from before a split is left out, and doesn't count for the older bars later", async () => {
+  // SEGG, 1:6 on 29 December 2026: from the bell to its first trade the older bars were on the new shares, and this price wasn't.
+  const old = [bar("2026-12-28T20:50:00Z", 6), bar("2026-12-28T20:55:00Z", 6.1)], left = bar("2026-12-28T21:00:00Z", 1.02), today = bar("2026-12-29T14:40:00Z", 6.3);
+  const closes = (bars: readonly IntradayBar[]) => bars.map((b) => b.close);
+  assert.deepEqual(closes(onGrid([...old, left], 5)), [6, 6.1]);
+  assert.deepEqual(closes(onGrid([...old, bar("2026-12-28T21:00:00Z", 6.4)], 5)), [6, 6.4], "a closing price like any other ends the last bar");
+  assert.deepEqual(closes(onGrid([old[0]!, bar("2026-12-28T20:55:00Z", 1.02)], 5)), [6, 1.02], "only the closing price can be such a one");
+  let now = Date.parse("2026-12-29T14:31:00Z"), minutes = [...old, left];
+  const days = answer([bar("2026-12-28T14:30:00Z", 6.1), bar("2026-12-29T14:30:00Z", 6.3)]);
+  Object.assign(days.chart.result[0]!.meta, { exchangeTimezoneName: "America/New_York", chartPreviousClose: 6.1 });
+  const intraday = makeIntraday(patient((url) => Promise.resolve(Response.json(url.includes("interval=1d") ? days : answer(minutes))), () => now), () => now);
+  await intraday("SEGG", 5);
+  now += 9 * 60_000;
+  minutes = [today];
+  const daily = [{ ...bar("2026-12-28T14:30:00Z", 6.1), time: "2026-12-28" }];
+  assert.deepEqual(closes(onDailyShares(await intraday("SEGG", 5), daily).bars), [6, 6.1, 6.3]);
 });
 
 test("a leap that is no split stays as it is", async () => {

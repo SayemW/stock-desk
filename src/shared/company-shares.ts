@@ -10,7 +10,7 @@ export interface Listed {
   blankChecks: ReadonlySet<string>;
   /** Shares outstanding, where known. */
   outstanding: ReadonlyMap<string, number>;
-  /** Each one's first day of trading, where known. */
+  /** Each one's first day of trading. One that isn't in it has none at the source. */
   begun?: ReadonlyMap<string, string>;
 }
 

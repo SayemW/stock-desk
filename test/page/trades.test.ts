@@ -23,7 +23,7 @@ const asked: string[] = [], questions: (string | null)[] = [];
 let said = { x: 20, at: NOW - 30_000 }, minutes = 0, fetched = NOW, beside: Record<string, LiveQuote> = {};
 const answer = (open: string | null) => ({
   phase: "open", quotes: { [first]: { price: as(said.x), change: 0, at: said.at }, ...beside },
-  today: open === first ? { symbol: first, bar: { time: DAY, open: as(20), high: as(20.2), low: as(19.8), close: as(said.x), volume: 1000, partial: true }, previousClose: close, at: said.at } : null,
+  today: open === first ? { symbol: first, bar: { time: DAY, open: as(20.1), high: as(20.2), low: as(19.8), close: as(said.x), volume: 1000, partial: true }, previousClose: close, at: said.at } : null,
 });
 let desk: Awaited<ReturnType<typeof openDesk>>, page: Page, stream: WebSocketRoute | undefined;
 before(async () => {
@@ -72,7 +72,7 @@ test("each trade moves the price, the chart's last bar and the row, and stretche
   await until(async () => (await legend()).includes(`C ${text(20)}`));
   trades(1, 20.5, 19.6, 20.3);
   await until(async () => (await legend()).includes(`C ${text(20.3)}`));
-  has(await legend(), `${DAY} O ${text(20)} H ${text(20.5)} L ${text(19.6)} C ${text(20.3)} +1.`, "Vol 1.0K so far today");
+  has(await legend(), `${DAY} O ${text(20.1)} H ${text(20.5)} L ${text(19.6)} C ${text(20.3)} +1.`, "Vol 1.0K so far today");
   has(await textOf("#last"), text(20.3), "Today so far");
   has(await row(), text(20.3));
 });
@@ -229,6 +229,8 @@ test("going fast from stock to stock loses no trade: not the open one's just bef
 
 test("a stock without a day yet has the server asked, and no bar made up", async () => {
   await page.tab.locator(`#tablewrap tr[data-symbol="${second}"]`).click();
+  // Its own prices have to be there first, or the line is still empty.
+  await until(async () => (await textOf("#last")).includes("At the close"));
   await page.tab.clock.runFor(1000);
   assert.equal(asked.length, 1, "it was followed already, as a row");
   // A slow computer still has the line above the chart to fill.
@@ -263,6 +265,17 @@ test("the script fetched once the page has opened also prepares what's printed",
   await page.tab.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   assert.equal(await page.tab.locator("#paper").count(), 0);
   assert.ok(await page.tab.locator("#print-chart svg").count());
+  // The chart, at the size of paper and on white; the one on the screen is as before.
+  const size = () => page.tab.evaluate(() => { const { clientWidth, clientHeight } = document.querySelector("#chart canvas")!; return [clientWidth, clientHeight]; }), before = await size();
+  const [width, height, corner] = await page.tab.evaluate(() => {
+    window.print = () => window.dispatchEvent(new Event("beforeprint"));
+    document.querySelector<HTMLElement>("#print-chart")!.click();
+    const picture = document.querySelector<HTMLCanvasElement>("#paper canvas")!;
+    return [picture.width / devicePixelRatio, picture.height / devicePixelRatio, [...picture.getContext("2d")!.getImageData(2, 2, 1, 1).data].join()];
+  });
+  assert.deepEqual([width, height, corner], [1300, 790, "255,255,255,255"]);
+  await page.tab.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  assert.deepEqual(await size(), before);
 });
 
 test("where that script can't be had at first, it's fetched again a minute later", async () => {

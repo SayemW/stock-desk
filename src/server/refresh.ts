@@ -4,7 +4,7 @@ import { companyGrades } from "./company-grades.ts";
 import { strengthBuilder, type RatingReport } from "../shared/strength.ts";
 import { PUBLISHED, SEC } from "./config.ts";
 import { bulkStatus, covers, keptPrices, storedDay, tradedDays } from "./bulk.ts";
-import { listed } from "./company-shares.ts";
+import { blankChecksOf, listed } from "./company-shares.ts";
 import { allCompanies, companyStatus, downloadCompanies } from "./companies.ts";
 import { currentGroups, groupsBuilder, receiptsOf } from "./groups.ts";
 import { measuresBuilder, type Ranks } from "./measures.ts";
@@ -185,7 +185,7 @@ async function rankStored() {
   // The company ratings are of the prices' day too, or the same figures would give others the next morning. They need
   // no prices, so a missing S&P 500 mustn't cost them.
   const day = await lookForDay(catching);
-  const next: Grades | null = companyStatus(symbols, false).complete ? companyGrades(companies.values(), day ?? undefined) : null;
+  const next: Grades | null = companyStatus(symbols, false).complete ? companyGrades(companies.values(), day ?? undefined, undefined, blankChecksOf(stocks, companies)) : null;
   grades = next;
   const index = await storedIndex(false).catch(async (error: unknown) => {
     // Nor the reports, which don't need it either.

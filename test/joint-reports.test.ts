@@ -48,7 +48,7 @@ test("a report that SEC's data has under no number is read from its own file", a
         form: ["10-Q", "10-Q"], filingDate: [day(20), day(110)], reportDate: [q2, q1], accessionNumber: ["0-26-2", "0-26-1"], items: ["", ""], primaryDocument: ["our-2.htm", "our-1.htm"], isInlineXBRL: [1, 1],
       } } });
     }
-    if (url.endsWith("/CIK0000000007.json")) return answer(facts(sales("0-26-1", q1, 10)));
+    if (url.endsWith("/CIK0000000007.json")) return answer({ facts: { "us-gaap": { ...facts(sales("0-26-1", q1, 10)).facts["us-gaap"], EarningsPerShareDiluted: { units: { "USD/shares": [sales("0-26-1", q1, 1)] } } } } });
     if (url.includes("/Archives/")) return asked.push(url), new Response(report, { status });
     return new Response("", { status: 404 });
   });
@@ -118,4 +118,19 @@ test("of a yearly report from abroad SEC's data may have the shares alone, and t
   assert.deepEqual([years.map((y) => [y.end, y.sales]), quarters, missing, currency], [[[before, 2894], [last, 3809]], [], [], "TWD"]);
   assert.equal(asked.some((url) => url.includes("/frames/")), false, "no other company has it");
   assert.deepEqual(asked.filter((url) => url.includes("/y2/")).map((url) => url.split("/").at(-1)), ["y2_htm.xml", "index.json", "accounts_htm.xml"]);
+});
+
+test("earnings per share that a report gives by class alone come from its own file, for the class that trades", async (t) => {
+  const asked: string[] = [], context = (id: string, member: string) => `<context id="${id}"><entity><identifier scheme="x">0000000008</identifier><segment><xbrldi:explicitMember dimension="us-gaap:StatementClassOfStockAxis">us-gaap:CommonClass${member}Member</xbrldi:explicitMember></segment></entity><period><startDate>${day(139)}</startDate><endDate>${q2}</endDate></period></context>`;
+  const eps = (id: string, value: number) => `<us-gaap:EarningsPerShareDiluted contextRef="${id}" unitRef="e">${value}</us-gaap:EarningsPerShareDiluted>`;
+  const title = (id: string, letter: string) => `<dei:Security12bTitle contextRef="${id}">Class ${letter} Common Stock</dei:Security12bTitle><dei:TradingSymbol contextRef="${id}">TWO-${letter}</dei:TradingSymbol>`;
+  const report = `<xbrl>${context("a", "A")}${context("b", "B")}<unit id="e"><divide><unitNumerator><measure>iso4217:USD</measure></unitNumerator><unitDenominator><measure>shares</measure></unitDenominator></divide></unit>${title("a", "A")}${title("b", "B")}${eps("a", 3)}${eps("b", 4.5)}</xbrl>`;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url.includes("/submissions/")) return new Response(JSON.stringify({ tickers: ["TWO-A", "TWO-B"], sic: "", sicDescription: "", filings: { recent: { form: ["10-Q"], filingDate: [day(20)], reportDate: [q2], accessionNumber: ["0-26-8"], items: [""], primaryDocument: ["two.htm"], isInlineXBRL: [1] } } }));
+    if (url.endsWith("/CIK0000000008.json")) return new Response(JSON.stringify(facts(sales("0-26-8", q2, 100))));
+    if (url.includes("/Archives/")) return asked.push(url), new Response(report);
+    return new Response("", { status: 404 });
+  });
+  const read = async (symbol: string) => (await companyRecord(symbol, 8, [])).quarters.map((q) => [q.sales, q.eps]);
+  assert.deepEqual([await read("TWO.A"), await read("TWO.B"), asked.length], [[[100, 3]], [[100, 4.5]], 1], "one file for both");
 });
