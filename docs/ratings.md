@@ -27,7 +27,9 @@ history starts at its first close. Longer periods count as flat.
 
 Blank-check companies, stocks below $16 million in market value and stocks with
 no trade for 21 sessions have no displayed RS Rating. Nor does a stock whose
-stored prices cover less than a year though it has traded for longer.
+stored prices cover less than a year though it has traded for longer, or though
+our source names no first day of trading: that is how an old stock looks for its
+first days under a new symbol.
 
 ## EPS Rating
 
