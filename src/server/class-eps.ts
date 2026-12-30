@@ -67,9 +67,9 @@ export function classesIn(xml: string, cik: number, { accn, form, filed }: Pick<
   return { cover: coverOf(xml), facts: Object.fromEntries(told.map(([name, kind]) => [kind!, { facts: byName[name]! }])) };
 }
 
-const marked = ({ facts }: CompanyFacts, ofClass: string): CompanyFacts => ({
+const marked = ({ facts }: CompanyFacts, ofClass?: string): CompanyFacts => ({
   facts: Object.fromEntries(Object.entries(facts ?? {}).map(([taxonomy, tags]) => [taxonomy, Object.fromEntries(Object.entries(tags).map(([tag, { units }]) =>
-    [tag, { units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, list.map((f) => ({ ...f, ofClass }))])) }]))])),
+    [tag, { units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, list.map((f) => ({ ...f, byClass: true as const, ...(ofClass && { ofClass }) }))])) }]))])),
 });
 
 /**
@@ -81,5 +81,5 @@ export function ofSymbol(reports: readonly Classes[], symbol: string): CompanyFa
   const kindIn = ({ cover }: Classes) => cover[plain(symbol)], kind = reports[0] && kindIn(reports[0]);
   if (!kind) return [];
   const isOneOfMore = Object.keys(reports[0]!.cover).length > 1;
-  return reports.flatMap((one) => (kindIn(one) === kind && one.facts[kind] ? [isOneOfMore ? marked(one.facts[kind], kind) : one.facts[kind]] : []));
+  return reports.flatMap((one) => (kindIn(one) === kind && one.facts[kind] ? [marked(one.facts[kind], isOneOfMore ? kind : undefined)] : []));
 }

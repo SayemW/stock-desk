@@ -10,6 +10,8 @@ export interface Fact {
   form?: string;
   /** The class of shares it is of, where more than one is listed. */
   ofClass?: string;
+  /** From a report's own file, which gives it by class of shares alone. */
+  byClass?: true;
 }
 
 // Proxy statements repeat some figures, at times rounded to millions and tagged as dollars.
