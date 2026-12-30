@@ -1,7 +1,8 @@
 // On the evening before a split Yahoo gives a stock's latest day alone, and lists no split yet.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { rawRecent, recentHistory, updatedHistory } from "../src/server/yahoo.ts";
+import { history, rawRecent, recentHistory, updatedHistory } from "../src/server/yahoo.ts";
+import { saveHistory } from "../src/server/bulk.ts";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
 import { isEve } from "../src/shared/catch-up.ts";
 import type { Stored } from "../src/shared/cut-join.ts";
@@ -20,14 +21,14 @@ const at = (day: string) => Date.parse(`${day}T14:30:00Z`) / 1000;
 let now = closedAt(MONDAY) + 1_500_000;
 
 /** Yahoo has `bars` alone, and names `before` as the close before the latest day. Counts the questions for that one day. */
-function yahoo(t: TestContext, bars: Bar[], before: number | null, { splits = [] as Split[], paid = 0, whole = false } = {}) {
+function yahoo(t: TestContext, bars: Bar[], before: number | null, { splits = [] as Split[], paid = 0, whole = false, named = null as number | null } = {}) {
   const asked = { alone: 0 };
   t.mock.timers.enable({ apis: ["Date"], now: now += 60_000 });
   t.mock.method(globalThis, "fetch", async (url: string | URL) => {
     const isAlone = String(url).includes("range=1d"), given = isAlone ? bars.slice(-1) : bars, of = (value: (b: Bar) => number) => given.map(value);
     if (isAlone) asked.alone++;
     return Response.json({ chart: { result: [{
-      meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: at(whole ? DAYS[0]! : "2004-01-02"), ...(isAlone && { chartPreviousClose: before }) }, timestamp: of((b) => at(b.time)),
+      meta: { exchangeTimezoneName: "America/New_York", firstTradeDate: at(whole ? DAYS[0]! : "2004-01-02"), ...(isAlone ? { chartPreviousClose: before } : named !== null && { chartPreviousClose: named }) }, timestamp: of((b) => at(b.time)),
       events: { splits: Object.fromEntries(splits.map((s) => [s.date, { date: at(s.date), numerator: 1, denominator: 1 / s.ratio }])), ...(paid && { dividends: { one: { date: at(MONDAY), amount: paid } } }) },
       indicators: { quote: [{ open: of((b) => b.open), high: of((b) => b.high), low: of((b) => b.low), close: of((b) => b.close), volume: of((b) => b.volume) }] },
     }] } } satisfies ChartAnswer);
@@ -127,4 +128,29 @@ test("where an answer comes whole on the day of a split, the close before is the
   await t.test("another close than by a rounding changes nothing", async (t) => { assert.deepEqual(await read(t, 6.6, [split]), [6, 6, 7.52, 1]); });
   await t.test("neither does an answer without one", async (t) => { assert.deepEqual(await read(t, null, [split]), [6, 6, 7.52, 1]); });
   await t.test("and without a split that day it isn't asked for", async (t) => { assert.deepEqual(await read(t, 6.38, [OLD]), [6, 6, 7.52, 0]); });
+});
+
+test("after the bell of a split's day a stock that hasn't traded has its last close on the new shares, with the split", async (t) => {
+  const LISTED: Split = { date: "2026-12-29", ratio: 0.1 }, tuesday = at(LISTED.date) * 1000;
+  const look = async (t: TestContext, minutes: number, close: number, named: number) => {
+    now = Math.max(now, tuesday + minutes * 60_000);
+    yahoo(t, [bar(MONDAY, close)], named, { splits: [LISTED], named });
+    const all = await recentHistory("LATE");
+    return [all.bars.at(-1)!.close, all.splits, all.wasCut];
+  };
+  await t.test("a minute later it's still as before", async (t) => assert.deepEqual(await look(t, 1, 1.55, 1.35), [1.55, [], true]));
+  await t.test("then it's on the new ones", async (t) => assert.deepEqual(await look(t, 8, 15.5, 15.5), [15.5, [LISTED], undefined]));
+  await t.test("the chart keeps its stored days as they are, without the split", async (t) => {
+    saveHistory({ symbol: "LATE", ...stored(1.35), bars: [...stored(1.35).bars, bar(MONDAY, 1.55)], firstTradeDate: "2004-01-02", fetchedAt: "" });
+    yahoo(t, [bar(MONDAY, 15.5)], 15.5, { splits: [LISTED], named: 15.5 });
+    const all = await history("LATE");
+    assert.deepEqual([all.bars.slice(-2).map((b) => b.close), all.splits], [[1.35, 1.55], [OLD]]);
+  });
+});
+
+test("the same close twice isn't a sign for that before the bell", async (t) => {
+  now = closedAt("2026-12-29");
+  yahoo(t, [bar("2026-12-29", 1.55)], 1.55, { splits: [{ date: "2026-12-30", ratio: 0.1 }], named: 1.55 });
+  const all = await recentHistory("CALM");
+  assert.deepEqual([all.splits, all.wasCut], [[], true]);
 });

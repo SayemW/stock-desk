@@ -8,7 +8,7 @@ import { storedHistory } from "./bulk.ts";
 import { cached, lastCached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { closedAt, lastClosedSession, sessionBefore } from "../shared/calendar.ts";
-import { hasOlder, isCut, isEve } from "../shared/catch-up.ts";
+import { currentSession, hasOlder, isCut, isEve } from "../shared/catch-up.ts";
 import { exactBefore, joined, splitsOnLast, withFront, type Joined, type Stored } from "../shared/cut-join.ts";
 import { SETTLED } from "../shared/night-due.ts";
 import { yahooName } from "../shared/spark.ts";
@@ -43,12 +43,15 @@ class CutShort extends Error {
 const A_MONTH = "range=1mo";
 /**
  * An answer that was cut short with the mark for that. A split listed for after its last day, as Yahoo does some hours ahead, isn't
- * in its prices, and the figures would go by it at once: it's left out until its day has come. A month never has the older days, so it can't say that they are gone.
+ * in its prices, and the figures would go by it at once: it's left out until its day has come. Where the stock hasn't traded since that day's
+ * bell, Yahoo puts the last close on the new shares some minutes later, and names it as the one `before`, too: then the split stays.
+ * A month never has the older days, so it can't say that they are gone.
  */
-function eveMarked(given: History, range: string): History {
+function eveMarked(given: History, range: string, before: number | null): History {
   if (range === A_MONTH || !isCut(given.bars, given.firstTradeDate)) return given;
-  const until = given.bars.at(-1)!.time, all = { ...given, splits: given.splits.filter((s) => s.date <= until) };
-  return isEve(all, lastClosedSession(Date.now())) ? { ...all, wasCut: true } : all;
+  const { time: until, close } = given.bars.at(-1)!, now = Date.now();
+  const day = before !== null && Math.abs(before / close - 1) < 1e-4 ? currentSession(now) : until, all = { ...given, splits: given.splits.filter((s) => s.date <= day) };
+  return isEve(all, lastClosedSession(now)) ? { ...all, wasCut: true } : all;
 }
 
 /** `refuses`: which of the answers without the older days are an error. `stored`: the prices kept from before, for days that Yahoo has lost since. */
@@ -58,8 +61,8 @@ async function fetchChart(client: typeof get, symbol: string, range: string, { i
   const answer = (await (await client(url)).json()) as ChartAnswer, given = parseChart(symbol, answer, Date.now(), stored), missing = emptyDay(answer);
   noteOdd(symbol, answer);
   if (interval !== "1d") return given;
-  const read = eveMarked(given, range);
-  if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(read, answer.chart.result?.[0]?.meta.chartPreviousClose ?? null);
+  const before = answer.chart.result?.[0]?.meta.chartPreviousClose ?? null, read = eveMarked(given, range, before);
+  if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(read, before);
   const all = await withLostDays(client, answer, read, { stored, hours });
   // A session that isn't over has no close yet, and needn't be asked for.
   if (!missing || missing > lastClosedSession(Date.now())) return onSplitDay(client, all);
@@ -221,7 +224,8 @@ async function withOlder(cut: History, before: History | null): Promise<History>
   if (all) return withFront({ ...cut, bars: all.bars, splits: all.splits, dividends: all.dividends ?? cut.dividends }, before);
   const more = older.bars.at(-1)!.time < day ? withDay(older, day, await oneDay(get, cut.symbol), isLarge) : older;
   if (more.bars.at(-1)!.time < day) return cut;
-  const splits = new Map([...more.splits, ...cut.splits].map((s) => [s.date, s]));
+  // One that is still to come isn't in these days, and `joined` has put none on its shares.
+  const splits = new Map([...more.splits, ...cut.splits.filter((s) => s.date <= day)].map((s) => [s.date, s]));
   return { ...cut, bars: more.bars, splits: [...splits.values()].sort((a, b) => a.date.localeCompare(b.date)), dividends: more.dividends ?? cut.dividends };
 }
 
