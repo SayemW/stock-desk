@@ -3,7 +3,7 @@ import { onSameShares } from "../shared/periods.ts";
 import { epsChangeFrom, percentChange } from "../shared/series.ts";
 import { commonProfit, ownersProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
-import { ACCOUNTS, credible, currencyOf, filed, hasAccounts, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
+import { ACCOUNTS, credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { OwnFile } from "./filing-facts.ts";
 import { withOneFooting } from "./one-footing.ts";
 import { quarterlyEps } from "./quarter-eps.ts";
@@ -63,9 +63,9 @@ const SAME_SHARE = 1.05;
 const ROUNDED = 0.05;
 
 /** How many times the earnings per share given the ones worked out are, by the last period that has both. */
-function timesGiven(given: readonly Value[], incomes: readonly Value[], shares: ReadonlyMap<string, number>): number | undefined {
+function timesGiven(given: readonly Value[], incomes: readonly Value[], shares: ReadonlyMap<string, Value>): number | undefined {
   return given.flatMap((eps) => {
-    const count = shares.get(`${eps.start} ${eps.end}`), income = incomes.find((v) => v.start === eps.start && v.end === eps.end);
+    const count = shares.get(`${eps.start} ${eps.end}`)?.val, income = incomes.find((v) => v.start === eps.start && v.end === eps.end);
     return count && income && Math.abs(eps.val) >= ROUNDED && eps.val * income.val > 0 ? [{ end: eps.end, times: income.val / eps.val / count }] : [];
   }).sort((a, b) => a.end.localeCompare(b.end)).at(-1)?.times;
 }
@@ -84,14 +84,14 @@ function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[],
   const outstanding = (day: string) => counts.reduce<(typeof counts)[number] | null>((a, b) => (a && Math.abs(days(a.end, day)) <= Math.abs(days(b.end, day)) ? a : b), null)?.val ?? 0;
   // Dividing by the ratio, as for amounts per share, is the wrong way round for a count.
   const shares = new Map(collect(data, AVERAGE_SHARES_TAGS, "shares", splits.map((s) => ({ ...s, ratio: 1 / s.ratio })))
-    .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v.val]));
+    .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v]));
   const times = timesGiven(given, incomes, shares), beside = timesGiven(given.filter((v) => v.byClass), incomes, shares);
   if (times !== undefined && !isWithin(times, SAME_KIND)) return [];
   const ending = beside !== undefined && isWithin(beside, SAME_SHARE) ? given.filter((v) => !v.byClass) : given;
   const last = ending.reduce((day, v) => (v.end > day ? v.end : day), ""), has = new Set(given.map((v) => `${v.start} ${v.end}`));
   return incomes.filter((v) => v.end > last && !has.has(`${v.start} ${v.end}`)).flatMap((v) => {
     const count = shares.get(`${v.start} ${v.end}`);
-    return count && count > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count) }] : [];
+    return count && count.val > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count.val), ...(count.beforeSplit && { beforeSplit: count.beforeSplit }) }] : [];
   });
 }
 
@@ -199,16 +199,24 @@ function agree(older: CompanyFacts, newer: CompanyFacts): boolean {
   return same.size >= 2 && different <= equal / 4;
 }
 
+/** Whether there are earnings or sales among the facts, other than zero: a new parent has only the number of its shares at first, or the balance sheet of an empty company. */
+export const hasBusiness = (data: CompanyFacts): boolean => [...EPS_TAGS, ...SALES_TAGS].some((tag) => {
+  const [taxonomy, name] = tag.split(":") as [string, string];
+  return Object.values(data.facts?.[taxonomy]?.[name]?.units ?? {}).some((list) => list.some((f) => f.val !== 0));
+});
+
 /**
  * One company's facts under two SEC numbers, as when a new holding company takes over. Null unless
  * the two report the same figures, other than zero, for periods ending on at least two days, and
- * seldom different ones: a name alone doesn't make them one company. Before the new one has any
- * accounts they are the old one's. Only what the old company reports for periods up to `succeeded`
- * is taken: it may go on reporting on its own.
+ * seldom different ones: a name alone doesn't make them one company. While the new one has no
+ * earnings or sales they are the old one's. Only what the old company reports for periods up to
+ * `succeeded` is taken: it may go on reporting on its own.
  */
 export function joinFacts(former: CompanyFacts, newer: CompanyFacts, succeeded: string): CompanyFacts | null {
   const older = only(former, (f) => f.end <= succeeded);
-  return !hasAccounts(newer) || agree(older, newer) ? merged(older, newer) : null;
+  // What an empty company had before it became the parent, some hundred dollars, isn't the old one's.
+  if (!hasBusiness(newer)) return merged(older, only(newer, (f) => f.end > succeeded));
+  return agree(older, newer) ? merged(older, newer) : null;
 }
 
 function only(data: CompanyFacts, wanted: (f: Fact) => boolean): CompanyFacts {

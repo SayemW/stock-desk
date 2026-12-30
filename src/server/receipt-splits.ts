@@ -34,7 +34,7 @@ export function kindsOf(data: CompanyFacts, splits: readonly Split[]): { own: Sp
   return { own: splits.filter((s) => votes.get(s)! > 0), untold: splits.filter((s) => votes.get(s) === 0) };
 }
 
-/** What was filed per receipt on today's receipts, and at every other figure per share the first split since that no report tells of. */
+/** What was filed per receipt on today's receipts, and at every other figure per share, or number of shares, the first split since that no report tells of. */
 function put(data: CompanyFacts, others: readonly Split[], untold: readonly Split[]): CompanyFacts {
   const one = (f: Fact): Fact => {
     if (f.perReceipt) return { ...f, val: f.val / sharesSince(others, f.filed) };
@@ -42,7 +42,7 @@ function put(data: CompanyFacts, others: readonly Split[], untold: readonly Spli
     return beforeSplit ? { ...f, beforeSplit } : f;
   };
   return { facts: Object.fromEntries(Object.entries(data.facts ?? {}).map(([names, tags]) => [names, Object.fromEntries(Object.entries(tags).map(([tag, { units }]) =>
-    [tag, { units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, unit.endsWith("/shares") ? list.map(one) : list])) }]))])) };
+    [tag, { units: Object.fromEntries(Object.entries(units).map(([unit, list]) => [unit, unit.endsWith("shares") ? list.map(one) : list])) }]))])) };
 }
 
 interface OnShares { facts: CompanyFacts; splits: Split[]; isPerShare?: true }
