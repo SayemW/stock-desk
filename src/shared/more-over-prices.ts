@@ -54,10 +54,12 @@ export const AVERAGES = {
   mcginley(bars, [n]) {
     const all = closes(bars), start = sma(all, n!);
     let last: number | null = null;
-    return one(all.map((v, i) => (last = last === null ? (start[i] ?? null) : last + (v - last) / (n! * (v / last) ** 4))));
+    // After a large fall its step would be longer than the way to the price: it goes there at most.
+    return one(all.map((v, i) => (last = last === null ? (start[i] ?? null) : last + (v - last) * Math.min(1, 1 / (n! * (v / last) ** 4)))));
   },
   superSmoother: (bars, [n]) => one(run(new SuperSmoother(n!), closes(bars))),
-  mama: (bars) => several(run(new MAMA(), closes(bars)), [["MAMA", (r) => r.mama, "main"], ["FAMA", (r) => r.fama, "side"]]),
+  // Its second line is worked out from zero up, and as far under the prices for the first bars. It begins where the trendline does.
+  mama: (bars) => several(run(new MAMA(), closes(bars)).map((r, i) => (i < 63 ? null : r)), [["MAMA", (r) => r.mama, "main"], ["FAMA", (r) => r.fama, "side"]]),
   hilbert: (bars) => one(run(new HTTrendline(), closes(bars))),
   median(bars, [n]) {
     const all = closes(bars), sorted: number[] = [];

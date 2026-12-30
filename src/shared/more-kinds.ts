@@ -122,7 +122,8 @@ const TREND = {
   percentB: strip("Place within the bands (%B)", "%B", [length(20), times(2, "Deviations")], { marks: [1, 0], digits: 2, also: "Bollinger" }),
   adxr: strip("Average directional rating", "ADXR", [length(14)], { marks: [25], digits: 1, also: "ADX directional movement" }),
   aroonOscillator: strip("Aroon oscillator", "Aroon osc", [length(25)], { scale: [-100, 100], marks: [0] }),
-  choppiness: strip("Choppiness index", "CHOP", [length(14)], { scale: [0, 100], marks: [61.8, 38.2], also: "trend sideways" }),
+  // Over 100 for the days after a large gap.
+  choppiness: strip("Choppiness index", "CHOP", [length(14)], { digits: 1, marks: [61.8, 38.2], also: "trend sideways" }),
   efficiency: strip("Efficiency ratio", "ER", [length(10)], { scale: [0, 1], also: "Kaufman trend" }),
   verticalHorizontal: strip("Vertical horizontal filter", "VHF", [length(28)], { digits: 2, also: "trend" }),
   trendCorrelation: strip("Correlation with a straight trend", "CTI", [length(20)], { scale: [-1, 1], marks: [0.5, -0.5], also: "indicator" }),

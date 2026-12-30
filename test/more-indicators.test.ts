@@ -21,7 +21,7 @@ const lines = (name: MoreName, bars = BARS, values = usual(name)) => moreLines(n
 /** Those that take another first value, by the bar from which on that has faded: a mean of averages has no agreed beginning. */
 const FADED: Partial<Record<MoreName, number>> = { keltner: 100, pmo: 140, sar: 10, vidya: 90, mcginley: 90, superSmoother: 20, schaff: 110, klinger: 120, laguerre: 30 };
 /** They begin elsewhere: here all lines of one begin together, or the first bar without a move has no value. */
-const BEGINS = new Set<MoreName>(["kama", "stochRsi", "obv", "ichimoku", "chandeKroll", "alligator", "pmo", "vigor", "williamsAd", "kdj", "smi", "klinger", "laguerre"]);
+const BEGINS = new Set<MoreName>(["kama", "stochRsi", "obv", "ichimoku", "chandeKroll", "alligator", "pmo", "vigor", "williamsAd", "kdj", "smi", "klinger", "laguerre", "mama"]);
 
 for (const source of ["talib", "other", "pandas"] as const) test(`the numbers are those of ${{ talib: "TA-Lib", other: "a second library", pandas: "a third" }[source]}`, () => {
   for (const [key, [from, ...expected]] of Object.entries(made[source])) {
@@ -74,6 +74,17 @@ test("every number is one, with the smallest and the largest settings, on few ba
       assert.equal(line.values.length, bars.length);
       assert.ok(line.values.every((v) => v === null || Number.isFinite(v)), `${name} ${values.join("/")}`);
     }
+  }
+});
+
+test("after a day that falls or jumps far each value is a number within its scale, and McGinley's stays by the price", () => {
+  for (const by of [0.05, 0.3, 0.4, 0.7, 3, 20]) {
+    const bars = BARS.map((b, i) => (i < 100 ? b : { ...b, open: b.open * by, high: b.high * by, low: b.low * by, close: b.close * by }));
+    for (const name of NAMES) for (const values of [usual(name), KINDS[name].inputs.map((i) => i.min)]) {
+      const [low, high] = KINDS[name].scale ?? [-Infinity, Infinity];
+      for (const line of lines(name, bars, values)) assert.ok(line.values.every((v) => v === null || (Number.isFinite(v) && v > low - 1e-6 && v < high + 1e-6)), `${name} ${values.join("/")} at ${by}`);
+    }
+    if (by < 1) assert.ok(Math.abs(lines("mcginley", bars)[0]!.values.at(-1)! / bars.at(-1)!.close - 1) < 0.15, `McGinley at ${by}`);
   }
 });
 
