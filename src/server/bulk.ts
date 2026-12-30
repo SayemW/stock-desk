@@ -87,21 +87,46 @@ export function covers(have: number, wanted: number): boolean {
   return wanted > 0 && have >= Math.ceil(wanted * 0.99);
 }
 
-/** The latest day most of `symbols` with stored prices have them for; null with nothing stored. */
-export async function storedDay(symbols: Iterable<string>): Promise<string | null> {
-  const wanted = new Set(symbols);
-  const stocks = new Map<string, number>();
-  const query = db.prepare(`SELECT symbol, json_extract(bars, '$[#-1].time') AS day FROM prices
+let holds = false;
+/** From now on a last day from before its closing auction isn't taken for whole. For the app at home: the build looks after its own. */
+export const holdEarly = () => { holds = true; };
+/** From when on a day's prices have its closing auction. */
+export const auctionIn = (day: string) => closedAt(day) + EARLY * 60_000;
+
+/** To be stored: until its closing auction is in, a last day is marked as still trading. The mark stays with it, whatever becomes of later answers. */
+function marked(bars: readonly Bar[]): readonly Bar[] {
+  const last = bars.at(-1);
+  return holds && last && !last.partial && Date.now() < auctionIn(last.time) ? bars.with(-1, { ...last, partial: true }) : bars;
+}
+
+/** Whether a day so marked is over by now: its price would pass for the close, so it's held back until a later one is there. */
+const isHeld = (day: string, partial: unknown) => holds && !!partial && Date.now() >= auctionIn(day);
+/** Stored bars as they may be shown and ranked. */
+export const sureBars = (bars: Bar[]): Bar[] => (bars.length && isHeld(bars.at(-1)!.time, bars.at(-1)!.partial) ? bars.slice(0, -1) : bars);
+
+/** The latest day of each of `symbols` with stored prices, but for one held back. */
+export async function lastDays(symbols: Iterable<string>): Promise<Map<string, string>> {
+  const wanted = new Set(symbols), days = new Map<string, string>(), pause = giveWay();
+  const query = db.prepare(`SELECT symbol, json_extract(bars, '$[#-1].time') AS day, json_extract(bars, '$[#-1].partial') AS partial, json_extract(bars, '$[#-2].time') AS before FROM prices
     WHERE outcome = 'ok' AND bars IS NOT NULL`);
-  const pause = giveWay();
   for (const row of query.iterate()) {
     await pause();
-    const day = String(row.day);
-    if (wanted.has(String(row.symbol))) stocks.set(day, (stocks.get(day) ?? 0) + 1);
+    const day = row.partial && isHeld(String(row.day), true) ? row.before : row.day;
+    if (day !== null && wanted.has(String(row.symbol))) days.set(String(row.symbol), String(day));
   }
+  return days;
+}
+
+/** The day that most of them have for their latest; null for none. */
+export function commonDay(days: Iterable<string>): string | null {
+  const stocks = new Map<string, number>();
+  for (const day of days) stocks.set(day, (stocks.get(day) ?? 0) + 1);
   const [most] = [...stocks].sort(([a, m], [b, n]) => n - m || b.localeCompare(a));
   return most?.[0] ?? null;
 }
+
+/** The latest day most of `symbols` with stored prices have them for; null with nothing stored. */
+export const storedDay = async (symbols: Iterable<string>): Promise<string | null> => commonDay((await lastDays(symbols)).values());
 
 /** So many stocks say which days there were; all of them would take too long. */
 const ASKED = 200;
@@ -130,7 +155,7 @@ export function* allBars(symbols: Iterable<string>): Generator<[string, Bar[]]> 
   const wanted = new Set(symbols);
   for (const row of db.prepare("SELECT symbol, bars FROM prices WHERE bars IS NOT NULL ORDER BY symbol").iterate()) {
     const symbol = String(row.symbol);
-    if (wanted.has(symbol)) yield [symbol, JSON.parse(String(row.bars)) as Bar[]];
+    if (wanted.has(symbol)) yield [symbol, sureBars(JSON.parse(String(row.bars)) as Bar[])];
   }
 }
 
@@ -150,7 +175,7 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", history: Histor
       first_trade = CASE WHEN excluded.outcome = 'failed' THEN prices.first_trade ELSE excluded.first_trade END,
       dividends = CASE WHEN excluded.outcome = 'failed' THEN prices.dividends ELSE excluded.dividends END,
       reading = CASE WHEN excluded.outcome = 'failed' THEN prices.reading ELSE excluded.reading END`)
-    .run(symbol, outcome, history && JSON.stringify(history.bars), Date.now(), history && JSON.stringify(history.splits),
+    .run(symbol, outcome, history && JSON.stringify(marked(history.bars)), Date.now(), history && JSON.stringify(history.splits),
       history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null, PRICE_READING);
 }
 
@@ -159,7 +184,7 @@ export const saveHistory = (history: History): void => save(history.symbol, "ok"
 
 /** A stock's days with a later one put after them. What came with its history stays. */
 export function saveBars(symbol: string, bars: readonly Bar[]): void {
-  db.prepare("UPDATE prices SET bars = ?, outcome = 'ok', fetched_at = ? WHERE symbol = ?").run(JSON.stringify(bars), Date.now(), symbol);
+  db.prepare("UPDATE prices SET bars = ?, outcome = 'ok', fetched_at = ? WHERE symbol = ?").run(JSON.stringify(marked(bars)), Date.now(), symbol);
 }
 
 /** A stock's days with earlier ones filled in. When it was asked for and how that went stays: this says nothing of its newest day. */

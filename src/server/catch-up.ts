@@ -30,7 +30,7 @@ const askedFrom = (due: string, now: number) => closedAt(due) + (isFinal(due, no
 const wholeSince = (due: string, now: number) => (currentSession(now) === due ? Infinity : openedAt(currentSession(now)));
 
 /** The stocks that have no price of the session `due` to come: by the time of their last trade, or as they were asked for once the source has the day whole. */
-export function withoutDay(due: string, now: number): Set<string> {
+export function withoutDay(due: string, now = Date.now()): Set<string> {
   const asked = db.prepare("SELECT symbol FROM prices WHERE outcome = 'ok' AND fetched_at >= ?").all(Math.min(wholeSince(due, now), Number.MAX_SAFE_INTEGER));
   return new Set([...untradedOn(due), ...asked.map((r) => String(r.symbol))]);
 }
