@@ -1,0 +1,37 @@
+name: What reports say of a class of shares
+# By hand only, and never on pull_request: one step is given the address that SEC asks for.
+on:
+  workflow_dispatch:
+    inputs:
+      ask:
+        description: "Companies and words to look for, as in DKNG: Class B; ACN: held by"
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  # The daily build's own: both ask SEC, so one waits for the other.
+  group: daily-data
+  queue: max
+jobs:
+  look:
+    # Only what has been read and merged gets the address.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No packages are installed: it uses Node alone.
+      - name: Read the newest report and the last yearly one of each
+        shell: bash
+        # The log is public. The script prints sentences of public reports only; should a line hold an address all the same, it is left out.
+        run: node --disable-warning=ExperimentalWarning scripts/report-words.ts 2>&1 | sed -uE '/@|%40/d'
+        env:
+          ASK: ${{ inputs.ask }}
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+          DATA_DIR: ${{ github.workspace }}/data-get
