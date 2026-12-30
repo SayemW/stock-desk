@@ -97,6 +97,18 @@ test("receipts are told from ordinary shares, however the exchange writes it", (
   assert.deepEqual(list.filter((s) => s.ordinary).map((s) => s.symbol), ["ADSE", "ASML"]);
 });
 
+test("a line that trades before the shares are given out is left out, by its symbol and its name together", () => {
+  // As Nasdaq's file had them on 29 December 2026, but for the last two: other exchanges mark such a line with .V or .Z.
+  const rows = [
+    ["AXMVV", "Axiom Solutions International, Inc. - Common Stock When Issued"], ["FLEXV", "Flex Ltd. - Ex Distribution When Issued Ordinary Shares"],
+    ["CEG", "Constellation Energy Corporation - Common Stock When-Issued"], ["SNDK", "Sandisk Corporation - Common Stock When-Issued"],
+    ["MKC.V", "McCormick & Company, Incorporated Common Stock"],
+    ["AAA.V", "Triple A Common Stock When Issued"], ["BBB.Z", "Triple B Common Stock When Distributed"],
+  ];
+  const file = ["Symbol|Security Name|Listing Exchange|ETF|Test Issue", ...rows.map(([s, n]) => `${s}|${n}|Q|N|N`)].join("\n");
+  assert.deepEqual(parseSymbols(file).map((s) => [s.symbol, s.name]), [["CEG", "Constellation Energy Corporation"], ["SNDK", "Sandisk Corporation"], ["MKC.V", "McCormick & Company, Incorporated"]]);
+});
+
 test("company names match however they are punctuated", () => {
   assert.equal(companyKey("ARISTA NETWORKS,INC."), companyKey("Arista Networks, Inc."));
   assert.equal(companyKey("ASML Holding N.V."), "asml");

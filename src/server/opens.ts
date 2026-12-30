@@ -42,6 +42,9 @@ export const isNear: Agree = (one, other) => isSame(one, other) || Math.abs(one 
 /** So many questions in a row may stay without an answer. */
 const UNANSWERED = 3;
 
+/** So many without an open are named: after a stop it can be thousands. */
+const NAMED = 20;
+
 /** Asks for five at a time, and gives why it stopped, if it did: Yahoo wants fewer questions, or doesn't answer. */
 async function askAll(symbols: readonly string[], ask: (some: readonly string[]) => Promise<BesideAnswer>, take: (symbol: string, found: Beside | undefined) => void): Promise<string | null> {
   let unanswered = 0;
@@ -65,12 +68,12 @@ async function askAll(symbols: readonly string[], ask: (some: readonly string[])
 export async function takeOpens(changed: Map<string, RawBar[]>, session: string, ask: AskFive, agree = isSame): Promise<void> {
   const open = [...changed].flatMap(([symbol, days]) => (days.at(-1)?.time === session && !days.at(-1)!.open ? [symbol] : []));
   if (!open.length) return;
-  let had = 0;
   const five = async (some: readonly string[]) => withKnown(await ask(some.map(yahooName)), session, new Map(some.map((s) => [yahooName(s), changed.get(s)!.at(-1)!])));
   const why = await askAll(open, five, (symbol, found) => {
-    const days = changed.get(symbol)!, day = withOpen(days.at(-1)!, found, agree);
-    if (day.open) had++;
-    changed.set(symbol, [...days.slice(0, -1), day]);
+    const days = changed.get(symbol)!;
+    changed.set(symbol, [...days.slice(0, -1), withOpen(days.at(-1)!, found, agree)]);
   });
-  console.log(`Opens: ${had} of ${open.length}${why ? `; no more were asked for: ${why}` : ""}`);
+  const without = open.filter((symbol) => !changed.get(symbol)!.at(-1)!.open), more = without.length - NAMED;
+  const named = without.length ? `; none for ${without.slice(0, NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}` : "";
+  console.log(`Opens: ${open.length - without.length} of ${open.length}${named}${why ? `; no more were asked for: ${why}` : ""}`);
 }

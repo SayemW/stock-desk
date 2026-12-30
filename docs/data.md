@@ -10,6 +10,9 @@ These answered without a key on 22 December 2026:
 | Which companies filed something: a day's index, made overnight, and the latest filings since | `https://www.sec.gov/Archives/edgar/daily-index/2026/QTR4/master.20261222.idx`, `https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&count=100&output=atom` |
 | Every US stock and fund, with its exchange | `https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt` |
 
+Left out of the stocks are warrants, preferred shares, notes and units, and "when issued" lines, which trade for some days
+before the shares themselves are given out.
+
 The prices are for personal use, so downloaded data stays out of this repository. After each
 close the [daily build](../.github/workflows/daily.yml) works out the company figures and ratings for all
 stocks and publishes them as a release. Yahoo's prices aren't part of it unless the repository's owner
@@ -44,9 +47,14 @@ Elsewhere it's diluted GAAP earnings per share from SEC filings, including one-o
 An asterisk marks an amount derived from a full year and earlier quarters. A tilde marks
 an estimate from profit attributable to common shares and the share count. Where a company files EPS for each class of
 shares alone, the app takes the one of the class that the report's cover names beside the stock's
-symbol, from the report's own file; that is filed EPS, not an estimate.
-A company that reports in another currency has its figures in that one, per ordinary share, and no P/E or
-price to sales, as the price is in dollars.
+symbol, from the report's own file; that is filed EPS, not an estimate. These files are read for the newest six reports.
+For periods they lack, the app divides the profit for common shares by the average number of shares, both as filed,
+if that comes within 5% of the filed EPS for the latest period that has both. These have no mark of their own yet.
+A company that gets a new parent keeps its figures: while SEC has the ticker under neither, or the new parent hasn't
+filed any accounts, they're those of the one company of exactly that name that has lost its ticker and announced results
+in the last 200 days. From the parent's first report on, the two have to agree.
+A company that reports in another currency has its figures in that one, per ordinary share (per ADS where its report
+gives EPS for the ADS alone), and no P/E or price to sales, as the price is in dollars.
 
 Reports above the table use stocks with prices on the latest stored session. New highs exceed every
 high in the preceding 252 sessions and are sorted by daily price change. Biggest volume rises lists

@@ -3,9 +3,9 @@ import { SEC, SEC_CONTACT, USER_AGENT } from "./config.ts";
 import { cached } from "./db.ts";
 import { HttpError, politeClient, unlessLimited } from "./fetch.ts";
 import { ACCOUNTS, shareCounts, withoutShares, type CompanyFacts } from "./facts.ts";
-import { annualFigures, financials, joinFacts, missingReports, threeYearsBefore, trailing, withoutPerShare, withReports, yearlyReturns, type Report } from "./financials.ts";
+import { annualFigures, financials, hasBusiness, joinFacts, missingReports, threeYearsBefore, trailing, withoutPerShare, withReports, yearlyReturns, type Report } from "./financials.ts";
 import { classesIn, ofSymbol } from "./class-eps.ts";
-import { factsIn, filesOf, MOST_ABROAD, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
+import { ALL_QUARTERS, factsIn, filesOf, MOST_ABROAD, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
 import { KNOWN_NUMBERS } from "./sec-numbers.ts";
 import { allSymbols } from "./symbols.ts";
 import type { Financials, Split } from "../shared/types.ts";
@@ -140,6 +140,15 @@ const filersByName = () =>
     return names;
   });
 
+/** Results announced this many days ago or less show that a company was listed until lately. */
+const LATELY = 200;
+/** A company that no longer has any ticker at SEC but has announced results in the time before `day`, as one does whose shares have become those of a new parent. */
+const isUnlisted = ({ tickers, announcements }: Awaited<ReturnType<typeof submissions>>, day: string) =>
+  !tickers.length && (announcements.filter((a) => a <= day).at(-1) ?? "") > new Date(Date.parse(day) - LATELY * 24 * HOUR).toISOString().slice(0, 10);
+
+/** Stocks that go by such a company, with its number: while no company has the ticker, and when the figures of a new parent without earnings or sales are read. For a build's log. */
+export const underFormer = new Map<string, number>();
+
 /** SEC's own ticker list, or null where it can't be had: it wants a contact address, and the other ways do without it. */
 export const tickerList = () =>
   cached("sec:tickers", 24 * HOUR, () =>
@@ -155,8 +164,21 @@ async function findCik(symbol: string): Promise<number | null> {
   for (const cik of [listed?.[ticker], KNOWN_NUMBERS.get(symbol)]) if (cik && (await isIt(cik))) return cik;
   const name = (await allSymbols()).find((s) => s.symbol === symbol)?.name;
   if (!name) return null;
-  for (const cik of namedLike(name, await filersByName())) if (await isIt(cik)) return cik;
-  return null;
+  const names = await filersByName();
+  for (const cik of namedLike(name, names)) if (await isIt(cik)) return cik;
+  return unlistedLike(names[companyKey(name)] ?? []);
+}
+
+/** A new parent can go for some time without the ticker at SEC, after the company under it has lost it: which of these it is, or null if it can't be told. */
+async function unlistedLike(numbers: number[]): Promise<number | null> {
+  const today = new Date().toISOString().slice(0, 10), found = [];
+  for (const cik of numbers.slice(0, ALIKE)) {
+    const one = await submissions(cik);
+    if (isUnlisted(one, today)) found.push({ cik, isParent: one.succeeded !== null });
+  }
+  // Once the parent has announced results of its own, it is the one.
+  const parents = found.filter((f) => f.isParent), [one, ...others] = parents.length ? parents : found;
+  return one && !others.length ? one.cik : null;
 }
 
 const NOT_FOUND: Financials = {
@@ -191,14 +213,12 @@ async function interimsOf(cik: number): Promise<Report[]> {
 
 /**
  * A new holding company gets a new number and leaves its history under the old one. Finds the old
- * one by name, among companies that no longer list a ticker, and checks that the figures agree.
+ * one by name, among companies that no longer list a ticker, and checks that the figures agree. Until
+ * the new one has filed any earnings or sales there's nothing to check by: then the old one has to have been listed until lately.
  */
-async function withPredecessor(cik: number, symbol: string, facts: CompanyFacts) {
-  const current = await submissions(cik);
-  const alone = { facts, announcements: current.announcements, reports: current.reports, interims: await interimsOf(cik) };
-  if (!current.succeeded) return alone;
-  const name = (await allSymbols()).find((s) => s.symbol === symbol)?.name;
-  if (!name) return alone;
+async function formerOf(cik: number, symbol: string, facts: CompanyFacts) {
+  const current = await submissions(cik), name = current.succeeded && (await allSymbols()).find((s) => s.symbol === symbol)?.name;
+  if (!name) return null;
   const key = companyKey(name);
   const candidates = await cached(`predecessors:${cik}`, 7 * 24 * HOUR, async () => {
     // Long after the change the old company is only in the quarters from before it.
@@ -206,23 +226,37 @@ async function withPredecessor(cik: number, symbol: string, facts: CompanyFacts)
     await addFilers(then, new Date(current.succeeded!), 1);
     return [...new Set([...((await filersByName())[key] ?? []), ...(then[key] ?? [])])].filter((c) => c !== cik);
   });
-  const day = current.succeeded;
+  const day = current.succeeded!, isNew = !hasBusiness(facts);
   const matches = [];
   for (const old of candidates) {
     const former = await submissions(old);
-    if (former.tickers.length > 0) continue;
+    if (former.tickers.length > 0 || (isNew && !isUnlisted(former, day))) continue;
     const joined = joinFacts(await companyFacts(old), facts, day);
-    if (joined) matches.push({ joined, former });
+    if (joined) matches.push({ cik: old, joined, former, day });
   }
   // Two that fit can't be told apart, so neither is taken.
   const [match] = matches;
-  if (!match || matches.length > 1) return alone;
+  if (!match || matches.length > 1) return null;
+  if (isNew) underFormer.set(symbol, match.cik);
+  return match;
+}
+
+async function withPredecessor(cik: number, symbol: string, facts: CompanyFacts) {
+  const { announcements, reports } = await submissions(cik), interims = await interimsOf(cik), match = await formerOf(cik, symbol, facts);
+  if (!match) return { facts, announcements, reports, interims };
   return {
     facts: match.joined,
-    announcements: [...new Set([...match.former.announcements.filter((a) => a < day), ...current.announcements])].sort(),
-    reports: [...match.former.reports.filter((r) => r.end <= day), ...current.reports],
-    interims: alone.interims,
+    announcements: [...new Set([...match.former.announcements.filter((a) => a < match.day), ...announcements])].sort(),
+    reports: [...match.former.reports.filter((r) => r.end <= match.day), ...reports],
+    interims,
   };
+}
+
+/** The number a company had before a new parent took its place, and the day of that, if it was after `since`. */
+export async function formerNumber(cik: number, symbol: string, since: string): Promise<{ cik: number; day: string } | null> {
+  if (((await submissions(cik)).succeeded ?? "") <= since) return null;
+  const former = await formerOf(cik, symbol, await fetchFacts(cik));
+  return former && { cik: former.cik, day: former.day };
 }
 
 /** The number SEC's data has each report under, for the periods that ended in one quarter. */
@@ -299,7 +333,7 @@ async function withOwnFiles(facts: CompanyFacts, reports: Report[]): Promise<Com
 /** Adds the earnings per share of the class that trades as `symbol`, from the own files of reports that give them by class alone. */
 async function withClassEps(facts: CompanyFacts, reports: Report[], symbol: string): Promise<CompanyFacts> {
   const wanted = withoutPerShare(facts, reports), accns = new Set(wanted.map((r) => r.accn));
-  const latest = (await filesOf(wanted, readOwnFile)).map((one) => one.classes);
+  const latest = (await filesOf(wanted, readOwnFile, Date.now(), ALL_QUARTERS)).map((one) => one.classes);
   if (!ofSymbol(latest, symbol).length) return facts;
   ownFiles.byClass++;
   // Too old to be asked for with those: as on the day it was filed.
@@ -308,10 +342,12 @@ async function withClassEps(facts: CompanyFacts, reports: Report[], symbol: stri
   return facts;
 }
 
-/** The company's number, remembered for a week; a miss for an hour. */
+/** The company's number, remembered for a week; a miss for an hour. One without a ticker is looked for again the next day, as a new parent may have it by then; where nothing else is found it stays for its week. */
 async function cikOf(symbol: string): Promise<number | null> {
-  const cik = await cached(`cik:2:${symbol}`, 7 * 24 * HOUR, () => findCik(symbol));
-  return cik ?? cached(`cik:2:${symbol}`, HOUR, () => findCik(symbol));
+  const key = `cik:2:${symbol}`, find = () => findCik(symbol), cik = (await cached(key, 7 * 24 * HOUR, find)) ?? (await cached(key, HOUR, find));
+  if (!cik || (await submissions(cik)).tickers.length) return cik;
+  const now = await cached(`${key}:again`, 20 * HOUR, find);
+  return now && now !== cik ? cached(key, 0, () => Promise.resolve(now)) : cik;
 }
 
 /** `factsOf` is `fetchFacts` where many companies are read and their facts aren't to be kept. */
@@ -329,7 +365,8 @@ export async function companyFinancials(symbol: string, splits: Split[], factsOf
 export async function filingState(symbol: string) {
   const cik = await cikOf(symbol);
   if (cik === null) return null;
-  const { sic, industry, reports, interims, announcements } = await submissions(cik), [report] = reports, [interim] = interims;
+  const { tickers, sic, industry, reports, interims, announcements } = await submissions(cik), [report] = reports, [interim] = interims;
+  if (!tickers.length) underFormer.set(symbol, cik);
   // Both, as they can be of one day.
   const newest = [report, interim].flatMap((r) => (r ? [r.accn] : [])).join("+");
   return { cik, sic, industry, latest: `${newest} ${announcements.at(-1) ?? ""}` };
