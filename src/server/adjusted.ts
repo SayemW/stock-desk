@@ -4,7 +4,7 @@ import { bulkSplits } from "./bulk.ts";
 import { db } from "./db.ts";
 import { FAR, isDoubted, isFromText, OPPOSITE, withoutDoubted } from "./release-apart.ts";
 import { growthFrom, REACH, type Growth, type Reading } from "./release-growth.ts";
-import { announcements, fetchText, fiscalNumber, quarterOf, readQuarter, sinceSplit, times, type Filing, type Known, type ReleaseRow } from "./releases.ts";
+import { allAnnouncements, fetchText, fiscalNumber, quarterOf, readQuarter, sinceSplit, times, type Filing, type Known, type ReleaseRow } from "./releases.ts";
 import { companyFinancials, fetchFacts, filingState } from "./sec.ts";
 import { keepingStatements } from "./release-statements.ts";
 import { recentHistory } from "./yahoo.ts";
@@ -71,7 +71,7 @@ export interface Kept {
 export interface Source {
   state(symbol: string): Promise<{ cik: number; latest: string } | null>;
   splits(symbol: string): Promise<Split[]>;
-  filings(cik: number): Promise<Filing[]>;
+  filings(cik: number, symbol: string): Promise<Filing[]>;
   figures(symbol: string, splits: Split[]): Promise<{ quarters: readonly Period[]; years: readonly Period[] }>;
   text(url: string): Promise<string>;
 }
@@ -83,7 +83,7 @@ async function splitsOf(symbol: string): Promise<Split[]> {
 }
 
 export const FROM_SEC: Source = {
-  state: filingState, splits: splitsOf, filings: (cik) => announcements(cik, Date.now(), REACH),
+  state: filingState, splits: splitsOf, filings: (cik, symbol) => allAnnouncements(cik, symbol, Date.now(), REACH),
   figures: (symbol, splits) => companyFinancials(symbol, splits, fetchFacts), text: keepingStatements(fetchText),
 };
 
@@ -173,7 +173,7 @@ const isCalledAdjusted = (rows: readonly Row[]) => rows.some((r) => r.adjusted.n
 
 /** What there is to keep of a company after its latest filings, and how many times a release was read for it. */
 export async function readAdjusted(symbol: string, cik: number, before: Kept | null, source: Source = FROM_SEC, today = new Date().toISOString().slice(0, 10)): Promise<{ kept: Kept; read: number }> {
-  const filings = await source.filings(cik);
+  const filings = await source.filings(cik, symbol);
   if (!filings.length) return { kept: empty("no results release in its filings", today), read: 0 };
   const splits = await source.splits(symbol), { quarters, years } = await source.figures(symbol, splits), ends = quarters.map((q) => q.end);
   if (!ends.length) return { kept: empty("no quarters in SEC data to go by", today, splits), read: 0 };
