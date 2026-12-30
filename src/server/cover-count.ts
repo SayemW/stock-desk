@@ -40,7 +40,7 @@ const canAdd = (names: readonly string[], classes: Classes) => names.length > 0 
 const factOf = (fact: Fact): CompanyFacts => ({ facts: { dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ ...fact, byClass: true }] } } } } });
 
 /** All classes on the cover added, as one fact of the company, without receipts, which stand for shares that are in there; none where the cover has the whole, or where the classes don't earn the same. */
-export function coverSum(xml: string, cik: number, classes: Classes, { accn, form, filed }: Pick<Report, "accn" | "form" | "filed">): CompanyFacts {
+export function coverSum(xml: string, cik: number, classes: Classes, { accn, form, filed, end: period }: Pick<Report, "accn" | "form" | "filed" | "end">): CompanyFacts {
   const names = new Map(blocks(xml, "context").flatMap(([id, text]) => (Number(inside(text, "identifier")) === cik ? [[id, classOf(text)] as const] : [])));
   const days = periodsOf(xml, cik, () => true), latest = new Map<string, { end: string; val: number }>();
   for (const [, attributes, text] of xml.matchAll(COVER)) {
@@ -50,8 +50,9 @@ export function coverSum(xml: string, cik: number, classes: Classes, { accn, for
   }
   const counted = byRow(cik, latest);
   if (!canAdd([...counted.keys()], classes)) return {};
-  const each = [...counted.values()], all = each.reduce((sum, { val }) => sum + val, 0), end = each.map((one) => one.end).sort().at(-1)!;
-  return factOf({ end, val: isWholeAmong(each, all) ? all / 2 : all, accn, form, filed });
+  const each = [...counted.values()], all = each.reduce((sum, { val }) => sum + val, 0), day = each.map((one) => one.end).sort().at(-1)!;
+  // Some covers have last year in their day. The number is of after the report's period all the same.
+  return factOf({ end: day < period ? filed : day, val: isWholeAmong(each, all) ? all / 2 : all, accn, form, filed });
 }
 
 /** As many as there are in two years: what a past day, a year's comparison and the estimates go by. */

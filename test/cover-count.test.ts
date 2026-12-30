@@ -10,7 +10,7 @@ import type { Split } from "../src/shared/types.ts";
 import { HttpError } from "../src/server/fetch.ts";
 import { byRow, COVER_ROWS, unfitRows } from "../src/server/cover-rows.ts";
 
-const REPORT = { accn: "0-26-5", form: "10-Q", filed: "2026-11-05" };
+const REPORT = { accn: "0-26-5", form: "10-Q", filed: "2026-11-05" }, PERIOD = "2026-09-30";
 type Part = [axis: string, member: string];
 const A: Part = ["us-gaap:StatementClassOfStockAxis", "us-gaap:CommonClassAMember"], B: Part = ["us-gaap:StatementClassOfStockAxis", "us-gaap:CommonClassBMember"];
 
@@ -22,12 +22,16 @@ function read(covers: [parts: Part[], shares: number, day?: string][], eps: [Par
     ${covers.map(([, shares], i) => `<dei:EntityCommonStockSharesOutstanding contextRef="c${i}" decimals="INF" unitRef="shares">${shares}</dei:EntityCommonStockSharesOutstanding>`).join("")}
     ${listed.map((title, i) => `<dei:Security12bTitle contextRef="t${i}">${title}</dei:Security12bTitle><dei:TradingSymbol contextRef="t${i}">T${i}</dei:TradingSymbol>`).join("")}
     ${eps.map(([, value], i) => `<us-gaap:EarningsPerShareBasic contextRef="e${i}" decimals="2" unitRef="each">${value}</us-gaap:EarningsPerShareBasic>`).join("")}</xbrl>`;
-  return coverSum(xml, 7, classesIn(xml, 7, REPORT), REPORT).facts?.dei?.EntityCommonStockSharesOutstanding?.units.shares;
+  return coverSum(xml, 7, classesIn(xml, 7, REPORT), { ...REPORT, end: PERIOD }).facts?.dei?.EntityCommonStockSharesOutstanding?.units.shares;
 }
 
 test("the classes on a cover are added, each once and by its latest day", () => {
   assert.deepEqual(read([[[A], 100], [[B], 20]]), [{ end: "2026-10-30", val: 120, ...REPORT, byClass: true }]);
   assert.deepEqual(read([[[A], 100, "2026-10-28"], [[A], 101, "2026-10-29"], [[A], 101, "2026-10-29"], [[B], 20, "2026-10-28"]]), [{ end: "2026-10-29", val: 121, ...REPORT, byClass: true }]);
+});
+
+test("a cover whose day is before the report's period counts as of the day it was filed", () => {
+  assert.deepEqual(read([[[A], 100, "2025-10-30"], [[B], 20, "2025-10-30"]])?.map((f) => [f.end, f.val]), [["2026-11-05", 120]]);
 });
 
 test("a cover with the whole needs no sum, and what is of a subsidiary or another company isn't added", () => {
