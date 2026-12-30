@@ -71,8 +71,8 @@ export interface ShortTable extends Omit<Table, "columns"> {
 
 const decimals = (n: number) => (value: number) => Number(value.toFixed(n));
 const digits = (n: number) => (value: number) => Number(value.toPrecision(n));
-/** No more of a number than the page can show. */
-const SHOWN = { "%": percentKept, x: plainKept, $: digits(5), shares: digits(5) };
+/** No more of a number than the page can show. What only the writing needs is marked, so that the page leaves it out. */
+const SHOWN = { "%": percentKept, x: plainKept, $: /* @__PURE__ */ digits(5), shares: /* @__PURE__ */ digits(5) };
 
 /** Whether somebody may well type this as a screen's limit: 1.5, 20 or 125, but not 1.37. */
 const isRound = (value: number) => Number(value.toPrecision(Math.abs(value) < 100 ? 2 : 3)) === value;
