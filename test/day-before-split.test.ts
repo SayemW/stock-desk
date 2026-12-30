@@ -1,7 +1,7 @@
 // On the evening before a split Yahoo gives a stock's latest day alone, and lists no split yet.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { rawRecent } from "../src/server/yahoo.ts";
+import { rawRecent, updatedHistory } from "../src/server/yahoo.ts";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
 import { isEve } from "../src/shared/catch-up.ts";
 import type { Stored } from "../src/shared/cut-join.ts";
@@ -50,6 +50,12 @@ test("the mark of a cut answer goes with the first whole one, and one that lists
     assert.deepEqual([all.bars.at(-2)!.close, all.wasCut], [13.5, undefined]);
   });
   await t.test("nothing is stored", async (t) => { yahoo(t, [bar(MONDAY, 1.55)], 1.35); const all = await rawRecent("BOXL"); assert.deepEqual([all.bars.length, all.wasCut], [1, true]); });
+});
+
+test("a month that comes with a day missing isn't one that was cut", async (t) => {
+  yahoo(t, [...DAYS.slice(-20).toSpliced(-2, 1).map((d) => bar(d, 1.35)), bar(MONDAY, 1.4)], null);
+  const all = await updatedHistory("THIN", stored(1.35));
+  assert.deepEqual([all.bars.length, all.bars.at(-1)!.close, all.wasCut], [KEPT, 1.4, undefined]);
 });
 
 test("a stock is on the eve of a split where days of the last week are missing, not where Yahoo has none from long ago", () => {

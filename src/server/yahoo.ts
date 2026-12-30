@@ -40,7 +40,9 @@ class CutShort extends Error {
   }
 }
 
-const eveMarked = (given: History): History => (isEve(given, lastClosedSession(Date.now())) ? { ...given, wasCut: true } : given);
+const A_MONTH = "range=1mo";
+/** A month never has the older days, so it can't say that they are gone. */
+const eveMarked = (given: History, range: string): History => (range !== A_MONTH && isEve(given, lastClosedSession(Date.now())) ? { ...given, wasCut: true } : given);
 
 /** `refuses`: which of the answers without the older days are an error. `stored`: the prices kept from before, for days that Yahoo has lost since. */
 async function fetchChart(client: typeof get, symbol: string, range: string, { interval = "1d", stored = [] as readonly Bar[], hours = true, refuses = (() => false) as (bars: readonly Bar[]) => boolean } = {}): Promise<History> {
@@ -49,7 +51,7 @@ async function fetchChart(client: typeof get, symbol: string, range: string, { i
   const answer = (await (await client(url)).json()) as ChartAnswer, given = parseChart(symbol, answer, Date.now(), stored), missing = emptyDay(answer);
   noteOdd(symbol, answer);
   if (interval !== "1d") return given;
-  const read = eveMarked(given);
+  const read = eveMarked(given, range);
   if (isCut(read.bars, read.firstTradeDate) && refuses(read.bars)) throw new CutShort(read, answer.chart.result?.[0]?.meta.chartPreviousClose ?? null);
   const all = await withLostDays(client, answer, read, { stored, hours });
   // A session that isn't over has no close yet, and needn't be asked for.
@@ -177,7 +179,7 @@ export function extendHistory(kept: Kept, month: History): History | null {
 
 /** The same as `recentHistory`, fetching only the last month where the rest is stored and still right. */
 export async function updatedHistory(symbol: string, kept: Kept | null): Promise<History> {
-  const month = kept?.bars.length ? await fetchChart(getInBulk, symbol, "range=1mo", { stored: kept.bars }).catch((error: unknown) => {
+  const month = kept?.bars.length ? await fetchChart(getInBulk, symbol, A_MONTH, { stored: kept.bars }).catch((error: unknown) => {
     if (error instanceof HttpError || !(error as Error).message.startsWith("No prices for")) throw error;
     // It hasn't traded for a month, which doesn't mean that it never did.
     return null;
