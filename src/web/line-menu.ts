@@ -1,5 +1,5 @@
 // What the menu of the chart's lines holds: those on the chart, a search over all there are, and a screen of settings for each.
-import { added, AVERAGES, canAdd, fitting, found, isAverage, isFound, KIND_NAMES, kindOf, MOST, MOST_PANES, titleOf, usual, type KindName, type Input } from "../shared/indicators.ts";
+import { added, AVERAGES, canAdd, drawnAs, fitting, found, isAverage, isFound, KIND_NAMES, kindOf, loadMore, MOST, MOST_PANES, titleOf, usual, type KindName, type Input } from "../shared/indicators.ts";
 import { PLACES, READY, type Indicator } from "../shared/lines.ts";
 import { OURS, type Own } from "./chart-colours.ts";
 import { el } from "./format.ts";
@@ -87,7 +87,9 @@ function fieldsOf(one: Indicator, colors: Menu["colors"], set: (how: (one: Indic
   const colour = el("input", "", { type: "color", value: colourOf(one, colors) });
   colour.oninput = () => set((i) => ({ ...i, paint: colour.value }));
   const width = select(WIDTHS, (one.width ?? 1) - 1, (to) => set((i) => ({ ...i, width: to ? (to + 1) as 2 | 3 : undefined })));
-  return [...fields, setting("Colour", colour), setting("Line", width), ...notes.map((note) => el("p", note!))];
+  const styles = el("p");
+  void loadMore([one]).then(() => { styles.textContent = drawnAs(one); }, () => {});
+  return [...fields, setting("Colour", colour), setting("Line", width), styles, ...notes.map((note) => el("p", note!))];
 }
 
 /** Returns what shows the menu, or the settings of the line at a place. */

@@ -191,3 +191,39 @@ test("what an older page keeps of the lines leaves this list whole", async () =>
   await says("RSI 14");
   assert.deepEqual(page.errors, []);
 });
+
+test("a further indicator is found by its name, tells its lines apart, and is there after a reload", async () => {
+  await page.tab.evaluate(() => localStorage.removeItem("chart-lines"));
+  await page.tab.reload();
+  await opened(first);
+  await openMenu();
+  for (const [query, name, label, told] of [["stochastic", /^Stochastic Stoch/, "Stoch 14/3/3 ", "Solid: %K. Dashed: %D."], ["adx", /^Average directional index/, "ADX 14 ", "Solid: ADX. Dashed: +DI. Dotted: −DI."], ["obv", /^On-balance volume/, "OBV ", ""], ["psar", /^Parabolic SAR/, "SAR 0.02/0.2 ", ""]] as const) {
+    await list().getByRole("searchbox").fill(query);
+    await button(name).click();
+    await says(label);
+    await list().getByText(told || "Colour").first().waitFor();
+    await picture(`line-${query}`);
+    await button("Done").click();
+  }
+  assert.ok(await button(/^RSI/).isDisabled());
+  await page.tab.reload();
+  await opened(first);
+  for (const label of ["Stoch 14/3/3 ", "ADX 14 ", "OBV ", "SAR 0.02/0.2 "]) await says(label);
+  await picture("lines-further");
+});
+
+test("VWAP is drawn within the day only, and its settings say so", async () => {
+  await openMenu();
+  await list().getByRole("searchbox").fill("vwap");
+  await button(/^VWAP/).click();
+  await list().getByText("Only drawn within the day.").waitFor();
+  await says("VWAP", false);
+  await page.tab.keyboard.press("Escape");
+  await page.tab.locator("#minutes-button").click();
+  await page.tab.locator('#timeframes [data-t="5"]').click();
+  await page.tab.waitForSelector("#chartside.within");
+  await says("VWAP 20.0");
+  await page.tab.locator('#timeframes [data-t="D"]').click();
+  await says("VWAP", false);
+  assert.deepEqual(page.errors, []);
+});

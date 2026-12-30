@@ -233,8 +233,18 @@ export function linesOf(indicator: Indicator, bars: readonly Candle[], timeframe
     }
     case "macd": {
       const { line, signal, difference } = macd(closes, a, b, c);
-      return [{ values: difference, as: "columns" }, main(line), side(signal)];
+      return [{ values: difference, as: "columns", name: "Difference" }, { ...main(line), name: "MACD" }, { ...side(signal), name: "Signal" }];
     }
     default: return [];
   }
+}
+
+/** What tells the lines of one indicator from each other, where there are several. Its names are the same for any bars. */
+export function drawnAs(indicator: Indicator): string {
+  if (!canDraw(indicator)) return "";
+  const bars = [1, 2, 3].map((close) => ({ time: "", open: close, high: close + 1, low: close, close, volume: 1 }));
+  const named = linesOf(indicator, bars, "").filter(({ name }) => name && name !== "Middle"), sides = named.filter(({ as }) => as === "side");
+  if (!sides.length) return "";
+  const styleOf = (line: Line) => (line.as === "columns" ? "Columns" : ["Solid", "Dashed", "Dotted"][sides.indexOf(line) + 1]!);
+  return `${named.map((line) => `${styleOf(line)}: ${line.name}`).join(". ")}.`;
 }
