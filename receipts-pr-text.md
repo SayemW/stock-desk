@@ -1,7 +1,7 @@
 ### The rule
 A receipt for shares abroad (ADR) can split while the shares behind it stay as they are: only the number of shares behind one receipt changes. Until now every such split was counted for the earnings per share too, though those are filed for one share, not for one receipt.
 
-- A receipt's split counts for earnings per share only where the company's own later reports have put earlier earnings right for it.
+- A receipt's split counts for earnings per share only where the company's own later reports have put earlier earnings right for it. It counts from the report on that has it first: one filed up to 180 days before the split can have it in already, as SBS's of 2026 seems to, by the figures in Tuesday's release. One from before the split that doesn't have it tells nothing yet.
 - Until a report tells, figures from before the split stay as filed, are marked "pre-split", and aren't compared with later ones.
 - What a company files per receipt goes with the receipt's splits.
 
@@ -12,15 +12,16 @@ One rule for all receipts, no names and no limits by size. The owner said yes to
 - A new ratio is no split of the shares: Sify went from one share behind a receipt to six on 4 October 2024 ([its notice at SEC](https://www.sec.gov/Archives/edgar/data/1094324/000157587224001046/sify051_ex99-1.htm)), and its later reports give the earlier earnings unchanged.
 
 ### Success rate
-93 splits of receipts have a report of the same period on both sides:
+Counted by itself, not with the rule's own code: 312 splits of receipts, 110 of them with a report of one period on both sides.
 
-| what the later report did | splits |
-|---|---|
-| left the earnings as they were | 81 |
-| put them right for the split | 7 |
-| isn't clear | 5 |
+| the later report's figures, to 1% | splits | the rule says so too |
+|---|---|---|
+| are as they were | 86 | 86 |
+| are put right for the split | 8 | 8 |
+| neither, or two splits at once: nothing to hold the rule against | 16 | – |
+| no report on both sides yet: marked, no guess | 202 | – |
 
-Counting every split, as until now, was wrong for at least 81 of 93. The rule follows the report in the 88 clear ones. For the splits no report tells of yet it makes no guess: that's what the mark is for.
+So the rule is right for all 94 that can be told. Counting every split for the shares too, as until now, was wrong for 85 of these 94. (Of the 86 one, UGP's of 2019, was a split of the shares: the report of two days before had it in already.)
 
 ### What moves
 320 receipts, by SEC's facts of 25 December and Tuesday's build:
@@ -28,16 +29,18 @@ Counting every split, as until now, was wrong for at least 81 of 93. The rule fo
 | | |
 |---|---|
 | receipts whose yearly earnings change | 76, of them 31 in the newest year |
-| with marked years | 42 (182 years) |
-| other marked figures (quarters, older ones) | 214 |
-| changes from a year before that go | 11 |
+| with marked years | 39 (177 years) |
+| other marked figures (quarters, older ones) | 160 |
+| changes from a year before that go | 8 |
 | ratings or letters that differ | 0 |
+
+The build will have fewer marks than this list, and that's no fault: PSNY, IMMP, ARBK, SQNS and NAAS have reports from after their split that these facts lack. SBS's report of 2026 isn't in them either. By Tuesday's release it gives 1.03, 2.80 and 2.47 for 2023 to 2025, already after the split of May 2026, and with it the build should show 0.284, 0.674, 0.914, 1.03, 2.80, 2.47 and no mark.
 
 <details><summary>All of them: yearly earnings per share before > after, oldest first, * = marked "pre-split"</summary>
 
 ```
 ITUB: 5.1545 3.5778 5.0485 5.4851 – – > 5.67* 3.9356* 5.5533* 6.0336* – –
-IX: 31.078 52.684 245.65 298.05 – – > 155.39* 263.42* 245.65 298.05 – –
+IX: 31.078 52.684 245.65 298.05 – – > 155.39 263.42 245.65 298.05 – –
 SBS: 0.986 0.284 0.674 0.914 1.032 2.804 > 4.93* 1.42* 3.37* 4.57* 5.16* 14.02*
 CIG: – 1.3 – – – – > – 1.69* – – – –
 MESO: -0.2948 -0.3266 -0.1338 -0.1053 -0.0891 -0.0846 > -0.1474 -0.1633 -0.1338 -0.1053 -0.0891 -0.0846
@@ -51,14 +54,14 @@ TRVG: -3.45 0.03 -0.36 -0.48 -0.07 0.03 > -0.69 0.03 -0.36 -0.48 -0.07 0.03
 OTLY: -2.6 -7.8 -0.66 -0.7 -0.34 -0.25 > -0.13 -0.39 -0.66 -0.7 -0.34 -0.25
 ZH: -110.16 -36.72 -5.19 -2.82 -0.63 -0.8 > -18.36 -6.12 -5.19 -2.82 -0.63 -0.8
 YSG: -23.9 -0.61 -0.34 -0.34 -0.35 -0.04 > -4.78 -0.61 -0.34 -0.34 -0.35 -0.04
-UXIN: – -6.5 -2.07 -0.66 -1.11 0 > – -0.65* -2.07 -0.66 -1.11 0
+UXIN: – -6.5 -2.07 -0.66 -1.11 0 > – -0.65 -2.07 -0.66 -1.11 0
 WYHG: 0.92 1.16 0.92 0.64 > 0.23* 0.29* 0.23* 0.16*
 DOYU: 147.1 -17.88 -2.36 1.11 -9.95 -0.96 > 14.71 -17.88 -2.36 1.11 -9.95 -0.96
 VSA: -35270 -21085 3615 – – -516.3 > -70.54* -42.17* 7.23* – – -51.63*
 KZIA: -8.535 -3.58 -0.944 -0.1123 -0.1016 -0.0378 > -0.1707 -0.0716 -0.1888 -0.1123 -0.1016 -0.0378
 COE: 0.28 0.24 – -0.04 -0.02 -0.05 > 0.07* 0.06* – -0.04 -0.02 -0.05
 AMBR: -3.4 -0.32 -0.28 -3.98 -0.75 – > -0.34 -0.32 -0.28 -3.98 -0.75 –
-LXEH: 124 – -1.5 -1.32 -0.21 -0.06 > 0.62* – -0.15* -1.32 -0.21 -0.06
+LXEH: 124 – -1.5 -1.32 -0.21 -0.06 > 0.62 – -0.15 -1.32 -0.21 -0.06
 LITB: 0.36 0.36 -0.25 -0.04 -0.01 0.04 > 0.06 0.06 -0.25 -0.04 -0.01 0.04
 NCTY: 24.2 -8.3 -1.36 0.02 -0.05 -0.18 > 2.42 -0.83 -1.36 0.02 -0.05 -0.18
 NVX: -1 -0.4 -1.1 -0.9 -1.5 -1.4 > -0.1* -0.04* -0.11* -0.09* -0.15* -0.14*
@@ -88,7 +91,7 @@ ARBK: 21.6 -103.68 -15.12 -19.44 > 0.1* -0.48* -0.07* -0.09*
 CMMB: 0.176 0.24 0.484 0.103 0.039 0.018 > 0.044 0.06 0.121 0.103 0.039 0.018
 TKLF: 1.8 1.2 -0.22 0.2 0.16 0.02 > 0.18 0.12 -0.22 0.2 0.16 0.02
 YOUL: 28.4 -15 11.8 > 1.42* -0.75* 0.59*
-MYND: 0.2256 0 0.3759 -0.6767 -1.5789 -0.9023 > 0.03* 0* 0.05* -0.09* -0.21* -0.12*
+MYND: 0.2256 0 0.3759 -0.6767 -1.5789 -0.9023 > 0.06* 0* 0.05* -0.09* -0.21* -0.12*
 YXT: -213.8 -47.1 -5.5 -8.7 > -21.38* -4.71* -0.55* -0.87*
 XHG: -18240 0 0 0 0 0 > -1.14* 0* 0* 0 0 0
 AMBO: -2.2 -0.14 -0.19 -0.06 0.0054 0.0236 > -0.22 -0.14 -0.19 -0.06 0.0054 0.0236
