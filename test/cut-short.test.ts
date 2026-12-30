@@ -7,7 +7,7 @@ import { KEPT } from "../src/shared/past-day.ts";
 import type { ChartAnswer } from "../src/shared/yahoo-chart.ts";
 
 const { cut } = await import("../scripts/history-cut.ts");
-const { barsOf, download, keptPrices } = await import("../src/server/bulk.ts");
+const { barsOf, download, keptPrices, saveBars, saveHistory, storedExtras, storedHistory } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
 const { history, rawRecent, recentHistory } = await import("../src/server/yahoo.ts");
 const DAYS = ["2026-12-23"];
@@ -98,6 +98,19 @@ test("a chart opened during trading doesn't keep the price of noon when a cut an
   isOver = true;
   t.mock.timers.setTime(close + 7_200_000);
   assert.deepEqual(await last(), [505, 5.4, false]);
+  assert.equal((await history("NOON")).wasCut, true);
+});
+
+test("that a stock came cut short is stored and in its file, until it comes whole or has a later day", () => {
+  const some = (more: object) => ({ symbol: "EVE", bars: [{ time: "2026-12-23", open: 5, high: 5, low: 5, close: 5, volume: 100 }], splits: [], firstTradeDate: "2020-01-02", fetchedAt: "", ...more });
+  const marks = () => [storedHistory("EVE")!.wasCut, storedExtras().get("EVE")!.wasCut];
+  saveHistory(some({ wasCut: true }));
+  assert.deepEqual(marks(), [true, true]);
+  saveHistory(some({}));
+  assert.deepEqual(marks(), [undefined, undefined]);
+  saveHistory(some({ wasCut: true }));
+  saveBars("EVE", some({}).bars);
+  assert.deepEqual(marks(), [undefined, undefined]);
 });
 
 /** A stock on the day of its split, one for fifteen: `stored` days are stored, and of today comes what `now` says. Each look is some hours after the last. */

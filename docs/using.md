@@ -29,7 +29,8 @@
 
 Outside regular trading hours, a second price of the same size shows the last trade after
 hours, overnight or pre-market, and its change from the regular close. It is left out on the morning of a
-split while Yahoo gives it beside a close from before the split. The open stock's new
+split while Yahoo gives it beside a close from before the split, and before the bell while Yahoo has only
+the last days of a stock, as it does from the night before a split on. The open stock's new
 trades come straight from Yahoo's stream to the browser. It does not change the table, screens,
 ratings or alert levels.
 

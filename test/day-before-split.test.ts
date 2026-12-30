@@ -1,8 +1,9 @@
 // On the evening before a split Yahoo gives a stock's latest day alone, and lists no split yet.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { rawRecent } from "../src/server/yahoo.ts";
+import { rawRecent, updatedHistory } from "../src/server/yahoo.ts";
 import { closedAt, sessionBefore } from "../src/shared/calendar.ts";
+import { isEve } from "../src/shared/catch-up.ts";
 import type { Stored } from "../src/shared/cut-join.ts";
 import { KEPT } from "../src/shared/past-day.ts";
 import type { Bar, Split } from "../src/shared/types.ts";
@@ -38,6 +39,31 @@ test("the latest day goes behind the stored ones where it names their last close
   yahoo(t, [bar(MONDAY, 1.55)], 1.35);
   const all = await rawRecent("BOXL", stored(1.35));
   assert.deepEqual([all.bars.length, all.bars.slice(-2), all.splits, all.dividends, "isJoined" in all], [KEPT + 1, [bar(THURSDAY, 1.35), bar(MONDAY, 1.55)], [OLD], [PAID], true]);
+  assert.equal(all.wasCut, true, "the next price can be on other shares");
+});
+
+test("the mark of a cut answer goes with the first whole one, and one that lists the split has none", async (t) => {
+  await t.test("whole", async (t) => { yahoo(t, [...DAYS.map((d) => bar(d, 1.35)), bar(MONDAY, 1.55)], null, { whole: true }); assert.equal((await rawRecent("BOXL", stored(1.35))).wasCut, undefined); });
+  await t.test("the split is listed", async (t) => {
+    yahoo(t, [bar(MONDAY, 15.5)], 1.35, { splits: [{ date: MONDAY, ratio: 0.1 }] });
+    const all = await rawRecent("BOXL", stored(1.35));
+    assert.deepEqual([all.bars.at(-2)!.close, all.wasCut], [13.5, undefined]);
+  });
+  await t.test("nothing is stored", async (t) => { yahoo(t, [bar(MONDAY, 1.55)], 1.35); const all = await rawRecent("BOXL"); assert.deepEqual([all.bars.length, all.wasCut], [1, true]); });
+});
+
+test("a month that comes with a day missing isn't one that was cut", async (t) => {
+  yahoo(t, [...DAYS.slice(-20).toSpliced(-2, 1).map((d) => bar(d, 1.35)), bar(MONDAY, 1.4)], null);
+  const all = await updatedHistory("THIN", stored(1.35));
+  assert.deepEqual([all.bars.length, all.bars.at(-1)!.close, all.wasCut], [KEPT, 1.4, undefined]);
+});
+
+test("a stock is on the eve of a split where days of the last week are missing, not where Yahoo has none from long ago", () => {
+  const eve = (days: string[], splits: Split[] = [], firstTradeDate = "2004-01-02") => isEve({ bars: days.map((d) => bar(d, 1)), splits, firstTradeDate }, MONDAY), week = [...DAYS.slice(-5), MONDAY];
+  assert.deepEqual([eve([MONDAY]), eve([THURSDAY, MONDAY]), eve(week.slice(1))], [true, true, true]);
+  assert.deepEqual([eve(week), eve([...DAYS, MONDAY])], [false, false], "a ticker since a month ago");
+  assert.deepEqual([eve([MONDAY], [], MONDAY), eve([MONDAY], [], "2026-12-18")], [false, false], "it has just come to the market");
+  assert.deepEqual([eve([MONDAY], [{ date: MONDAY, ratio: 0.1 }]), eve([MONDAY], [OLD])], [false, true]);
 });
 
 test("a later look on the same evening has the newer close and volume, and the day once", async (t) => {

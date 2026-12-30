@@ -40,10 +40,10 @@ function figuresOf(symbol: string, splits: readonly Split[]): CompanyFile {
 }
 
 /** Null for a stock that the last pass hasn't measured. */
-function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate }: Omit<History, "symbol" | "fetchedAt">, { alike, announced, ranks: { prices, grades }, measured, updated }: About): StockFile | null {
+function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate, wasCut }: Omit<History, "symbol" | "fetchedAt">, { alike, announced, ranks: { prices, grades }, measured, updated }: About): StockFile | null {
   const { symbol } = info, own = measured.get(symbol);
   return own ? stockFile({
-    ...info, updated, bars, splits, dividends: dividends ?? null, firstTrade: firstTradeDate, measured: own,
+    ...info, updated, bars, splits, dividends: dividends ?? null, firstTrade: firstTradeDate, ...(wasCut && { wasCut }), measured: own,
     ...figuresOf(symbol, splits), owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
     strengthBefore: ratedBefore(prices?.prior ?? [], symbol), unrated: grades?.unrated[symbol],
   }) : null;
@@ -55,7 +55,7 @@ export function* stockFiles(all: readonly SymbolInfo[], stocks: Stocks, ranks: R
   const about = { alike: namesakes(all), announced: announcedDays(), ranks, measured: measuredOf(stocks, stocks.symbols), updated: stocks.updated };
   for (const [symbol, bars] of allBars(stocks.symbols)) {
     const own = extras.get(symbol), info = infos.get(symbol);
-    const file = info && fileOf(info, { bars, splits: bulkSplits(symbol), dividends: own?.dividends, firstTradeDate: own?.firstTradeDate ?? null }, about);
+    const file = info && fileOf(info, { bars, splits: bulkSplits(symbol), dividends: own?.dividends, firstTradeDate: own?.firstTradeDate ?? null, wasCut: own?.wasCut }, about);
     if (file) yield file;
   }
 }

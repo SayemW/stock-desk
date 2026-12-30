@@ -17,7 +17,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS prices (
 // Added after the first databases were made. Splits put older earnings on today's shares.
 const columns = new Set(db.prepare("PRAGMA table_info(prices)").all().map((c) => c.name));
 // `reading` says how the prices were put right.
-for (const column of ["splits", "first_trade", "dividends", "reading"]) {
+for (const column of ["splits", "first_trade", "dividends", "reading", "was_cut"]) {
   if (!columns.has(column)) db.exec(`ALTER TABLE prices ADD COLUMN ${column} TEXT`);
 }
 countable("prices");
@@ -167,24 +167,25 @@ export function barsOf(symbol: string): Bar[] {
 
 function save(symbol: string, outcome: "ok" | "none" | "failed", history: History | null): void {
   // A failed refresh is recorded as one, and keeps the bars there already.
-  db.prepare(`INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, first_trade, dividends, reading)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  db.prepare(`INSERT INTO prices (symbol, outcome, bars, fetched_at, splits, first_trade, dividends, reading, was_cut)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (symbol) DO UPDATE SET outcome = excluded.outcome, fetched_at = excluded.fetched_at,
       bars = CASE WHEN excluded.outcome = 'failed' THEN prices.bars ELSE excluded.bars END,
       splits = CASE WHEN excluded.outcome = 'failed' THEN prices.splits ELSE excluded.splits END,
       first_trade = CASE WHEN excluded.outcome = 'failed' THEN prices.first_trade ELSE excluded.first_trade END,
       dividends = CASE WHEN excluded.outcome = 'failed' THEN prices.dividends ELSE excluded.dividends END,
-      reading = CASE WHEN excluded.outcome = 'failed' THEN prices.reading ELSE excluded.reading END`)
+      reading = CASE WHEN excluded.outcome = 'failed' THEN prices.reading ELSE excluded.reading END,
+      was_cut = CASE WHEN excluded.outcome = 'failed' THEN prices.was_cut ELSE excluded.was_cut END`)
     .run(symbol, outcome, history && JSON.stringify(marked(history.bars)), Date.now(), history && JSON.stringify(history.splits),
-      history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null, PRICE_READING);
+      history?.firstTradeDate ?? null, history?.dividends ? JSON.stringify(history.dividends) : null, PRICE_READING, history?.wasCut ? "1" : null);
 }
 
 /** One that didn't come by `download`. */
 export const saveHistory = (history: History): void => save(history.symbol, "ok", history);
 
-/** A stock's days with a later one put after them. What came with its history stays. */
+/** A stock's days with a later one put after them. What came with its history stays, but that it was cut short: that was about the day before. */
 export function saveBars(symbol: string, bars: readonly Bar[]): void {
-  db.prepare("UPDATE prices SET bars = ?, outcome = 'ok', fetched_at = ? WHERE symbol = ?").run(JSON.stringify(marked(bars)), Date.now(), symbol);
+  db.prepare("UPDATE prices SET bars = ?, outcome = 'ok', fetched_at = ?, was_cut = NULL WHERE symbol = ?").run(JSON.stringify(marked(bars)), Date.now(), symbol);
 }
 
 /** A stock's days with earlier ones filled in. When it was asked for and how that went stays: this says nothing of its newest day. */
@@ -280,17 +281,17 @@ export function keptPrices(symbol: string): Kept | null {
 
 /** All that is stored of one stock's prices; null without any. */
 export function storedHistory(symbol: string): History | null {
-  const row = db.prepare("SELECT bars, splits, dividends, first_trade FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+  const row = db.prepare("SELECT bars, splits, dividends, first_trade, was_cut FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
   return row ? { symbol, bars: JSON.parse(String(row.bars)) as Bar[], splits: row.splits ? JSON.parse(String(row.splits)) as Split[] : [], fetchedAt: "",
-    firstTradeDate: row.first_trade ? String(row.first_trade) : null, ...(row.dividends && { dividends: JSON.parse(String(row.dividends)) as History["dividends"] }) } : null;
+    firstTradeDate: row.first_trade ? String(row.first_trade) : null, ...(row.dividends && { dividends: JSON.parse(String(row.dividends)) as History["dividends"] }), ...(row.was_cut && { wasCut: true }) } : null;
 }
 
 /** What is kept of each history besides its bars: missing for prices stored before it was. */
-export function storedExtras(): Map<string, Pick<History, "firstTradeDate" | "dividends" | "eventsUntil">> {
-  const rows = db.prepare("SELECT symbol, first_trade, dividends, events FROM prices LEFT JOIN fetched USING (symbol) WHERE bars IS NOT NULL").all();
+export function storedExtras(): Map<string, Pick<History, "firstTradeDate" | "dividends" | "eventsUntil" | "wasCut">> {
+  const rows = db.prepare("SELECT symbol, first_trade, dividends, events, was_cut FROM prices LEFT JOIN fetched USING (symbol) WHERE bars IS NOT NULL").all();
   return new Map(rows.map((r) => [String(r.symbol), {
     firstTradeDate: r.first_trade ? String(r.first_trade) : null,
     dividends: r.dividends ? (JSON.parse(String(r.dividends)) as History["dividends"]) : undefined,
-    ...(r.events && { eventsUntil: String(r.events) }),
+    ...(r.events && { eventsUntil: String(r.events) }), ...(r.was_cut && { wasCut: true }),
   }]));
 }
