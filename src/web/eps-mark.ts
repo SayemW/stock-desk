@@ -15,6 +15,9 @@ export const YEAR = "FY ";
 /** A period's change in earnings as it is written. */
 export const changeText = ({ epsChange, epsFromLoss }: Pick<Period, "epsChange" | "epsFromLoss">) => (epsFromLoss ? LOSS : "") + signed(epsChange);
 
+/** What the "~" says of a period's earnings. */
+export const ESTIMATE = "~ Our estimate, from the profit and the number of shares";
+
 /** What stands before a period's earnings: whether they are adjusted or estimated. */
 export const markOf = (p: Period) => (isMarked(p) ? ADJ : isEstimate(p) ? "~" : "");
 
@@ -23,7 +26,7 @@ export const officially = (official: string, shown = "") => `Adjusted by the com
 
 /** For pointing at a period's earnings; "" where there is nothing to say of them. */
 export function epsTitle(p: Period): string {
-  if (!isMarked(p)) return p.epsFromLoss ? FROM_LOSS : "";
+  if (!isMarked(p)) return [isEstimate(p) && ESTIMATE, p.epsFromLoss && FROM_LOSS].filter(Boolean).join(". ");
   const { before, eps, epsChange } = p.adjusted!;
   const official = eps === null ? "none" : `${isEstimate(p.adjusted!) ? "~" : ""}${eps.toFixed(2)}${epsChange === null ? "" : `, ${changeText(p.adjusted!)}`}`;
   return officially(official, `: ${p.eps!.toFixed(2)}, and ${before.toFixed(2)} the year before`);

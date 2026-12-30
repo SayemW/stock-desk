@@ -6,7 +6,7 @@ import type { Timeframe } from "../shared/series.ts";
 import type { Bar, Period, ShownFinancials, ShownPeriod } from "../shared/types.ts";
 import { barFrom } from "./chart-marks.ts";
 import { HEIGHT, type EarningsMark, type makeEarningsMarks } from "./earnings-marks.ts";
-import { changeText, epsTitle, markOf } from "./eps-mark.ts";
+import { changeText, epsTitle, ESTIMATE, markOf } from "./eps-mark.ts";
 import { isEstimate } from "../shared/shown-eps.ts";
 import { cellsOf, yearBefore, type makeFiguresStrip } from "./figures-strip.ts";
 import { dayText, direction, el, month, signed } from "./format.ts";
@@ -23,7 +23,7 @@ export function reported(q: ShownPeriod, all: readonly Period[], currency = "", 
   const [eps, sales] = cellsOf(q, yearBefore(all, q)), unit = currency && ` ${currency}`;
   const line = (name: string, { now, then }: NonNullable<typeof eps>, change: number | null, after = ""): CardLine =>
     ({ text: `${name}${unit} ${now}${then && ` ${then}`}`, ...(change !== null && { change: signed(change) + after, way: change }) });
-  const more = q.adjusted ? epsTitle(q) : isEstimate(q) ? "~ Our estimate, from the profit and the number of shares" : "";
+  const more = q.adjusted ? epsTitle(q) : isEstimate(q) ? ESTIMATE : "";
   return {
     ...said,
     lines: [

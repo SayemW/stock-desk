@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { classesIn, kindOf, ofSymbol } from "../src/server/class-eps.ts";
 import { changed, shortFigures } from "../src/shared/older-figures.ts";
 import { restsOnEstimates } from "../src/shared/shown-eps.ts";
-import { markOf } from "../src/web/eps-mark.ts";
+import { epsTitle, markOf } from "../src/web/eps-mark.ts";
 import { financials, threeYearsBefore, withoutPerShare } from "../src/server/financials.ts";
 
 const REPORT = { accn: "0-26-5", form: "10-Q", filed: "2026-11-05" };
@@ -105,6 +105,7 @@ test("figures by class from the newest reports leave the estimates of the period
   assert.deepEqual(changed(shortFigures({ quarters: marked, years: [], missing: [] }), (f) => f).quarters.workedOut, [0], "in the short form of older quarters too");
   assert.deepEqual([marked, marked.slice(1)].map(restsOnEstimates), [true, false]);
   assert.deepEqual(marked.map(markOf), ["~", "", ""]);
+  assert.deepEqual(marked.map((q) => epsTitle(q).slice(0, 14)), ["~ Our estimate", "", ""], "and says so when pointed at");
   assert.deepEqual(all(41e6), [0.52, 0.6], "per ADS, or of a class that earns less, they aren't of one kind with ours");
   assert.deepEqual(all(32e6, { EarningsPerShareDiluted: { units: { "USD/shares": [quarter(2025, 0.52)] } } }), [0.52, 0.575], "what a company gave itself still ends them");
 });
