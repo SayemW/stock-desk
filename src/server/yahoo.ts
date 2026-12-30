@@ -12,6 +12,7 @@ import { hasOlder, isCut } from "../shared/catch-up.ts";
 import { exactBefore, joined, splitsOnLast, withFront, type Joined, type Stored } from "../shared/cut-join.ts";
 import { SETTLED } from "../shared/night-due.ts";
 import { yahooName } from "../shared/spark.ts";
+import { withAhead } from "../shared/split-ahead.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { repairSplits } from "../shared/split-repair.ts";
 import { withoutPartVolumes } from "../shared/unknown-days.ts";
@@ -115,17 +116,18 @@ async function dayBehind(cut: History, stored: Stored): Promise<Joined | null> {
   return all?.bars.at(-1)!.time === day ? { ...all, isJoined: true } : null;
 }
 
-/** Five years as Yahoo gives them. `stored` and `hours` as in `fetchChart`. Cut short, they're asked for once more by their dates. If that is, too, it's all there is, but where the older days are stored: then it goes on behind them (`joined`, `dayBehind`), or is an error. */
+/** Five years as Yahoo gives them. `stored` and `hours` as in `fetchChart`. Cut short, they're asked for once more by their dates. If that is, too, it's all there is, but where the older days are stored: then it goes on behind them (`joined`, `dayBehind`), or is an error. With `stored` days, a split that begins next session is known before it's listed (`withAhead`). */
 export async function rawRecent(symbol: string, stored: Stored | null = null, hours = true): Promise<History | Joined> {
   const had = stored?.bars ?? [], ask = (range: string, refuses: (bars: readonly Bar[]) => boolean) => fetchChart(getInBulk, symbol, range, { stored: had, hours, refuses });
   const cutShort = (goOn: (error: CutShort) => Promise<History | Joined>) => (error: unknown) => {
     if (error instanceof CutShort) return goOn(error);
     throw error;
   };
+  const known = (answer: History) => withAhead(answer, stored, lastClosedSession(Date.now()));
   return ask(`range=${SPLIT_YEARS}y`, () => true).catch(cutShort(() => {
     const now = new Date(), since = Date.UTC(now.getUTCFullYear() - SPLIT_YEARS, now.getUTCMonth(), now.getUTCDate());
     return ask(`period1=${since / 1000}&period2=9999999999`, (bars) => hasOlder(had, bars));
-  })).catch(cutShort(async (error) => {
+  })).then(known).catch(cutShort(async (error) => {
     const all = stored && (joined(error.cut, stored, error.before) ?? await dayBehind(error.cut, stored));
     if (!all) throw error;
     return all;
