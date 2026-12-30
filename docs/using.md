@@ -80,7 +80,9 @@ York Stock Exchange.
 - [Ratings](ratings.md) compare the stock’s price performance, earnings and business results with other companies. [Data and estimates](data.md) explains when EPS is estimated.
 - Growth over 3 years, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
-  The number of shares is the latest one filed. One filed before a reverse split isn't used, as most
+  The number of shares is the one on the cover of the latest quarterly or yearly report, with all classes of
+  shares added, unless the report gives them different earnings per share. Where the cover can't be used, it's
+  the average number in the report's earnings per share. One filed before a reverse split isn't used, as most
   such companies sell new shares around it: until a newer one is there, a dash stands for it and for the market value.
 - Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by

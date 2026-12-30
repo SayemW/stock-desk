@@ -15,9 +15,6 @@ export interface Fact {
 // Proxy statements repeat some figures, at times rounded to millions and tagged as dollars.
 const isProxy = (f: Fact) => /14[AC]/.test(f.form ?? "");
 
-// Foreign companies' yearly reports, and what they file in between.
-const isForeign = (f: Fact) => /^(20-F|40-F|6-K)/.test(f.form ?? "");
-
 /** The unit of an amount of money, unlike "USD/shares". */
 const CURRENCY = /^[A-Z]{3}$/;
 
@@ -101,35 +98,35 @@ const SHARES_TAGS = [
   "us-gaap:WeightedAverageNumberOfSharesOutstandingBasic",
 ];
 
+/** Only a report of a quarter or a year, also of a changed year and an amended one, says how many shares a company has now. A
+ * prospectus tells of before the sale, and of a company abroad nothing tells whether what is listed here is one of those shares or a receipt for several. */
+const REPORT = /^10-[KQ]T?(?:\/A)?$/;
+
 /** The day whose number of shares a fact tells: for an average, the middle of its period. */
 const middle = ({ start, end }: Fact) => (Date.parse(start ?? end) + Date.parse(end)) / 2;
 
-/** The facts of one tag that say how many shares there were in the last two years, the latest of them last. */
-function recentCounts(data: CompanyFacts, tag: string, today: number): Fact[] {
-  const age = (f: Fact) => today - Date.parse(f.end);
-  const facts = filed(data, tag, "shares").filter((f) => f.val > 0 && !isProxy(f) && !isForeign(f) && age(f) >= 0 && age(f) <= COUNTS_FOR);
-  // Of those ending last, the one filed last: the shortest period where a report gives two.
-  facts.sort((a, b) => a.end.localeCompare(b.end) || a.filed.localeCompare(b.filed) || (a.start ?? "").localeCompare(b.start ?? ""));
-  return facts.length && age(facts.at(-1)!) <= SHARES_FOR ? facts : [];
+/** On a cover, a number of before a split can be on the shares of before or after it when the report came after. The accounts have to be on those of after. */
+const isUnclear = (f: Fact, splits: readonly Split[]) => !f.start && splits.some((s) => s.date > f.end && s.date <= f.filed);
+
+/** The number of shares by each day's reports: the one on the cover, or else the first tag's that there is, for the latest and shortest period. */
+function byReport(data: CompanyFacts, splits: readonly Split[], today: number): Fact[] {
+  const found = new Map<string, Fact>(), age = (f: Fact) => today - Date.parse(f.end);
+  for (const tag of SHARES_TAGS) {
+    const list = filed(data, tag, "shares").filter((f) => f.val > 0 && REPORT.test(f.form ?? "10-Q") && age(f) >= 0 && age(f) <= COUNTS_FOR && !isUnclear(f, splits));
+    list.sort((a, b) => a.end.localeCompare(b.end) || (a.start ?? "").localeCompare(b.start ?? ""));
+    for (const [day, fact] of new Map(list.map((f) => [f.filed, f]))) if (!found.has(day)) found.set(day, fact);
+  }
+  const all = [...found.values()].sort((a, b) => middle(a) - middle(b) || a.filed.localeCompare(b.filed));
+  return all.length && age(all.at(-1)!) <= SHARES_FOR ? all : [];
 }
 
 /**
- * The counts on the covers of the last two years' reports, newest last. Companies with several share classes often
- * give none there that SEC's data keeps, or only up to some report. Then they are the average numbers of shares in
- * earnings per share, once those are of a later day: a cover's count is of after its report's period. Empty when neither is recent.
+ * The number of shares by each report of the last two years, newest last: the one on its cover. Where that gives none,
+ * it's the average number in earnings per share. Empty when none is recent.
  * A count filed before a split is put on today's shares, as prices are.
- * Foreign companies' counts are left out: they can be a year old, and nothing tells whether what is
- * listed here is one of those shares or a receipt for several. Yahoo's stand in where they fit.
  */
 export function shareCounts(data: CompanyFacts, splits: readonly Split[], today = Date.now()): ShareCount[] {
-  const lists = SHARES_TAGS.map((tag) => recentCounts(data, tag, today)), day = (list: readonly Fact[]) => (list.length ? middle(list.at(-1)!) : 0);
-  const facts = lists.reduce((best, list) => (day(list) > day(best) ? list : best)), latest = new Map<string, ShareCount>();
-  for (const { filed: from, val } of facts) {
-    // Set again at the end, to stay in the order of what they count.
-    latest.delete(from);
-    latest.set(from, { from, shares: Math.round(val * sharesSince(splits, from)) });
-  }
+  const counts = byReport(data, splits, today).map(({ filed: from, val }) => ({ from, shares: Math.round(val * sharesSince(splits, from)) }));
   // An older count filed again later, in an amended report, was no news by then.
-  const counts = [...latest.values()];
   return counts.filter((count, i) => counts.slice(i + 1).every((later) => later.from > count.from));
 }
