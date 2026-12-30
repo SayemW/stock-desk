@@ -79,7 +79,8 @@ function describe({ indicator, lines }: Drawn, at: number, { colors, timeframe }
   return [part];
 }
 
-const early = (indicator: Indicator) => !others && !isPlain(indicator);
+/** Whether it can't be worked out: not yet, or because only a newer page knows it. */
+const early = (indicator: Indicator) => !isPlain(indicator) && !others?.isKnown(indicator);
 /** Those no longer chosen, or that were worked out and can't be yet, or the other way about; and all strips where they'd stand in another order, as they do after a reload. */
 function leaving(drawn: readonly Drawn[], chosen: readonly Indicator[]): Drawn[] {
   const stay = drawn.filter((d) => chosen.some((i) => isAlike(i, d.indicator) && d.early === early(i)));
@@ -104,7 +105,7 @@ export function makeIndicators(chart: IChartApi, colors: Colors) {
 
   const dayOf = () => times.map((time) => (typeof time === "number" ? new Date(time * 1000).toISOString().slice(0, 10) : String(time)));
   const work = (indicator: Indicator, bars: readonly Candle[], days: readonly Bar[]): Line[] =>
-    (isPlain(indicator) ? [plainLine(indicator, bars, timeframe)] : (others?.isKnown(indicator) && others.linesOf(indicator, bars, timeframe, timeframe === "D" ? null : { days, dayOf })) || (indicator.strip ? [{ values: [], as: "main" }] : []));
+    (isPlain(indicator) ? [plainLine(indicator, bars, timeframe)] : (!early(indicator) && others?.linesOf(indicator, bars, timeframe, timeframe === "D" ? null : { days, dayOf })) || (indicator.strip ? [{ values: [], as: "main" }] : []));
 
   function draw(indicator: Indicator, lines: Line[]): Drawn {
     const kept = drawn.find((d) => isAlike(d.indicator, indicator));
