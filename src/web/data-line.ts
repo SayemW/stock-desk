@@ -1,5 +1,5 @@
 // What the data is from, in one line of the top bar and in the card behind it. Only what is really there is said.
-import { closedAt, closesAt, isHalfDay, isOpen, isSession, newYork, OPENS, sessionBefore } from "../shared/calendar.ts";
+import { closedAt, closesAt, isHalfDay, isOpen, isSession, newYork, OPENS, sessionAfter, sessionBefore } from "../shared/calendar.ts";
 import { missingDay } from "../shared/due.ts";
 import { easternHour, easternTime } from "../shared/eastern.ts";
 import type { DataTimes } from "../shared/types.ts";
@@ -23,12 +23,6 @@ const nameOf = (day: string) => weekday.format(Date.parse(day));
 const dayName = (day: string, today: string) => (Date.parse(today) - Date.parse(day) > 6 * DAY ? shortDay(day) : nameOf(day));
 const dayOf = (at: number) => newYork(at).day;
 const longDay = (day: string) => `${nameOf(day)}, ${shortDay(day)}`;
-
-function sessionAfter(day: string): string {
-  let next = day;
-  do next = new Date(Date.parse(next) + DAY).toISOString().slice(0, 10); while (!isSession(next));
-  return next;
-}
 
 /** The latest session that has begun. */
 function begunBy(now: number): string {

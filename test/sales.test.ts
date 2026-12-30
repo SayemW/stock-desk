@@ -93,21 +93,15 @@ const filedSales = (...list: [start: string, end: string, val: number, filed?: s
     .sort((a, b) => a.end.localeCompare(b.end) || b.start.localeCompare(a.start)).map((v) => v.val);
 const FIRST = ["2025-01-01", "2025-03-31"] as const, HALF = ["2025-01-01", "2025-06-30"] as const, NINE = ["2025-01-01", "2025-09-30"] as const, YEAR = ["2025-01-01", "2025-12-31"] as const;
 
-test("a year with less sales than three of its quarters takes the other value filed for it, or none", () => {
+test("a year with less sales than three of its quarters takes the other value filed for it, or stands as filed", () => {
   const parts = [[...FIRST, 1831], [...HALF, 4004], [...NINE, 6455]] as [string, string, number][];
   assert.deepEqual(filedSales(...parts, [...YEAR, 9102], [...YEAR, 1831]), [1831, 4004, 6455, 9102]);
-  assert.deepEqual(filedSales(...parts, [...YEAR, 1831]), [1831, 4004, 6455]);
+  assert.deepEqual(filedSales(...parts, [...YEAR, 1831]), [1831, 4004, 6455, 1831], "nothing else was filed");
   assert.deepEqual(filedSales(...parts, [...YEAR, 6500]), [1831, 4004, 6455, 6500], "a weak fourth quarter is none");
   assert.deepEqual(filedSales(...parts, [...YEAR, 9102], [...YEAR, 1831, "2027-02-20"]), [1831, 4004, 6455, 9102], "one of its quarters again is no year filed anew");
   assert.deepEqual(filedSales(...parts, [...YEAR, 9102, "2027-02-20"], [...YEAR, 1831]), [1831, 4004, 6455, 9102], "put right a year later");
   assert.deepEqual(filedSales([...FIRST, 1831], [...HALF, 4004], [...YEAR, 1831]), [1831, 4004, 1831], "two quarters don't tell");
   assert.deepEqual(filedSales([...FIRST, 100], [...HALF, 80], [...NINE, 200], [...YEAR, 120]), [100, 80, 200, 120], "with a negative quarter anything can be");
-});
-
-test("quarters filed in thousands beside a year in dollars are left out, small ones of a company that grew stay", () => {
-  const parts = [[...FIRST, 0.98], [...HALF, 2], [...NINE, 3.02], ["2026-01-01", "2026-03-31", 1.1]] as [string, string, number][];
-  assert.deepEqual(filedSales(...parts, [...YEAR, 4033]), [4033]);
-  assert.deepEqual(filedSales(...parts, [...YEAR, 900]), [0.98, 2, 3.02, 900, 1.1]);
 });
 
 test("a year filed anew without a business that was split off stays, and gives no fourth quarter", () => {
@@ -147,6 +141,11 @@ test("a figure filed a thousand times too large gives way to the same one in ful
   assert.deepEqual(read(reports(larger)), [103_536_000, 50_603_000]);
 });
 
+test("a year that only a quarter's report gives isn't one of the company's", () => {
+  const facts: [string, string, number, string, string][] = [["2025-01-01", "2025-12-31", 1660, "10-Q", "2026-08-02"], ["2025-10-01", "2026-09-30", 15165, "10-K", "2026-11-13"]];
+  assert.deepEqual(salesOf(reports({ Revenues: facts }), "USD").map((v) => v.val), [15165]);
+});
+
 test("fees beside a finance company's own total aren't its sales", () => {
   assert.deepEqual(sales({ [FEES]: [5, 5, 6], RevenuesNetOfInterestExpense: [430, 440, 630] }), [430, 440, 630]);
 });
@@ -161,24 +160,15 @@ test("a zero goes where another line has sales, and stays where none has", () =>
   assert.deepEqual(sales({ Revenues: [0, 0, 0] }), [0, 0, 0]);
 });
 
-test("a year with less than its first three quarters stands where the reports of two years give it", () => {
-  const quarters: [string, string, number, string][] = [[...FIRST, 350, "2025-05-01"], [...HALF, 687, "2025-08-01"], [...NINE, 994, "2025-11-01"]];
-  assert.deepEqual(filedSales(...quarters, [...YEAR, 872, "2026-02-20"], [...YEAR, 872, "2027-02-20"]), [350, 687, 994, 872]);
-  assert.deepEqual(filedSales(...quarters, [...YEAR, 872, "2026-02-20"], [...YEAR, 872, "2026-04-20"]), [350, 687, 994], "the same report filed twice is one");
+test("a year with less than its first three quarters stands as filed, and gives no fourth quarter", () => {
+  const facts = [[...FIRST, 350], [...HALF, 687], [...NINE, 994], [...YEAR, 872]].map(([start, end, val]): [string, string, number, string, string] => [start as string, end as string, val as number, "10-K", "2026-02-20"]);
+  const values = salesOf(reports({ Revenues: facts }), "USD");
+  assert.equal(values.find((v) => v.end === YEAR[1])!.val, 872);
+  assert.deepEqual(withDerivedQuarters(values).map((v) => v.val), [350, 337, 307]);
 });
 
-test("a year that's off while those on both sides agree is left out", () => {
-  const years = (...vals: number[]) => filedSales(...vals.map((val, i): [string, string, number] => [`${2021 + i}-01-01`, `${2021 + i}-12-31`, val]));
-  assert.deepEqual(years(537e6, 6.3e6, 461e6), [537e6, 461e6]);
-  assert.deepEqual(years(15e6, 10815e6, 2.6e6), [15e6, 2.6e6]);
-  assert.deepEqual(years(2e6, 700e6, 3e6), [2e6, 700e6, 3e6], "a drug maker's one good year");
-  assert.deepEqual(years(500e6, 40e6, 450e6), [500e6, 40e6, 450e6], "a year with hardly any travel");
-  const beside: [string, string, number][] = [["2024-01-01", "2024-12-31", 915e6], ["2026-01-01", "2026-12-31", 371e6]], year = [...YEAR, 1.2e6] as [string, string, number];
-  assert.deepEqual(filedSales(...beside, year, [...FIRST, 0.94e6], [...HALF, 1.1e6], [...NINE, 1.19e6]), [915e6, 0.94e6, 1.1e6, 1.19e6, 1.2e6, 371e6], "its own quarters bear it out");
-  const small = [...beside, year, [...FIRST, 0.94e6], [...HALF, 1.1e6], [...NINE, 1.19e6]].map(([start, end, val]): [string, string, number, string, string] => [start as string, end as string, val as number, "10-K", "2027-02-20"]);
-  assert.ok(!salesOf(reports({ Revenues: small, CostOfGoodsSold: [[...YEAR, 700e6, "10-K", "2027-02-20"]] }), "USD").some((v) => v.val === 1.2e6), "but not if what was sold cost far more");
-  assert.deepEqual(filedSales(...beside, year, [...FIRST, 200e6], [...HALF, 400e6], [...NINE, 600e6]), [915e6, 200e6, 400e6, 600e6, 371e6]);
-  assert.deepEqual(years(537e6, 6.3e6), [537e6, 6.3e6], "with nothing after it, nothing tells");
+test("a year unlike those on both sides stands as filed", () => {
+  assert.deepEqual(filedSales(["2024-01-01", "2024-12-31", 537e6], [...YEAR, 6.3e6], ["2026-01-01", "2026-12-31", 461e6]), [537e6, 6.3e6, 461e6]);
 });
 
 test("a report filed again wholly in thousands gives way to the first one, by the line's other periods", () => {

@@ -93,6 +93,33 @@ test("minutes after the bell the closes that still move are the later ones at th
   assert.equal(asked.months, 5);
 });
 
+test("an open is had where the close moved between the two questions, but not where the two may be on other shares", async () => {
+  const [moved, split] = [names[3]!, names[4]!], last = (s: string) => yahoo.get(s)!.bars.at(-1)!, open = last(moved).open;
+  let isAsked = false;
+  await takeEvening(names, SESSION, keptOf(), "first", { ...source, five: (some) => {
+    if (!isAsked) {
+      change(moved, (all) => all.with(-1, { ...last(moved), close: last(moved).close * 1.02 }));
+      change(split, (all) => all.with(-1, { ...last(split), open: last(split).open / 1.05, close: last(split).close / 1.05 }));
+    }
+    isAsked = true;
+    return source.five(some);
+  } });
+  assert.deepEqual([barsOf(moved).at(-1)!.open, barsOf(moved).at(-1)!.close], [open, last(moved).close]);
+  assert.equal(barsOf(split).at(-1)!.open, 0);
+});
+
+test("the closes are asked for once more 20 minutes after the bell, or at once where it's later already", async (t) => {
+  const waited: number[] = [], wait = async (after: string) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${SESSION}T${after}Z`) });
+    await takeEvening(names, SESSION, keptOf(), "first", source);
+    t.mock.timers.reset();
+  };
+  t.mock.method(globalThis, "setTimeout", (then: () => void, ms: number) => (waited.push(ms), setImmediate(then)));
+  await wait("21:14:00");
+  await wait("21:22:00");
+  assert.deepEqual(waited, [6 * 60_000]);
+});
+
 test("where Yahoo refuses to be asked once more, the first round goes on with the closes that it has", async (t) => {
   // It waits a minute before it asks again.
   t.mock.method(globalThis, "setTimeout", (then: () => void) => setImmediate(then));

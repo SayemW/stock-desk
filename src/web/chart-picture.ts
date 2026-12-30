@@ -1,4 +1,5 @@
 // A picture of a chart for paper: at a size of its own, black on white, showing the same bars as the screen.
+// Only printing needs it, so it comes with that (later.ts), and is handed to the charts.
 import type { IChartApi } from "lightweight-charts";
 import type { ChartColors } from "./chart-colours.ts";
 
@@ -22,6 +23,9 @@ function whitened(picture: HTMLCanvasElement, background: string): HTMLCanvasEle
   context.fillRect(0, 0, width, height);
   return canvas;
 }
+
+/** What printing hands to a chart. */
+export interface OnPaper { holdSize: typeof holdSize; pictureOf: typeof pictureOf }
 
 /** Keeps a chart as large as it is: while the page is printed its place is gone, and the view would be lost. */
 export function holdSize(chart: IChartApi, hold: boolean) {

@@ -19,7 +19,7 @@ export interface MadeUp {
   /** As traded, without any split. */
   bars: Bar[];
   /** `known`: the day from whose evening on Yahoo has heard of it. */
-  splits: (Split & { known: string })[];
+  splits: (Split & { known: string; /** From when on it's listed, where that's later: the old prices are on the new shares before. */ listed?: string })[];
 }
 
 type Instead = (kind: "month" | "whole" | "five" | "other", symbols: readonly string[]) => Response | undefined;
@@ -76,7 +76,7 @@ export function madeUpYahoo(count: number) {
   function whole(symbol: string): { bars: Bar[]; splits: Split[] } {
     const { bars, splits } = stocks.get(symbol)!, heard = splits.filter((s) => s.known <= state.now);
     return {
-      splits: heard.map(({ date, ratio }) => ({ date, ratio })),
+      splits: heard.filter((s) => (s.listed ?? s.known) <= state.now).map(({ date, ratio }) => ({ date, ratio })),
       bars: bars.filter((b) => b.time <= state.now).map((b) => {
         // A day after the split is traded on the new shares already.
         const by = heard.filter((s) => s.date > b.time).reduce((all, s) => all * s.ratio, 1), price = (x: number) => Math.round((x / by) * 10_000) / 10_000;

@@ -13,6 +13,7 @@ import { isMarked, withAdjusted } from "../shared/shown-eps.ts";
 import { companyFrom } from "../shared/past-company.ts";
 import type { Growth } from "../shared/screens.ts";
 import type { AdjustedEps, Company, Period, Split } from "../shared/types.ts";
+import { untilSplit } from "../shared/usable-count.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS companies (
   symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT
@@ -28,7 +29,7 @@ const PAUSE = 10 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raised when the figures are read differently, so that stored ones are fetched again. */
-export const READING = 11;
+export const READING = 12;
 
 /** Ends what a record was read after where its older splits couldn't be had. */
 const UNKNOWN = " and older ones";
@@ -68,7 +69,7 @@ function sharesSince({ filed, checked_at }: Record<string, unknown>, splits: rea
   return basis ? newShares(basis, new Date(Number(checked_at)).toISOString().slice(0, 10), splits) : 1;
 }
 
-const asFiled = (row: Record<string, unknown>, splits: readonly Split[]) => companyOnShares(JSON.parse(String(row.data)) as Company, sharesSince(row, splits));
+const asFiled = (row: Record<string, unknown>, splits: readonly Split[]) => untilSplit(companyOnShares(JSON.parse(String(row.data)) as Company, sharesSince(row, splits)), splits);
 const fromStored = (row: Record<string, unknown>, splits: readonly Split[], day: string | undefined) => companyFrom(asFiled(row, splits), yahooCount(String(row.symbol)), day);
 
 /** Each of `symbols` whose figures are here, one at a time; with a past `day`, as they were known then. */
@@ -117,6 +118,9 @@ export function announcedDays(symbol?: string): Map<string, string> {
     return /^\d{4}-\d\d-\d\d$/.test(day) ? [[String(r.symbol), day] as const] : [];
   }));
 }
+
+/** Banks, insurers, funds, lenders and holders of property: SEC's industries from 6000 to 6999. */
+export const inFinance = (): Set<string> => new Set(db.prepare("SELECT symbol FROM companies WHERE json_extract(data, '$.sic') LIKE '6%'").all().map((r) => String(r.symbol)));
 
 /** What `filingState` said when a company's figures were read; null where that's no use any more. */
 export function knownState(symbol: string): Awaited<ReturnType<typeof filingState>> {

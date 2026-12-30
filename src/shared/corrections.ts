@@ -20,15 +20,18 @@ interface Correction extends Split {
 export const CORRECTIONS: readonly Correction[] = [
   // It was Rallybio, and also paid out $13.90 a share that day, which stays in the prices as a drop.
   { symbol: "AVZO", date: "2026-11-23", ratio: 1 / 2, jump: 0.3135, source: "https://www.sec.gov/Archives/edgar/data/0001739410/000119312526478423/d128039d8k.htm" },
+  { symbol: "BCTX", date: "2025-01-29", ratio: 1 / 15, jump: 14.97, source: "https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2025-34" },
   { symbol: "CCG", date: "2026-07-20", ratio: 1 / 35, jump: 33, source: "https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2026-508" },
   // The jump is only half of 80, as Yahoo has no prices for the 17th, when it halved to about $0.01. By its hours that day
   // is put in, but without a volume, so the jump is still from the 16th. Should Yahoo add it, it becomes about 77 and has to be changed here.
   { symbol: "COOT", date: "2026-12-18", ratio: 1 / 80, jump: 38.3, source: "https://www.sec.gov/Archives/edgar/data/1959994/000121390026130009/ea0315223-6k_australian.htm" },
   { symbol: "DKI", date: "2026-05-11", ratio: 1 / 16, jump: 15.54, source: "https://www.manilatimes.net/2026/05/07/tmt-newswire/globenewswire/darkiris-inc-announces-16-for-1-share-consolidation/2338369" },
   { symbol: "DUKR", date: "2026-03-06", ratio: 1 / 25, jump: 25.53, source: "https://www.sec.gov/Archives/edgar/data/1638911/000121390026024093/ea0279505-8k_duke.htm" },
+  { symbol: "GMM", date: "2024-11-26", ratio: 1 / 15, jump: 14.45, source: "https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2024-577" },
   { symbol: "GNS", date: "2026-11-20", ratio: 1 / 10, jump: 8, source: "https://www.investing.com/news/company-news/genius-group-executes-1for10-reverse-stock-split-93CH-5041893" },
   // One day with the spin-off of Honeywell Aerospace: Yahoo lists both together, as 1907:2000.
   { symbol: "HON", date: "2026-06-29", ratio: 1 / 2, jump: null, source: "https://investor.honeywell.com/reverse-stock-split" },
+  { symbol: "JXG", date: "2025-01-08", ratio: 1 / 4, jump: 4.059, source: "https://www.nasdaqtrader.com/TraderNews.aspx?id=ECA2025-9" },
   { symbol: "MI", date: "2026-05-18", ratio: 1 / 80, jump: 75.26, source: "https://www.sec.gov/Archives/edgar/data/1958713/000121390026105247/ea030024301ex99-1.htm" },
   { symbol: "MTEK", date: "2026-12-21", ratio: 1 / 15, jump: 12.91, source: "https://stockhouse.com/news/press-releases/2026/12/16/maris-tech-announces-1-for-15-reverse-split-of-ordinary-shares-and-tradable" },
   // It was Jeffs' Brands.
@@ -40,6 +43,12 @@ export const CORRECTIONS: readonly Correction[] = [
   { symbol: "VABK", date: "2026-11-20", ratio: 1.08, jump: 0.9161, source: "https://www.sec.gov/Archives/edgar/data/0001572334/000119312526454539/vabk-ex99_1.htm" },
   { symbol: "ZBAO", date: "2026-12-22", ratio: 1 / 30, jump: 2.98 / 0.106, source: "https://www.sec.gov/Archives/edgar/data/1966750/000121390026130763/ea0315968-6k_zhibao.htm" },
   { symbol: "ZYN", date: "2026-12-18", ratio: 1 / 12, jump: 12.41, source: "https://www.sec.gov/Archives/edgar/data/2016337/000121390026129929/ea0315703-6k_ptlltd.htm" },
+];
+
+/** What Yahoo lists as a reverse split and wasn't one: the number of shares stayed. */
+export const NOT_SPLITS: readonly { symbol: string; date: string; source: string }[] = [
+  // The day of a rights plan against a takeover, as 374:1000. 16.2 million shares were filed before it, and 15.9 after.
+  { symbol: "RGR", date: "2025-10-24", source: "https://ruger.com/news/2025-10-14.html" },
 ];
 
 /** How far the jump may be from the one in the table: Yahoo rounds low prices. */

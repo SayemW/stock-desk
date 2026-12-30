@@ -36,6 +36,9 @@ function historyOf(symbol: string, i: number): History {
   return { symbol, bars, splits: [], dividends: [], firstTradeDate: "2001-02-05", fetchedAt: new Date().toISOString() };
 }
 
+/** Only its last so many days. */
+const lasting = (history: History, count?: number): History => (count ? { ...history, bars: history.bars.slice(-count), firstTradeDate: history.bars.at(-count)!.time } : history);
+
 /** An exchange-traded fund, which nobody has downloaded beforehand. */
 export const FUND = { symbol: "SPY", name: "State Street SPDR S&P 500 ETF Trust", exchange: "NYSE Arca" };
 
@@ -47,7 +50,7 @@ function factsOf(i: number) {
   const ends = Array.from({ length: 48 }, (_, back) => new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - back, 0)))
     .filter((end) => end.getUTCMonth() % 3 === 2 && end.getTime() < Date.now() - 45 * DAY).slice(0, 15).reverse();
   const fact = (end: Date, months: number, val: number) => ({
-    start: iso(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1 - months, 1)), end: iso(end.getTime()), val, filed: iso(end.getTime() + 30 * DAY), accn: `${i}-${iso(end.getTime())}`, form: "10-Q",
+    start: iso(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1 - months, 1)), end: iso(end.getTime()), val, filed: iso(end.getTime() + 30 * DAY), accn: `${i}-${iso(end.getTime())}`, form: end.getUTCMonth() === 11 ? "10-K" : "10-Q",
   });
   const of = (at: number, less = 0) => {
     const quarters = ends.map((end, n) => Number((at * (1 + n / 10) - less).toFixed(2)));
@@ -76,10 +79,10 @@ globalThis.fetch = async (input, init) => {
 };
 
 /** Fills the data folder, works out all ratings and starts the server. `asked` are the addresses outside it wanted. With `files` it has all that a night's set of ready-made files needs, and sends the headers it has online. */
-export async function openDesk(extra: SymbolInfo[] = [], { files = false, unlisted = [] as SymbolInfo[] } = {}): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
+export async function openDesk(extra: SymbolInfo[] = [], { files = false, unlisted = [] as SymbolInfo[], lengths = {} as Record<string, number> } = {}): Promise<{ site: string; asked: readonly string[]; close: () => void }> {
   execFileSync(process.execPath, ["scripts/build.ts"], { stdio: ["ignore", "ignore", "inherit"] });
   const stocks = [...STOCKS, ...extra, ...unlisted];
-  const symbols = stocks.map((s) => s.symbol), histories = new Map(symbols.map((s, i) => [s, historyOf(s, i)]));
+  const symbols = stocks.map((s) => s.symbol), histories = new Map(symbols.map((s, i) => [s, lasting(historyOf(s, i), lengths[s])]));
   keep("symbols:3", stocks);
   keep("etfs:1", [FUND]);
   keep(`history:2:${FUND.symbol}`, { ...historyOf(FUND.symbol, 4), firstTradeDate: "1993-01-29" });

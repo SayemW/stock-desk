@@ -49,6 +49,12 @@ test("known companies come first, those never read after them, and those that fa
   assert.deepEqual((await build(["BAD", "NEWER", "A"], { A: "today", NEWER: "x", BAD: "x" })).asked, ["A", "NEWER", "BAD"]);
 });
 
+test("of those to be read banks, funds and lenders come first, and those that failed still last", async () => {
+  for (const [symbol, sic] of [["Q-FUND", "6282"], ["Q-SHOP", "5411"], ["Q-BAD", "6022"]]) db.prepare("INSERT INTO companies (symbol, outcome, data, checked_at) VALUES (?, 'ok', ?, 1)").run(symbol!, JSON.stringify({ sic }));
+  await build(["Q-BAD"], {});
+  assert.deepEqual((await build(["Q-BAD", "Q-SHOP", "Q-FUND"], { "Q-SHOP": "x", "Q-FUND": "x", "Q-BAD": "x" })).asked, ["Q-FUND", "Q-SHOP", "Q-BAD"]);
+});
+
 test("it stops when its time is up, and an error of its own doesn't stop the build", async () => {
   const late = await build(["A", "LATER"], { A: "today" }, { minutes: 0 });
   assert.deepEqual(late.asked, []);

@@ -5,12 +5,12 @@ import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
 import type { Trade } from "../shared/trades.ts";
 import { withAwaited } from "../shared/results.ts";
-import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
+import { aggregate, changeOf, type Timeframe } from "../shared/series.ts";
 import { hasVolume } from "../shared/volume.ts";
 import type { Bar, Financials, ShownFinancials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
-import { holdSize, pictureOf } from "./chart-picture.ts";
+import type { OnPaper } from "./chart-picture.ts";
 import { chartColors, makeColourPicker, type ChartColors } from "./chart-colours.ts";
 import { averageText, AVERAGES, makeSeries, openChart } from "./chart-series.ts";
 import { ChartView } from "./chart-view.ts";
@@ -30,6 +30,7 @@ import type { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
 import { makeRuler } from "./ruler.ts";
 import { makePriceMarks } from "./price-marks.ts";
+import { makeUndisturbed } from "./undisturbed.ts";
 
 /** Bars drawn at first, ten years of days: the library takes as long as there are bars, seen or not. */
 const LOADED = 2520;
@@ -66,10 +67,9 @@ function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: Retur
 
 /** The line over the chart: a bar's prices, and what each line is. */
 function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLElement[]): HTMLElement[] {
-  const change = previous ? percentChange(bar.close, previous.close) : null;
   const prices = `O\u00a0${Number.isNaN(bar.open) ? "—" : price(bar.open)}  H\u00a0${price(bar.high)}  L\u00a0${price(bar.low)}  C\u00a0${price(bar.close)}`;
   return [
-    el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${hasVolume(bar) ? amount(bar.volume) : "not known"}${bar.partial ? " so far today" : ""}   `),
+    el("span", `${bar.time}  ${prices}  ${signed(changeOf(bar, previous))}  Vol ${hasVolume(bar) ? amount(bar.volume) : "not known"}${bar.partial ? " so far today" : ""}   `),
     ...averages,
   ];
 }
@@ -126,6 +126,7 @@ class StockChart {
   #pointed: string | undefined;
   #drawing = false;
   #view: ChartView;
+  #undisturbed: ReturnType<typeof makeUndisturbed>;
   /** Asks for the bars from before those there are. */
   #askOlder: () => void = () => {};
 
@@ -144,6 +145,7 @@ class StockChart {
     this.#daily = [toolbar, comparing.box];
     this.#chart = openChart(container, this.#colors);
     this.#view = new ChartView(this.#chart, "scrolled");
+    this.#undisturbed = makeUndisturbed(this.#chart);
     this.#series = makeSeries(this.#chart, this.#colors);
     this.#over = makeOverlays(this.#chart, this.#series, this.#colors, { toolbar, place: container, measuring: () => this.#ruler.inHand() });
     this.#ruler = makeRuler(ruler, this.#colors);
@@ -201,7 +203,7 @@ class StockChart {
     const had = this.#results;
     if (had?.symbol === symbol && had.expected === expected && had.awaited === awaited) return;
     this.#results = { symbol, expected, awaited };
-    if (this.#now?.history.symbol === symbol && !this.#drawing) this.#drawFigures(this.#now);
+    if (this.#now?.history.symbol === symbol && !this.#drawing) this.#showFigures(this.#now);
   }
 
   setNews(symbol: string, days: string[]) {
@@ -212,7 +214,7 @@ class StockChart {
   setFigures(symbol: string, figures: Financials) {
     if (this.#now?.history.symbol !== symbol) return;
     this.#now.figures = figures;
-    this.#drawFigures(this.#now);
+    this.#showFigures(this.#now);
   }
 
   /** What is only loaded once the page has opened. */
@@ -239,17 +241,17 @@ class StockChart {
   }
 
   /** Keeps the chart's size while the page is printed. */
-  hold = (on: boolean) => {
-    holdSize(this.#chart, on);
-    this.#intraday?.hold(on);
+  hold = (on: boolean, by: OnPaper) => {
+    by.holdSize(this.#chart, on);
+    this.#intraday?.hold(on, by);
   };
 
   /** What the chart shows, for paper. Its size has to be held. */
-  picture(): HTMLCanvasElement {
-    if (this.#within && this.#intraday) return this.#intraday.picture();
+  picture(by: OnPaper): HTMLCanvasElement {
+    if (this.#within && this.#intraday) return this.#intraday.picture(by);
     // The view jumps about meanwhile.
     this.#drawing = true;
-    const picture = this.#view.aside(() => pictureOf(this.#chart, this.#colors, this.#over.strip.fitNow));
+    const picture = this.#view.aside(() => by.pictureOf(this.#chart, this.#colors, this.#over.strip.fitNow));
     this.#drawing = false;
     return picture;
   }
@@ -312,6 +314,17 @@ class StockChart {
   #draw(now: Request, bars: Bar[]) {
     // While the series change, the view jumps about.
     this.#drawing = true;
+    this.#undisturbed(() => {
+      try {
+        this.#change(now, bars);
+      } finally {
+        this.#drawing = false;
+      }
+    });
+    this.#describe(this.#places.get(this.#pointed!));
+  }
+
+  #change(now: Request, bars: Bar[]) {
     this.#view.leave();
     this.#shown = bars.slice(this.#hidden);
     this.#places = new Map(this.#shown.map((b, i) => [b.time, i]));
@@ -325,9 +338,10 @@ class StockChart {
     this.#compare.show(now.history.symbol, this.#shown, now.timeframe);
     this.#indicators.show(bars, bars.map((b) => b.time), this.#hidden, this.#chosen());
     this.#over.strip.fit();
-    this.#drawing = false;
-    this.#describe(this.#places.get(this.#pointed!));
   }
+
+  /** Only what the company reported. The pointer may rest on one of its marks. */
+  #showFigures = (now: Request) => this.#undisturbed(() => this.#drawFigures(now));
 
   /** The strip under the chart, and the announcements. */
   #drawFigures({ history, figures: found, timeframe }: Request) {

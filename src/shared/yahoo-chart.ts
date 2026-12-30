@@ -1,7 +1,9 @@
 // Reads Yahoo's answer about daily prices: on the server, and in the page where a function only hands it on.
 import { isOfRange } from "./day-range.ts";
 import { sessionBefore } from "./calendar.ts";
+import { NOT_SPLITS } from "./corrections.ts";
 import type { Bar, History, Split } from "./types.ts";
+import { ODD } from "./volume.ts";
 
 /** Yahoo's answer about daily prices. */
 export interface ChartAnswer {
@@ -30,24 +32,43 @@ export interface ChartAnswer {
   };
 }
 
+interface Ratio { numerator: number; denominator: number }
 type Result = NonNullable<ChartAnswer["chart"]["result"]>[number];
 
 /**
  * Yahoo also lists spin-offs as splits, as ratios like 1253:1000, though the share count stays.
- * Real splits reduce to small numbers: 4:1, 3:2, 21:20, 1:8.
+ * Real splits reduce to small numbers: 4:1, 3:2, 21:20, 1:8. A reverse one can be of odd shares, as 1:3.737367, and no spin-off
+ * makes so few of many. What else is listed as one is in `NOT_SPLITS`.
  */
-function isShareSplit(numerator: number, denominator: number): boolean {
+const isOdd = ({ numerator, denominator }: Ratio): boolean => {
   let a = numerator, b = denominator;
   while (b > 1e-6) [a, b] = [b, a % b];
-  return Math.min(numerator, denominator) / a <= 20 + 1e-6;
+  return Math.min(numerator, denominator) / a > 20 + 1e-6;
+};
+const isShareSplit = (symbol: string, s: Ratio & { date: string }): boolean =>
+  (s.denominator / s.numerator >= ODD || !isOdd(s)) && !NOT_SPLITS.some((not) => not.symbol === symbol && not.date === s.date);
+
+/** What Yahoo lists as splits, by the day in the exchange's time. */
+const listedIn = (result: Result, day = dayIn(result)): (Ratio & { date: string })[] => Object.values(result.events?.splits ?? {}).map((s) => ({ ...s, date: day(s.date) }));
+
+/** The listed splits that aren't of small numbers, as Yahoo gives them, and whether each counts. */
+export function oddOnes(symbol: string, { chart }: ChartAnswer): (Ratio & { date: string; counts: boolean })[] {
+  const [result] = chart.result ?? [];
+  return result ? listedIn(result).filter(isOdd).map((s) => ({ ...s, counts: isShareSplit(symbol, s) })) : [];
 }
+
+/**
+ * Yahoo cuts a split of odd shares to three digits, 1:3.737367 to 267:1000, some hours after its first day, and has all older
+ * prices by that. Two ratios so near to each other are the same split, and two closes the same close.
+ */
+export const isNearly = (one: number, other: number) => Math.abs(one / other - 1) < 0.02;
 
 /** Yahoo lists a split twice now and then, on two days next to each other. The later one is the day of trading. */
 export function eachOnce(splits: Split[]): Split[] {
   const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
   return splits.filter((s, i) => {
     const next = splits[i + 1];
-    return !next || next.ratio !== s.ratio || days(s.date, next.date) > 7;
+    return !next || !isNearly(next.ratio, s.ratio) || days(s.date, next.date) > 7;
   });
 }
 
@@ -125,9 +146,9 @@ export function parseChart(symbol: string, answer: ChartAnswer, now = Date.now()
     });
   });
   markLast(bars, result, { day, now, isHeads: closes !== quote.close, stored });
-  const splits = eachOnce(Object.values(result.events?.splits ?? {})
-    .filter((s) => isShareSplit(s.numerator, s.denominator))
-    .map((s) => ({ date: day(s.date), ratio: s.numerator / s.denominator }))
+  const splits = eachOnce(listedIn(result, day)
+    .filter((s) => isShareSplit(symbol, s))
+    .map((s) => ({ date: s.date, ratio: s.numerator / s.denominator }))
     .sort((a, b) => a.date.localeCompare(b.date)));
   const dividends = Object.values(result.events?.dividends ?? {})
     .map((d) => ({ date: day(d.date), amount: d.amount }))
