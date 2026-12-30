@@ -35,7 +35,7 @@ ratings or alert levels.
 
 While the market is open, the open stock follows its trades as they come from the same stream: its price and
 change, its row in the table, the last bar of the chart and the newest value of its averages and indicators, a few times a
-second at most. The strength line and the marks follow within seconds. The other rows in view
+second at most. The RS line and the marks follow within seconds. The other rows in view
 follow theirs about once a second, in the order they stand in. A trade far from the
 last price counts only once the next one is near it. A stock opened from the table has its row's
 price over the chart and as today's bar from the first drawing. A row has no opening price, so until the stock's
