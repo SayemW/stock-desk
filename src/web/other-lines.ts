@@ -14,13 +14,21 @@ const COLUMNS = "#b9bbc2";
 interface Where { place: number; quiet: SeriesPartialOptionsMap["Line"]; text: string }
 type Series = ISeriesApi<"Line"> | ISeriesApi<"Histogram">;
 
+/** As a volume from a thousand on, and with three digits under it: what differs a thousandfold from stock to stock has no number of decimals that fits all. */
+export function threeDigits(x: number): string {
+  const size = Math.abs(x);
+  return size >= 1000 ? amount(x) : x.toFixed(size ? Math.min(6, Math.max(0, 2 - Math.floor(Math.log10(size)))) : 0);
+}
+const formatOf = (digits: number | "amount" | "three"): SeriesPartialOptionsMap["Line"]["priceFormat"] =>
+  (digits === "amount" ? { type: "volume" } : digits === "three" ? { type: "custom", formatter: threeDigits, minMove: 0.001 } : { type: "price", precision: digits, minMove: 10 ** -digits });
+
 /** The strip's own scale: the chart's is logarithmic, which has no zero. Some kinds always show all of theirs. */
 function setScale(all: readonly Series[], indicator: Indicator, color: string) {
   const [first] = all, { scale, marks = [] } = kindOf(indicator.kind)!, { digits } = formOf(indicator);
   first!.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0.1 } });
   for (const one of all) {
     if (scale) one.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: scale[0], maxValue: scale[1] } }) });
-    if (digits !== undefined) one.applyOptions({ priceFormat: digits === "amount" ? { type: "volume" } : { type: "price", precision: digits, minMove: 10 ** -digits } });
+    if (digits !== undefined) one.applyOptions({ priceFormat: formatOf(digits)! });
   }
   for (const at of marks) first!.createPriceLine({ price: at, color, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: "" });
 }
@@ -42,7 +50,7 @@ export function addLines(chart: IChartApi, indicator: Indicator, lines: readonly
 /** An indicator's name and values at a bar, for the legend; nothing for a line over the prices that has none there. */
 export function wordsOf(indicator: Indicator, lines: readonly Line[], at: number, timeframe: Timeframe | ""): string {
   const { digits, unit } = formOf(indicator);
-  const written = (value: number) => (digits === undefined ? price(value) : digits === "amount" ? amount(value) : value.toFixed(digits));
+  const written = (value: number) => (digits === undefined ? price(value) : digits === "amount" ? amount(value) : digits === "three" ? threeDigits(value) : value.toFixed(digits));
   // What is just under zero isn't "-0.00".
   const show = (value: number | null | undefined) => (value == null ? "—" : written(value).replace(/^-(?=[0.]+$)/, "") + unit);
   // Columns say nothing of their own beside a line.

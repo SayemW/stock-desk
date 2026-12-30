@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { moreLines } from "../src/shared/more-indicators.ts";
 import { MORE_KINDS, type MoreKind, type MoreName } from "../src/shared/more-kinds.ts";
 import type { Bar } from "../src/shared/types.ts";
+import { threeDigits } from "../src/web/other-lines.ts";
 
 type Numbers = Record<string, [from: number, ...values: number[]]>;
 const made = JSON.parse(readFileSync("test/indicator-numbers.json", "utf8")) as { bars: [number, number, number, number, number][]; talib: Numbers; other: Numbers; pandas: Numbers };
@@ -95,8 +96,10 @@ test("each strip's numbers have decimals enough to tell its bars apart, on a cal
   for (const name of NAMES.filter((n) => KINDS[n].pane)) {
     const { digits = 2 } = KINDS[name], values = lines(name)[0]!.values.filter((v) => v !== null), largest = Math.max(...values.map(Math.abs));
     assert.equal(digits === "amount", largest > 1e4, `${name}: ${largest}`);
-    if (digits !== "amount") assert.ok(Math.max(...values) - Math.min(...values) > 20 * 10 ** -digits, `${name}: ${digits} decimals`);
+    if (typeof digits === "number") assert.ok(Math.max(...values) - Math.min(...values) > 20 * 10 ** -digits, `${name}: ${digits} decimals`);
   }
+  // What is a thousand times as large in one stock as in another: thinly traded, usual, and at the largest.
+  assert.deepEqual([17_240_123, -64.5494, 6.197, 0.0714, 0.00000619, 0].map(threeDigits), ["17.2M", "-64.5", "6.20", "0.0714", "0.000006", "0"]);
   const calm = Array.from({ length: 130 }, (_, i) => ({ ...BARS[i]!, close: 50 + 0.4 * Math.sin(i / 5) + 0.01 * i }));
   for (const name of ["gravity", "trix"] as const) {
     const shown = new Set(lines(name, calm)[0]!.values.map((v) => v?.toFixed(KINDS[name].digits as number)));

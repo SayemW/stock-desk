@@ -85,7 +85,7 @@ export function labelOf(indicator: Indicator, timeframe: Timeframe | "" = "D"): 
 export const isKnown = ({ kind, values }: Indicator) => kindOf(kind)?.inputs.every((_, i) => fitting(kind, i, values[i]) === values[i]) ?? false;
 
 /** How its values are written: with so many digits, as a volume, or as a price where that isn't said; and what stands after them. */
-export const formOf = ({ kind, values }: Indicator): { digits?: number | "amount" | undefined; unit: string } => (kind === "adr" && !values[1] ? { digits: 1, unit: "%" } : { digits: kindOf(kind)?.digits, unit: "" });
+export const formOf = ({ kind, values }: Indicator): { digits?: MoreKind["digits"] | undefined; unit: string } => (kind === "adr" && !values[1] ? { digits: 1, unit: "%" } : { digits: kindOf(kind)?.digits, unit: "" });
 
 /** Whether what is looked for is this kind, or the line called `title`: each word is in one of its names. */
 export function isFound(query: string, kind: KindName, title = ""): boolean {
