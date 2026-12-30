@@ -61,7 +61,7 @@ York Stock Exchange.
   with the quarter's EPS and sales. Under Indicators you can
   switch on splits, the first trading day, an index's days of heavy selling, and average volume.
 - If a company has reported but SEC data is still pending, the quarter’s box shows the announcement date and “figures to follow”.
-- Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see
+- Colours of your choice, for the bars and each line. Ours can be told apart by people who don't see
   red and green apart, which a test measures.
 - Over the chart, the company at a glance: last price and change, volume against its
   50-day average, average volume in shares and dollars, distance from the 52-week high, average daily
@@ -71,8 +71,10 @@ York Stock Exchange.
   volume.
 - Layouts kept under a name, in the table's menu: chart type, indicators, timeframe, columns,
   the open side panel, and what was made smaller or put away.
-- Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD
-  and average true range, each with lengths of your choice.
+- One menu for every line on the chart, on every timeframe: the 50- and 200-day averages, and simple and exponential
+  averages, bands, RSI, MACD, average true range and average daily range to add, with about a hundred more behind the
+  search: stochastic, ADX, VWAP, on-balance volume and others. Each has its own settings, colour and thickness, and
+  strips keep the height you drag them to.
 - Seeing everything as it was on a past day of the last year: prices, RS Ratings, tables, screens
   and reports, with only the figures that were out by then.
 

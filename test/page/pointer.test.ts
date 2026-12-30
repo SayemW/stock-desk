@@ -149,7 +149,10 @@ test("the same as candles, with indicators and another stock compared", async ()
   await page.tab.locator("#type button").nth(1).click();
   const adds = page.tab.getByRole("dialog", { name: "Indicators", exact: true }).locator(".adds button");
   await page.tab.locator("#indicators > button").first().click();
-  for (const at of [0, 3]) await adds.nth(at).click();
+  for (const name of ["Simple average", "RSI"]) {
+    await adds.filter({ hasText: name }).click();
+    await page.tab.getByRole("button", { name: "Done" }).click();
+  }
   await page.tab.keyboard.press("Escape");
   await page.tab.locator("#compare button").first().click();
   await page.tab.locator("#compare input").fill(other);
