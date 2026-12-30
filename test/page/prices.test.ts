@@ -8,7 +8,7 @@ import { openBrowser, type Page } from "../../scripts/browser.ts";
 import { message } from "../trades.ts";
 import { openDesk, STOCKS } from "./desk.ts";
 
-const [first, second, third, fourth] = STOCKS.map((s) => s.symbol) as [string, string, string, string];
+const [first, second, third, fourth, fifth] = STOCKS.map((s) => s.symbol) as [string, string, string, string, string];
 /** 23:27 in New York, of the latest day before this one that leads into a session. */
 const NIGHT = (() => {
   let at = Math.floor(Date.now() / 86_400_000) * 86_400_000 + (4 * 60 + 27) * 60_000;
@@ -26,12 +26,14 @@ const at = (symbol: string, x: number) => Number((closes[symbol]! * x).toFixed(2
 const shown = (symbol: string, x: number) => { const price = at(symbol, x), close = closes[symbol]!; return `${price.toFixed(2)} +${(price - close).toFixed(2)} (+${((price / close - 1) * 100).toFixed(1)}%)`; };
 /** What Yahoo's close for the fourth is to its real one: before a split of 1:20 has come into it, a twentieth. */
 let onOld = 20, fourths = 0;
+/** When the fifth traded, twenty times as high: its split has come into neither close. */
+let when: "night" | "after" = "night", fifths = 0, marked = 0;
 let rows: string[] = [];
 let desk: Awaited<ReturnType<typeof openDesk>>, page: Page, stream: WebSocketRoute | undefined;
 before(async () => {
   // With the rules it has online, which the frame has to get along with.
   desk = await openDesk([], { files: true });
-  for (const symbol of [first, second, third, fourth]) closes[symbol] = ((await (await fetch(`${desk.site}api/history/${symbol}`)).json()) as { bars: { close: number }[] }).bars.at(-1)!.close;
+  for (const symbol of [first, second, third, fourth, fifth]) closes[symbol] = ((await (await fetch(`${desk.site}api/history/${symbol}`)).json()) as { bars: { close: number }[] }).bars.at(-1)!.close;
   page = await openBrowser(1440, 900);
   page.tab.setDefaultTimeout(20_000);
   await page.tab.clock.install({ time: NIGHT });
@@ -41,9 +43,18 @@ before(async () => {
     // The third is answered only as a row.
     if (open === third) return;
     if (open === fourth) fourths++;
+    if (open === fifth) fifths++;
     const outside = open === second ? { symbol: second, when: "night", price: at(second, 1.025), close: closes[second], at: NIGHT, untimed: true }
-      : open === fourth ? { symbol: fourth, when: "night", price: at(fourth, 1.02), close: closes[fourth]! / onOld, at: NIGHT } : undefined;
+      : open === fourth ? { symbol: fourth, when: "night", price: at(fourth, 1.02), close: closes[fourth]! / onOld, at: NIGHT }
+      : open === fifth ? { symbol: fifth, when, price: at(fifth, 20), close: closes[fifth], at: NIGHT } : undefined;
     return route.fulfill({ json: { phase: "closed", quotes: {}, today: null, outside, ...(!open && { outsides: [{ symbol: third, when: "night", price: at(third, 1.03), close: closes[third], at: NIGHT - 300_000 }] }) } });
+  });
+  // As the night's file says it. Many together come zipped, so each is asked for by itself here.
+  await page.tab.route("**/n/*/stocks/*", (route) => route.fulfill({ status: 404 }));
+  await page.tab.route(`**/n/*/stock/${fifth}`, async (route) => {
+    const answer = await route.fetch();
+    marked++;
+    await route.fulfill({ json: { ...await answer.json() as object, wasCut: true } });
   });
   await page.tab.routeWebSocket(/yahoo/, (socket) => {
     stream = socket;
@@ -116,6 +127,21 @@ test("one given beside a close from before a split isn't shown, and is once both
   onOld = 1;
   await soon(/11:27/);
   assert.equal(await says(1), `${shown(fourth, 1.02)} Overnight, 11:27 PM ET`);
+  await page.tab.locator(`#tablewrap tr[data-symbol="${first}"]`).click();
+});
+
+test("before the bell none is shown of a stock that Yahoo has only the last days of, and after the close it is", async () => {
+  await page.tab.locator(`#tablewrap tr[data-symbol="${fifth}"]`).click();
+  await page.tab.waitForFunction((name) => document.querySelector("#title")!.textContent!.includes(name) && document.querySelector("#last")!.textContent, fifth);
+  for (const end = Date.now() + 10_000; !fifths && Date.now() < end;) await page.tab.clock.runFor(100);
+  assert.ok(fifths && marked);
+  await sleep(200);
+  await page.tab.clock.runFor(500);
+  assert.equal(await says(1), "");
+  assert.match(await says(2), /At the close/);
+  when = "after";
+  await soon(/After hours/);
+  assert.match(await says(1), /After hours/);
   await page.tab.locator(`#tablewrap tr[data-symbol="${first}"]`).click();
 });
 

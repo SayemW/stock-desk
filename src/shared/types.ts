@@ -57,6 +57,8 @@ export interface History {
   eventsUntil?: string;
   /** There are bars from before the first one here, to be asked for by themselves. */
   older?: true;
+  /** Yahoo gave its last days alone and lists no split for them, as it does from the night before one on: what trades before the next bell can be on other shares. */
+  wasCut?: true;
 }
 
 export interface SymbolInfo {

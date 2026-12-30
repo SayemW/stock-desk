@@ -9,8 +9,8 @@ export function keepOutside(next: Outside) {
   if (!had || isLater(next, had)) latest.set(next.symbol, next);
 }
 
-/** Null where there is none, regular trading has begun since, or its own close is on other shares than `close`, the page's. */
-export function outsideNow(symbol: string, now: number, close: number): Outside | null {
+/** Null where there is none, regular trading has begun since, or its own close is on other shares than `close`, the page's; and before the bell where both may still be on those of before a split (`wasCut`). */
+export function outsideNow(symbol: string, now: number, close: number, wasCut?: boolean): Outside | null {
   const found = latest.get(symbol);
-  return found && stillOutside(found, now) && !isSplitApart(found, close) ? found : null;
+  return found && stillOutside(found, now) && !isSplitApart(found, close) && !(wasCut && found.when !== "after") ? found : null;
 }
