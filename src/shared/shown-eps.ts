@@ -40,11 +40,11 @@ function pairFor(rows: readonly Row[], end: string): Pair | null {
 function shownPeriod(period: Period, rows: readonly Row[]): Period {
   const pair = pairFor(rows, period.end);
   if (!pair) return period;
-  const { epsEstimated, epsFromLoss, ...rest } = period;
+  const { epsEstimated, epsWorkedOut, epsFromLoss, ...rest } = period;
   return {
     ...rest, eps: pair.now,
     ...epsChangeFrom(pair.now, pair.before),
-    adjusted: { before: pair.before, filed: pair.filed, eps: period.eps, epsChange: period.epsChange, ...(epsFromLoss && { epsFromLoss }), ...(epsEstimated && { epsEstimated }) },
+    adjusted: { before: pair.before, filed: pair.filed, eps: period.eps, epsChange: period.epsChange, ...(epsFromLoss && { epsFromLoss }), ...(epsEstimated && { epsEstimated }), ...(epsWorkedOut && { epsWorkedOut }) },
   };
 }
 
@@ -73,8 +73,8 @@ export function withAdjusted<T extends Figures>(figures: T, adjusted: Releases |
 /** A period by its official earnings. */
 export function officialPeriod({ adjusted, ...period }: Period): Period {
   if (!adjusted) return period;
-  const { eps, epsChange, epsFromLoss, epsEstimated } = adjusted;
-  const official: Period = { ...period, eps, epsChange, ...(epsEstimated && { epsEstimated }), ...(epsFromLoss && { epsFromLoss }) };
+  const { eps, epsChange, epsFromLoss, epsEstimated, epsWorkedOut } = adjusted;
+  const official: Period = { ...period, eps, epsChange, ...(epsEstimated && { epsEstimated }), ...(epsWorkedOut && { epsWorkedOut }), ...(epsFromLoss && { epsFromLoss }) };
   if (!epsFromLoss) delete official.epsFromLoss;
   return official;
 }
@@ -102,6 +102,12 @@ export function yearBeforeEps(period: Period, before: Period | undefined): numbe
   // A filed figure and an estimate aren't for comparing.
   return official && official.epsEstimated === period.epsEstimated ? official.eps : null;
 }
+
+/** Whether a period's earnings aren't as filed, nor adjusted. */
+export const isEstimate = (p: Pick<Period, "epsEstimated" | "epsWorkedOut">) => !!(p.epsEstimated || p.epsWorkedOut);
+
+/** Whether what is taken from the latest quarters rests on earnings that aren't filed: the last change, or four quarters' sum. */
+export const restsOnEstimates = (quarters: readonly Period[]) => !!quarters.at(-1)?.epsEstimated || quarters.slice(-4).some((q) => q.epsWorkedOut);
 
 /** Whether a period's earnings are marked as adjusted. Where the company adjusts nothing, both are the same. */
 export const isMarked = ({ eps, epsChange, adjusted }: Period) =>
