@@ -99,6 +99,13 @@ test("each strip's numbers have decimals enough to tell its bars apart, and none
   }
 });
 
+test("the search finds them by the words people use", () => {
+  const found = (query: string) => NAMES.filter((n) => query.toLowerCase().split(" ").every((word) => `${KINDS[n].name} ${KINDS[n].short} ${KINDS[n].also ?? ""}`.toLowerCase().includes(word)));
+  assert.ok(NAMES.filter((name) => KINDS[name].average).every((name) => found("moving").includes(name)));
+  assert.deepEqual([found("bollinger"), found("dmi"), found("bull power"), found("moving average hull")], [["bandwidth", "percentB"], ["adx"], ["elderRay"], ["hma"]]);
+  assert.ok(["natr", "trueRange", "bandwidth", "deviation"].every((name) => found("volatility").includes(name as MoreName)));
+});
+
 test("the names and settings come without what works them out", async () => {
   const { metafile, outputFiles: [file] } = await build({ entryPoints: ["src/shared/more-kinds.ts"], bundle: true, minify: true, format: "esm", write: false, metafile: true });
   assert.deepEqual(Object.keys(metafile.inputs), ["src/shared/more-kinds.ts"]);
