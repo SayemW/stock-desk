@@ -47,6 +47,14 @@ test("five companies get a letter each, and earnings go from 1 to 99", () => {
   assert.throws(() => companyRatings([stocks[0]!, stocks[0]!], "2026-12-22"), /Duplicate/);
 });
 
+test("a blank-check company gets no rating, and nobody is placed against it", () => {
+  const stocks = [3, 2, 9].map((now, i) => ({ ...stock(`S${i}`, 10), quarters: ["2025-09-30", "2026-09-30"].map((end, k) => period(end, { eps: k ? now : 1 })) }));
+  const { ranks, counts, unrated } = companyRatings(stocks, "2026-12-22", undefined, new Set(["S2"])), without = companyRatings(stocks.slice(0, 2), "2026-12-22");
+  assert.deepEqual([ranks.S0!.earnings, ranks.S1!.earnings, ranks.S2!.earnings, counts.earnings], [without.ranks.S0!.earnings, without.ranks.S1!.earnings, null, 2]);
+  assert.deepEqual([ranks.S0!.business, ranks.S1!.business, ranks.S2!.business, counts.business], [without.ranks.S0!.business, without.ranks.S1!.business, null, 2]);
+  assert.match(unrated.S2!, /blank-check/);
+});
+
 test("strong quarters alone, without growth over three years, don't make the best earnings", () => {
   const ends = ["2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"];
   /** With EPS of `now` in the latest quarter against 1, and of `then` three fiscal years ago against 4. */
