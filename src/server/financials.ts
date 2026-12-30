@@ -1,4 +1,5 @@
 // Turns SEC "company facts" into quarters and years of earnings per share and sales.
+import { onSameShares } from "../shared/periods.ts";
 import { epsChangeFrom, percentChange } from "../shared/series.ts";
 import { commonProfit, ownersProfit } from "./common-profit.ts";
 import { collect, days, isYear, round, withDerivedQuarters, type Value } from "./fact-values.ts";
@@ -21,7 +22,7 @@ export interface Report {
 }
 
 /** Tags in order of preference: for each period the first that has it wins. */
-const EPS_TAGS = [
+export const EPS_TAGS = [
   "us-gaap:EarningsPerShareDiluted",
   "us-gaap:EarningsPerShareBasicAndDiluted",
   "us-gaap:EarningsPerShareBasic",
@@ -32,7 +33,7 @@ const EPS_TAGS = [
 ];
 const DILUTED_TAGS = [...EPS_TAGS.slice(0, 2), "ifrs-full:DilutedEarningsLossPerShare"];
 /** The same figure for a company with no discontinued business, and all that many of them give. */
-const CONTINUING_TAGS = ["us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare", "ifrs-full:DilutedEarningsLossPerShareFromContinuingOperations"];
+export const CONTINUING_TAGS = ["us-gaap:IncomeLossFromContinuingOperationsPerDilutedShare", "ifrs-full:DilutedEarningsLossPerShareFromContinuingOperations"];
 
 /** Profit for common shares, and the average number of shares it's spread over. */
 const COMMON_INCOME_TAGS = [
@@ -62,9 +63,9 @@ const SAME_SHARE = 1.05;
 const ROUNDED = 0.05;
 
 /** How many times the earnings per share given the ones worked out are, by the last period that has both. */
-function timesGiven(given: readonly Value[], incomes: readonly Value[], shares: ReadonlyMap<string, number>): number | undefined {
+function timesGiven(given: readonly Value[], incomes: readonly Value[], shares: ReadonlyMap<string, Value>): number | undefined {
   return given.flatMap((eps) => {
-    const count = shares.get(`${eps.start} ${eps.end}`), income = incomes.find((v) => v.start === eps.start && v.end === eps.end);
+    const count = shares.get(`${eps.start} ${eps.end}`)?.val, income = incomes.find((v) => v.start === eps.start && v.end === eps.end);
     return count && income && Math.abs(eps.val) >= ROUNDED && eps.val * income.val > 0 ? [{ end: eps.end, times: income.val / eps.val / count }] : [];
   }).sort((a, b) => a.end.localeCompare(b.end)).at(-1)?.times;
 }
@@ -83,14 +84,15 @@ function workedOut(data: CompanyFacts, splits: Split[], given: readonly Value[],
   const outstanding = (day: string) => counts.reduce<(typeof counts)[number] | null>((a, b) => (a && Math.abs(days(a.end, day)) <= Math.abs(days(b.end, day)) ? a : b), null)?.val ?? 0;
   // Dividing by the ratio, as for amounts per share, is the wrong way round for a count.
   const shares = new Map(collect(data, AVERAGE_SHARES_TAGS, "shares", splits.map((s) => ({ ...s, ratio: 1 / s.ratio })))
-    .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v.val]));
+    .filter((v) => v.val > 0).map((v) => [`${v.start} ${v.end}`, v]));
   const times = timesGiven(given, incomes, shares), beside = timesGiven(given.filter((v) => v.byClass), incomes, shares);
   if (times !== undefined && !isWithin(times, SAME_KIND)) return [];
   const ending = beside !== undefined && isWithin(beside, SAME_SHARE) ? given.filter((v) => !v.byClass) : given;
   const last = ending.reduce((day, v) => (v.end > day ? v.end : day), ""), has = new Set(given.map((v) => `${v.start} ${v.end}`));
   return incomes.filter((v) => v.end > last && !has.has(`${v.start} ${v.end}`)).flatMap((v) => {
     const count = shares.get(`${v.start} ${v.end}`);
-    return count && count > outstanding(v.end) * ALL_CLASSES ? [{ ...v, val: round(v.val / count), workedOut: true as const }] : [];
+    const isWhole = count && count.val > outstanding(v.end) * ALL_CLASSES;
+    return isWhole ? [{ ...v, val: round(v.val / count.val), workedOut: true as const, ...(count.beforeSplit && { beforeSplit: count.beforeSplit }) }] : [];
   });
 }
 
@@ -131,7 +133,8 @@ function periods(eps: Value[], sales: Value[], income: Value[], common: Value[])
   /** The period's value of one figure, and the one a year before. */
   const figure = (list: Value[], end: string) => {
     const found = list.find((v) => v.end === end);
-    return { found, val: found?.val ?? null, before: yearBefore(list, end)?.val, derived: found?.derived ?? false };
+    const before = yearBefore(list, end);
+    return { found, val: found?.val ?? null, before: before && found && onSameShares(before, found) ? before.val : undefined, derived: found?.derived ?? false };
   };
   return ends.map((end) => {
     const e = figure(eps, end);
@@ -147,6 +150,7 @@ function periods(eps: Value[], sales: Value[], income: Value[], common: Value[])
       margin: marginOf(profit, s.found),
       ...(forCommon && forCommon.val !== profit?.val && { common: forCommon.val }),
       epsDerived: e.derived,
+      ...(e.found?.beforeSplit && { beforeSplit: e.found.beforeSplit }),
       ...(e.found?.workedOut && { epsWorkedOut: true as const }),
       salesDerived: s.derived,
       announced: null,
@@ -327,7 +331,7 @@ export function trailing(quarters: readonly Period[], key: "eps" | "sales", span
   // Four in a row: a missing quarter would let five quarters' time pass.
   const total = (end: number) => {
     const four = reported.slice(Math.max(0, end - 3), end + 1);
-    return four.length === 4 && days(four[0]!.end, four[3]!.end) < 300 ? four.reduce((sum, q) => sum + q[key]!, 0) : null;
+    return four.length === 4 && days(four[0]!.end, four[3]!.end) < 300 && (key === "sales" || four.every((q) => onSameShares(q, last))) ? four.reduce((sum, q) => sum + q[key]!, 0) : null;
   };
   const now = total(reported.length - 1);
   if (now === null) return null;
