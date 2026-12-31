@@ -56,7 +56,7 @@ async function make(day: string, minute = 30): Promise<Evening> {
   db.exec("DELETE FROM prices; DELETE FROM found_splits; DELETE FROM open_jumps");
   const kept = readable();
   if (kept) takeFound(kept.beside.found as Partial<Found>);
-  const prices = await takeEvening(yahoo.names, day, kept?.stocks ?? new Map(), kept?.day === day);
+  const prices = await takeEvening(yahoo.names, day, kept?.stocks ?? new Map(), kept?.day === day ? "again" : "evening");
   return { made: `${day}T22:${minute}`, day, ...prices, beside: { found: allFound() }, symbols: yahoo.names.filter((s) => prices.whole.has(s) || kept?.stocks.has(s)) };
 }
 async function evening(day: string, minute?: number) {

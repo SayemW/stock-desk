@@ -4,6 +4,7 @@ import { sessionBefore } from "../src/shared/calendar.ts";
 import { daysBefore } from "../src/shared/full-day.ts";
 import { atPrice } from "../src/shared/live.ts";
 import { fullDay, pack, priceValues } from "../src/shared/measures.ts";
+import { NOT_KNOWN } from "../src/shared/volume.ts";
 import type { Bar } from "../src/shared/types.ts";
 
 const TODAY = "2026-12-22";
@@ -47,4 +48,12 @@ test("a new listing has its volume and closing range, and dashes for the average
   const now = atPrice(stored(bars.slice(-6, -1)), quote);
   assert.equal(now.volume, last.volume);
   assert.deepEqual([now.volumeVsAverage, now.range], [null, null]);
+});
+
+test("a volume that isn't known yet is a dash, also on a day at one price, and the averages go by the other days", () => {
+  for (const day of [last, { ...last, high: last.close, low: last.close }]) {
+    const now = atPrice(stored(bars.slice(0, -1)), { ...quote, whole: { ...day, volume: NOT_KNOWN } }), others = bars.slice(-50, -1);
+    assert.deepEqual([now.volume, now.volumeVsAverage], [null, null]);
+    assert.ok(Math.abs(Number(now.avgVolume) - others.reduce((sum, b) => sum + b.volume, 0) / others.length) < 1e-6);
+  }
 });

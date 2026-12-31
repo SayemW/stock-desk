@@ -1,6 +1,7 @@
 // The picker that puts a report in the table in place of the list.
 import { lastScreenDates, setupScreens } from "./screen-list.ts";
 import { readStocksOf } from "../shared/industry.ts";
+import { REPORTS } from "../shared/reports.ts";
 import { reportRow, ROW_MEASURES } from "../shared/report-rows.ts";
 import type { Report, Row } from "../shared/types.ts";
 import { evaluateScreen, scarce } from "./run-screen.ts";
@@ -17,7 +18,7 @@ async function runScreen(screen: SavedScreen, active: () => boolean): Promise<Re
   const { id, name, rules } = screen, gone = goneFrom(screen, readScreens());
   if (!rules.length) throw new Error(gone);
   const result = await evaluateScreen(rules, ROW_MEASURES, active, [id]);
-  const few = [...scarce(result)].map((i) => describe(rules[i]!));
+  const missing = [...scarce(result)].map((i) => rules[i]!), few = missing.map(describe);
   const there = result.waiting && (await loadLater()).stillComing(result, rules);
   return { scarce: [gone, there || (few.length && `Hardly any stock has a figure for: ${few.join("; ")}`)].filter(Boolean).join(" · "), title: name, rows: result.rows.map(reportRow), asOf: result.asOf, covered: result.total, expected: result.expected ?? result.total, complete: !!result.asOf && !result.expected };
 }
@@ -118,7 +119,9 @@ export function caption(report: Report & { scarce?: string }, screen: boolean): 
   const waiting = report.rows.filter((r) => r.awaiting).length;
   const without = waiting ? `${waiting} without the new figures yet` : "";
   // Said in the longer one too, as the line can be cut short.
-  const more = [without, report.scarce].filter(Boolean);
+  // On no evening do all stocks trade less than usual.
+  const unknown = report.title === REPORTS["volume-leaders"] && covered && !report.rows.length ? "The day's volumes aren't known" : "";
+  const more = [without, unknown, report.scarce].filter(Boolean);
   return [
     [complete ? "" : `Partial${covered < expected ? `: ${part} stocks` : ""}`, ...more].filter(Boolean).join(" · "),
     [`${report.title}: ${report.rows.length} found ${coverage}`, ...more, report.asOf].join(" · "),

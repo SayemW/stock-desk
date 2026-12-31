@@ -4,7 +4,7 @@ import { shortBars, shortTable } from "../src/shared/files.ts";
 import { shortFigures, type ShortFigures } from "../src/shared/older-figures.ts";
 import { stockFile, type MarketFile } from "../src/shared/ready.ts";
 import type { StockValues } from "../src/shared/measure-types.ts";
-import type { Bar, Company, Financials, History, Market, Row } from "../src/shared/types.ts";
+import type { Bar, Company, Financials, History, Market, Row, YahooCount } from "../src/shared/types.ts";
 import type { CompanyNumbers } from "../src/shared/company-numbers.ts";
 import { makeDesk } from "../src/web/desk.ts";
 import { Refused } from "../src/web/own.ts";
@@ -22,7 +22,7 @@ const company: Company = {
 };
 /** One quarter more than the company is stored with. */
 const older = shortFigures({ quarters: [{ ...company.quarters[0]!, start: "2025-10-01", end: "2025-12-31", announced: "2026-02-01" }], years: [] });
-const stock = (symbol: string, days: number, firstTrade: string | null, more: { company?: Company; older?: ShortFigures | null; receipt?: boolean } = {}) =>
+const stock = (symbol: string, days: number, firstTrade: string | null, more: { company?: Company; older?: ShortFigures | null; receipt?: boolean; yahooCount?: YahooCount } = {}) =>
   stockFile({ updated: `${END}T22:30:00.000Z`, symbol, name: symbol, exchange: "NYSE", bars: bars(days), splits: [], dividends: [], firstTrade, company: null, older: null, announced: null, strengthBefore: [], ...more,
     owners: { quarters: [], largest: [] }, measured: { symbol, name: symbol, values: { price: 100 + days - 1, combined: 91 }, priceDay: END, partial: false, before: null } });
 
@@ -38,7 +38,7 @@ const files: Record<string, unknown> = {
   // Yahoo lacked its newest day.
   "index/^DJI": shortBars(bars(700).slice(0, -1)),
   "weeks/^GSPC": shortBars(bars(1500)),
-  "stock/OLD": stock("OLD", 730, "1999-01-04", { company, older }),
+  "stock/OLD": stock("OLD", 730, "1999-01-04", { company, older, yahooCount: { shares: company.shares!, day: "2026-09-30" } }),
   "stock/NEW": stock("NEW", 30, "2026-11-20"),
   "stock/ABR": stock("ABR", 730, null, { company, receipt: true }),
   "stock/HALF": stock("HALF", 300, null),
@@ -61,7 +61,7 @@ test("a stock's prices, figures and numbers come from one file, fetched once", a
   assert.deepEqual([prices.bars.length, prices.bars.at(-1)!.close, prices.bars.at(-1)!.time], [730, 829, END]);
   assert.deepEqual([figures.quarters.length, figures.note], [4, null]);
   assert.deepEqual(figures.quarters.map((q) => q.end), ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"]);
-  assert.equal(numbers.marketValue, 829_000);
+  assert.deepEqual([numbers.marketValue, numbers.sharesDay], [829_000, { day: "2026-09-30", isYahoo: true }]);
   assert.deepEqual(fetched.toSorted(), ["market", "stock/OLD"]);
 });
 

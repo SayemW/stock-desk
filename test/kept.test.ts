@@ -12,7 +12,7 @@ test("answers are kept, the ones unused for longest are let go, and a failed one
     // No ready-made files here: the server is asked.
     if (url === "/n/current") return Promise.resolve(new Response("", { status: 404 }));
     asked.push(url);
-    return Promise.resolve(Response.json({ url }, { status }));
+    return Promise.resolve(Response.json({ url, bars: [] }, { status }));
   });
   expect("A");
   await getHistory("A");
@@ -41,7 +41,7 @@ test("a stock's ratings that were asked for ahead are used, and asked for again 
   t.mock.method(globalThis, "fetch", (url: string) => {
     if (url === "/n/current") return Promise.resolve(new Response("", { status: 404 }));
     asked.push(url);
-    return Promise.resolve(Response.json({ url }));
+    return Promise.resolve(Response.json({ url, bars: [] }));
   });
   expect("B");
   await getValues("B");

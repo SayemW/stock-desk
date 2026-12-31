@@ -76,6 +76,8 @@ export function makeEarningsMarks(chart: IChartApi, series: ISeriesApi<"Bar">, c
     /** `next` must be oldest first. */
     show(next: EarningsMark[]) {
       marks = next;
+      // Until these are painted there is none to point at, instead of another stock's.
+      placed = [];
       redraw();
     },
     /** Those that are drawn, from left to right. */

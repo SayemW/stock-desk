@@ -6,7 +6,7 @@ import { beforeEach, test } from "node:test";
 import type { SymbolInfo } from "../src/shared/types.ts";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { areCounted, downloadShareCounts, latestCount, unequalClasses, unlike, yahooShares } = await import("../src/server/share-counts.ts");
+const { areCounted, downloadShareCounts, latestCount, outnumbered, unequalClasses, unlike, yahooShares } = await import("../src/server/share-counts.ts");
 const { allCompanies } = await import("../src/server/companies.ts");
 const { HttpError } = await import("../src/server/fetch.ts");
 const { db } = await import("../src/server/db.ts");
@@ -126,6 +126,21 @@ test("a count from before the latest split isn't used, nor one over 500 days old
   assert.deepEqual([yahooShares("NEW", daysAgo(20)), yahooShares("NEW", daysAgo(5))], [null, 20]);
 });
 
+test("of a merged blank check a count from before its notice isn't used, today or on a past day, and Yahoo is asked daily for a later one", async () => {
+  for (const [symbol, ceasedShell] of [["MERGED", daysAgo(30)], ["LATER", daysAgo(90)], ["OTHER", undefined]] as const) {
+    company(symbol, null);
+    db.prepare("UPDATE companies SET data = ? WHERE symbol = ?").run(JSON.stringify({ symbol, shares: null, counts: [], quarters: [], years: [], ceasedShell }), symbol);
+  }
+  const symbols = ["MERGED", "LATER", "OTHER"].map((s) => listed(s)), asked: string[] = [], day = daysAgo(60);
+  await downloadShareCounts(symbols, { fetch: async () => ({ ...count(20), day }) });
+  const seen = (at?: string) => [...allCompanies(["MERGED", "LATER", "OTHER"], at)].map((c) => [c.symbol, c.shares]);
+  for (const at of [undefined, daysAgo(5)]) assert.deepEqual([seen(at), yahooShares("MERGED", at)], [[["LATER", 20], ["MERGED", null], ["OTHER", 20]], null]);
+  db.exec("UPDATE share_counts SET checked_at = checked_at - 86400000 * iif(symbol = 'MERGED', 1, 2)");
+  await downloadShareCounts(symbols, { fetch: async (symbol) => { asked.push(symbol); return { ...count(33), day: daysAgo(30) }; } });
+  assert.equal(asked[0], "MERGED");
+  assert.equal(yahooShares("MERGED"), 33, "one of the notice's own day is of the merged company");
+});
+
 test("a count smaller than a usual day's volume isn't believed", async () => {
   for (const [symbol, volume] of [["GROWN", 30], ["FINE", 10]] as const) {
     company(symbol, null);
@@ -162,4 +177,42 @@ test("the counts are there once nearly all were asked for, with or without an an
   await downloadShareCounts(symbols, { fetch: async (symbol) => (symbol === "C199" ? Promise.reject(new Error("no answer")) : null) });
   assert.ok(areCounted(names), "one that failed holds up nobody");
   assert.ok(areCounted(names.slice(0, 50)));
+});
+
+/** A company with one count, filed so many days ago. */
+function counted(symbol: string, shares: number, from: string) {
+  db.prepare("INSERT INTO companies (symbol, outcome, filed, data, checked_at) VALUES (?, 'ok', 'x', ?, 1)")
+    .run(symbol, JSON.stringify({ symbol, shares, counts: [{ from, shares }], quarters: [], years: [] }));
+}
+const shown = (symbol: string, day?: string) => [...allCompanies([symbol], day)][0]!.shares;
+
+test("SEC's count from before a reverse split isn't used, and Yahoo is asked for a later one", async () => {
+  const split = (ratio: number) => [{ date: daysAgo(30), ratio }];
+  for (const [symbol, ratio] of [["REVERSE", 0.05], ["FORWARD", 4]] as const) {
+    counted(symbol, 3_000_000, daysAgo(90));
+    price(symbol, 5, split(ratio));
+  }
+  counted("SINCE", 3_000_000, daysAgo(10));
+  price("SINCE", 5, split(0.05));
+  assert.deepEqual(["REVERSE", "FORWARD", "SINCE"].map((s) => shown(s)), [null, 3_000_000, 3_000_000]);
+  assert.equal(shown("REVERSE", daysAgo(31)), 3_000_000, "on a day before the split it held, on the shares that the prices are on");
+  const asked: string[] = [], symbols = ["REVERSE", "FORWARD", "SINCE"].map((s) => listed(s));
+  await downloadShareCounts(symbols, { fetch: async (symbol) => { asked.push(symbol); return { ...count(9_000_000), day: daysAgo(20) }; } });
+  assert.deepEqual([asked, shown("REVERSE")], [["REVERSE"], 9_000_000]);
+});
+
+test("a count that no exchange would keep a stock with is none, but one that a later split made small held on its days", () => {
+  counted("FOUNDED", 100, daysAgo(40));
+  counted("FEW", 267_568, daysAgo(40));
+  counted("SPLIT", 11_000, daysAgo(400));
+  price("SPLIT", 5, [{ date: daysAgo(30), ratio: 0.01 }]);
+  assert.deepEqual([shown("FOUNDED"), shown("FEW"), shown("SPLIT"), shown("SPLIT", daysAgo(200))], [null, 267_568, null, 11_000]);
+});
+
+test("the log names stocks of which more are traded in a day than there are", () => {
+  for (const [symbol, shares] of [["BUSY", 300_000], ["QUIET", 900_000]] as const) {
+    counted(symbol, shares, daysAgo(40));
+    db.prepare("INSERT INTO prices (symbol, outcome, bars, fetched_at) VALUES (?, 'ok', ?, 1)").run(symbol, JSON.stringify([{ time: daysAgo(1), high: 2, low: 1, close: 1, volume: 500_000 }]));
+  }
+  assert.equal(outnumbered(allCompanies(["BUSY", "QUIET"])), "Stocks worth less than a usual day's trading: 1 (BUSY)");
 });

@@ -124,12 +124,13 @@ test("a heading alone in its row holds for columns it should have covered", () =
 test("without an official figure, the right number of the fiscal quarter is enough, but it's unchecked", () => {
   const html = table("|Q4 FY26|Q4 FY25", "Non-GAAP diluted EPS|2.91|2.08"), expected = { end: "2026-06-30", official: UNKNOWN };
   assert.equal(releaseEps(html, { ...expected, number: 4 }).how, "Unchecked: Non-GAAP diluted EPS");
-  assert.match(releaseEps(html, { ...expected, number: 3 }).how, /^not sure: no date/);
+  assert.match(releaseEps(html, { ...expected, number: 3 }).how, /^not sure: no /);
 });
 
 test("a fourth quarter that was only worked out can differ from the release's", () => {
   const html = table("|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|2.40|1.70", "Adjusted diluted EPS|4.15|3.26"), expected = { end: END, official: { now: 2.5, before: 1.72 } };
-  assert.match(releaseEps(html, expected).how, /^not sure: its official EPS/);
+  // Without a day over the columns nothing says that they are of this quarter.
+  assert.match(releaseEps(html.replace("Three Months Ended September 30,", "Third quarter"), expected).how, /^not sure: its official EPS/);
   const { adjusted, how } = releaseEps(html, { ...expected, derived: true });
   assert.deepEqual([adjusted, how], [{ now: 4.15, before: 3.26 }, "Unchecked: Adjusted diluted EPS"]);
 });

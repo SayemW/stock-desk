@@ -6,12 +6,12 @@ import type { Split } from "../shared/types.ts";
  * Filed so many days before a split, a figure can't have it in it yet. Filed shortly before, it often has,
  * and then it's right that a later report gives the same.
  */
-const TOO_EARLY = 180;
+export const TOO_EARLY = 180;
 /** Closer than this, in dollars a share, cents rounded can be the same before and after. */
 const CENTS = 0.02;
 
 const period = (f: Fact) => `${f.start} ${f.end}`;
-const daysBefore = (day: string, days: number) => new Date(Date.parse(day) - days * 86_400_000).toISOString().slice(0, 10);
+export const daysBefore = (day: string, days: number) => new Date(Date.parse(day) - days * 86_400_000).toISOString().slice(0, 10);
 
 function repeatsOf(facts: Fact[], { date, ratio }: Split): Fact[] {
   const early = Map.groupBy(facts.filter((f) => f.filed <= daysBefore(date, TOO_EARLY)), period);

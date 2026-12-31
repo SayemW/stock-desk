@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkSent, knownFrom } from "../src/server/alert-check.ts";
+import { checkSent } from "../src/server/alert-check.ts";
+import { knownFrom } from "../src/shared/alert-check.ts";
 import type { CheckAnswer, StockAlert } from "../src/shared/alerts.ts";
 import type { Bar } from "../src/shared/types.ts";
 import { makeChecker, untilCheck, type Shelf } from "../src/web/alert-checker.ts";

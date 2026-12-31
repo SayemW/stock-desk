@@ -13,6 +13,7 @@ import { keep } from "../src/functions/own.ts";
 import { inLine, isPushService, MOST_SENT, MOST_TOLD } from "../src/functions/push.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { ruleOf } from "../src/server/online.ts";
+import { askedOnce, type Known } from "../src/shared/alert-check.ts";
 import { makeTimed, untilSettled, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
 import { FORM, type KnownFile } from "../src/shared/ready.ts";
 import type { SparkDay } from "../src/shared/spark.ts";
@@ -43,7 +44,7 @@ globalThis.fetch = async (input, init) => {
   return new Response(null, { status, headers: { location: "https://example.com/" } });
 };
 
-function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
+function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }, fund?: (symbol: string) => Promise<Known | null>) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked }), files: string[] = [];
   const env: Env = {
     DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, WHO: "anyone",
@@ -60,6 +61,7 @@ function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
   const timed = makeTimed({
     async days(symbols) { requests.push(symbols); return new Map(symbols.flatMap((s) => (prices.has(s) ? [[s, prices.get(s)!]] : []))); },
     minutes: async () => { throw new Error("not needed"); },
+    ...(fund && { others: askedOnce(fund) }),
   });
   const price = (symbol: string, at: number, now = NOW) => prices.set(symbol, { price: at, at: now, previousClose: 100, high: at, low: at, volume: 1 });
 
@@ -276,18 +278,30 @@ test("nothing is asked while there is no trading, and once in the evening is eno
   assert.equal(await timed.minute(env, clock("12:00", "2026-12-25")), null);
   assert.equal(requests.length, 0);
   price("NVDA", 100, clock("16:00"));
-  for (const time of ["16:15", "16:16", "17:30"]) await timed.minute(env, clock(time));
+  for (const time of ["16:30", "16:31", "17:30"]) await timed.minute(env, clock(time));
   assert.equal(requests.length, 1);
 });
 
+test("the evening's look goes on until the days of every ETF are there, but not for one that never answers", async () => {
+  const names = ["AAF", "BBF", "CCF", "DDF", "EEF"], before: Known = { day: "2026-12-21", close: 100, mean49: null, mean199: null, splits: [] };
+  const { env, d1, timed, price, person } = open(undefined, async (symbol) => { if (symbol === "CCF") throw new Error("no days"); return before; });
+  const ann = await person("ann"), stocks: number[] = [];
+  await ann.allow();
+  for (const name of names) { price(name, 111, clock("16:00")); await ann.watch(name, name === "EEF" ? 200 : 110); }
+  for (let minute = 0; minute < 8; minute++) stocks.push((await timed.minute(env, clock("16:30") + minute * MINUTE))!.stocks);
+  assert.equal(pushed.length, 3);
+  assert.ok((await alertChecks(d1)).checked > 0);
+  assert.equal(stocks.at(-1), 0, "then it's over");
+});
+
 test("a check that is missing is known after five minutes, and the night isn't missing one", () => {
-  const evening = clock("16:12", "2026-12-21"), since = (checked: number, now: string, day?: string) => uncheckedSince(checked, clock(now, day));
+  const evening = clock("16:27", "2026-12-21"), since = (checked: number, now: string, day?: string) => uncheckedSince(checked, clock(now, day));
   // Before trading, in its first minutes, and at the weekend.
   assert.deepEqual([since(evening, "09:00"), since(evening, "09:34"), since(evening, "12:00", "2026-12-26")], [null, null, null]);
   assert.equal(since(evening, "09:36"), clock("09:30"));
   assert.deepEqual([since(clock("12:26"), "12:30"), since(clock("12:20"), "12:30")], [null, clock("12:20")]);
   // After the close one more is due, once its prices are final.
-  assert.deepEqual([since(clock("16:09"), "16:14"), since(clock("16:09"), "16:16"), since(clock("16:10"), "20:00")], [null, clock("16:09"), null]);
+  assert.deepEqual([since(clock("16:24"), "16:29"), since(clock("16:24"), "16:31"), since(clock("16:25"), "20:00")], [null, clock("16:24"), null]);
 });
 
 test("only the browsers' push services are taken", async () => {

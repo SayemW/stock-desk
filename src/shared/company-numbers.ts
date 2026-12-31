@@ -1,14 +1,16 @@
 // A company's numbers beside its quarters: what it's valued at, how it has grown and what it owes.
 import { yearlyRate } from "./formulas.ts";
-import { daysBetween, hasFigures, isRecent, settled } from "./periods.ts";
-import { alike, hasAdjusted, officialOnly, yearBeforeEps } from "./shown-eps.ts";
-import type { Bar, Company, History, Period } from "./types.ts";
+import { daysBetween, hasFigures, isRecent, onSameShares, settled } from "./periods.ts";
+import { alike, earnedIn, hasAdjusted, officialOnly, restsOnEstimates, yearBeforeEps } from "./shown-eps.ts";
+import type { Bar, Company, History, Period, YahooCount } from "./types.ts";
 
 export interface CompanyNumbers {
   /** What cash from operations and debt are in, like "EUR"; absent for US dollars. */
   currency?: string;
   marketValue: number | null;
   shares: number | null;
+  /** The day the number of shares is from: when the report that says so was filed, or Yahoo's own. */
+  sharesDay?: { day: string; isYahoo?: true };
   /** The price over the last four quarters' earnings per share; null without a profit. */
   priceEarnings: number | null;
   /** The market value over the last four quarters' sales. */
@@ -23,7 +25,9 @@ export interface CompanyNumbers {
   /** The last fiscal year's, as percents of sales. */
   grossMargin: number | null;
   operatingMargin: number | null;
+  /** Of the latest quarter, or of the last fiscal year where `isYearMargin` says so. The other two are always of that year. */
   netMargin: number | null;
+  isYearMargin?: true;
   returnOnEquity: number | null;
   operatingCashFlow: number | null;
   longTermDebt: number | null;
@@ -67,19 +71,20 @@ const percentOf = (part: number | null | undefined, whole: number | null | undef
 const over = (part: number | null, whole: number | null) => (part !== null && whole !== null && whole > 0 ? part / whole : null);
 
 /** Four quarters' total; null unless they are in a row and the last one is recent, as otherwise their sum isn't a year's. */
-function lastFour(quarters: readonly Period[], today: number) {
+function lastFour({ quarters, years }: Pick<Company, "quarters" | "years">, today: number) {
   const four = alike(quarters.slice(-4));
   const inARow = four.length === 4 && isRecent(four[3]!.end, today, 200) && daysBetween(four[0]!.end, four[3]!.end) < 300;
-  return (key: Figure) => (inARow && four.every((q) => q[key] !== null) ? settled(four.reduce((total, q) => total + q[key]!, 0)) : null);
+  return (key: Figure) => (inARow && four.every((q) => q[key] !== null && (key === "sales" || onSameShares(q, four[3]!))) ? settled(key === "eps" ? earnedIn(four, years) : four.reduce((total, q) => total + q.sales!, 0)) : null);
 }
 
 /** Percent a year over three years, and whether it had to be worked out from fiscal years. */
 function threeYearGrowth(company: Company, year: Period | null, today: number) {
   const then = year && company.years.find((y) => hasFigures(y) && Math.abs(daysBetween(y.end, year.end) - 3 * 365) < 45);
+  const both = (key: Figure) => alike(then && year && (key === "sales" || onSameShares(then, year)) ? [then, year] : []);
   return (key: Figure) => {
     const found = company.trailing?.[key];
     const quarterly = found?.years === 3 && isRecent(found.end, today, 200) ? found : null;
-    const [first, last] = alike(then && year ? [then, year] : []);
+    const [first, last] = both(key);
     const now = quarterly ? settled(quarterly.now) : last?.[key], before = quarterly ? settled(quarterly.then) : first?.[key];
     return {
       rate: now != null && before != null && now > 0 && before > 0 ? 100 * yearlyRate(before, now, 3) : null,
@@ -106,12 +111,23 @@ function yearFigures(company: Company, year: Period | null) {
   return {
     grossMargin: percentOf(annual.grossProfit, sales),
     operatingMargin: percentOf(annual.operatingIncome, sales),
-    netMargin: percentOf(annual.netIncome, sales),
     returnOnEquity: percentOf(annual.netIncome, annual.equity),
     operatingCashFlow: annual.operatingCashFlow,
     longTermDebt: annual.longTermDebt,
     debtToEquity: over(annual.longTermDebt, annual.equity),
   };
+}
+
+/** After tax: the latest quarter's, and the last fiscal year's where there's no recent one, as for many from abroad, or its sales or
+    profit are missing. One without sales has no margin: the year's would hide that. */
+function netMargin({ quarters, annual }: Company, year: Period | null, today: number): Pick<CompanyNumbers, "netMargin" | "isYearMargin"> {
+  const latest = quarters.at(-1);
+  if (latest && isRecent(latest.end, today, 200)) {
+    if (latest.margin != null) return { netMargin: latest.margin };
+    if (latest.sales != null && latest.sales <= 0) return { netMargin: null };
+  }
+  const ofYear = year && percentOf(annual.netIncome, year.sales);
+  return ofYear === null ? { netMargin: null } : { netMargin: ofYear, isYearMargin: true };
 }
 
 /** The year ends where the dividends are known to: after it one could be missing while the one of a year before has gone. */
@@ -130,7 +146,7 @@ function lastYear(company: Company, today: number): Period | null {
 
 function epsNumbers(company: Company, price: number | null, today: number): EpsNumbers {
   return {
-    priceEarnings: over(price || null, lastFour(company.quarters, today)("eps")),
+    priceEarnings: over(price || null, lastFour(company, today)("eps")),
     epsGrowth: threeYearGrowth(company, lastYear(company, today), today)("eps").rate,
     // The last three changes: more years are kept, for growth over five.
     yearsUp: yearsUp(company.years.slice(-4)),
@@ -153,7 +169,7 @@ export function companyNumbers(company: Company, history: History, index: readon
   const price = history.bars.at(-1)?.close ?? null;
   const shares = receipt ? null : company.shares;
   const marketValue = shares && price ? shares * price : null;
-  const total = lastFour(company.quarters, today);
+  const total = lastFour(company, today);
   const year = lastYear(company, today);
   const growth = threeYearGrowth(company, year, today);
   const eps = growth("eps"), sales = growth("sales"), priced = receipt || company.currency ? null : price;
@@ -161,14 +177,23 @@ export function companyNumbers(company: Company, history: History, index: readon
     ...(company.currency && { currency: company.currency }),
     marketValue,
     shares,
-    epsEstimated: officialOnly(company).quarters.at(-1)?.epsEstimated ?? false,
+    epsEstimated: restsOnEstimates(officialOnly(company).quarters),
     ...epsNumbers(company, priced, today),
     ...officialNumbers(company, priced, today),
     priceSales: company.currency ? null : over(marketValue, total("sales")),
     salesGrowth: sales.rate,
     byYear: { eps: eps.byYear, sales: sales.byYear },
     ...yearFigures(company, year),
+    ...netMargin(company, year, today),
     beta: beta(history.bars, index),
     dividendYield: dividendYield(history, price, today),
   };
+}
+
+/** With the day that the number of shares is from: companies issue shares between two reports, and only the next one says so. */
+export function withSharesDay(numbers: CompanyNumbers, { counts }: Pick<Company, "counts">, yahoo: YahooCount | null | undefined): CompanyNumbers {
+  const { shares } = numbers, last = counts?.at(-1);
+  if (shares === null) return numbers;
+  if (last?.shares === shares) return { ...numbers, sharesDay: { day: last.from } };
+  return yahoo?.shares === shares ? { ...numbers, sharesDay: { day: yahoo.day, isYahoo: true } } : numbers;
 }

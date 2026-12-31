@@ -1,4 +1,5 @@
 // Beside the date in the top bar: which past day the page shows, and the way there and back.
+import { newYork } from "../shared/calendar.ts";
 import type { PastDay } from "../shared/past-day.ts";
 import { api } from "./api.ts";
 import { el } from "./format.ts";
@@ -16,7 +17,7 @@ function button(text: string, title: string, act: () => void) {
 }
 
 function chooser(session: PastDay | null, go: Go) {
-  const input = el("input", "", { type: "date", "aria-label": "Day to show", max: session?.last ?? new Date().toISOString().slice(0, 10) });
+  const input = el("input", "", { type: "date", "aria-label": "Day to show", max: session?.last ?? newYork(Date.now()).day });
   if (session) {
     input.value = session.day;
     input.min = session.first;

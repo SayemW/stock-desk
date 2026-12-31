@@ -1,6 +1,6 @@
 // The ready-made files of one night, and what happens when the night changes while the page is open.
 import { readTable, type ShortTable, type Table } from "../shared/files.ts";
-import { financialsOf, type StockFile } from "../shared/ready.ts";
+import { financialsOf, type EtfsFile, type StockFile } from "../shared/ready.ts";
 import type { Financials } from "../shared/types.ts";
 import { Refused } from "./own.ts";
 
@@ -30,6 +30,8 @@ export interface Nightly {
   figures(symbol: string): Promise<Financials | null>;
   table(): Promise<Table>;
   columns(name: string): Promise<Table["columns"]>;
+  /** The exchange-traded funds; null where the night has no list of them. */
+  etfs(): Promise<EtfsFile | null>;
 }
 
 /** What has been read of one night. */
@@ -40,6 +42,7 @@ export class Night implements Nightly {
   #first: Promise<Table> | null = null;
   /** The stocks, once the first part is there. */
   #symbols: readonly string[] | null = null;
+  #etfs: Promise<EtfsFile | null> | null = null;
 
   constructor(get: GetFile) {
     this.#get = get;
@@ -60,6 +63,14 @@ export class Night implements Nightly {
     return this.#file<T>(name).catch((error: unknown) => {
       throw error instanceof Refused && error.status === 404 ? new Moved() : error;
     });
+  }
+
+  /** Whatever becomes of it, the stocks are there without: a night without the file isn't over. */
+  etfs() {
+    return (this.#etfs ??= this.#file<EtfsFile>("etfs").catch((error: unknown) => {
+      if (!(error instanceof Refused && error.status === 404)) this.#etfs = null;
+      return null;
+    }));
   }
 
   /** It doesn't wait for the first part, which is some forty times as large: whoever opens a link sees the stock first. */

@@ -1,18 +1,15 @@
 // A night's files cut back to a past day. It is read like a night, so all that answers from one also
-// answers for that day (desk.ts), and nothing from after it can get into an answer.
-import { announcedBy, companyOn, historyOn } from "../shared/as-of.ts";
+// answers for that day (desk.ts), and nothing from after it can get into an answer. It's fetched with the first such day (later.ts).
+import { announcedBy, historyOn } from "../shared/as-of.ts";
 import { readBars, shortBars, type ShortBars, type Table } from "../shared/files.ts";
 import { MEASURES } from "../shared/measures.ts";
-import { allFigures } from "../shared/older-figures.ts";
+import { pastCompany, pastFigures } from "../shared/past-company.ts";
 import { readPast, type PastFile, type SplitsFile } from "../shared/ready-past.ts";
 import { financialsOf, historyOf, type MarketFile, type StockFile } from "../shared/ready.ts";
 import { fromTable, values } from "../shared/stocks.ts";
-import type { Company, Financials } from "../shared/types.ts";
+import type { Financials } from "../shared/types.ts";
 import type { Night, Nightly } from "./night.ts";
-import { Refused } from "./own.ts";
-
-/** The files don't have it for a past day. One's own computer may still work it out. */
-export class NotKept extends Error {}
+import { NotKept, Refused } from "./own.ts";
 
 /** Where the files of past days come from. */
 export interface PastFiles {
@@ -23,13 +20,6 @@ export interface PastFiles {
 
 const cut = (bars: ShortBars, day: string) => shortBars(readBars(bars).filter((b) => b.time <= day));
 const IDS = MEASURES.map((m) => m.id);
-
-/** The quarters and years that were out by that day, the older ones too. Null where the file lacks those. */
-export function figuresOn({ company, older }: Pick<StockFile, "company" | "older">, day: string): Financials | null {
-  if (!company || !older) return financialsOf({ company, older });
-  const all = allFigures(company, older), { quarters, years } = companyOn({ ...company, quarters: all.quarters, years: all.years }, day);
-  return { ...all, quarters, years, missing: all.missing?.filter((m) => m.filed <= day) };
-}
 
 export class PastNight implements Nightly {
   readonly day: string;
@@ -81,9 +71,8 @@ export class PastNight implements Nightly {
     const file = await this.#night.stock(symbol), { day } = this;
     const { bars, dividends = null } = historyOn(historyOf(file, ""), day);
     if (!bars.length) throw new Refused(404, `${symbol} wasn't traded yet`);
-    const company: Company | null = file.company && companyOn(file.company, day);
     // Left out is what isn't known of then: the older figures and all measures are asked for by themselves (below).
-    return { ...file, bars: shortBars(bars), dividends, company, older: null, announced: announcedBy(file.announced, day), strengthBefore: [], unrated: undefined,
+    return { ...file, bars: shortBars(bars), dividends, company: pastCompany(file, day), older: null, announced: announcedBy(file.announced, day), strengthBefore: [], unrated: undefined,
       measured: { symbol, name: file.name, values: {}, priceDay: day, partial: false, before: null } };
   }
 
@@ -94,7 +83,11 @@ export class PastNight implements Nightly {
     return found;
   }
 
+  /** Which there are, and nothing of any day. */
+  etfs = () => this.#night.etfs();
+
   async figures(symbol: string): Promise<Financials | null> {
-    return figuresOn(await this.#night.stock(symbol), this.day);
+    const file = await this.#night.stock(symbol);
+    return file.company ? pastFigures(file, this.day) : financialsOf(file);
   }
 }
