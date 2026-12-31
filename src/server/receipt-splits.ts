@@ -19,7 +19,8 @@ function reportsOf(data: CompanyFacts): Fact[][] {
 /** For each two reports in a row of one period: which of the splits between them the later one has in it. Its figure is as it was, or on the shares of after one or more: whichever is nearest. */
 function told(reports: readonly Fact[][], between: (before: Fact, after: Fact) => Split[]) {
   return reports.flatMap((list) => list.slice(1).flatMap((after, i) => {
-    const before = list[i]!, some = between(before, after);
+    // A report's own file can name a figure twice, which says nothing about what changed between two reports.
+    const before = list[i]!, some = before.filed === after.filed ? [] : between(before, after);
     if (!some.length) return [];
     const change = Math.log(Math.abs(after.val / before.val)), off = (these: Split[]) => Math.abs(change + these.reduce((sum, s) => sum + Math.log(s.ratio), 0));
     const own = choices(some).reduce((best, these) => (off(these) < off(best) ? these : best));
