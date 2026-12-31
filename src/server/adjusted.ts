@@ -94,7 +94,7 @@ const HEARD = 30;
 const SAME_SPLIT = 7;
 
 /** On today's shares, where a split has become known since. */
-function onShares(kept: Kept, splits: readonly Split[]): Kept {
+export function onShares(kept: Kept, splits: readonly Split[]): Kept {
   const isKnown = ({ date }: Split) => kept.splits.some((known) => Math.abs(daysBetween(known, date)) <= SAME_SPLIT);
   const factor = 1 / sinceSplit(splits.filter((s) => !isKnown(s)), daysAfter(kept.asOf, -HEARD));
   if (factor === 1) return kept;

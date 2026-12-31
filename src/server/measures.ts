@@ -21,7 +21,7 @@ import type { Standing } from "../shared/published-groups.ts";
 import type { Rating, RatingReport } from "../shared/strength.ts";
 import { expectedResults, latestResults, resultsValues } from "../shared/results.ts";
 import { percentChange } from "../shared/series.ts";
-import { alike, hasAdjusted, officialOnly, restsOnEstimates, withAdjusted } from "../shared/shown-eps.ts";
+import { alike, earnedIn, hasAdjusted, officialOnly, restsOnEstimates, withAdjusted } from "../shared/shown-eps.ts";
 import { COMPANY_ONLY, pick, readAsked, readScreen, screen, values as valuesOf, type Stocks } from "../shared/stocks.ts";
 import { lossKey, officialKey, yearKey, type ScreenResult, type Snapshot, type TableValues, type StockValues, type Value } from "../shared/measure-types.ts";
 import type { AdjustedEps, Bar, Company, History, SymbolInfo } from "../shared/types.ts";
@@ -182,11 +182,11 @@ function ofCloses(stock: Stock, range: Stock["values"]): Stock {
 }
 
 /** The latest four quarters' earnings in dollars; null when one is missing, they're old or in another currency. */
-function yearsEarnings({ quarters, currency }: Company, shares: number | null, today: number): number | null {
+function yearsEarnings({ quarters, years, currency }: Company, shares: number | null, today: number): number | null {
   const four = alike(quarters.slice(-4));
   const recent = four.length === 4 && today - Date.parse(four[3]!.end) <= 200 * 86_400_000;
   if (!recent || !shares || currency || four.some((q) => q.eps === null)) return null;
-  return shares * four.reduce((sum, q) => sum + q.eps!, 0);
+  return shares * earnedIn(four, years);
 }
 
 /** What the largest companies are valued at over what they earned, each company counted once. */

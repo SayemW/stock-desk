@@ -71,7 +71,9 @@ and the four-quarter mean after-tax margin each count three times. The mean
 of four quarters of sales changes counts twice. Five-year average return on
 equity, latest annual sales change and three- and five-year sales growth each
 count once. Missing measures drop out. Profit is that of the company's own
-shareholders, without the part of other owners of its businesses.
+shareholders, without the part of other owners of its businesses, and so is
+the equity: as filed, or the whole less that part where a report gives only the two.
+A partnership's is its partners' capital.
 
 ## Composite Rating
 
