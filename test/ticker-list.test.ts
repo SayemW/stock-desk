@@ -18,7 +18,8 @@ function sec(t: TestContext, list: () => Response, holder: number) {
   t.mock.method(globalThis, "fetch", async (url: string, init: { headers: Record<string, string> }) => {
     agents.push(`${new URL(url).hostname} ${init.headers["user-agent"]}`);
     if (url.includes("company_tickers")) return list();
-    const recent = { form: [], filingDate: [], reportDate: [], accessionNumber: [], items: [], primaryDocument: [], isInlineXBRL: [] };
+    // It reports: one that doesn't is looked for by its name as well.
+    const recent = { form: ["10-K"], filingDate: ["2026-02-20"], reportDate: ["2025-12-31"], accessionNumber: ["1-26-1"], items: [""], primaryDocument: ["x.htm"], isInlineXBRL: [0] };
     const tickers = url.includes(String(holder).padStart(10, "0")) ? [symbol.replace(".", "-")] : [];
     return new Response(JSON.stringify({ tickers, sic: "", sicDescription: "", filings: { recent } }));
   });
