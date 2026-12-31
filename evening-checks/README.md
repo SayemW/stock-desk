@@ -24,3 +24,9 @@ export DATA_DIR=$(mktemp -d) BULK=0
 node evening-checks/fourth-quarters.mts fourth-quarters.csv 2026-12-30          # what moves by the rule, by name
 node evening-checks/fourth-quarters-profit.mts fourth-quarters.csv 2026-12-30   # the larger moves against the quarter's profit
 ```
+
+## The fourth quarters as built, for the build of 31 December
+
+- `fourth-quarters-taken.csv`: every quarter that becomes the figure of a release, with ours of today, on the data of 30 December and the releases read by run 52882048096. A company with a new filing or a newly read release may come in addition.
+- `fourth-quarters-ratings.csv`: the EPS Ratings that move by it alone, before and after.
+- `fourth-quarters-in-app.mts`: made both, with the code of `kind-carrot/fourth-quarters`; its paths are those of my folders.
