@@ -7,6 +7,7 @@ import { annualFigures, financials, hasBusiness, joinFacts, missingReports, trai
 import { classesIn } from "./class-eps.ts";
 import { factsIn, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
 import { coverSum } from "./cover-count.ts";
+import { takesAverage, withoutCovers } from "./cover-rows.ts";
 import { ownFiles, withClassEps, withCovers, withOwnFiles, type Covers } from "./own-files.ts";
 import { onItsShares } from "./receipt-splits.ts";
 import { ALIKE, companyKey, listedKeys, namedLike, type Names } from "./sec-names.ts";
@@ -373,7 +374,8 @@ const QUARTERS = 9, YEARS = 6;
 export async function companyRecord(symbol: string, cik: number, splits: Split[], since?: string) {
   const { facts: own, announcements, reports, interims } = await withPredecessor(cik, symbol, await fetchFacts(cik));
   const joint = await withOwnFiles(await withJointReports(own, reports, fetchFacts), [...reports, ...interims], readOwnFile);
-  const { facts: all, unread } = await withCovers(await withClassEps(joint, reports, symbol, readOwnFile), reports, coverFiles), facts = since ? withoutShares(all, since) : all;
+  const told = await withClassEps(joint, reports, symbol, readOwnFile);
+  const { facts: all, unread } = takesAverage(cik) ? { facts: withoutCovers(told), unread: false } : await withCovers(told, reports, coverFiles), facts = since ? withoutShares(all, since) : all;
   const on = await onItsShares(symbol, facts, splits), { quarters, years, currency, missing } = financials(on.facts, on.splits, announcements, reports);
   const counts = shareCounts(facts, splits);
   return {
