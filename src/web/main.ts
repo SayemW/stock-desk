@@ -165,7 +165,7 @@ const rowActions = makeRowActions($("#tablewrap"), {
 table.picks.changed = rowActions.show;
 
 /** How the data stands, and when the newest price traded, for the top bar once what draws it is here. */
-let known: Known | undefined, newest = 0, tellStatus = () => {};
+let known: Known | undefined, newest = 0, late: string | undefined, tellStatus = () => {};
 
 function setRankings(next: Rankings, progress: string, now?: Known) {
   const newer = next.day !== null && next.day !== rankings.day;
@@ -189,6 +189,7 @@ let streamOther = () => {};
 
 function showLive(answer: LiveAnswer, asked: string | null) {
   stock.update(answer, asked);
+  if (asked) late = answer.late;
   // The open stock may have traded since.
   showQuotes({ ...answer, quotes: { ...answer.quotes, ...stock.quote() } });
 }
@@ -344,7 +345,7 @@ loadAhead(({ makeLayouts, makeLegendRoom, makeStatus, setupPrinting, showAppUpda
   void chart.complete();
   showAppUpdate();
   const say = makeStatus($("#late"));
-  (tellStatus = () => say(known, newest))();
+  (tellStatus = () => say(known, newest, late))();
   setupPrinting({ table: () => table.whole(), chart: (by) => chart.picture(by), hold: chart.hold });
   streamOther = startTrades({
     open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),
