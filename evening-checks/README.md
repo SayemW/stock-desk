@@ -10,3 +10,5 @@ python3 -I evening-checks/figures.py 2026-12-30 2026-12-31             # adjuste
 ```
 
 The build's log: `gh api --allow-escape-sequences repos/SayemW/stock-desk/actions/jobs/JOB/logs`.
+
+`moves.py OLD NEW`: a night held against the lists of #648 (fourth quarters) and #649 (equity); the lists lie beside it.
