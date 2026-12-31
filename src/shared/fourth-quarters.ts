@@ -24,11 +24,11 @@ const TELLING = 0.05;
 
 export interface Other { end: string; workedOut: number; given: number; isTaken: boolean }
 
-/** A quarter's figure from its own release, else from the one a year later. */
-function givenFor(end: string, releases: readonly Given[]): number | null {
+/** What the releases give for a quarter, the newest first, as with filed reports: that of a year later may have it corrected. */
+function givenFor(end: string, releases: readonly Given[]): number[] {
   const own = releases.find((r) => r.official.now !== null && Math.abs(daysBetween(r.quarter, end)) <= NEAR);
   const later = releases.find((r) => r.official.before !== null && Math.abs(daysBetween(end, r.quarter) - YEAR) <= NEAR);
-  return own?.official.now ?? later?.official.before ?? null;
+  return [later?.official.before, own?.official.now].filter((x) => x != null);
 }
 
 const profitOf = ({ common, sales, margin }: Period) => common ?? (sales === null || margin == null ? null : (sales * margin) / 100);
@@ -55,10 +55,10 @@ function agrees(profit: number | null, given: number, workedOut: number): boolea
 /** Each quarter that was only worked out and that a release gives otherwise. */
 export function othersThanGiven(quarters: readonly Period[], releases: readonly Given[]): Other[] {
   return quarters.flatMap(({ end, eps, epsDerived, epsEstimated }, i) => {
-    const given = epsDerived && !epsEstimated && eps !== null ? givenFor(end, releases) : null;
-    if (given === null || Math.abs(given - eps!) < 0.005) return [];
-    const isNear = Math.abs(given - eps!) <= Math.max(CENTS, PART * Math.abs(eps!)) + 1e-9;
-    return [{ end, workedOut: eps!, given, isTaken: isNear || agrees(profitPerShare(quarters, i), given, eps!) }];
+    if (!epsDerived || epsEstimated || eps === null) return [];
+    const all = givenFor(end, releases), isNear = (given: number) => Math.abs(given - eps) <= Math.max(CENTS, PART * Math.abs(eps)) + 1e-9;
+    const profit = profitPerShare(quarters, i), taken = all.find(isNear) ?? all.find((given) => agrees(profit, given, eps)), given = taken ?? all[0];
+    return given === undefined || Math.abs(given - eps) < 0.005 ? [] : [{ end, workedOut: eps, given, isTaken: taken !== undefined }];
   });
 }
 
