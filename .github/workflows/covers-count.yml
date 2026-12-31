@@ -8,7 +8,7 @@ on:
         type: string
         required: true
       reports:
-        description: How many of the newest reports of each (1 to 9; 8 are two years)
+        description: How many of the newest reports of each (1 to 9; 8 are two years), or 0 for which are no longer a shell
         type: string
         default: "1"
 permissions:
