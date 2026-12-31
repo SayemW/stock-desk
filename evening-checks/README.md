@@ -8,6 +8,9 @@ Not part of the app: what brave-otter-31 looked at. On a branch only, never to b
 file holds: two numbers that were called wrong from the file alone were right online. With the day before as a second file it also names who
 lost or got a number of shares and whose marks of an old split are others. Some 5 seconds. Use the code of main.
 
+What it can't know, as it isn't in the file: a split that only the prices have, since the row was read (it takes those the row was read with,
+and those in `corrections.ts`), and Yahoo's number of shares. For these, look at the page.
+
 ```
 for day in 2026-12-30 2026-12-31; do gh release download data-$day -R SayemW/stock-desk -D $day; gunzip -k $day/companies.sqlite.gz; done
 DATA_DIR=$(mktemp -d) node evening-checks/release-look.ts 2026-12-31/companies.sqlite 2026-12-30/companies.sqlite
