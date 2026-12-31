@@ -15,3 +15,7 @@ Run it once with main and once with `plucky-cedar/owners-equity`. FACTS is the a
     BULK=0 SEC=0 SRC=<checkout>/src/ DATA_DIR=<empty> node equity-letters.mts old.jsonl new.jsonl letters.json /full/path/d30 2026-12-30
 
 `letters.json` has for each symbol the published letter, today's code's and the new one's, then both EPS Ratings.
+
+`owners-equity-moves.csv` is what the pull request changes: a row for each year whose equity moves, with the letter before and after.
+Rows without a year are companies next to a border that others push over it. By the release of 30 December 2026. The companies SEC's
+download doesn't have aren't in it, see the pull request.
