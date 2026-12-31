@@ -72,7 +72,7 @@ export const ratings = fields({
 const period = fields({
   // Empty where only the end is known.
   start: text("a day or nothing", DAY_OR_NOTHING), end: day, eps: maybe(number), sales: maybe(number), epsChange: maybe(number), salesChange: maybe(number), epsDerived: flag, salesDerived: flag, announced: maybe(day),
-}, { margin: maybe(number), common: number, epsFromLoss: yes, epsWorkedOut: yes, beforeSplit: day });
+}, { margin: maybe(number), common: number, epsFromLoss: yes, epsWorkedOut: yes, epsGiven: yes, beforeSplit: day });
 const both = (check: Check) => fields({ eps: maybe(check), sales: maybe(check) });
 const trailing = both(fields({ end: day, now: number, then: number, years: count }));
 

@@ -37,12 +37,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       # No packages are installed: the scripts use Node alone.
       - run: node --disable-warning=ExperimentalWarning scripts/release-quarters.ts day/companies.sqlite release-quarters.csv
-      - run: node --disable-warning=ExperimentalWarning scripts/fourth-quarters-count.ts day/companies.sqlite fourth-quarters.csv
       # Symbols, days and figures only.
       - uses: actions/upload-artifact@v4
         with:
           name: release-quarters
-          path: |
-            release-quarters.csv
-            fourth-quarters.csv
+          path: release-quarters.csv
           retention-days: 14
