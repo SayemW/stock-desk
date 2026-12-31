@@ -50,6 +50,8 @@ test("a day as the build makes it may be published, also without what's optional
   const { grades } = ratings(), taken = { ...grades, ranks: { AAA: { ...grades.ranks.AAA, adjusted: ["latest", "before", "earlier", "years3"] } } };
   assert.deepEqual(await wrongIn({ ratings: { grades: taken } }), []);
   assert.deepEqual(await wrongIn({ ratings: { groups: undefined }, company: { currency: undefined, counts: undefined }, older: { missing: undefined } }), []);
+  const beforeSplit = "2026-12-24", receipt = { isPerShare: true, quarters: [{ ...period, beforeSplit }] };
+  assert.deepEqual(await wrongIn({ company: receipt, older: { years: { ...short, beforeSplit: { 0: beforeSplit } } } }), [], "a receipt's earnings from before its split");
 });
 
 test("a price or anything else beside what is on the list isn't let through, wherever it is", async () => {
@@ -65,6 +67,9 @@ test("a price or anything else beside what is on the list isn't let through, whe
     [{ ratings: { found: { ...found, open: [{ ...found.open[0], before: 187.23 }] } } }, "ratings.found.open[].before isn't on the list"],
     [{ company: price }, "companies.data.close isn't on the list"],
     [{ company: { quarters: [{ ...period, ...price }] } }, "companies.data.quarters[].close isn't on the list"],
+    [{ company: { quarters: [{ ...period, beforeSplit: 187.23 }] } }, "companies.data.quarters[].beforeSplit isn't a day"],
+    [{ older: { quarters: { ...short, beforeSplit: { 0: 187.23 } } } }, "companies.older.quarters.beforeSplit.* isn't a day"],
+    [{ older: { quarters: { ...short, beforeSplit: { AAA: "2026-12-24" } } } }, "companies.older.quarters.beforeSplit has a key that isn't a place"],
     [{ older: { quarters: { ...short, volume: [1] } } }, "companies.older.quarters.volume isn't on the list"],
     [{ manifest: price }, "manifest.close isn't on the list"],
   ];
