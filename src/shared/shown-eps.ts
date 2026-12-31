@@ -95,6 +95,15 @@ export const hasAdjusted = ({ quarters, years, trailing }: Figures) =>
 export const alike = (periods: readonly Period[]): readonly Period[] =>
   (periods.every((p) => p.adjusted) ? periods : periods.map(officialPeriod));
 
+/**
+ * What four quarters in a row earned a share: their sum. Where the last is a fourth one as its release gave it, it's the year
+ * as filed: each quarter has a number of shares of its own, so the four as given don't quite add up to it.
+ */
+export function earnedIn(four: readonly Period[], years: readonly Period[]): number {
+  const last = four.at(-1)!, year = last.epsGiven && !last.adjusted ? years.find((y) => Math.abs(daysBetween(y.end, last.end)) <= NEAR) : undefined;
+  return (year && officialPeriod(year).eps) ?? four.reduce((sum, q) => sum + q.eps!, 0);
+}
+
 /** What a period's earnings are compared with: the year before's of the same kind; null where there is none. */
 export function yearBeforeEps(period: Period, before: Period | undefined): number | null {
   if (period.adjusted) return period.adjusted.before;

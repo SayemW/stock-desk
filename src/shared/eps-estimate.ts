@@ -32,6 +32,7 @@ function asEstimates(periods: readonly Period[], epsOf: (p: Period) => number | 
   const list = periods.map((p) => {
     const one: Period = { ...p, eps: epsOf(p), epsDerived: false, epsEstimated: true };
     delete one.epsFromLoss;
+    delete one.epsGiven;
     return one;
   });
   return list.map((p) => {

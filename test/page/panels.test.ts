@@ -66,7 +66,7 @@ test("the checklist says what a screen goes without also where the figures can't
   await page.tab.evaluate(() => { localStorage.removeItem("stock-desk:screens"); localStorage.removeItem("checklist"); });
 });
 
-test("a margin of the fiscal year is named as such in the table, the numbers and the checklist, and one of the quarter isn't", async () => {
+test("a margin of the fiscal year is named as such in the table, the numbers and the checklist, and one of the quarter isn't; the numbers say which day the shares are from", async () => {
   const [first, second] = STOCKS.map((s) => s.symbol) as [string, string], ofYear = "year:netMargin";
   await page.tab.route("**/api/values", async (route) => {
     const answer = await (await route.fetch()).json() as { rows: { symbol: string; values: Record<string, unknown> }[] };
@@ -77,7 +77,7 @@ test("a margin of the fiscal year is named as such in the table, the numbers and
     const answer = await (await route.fetch()).json() as { values: object };
     await route.fulfill({ json: { ...answer, values: { ...answer.values, netMargin: 44.6, ...(route.request().url().endsWith(first) && { [ofYear]: true }) } } });
   });
-  await page.tab.route("**/api/company/*", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json() as object, netMargin: 44.6, ...(route.request().url().endsWith(first) && { isYearMargin: true }) } }));
+  await page.tab.route("**/api/company/*", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json() as object, netMargin: 44.6, ...(route.request().url().endsWith(first) ? { isYearMargin: true, sharesDay: { day: "2026-11-02" } } : { sharesDay: { day: "2026-06-30", isYahoo: true } }) } }));
   await page.tab.evaluate(() => {
     localStorage.setItem("stock-columns", JSON.stringify({ visible: ["symbol", "netMargin", "price"], locked: ["symbol"] }));
     localStorage.setItem("stock-desk:screens", JSON.stringify([{ id: "mine", name: "Mine", folder: "F", rules: [{ measure: "netMargin", min: 10 }] }]));
@@ -86,7 +86,9 @@ test("a margin of the fiscal year is named as such in the table, the numbers and
   const panel = page.tab.locator("#panel");
   // A click on the one that is open would close it.
   const opens = async (id: string) => { if (!(await panel.innerText()).toLowerCase().startsWith(id)) await page.tab.locator(`#strip [data-panel="${id}"]`).click(); };
-  for (const [symbol, text, under] of [[first, "FY 44.6%", "Last fiscal year"], [second, "44.6%", "Latest quarter"]] as const) {
+  for (const [symbol, text, under, shares] of [
+    [first, "FY 44.6%", "Last fiscal year", "Shares from the report filed 2 Nov 2026"], [second, "44.6%", "Latest quarter", "Shares as of 30 Jun 2026, from Yahoo"],
+  ] as const) {
     await page.open(`${desk.site}?${symbol}#${symbol}`);
     const cell = page.tab.locator(`#tablewrap tr[data-symbol="${symbol}"] > *`).filter({ hasText: "44.6" });
     await cell.waitFor();
@@ -98,6 +100,7 @@ test("a margin of the fiscal year is named as such in the table, the numbers and
     await panel.filter({ hasText: "Net margin" }).waitFor();
     const heads = await panel.locator("h3").evaluateAll((all) => all.filter((h) => /Net margin/.test(h.nextElementSibling!.textContent!)).map((h) => h.textContent));
     assert.deepEqual(heads, [under]);
+    assert.equal(await panel.locator("h3:text-is('Value') + dl + p").innerText(), shares);
     if (process.env.PICTURES) await page.tab.screenshot({ path: `${process.env.PICTURES}/margin-${under.slice(0, 4)}.png` });
   }
   for (const path of ["values", "values/*", "company/*"]) await page.tab.unroute(`**/api/${path}`);

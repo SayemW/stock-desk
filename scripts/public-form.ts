@@ -72,7 +72,7 @@ export const ratings = fields({
 const period = fields({
   // Empty where only the end is known.
   start: text("a day or nothing", DAY_OR_NOTHING), end: day, eps: maybe(number), sales: maybe(number), epsChange: maybe(number), salesChange: maybe(number), epsDerived: flag, salesDerived: flag, announced: maybe(day),
-}, { margin: maybe(number), common: number, epsFromLoss: yes, epsWorkedOut: yes, beforeSplit: day });
+}, { margin: maybe(number), common: number, epsFromLoss: yes, epsWorkedOut: yes, epsGiven: yes, beforeSplit: day });
 const both = (check: Check) => fields({ eps: maybe(check), sales: maybe(check) });
 const trailing = both(fields({ end: day, now: number, then: number, years: count }));
 
@@ -81,7 +81,7 @@ const company = fields({
   annual: fields({ netIncome: maybe(number), grossProfit: maybe(number), operatingIncome: maybe(number), equity: maybe(number), operatingCashFlow: maybe(number), longTermDebt: maybe(number) }),
 }, {
   currency: text("a currency", /^[A-Z]{3}$/), trailing, trailing5: trailing, annuals: list(fields({ end: day, netIncome: maybe(number), equity: maybe(number) })),
-  counts: list(fields({ from: day, shares: number })), isPerShare: yes,
+  counts: list(fields({ from: day, shares: number })), ceasedShell: day, isPerShare: yes,
 });
 
 const numbers = list(maybe(number)), olderPeriods = fields({

@@ -1,7 +1,8 @@
 // What the page asks about one stock.
-import { companyNumbers } from "../shared/company-numbers.ts";
+import { companyNumbers, withSharesDay } from "../shared/company-numbers.ts";
 import { historyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
+import { asStored } from "../shared/fourth-quarters.ts";
 import { infoOf as fundInfo } from "../shared/funds.ts";
 import { INDEXES, indexFigures } from "../shared/market.ts";
 import { figuresFrom } from "../shared/past-company.ts";
@@ -54,7 +55,7 @@ function publishedFigures(symbol: string, { splits }: History, day?: string): Fi
 export async function figures(symbol: string, prices: History, day?: string): Promise<Financials> {
   const { splits } = prices, latest = SEC ? await companyFinancials(symbol, splits) : publishedFigures(symbol, prices, day);
   const stored = day ? undefined : storedCompany(symbol, undefined, splits);
-  const found = day ? figuresFrom(latest, filedCompany(symbol, splits) ?? NOT_STORED, yahooCount(symbol), day) : stored ? estimated(latest, stored) : latest;
+  const found = day ? figuresFrom(latest, filedCompany(symbol, splits) ?? NOT_STORED, yahooCount(symbol), day) : stored ? estimated(asStored(latest, stored), stored) : latest;
   return withAdjusted(found, adjustedShown(symbol, splits), day);
 }
 
@@ -121,7 +122,7 @@ export async function numbers(symbol: string, day?: string) {
   const receipt = (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ?? false;
   // Only beta needs the S&P 500.
   const index = await history(INDEX).then((h) => h.bars, () => []);
-  return companyNumbers(withAdjusted(company, adjustedShown(symbol, prices.splits), day), prices, index, receipt, day ? Date.parse(day) : undefined);
+  return withSharesDay(companyNumbers(withAdjusted(company, adjustedShown(symbol, prices.splits), day), prices, index, receipt, day ? Date.parse(day) : undefined), company, yahooCount(symbol));
 }
 
 export const ratedOf = (symbol: string, { prices, grades }: Ranks): Rated =>

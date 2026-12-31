@@ -1,14 +1,16 @@
 // A company's numbers beside its quarters: what it's valued at, how it has grown and what it owes.
 import { yearlyRate } from "./formulas.ts";
 import { daysBetween, hasFigures, isRecent, onSameShares, settled } from "./periods.ts";
-import { alike, hasAdjusted, officialOnly, restsOnEstimates, yearBeforeEps } from "./shown-eps.ts";
-import type { Bar, Company, History, Period } from "./types.ts";
+import { alike, earnedIn, hasAdjusted, officialOnly, restsOnEstimates, yearBeforeEps } from "./shown-eps.ts";
+import type { Bar, Company, History, Period, YahooCount } from "./types.ts";
 
 export interface CompanyNumbers {
   /** What cash from operations and debt are in, like "EUR"; absent for US dollars. */
   currency?: string;
   marketValue: number | null;
   shares: number | null;
+  /** The day the number of shares is from: when the report that says so was filed, or Yahoo's own. */
+  sharesDay?: { day: string; isYahoo?: true };
   /** The price over the last four quarters' earnings per share; null without a profit. */
   priceEarnings: number | null;
   /** The market value over the last four quarters' sales. */
@@ -69,10 +71,10 @@ const percentOf = (part: number | null | undefined, whole: number | null | undef
 const over = (part: number | null, whole: number | null) => (part !== null && whole !== null && whole > 0 ? part / whole : null);
 
 /** Four quarters' total; null unless they are in a row and the last one is recent, as otherwise their sum isn't a year's. */
-function lastFour(quarters: readonly Period[], today: number) {
+function lastFour({ quarters, years }: Pick<Company, "quarters" | "years">, today: number) {
   const four = alike(quarters.slice(-4));
   const inARow = four.length === 4 && isRecent(four[3]!.end, today, 200) && daysBetween(four[0]!.end, four[3]!.end) < 300;
-  return (key: Figure) => (inARow && four.every((q) => q[key] !== null && (key === "sales" || onSameShares(q, four[3]!))) ? settled(four.reduce((total, q) => total + q[key]!, 0)) : null);
+  return (key: Figure) => (inARow && four.every((q) => q[key] !== null && (key === "sales" || onSameShares(q, four[3]!))) ? settled(key === "eps" ? earnedIn(four, years) : four.reduce((total, q) => total + q.sales!, 0)) : null);
 }
 
 /** Percent a year over three years, and whether it had to be worked out from fiscal years. */
@@ -144,7 +146,7 @@ function lastYear(company: Company, today: number): Period | null {
 
 function epsNumbers(company: Company, price: number | null, today: number): EpsNumbers {
   return {
-    priceEarnings: over(price || null, lastFour(company.quarters, today)("eps")),
+    priceEarnings: over(price || null, lastFour(company, today)("eps")),
     epsGrowth: threeYearGrowth(company, lastYear(company, today), today)("eps").rate,
     // The last three changes: more years are kept, for growth over five.
     yearsUp: yearsUp(company.years.slice(-4)),
@@ -167,7 +169,7 @@ export function companyNumbers(company: Company, history: History, index: readon
   const price = history.bars.at(-1)?.close ?? null;
   const shares = receipt ? null : company.shares;
   const marketValue = shares && price ? shares * price : null;
-  const total = lastFour(company.quarters, today);
+  const total = lastFour(company, today);
   const year = lastYear(company, today);
   const growth = threeYearGrowth(company, year, today);
   const eps = growth("eps"), sales = growth("sales"), priced = receipt || company.currency ? null : price;
@@ -186,4 +188,12 @@ export function companyNumbers(company: Company, history: History, index: readon
     beta: beta(history.bars, index),
     dividendYield: dividendYield(history, price, today),
   };
+}
+
+/** With the day that the number of shares is from: companies issue shares between two reports, and only the next one says so. */
+export function withSharesDay(numbers: CompanyNumbers, { counts }: Pick<Company, "counts">, yahoo: YahooCount | null | undefined): CompanyNumbers {
+  const { shares } = numbers, last = counts?.at(-1);
+  if (shares === null) return numbers;
+  if (last?.shares === shares) return { ...numbers, sharesDay: { day: last.from } };
+  return yahoo?.shares === shares ? { ...numbers, sharesDay: { day: yahoo.day, isYahoo: true } } : numbers;
 }
