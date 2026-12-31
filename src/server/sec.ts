@@ -217,7 +217,7 @@ async function interimsOf(cik: number): Promise<Report[]> {
  * the new one has filed any earnings or sales there's nothing to check by: then the old one has to have been listed until lately.
  */
 async function formerOf(cik: number, symbol: string, facts: CompanyFacts) {
-  const current = await submissions(cik), stocks = await allSymbols(), name = current.succeeded && stocks.find((s) => s.symbol === symbol)?.name;
+  const current = await submissions(cik), stocks = current.succeeded ? await allSymbols() : [], name = stocks.find((s) => s.symbol === symbol)?.name;
   if (!name) return null;
   const key = companyKey(name);
   const candidates = await cached(`predecessors:${cik}`, 7 * 24 * HOUR, async () => {
