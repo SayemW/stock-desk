@@ -93,21 +93,25 @@ function lastClose(symbol: string): number | null {
   return row?.close ? Number(row.close) : null;
 }
 
+/** Whether a count is from before the latest split, or from before the day that a merged blank check ceased to be a shell. */
+const isBefore = (day: string, splits: readonly Pick<Split, "date">[], ceased: unknown): boolean => splits.some((s) => s.date > day) || String(ceased ?? "") > day;
+
 /** The companies for which SEC's data has no count that can be used, with what Yahoo was asked. */
-function uncounted(): Map<string, { checked: number; split: boolean }> {
+function uncounted(): Map<string, { checked: number; isOld: boolean }> {
   const today = new Date().toISOString().slice(0, 10), rows = db.prepare(`SELECT c.symbol, c.data, p.splits, s.checked_at AS checked, s.day
     FROM companies c LEFT JOIN share_counts s ON s.symbol = c.symbol LEFT JOIN prices p ON p.symbol = c.symbol WHERE c.outcome != 'failed'`);
-  const found = new Map<string, { checked: number; split: boolean }>();
+  const found = new Map<string, { checked: number; isOld: boolean }>();
   for (const r of rows.iterate()) {
     const splits = JSON.parse(String(r.splits ?? "[]")) as Split[];
-    if (r.data && sharesNow(inSingleShares(untilSplit(JSON.parse(String(r.data)) as Company, splits)), today)) continue;
-    found.set(String(r.symbol), { checked: Number(r.checked ?? 0), split: !!r.day && splits.some((s) => s.date > String(r.day)) });
+    const company = r.data ? (JSON.parse(String(r.data)) as Company) : null;
+    if (company && sharesNow(inSingleShares(untilSplit(company, splits)), today)) continue;
+    found.set(String(r.symbol), { checked: Number(r.checked ?? 0), isOld: !!r.day && isBefore(String(r.day), splits, company?.ceasedShell) });
   }
   return found;
 }
 
 /**
- * Of the stocks that SEC gives no usable count for: those never asked for here, those that split after the day of
+ * Of the stocks that SEC gives no usable count for: those never asked for here, those that split or merged after the day of
  * their count, as it can't be used until Yahoo has a later one, and the longest unasked, in the round. With `since` all
  * without an answer from after it.
  */
@@ -115,7 +119,7 @@ function due(symbols: readonly SymbolInfo[], since?: number): SymbolInfo[] {
   const found = uncounted();
   const without = symbols.filter((s) => found.has(s.symbol)), checked = (s: SymbolInfo) => found.get(s.symbol)!.checked;
   if (since !== undefined) return without.filter((s) => checked(s) <= since);
-  const old = without.filter((s) => checked(s) <= Date.now() - TODAY), now = old.filter((s) => !checked(s) || found.get(s.symbol)!.split);
+  const old = without.filter((s) => checked(s) <= Date.now() - TODAY), now = old.filter((s) => !checked(s) || found.get(s.symbol)!.isOld);
   // Those of today count, so that the next look of the same day doesn't take the next twentieth.
   const turn = Math.max(0, Math.ceil(without.length / ROUND) - (without.length - old.length));
   const rest = old.filter((s) => !now.includes(s)).sort((a, b) => checked(a) - checked(b)).slice(0, turn);
@@ -184,14 +188,14 @@ export function areCounted(symbols: readonly string[]): boolean {
 
 /**
  * Yahoo's count of a stock's shares; null without one that can be used. After a split Yahoo changes
- * some counts and not others, so one from before the latest split isn't used.
+ * some counts and not others, so one from before the latest split isn't used; nor one of the shell that a company was.
  */
 export function yahooCount(symbol: string): YahooCount | null {
-  const row = db.prepare(`SELECT c.shares, c.day, p.splits FROM share_counts c LEFT JOIN prices p ON p.symbol = c.symbol
+  const row = db.prepare(`SELECT c.shares, c.day, p.splits, json_extract(o.data, '$.ceasedShell') AS ceased FROM share_counts c LEFT JOIN prices p ON p.symbol = c.symbol LEFT JOIN companies o ON o.symbol = c.symbol
     WHERE c.symbol = ? AND c.shares IS NOT NULL`).get(symbol);
   if (!row) return null;
   const splits = row.splits ? (JSON.parse(String(row.splits)) as { date: string }[]) : [], day = String(row.day);
-  return splits.some((s) => s.date > day) ? null : { shares: Number(row.shares), day };
+  return isBefore(day, splits, row.ceased) ? null : { shares: Number(row.shares), day };
 }
 
 /** The same, if it counts on a past `day`, or now. */

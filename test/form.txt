@@ -109,6 +109,7 @@ stock.company.annual.operatingIncome: null | number
 stock.company.annuals?[].end: string
 stock.company.annuals?[].equity: null | number
 stock.company.annuals?[].netIncome: null | number
+stock.company.ceasedShell?: string
 stock.company.counts?[].from: string
 stock.company.counts?[].shares: number
 stock.company.counts?[].until?: string
