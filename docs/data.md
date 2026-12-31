@@ -58,6 +58,12 @@ and the classes are added. If a night can't read all of them, the newest comes f
 A company that gets a new parent keeps its figures: while SEC has the ticker under neither, or the new parent hasn't
 filed any accounts, they're those of the one company of exactly that name that has lost its ticker and announced results
 in the last 200 days. From the parent's first report on, the two have to agree.
+A parent from abroad doesn't say by a form whose place it took, and the company under it can keep tickers of its preferred
+shares or notes. So while the parent has filed no report, its figures are those of the one company of exactly that name
+that has filed one in the last 500 days and has no other stock listed. This takes one new share for one old one, which
+nothing at SEC says before that first report; so the build's log names each such stock, to be looked up.
+If SEC gives no report at all for a stock that had some the day before, its figures stay as they were, unless the industry
+is another now, and only while its newest quarter is recent enough for a rating (200 days).
 A receipt for shares abroad (ADR) can split while the shares stay as they are: only the number of shares behind one
 receipt changes then, and earnings per share stay as filed. So a receipt's split counts for them only where the
 company's own later reports have put earlier earnings right for it, from the report on that has it first: one from
