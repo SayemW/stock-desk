@@ -109,6 +109,7 @@ stock.company.annual.operatingIncome: null | number
 stock.company.annuals?[].end: string
 stock.company.annuals?[].equity: null | number
 stock.company.annuals?[].netIncome: null | number
+stock.company.ceasedShell?: string
 stock.company.counts?[].from: string
 stock.company.counts?[].shares: number
 stock.company.counts?[].until?: string
@@ -131,6 +132,7 @@ stock.company.quarters[].epsChange: null | number
 stock.company.quarters[].epsDerived: boolean
 stock.company.quarters[].epsEstimated?: boolean
 stock.company.quarters[].epsFromLoss?: boolean
+stock.company.quarters[].epsGiven?: boolean
 stock.company.quarters[].epsWorkedOut?: boolean
 stock.company.quarters[].margin?: null | number
 stock.company.quarters[].sales: null | number
@@ -188,6 +190,7 @@ stock.company.years[].epsChange: null | number
 stock.company.years[].epsDerived: boolean
 stock.company.years[].epsEstimated?: boolean
 stock.company.years[].epsFromLoss?: boolean
+stock.company.years[].epsGiven?: boolean
 stock.company.years[].epsWorkedOut?: boolean
 stock.company.years[].margin?: null | number
 stock.company.years[].sales: null | number

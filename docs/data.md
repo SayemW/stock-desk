@@ -65,6 +65,9 @@ A company's numbers of shares are those on the covers of its reports of the last
 none that can be used, the average numbers in earnings per share: always of one kind, so that two days can be compared. Where a
 cover gives a number for each class of shares alone, SEC's collected data lacks it; it's read from the report's own file, once,
 and the classes are added. If a night can't read all of them, the newest comes first and the older ones follow the night after.
+A blank check that merges with a company goes on under the same number at SEC. Its reports from before SEC's notice of that (item 5.06
+of [form 8-K](https://www.sec.gov/files/form8-k.pdf)) give another company's number of shares, so there's none until its first report after it;
+Yahoo's number counts only if it's from no earlier day than the notice, too.
 A company that gets a new parent keeps its figures: while SEC has the ticker under neither, or the new parent hasn't
 filed any accounts, they're those of the one company of exactly that name that has lost its ticker and announced results
 in the last 200 days. From the parent's first report on, the two have to agree.
@@ -74,6 +77,10 @@ that has filed one in the last 500 days and has no other stock listed. This take
 nothing at SEC says before that first report; so the build's log names each such stock, to be looked up.
 If SEC gives no report at all for a stock that had some the day before, its figures stay as they were, unless the industry
 is another now or the shares have split since, and only while its newest quarter is recent enough for a rating (200 days).
+No report gives a fourth quarter by itself: SEC did away with the table of quarters in yearly reports in 2020 (release
+33-10890). So the build takes its official earnings per share from the company's results release, where the year in the
+same row is the one that was filed, and the quarter is within 3 cents or a tenth of the year less its first nine months,
+or the quarter's profit agrees with it. The others stay worked out. The log says how many were taken and which moved.
 A receipt for shares abroad (ADR) can split while the shares stay as they are: only the number of shares behind one
 receipt changes then, and earnings per share stay as filed. So a receipt's split counts for them only where the
 company's own later reports have put earlier earnings right for it, from the report on that has it first: one from

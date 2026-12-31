@@ -93,6 +93,8 @@ export interface Period {
   common?: number;
   /** True when worked out as the difference of two reported totals (usually the fourth quarter). */
   epsDerived: boolean;
+  /** No report has it, and it's the company's own figure from its results release: a fourth quarter. */
+  epsGiven?: true;
   /** Not filed, but worked out from the profit and the share count. */
   epsEstimated?: true;
   /** There where `eps` is of one share, as filed, and the receipt for it has split since, first on this day: no report tells whether the shares were split too. */
@@ -238,6 +240,8 @@ export interface Company {
   shares: number | null;
   /** The counts in the last two years' reports, newest last; missing in figures stored before this was kept. */
   counts?: ShareCount[];
+  /** The day it said that it's no longer a shell, where there's no count since: one of Yahoo's from before that isn't of this company either. */
+  ceasedShell?: string;
   /** Missing until its releases have been read, and where they give no adjusted figures. */
   adjusted?: AdjustedEarnings;
 }

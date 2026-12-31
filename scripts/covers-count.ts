@@ -6,6 +6,7 @@
 import { writeFileSync } from "node:fs";
 import { HttpError } from "../src/server/fetch.ts";
 import { blocks, inside, ownFile } from "../src/server/filing-facts.ts";
+import { ceasedShell } from "../src/server/former-shell.ts";
 import { askSec, filingState, textOfOwnFile } from "../src/server/sec.ts";
 
 /** The build of the evening needs SEC for itself. */
@@ -34,10 +35,6 @@ export const newestReport = ({ form, isInlineXBRL }: Pick<Filings, "form" | "isI
 
 /** The places of the newest so many of them, the newest first. */
 export const newestReports = ({ form, isInlineXBRL }: Pick<Filings, "form" | "isInlineXBRL">, most: number) => form.flatMap((name, i) => (REPORT.test(name) && isInlineXBRL[i] ? [i] : [])).slice(0, most);
-
-/** The day of the newest notice that a company is no longer a shell: item 5.06 of form 8-K. A blank check files it once its merger is done. */
-export const ceasedShell = ({ form, items, filingDate }: Pick<Filings, "form" | "items" | "filingDate">): string | null =>
-  filingDate.filter((_, i) => /^8-K(?:12B|12G3)?$/.test(form[i]!) && items[i]!.split(",").includes("5.06")).sort().at(-1) ?? null;
 
 /** The figures of one company's newest reports, one after the other; none without such a report. For `most` 0 the one line of a former shell. */
 async function* read(symbol: string, most: number) {

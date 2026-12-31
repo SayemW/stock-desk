@@ -126,6 +126,21 @@ test("a count from before the latest split isn't used, nor one over 500 days old
   assert.deepEqual([yahooShares("NEW", daysAgo(20)), yahooShares("NEW", daysAgo(5))], [null, 20]);
 });
 
+test("of a merged blank check a count from before its notice isn't used, today or on a past day, and Yahoo is asked daily for a later one", async () => {
+  for (const [symbol, ceasedShell] of [["MERGED", daysAgo(30)], ["LATER", daysAgo(90)], ["OTHER", undefined]] as const) {
+    company(symbol, null);
+    db.prepare("UPDATE companies SET data = ? WHERE symbol = ?").run(JSON.stringify({ symbol, shares: null, counts: [], quarters: [], years: [], ceasedShell }), symbol);
+  }
+  const symbols = ["MERGED", "LATER", "OTHER"].map((s) => listed(s)), asked: string[] = [], day = daysAgo(60);
+  await downloadShareCounts(symbols, { fetch: async () => ({ ...count(20), day }) });
+  const seen = (at?: string) => [...allCompanies(["MERGED", "LATER", "OTHER"], at)].map((c) => [c.symbol, c.shares]);
+  for (const at of [undefined, daysAgo(5)]) assert.deepEqual([seen(at), yahooShares("MERGED", at)], [[["LATER", 20], ["MERGED", null], ["OTHER", 20]], null]);
+  db.exec("UPDATE share_counts SET checked_at = checked_at - 86400000 * iif(symbol = 'MERGED', 1, 2)");
+  await downloadShareCounts(symbols, { fetch: async (symbol) => { asked.push(symbol); return { ...count(33), day: daysAgo(30) }; } });
+  assert.equal(asked[0], "MERGED");
+  assert.equal(yahooShares("MERGED"), 33, "one of the notice's own day is of the merged company");
+});
+
 test("a count smaller than a usual day's volume isn't believed", async () => {
   for (const [symbol, volume] of [["GROWN", 30], ["FINE", 10]] as const) {
     company(symbol, null);
