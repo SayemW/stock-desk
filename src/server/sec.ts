@@ -378,7 +378,7 @@ export async function companyRecord(symbol: string, cik: number, splits: Split[]
   const told = await withClassEps(joint, reports, symbol, readOwnFile);
   const { facts: all, unread } = takesAverage(cik) ? { facts: withoutCovers(told), unread: false } : await withCovers(told, reports, coverFiles), facts = since ? withoutShares(all, since) : all;
   const on = await onItsShares(symbol, facts, splits), { quarters, years, currency, missing } = financials(on.facts, on.splits, announcements, reports);
-  const counts = sinceShell(shareCounts(facts, splits), (await submissions(cik)).ceased);
+  const { ceased } = await submissions(cik), counts = sinceShell(shareCounts(facts, splits), ceased);
   return {
     ...(currency && { currency }), ...(on.isPerShare && { isPerShare: on.isPerShare }),
     quarters: quarters.slice(-QUARTERS),
@@ -388,7 +388,7 @@ export async function companyRecord(symbol: string, cik: number, splits: Split[]
     annuals: yearlyReturns(facts, years.slice(-5).map((y) => y.end)),
     annual: annualFigures(facts, years.findLast((y) => y.eps !== null || y.sales !== null)?.end),
     shares: counts.at(-1)?.shares ?? null,
-    counts,
+    counts, ...(ceased && !counts.length && { ceasedShell: ceased }),
     unread, older: { quarters: quarters.slice(0, -QUARTERS), years: years.slice(0, -YEARS), missing },
   };
 }

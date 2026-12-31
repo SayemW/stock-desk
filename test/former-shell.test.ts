@@ -37,7 +37,8 @@ test("a merged blank check has no number of shares from the night of its notice 
       return new Response("", { status: 404 });
     });
     await downloadCompanies(["OAK"], { each: 0, pause: 0 });
-    assert.equal(storedCompany("OAK")?.shares, shares, filings.map((f) => f.form).join());
+    const { shares: shown, ceasedShell: ceased } = storedCompany("OAK")!;
+    assert.deepEqual([shown, ceased], [shares, shares ? undefined : notice.day], filings.map((f) => f.form).join());
     t.mock.restoreAll();
   }
 });
