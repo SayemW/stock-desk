@@ -313,7 +313,7 @@ export async function textOfOwnFile(url: string): Promise<string> {
 }
 
 /** What was filed doesn't change, so a cover is read once. Of all that a file has only the sum of its classes is kept. */
-const coverKey = ({ accn }: Report) => `cover:1:${accn}`;
+const coverKey = ({ accn }: Report) => `cover:2:${accn}`;
 const keepCover = (report: Report, find: () => Promise<CompanyFacts>) => cached(coverKey(report), Infinity, find);
 const coverFiles: Covers = {
   kept: (report) => lastCached(coverKey(report)),
