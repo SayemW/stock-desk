@@ -14,6 +14,7 @@ import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
 import { downloadCompanies, FROM_SEC, keptFigures } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
 import { foundOn, openOn } from "../src/server/found-splits.ts";
+import { putGivenQuarters } from "../src/server/given-quarters.ts";
 import { sayOdd } from "../src/server/odd-splits.ts";
 import { downloadShareCounts } from "../src/server/share-counts.ts";
 import { ownRanks, rank } from "../src/server/refresh.ts";
@@ -63,6 +64,7 @@ async function bringUpToDate(symbols: string[], session: string) {
   report();
   // After the figures, which have just asked who filed something new. What stays as it was does so here, too.
   await readNewReleases(symbols.filter((s) => !keptFigures.has(s)), { read: (symbol) => adjusted.bringUpToDate(symbol, { ...adjusted.FROM_SEC, state }) });
+  putGivenQuarters();
   await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });
 }
 
