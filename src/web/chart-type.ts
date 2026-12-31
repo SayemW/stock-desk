@@ -43,7 +43,7 @@ export function makeTypePicker(box: HTMLElement, changed: () => void) {
 }
 
 /** Whether a price rose, against the close before; the first of all against its own open. */
-export const rose = (close: number, before: number | null | undefined, open: number) => close >= (before ?? open);
+export const rose = (close: number, before: number | null | undefined, open: number) => !(close < (before ?? open));
 
 /** Bars in the colour of the day's change, as their volume and the change beside the price are, whatever they opened at. */
 export function coloured<T extends { open: number; close: number }>(bars: readonly T[], before: number | null, { up, down }: { up: string; down: string }) {
@@ -61,6 +61,16 @@ export function makeTypeSeries(chart: IChartApi, bars: ISeriesApi<"Bar">, colors
   let drawn: ChartType = "bars";
   let prior: number | null = null;
 
+  // A candle needs an opening price: until that is known, the day is a bar with its high, low and close.
+  const hidden = (bar: Candle) => ({ ...bar, color: "transparent" }), isBar = ({ open }: Candle) => drawn === "candles" && Number.isNaN(open);
+  const candle = (bar: Candle) => (isBar(bar) ? { time: bar.time } : bar);
+  /** The latest price is written on the scale by the series that draws it. */
+  function label(last: Candle | undefined) {
+    const isOne = !!last && isBar(last);
+    bars.applyOptions({ lastValueVisible: drawn === "bars" || isOne });
+    candles.applyOptions({ lastValueVisible: !isOne });
+  }
+
   /** Only a series that holds something is emptied: the library takes its time over each change. */
   function clear() {
     if (drawn === "candles") candles.setData([]);
@@ -75,13 +85,20 @@ export function makeTypeSeries(chart: IChartApi, bars: ISeriesApi<"Bar">, colors
     show(shown: readonly Candle[], type: ChartType, before = prior) {
       clear();
       prior = before;
-      bars.applyOptions({ lastValueVisible: type === "bars" });
-      bars.setData(type === "bars" ? coloured(shown, before, colors) : shown.map((bar) => ({ ...bar, color: "transparent" })));
+      drawn = type;
+      label(shown.at(-1));
+      bars.setData(coloured(shown, before, colors).map((bar) => (type === "bars" || isBar(bar) ? bar : hidden(bar))));
       candles.applyOptions({ visible: type === "candles" });
       line.applyOptions({ visible: type === "closes" });
-      if (type === "candles") candles.setData([...shown]);
+      if (type === "candles") candles.setData(shown.map(candle));
       if (type === "closes") line.setData(shown.map((b) => ({ time: b.time, value: b.close })));
-      drawn = type;
+    },
+    /** The latest bar has moved. `before` is the close before it. */
+    move(bar: Candle, before: number | null) {
+      const [now] = coloured([bar], before ?? prior, colors);
+      bars.update(drawn === "bars" || isBar(bar) ? now! : hidden(bar));
+      if (drawn === "candles") candles.update(candle(bar));
+      if (drawn === "closes") line.update({ time: bar.time, value: bar.close });
     },
   };
 }

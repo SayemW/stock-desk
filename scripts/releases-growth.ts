@@ -4,14 +4,15 @@
 // The log is public: it gives counts, and never an error's own text.
 import { writeFileSync } from "node:fs";
 import { adjustedGrowth, type Growth } from "../src/server/release-growth.ts";
-import { GROWTH_COLUMNS } from "./releases-check.ts";
+import { GROWTH_COLUMNS, perShare } from "./releases-check.ts";
 import { given, readEach } from "./releases-trial.ts";
 
 /** `how` in the characters the table allows. */
 const plain = (text: string) => text.normalize("NFKD").replace(/[^\w ()/:;+-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 400).trim();
 
 export function growthLine(symbol: string, { quarters, year, filings, how }: Growth): string {
-  return [symbol, quarters.end, quarters.now, quarters.then, year.end, year.now, year.then, filings.join(" "), plain(how)].map((x) => x ?? "").join(",");
+  const both = ({ end, now, then }: Growth["year"]) => [end ?? "", perShare(now), perShare(then)];
+  return [symbol, ...both(quarters), ...both(year), filings.join(" "), plain(how)].join(",");
 }
 
 if (import.meta.main) {

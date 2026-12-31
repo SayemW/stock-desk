@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { judge, reportBuilder } from "../src/shared/reports.ts";
+import { judge, reportBuilder } from "../src/shared/report-builder.ts";
 import type { Bar } from "../src/shared/types.ts";
 
 /** Made-up daily bars walking in straight lines through `points`: [days to get there, price]. */

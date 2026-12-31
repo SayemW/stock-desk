@@ -32,13 +32,14 @@ const SHELVES: Record<string, Shelf> = {
   "stock-desk:alerts": listOf("alert", (a) => [a.symbol, a.kind, a.above ? "above" : "below", a.target ?? ""].join(" ").trim()),
   "stock-desk:screens": listOf("screen", (s) => s.id),
   "stock-layouts": listOf("layout", (l) => l.name),
+  "chart-layouts": listOf("arrangement", (l) => l.name),
   "stock-desk:screens:stars": {
     kind: "star",
     apart: (raw) => (JSON.parse(raw) as string[]).map((id) => [id, true]),
     together: (items) => JSON.stringify(items.map(([id]) => id)),
   },
-  ...each("setting", ["stock-columns", "indicators", "chart-extras", "chart-type", "chart-colours", "checklist", "news-marks"]),
-  ...each("part", ["parts", "bar-width", "volume-share"]),
+  ...each("setting", ["stock-columns", "indicators", "chart-lines", "chart-extras", "chart-type", "chart-colours", "checklist", "news-marks"]),
+  ...each("part", ["parts", "bar-width", "volume-share", "strip-heights"]),
 };
 
 /** Kinds with a key for each stock. */

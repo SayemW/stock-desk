@@ -7,6 +7,7 @@ import { readOnline, ruleOf } from "../server/online.ts";
 import type { Database } from "./d1.ts";
 import { fileRoutes } from "./files.ts";
 import { forgetDays, makeLimits, type Limiter } from "./limits.ts";
+import { liveRoutes } from "./live.ts";
 import { starterList } from "./lists.ts";
 import { ownRoutes } from "./own-routes.ts";
 import { forgetOwn, startOwn } from "./own.ts";
@@ -14,6 +15,7 @@ import { numbersRoutes } from "./numbers.ts";
 import { forgetOwner, markOwner } from "./owner.ts";
 import { forgetPush, pushRoutes } from "./push.ts";
 import { pastRoutes } from "./past.ts";
+import { reportRoute } from "./report.ts";
 import { sessionsIn, type Parts } from "./sessions.ts";
 import { signInRoutes } from "./sign-in.ts";
 import { makeTickets } from "./ticket.ts";
@@ -41,8 +43,12 @@ export interface Env {
   WHO?: string;
   INVITED?: string;
   GOOGLE_STAND_IN?: string;
-  /** Starts the daily build at GitHub, and can do nothing to code or releases. */
+  /** Starts the daily build at GitHub, and the opening of an issue with a bug report. It can do nothing to code or releases. */
   GITHUB_START?: string;
+  /** Bug reports a minute, by network. */
+  REPORTERS?: Limiter;
+  /** "off" closes the door for bug reports. Set as a secret: an upload deletes a plain variable. */
+  REPORTS?: string;
 }
 
 /** What each part that keeps something of a person does when an account is made, or deleted. */
@@ -65,12 +71,14 @@ export function makeApp(env: Env) {
   app.use(secureHeaders({ xFrameOptions: "DENY", referrerPolicy: "same-origin", contentSecurityPolicy: {
     defaultSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", "data:", "blob:"], objectSrc: ["'none'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"],
   } }));
+  app.route("/report", reportRoute(env, online));
   app.use(fromOwnPage(online.address));
   app.route("/auth", signInRoutes({ address: online.address, google: makeGoogle(online), sessions, checks }));
   app.route("/", numbersRoutes(DB, sessions, checks));
-  app.route("/api/push", pushRoutes(DB, checks.bySession));
+  app.route("/api/push", pushRoutes(DB, checks.bySession, limits, online.address));
   // Before the person's own things, which are never kept: these are, for some minutes.
   app.route("/api", yahooRoutes(checks, limits));
+  app.route("/api", liveRoutes(checks, limits));
   app.route("/api", ownRoutes(DB, checks.bySession, limits));
   app.route("/", pastRoutes(PAST, checks, limits));
   app.route("/", fileRoutes(env, checks, limits));

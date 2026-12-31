@@ -10,12 +10,12 @@ import { newsUrl, parseNews, type SearchAnswer } from "../shared/news.ts";
 import { yahooName } from "../shared/spark.ts";
 
 /** `unread`: zipped as it comes, for handing on. */
-type Ask = (url: string, seconds: number, unread?: boolean) => Promise<Response>;
+export type Ask = (url: string, seconds: number, unread?: boolean) => Promise<Response>;
 
 /** The host's word for keeping an answer for everybody near the same place. Node's `fetch` passes over it. */
 const keptFor = (seconds: number) => ({ cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": seconds, "300-599": 0 } } });
 const HEADERS = { "user-agent": "stock-desk/0.1", "accept-encoding": "gzip" };
-const askYahoo: Ask = (url, seconds, unread = false) =>
+export const askYahoo: Ask = (url, seconds, unread = false) =>
   fetch(url, { ...keptFor(seconds), ...(unread && { encodeResponseBody: "manual" }), headers: HEADERS, redirect: "manual", signal: AbortSignal.timeout(10_000) });
 
 const CHART = "https://query1.finance.yahoo.com/v8/finance/chart";
@@ -67,8 +67,8 @@ export function yahooRoutes({ byTicket }: ReturnType<typeof whoAsks>, limits: Li
   };
 
   routes.get("/history/:symbol", byTicket, async (c) =>
-    // From before 1970, so that old stocks begin at their first day.
-    chart(c, await counted(c), ["period1=-2208988800&period2=9999999999&interval=1d&events=div%7Csplit"], FRESH.history));
+    // From before 1970, so that old stocks begin at their first day; `recent` are two years, for a fund that no night has.
+    chart(c, await counted(c), [`${c.req.query("recent") ? "range=2y" : "period1=-2208988800&period2=9999999999"}&interval=1d&events=div%7Csplit`], FRESH.history));
 
   routes.get("/intraday/:symbol", byTicket, async (c) => {
     const every = EVERY.find((n) => String(n) === (c.req.query("every") ?? "5"));

@@ -8,7 +8,7 @@ import { faults, FIRST_VISIT, HOST, PARTS, SHARE, zipped, type ReadyFile } from 
 import { atOnce, isCopied, PAGE, STYLES } from "../scripts/page.ts";
 
 /** What isn't fetched on the first visit of someone who is signed in. */
-const LATER = new Set(["help.html", "sign-in.html", "privacy.html", "style.css", "icon-180.png", "icon-512.png", "app.webmanifest"]);
+const LATER = new Set(["help.html", "sign-in.html", "privacy.html", "stream.html", "style.css", "icon-180.png", "icon-512.png", "app.webmanifest"]);
 
 test("script, styles and page keep to their part of the first visit", async () => {
   const [page, styles] = await Promise.all([build({ ...PAGE, sourcemap: false, write: false }), build({ ...STYLES, write: false })]);

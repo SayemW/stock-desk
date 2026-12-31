@@ -8,7 +8,8 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { problems, type DayFacts } from "../scripts/daily-check.ts";
-import { changesSince, checkDay, lastKnown, newestFigures } from "../scripts/daily-facts.ts";
+import { farFrom, salesKnown, splitsGone, splitsKnown } from "../scripts/daily-changes.ts";
+import { changesSince, checkDay, lastKnown, listedSince, newestFigures, withoutDay } from "../scripts/daily-facts.ts";
 import { jsonFile, tableFile, withoutPrices } from "../scripts/daily-files.ts";
 import { replaceable, surplus, unlike } from "../scripts/daily-releases.ts";
 
@@ -19,6 +20,9 @@ const whole: DayFacts = {
 
 test("a whole day passes, and each thing that can be wrong is named", () => {
   assert.deepEqual(problems(whole), []);
+  // As on 23 December 2026, with 174 that didn't trade, and fewer still on a half day.
+  for (const upToDate of [5710, 5600]) assert.deepEqual(problems({ ...whole, upToDate }), []);
+  assert.match(problems({ ...whole, upToDate: 5500 }).join(), /Only 5500 of 5890/);
   const wrong: [Partial<DayFacts>, RegExp][] = [
     [{ indexDay: "2026-12-21" }, /S&P 500 ends on 2026-12-21/],
     [{ prices: { ok: 5000, none: 5, failed: 0 } }, /Prices: 895 of 5900 stocks weren't reached/],
@@ -49,6 +53,25 @@ function stored(all: Record<string, object[] | null>, filed = "7 0000000001-26-0
 }
 const quarter = (end: string, eps: number | null, sales: number | null) => ({ start: "", end, eps, sales });
 
+test("a stock listed since the release was made has no figures yet, and only a few can be so", () => {
+  const db = new DatabaseSync(":memory:"), old = Array.from({ length: 300 }, (_, i) => `S${i}`);
+  db.exec("CREATE TABLE companies (symbol TEXT PRIMARY KEY, outcome TEXT NOT NULL, filed TEXT, data TEXT, checked_at INTEGER NOT NULL, older TEXT)");
+  db.exec("CREATE TABLE prices (symbol TEXT PRIMARY KEY, outcome TEXT, bars TEXT)");
+  for (const symbol of old) db.prepare("INSERT INTO companies VALUES (?, 'ok', NULL, NULL, 1, NULL)").run(symbol);
+  const reached = (symbols: string[]) => {
+    try { checkDay(db, { session: "2026-12-23", symbols, index: [], rankings: null }); } catch (error) { return !/Company figures: \d+ of \d+ stocks weren't reached/.test((error as Error).message); }
+  };
+  // Three have left the list.
+  const some = [...old.slice(3), "NEW1", "NEW2"], many = [...old, "A", "B", "C", "D"];
+  assert.equal(reached(some), false);
+  assert.throws(() => listedSince(db, many), /4 of 304 listed stocks aren't in the release/);
+  assert.equal(reached(many), false);
+  assert.deepEqual(listedSince(db, some), ["NEW1", "NEW2"]);
+  assert.equal(reached(some), true);
+  assert.deepEqual(db.prepare("SELECT outcome, data FROM companies WHERE symbol = 'NEW1'").all().map((row) => ({ ...row })), [{ outcome: "none", data: null }]);
+  assert.deepEqual(listedSince(db, some), []);
+});
+
 test("of each company with quarterly reports the newest quarter with figures counts, if it's recent", () => {
   const all = {
     WHOLE: [quarter("2026-09-30", 1, 2)], RENAMED: [quarter("2026-06-30", 1, 2), quarter("2026-09-30", 1, null)],
@@ -67,6 +90,22 @@ test("the log names who lost the newest earnings or sales since the day before",
   assert.equal(changesSince(before, before), "Companies that lost their newest earnings since the day before: 0; their newest sales: 0");
   const many = new Map(Array.from({ length: 30 }, (_, i) => [`S${i}`, { eps: "2026-09-30", sales: "" }]));
   assert.match(changesSince(many, new Map()), /before: 30 \(S0, .*S19, …\)/);
+});
+
+test("the log names companies whose past sales are suddenly far off", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE companies (symbol TEXT PRIMARY KEY, data TEXT)");
+  const put = (symbol: string, ...sales: (number | null)[]) => db.prepare("INSERT OR REPLACE INTO companies VALUES (?, ?)")
+    .run(symbol, JSON.stringify({ quarters: [], years: sales.map((val, i) => ({ start: `${2023 + i}-01-01`, end: `${2023 + i}-12-31`, sales: val })) }));
+  const wanted = new Set(["A", "B", "C", "D"]);
+  for (const symbol of ["A", "B", "C", "D", "OTHER"]) put(symbol, 100, 110);
+  const before = salesKnown(db, wanted);
+  assert.match(farFrom(before, before), /: 0$/);
+  put("A", 100_000, 110);
+  put("B", 90, null, 120);
+  put("C", 100, 0);
+  put("OTHER", 1, 1);
+  assert.match(farFrom(before, salesKnown(db, wanted)), /: 2 \(A, C\)$/);
 });
 
 test("a table goes into a file of its own, with checksums that hold", async () => {
@@ -130,4 +169,29 @@ test("what is kept is emptied of prices also after a run that has fetched none",
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("the log says which stocks lack the day, and shouts where many of them trade every day", () => {
+  const days = ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"], bar = (time: string, volume = 100) => ({ time, open: 1, high: 1, low: 1, close: 1, volume });
+  const whole = days.map((d) => bar(d)), late = whole.slice(0, -1), rare = late.toSpliced(2, 1), still = late.with(1, bar(days[1]!, 0));
+  assert.deepEqual(withoutDay([["AAA", whole], ["BBB", late], ["CCC", rare], ["DDD", still], ["EEE", []]], "2026-12-23"), [
+    "1 stocks have 2026-12-23, 4 don't: BBB, CCC, DDD, EEE", "1 of those traded on each of the 5 sessions before: BBB",
+  ]);
+  const many = Array.from({ length: 60 }, (_, i) => [`S${i}`, late] as const), [all, odd] = withoutDay(many, "2026-12-23");
+  assert.match(all!, /^0 stocks have 2026-12-23, 60 don't: S0, .*, S49 …$/);
+  assert.match(odd!, /^::warning::60 of those traded/);
+});
+
+test("the log names companies with a split less than the day before, and those whose prices came cut short", () => {
+  const db = new DatabaseSync(":memory:"), wanted = new Set(["AA", "BB", "CC"]), all = [{ date: "2024-05-21", ratio: 0.1 }, { date: "2026-11-19", ratio: 0.25 }];
+  db.exec("CREATE TABLE companies (symbol TEXT PRIMARY KEY, filed TEXT); CREATE TABLE prices (symbol TEXT PRIMARY KEY, bars TEXT, first_trade TEXT)");
+  const read = (symbol: string, splits: object[]) => db.prepare("INSERT OR REPLACE INTO companies VALUES (?, ?)").run(symbol, `11 a 2026-11-01 ${JSON.stringify(splits)}`);
+  for (const symbol of wanted) read(symbol, all);
+  const before = splitsKnown(db, wanted), [day] = [{ time: "2026-12-23" }];
+  assert.equal(splitsGone(db, before, splitsKnown(db, wanted)), "Companies with a split less than the day before: 0; with prices cut short: 0");
+  read("AA", all.slice(1));
+  // Found by its jump, and listed some days off from it later: the same one.
+  read("BB", [all[0]!, { date: "2026-11-22", ratio: 0.25 }]);
+  for (const [symbol, first] of [["AA", "2015-05-11"], ["BB", "2026-12-21"], ["ELSE", "2015-05-11"]] as const) db.prepare("INSERT INTO prices VALUES (?, ?, ?)").run(symbol, JSON.stringify([day]), first);
+  assert.equal(splitsGone(db, before, splitsKnown(db, wanted)), "Companies with a split less than the day before: 1 (AA 2024-05-21, 1 days); with prices cut short: 1 (AA)");
 });

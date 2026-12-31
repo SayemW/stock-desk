@@ -9,7 +9,7 @@ import * as entry from "../src/functions/main.ts";
 import { BUILD_START } from "../src/functions/build-start.ts";
 import { DAILY, EVERY_MINUTE } from "../src/functions/timed.ts";
 import { MOST_AT_ONCE, readFiles } from "../src/shared/several.ts";
-import { isServed } from "../scripts/host-files.ts";
+import { HEADERS, isServed } from "../scripts/host-files.ts";
 
 const ADDRESS = "https://desk.example";
 const NIGHT = "2026-12-22-2230";
@@ -51,7 +51,7 @@ test("someone signed in gets the page and the night's files, zipped as they lie 
   assert.equal(await (await ask("/n/current")).text(), NIGHT);
   const first = await ask(`/n/${NIGHT}/first`);
   assert.deepEqual(["content-encoding", "cache-control"].map((h) => first.headers.get(h)), ["gzip", "private, max-age=31536000, immutable"]);
-  for (const path of ["stock/BRK.B", "index/%5EIXIC", "group/%5EG-SOFTWARE", "period/changeOver-4w", "weeks/%5EGSPC", "reports"]) {
+  for (const path of ["stock/BRK.B", "index/%5EIXIC", "group/%5EG-SOFTWARE", "period/changeOver-4w", "weeks/%5EGSPC", "reports", "etfs"]) {
     assert.equal(await (await ask(`/n/${NIGHT}/${path}`)).text(), `/n/${NIGHT}/${path}`);
   }
   assert.deepEqual(counted, ["ann BRK.B, 3 opened"], "counted before the file is opened");
@@ -92,11 +92,19 @@ test("the host's settings open the page's own files and nothing else", () => {
   const [all, ...open] = settings.assets.run_worker_first;
   assert.equal(all, "/*");
   const isOpen = (path: string) => open.some((rule) => new RegExp(`^${rule.slice(1).replace(/[.]/g, "\\.").replace("*", ".*")}$`).test(path));
-  const page = ["main.js", "part-A1B2C3D4.js", "sign-in.js", "push.js", "page.css", "build.json", ...readdirSync("src/web").filter(isServed)];
+  const page = ["main.js", "part-A1B2C3D4.js", "sign-in.js", "push.js", "stream.js", "page.css", "build.json", ...readdirSync("src/web").filter(isServed)];
   assert.deepEqual(page.filter((f) => !isOpen(`/${f}`)), ["index.html"], "the page itself is only for those signed in");
   assert.deepEqual(["/n/current", `/n/${NIGHT}/first`, "/auth/me", "/api/own", "/", "/main.js.map", "/part-A.js/x", "/_headers"].filter(isOpen), []);
   assert.deepEqual([settings.preview_urls, settings.assets.html_handling], [false, "none"]);
   assert.ok(!isServed("main.js.map"));
+});
+
+test("only the frame with Yahoo's stream may be held by a page, and only it may connect elsewhere", () => {
+  const [all, frame] = HEADERS.split(/^(?=\/)/m) as [string, string];
+  assert.match(all, /^\/\*\n.*frame-ancestors 'none'\n/);
+  assert.doesNotMatch(all, /connect-src|wss:/);
+  // Two of the same name would both hold: the first has to go.
+  assert.match(frame, /^\/stream\.html\n {2}! Content-Security-Policy\n {2}! X-Frame-Options\n {2}Content-Security-Policy: default-src 'none';.* connect-src wss:\/\/streamer\.finance\.yahoo\.com;.* frame-ancestors 'self'; sandbox allow-scripts\n$/);
 });
 
 test("the host's clock is the code's, and the entry has nothing but what the host takes", () => {
@@ -118,7 +126,7 @@ test("the Worker with the night's files has no address and no code, and only the
 });
 
 test("the tables only gain: the code from before still runs on them, so it can come back", () => {
-  for (const folder of ["migrations", "migrations-past"]) {
+  for (const folder of ["migrations", "migrations-past", "migrations-history"]) {
     for (const file of readdirSync(folder)) {
       const statements = readFileSync(`${folder}/${file}`, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim().replace(/\s+/g, " ")).filter(Boolean);
       for (const one of statements) {

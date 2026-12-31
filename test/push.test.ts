@@ -8,11 +8,13 @@ import * as ece from "http_ece";
 import { importJWK, jwtVerify } from "jose";
 import { alertChecks, markMet, uncheckedSince, waitingAlerts, type Waiting } from "../src/functions/alert-store.ts";
 import { makeApp, onlineOf, type Env } from "../src/functions/app.ts";
+import { DAY_TESTS } from "../src/functions/limits.ts";
 import { keep } from "../src/functions/own.ts";
 import { inLine, isPushService, MOST_SENT, MOST_TOLD } from "../src/functions/push.ts";
 import { sessionsIn } from "../src/functions/sessions.ts";
 import { ruleOf } from "../src/server/online.ts";
-import { makeTimed, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
+import { askedOnce, type Known } from "../src/shared/alert-check.ts";
+import { makeTimed, untilSettled, messageOf, MOST_MET, MOST_WATCHED } from "../src/functions/timed.ts";
 import { FORM, type KnownFile } from "../src/shared/ready.ts";
 import type { SparkDay } from "../src/shared/spark.ts";
 import { testD1 } from "./d1.ts";
@@ -42,7 +44,7 @@ globalThis.fetch = async (input, init) => {
   return new Response(null, { status, headers: { location: "https://example.com/" } });
 };
 
-function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
+function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }, fund?: (symbol: string) => Promise<Known | null>) {
   const asked: string[] = [], { d1, sqlite } = testD1({ asked }), files: string[] = [];
   const env: Env = {
     DB: d1, PAST: testD1({ folder: "migrations-past" }).d1, GOOGLE_CLIENT_ID: "desk", GOOGLE_CLIENT_SECRET: "trial", ADDRESS: DESK, WHO: "anyone",
@@ -59,6 +61,7 @@ function open(known: KnownFile | null = { day: "2026-12-21", stocks: {} }) {
   const timed = makeTimed({
     async days(symbols) { requests.push(symbols); return new Map(symbols.flatMap((s) => (prices.has(s) ? [[s, prices.get(s)!]] : []))); },
     minutes: async () => { throw new Error("not needed"); },
+    ...(fund && { others: askedOnce(fund) }),
   });
   const price = (symbol: string, at: number, now = NOW) => prices.set(symbol, { price: at, at: now, previousClose: 100, high: at, low: at, volume: 1 });
 
@@ -82,7 +85,7 @@ test("an alert that is met reaches the person's device once, encrypted and signe
   assert.deepEqual(await timed.minute(env, NOW), { stocks: 1, met: 0, later: 0, failed: 0, sent: 0, again: 0, given_up: 0, waited: 0 });
   price("NVDA", 181, NOW + MINUTE);
   assert.deepEqual(await timed.minute(env, NOW + MINUTE), { stocks: 1, met: 1, later: 0, failed: 0, sent: 1, again: 0, given_up: 0, waited: 0 });
-  assert.deepEqual(ann.read(pushed[0]!.body), { symbol: "NVDA", tag: "NVDA price above 180.50 2026-12-22", title: "NVDA above 180.50", body: "At 12:31, New York time" });
+  assert.deepEqual(ann.read(pushed[0]!.body), { symbol: "NVDA", tag: "NVDA price above 180.50 2026-12-22", title: "NVDA above 180.50", body: "At 12:31 PM ET" });
   assert.deepEqual([pushed[0]!.redirect, count("push_waiting"), (await alertChecks(d1)).checked], ["manual", 0, NOW + MINUTE]);
   assert.ok(!Buffer.from(pushed[0]!.body).includes("NVDA"));
 
@@ -275,18 +278,30 @@ test("nothing is asked while there is no trading, and once in the evening is eno
   assert.equal(await timed.minute(env, clock("12:00", "2026-12-25")), null);
   assert.equal(requests.length, 0);
   price("NVDA", 100, clock("16:00"));
-  for (const time of ["16:15", "16:16", "17:30"]) await timed.minute(env, clock(time));
+  for (const time of ["16:30", "16:31", "17:30"]) await timed.minute(env, clock(time));
   assert.equal(requests.length, 1);
 });
 
+test("the evening's look goes on until the days of every ETF are there, but not for one that never answers", async () => {
+  const names = ["AAF", "BBF", "CCF", "DDF", "EEF"], before: Known = { day: "2026-12-21", close: 100, mean49: null, mean199: null, splits: [] };
+  const { env, d1, timed, price, person } = open(undefined, async (symbol) => { if (symbol === "CCF") throw new Error("no days"); return before; });
+  const ann = await person("ann"), stocks: number[] = [];
+  await ann.allow();
+  for (const name of names) { price(name, 111, clock("16:00")); await ann.watch(name, name === "EEF" ? 200 : 110); }
+  for (let minute = 0; minute < 8; minute++) stocks.push((await timed.minute(env, clock("16:30") + minute * MINUTE))!.stocks);
+  assert.equal(pushed.length, 3);
+  assert.ok((await alertChecks(d1)).checked > 0);
+  assert.equal(stocks.at(-1), 0, "then it's over");
+});
+
 test("a check that is missing is known after five minutes, and the night isn't missing one", () => {
-  const evening = clock("16:12", "2026-12-21"), since = (checked: number, now: string, day?: string) => uncheckedSince(checked, clock(now, day));
+  const evening = clock("16:27", "2026-12-21"), since = (checked: number, now: string, day?: string) => uncheckedSince(checked, clock(now, day));
   // Before trading, in its first minutes, and at the weekend.
   assert.deepEqual([since(evening, "09:00"), since(evening, "09:34"), since(evening, "12:00", "2026-12-26")], [null, null, null]);
   assert.equal(since(evening, "09:36"), clock("09:30"));
   assert.deepEqual([since(clock("12:26"), "12:30"), since(clock("12:20"), "12:30")], [null, clock("12:20")]);
   // After the close one more is due, once its prices are final.
-  assert.deepEqual([since(clock("16:09"), "16:14"), since(clock("16:09"), "16:16"), since(clock("16:10"), "20:00")], [null, clock("16:09"), null]);
+  assert.deepEqual([since(clock("16:24"), "16:29"), since(clock("16:24"), "16:31"), since(clock("16:25"), "20:00")], [null, clock("16:24"), null]);
 });
 
 test("only the browsers' push services are taken", async () => {
@@ -328,4 +343,38 @@ test("there is one key for good, also when two ask first at once, and no answer 
   const kept = sqlite.prepare("SELECT * FROM push_key").all();
   assert.equal(kept.length, 1);
   assert.ok(texts[0]!.includes(String(kept[0]!.public)) && !texts[0]!.includes(String(kept[0]!.private)));
+});
+
+test("a test message goes at once, to the device that asks, and leaves the day to alerts", async () => {
+  const { env, timed, price, person, count, sqlite } = open(), ann = await person("ann"), ben = await person("ben");
+  const send = async (who: typeof ann) => {
+    const answer = await who.ask("POST", "/api/push/test");
+    return { status: answer.status, error: answer.ok ? "" : ((await answer.json()) as { error: string }).error };
+  };
+  // Not by its rows: one call in twenty, by chance, is counted there too.
+  const tests = () => sqlite.prepare("SELECT coalesce(sum(tests), 0) n FROM days").get()!.n;
+  assert.deepEqual([(await send(ann)).status, pushed.length, tests()], [409, 0, 0]);
+  await ann.allow();
+  await ben.allow();
+  assert.equal((await send(ann)).status, 204);
+  const { title, symbol } = ann.read(pushed[0]!.body);
+  assert.deepEqual([pushed.length, pushed[0]!.url, title, symbol, count("push_waiting")], [1, ann.subscription.endpoint, "Test message", "", 0]);
+  answers = { [ann.subscription.endpoint]: 503 };
+  assert.match((await send(ann)).error, /try again later/);
+  answers = {};
+  for (let i = 2; i < DAY_TESTS; i++) assert.equal((await send(ann)).status, 204);
+  assert.deepEqual([await send(ann).then((s) => s.status), pushed.length], [429, DAY_TESTS], "no more in a day");
+  assert.equal((await send(ben)).status, 204, "each has a day of their own");
+  assert.equal(sqlite.prepare("SELECT sum(told) n FROM days").get()!.n, 0, "none is taken from the day's alerts");
+  await ann.watch("NVDA", 100);
+  price("NVDA", 101);
+  assert.equal((await timed.minute(env, NOW))!.sent, 1);
+  answers = { [ben.subscription.endpoint]: 410 };
+  assert.match((await send(ben)).error, /switch them on again/);
+  assert.equal(count("push_devices"), 1);
+});
+
+test("a check waits until Yahoo has the minute that has just ended", () => {
+  const at = Date.UTC(2026, 11, 23, 18, 0);
+  assert.deepEqual([at, at + 400, at + 20_000, at + 59_999].map(untilSettled), [20_000, 19_600, 0, 0]);
 });

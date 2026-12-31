@@ -9,8 +9,10 @@ import { groupIndexes, indexChange, strongestGroups, type GroupIndex, type Holdi
 import { assignGroups } from "../shared/groupings.ts";
 import { listingShares, rankGroups, type Group } from "../shared/groups.ts";
 import { groupSymbol, type GroupRow } from "../shared/industry.ts";
+import type { Standing } from "../shared/published-groups.ts";
 import { sectorOf } from "../shared/sectors.ts";
 import { yearExtremes } from "../shared/series.ts";
+import { hasVolume } from "../shared/volume.ts";
 import { onDays } from "../shared/strength.ts";
 import type { Bar, Company, SymbolInfo } from "../shared/types.ts";
 
@@ -33,7 +35,7 @@ let parts: ReadonlyMap<string, number> = new Map();
 
 /** The stock's size, and what is traded of it a day, in US dollars. */
 function sizeOf(bars: readonly Bar[], shares: number | null) {
-  const last = bars.at(-1), recent = bars.slice(-50);
+  const last = bars.at(-1), recent = bars.slice(-50).filter(hasVolume);
   const traded = recent.reduce((sum, b) => sum + b.close * b.volume, 0) / (recent.length || 1);
   return { marketValue: shares && last ? shares * last.close : null, traded };
 }
@@ -55,7 +57,7 @@ function groupFigures(name: string, index: GroupIndex | undefined, calendar: rea
  * Collects the groups one stock at a time; `finish` puts the new ranking in place of the old.
  * `receipts` are the listings that stand for some other number of shares: their size isn't known.
  */
-export function groupsBuilder(companies: ReadonlyMap<string, Company>, index: readonly Bar[], receipts: ReadonlySet<string>) {
+export function groupsBuilder(companies: ReadonlyMap<string, Company>, index: readonly { time: string }[], receipts: ReadonlySet<string>) {
   const calendar = index.slice(-DAYS).map((b) => b.time);
   const days = new Map(calendar.map((day, i) => [day, i]));
   const last = calendar.length - 1, then = Math.max(0, last - GROUP_SESSIONS);
@@ -121,7 +123,7 @@ export const groupsDay = () => day;
 
 /** As an error where there are none yet, so that the page asks again and doesn't keep an empty answer. */
 export function groupRows(): readonly GroupRow[] {
-  if (!day) throw new HttpError(503, "The industry groups are still being worked out");
+  if (!day) throw new HttpError(503, "The industry groups are worked out once all stocks’ prices and share counts are there");
   return rows;
 }
 
@@ -132,10 +134,10 @@ export const stocksIn = (name: string) => [...industries].filter(([, group]) => 
 export const partOf = (symbol: string) => parts.get(symbol) ?? null;
 
 /** Each grouped stock's group, with its rank now and three months ago. */
-export function standings() {
-  const groups = new Map(ranked.map((g) => [g.name, g]));
+export function standings(): Map<string, Standing> {
+  const groups = new Map(ranked.map(({ name, rank, of, score, members }) => [name, { rank, of, score, stocks: members.length }]));
   return new Map([...industries].map(([symbol, name]) => {
     const group = groups.get(name);
-    return [symbol, { name, group, rankBefore: before.at(-1)!.get(name) ?? null }];
+    return [symbol, { name, ...(group && { group }), rankBefore: before.at(-1)!.get(name) ?? null }];
   }));
 }

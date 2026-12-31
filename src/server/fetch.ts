@@ -1,22 +1,8 @@
 import { USER_AGENT } from "./config.ts";
 import { outgoing } from "./limits.ts";
+import { HttpError, Limited } from "../shared/http-error.ts";
 
-export class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-/** Refused by this server itself, for `seconds`: it says nothing about the one that would have been asked. */
-export class Limited extends HttpError {
-  seconds: number;
-  constructor(status: number, seconds: number) {
-    super(status, status === 429 ? "That was a lot at once. Please wait a moment." : "Busy just now. Please try again in a moment.");
-    this.seconds = seconds;
-  }
-}
+export { HttpError, Limited };
 
 /** For catching an error inside `cached`: does without, but never keeps for everybody what one visitor's limit left out. */
 export const unlessLimited = <T>(without: () => T) => (error: unknown): T => {
@@ -33,7 +19,7 @@ export function politeClient(gap: number, userAgent = USER_AGENT) {
     const at = Math.max(Date.now(), next), refused = refusal(new URL(url).host, at - Date.now());
     if (refused) throw new Limited(refused.status, refused.seconds);
     next = at + gap;
-    await new Promise((r) => setTimeout(r, at - Date.now()));
+    await new Promise((r) => setTimeout(r, Math.max(0, at - Date.now())));
     const res = await fetch(url, { headers: { "user-agent": userAgent }, signal: AbortSignal.timeout(timeout) });
     if (!res.ok) throw new HttpError(res.status, `${new URL(url).host} answered ${res.status}`);
     return res;
@@ -46,7 +32,7 @@ export function holdOff() {
   return {
     // Another worker may lengthen the wait while this one sleeps.
     async wait() {
-      while (Date.now() < until) await new Promise((r) => setTimeout(r, until - Date.now()));
+      while (Date.now() < until) await new Promise((r) => setTimeout(r, Math.max(0, until - Date.now())));
     },
     hold(ms: number) {
       until = Math.max(until, Date.now() + ms);

@@ -3,7 +3,7 @@ import type { IncomingMessage } from "node:http";
 import { INDEXES } from "../shared/market.ts";
 import { isGroup } from "../shared/industry.ts";
 import { MEASURES } from "../shared/measures.ts";
-import { search } from "../shared/search.ts";
+import { infoOf, searchAll } from "../shared/funds.ts";
 import { checkSent } from "./alert-check.ts";
 import { alertQuotes } from "./alerts.ts";
 import { HttpError } from "./fetch.ts";
@@ -12,15 +12,16 @@ import { groupRows, groupsDay } from "./groups.ts";
 import { intraday, readEvery } from "./intraday.ts";
 import { lists } from "./list-routes.ts";
 import { live, readRequest } from "./live.ts";
-import { screenStocks, values } from "./measures.ts";
+import { missing, screenStocks, values } from "./measures.ts";
 import { news } from "./news.ts";
 import { own, ownItem } from "./own-routes.ts";
 import { owners } from "./owners.ts";
 import { onPastDay } from "./past-routes.ts";
-import { figureStatus, priceStatus, ranks, status, storedIndex } from "./refresh.ts";
+import { homeTimes } from "./ready-times.ts";
+import { figureStatus, priceStatus, ranks, status, storedDays, storedIndex } from "./refresh.ts";
 import { market, report } from "./reports.ts";
 import type { Person } from "./sessions.ts";
-import { figures, known, measured, numbers, ratedOf, row } from "./stock.ts";
+import { figures, funds, known, measured, numbers, ratedOf, row, traded } from "./stock.ts";
 import { allSymbols } from "./symbols.ts";
 import { history } from "./yahoo.ts";
 
@@ -43,7 +44,7 @@ export async function body(req: IncomingMessage): Promise<unknown> {
 
 async function find(text: string) {
   const indexes = INDEXES.map(({ symbol, name }) => ({ symbol, name, exchange: "index" }));
-  return search([...indexes, ...(await allSymbols())], text);
+  return searchAll([...indexes, ...(await allSymbols())], (await funds()).map(infoOf), text);
 }
 
 /** Until every stock is there, the groups may still change. */
@@ -61,10 +62,10 @@ const GENERAL: Record<string, (request: Request) => unknown> = {
   "company-ratings": () => ranks().grades,
   status,
   measures: () => MEASURES,
-  screen: async ({ req }) => screenStocks(await body(req), ranks()),
+  screen: async ({ req }) => ({ ...screenStocks(await body(req), ranks()), ...missing(await priceStatus()) }),
   values: async ({ req }) => values(await body(req), ranks()),
   live: async ({ req }) => live(readRequest(await body(req))),
-  market: async () => market(await priceStatus()),
+  market: async () => ({ ...market(await priceStatus()), times: homeTimes() }),
   groups: async () => ({ groups: groupRows(), asOf: groupsDay(), complete: await complete() }),
   watch: ({ req, query, person }) => lists(req, person, undefined, query),
   own: ({ req, query, person }) => own(req, person, query, () => body(req)),
@@ -77,14 +78,16 @@ const ABOUT: Record<string, (arg: string, request: Request) => unknown> = {
   owners,
   /** `since`, in seconds, leaves out the bars before it, for the page's once-a-minute look. */
   intraday: async (symbol, { query }) => {
-    const answer = await intraday(await known(symbol), readEvery(query.get("every")));
+    const answer = await intraday(await traded(symbol), readEvery(query.get("every")));
     const since = Number(query.get("since"));
     return { ...answer, bars: answer.bars.filter((b) => b.at >= since) };
   },
 };
 
+/** The same, for whatever has prices. */
+const OF_TRADED: Record<string, (symbol: string) => unknown> = { news, history, row };
 /** The same, for a stock or an index that has to exist. */
-const OF_SYMBOL: Record<string, (symbol: string) => unknown> = { news, industry: (symbol) => inGroup(symbol, ranks()), history, row };
+const OF_SYMBOL: Record<string, (symbol: string) => unknown> = { industry: (symbol) => inGroup(symbol, ranks()) };
 /** The same, for a stock only. */
 const OF_STOCK: Record<string, (symbol: string) => unknown> = {
   company: numbers,
@@ -96,7 +99,7 @@ const OF_STOCK: Record<string, (symbol: string) => unknown> = {
 const from = <T>(routes: Record<string, T>, name: string) => (Object.hasOwn(routes, name) ? routes[name] : undefined);
 
 /** Every first part of an address under /api. */
-export const NAMES = [GENERAL, ABOUT, OF_SYMBOL, OF_STOCK].flatMap(Object.keys);
+export const NAMES = [GENERAL, ABOUT, OF_TRADED, OF_SYMBOL, OF_STOCK].flatMap(Object.keys);
 
 /** `person` is null for a visitor who hasn't signed in, never for the app on one's own computer. */
 export async function api(req: IncomingMessage, url: URL, person: Person | null): Promise<unknown> {
@@ -113,7 +116,9 @@ export async function api(req: IncomingMessage, url: URL, person: Person | null)
   if (name === "own") return ownItem(req, person, { kind: arg, item: item ?? "" }, () => body(req));
   const route = from(ABOUT, name);
   if (route) return route(arg, request);
-  if (isGroup(arg) && name === "history") return groupHistory(arg, await storedIndex(false));
+  if (isGroup(arg) && name === "history") return groupHistory(arg, await storedDays(await storedIndex(false)));
+  const ofTraded = from(OF_TRADED, name);
+  if (ofTraded) return ofTraded(await traded(arg));
   const symbol = await known(arg);
   const ask = from(OF_SYMBOL, name) ?? (symbol.startsWith("^") ? undefined : from(OF_STOCK, name));
   if (!ask) throw new HttpError(404, "Not found");

@@ -19,7 +19,8 @@ with its assumptions, is `scripts/day-cost.ts`; `node scripts/day-cost.ts` print
 
 Run `npm run speed:page` with Chromium installed. It uses a fresh profile at 1440×900 and an
 isolated local server with made-up prices (505 weekdays per stock) and company filings.
-No market download is needed. The first stock loads before timing starts. Fifty ArrowDown
+No market download is needed. After the first stock loads, the test waits four seconds
+to let startup work and the deferred panel script finish. Fifty ArrowDown
 events then go to fifty distinct stocks in list order, one every 200 ms.
 
 Each clock starts at the scheduled key time, so a busy page cannot improve its score by
@@ -31,6 +32,10 @@ of 50 times, counting missing views last.
 
 The command fails below 48 charts or 48 sets of figures within 50 ms.
 Run separately from CI and other jobs because machine load affects both times.
+The command prints the one-minute system load and available CPU count before and after
+the switches. Windows does not provide this load average. A one-minute average can hide
+short bursts of work, so repeat the run on a quiet machine before comparing changes.
+Earlier runs without the four-second pause included more startup work.
 
 ## First visit, offline return and live prices
 

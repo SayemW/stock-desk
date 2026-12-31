@@ -31,8 +31,10 @@ after(() => { server.close(); server.closeAllConnections(); });
 process.env.DATA_DIR = folder;
 process.env.PUBLISHED = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 const { covered, lateSince, publishedRanks, publishedState, updatePublished } = await import("../src/server/published.ts");
+const { stocksOf } = await import("../src/server/measures.ts");
 const { openOn } = await import("../src/server/found-splits.ts");
 const { allCompanies } = await import("../src/server/companies.ts");
+const { adjustedOf } = await import("../src/server/adjusted.ts");
 const { allBars } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
 const { readLists } = await import("../src/server/watchlists.ts");
@@ -115,11 +117,36 @@ test("a newer day replaces everything at once, and lists stay", async () => {
   assert.throws(() => db.exec("INSERT INTO companies (symbol, outcome, checked_at) VALUES ('BBB', 'ok', 1)"), /UNIQUE/);
 });
 
+test("the groups' ranks go in and out with the published ratings, and an older build has none", async () => {
+  const at = Date.parse("2026-12-23T18:00:00Z");
+  assert.equal(publishedRanks(at)!.groups, undefined);
+  const groups = { groups: [{ name: "Chips", rank: 1, before: 4 }], of: { AAA: 0 } };
+  publish("2026-12-22", { companies: companies("new"), ratings: Buffer.from(JSON.stringify({ ...JSON.parse(String(ratings(2, "2026-12-22"))), groups })) });
+  assert.equal(await updatePublished(), true);
+  const found = publishedRanks(at)!;
+  assert.deepEqual(found.groups!.get("AAA"), { name: "Chips", rankBefore: 4, group: { rank: 1, of: 1, stocks: 1, score: null } });
+  const read = stocksOf(found, { stocks: new Map([["AAA", { symbol: "AAA", name: "", series: { time: ["2026-12-22"] }, values: {} } as never]]), snapshot: { asOf: null, updated: null } });
+  assert.deepEqual(["groupName", "groupRank", "groupCount", "groupRankGain", "groupStocks", "groupReturn"].map((id) => read.value(0, id)), ["Chips", 1, 1, 3, 1, null]);
+});
+
 test("jumps that the build couldn't explain come along", async () => {
   const found = { splits: [], open: [{ symbol: "AAA", date: "2026-12-22", jump: 30, until: "9999-12-31" }] };
   publish("2026-12-22", { companies: companies("new"), ratings: Buffer.from(JSON.stringify({ ...JSON.parse(String(ratings(2))), found })) });
   assert.equal(await updatePublished(), true);
   assert.deepEqual(openOn("2026-12-22"), ["AAA"]);
+});
+
+test("adjusted earnings come along into their own table, and the ratings are kept without them", async () => {
+  const quarter = ["2026-09-30", "2026-11-01", 1.5, 1.25, "https://www.sec.gov/Archives/edgar/data/1/2/x.htm"];
+  const adjusted = { AAA: { asOf: "2026-12-22", splits: [], quarters: [quarter], older: [], years: [], growth: null } };
+  publish("2026-12-22", { companies: companies("new"), ratings: Buffer.from(JSON.stringify({ ...JSON.parse(String(ratings(2))), adjusted })) });
+  assert.equal(await updatePublished(), true);
+  assert.deepEqual([adjustedOf("AAA")!.quarters[0]!.now, combined()], [1.5, 2]);
+  assert.doesNotMatch(String(db.prepare("SELECT ratings FROM published").get()!.ratings), /adjusted/);
+  // A later build that has none, as one from before: what is here stays.
+  publish("2026-12-23", { companies: companies("newer"), ratings: ratings(3) });
+  assert.equal(await updatePublished(), true);
+  assert.equal(adjustedOf("AAA")!.quarters[0]!.now, 1.5);
 });
 
 test("the same build again costs one small request", async () => {

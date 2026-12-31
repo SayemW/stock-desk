@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { History } from "../src/shared/types.ts";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "stock-desk-"));
-const { allBars, bulkStatus, covers, download } = await import("../src/server/bulk.ts");
+const { allBars, bulkStatus, covers, download, freshSince } = await import("../src/server/bulk.ts");
 const { db } = await import("../src/server/db.ts");
 const { HttpError } = await import("../src/server/fetch.ts");
 
@@ -69,4 +69,39 @@ test("counting the stocks doesn't read through their prices", () => {
   const plan = (sql: string) => String(db.prepare(`EXPLAIN QUERY PLAN ${sql}`).get()!.detail);
   assert.match(plan("SELECT symbol, outcome, fetched_at FROM prices"), /COVERING INDEX/);
   assert.match(plan("SELECT symbol FROM prices WHERE reading IS NOT 1"), /COVERING INDEX/);
+});
+
+test("prices from before a session's are final are fetched again then", async () => {
+  const at = (time: string) => Date.parse(`2026-12-${time}:00Z`), iso = (now: number) => new Date(freshSince(now)).toISOString();
+  // New York trades until 21:00 UTC, and until 18:00 on the 24th.
+  assert.equal(iso(at("23T20:59")), "2026-12-23T08:59:00.000Z");
+  assert.equal(iso(at("23T22:14")), "2026-12-23T10:14:00.000Z");
+  assert.equal(iso(at("23T22:15")), "2026-12-23T22:15:00.000Z", "those from right after the close go too");
+  assert.equal(iso(at("24T19:15")), "2026-12-24T19:15:00.000Z");
+  assert.equal(iso(at("26T15:00")), "2026-12-26T03:00:00.000Z", "no session since");
+});
+
+test("told to slow down, it says when it goes on", async () => {
+  let isSlow = true;
+  const held: number[] = [], begun = Date.now();
+  await download(["HELD"], async (symbol) => {
+    if (isSlow) {
+      isSlow = false;
+      throw new HttpError(429, "slow down");
+    }
+    return history(symbol);
+  }, { pause: 50, held: (error, until) => { assert.ok(error instanceof HttpError); held.push(until - begun); } });
+  assert.equal(held.length, 1);
+  assert.ok(held[0]! >= 50 && held[0]! < 5000);
+});
+
+test("over a weekend Friday's prices are the newest there can be", (t) => {
+  const monday = Date.parse("2026-12-21T13:00:00Z");
+  t.mock.method(Date, "now", () => monday);
+  db.exec("DELETE FROM prices");
+  const at = (time: string) => db.prepare("INSERT OR REPLACE INTO prices (symbol, outcome, bars, fetched_at) VALUES ('AAA', 'ok', '[]', ?)").run(Date.parse(time));
+  at("2026-12-18T23:00:00Z");
+  assert.equal(bulkStatus(["AAA"], false).complete, true);
+  at("2026-12-18T21:30:00Z");
+  assert.equal(bulkStatus(["AAA"], false).complete, false, "asked for before they were final");
 });

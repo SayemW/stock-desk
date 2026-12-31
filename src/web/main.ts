@@ -1,25 +1,26 @@
 import { backToPlace } from "./place.ts";
-import { percentChange } from "../shared/series.ts";
+import { changeOf } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
-import { pricesAsOf, type LiveAnswer } from "../shared/live.ts";
+import { newestAt, type LiveAnswer } from "../shared/live.ts";
 import { isGroup } from "../shared/industry.ts";
 import type { Market } from "../shared/types.ts";
 import { startAccount } from "./account.ts";
 import { areNear, fetchAhead } from "./files.ts";
-import { likely, makeAhead, onRest } from "./ahead.ts";
+import { likely, makeAhead, makePace, onRest } from "./ahead.ts";
 import { makeAlerts } from "./alerts.ts";
 import { api } from "./api.ts";
-import { loadAhead, mayBeginAnew } from "./build.ts";
+import type { Known } from "./arriving.ts";
+import { loadAhead, loadLater, mayBeginAnew } from "./build.ts";
 import { FRAMES, makeTimeframes } from "./arrangement.ts";
 import { NAMES, type ChartType } from "./chart-type.ts";
 import { makeChart } from "./chart.ts";
 import { $ } from "./dom.ts";
 import { makeFlags } from "./flags.ts";
-import { dayText, el } from "./format.ts";
+import { setIcon } from "./icons.ts";
 import { hearOtherTabs, own } from "./keep.ts";
 import { expect, forget, getGroups, getHistory, getWhole } from "./kept.ts";
-import { startLive } from "./live.ts";
-import { makeLayouts, type Arrangement } from "./layouts.ts";
+import { newestOf, startLive } from "./live.ts";
+import type { Arrangement } from "./layouts.ts";
 import { makeLists } from "./lists.ts";
 import { makeMenu } from "./menu.ts";
 import { later, makePanels } from "./panels.ts";
@@ -28,14 +29,14 @@ import { offerPatternReports, patternPanels } from "./patterns.ts";
 import { makePastBar } from "./past-bar.ts";
 import { addressOf, pastDay, readAddress } from "./past.ts";
 import { makePlayer } from "./player.ts";
-import { setupPrinting } from "./print.ts";
-import { followRankings, NONE, type Late, type Rankings } from "./rankings.ts";
+import { followRankings, NONE, type Rankings } from "./rankings.ts";
 import { makeReports } from "./reports.ts";
 import { makeRowActions } from "./row-actions.ts";
 import { makeRowLoader } from "./row-loader.ts";
 import { findSymbols, makeSearchBox } from "./search-box.ts";
 import { StockView } from "./stock-view.ts";
 import { makeTable } from "./table.ts";
+import { first } from "./table-cells.ts";
 import { makeTree } from "./tree.ts";
 
 // Before the chart, which is drawn as big as its place is.
@@ -46,14 +47,15 @@ void startAccount();
 
 let rankings = NONE;
 
-const ahead = makeAhead(fetchAhead);
+const ahead = makeAhead(fetchAhead), paceOf = makePace();
 /** Which way someone went through the table last. */
 let going = 1;
 /** Fetches what is likely to be opened next. Online each stock counts for the person, so whole lists only at home. */
 function lookAhead() {
   // Indexes and industry groups come from other files.
   const order = table.ordered.map((row) => row.symbol).filter((symbol) => !symbol.startsWith("^"));
-  if (!pastDay()) ahead.want(likely(order, stock.symbol, going, { ahead: 20, behind: 5, whole: areNear() ? 100 : 0 }));
+  const { ahead: far, enough } = paceOf(stock.symbol);
+  if (!pastDay()) ahead.want(likely(order, stock.symbol, going, { ahead: far, behind: 5, whole: areNear() ? 100 : 0 }), enough);
 }
 
 /** Chosen by hand, which stops the player. */
@@ -87,7 +89,7 @@ const panels = makePanels($("#strip"), $("#panel"), [
   later({ id: "technical", title: "Technical" }, (all) => all.technicalPanel()),
   later({ id: "news", title: "News", symbolOnly: true }, (all) => all.newsPanel((symbol, days) => chart.setNews(symbol, days))),
   later({ id: "notes", title: "Notes", symbolOnly: true }, (all) => all.notesPanel(player.stop)),
-  later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open })),
+  later({ id: "market", title: "Market", general: true }, (all) => all.marketPanel({ prices: getHistory, market: () => api<Market>("market"), open, live: (also) => live.also(also) })),
 ]);
 const flags = makeFlags();
 const table = makeTable($<HTMLTableElement>("#tablewrap table"), (symbol) => void stock.select(symbol), flags);
@@ -100,13 +102,18 @@ const stock = new StockView({
   chosen(symbol) {
     table.select(symbol);
     lists.showKeep();
-    live.refresh();
+    live.opened();
+    streamOther();
+  },
+  moved(history) {
+    panels.moved(history);
+    if (!pastDay()) alerts.moved(history.symbol, history.bars);
   },
   priced({ symbol, bars, fetchedAt }) {
     lookAhead();
     if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);
-    const last = bars.at(-1), previous = bars.at(-2);
-    if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: previous ? percentChange(last.close, previous.close) : null, whole: last.partial ? undefined : last });
+    const last = bars.at(-1);
+    if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: changeOf(last, bars.at(-2)), whole: last.partial ? undefined : last });
   },
 });
 const lists = makeLists({
@@ -121,13 +128,15 @@ const lists = makeLists({
   chosen: () => reports.close(),
 });
 offerPatternReports($<HTMLSelectElement>("#reports"));
-const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title"), (found, column) => {
-  player.stop();
+const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title"), (found, column, again) => {
+  if (!again) player.stop();
   rows.cancel();
-  table.setRows(found, column);
-  table.select(stock.symbol);
+  table.setRows(found, column, again);
+  if (!again) table.select(stock.symbol);
 }, lists.open, {
-  flagged() {
+  flagged(again) {
+    // The same stocks, whose figures the table fetches anew by itself.
+    if (again) return $("#report-title").textContent!;
     const symbols = flags.all();
     player.stop();
     rows.cancel();
@@ -137,13 +146,13 @@ const reports = makeReports($<HTMLSelectElement>("#reports"), $("#report-title")
     void table.unmeasured().then((missing) => { if (reports.showing("flagged")) void rows.load(missing); });
     return symbols.length ? "All flagged stocks" : "No flags yet: keys 1 to 5 flag the open stock";
   },
-  async "all-groups"() {
-    player.stop();
+  async "all-groups"(again) {
+    if (!again) player.stop();
     rows.cancel();
     const { groups, complete } = await getGroups();
     if (!reports.showing("all-groups")) return "";
-    table.setGroups(groups.map((group) => ({ symbol: group.symbol, name: group.name, values: { ...group, group: group.name } })));
-    table.select(stock.symbol);
+    table.setGroups(groups.map((group) => ({ symbol: group.symbol, name: group.name, values: { ...group, group: group.name } })), again);
+    if (!again) table.select(stock.symbol);
     return complete ? "" : "Partial: the download isn't complete, so ranks may change";
   },
 });
@@ -155,33 +164,38 @@ const rowActions = makeRowActions($("#tablewrap"), {
 });
 table.picks.changed = rowActions.show;
 
-/** When the prices on the screen are from; "" until one has moved, as all weekend. */
-let livePrices = "";
-function sayAsOf() {
-  const { day } = rankings;
-  $("#asof").textContent = [livePrices && `Prices ${livePrices}`, day && `${livePrices ? "ratings" : "Ratings"} ${dayText(day)}`].filter(Boolean).join(" · ");
-}
+/** How the data stands, and when the newest price traded, for the top bar once what draws it is here. */
+let known: Known | undefined, newest = 0, tellStatus = () => {};
 
-function setRankings(next: Rankings, progress: string, late?: Late | null) {
+function setRankings(next: Rankings, progress: string, now?: Known) {
   const newer = next.day !== null && next.day !== rankings.day;
+  // Also the same day's once more, after closes were asked for again. Where files of a night are read, "new-night" says it.
+  const isFollowed = now?.busy === false && (newer || known?.busy === true);
   rankings = next;
+  first.on = /first|behind|days/.test(next.prices?.arriving?.what ?? "");
   $("#download").textContent = progress;
-  $("#late").textContent = late ? `Data of ${dayText(late.day)}` : "";
-  $("#late").title = late?.text ?? "";
-  sayAsOf();
+  known = now;
+  tellStatus();
   panels.refresh("technical");
   // The groups are worked out along with the ratings: just after the start there are none yet.
   if (newer) panels.refresh("industry");
-  if (newer && reports.showing("all-groups")) void reports.run();
+  if (isFollowed) reports.follow();
   stock.setRankings(next);
   table.setScores(next.scores);
 }
 
-function showLive(answer: LiveAnswer) {
-  stock.update(answer);
-  table.setLive(answer.quotes);
-  livePrices = pricesAsOf(answer);
-  sayAsOf();
+/** For when another stock is open. */
+let streamOther = () => {};
+
+function showLive(answer: LiveAnswer, asked: string | null) {
+  stock.update(answer, asked);
+  // The open stock may have traded since.
+  showQuotes({ ...answer, quotes: { ...answer.quotes, ...stock.quote() } });
+}
+function showQuotes(answer: Pick<LiveAnswer, "phase" | "quotes">) {
+  table.setLive(newestOf(answer.quotes));
+  newest = newestAt(answer, newest);
+  tellStatus();
 }
 
 const typing = (target: EventTarget | null) =>
@@ -225,8 +239,9 @@ document.addEventListener("new-night", () => {
   ahead.forget();
   lookUpRankings(true);
   void table.refresh();
+  reports.follow();
   // The live price goes on top of the new prices.
-  void stock.renew().then(live.refresh);
+  void stock.renew().then(live.opened).then(live.refresh);
   panels.refresh(panels.opened());
 });
 
@@ -237,12 +252,14 @@ function onAnotherDay(stepped: boolean) {
   forget();
   rows.cancel();
   table.clear();
-  livePrices = "";
+  newest = 0;
   // Going from day to day is one step for the browser's Back button.
   const written = readAddress(location.hash).day === pastDay();
   if (stock.symbol && !written) history[stepped && pastDay() ? "replaceState" : "pushState"](null, "", "#" + addressOf(stock.symbol));
   lookUpRankings();
   if (stock.symbol) void stock.again();
+  // While the page showed a past day nothing could be asked. The open stock is, as it's opened anew.
+  if (!pastDay()) live.refresh();
   panels.redraw();
   if (reports.showing()) void reports.run();
   else lists.open();
@@ -266,13 +283,6 @@ function arrange({ parts, panel, timeframe, type, indicators, columns }: Arrange
   table.configure(columns);
 }
 
-function exportCsv() {
-  const file = new Blob(["\uFEFF", table.csv()], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(file);
-  el("a", "", { href: url, download: `stock-desk${pastDay() ? `-${pastDay()}` : ""}.csv` }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
-
 // Choosing a stock writes the address too, so only one typed or followed there is new.
 async function onAddress() {
   const { symbol, day } = readAddress(location.hash);
@@ -283,24 +293,27 @@ async function onAddress() {
   if (symbol !== stock.symbol) void stock.select(symbol);
 }
 
-const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: () => table.visible().filter((symbol) => !isGroup(symbol)), show: showLive });
+const live = startLive({ open: () => (isGroup(stock.symbol) ? "" : stock.symbol), rows: (more) => table.visible(more * going).filter((symbol) => !isGroup(symbol)), show: showLive });
 makeTree({
   root: $("#tree"), name: $("#table-name"), lists: lists.picker, reports: $<HTMLSelectElement>("#reports"),
   actions: lists, summary: $<HTMLButtonElement>("#rule-summary"),
 });
-makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open);
+makeSearchBox($<HTMLInputElement>("#search input"), $("#search ul"), open, (symbols) => { if (!pastDay()) ahead.now(symbols); });
+let lastError: unknown;
+window.addEventListener("error", event => { lastError = event.error; });
+window.addEventListener("unhandledrejection", event => { lastError = event.reason; });
+$("#bug").onclick = $("#report-bug").onclick = () => {
+  void loadLater().then(({ reportBug }) => reportBug({
+    symbol: isGroup(stock.symbol) ? "" : stock.symbol, frame: frames.inUse(), day: pastDay() ?? rankings.day,
+    online: own.person !== null, error: lastError,
+  })).catch(() => alert("Could not open the bug report. Please try again."));
+};
 makeMenu("#more-button", "#more");
 makeMenu("#table-button", "#table-menu");
-document.addEventListener("arrangement-changed", makeLayouts($("#table-menu"), {
-  known: {
-    panel: ["", ...panels.ids], timeframe: FRAMES.map(String), type: NAMES,
-  },
-  now: arrangement, arrange,
-}));
-$("#export-csv").onclick = exportCsv;
-setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
+$("#export-csv").onclick = () => void loadLater().then(({ saveCsv }) => saveCsv(table.rows(), table.fields, pastDay()), () => alert("The server didn't answer. Please try again."));
+setIcon($("#print-chart"), "print", "Print the chart as it stands, with its header, on one page");
 document.addEventListener("keydown", onKey);
-document.addEventListener("visible-rows-changed", live.refresh);
+document.addEventListener("visible-rows-changed", live.scrolled);
 document.addEventListener("visible-rows-changed", lookAhead);
 onRest($("#tablewrap"), (on) => on.closest("tr")?.dataset.symbol, (symbol) => { if (!pastDay() && !symbol.startsWith("^")) ahead.now([symbol]); });
 onRest($("#tree"), (on) => on.closest<HTMLElement>("[data-opens]")?.dataset.opens, (opens) => {
@@ -320,4 +333,21 @@ if (asked.symbol) void stock.select(asked.symbol);
 reports.reopen();
 const watched = await lists.load();
 if (!stock.symbol) void stock.select(watched[0] ?? "AAPL");
-loadAhead();
+loadAhead(({ makeLayouts, makeLegendRoom, makeStatus, setupPrinting, showAppUpdate, startTrades }) => {
+  document.addEventListener("arrangement-changed", makeLayouts($("#table-menu"), {
+    known: {
+      panel: ["", ...panels.ids], timeframe: FRAMES.map(String), type: NAMES,
+    },
+    now: arrangement, arrange,
+  }));
+  makeLegendRoom();
+  void chart.complete();
+  showAppUpdate();
+  const say = makeStatus($("#late"));
+  (tellStatus = () => say(known, newest))();
+  setupPrinting({ table: () => table.whole(), chart: (by) => chart.picture(by), hold: chart.hold });
+  streamOther = startTrades({
+    open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),
+    rows: table.visible, live, stock, outside: stock.outside, show: (quotes) => showQuotes({ phase: "open", quotes }),
+  });
+});

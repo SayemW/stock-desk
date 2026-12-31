@@ -9,23 +9,22 @@ header h1 a { display: flex; gap: 8px; align-items: center; color: inherit; text
 #search ul { position: absolute; z-index: 10; top: 100%; left: 0; width: 360px; margin: 2px 0 0; padding: 0; list-style: none; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
 #search li { display: flex; gap: 8px; padding: 4px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; }
 #search li b { width: 52px; flex: none; }
+#search li span { overflow: hidden; text-overflow: ellipsis; }
+#search li small { margin-left: auto; color: var(--dim); }
 #search li[aria-selected="true"] { background: var(--pick); }
 #timeframes { display: flex; gap: 2px; }
 #timeframes > button:not([aria-pressed="true"]), #today, #more-button { border-color: transparent; background: none; }
 #timeframes > button:hover:not([aria-pressed="true"], :disabled), #today:hover, #more-button:hover { background: var(--panel); }
 #timeframes > button:disabled { opacity: 0.45; cursor: default; }
 #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--down); }
-/* Older data than there should be by now: in the bar itself, as nobody looks for that in a menu. */
-#late { padding: 2px 8px; border: 1px solid #b8952a; border-radius: 3px; background: #f3d774; color: var(--ink); font-variant-numeric: tabular-nums; }
-#late:empty { display: none; }
 #today { font-variant-numeric: tabular-nums; }
 #today:empty { visibility: hidden; }
 #more-button { position: relative; font-size: 16px; line-height: 1; padding: 4px 9px; }
 /* A download is under way, or something else that the menu tells. */
 header:has(#download:not(:empty)) #more-button::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #more { max-width: 280px; }
-#download, #asof, #no-advice { color: var(--dim); font-variant-numeric: tabular-nums; white-space: normal; }
-#download:empty, #asof:empty { display: none; }
+#download, #no-advice { color: var(--dim); font-variant-numeric: tabular-nums; white-space: normal; }
+#download:empty { display: none; }
 
 /* A past day: the date turns yellow, with the way back beside it. */
 #past, #past form { display: flex; gap: 6px; align-items: center; }
@@ -36,32 +35,50 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 .past #today, .past #today:hover { background: #f3d774; border-color: #b8952a; color: var(--ink); font-weight: 600; }
 
 #masthead { flex: none; height: 54px; display: flex; gap: 28px; align-items: center; padding: 0 12px; overflow: hidden; border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
-#company { flex: 1; min-width: 0; }
+#company { flex: 1; min-width: 190px; }
 #title, #group { overflow: hidden; text-overflow: ellipsis; }
 #title { font-size: 20px; line-height: 26px; }
 #group { height: 17px; font-size: 12px; line-height: 17px; color: var(--dim); }
-#facts { flex: none; display: flex; gap: 24px; font-size: 12px; line-height: 16px; }
-#facts dl { margin: 0; width: 214px; }
-#facts dl:last-child { width: 278px; }
+/* Without room for all, whole columns go: they wrap to a line that is out of sight. */
+#facts { flex: 0 1 auto; min-width: 0; height: 48px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 24px; font-size: 12px; line-height: 16px; }
+#facts dl { margin: 0; width: 230px; min-height: 48px; }
+#facts dl:last-child { width: 300px; }
 #facts dl > div { display: flex; justify-content: space-between; gap: 12px; }
-#facts dt { color: var(--dim); }
+#facts dt { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
 #facts dd { margin: 0; font-weight: 600; }
-/* As wide as most prices need, so that the figures beside it stay where they are. The line below is for the price outside regular trading, and keeps its place without one. */
-#last { flex: none; min-width: 262px; }
-#last div { display: flex; gap: 10px; align-items: baseline; justify-content: flex-end; }
-#last div + div { gap: 6px; height: 16px; font-size: 12px; line-height: 16px; color: var(--dim); }
-#last strong { color: var(--ink); }
-#last b { font-size: 26px; line-height: 30px; }
-#last div:first-child span { font-size: 15px; font-weight: 600; }
+/* Two blocks of the same kind: the price outside regular trading, and the last one of it. As wide as most prices need, so that what's beside them stays where it is. */
+#last { flex: none; display: flex; gap: 16px; }
+#last > div { min-width: 215px; padding-left: 12px; border-left: 1px solid var(--line); }
+#last > div:empty { border-color: transparent; }
+#last > [hidden] { display: none; }
+#last div div { display: flex; gap: 8px; align-items: baseline; }
+#last :is(b, strong) { font-size: 24px; line-height: 28px; font-weight: 700; }
+#last span { font-size: 13px; font-weight: 600; }
+#last small { display: block; height: 16px; font-size: 12px; line-height: 16px; color: var(--dim); }
 
 /* Less room: a long name takes two smaller lines, in the same height. */
 @media (max-width: 1300px) {
-  #masthead, #facts { gap: 16px; }
+  #masthead { gap: 16px; }
+  #facts { column-gap: 16px; }
   #title { font-size: 15px; line-height: 17px; max-height: 34px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
 
 @media (max-width: 760px) {
   body > header, #masthead { height: auto; flex-wrap: wrap; padding: 6px 10px; }
   #masthead { gap: 6px 20px; }
-  #company { flex-basis: 100%; }
+  #company, #facts { flex-basis: 100%; }
+  #facts { justify-content: flex-start; }
+  /* Side by side on a phone, and below each other where even that is too wide. */
+  #last { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; gap: 4px 12px; }
+  #last > div { min-width: 0; padding-left: 8px; }
+  #last > div:empty { display: none; }
+  #last > div:first-child { padding-left: 0; border-left: 0; }
+  #last :is(b, strong) { font-size: 20px; }
+  #last span { font-size: 12px; }
+  #last small { font-size: 11px; }
+  #last div div { gap: 6px; }
 }
+
+.report-actions { display: flex; align-items: center; gap: 4px; }
+#bug { display: grid; place-items: center; padding: 5px; background: transparent; border-color: transparent; }
+#bug:hover { color: var(--accent); background: var(--panel); }

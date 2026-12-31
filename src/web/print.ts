@@ -1,17 +1,21 @@
 // What goes on paper: the whole table, or the chart with its header on one page. It's put together
 // when printing starts, by a button or by the browser, and taken away afterwards.
+import { holdSize, pictureOf, type OnPaper } from "./chart-picture.ts";
+import { printedAsOf } from "./data-status.ts";
 import { $ } from "./dom.ts";
-import { el } from "./format.ts";
-import { setIcon } from "./icons.ts";
+import { newYork } from "../shared/calendar.ts";
+import { dayText, el } from "./format.ts";
 
 interface Sources {
   /** Every row of the table as it stands. */
   table(): HTMLTableElement;
   /** The chart as it stands. */
-  chart(): HTMLCanvasElement;
+  chart(by: OnPaper): HTMLCanvasElement;
   /** Whether the chart on the screen has to keep its size, whatever happens to its place. */
-  hold(on: boolean): void;
+  hold(on: boolean, by: OnPaper): void;
 }
+
+const ON_PAPER: OnPaper = { holdSize, pictureOf };
 
 /** The width in pixels of the narrower usual sheet, Letter on its side, within its margins. */
 const SHEET = 980;
@@ -26,10 +30,10 @@ function copy(selector: string) {
   return part;
 }
 
-function chartSheet(chart: () => HTMLCanvasElement): HTMLElement[] {
+function chartSheet(chart: Sources["chart"]): HTMLElement[] {
   // Then the chart on the screen is still that of the stock or the day before.
   if ($("#chartside").classList.contains("waiting")) return [copy("#masthead"), el("p", "The chart wasn't there yet. Please print again.")];
-  const picture = chart();
+  const picture = chart(ON_PAPER);
   return [copy("#masthead"), copy("#legend"), picture];
 }
 
@@ -38,8 +42,8 @@ function tableSheet(table: () => HTMLTableElement): HTMLElement[] {
   const list = $<HTMLSelectElement>("#lists").selectedOptions[0]?.text ?? "";
   const title = report ? $("#report-title").getAttribute("aria-label") ?? "" : `${list}: ${$("#row-count").textContent}`;
   // The prices' time alone doesn't say of which day it is.
-  const printed = `Printed ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
-  return [el("h2", title), el("p", [printed, $("#asof").textContent].filter(Boolean).join(" · ")), table()];
+  const printed = `Printed ${dayText(newYork(Date.now()).day)}`;
+  return [el("h2", title), el("p", [printed, printedAsOf()].filter(Boolean).join(" · ")), table()];
 }
 
 export function setupPrinting({ table, chart, hold }: Sources) {
@@ -56,7 +60,7 @@ export function setupPrinting({ table, chart, hold }: Sources) {
   };
   window.addEventListener("beforeprint", () => {
     clear();
-    hold(true);
+    hold(true, ON_PAPER);
     // Printed from the browser's menu, it's what has more of the window.
     const what = asked ?? ($("#bottom").offsetHeight > $("#top").offsetHeight ? "table" : "chart");
     paper = el("div", "", { id: "paper", class: what });
@@ -67,9 +71,8 @@ export function setupPrinting({ table, chart, hold }: Sources) {
   });
   window.addEventListener("afterprint", () => {
     clear();
-    hold(false);
+    hold(false, ON_PAPER);
   });
   $("#print-table").onclick = print("table");
-  setIcon($("#print-chart"), "print", "Print the chart as it stands, with its header, on one page");
   $("#print-chart").onclick = print("chart");
 }

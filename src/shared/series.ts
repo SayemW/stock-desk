@@ -1,4 +1,5 @@
 import type { Bar, Period } from "./types.ts";
+import { hasVolume, NOT_KNOWN, shares } from "./volume.ts";
 
 export type Timeframe = "D" | "W" | "M";
 
@@ -10,23 +11,25 @@ function bucket(day: string, timeframe: "W" | "M"): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Weekly or monthly bars from daily ones. Each is dated by its last trading day. */
+/** Weekly or monthly bars from daily ones. Each is dated by its last trading day. With a day whose volume isn't known, theirs isn't either. */
 export function aggregate(daily: Bar[], timeframe: Timeframe): Bar[] {
   if (timeframe === "D") return daily;
   const out: Bar[] = [];
-  let key = "";
+  let key = "", isKnown = true;
   for (const bar of daily) {
     const k = bucket(bar.time, timeframe);
     const last = out.at(-1);
     if (!last || k !== key) {
       out.push({ ...bar });
       key = k;
+      isKnown = hasVolume(bar);
     } else {
       last.time = bar.time;
       last.high = Math.max(last.high, bar.high);
       last.low = Math.min(last.low, bar.low);
       last.close = bar.close;
-      last.volume += bar.volume;
+      isKnown &&= hasVolume(bar);
+      last.volume = isKnown ? last.volume + bar.volume : NOT_KNOWN;
       if (bar.partial) last.partial = true;
     }
   }
@@ -43,6 +46,12 @@ export function sma(values: number[], length: number): (number | null)[] {
   });
 }
 
+/** The mean volume of so many bars up to each, over those whose volume is known; null until there are as many, or where none is. */
+export function averageVolume(bars: readonly Bar[], length: number): (number | null)[] {
+  const known = sma(bars.map((b) => Number(hasVolume(b))), length);
+  return sma(bars.map((b) => shares(b.volume)), length).map((volume, i) => (known[i] ? volume! / known[i] : null));
+}
+
 /** The stock's close divided by the index's on the same day; days the index lacks are left out. */
 export function relativeStrength(bars: Bar[], index: Bar[]): { time: string; value: number }[] {
   const closes = new Map(index.map((b) => [b.time, b.close]));
@@ -54,6 +63,15 @@ export function relativeStrength(bars: Bar[], index: Bar[]): { time: string; val
 
 export function percentChange(now: number, before: number): number {
   return ((now - before) / Math.abs(before)) * 100;
+}
+
+/** The close that a bar's price is compared with: Yahoo's own for today, where there is one, or else that of the bar before. */
+export const closeBefore = (bar: Pick<Bar, "closeBefore">, previous: Bar | undefined): number | null => bar.closeBefore ?? previous?.close ?? null;
+
+/** A bar's change in percent, the same wherever it stands. */
+export function changeOf(bar: Bar, previous: Bar | undefined): number | null {
+  const before = closeBefore(bar, previous);
+  return before ? percentChange(bar.close, before) : null;
 }
 
 /** Earnings against those of a year before, in percent of the size of those; from nothing there is no percentage. */
@@ -110,14 +128,14 @@ export function priceFigures(daily: Bar[]) {
   const previous = daily.at(-2);
   const day = lastFullDay(daily);
   const earlier = daily.slice(0, daily.lastIndexOf(day)).slice(-50);
-  const average = earlier.length === 50 ? earlier.reduce((s, b) => s + b.volume, 0) / 50 : null;
+  const average = averageVolume(earlier, 50).at(-1);
   const cutoff = monthsBefore(last.time, 12);
   const yearAgo = daily.findLast((b) => b.time <= cutoff);
   const high = Math.max(...daily.filter((b) => b.time >= cutoff).map((b) => b.high));
   return {
     price: last.close,
     change: previous ? percentChange(last.close, previous.close) : null,
-    volumeVsAverage: average ? percentChange(day.volume, average) : null,
+    volumeVsAverage: average && hasVolume(day) ? percentChange(day.volume, average) : null,
     offHigh: percentChange(last.close, high),
     yearChange: yearAgo ? percentChange(last.close, yearAgo.close) : null,
   };

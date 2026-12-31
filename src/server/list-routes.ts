@@ -4,7 +4,7 @@ import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { checkMeant, signInFirst } from "./meant-for.ts";
 import type { Person } from "./sessions.ts";
-import { known } from "./stock.ts";
+import { traded } from "./stock.ts";
 import { SYMBOL, symbolsIn } from "../shared/symbols.ts";
 import { createList, deleteList, readLists, putFirst, renameList, setMembers, STARTER } from "./watchlists.ts";
 
@@ -18,7 +18,7 @@ function has(owner: number, id: number) {
 /** `first` gives a list back the order it had, also with stocks that aren't traded any more. */
 async function setStocks(owner: number, id: number, symbols: string[], adding: boolean, first: boolean) {
   if (!id || !symbols.length || (first && !symbols.every((s) => SYMBOL.test(s)))) throw new HttpError(400, "Choose a list and symbol");
-  if (adding && !first) for (const symbol of symbols) await known(symbol);
+  if (adding && !first) for (const symbol of symbols) await traded(symbol);
   // The list may have been deleted in the meantime.
   has(owner, id);
   if (adding && first) putFirst(db, owner, id, symbols);

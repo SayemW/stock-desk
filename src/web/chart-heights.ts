@@ -56,19 +56,25 @@ export function topRoom(prices: number, tools: number) {
   return { bars: part(tools + LABEL, 0.15), index: part(tools + NAME, 0.05) };
 }
 
+/** How high strips were left, by their indicator: each as a part of prices and volume together. */
+const KEPT_STRIPS = "strip-heights";
+function leftHeights(): Partial<Record<string, number>> {
+  try { return (JSON.parse(own.getItem(KEPT_STRIPS) ?? "null") ?? {}) as object; }
+  catch { return {}; }
+}
+
 /** What became of the prices and the volume. */
 export interface Fitted { prices: number; volume: boolean }
 
 type Pane = IPaneApi<Time>;
 
 /**
- * Prices and volume are the first two panes; `strip` gives the figures' one, where there is one.
+ * Prices and volume are the first two panes, and the indicators' come next, which `strips` names; `strip` gives the figures' one, where there is one.
  * `fitted` is called when the prices have another height, or the volume goes or comes.
  */
-export function keepHeights(chart: IChartApi, fitted: (now: Fitted) => void, strip: () => Pane | null = () => null) {
+export function keepHeights(chart: IChartApi, fitted: (now: Fitted) => void, strips: () => string[], strip: () => Pane | null = () => null) {
   let told = "";
   let set: number[] = [];
-  let others: number[] = [];
   // From the chart's own height: the panes only follow it a frame later or two. Between them are lines of a pixel.
   const total = (panes: readonly Pane[]) => Math.max(0, chart.chartElement().clientHeight - chart.timeScale().height() - (panes.length - 1));
   const between = (panes: readonly Pane[]) => panes.slice(2).filter((pane) => pane !== strip());
@@ -76,8 +82,7 @@ export function keepHeights(chart: IChartApi, fitted: (now: Fitted) => void, str
   function fit() {
     const panes = chart.panes(), high = total(panes);
     if (panes.length < 2 || !high) return;
-    const middle = between(panes);
-    others = middle.map((_, i) => others[i] ?? USUAL);
+    const middle = between(panes), names = strips(), left = leftHeights(), others = middle.map((_, i) => left[names[i]!] ?? USUAL);
     const wanted = heights(high, { strip: strip() !== null, share: shareOf(own.getItem(KEPT)), others });
     set = panes.map((pane, i) => (i === 0 ? wanted.prices : i === 1 ? wanted.volume : pane === strip() ? wanted.strip : wanted.others[middle.indexOf(pane)]!));
     panes.forEach((pane, i) => { if (Math.abs(pane.getStretchFactor() - set[i]!) > 0.001) pane.setStretchFactor(set[i]!); });
@@ -97,7 +102,8 @@ export function keepHeights(chart: IChartApi, fitted: (now: Fitted) => void, str
     const both = now[0]! + now[1]!;
     // Of a volume that has gone there's nothing to keep.
     if (set[1]! > 1) own.setItem(KEPT, String(now[1]! / both));
-    others = between(panes).map((pane) => pane.getHeight() / both);
+    const names = strips(), strip = between(panes).map((pane, i) => [names[i], Number((pane.getHeight() / both).toFixed(4))]);
+    if (strip.length) own.setItem(KEPT_STRIPS, JSON.stringify({ ...leftHeights(), ...Object.fromEntries(strip) as object }));
     fit();
   }
 

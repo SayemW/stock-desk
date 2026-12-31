@@ -1,0 +1,23 @@
+name: Report a bug
+description: Something in Stock Desk went wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This report will be public. Remove names, addresses, account details and private portfolio information before submitting.
+  - type: textarea
+    id: observed
+    attributes:
+      label: What went wrong?
+      description: Include the steps that reproduce it.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: textarea
+    id: environment
+    attributes:
+      label: Stock Desk details
+      description: Stock, timeframe, build, data date, browser and window size.

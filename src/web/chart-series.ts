@@ -1,27 +1,16 @@
 // The chart's window and its lines: the prices, their averages, the S&P 500, relative strength and volume.
-import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, MismatchDirection, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi, type LineData } from "lightweight-charts";
-import { nearest } from "./near.ts";
-import { relativeStrength, sma, type Timeframe } from "../shared/series.ts";
+import { BarSeries, ColorType, createChart, HistogramSeries, LineSeries, PriceScaleMode, type AutoscaleInfo, type IChartApi, type ISeriesApi } from "lightweight-charts";
+import { shares } from "../shared/volume.ts";
+import { averageVolume, relativeStrength, type Timeframe } from "../shared/series.ts";
 import type { Bar } from "../shared/types.ts";
 import { topRoom, underTools, type Fitted } from "./chart-heights.ts";
 import type { ChartColors } from "./chart-colours.ts";
 import { rose, makeTypeSeries, type ChartType } from "./chart-type.ts";
 import { align } from "./compare.ts";
-import { axisFormat, el, price } from "./format.ts";
-
-/** Moving averages by timeframe: length and colour. The ten months are about the 200 days, so they have the longer one's. */
-export const AVERAGES: Record<Timeframe, [number, "short" | "long"][]> = {
-  D: [[50, "short"], [200, "long"]],
-  W: [[10, "short"], [40, "long"]],
-  M: [[10, "long"]],
-};
+import { axisFormat } from "./format.ts";
 
 /** A colour as see-through as volume is, for the prices over it to stand out. */
 export const paler = (color: string) => `${color}80`;
-
-/** An average's value for the legend, in its colour; nothing where there aren't bars enough. */
-export const averageText = (length: number, value: number | null | undefined, color: string) =>
-  (value == null ? [] : [el("span", `${length} avg ${price(value)}  `, { style: `color:${color}` })]);
 
 export function openChart(container: HTMLElement, colors: ChartColors): IChartApi {
   return createChart(container, {
@@ -63,8 +52,7 @@ function addSeries(chart: IChartApi, colors: ChartColors) {
   const volumeAverage = chart.addSeries(LineSeries, { ...QUIET, color: ink }, 1);
   // The logarithmic scale is for prices only.
   volume.priceScale().applyOptions({ mode: PriceScaleMode.Normal, scaleMargins: { top: 0.1, bottom: 0 } });
-  const averages = [0, 1].map(() => chart.addSeries(LineSeries, { ...QUIET, crosshairMarkerVisible: false }));
-  return { bars, typed, index, relative, volume, volumeAverage, averages };
+  return { bars, typed, index, relative, volume, volumeAverage };
 }
 
 /** Keeps the bars and the S&P 500 clear of the tools. */
@@ -74,20 +62,16 @@ function makeRoom(chart: IChartApi, bars: ISeriesApi<"Bar">, prices: number) {
   chart.priceScale("spx").applyOptions({ scaleMargins: { top: top.index, bottom: Math.min(0.7, 0.8 - top.index) } });
 }
 
-/** Which of the two averages runs through a place on the chart. */
-function averageAt(chart: IChartApi, averages: readonly ISeriesApi<"Line">[], { x, y }: { x: number; y: number }) {
-  const at = chart.timeScale().coordinateToLogical(x);
-  const heights = at === null ? [] : averages.map((series) => {
-    const value = (series.dataByIndex(at, MismatchDirection.NearestLeft) as LineData | null)?.value;
-    return value === undefined ? null : series.priceToCoordinate(value);
-  });
-  return (["sma50", "sma200"] as const)[nearest(heights, y)] ?? null;
-}
+/** For when the latest of all bars has moved. */
+const moveLast = (typed: ReturnType<typeof makeTypeSeries>, volume: ISeriesApi<"Histogram">, colors: ChartColors) => (all: readonly Bar[]) => {
+  const bar = all.at(-1)!, before = all.at(-2);
+  typed.move(bar, before?.close ?? null);
+  volume.update({ time: bar.time, value: shares(bar.volume), color: paler(rose(bar.close, before?.close, bar.open) ? colors.up : colors.down) });
+};
 
 export function makeSeries(chart: IChartApi, colors: ChartColors) {
-  const { bars, typed, index, relative, volume, volumeAverage, averages } = addSeries(chart, colors);
-  let average = false;
-  let room: Fitted = { prices: 0, volume: true };
+  const { bars, typed, index, relative, volume, volumeAverage } = addSeries(chart, colors);
+  let average = false, room: Fitted = { prices: 0, volume: true };
 
   return {
     bars,
@@ -104,9 +88,6 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
       average = on;
       volumeAverage.applyOptions({ visible: on && room.volume });
     },
-    /** The averages' values at a bar, counted from the first one drawn. */
-    averagesAt: (place: number) => averages.map((series) => (series.dataByIndex(place) as LineData | null)?.value ?? null),
-    averageAt: (at: { x: number; y: number }) => averageAt(chart, averages, at),
     /** The chart has another height. */
     fitted(now: Fitted) {
       room = now;
@@ -119,6 +100,7 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
       typed.clear();
       index.setData([]);
     },
+    move: moveLast(typed, volume, colors),
     /**
      * Draws the bars but the first `hidden`, and what is worked out from all of them, with the
      * index's bars (none for no index).
@@ -129,13 +111,8 @@ export function makeSeries(chart: IChartApi, colors: ChartColors) {
       const closes = all.map((b) => b.close);
       bars.applyOptions({ priceFormat: axisFormat(closes.at(-1) ?? 1) });
       typed.show(shown, type, closes[hidden - 1] ?? null);
-      averages.forEach((series, i) => {
-        const average = AVERAGES[timeframe][i];
-        series.setData(average ? line(sma(closes, average[0])) : []);
-        if (average) series.applyOptions({ color: colors[average[1]] });
-      });
-      volume.setData(shown.map((b, i) => ({ time: b.time, value: b.volume, color: rose(b.close, closes[hidden + i - 1], b.open) ? paler(colors.up) : paler(colors.down) })));
-      volumeAverage.setData(line(sma(all.map((b) => b.volume), timeframe === "D" ? 50 : 10)));
+      volume.setData(shown.map((b, i) => ({ time: b.time, value: shares(b.volume), color: rose(b.close, closes[hidden + i - 1], b.open) ? paler(colors.up) : paler(colors.down) })));
+      volumeAverage.setData(line(averageVolume(all, timeframe === "D" ? 50 : 10)));
       const strength = relativeStrength(shown, market);
       relative.setData(strength);
       const against = line(align(all, market));

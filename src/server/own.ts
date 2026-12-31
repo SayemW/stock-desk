@@ -3,7 +3,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { HttpError } from "./fetch.ts";
 
-export const KINDS = ["screen", "star", "alert", "note", "lines", "flag", "layout", "setting", "part"] as const;
+export const KINDS = ["screen", "star", "alert", "note", "lines", "flag", "layout", "arrangement", "setting", "part"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export interface Item {

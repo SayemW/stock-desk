@@ -1,5 +1,6 @@
 // The short forms in which bars and tables are kept in files. Zipped, two years of a stock's bars take
 // 4 KB instead of 8. What is read back is what was written, prices to a ten-thousandth of a dollar.
+import { percentKept, plainKept } from "./kept-digits.ts";
 import { parseKey } from "./measures.ts";
 import { officialKey, shownKey, type Value } from "./measure-types.ts";
 import type { Bar } from "./types.ts";
@@ -70,8 +71,8 @@ export interface ShortTable extends Omit<Table, "columns"> {
 
 const decimals = (n: number) => (value: number) => Number(value.toFixed(n));
 const digits = (n: number) => (value: number) => Number(value.toPrecision(n));
-/** No more of a number than the page can show. */
-const SHOWN = { "%": decimals(2), x: decimals(3), $: digits(5), shares: digits(5) };
+/** No more of a number than the page can show. What only the writing needs is marked, so that the page leaves it out. */
+const SHOWN = { "%": percentKept, x: plainKept, $: /* @__PURE__ */ digits(5), shares: /* @__PURE__ */ digits(5) };
 
 /** Whether somebody may well type this as a screen's limit: 1.5, 20 or 125, but not 1.37. */
 const isRound = (value: number) => Number(value.toPrecision(Math.abs(value) < 100 ? 2 : 3)) === value;
@@ -83,11 +84,15 @@ const clear = (round: (value: number) => number) => (value: number) => {
   return written;
 };
 
+/** Of the days before today: what is worked out from them is shown with five digits at most. */
+const SUMS = new Set(["beforeRanges", "beforeAverage", "beforeVolume", "beforeDollars", "beforeUp", "beforeDown"]);
+
 function rounding(key: string): (value: number) => number {
   const measure = parseKey(shownKey(key))?.measure;
+  if (SUMS.has(key)) return digits(6);
   // A price is what everything about today is worked out from.
   if (!measure || measure.id === "price") return decimals(4);
-  return clear(measure.unit ? SHOWN[measure.unit] : decimals(3));
+  return clear(measure.unit ? SHOWN[measure.unit] : plainKept);
 }
 
 /** One measure's value as a file has it. */

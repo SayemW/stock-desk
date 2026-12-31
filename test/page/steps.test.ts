@@ -63,3 +63,22 @@ test("a column's title sorts the table by it, and once more the other way round"
   assert.deepEqual(await prices(), [...once].reverse());
   assert.deepEqual(page.errors, []);
 });
+
+test("going through a list, all of the next stock is asked for before it's opened, its ratings too", async () => {
+  await page.open(`${desk.site}#${STOCKS[0]!.symbol}`);
+  // Without what the tests before have opened.
+  await page.tab.reload();
+  await shown(STOCKS[0]!.symbol);
+  const order = await page.tab.locator("#tablewrap tbody tr").evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset.symbol!));
+  const at = order.indexOf(STOCKS[0]!.symbol), next = order[(at + 1) % order.length]!, after = order[(at + 2) % order.length]!;
+  const ahead = page.tab.waitForResponse((answer) => answer.url().endsWith(`/api/values/${after}`), { timeout: 5000 });
+  await page.tab.keyboard.press("ArrowDown");
+  await ahead;
+  assert.equal(new URL(page.tab.url()).hash, `#${next}`);
+  const again: string[] = [];
+  page.tab.on("request", (request) => again.push(request.url()));
+  await page.tab.keyboard.press("ArrowDown");
+  await shown(after);
+  assert.deepEqual(again.filter((url) => url.endsWith(`/api/values/${after}`)), []);
+  assert.deepEqual(page.errors, []);
+});

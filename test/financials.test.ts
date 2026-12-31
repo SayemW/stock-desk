@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CompanyFacts, Fact } from "../src/server/facts.ts";
 import type { Split } from "../src/shared/types.ts";
-import { financials, joinFacts } from "../src/server/financials.ts";
+import { annualFigures, financials, joinFacts } from "../src/server/financials.ts";
 
 const f = (start: string, end: string, val: number, filed: string) => ({ start, end, val, filed });
 const facts = (eps: object[], sales: object[] = []) =>
@@ -121,6 +121,27 @@ test("each quarter carries its after-tax margin", () => {
   assert.equal(quarters[0]!.margin, 25);
 });
 
+test("margins and the return on equity go by the owners' profit", () => {
+  const year = (val: number) => [{ start: "2025-01-01", end: "2025-12-31", val, filed: "2026-02-01" }];
+  const profit = (tags: Record<string, number>, taxonomy = "us-gaap") => {
+    const data = { facts: { [taxonomy]: Object.fromEntries(Object.entries({ Revenues: 1000, ...tags }).map(([tag, val]) => [tag, { units: { USD: year(val) } }])) } } as CompanyFacts;
+    return [annualFigures(data, "2025-12-31").netIncome, financials(data, []).years.at(-1)?.margin];
+  };
+  assert.deepEqual(profit({ NetIncomeLoss: 90, ProfitLoss: 400, NetIncomeLossAttributableToNoncontrollingInterest: 300, NetIncomeLossAvailableToCommonStockholdersBasic: 80 }), [90, 9], "as filed");
+  assert.deepEqual(profit({ ProfitLoss: 400, NetIncomeLossAttributableToNoncontrollingInterest: 300, NetIncomeLossAvailableToCommonStockholdersBasic: 80 }), [100, 10], "the whole one less the others' part");
+  assert.deepEqual(profit({ ProfitLoss: 400 }), [400, 40]);
+  assert.deepEqual(profit({ NetIncomeLossAvailableToCommonStockholdersBasic: 80 }), [80, 8], "only where nothing else is filed");
+  assert.equal(profit({ ProfitLoss: 400, ProfitLossAttributableToNoncontrollingInterests: 30 }, "ifrs-full")[0], 370);
+});
+
+test("a year's profit by one name and nine months' by another give the last quarter", () => {
+  // ICU Medical's own for 2025.
+  const list = (end: string, val: number, filed: string) => ({ units: { USD: [f("2025-01-01", end, val, filed)] } });
+  const sales = { units: { USD: [f("2025-01-01", "2025-09-30", 1_600_000, "2025-11-06"), f("2025-01-01", "2025-12-31", 2_100_000, "2026-02-26")] } };
+  const { quarters } = financials({ facts: { "us-gaap": { Revenues: sales, NetIncomeLoss: list("2025-12-31", 732, "2026-02-26"), ProfitLoss: list("2025-09-30", 16_466, "2025-11-06") } } } as CompanyFacts, []);
+  assert.equal(quarters.at(-1)?.margin?.toFixed(3), ((100 * (732 - 16_466)) / 500_000).toFixed(3));
+});
+
 test("continuing operations' earnings fill in only where they are the whole company's", () => {
   const fact = (start: string, end: string, val: number) => f(start, end, val, "2026-11-01");
   const quarters = (year: number, continuingYear: number) => financials({ facts: { "us-gaap": {
@@ -149,6 +170,9 @@ test("without earnings per share they are worked out from profit for common shar
   // Only after the last figure that the company gave itself.
   assert.deepEqual(financials(data([f("2025-01-01", "2025-03-31", 2.9, "2025-05-01")]), split).quarters.map((q) => q.eps), [1.45, 4.5]);
   assert.deepEqual(financials(data([f("2026-01-01", "2026-03-31", 4.4, "2026-05-01")]), split).quarters.map((q) => q.eps), [4.4]);
+  // An average of one of two classes, or profit of another kind than it gave, would go on with other earnings per share.
+  assert.deepEqual(financials(data([f("2025-01-01", "2025-03-31", 1.5, "2025-05-01")]), split).quarters.map((q) => q.eps), [0.75]);
+  assert.deepEqual(financials(data([f("2025-01-01", "2025-03-31", 0.02, "2025-05-01")]), split).quarters.map((q) => q.eps), [0.01, 4.5], "a few cents say too little");
 });
 
 test("a company's figures are read in the currency it reports in", () => {

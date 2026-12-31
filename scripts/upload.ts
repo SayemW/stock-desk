@@ -72,8 +72,20 @@ export async function send(upload: Upload, doing: Doing = FOR_REAL): Promise<voi
   throw new Error("The version before is online again");
 }
 
+/**
+ * Throws where a night of this name is online or was, as far back as the host lists them: browsers keep a night's files for good by its
+ * name, and would never see the second. An older version that can't be asked about is no reason to hold a night back.
+ */
+export async function mustBeNewNight(name: string, { versions, message, say }: Pick<Doing, "versions" | "message" | "say"> = FOR_REAL): Promise<void> {
+  const worker = WORKERS.night.name, [now, ...before] = [...new Set(await versions(worker))].filter(Boolean);
+  const names = [now ? await message(worker, now) : null];
+  for (const version of before) names.push(await message(worker, version).catch(() => (say("An earlier night's name couldn't be read"), null)));
+  if (names.includes(name)) throw new Error("A night of this name is online or was before, and browsers that have it would keep the old files: it needs a new name");
+}
+
 async function sendNight(folder: string) {
   const name = readFileSync(join(folder, "name"), "utf8").trim(), past = join(folder, "past.sql");
+  await mustBeNewNight(name);
   const isTurn = waitsFor(await nightOnline()) !== null;
   console.log(`${putNight(join(folder, "files"), name)} files in ${NIGHT_FILES}`);
   // Which page is online isn't known here, only that one has to answer.

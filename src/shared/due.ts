@@ -13,6 +13,9 @@ export function dueDay(now: number): string {
   return day;
 }
 
+/** Whether the data of the session `due` may come any moment, and doesn't count as late yet. */
+export const isAwaited = (have: string | null, due: string, now: number): boolean => (have === null || have < due) && now < closedAt(due) + HOURS * 3_600_000;
+
 /** The newest day that is missing, if all there is goes up to `day`; null where nothing is late. */
 export function missingDay(day: string | null, now: number): string | null {
   const due = dueDay(now);

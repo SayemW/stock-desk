@@ -4,13 +4,13 @@
 //   npm run ratings -- compare before.json [SYMBOL ...]
 import { readFileSync, writeFileSync } from "node:fs";
 import { allBars, storedDay } from "../src/server/bulk.ts";
-import { listed } from "../src/server/company-shares.ts";
+import { blankChecksOf, listed } from "../src/server/company-shares.ts";
 import { allCompanies } from "../src/server/companies.ts";
+import { companyGrades } from "../src/server/company-grades.ts";
 import { buildGroups, currentGroups } from "../src/server/groups.ts";
 import { allSymbols } from "../src/server/symbols.ts";
 import { history } from "../src/server/yahoo.ts";
 import { combine, priceParts } from "../src/shared/combined.ts";
-import { companyRatings } from "../src/shared/company-ratings.ts";
 import { unsteadiness } from "../src/shared/measures.ts";
 import { volumePressure } from "../src/shared/pressure.ts";
 import { rankMetrics } from "../src/shared/ratings.ts";
@@ -18,13 +18,13 @@ import { strengthBuilder } from "../src/shared/strength.ts";
 import { ratingChanges, type Saved } from "./rating-changes.ts";
 
 async function allRatings(): Promise<{ day: string; ratings: Saved }> {
-  const symbols = (await allSymbols()).map((s) => s.symbol);
+  const stocks = await allSymbols(), symbols = stocks.map((s) => s.symbol);
   const day = await storedDay(symbols);
   if (!day) throw new Error("No stored prices. Start the app first, or set DATA_DIR.");
   const index = (await history("^GSPC")).bars.filter((b) => b.time <= day);
   // As of the prices' day, so that running it later changes nothing.
   const stored = [...allCompanies(symbols)];
-  const companies = companyRatings(stored, day);
+  const companies = companyGrades(stored, day, undefined, blankChecksOf(stocks, new Map(stored.map((c) => [c.symbol, c]))));
   const steady = rankMetrics(stored.map(({ symbol, quarters }) => {
     const strays = unsteadiness(quarters);
     return { symbol, steadiness: strays === null ? null : -strays };

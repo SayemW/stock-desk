@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aboutText, barValues, facts, groupText, tabTitle } from "../src/web/header.ts";
+import { aboutText, barValues, facts, groupText, tabTitle, together } from "../src/web/header.ts";
 
 const words = (columns: ReturnType<typeof facts>) => columns.map((column) => column.map((f) => `${f.label} ${f.text}`));
 
@@ -17,6 +17,16 @@ test("the band has at most six figures, in two columns", () => {
 
 test("a figure that isn't known keeps its place, so that nothing moves when it comes", () => {
   assert.deepEqual(words(facts({ offHigh: -3, marketValue: null })), [["Market value —", "Off 52-week high -3.0%", "Average daily range, 21 days —"], ["Volume against its 50-day average —", "Average volume, 50 days —", "Average dollar volume, 50 days —"]]);
+});
+
+test("the market value goes with the price of the chart, as in the table", () => {
+  const stored = { asOf: "2026-12-22", values: { price: 200, marketValue: 530e9, strength12: 91 } };
+  const value = (price: number, change: number | null, from = stored) => Math.round(Number(together(from, { price, change }, "2026-12-23").marketValue) / 1e9);
+  assert.equal(value(202, 1), 535);
+  assert.equal(value(20.2, 1), 535, "a 10:1 split this morning");
+  assert.deepEqual(together(stored, { price: 202, change: 1 }, "2026-12-23"), { price: 202, change: 1, marketValue: 535.3e9, strength12: 91 });
+  assert.equal(together({ asOf: null, values: {} }, { price: 202, change: 1 }, "2026-12-23").marketValue, null);
+  assert.equal(together(stored, {}, "").marketValue, 530e9);
 });
 
 test("an index has neither a market value nor shares that trade", () => {

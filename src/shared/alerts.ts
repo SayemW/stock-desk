@@ -1,4 +1,4 @@
-import { PATTERNS } from "./bases.ts";
+import { PATTERNS } from "./patterns.ts";
 import type { Watched } from "./alert-check.ts";
 import { newYork } from "./calendar.ts";
 import type { Bar } from "./types.ts";

@@ -1,7 +1,12 @@
+import { eastern } from "../shared/eastern.ts";
+
 const large = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const price = (x: number) => (Math.abs(x) >= 10_000 ? large.format(x) : x.toFixed(Math.abs(x) < 1 ? 4 : 2));
 /** The chart's axis written like every other price: with four places for a stock under a dollar. */
 export const axisFormat = (latest: number) => ({ type: "custom" as const, formatter: price, minMove: latest < 1 ? 0.0001 : 0.01 });
+/** A change in price, with as many places as a price like `from` has. */
+export const moved = (change: number, from: number) =>
+  `${change > 0 ? "+" : ""}${Math.abs(change) < 1 ? change.toFixed(from < 1 ? 4 : 2) : price(change)}`;
 const roundsToZero = (x: number) => Math.abs(x) < 0.05;
 export const signed = (x: number | null) => (x === null ? "—" : roundsToZero(x) ? "0.0%" : `${x > 0 ? "+" : ""}${x.toFixed(Math.abs(x) >= 100 ? 0 : 1)}%`);
 export const direction = (x: number | null) => (x === null || roundsToZero(x) ? "" : x > 0 ? "up" : "down");
@@ -29,3 +34,10 @@ const days = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", 
 export const dayText = (day: string) => days.format(new Date(`${day}T00:00:00Z`));
 /** The same without the year. */
 export const shortDay = (day: string) => dayText(day).slice(0, -5);
+
+const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" });
+/** Of what the clock in New York shows, in seconds as if it were UTC, as the charts within the day have it. */
+export const minutesOf = (time: number) => Math.floor((time % 86_400) / 60);
+/** "Tue 22 Dec, 10:35 AM ET", from the same. */
+export const momentText = (time: number) =>
+  `${weekday.format(time * 1000)} ${shortDay(new Date(time * 1000).toISOString().slice(0, 10))}, ${eastern(minutesOf(time))}`;

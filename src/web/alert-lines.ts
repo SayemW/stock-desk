@@ -49,7 +49,7 @@ function paintLine({ context, mediaSize: { width } }: Scope, line: AlertLine, y:
   context.lineTo(left - 4, at);
   context.stroke();
   context.setLineDash([]);
-  // On the chart's own colour, so that it can be read over bars.
+  // On the chart's own colour, so that the dashes of another line don't run through it. The bars are drawn over it.
   context.save();
   context.fillStyle = colors.background;
   context.fillRect(left - 2, at - 8, width - left, 16);
@@ -148,7 +148,7 @@ export function makeAlertLines(chart: IChartApi, series: ISeriesApi<"Bar">, { co
       const y = heightOf(line);
       if (y !== null) paintLine(scope, line, y, colors);
     }
-  }, "top", (_, y) => {
+  }, "bottom", (_, y) => {
     const line = busy() ? null : under(y);
     return line ? { cursorStyle: line.alert.kind === "price" ? "ns-resize" : "default", externalId: "alert", zOrder: "top" } : null;
   });

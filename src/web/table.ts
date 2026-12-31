@@ -1,6 +1,7 @@
 import { newYork } from "../shared/calendar.ts";
-import { atPrice, type LiveQuote, type Stored as StoredValues } from "../shared/live.ts";
-import { choices, editColumns, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
+import { easternTime } from "../shared/eastern.ts";
+import { sayGone } from "./gone-columns.ts";
+import { choices, GROUP_COLUMNS, layout, withColumn, type Layout } from "./columns.ts";
 import type { TableValues } from "../shared/measure-types.ts";
 import type { StockRow } from "../shared/industry.ts";
 import type { Row } from "../shared/types.ts";
@@ -9,41 +10,13 @@ import { own } from "./keep.ts";
 import { rearranged } from "./parts.ts";
 import type { Flags } from "./flags.ts";
 import { rowPicks } from "./picking.ts";
-import { el } from "./format.ts";
+import { loadLater } from "./build.ts";
+import { dayText, el } from "./format.ts";
 import { pastDay } from "./past.ts";
-import { columns, compare, earnedOf, fill, groupColumns, read, tableCsv, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
-
-type Quote = Omit<LiveQuote, "at">;
-type TimedQuote = Quote & { at: number; day: string };
-type Measured = TableValues["rows"][number];
-type Stored = Pick<Measured, "priceDay" | "partial">;
-
-export function superseded(day: string, stored?: Stored) {
-  if (!stored) return false;
-  return stored.priceDay > day || (stored.priceDay === day && !stored.partial);
-}
-
-const HEIGHT = 25;
-const BUFFER = 6;
-
-export function rowWindow(top: number, height: number, length: number) {
-  const start = Math.min(length, Math.max(0, Math.floor(top / HEIGHT)));
-  const end = Math.min(length, Math.ceil((top + Math.max(0, height)) / HEIGHT));
-  return { start, end };
-}
-
-function spacer(body: HTMLTableSectionElement, count: number) {
-  if (!count) return;
-  const tr = body.insertRow();
-  tr.setAttribute("aria-hidden", "true");
-  tr.style.height = count * HEIGHT + "px";
-}
-
-/** Always worked out from what is stored, so that putting in a second quote starts afresh. */
-export function withQuote(row: Rated, stored?: StoredValues, quote?: Quote & { day: string }): Rated {
-  if (!quote) return row;
-  return { ...row, values: { ...row.values, ...(stored ? atPrice(stored, quote) : { price: quote.price, change: quote.change }) } };
-}
+import { columns, compare, earnedOf, fill, groupColumns, read, type Entry, type Rated, type Scores, type Sort, widthOf } from "./table-cells.ts";
+import { superseded, withQuote, type Quote, type TimedQuote } from "./table-quotes.ts";
+import { BUFFER, HEIGHT, rowWindow, spacer } from "./table-window.ts";
+import { tint } from "./tint.ts";
 
 class StockTable {
   entries: Entry[] = [];
@@ -52,7 +25,7 @@ class StockTable {
   sort: Sort | null = null;
   scores: (symbol: string) => Partial<Scores> = () => ({});
   /** The columns chosen, and those shown: a report can bring one of its own. */
-  view = layout(own.getItem("stock-columns"));
+  view = sayGone(layout(own.getItem("stock-columns")));
   shown = this.view;
   own: string | undefined;
   /** The rows are industry groups, which have columns of their own. */
@@ -71,6 +44,8 @@ class StockTable {
   flags: Flags;
   picks: ReturnType<typeof rowPicks>;
   visibleKey = "";
+  /** Newer figures wait to be sorted by until the pointer is off the table. */
+  held = false;
   first = -1;
   last = -1;
 
@@ -83,8 +58,9 @@ class StockTable {
     table.style.tableLayout = "fixed";
     this.wrap.style.overflowAnchor = "none";
     this.wrap.addEventListener("scroll", () => this.paint());
+    this.wrap.addEventListener("mouseleave", () => { if (this.held) this.draw(); });
     new ResizeObserver(() => this.paint(true)).observe(this.wrap);
-    document.querySelector<HTMLButtonElement>("#columns")!.onclick = () => editColumns(this.view, next => this.configure(next));
+    document.querySelector<HTMLButtonElement>("#columns")!.onclick = () => void loadLater().then(({ editColumns }) => editColumns(this.view, next => this.configure(next)), () => alert("The server didn't answer. Please try again."));
     flags.attach({
       symbols: () => this.entries.map(e => e.symbol),
       redraw: () => { this.header(); this.draw(); },
@@ -95,7 +71,7 @@ class StockTable {
   }
 
   configure(next: Layout) {
-    this.view = next;
+    this.view = sayGone(next);
     this.arrange(this.own);
     this.reload();
     rearranged();
@@ -147,19 +123,18 @@ class StockTable {
     try {
       const result = await post<TableValues>("values", { symbols, ids });
       if (this.generation !== request) return;
+      const hadSome = this.extra.size > 0;
       this.extra = new Map(result.rows.map(row => [row.symbol, row]));
       for (const [symbol, quote] of this.quotes) {
         if (superseded(quote.day, this.extra.get(symbol))) this.quotes.delete(symbol);
       }
       if (pastDay()) this.counted += " · as of " + result.asOf;
       else if (result.updated && result.rows.length) {
-        const updated = new Date(result.updated);
-        const stamp = updated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        const today = updated.toDateString() === new Date().toDateString();
-        this.counted += " · updated " + (today ? stamp : updated.toLocaleDateString());
-        this.count.title = "Measures updated " + updated.toLocaleString();
+        const updated = Date.parse(result.updated), { day } = newYork(updated), time = easternTime(updated);
+        this.counted += " · updated " + (day === newYork(Date.now()).day ? time : dayText(day));
+        this.count.title = `Measures updated ${dayText(day)}, ${time}`;
       }
-      this.draw();
+      this.draw(hadSome);
     } catch {
       if (this.generation !== request) return;
       this.counted += " · measures unavailable";
@@ -172,14 +147,18 @@ class StockTable {
     this.count.textContent = about ? `${this.ordered.length} with ${about} of ${this.counted}` : this.counted;
   }
 
-  draw() {
+  /** `calm` where only figures are new: the rows then keep their places under the pointer. */
+  draw(calm = false) {
+    const places = new Map(this.ordered.map((row, i) => [row.symbol, i]));
     this.ordered = this.entries.filter(e => this.flags.shows(e.symbol)).map(e => {
       const row = this.extra.get(e.symbol);
-      const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, loadFailed: false }) };
+      const rated = { ...e, flag: this.flags.of(e.symbol), ...this.scores(e.symbol), ...(row && { name: row.name, values: row.values, closesOnly: row.closesOnly, loadFailed: false }) };
       return this.priced(rated);
     });
     const sort = this.sort;
-    if (sort) this.ordered.sort((a, b) => compare(a, b, sort));
+    this.held = calm && !!sort && this.wrap.matches(":hover") && places.size === this.ordered.length && this.ordered.every((row) => places.has(row.symbol));
+    if (this.held) this.ordered.sort((a, b) => places.get(a.symbol)! - places.get(b.symbol)!);
+    else if (sort) this.ordered.sort((a, b) => compare(a, b, sort));
     this.showCount();
     this.picks.drawn();
     this.table.setAttribute("aria-rowcount", String(this.ordered.length + 1));
@@ -192,9 +171,10 @@ class StockTable {
     return rowWindow(this.wrap.scrollTop, this.wrap.clientHeight - this.table.tHead!.offsetHeight, this.ordered.length);
   }
 
-  visible = () => {
-    const { start, end } = this.range();
-    return this.ordered.slice(start, end).map(row => row.symbol);
+  /** The rows in view, and after them so many more: those below, or above where it's less than 0. */
+  visible = (more = 0) => {
+    const { start, end } = this.range(), beyond = more < 0 ? this.ordered.slice(Math.max(0, start + more), start) : this.ordered.slice(end, end + more);
+    return [...this.ordered.slice(start, end), ...beyond].map(row => row.symbol);
   };
 
   paint(force = false) {
@@ -230,7 +210,7 @@ class StockTable {
       const cell = tr.insertCell();
       cell.style.overflow = "hidden";
       cell.style.textOverflow = "ellipsis";
-      fill(cell, c, c.key === "name" && entry.loadFailed ? "Couldn't be loaded" : read(entry, c.key), earnedOf(entry, c.key));
+      fill(cell, c, c.key === "name" && entry.loadFailed ? (entry.loadFailed === true ? "Couldn't be loaded" : "Not in the list of stocks") : read(entry, c.key), earnedOf(entry, c.key));
       if (c.key !== "symbol") continue;
       this.flags.mark(cell, entry.symbol);
       this.picks.row(cell, entry.symbol);
@@ -265,16 +245,21 @@ class StockTable {
   };
 
   overlay(quotes: Record<string, TimedQuote>) {
-    const accepted = new Set<string>();
+    /** Those with a newer price, and what it was before. */
+    const accepted = new Map<string, number | undefined>();
     for (const [symbol, quote] of Object.entries(quotes)) {
       const previous = this.quotes.get(symbol);
       if (previous && (quote.day < previous.day || (quote.day === previous.day && quote.at < previous.at))) continue;
       if (superseded(quote.day, this.extra.get(symbol))) continue;
       this.quotes.set(symbol, quote);
-      accepted.add(symbol);
+      accepted.set(symbol, previous?.price);
     }
     for (const row of this.table.tBodies[0]?.rows ?? []) {
-      if (accepted.has(row.dataset.symbol ?? "")) this.reprice(row);
+      const symbol = row.dataset.symbol ?? "";
+      if (!accepted.has(symbol)) continue;
+      this.reprice(row);
+      const cell = row.cells[this.fields.findIndex((c) => c.key === "price")];
+      if (cell) tint(cell, accepted.get(symbol), this.quotes.get(symbol)!.price);
     }
   }
 
@@ -288,10 +273,8 @@ class StockTable {
     }
   }
 
-  csv() {
-    const flagged = this.ordered.some(row => row.flag);
-    return tableCsv(this.ordered.map(this.priced), undefined, [...this.fields, ...(flagged ? columns(["flag"]) : [])]);
-  }
+  /** Every row with its latest price, for a file. */
+  rows = () => this.ordered.map(this.priced);
 
   /** Every row as it stands, in a plain table for paper. */
   whole() {
@@ -315,7 +298,8 @@ class StockTable {
 
   setScores(next: (symbol: string) => Partial<Scores>) {
     this.scores = next;
-    this.reload();
+    this.measuring = this.refresh();
+    this.draw(true);
   }
 
   /** `same` where it's still the same list, and the place in it is kept. */
@@ -346,14 +330,26 @@ class StockTable {
   }
 
   /** Industry groups in place of stocks, in the order given. */
-  setGroups(rows: readonly StockRow[]) {
+  setGroups(rows: readonly StockRow[], again = false) {
+    if (again) return this.renew(rows);
     this.groups = true;
     this.fillWith(rows);
   }
 
-  setRows(rows: Row[], own?: string) {
+  /** `again` where the same report was only worked out anew. */
+  setRows(rows: Row[], own?: string, again = false) {
+    if (again) return this.renew(rows);
     this.groups = false;
     this.fillWith(rows, own);
+  }
+
+  /** Newer rows for what is shown: the order by a column, the picked ones and the row at the top stay. */
+  renew(rows: readonly Entry[]) {
+    const { scrollTop } = this.wrap, at = Math.floor(scrollTop / HEIGHT), top = this.ordered[at]?.symbol;
+    this.entries = [...rows];
+    this.reload();
+    const now = scrollTop ? this.ordered.findIndex((row) => row.symbol === top) : -1;
+    if (now >= 0) this.wrap.scrollTop = scrollTop + (now - at) * HEIGHT;
   }
 
   fillWith(rows: readonly Entry[], own?: string) {

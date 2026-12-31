@@ -3,14 +3,16 @@ import { createSeriesMarkers, type IChartApi, type SeriesMarker, type Time } fro
 import { isGroup } from "../shared/industry.ts";
 import { INDEXES, sellingDays } from "../shared/market.ts";
 import type { Intraday } from "../shared/intraday.ts";
+import type { Trade } from "../shared/trades.ts";
 import { withAwaited } from "../shared/results.ts";
-import { aggregate, percentChange, type Timeframe } from "../shared/series.ts";
+import { aggregate, changeOf, type Timeframe } from "../shared/series.ts";
+import { hasVolume } from "../shared/volume.ts";
 import type { Bar, Financials, ShownFinancials, History } from "../shared/types.ts";
 import { makeBases } from "./bases.ts";
 import { barFrom, makeMarks, sellingMarkers, splitMarkers } from "./chart-marks.ts";
-import { holdSize, pictureOf } from "./chart-picture.ts";
+import type { OnPaper } from "./chart-picture.ts";
 import { chartColors, makeColourPicker, type ChartColors } from "./chart-colours.ts";
-import { averageText, AVERAGES, makeSeries, openChart } from "./chart-series.ts";
+import { makeSeries, openChart } from "./chart-series.ts";
 import { ChartView } from "./chart-view.ts";
 import { makeTypePicker, type ChartType } from "./chart-type.ts";
 import { rearranged } from "./parts.ts";
@@ -20,14 +22,15 @@ import { makeEndLabel } from "./end-label.ts";
 import { nameLine } from "./line-name.ts";
 import { makeEarningsCard, marksOf } from "./earnings-card.ts";
 import { makeEarningsMarks } from "./earnings-marks.ts";
-import { makeFiguresStrip } from "./figures-strip.ts";
+import { makeFiguresStrip, whyNone } from "./figures-strip.ts";
 import { makeIndicatorPicker } from "./indicator-picker.ts";
 import { own } from "./keep.ts";
-import { makeIndicators } from "./indicators.ts";
-import { IntradayChart } from "./intraday-chart.ts";
+import { averageOf, makeIndicators, opensSettings } from "./indicators.ts";
+import type { IntradayChart } from "./intraday-chart.ts";
 import { amount, el, price, signed } from "./format.ts";
-import { makeRuler } from "./measure.ts";
+import { makeRuler } from "./ruler.ts";
 import { makePriceMarks } from "./price-marks.ts";
+import { makeUndisturbed } from "./undisturbed.ts";
 
 /** Bars drawn at first, ten years of days: the library takes as long as there are bars, seen or not. */
 const LOADED = 2520;
@@ -48,7 +51,7 @@ const inView = (markers: SeriesMarker<Time>[], shown: readonly Bar[], hidden: nu
 const indexNamed = (symbol: string) => INDEXES.find((i) => i.symbol === symbol);
 
 /** Everything drawn over the chart's lines. What is attached later lies on top. */
-function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, { toolbar, place, measuring }: { toolbar: HTMLElement; place: HTMLElement; measuring: () => boolean }) {
+function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: ReturnType<typeof makeSeries>, colors: ChartColors, { toolbar, place, measuring, strips }: { toolbar: HTMLElement; place: HTMLElement; measuring: () => boolean; strips: () => string[] }) {
   const markers = createSeriesMarkers(bars);
   const bases = makeBases(chart, bars, colors.base);
   const drawings = makeDrawings(chart, bars, toolbar);
@@ -57,19 +60,15 @@ function makeOverlays(chart: IChartApi, { bars, relative, index, fitted }: Retur
   // The line's own colour is too faint to read.
   nameLine(chart, index, bars, () => ({ color: colors.text, background: colors.background }));
   const prices = makePriceMarks(chart, bars, colors.text);
-  const strip = makeFiguresStrip(chart, colors, fitted);
+  const strip = makeFiguresStrip(chart, colors, { fitted, strips });
   const earnings = makeEarningsCard({ chart, place, strip, busy: () => drawings.inHand() || measuring(), marks: makeEarningsMarks(chart, bars, colors.text, colors.background) });
   return { bases, drawings, earnings, strip, marks: makeMarks({ markers, strength, prices }, colors) };
 }
 
-/** The line over the chart: a bar's prices, and what each line is. */
-function legendOf(bar: Bar, previous: Bar | undefined, averages: readonly HTMLElement[]): HTMLElement[] {
-  const change = previous ? percentChange(bar.close, previous.close) : null;
-  const prices = `O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`;
-  return [
-    el("span", `${bar.time}  ${prices}  ${signed(change)}  Vol ${amount(bar.volume)}${bar.partial ? " so far today" : ""}   `),
-    ...averages,
-  ];
+/** What the line over the chart says of a bar. */
+function legendOf(bar: Bar, previous: Bar | undefined): HTMLElement {
+  const prices = `O\u00a0${Number.isNaN(bar.open) ? "—" : price(bar.open)}  H\u00a0${price(bar.high)}  L\u00a0${price(bar.low)}  C\u00a0${price(bar.close)}`;
+  return el("span", `${bar.time}  ${prices}  ${signed(changeOf(bar, previous))}  Vol ${hasVolume(bar) ? amount(bar.volume) : "not known"}${bar.partial ? " so far today" : ""}   `);
 }
 
 /** The first bar's day, where it's the stock's first day of trading. */
@@ -120,8 +119,11 @@ class StockChart {
   #shown: Bar[] = [];
   #hidden = 0;
   #places = new Map<string, number>();
+  /** The day under the pointer. */
+  #pointed: string | undefined;
   #drawing = false;
   #view: ChartView;
+  #undisturbed: ReturnType<typeof makeUndisturbed>;
   /** Asks for the bars from before those there are. */
   #askOlder: () => void = () => {};
 
@@ -140,15 +142,16 @@ class StockChart {
     this.#daily = [toolbar, comparing.box];
     this.#chart = openChart(container, this.#colors);
     this.#view = new ChartView(this.#chart, "scrolled");
+    this.#undisturbed = makeUndisturbed(this.#chart);
     this.#series = makeSeries(this.#chart, this.#colors);
-    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, { toolbar, place: container, measuring: () => this.#ruler.inHand() });
+    this.#over = makeOverlays(this.#chart, this.#series, this.#colors, { toolbar, place: container, measuring: () => this.#ruler.inHand(), strips: () => this.#picker.strips() });
     this.#ruler = makeRuler(ruler, this.#colors);
     this.#ruler.over({ chart: this.#chart, series: this.#series.bars, bars: () => this.#shown, busy: this.#over.drawings.inHand });
     // Only one of them has the pointer.
     toolbar.addEventListener("click", this.#ruler.end);
     ruler.addEventListener("click", this.#over.drawings.drop);
     this.#alerts = makeAlertLines(this.#chart, this.#series.bars, {
-      colors: this.#colors, alerts, busy: () => this.#over.drawings.inHand() || this.#ruler.inHand(), averageAt: (at) => (this.#now?.timeframe === "D" ? this.#series.averageAt(at) : null),
+      colors: this.#colors, alerts, busy: () => this.#over.drawings.inHand() || this.#ruler.inHand(), averageAt: (at) => (this.#now?.timeframe === "D" ? averageOf(this.#indicators.at(at)) : null),
     });
     this.#types = makeTypePicker(types, () => {
       rearranged();
@@ -157,13 +160,19 @@ class StockChart {
     });
     this.#compare = makeCompare(this.#chart, comparing, () => this.#describe());
     this.#indicators = makeIndicators(this.#chart, this.#colors);
-    this.#picker = makeIndicatorPicker(indicators, () => {
+    this.#picker = makeIndicatorPicker(indicators, this.#colors, () => {
       rearranged();
       if (this.#within) return this.#intraday?.setIndicators(this.#chosen());
       if (this.#now) this.#redraw(this.#now);
     });
-    makeColourPicker(indicators, this.#colors, () => (this.#within ? "" : this.#now?.timeframe ?? "D"), () => this.#recolour());
-    this.#chart.subscribeCrosshairMove((move) => this.#describe(this.#places.get(move.time as string)));
+    makeColourPicker(indicators, this.#colors, () => this.#recolour());
+    opensSettings(this.#chart, this.#indicators, this.#picker);
+    this.#chart.subscribeCrosshairMove((move) => {
+      // While the bars change, the library says that the pointer is nowhere.
+      if (this.#drawing) return;
+      this.#pointed = move.time as string | undefined;
+      this.#describe(this.#places.get(this.#pointed!));
+    });
     this.#chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.#reachBack());
   }
 
@@ -192,7 +201,7 @@ class StockChart {
     const had = this.#results;
     if (had?.symbol === symbol && had.expected === expected && had.awaited === awaited) return;
     this.#results = { symbol, expected, awaited };
-    if (this.#now?.history.symbol === symbol && !this.#drawing) this.#drawFigures(this.#now);
+    if (this.#now?.history.symbol === symbol && !this.#drawing) this.#showFigures(this.#now);
   }
 
   setNews(symbol: string, days: string[]) {
@@ -203,14 +212,17 @@ class StockChart {
   setFigures(symbol: string, figures: Financials) {
     if (this.#now?.history.symbol !== symbol) return;
     this.#now.figures = figures;
-    this.#drawFigures(this.#now);
+    this.#showFigures(this.#now);
   }
 
-  /** Prices within the day, in place of the daily chart until `show` is called. */
-  showIntraday(prices: Intraday, daily: readonly Bar[]) {
+  /** What is only loaded once the page has opened. */
+  complete = () => this.#ruler.load().catch(() => {});
+
+  /** Prices within the day, in place of the daily chart until `show` is called. What draws them is only loaded for that. */
+  showIntraday(Within: typeof IntradayChart, prices: Intraday, daily: readonly Bar[]) {
     const wasWithin = this.#within;
     this.#setWithin(true);
-    this.#intraday ??= new IntradayChart(this.#place, this.#legend, this.#colors, { alerts: this.#asked, ruler: this.#ruler });
+    this.#intraday ??= new Within(this.#place, this.#legend, this.#colors, { alerts: this.#asked, ruler: this.#ruler, picker: this.#picker });
     if (!wasWithin || !this.#intraday.isOf(prices)) this.#ruler.end();
     this.#intraday.show({ prices, daily }, this.#type(), this.#chosen());
   }
@@ -227,17 +239,17 @@ class StockChart {
   }
 
   /** Keeps the chart's size while the page is printed. */
-  hold = (on: boolean) => {
-    holdSize(this.#chart, on);
-    this.#intraday?.hold(on);
+  hold = (on: boolean, by: OnPaper) => {
+    by.holdSize(this.#chart, on);
+    this.#intraday?.hold(on, by);
   };
 
   /** What the chart shows, for paper. Its size has to be held. */
-  picture(): HTMLCanvasElement {
-    if (this.#within && this.#intraday) return this.#intraday.picture();
+  picture(by: OnPaper): HTMLCanvasElement {
+    if (this.#within && this.#intraday) return this.#intraday.picture(by);
     // The view jumps about meanwhile.
     this.#drawing = true;
-    const picture = this.#view.aside(() => pictureOf(this.#chart, this.#colors, this.#over.strip.fitNow));
+    const picture = this.#view.aside(() => by.pictureOf(this.#chart, this.#colors, this.#over.strip.fitNow));
     this.#drawing = false;
     return picture;
   }
@@ -271,6 +283,19 @@ class StockChart {
     this.#redraw(this.#now);
   }
 
+  /** The stock has traded: the latest bar moves, and with it the end of each line worked out from the bars. The rest follows with the next `update`. */
+  traded(history: History, trades: readonly Trade[]) {
+    if (this.#within) return this.#intraday?.traded(trades, history.bars, this.#type(), this.#chosen());
+    if (this.#now?.history.symbol !== history.symbol) return;
+    const { timeframe } = this.#now, bars = aggregate(history.bars, timeframe), latest = bars.at(-1), end = this.#shown.length - 1;
+    if (!latest || latest.time !== this.#shown[end]?.time) return this.update(history, null);
+    this.#now.history = history;
+    this.#shown[end] = latest;
+    this.#series.move(bars);
+    this.#indicators.move(bars, latest.time, history.bars);
+    this.#describe(this.#places.get(this.#pointed!));
+  }
+
   /** Draws the bars left out so far, once the view comes near them, and then asks for those from before. */
   #reachBack() {
     const from = this.#chart.timeScale().getVisibleLogicalRange()?.from;
@@ -287,6 +312,17 @@ class StockChart {
   #draw(now: Request, bars: Bar[]) {
     // While the series change, the view jumps about.
     this.#drawing = true;
+    this.#undisturbed(() => {
+      try {
+        this.#change(now, bars);
+      } finally {
+        this.#drawing = false;
+      }
+    });
+    this.#describe(this.#places.get(this.#pointed!));
+  }
+
+  #change(now: Request, bars: Bar[]) {
     this.#view.leave();
     this.#shown = bars.slice(this.#hidden);
     this.#places = new Map(this.#shown.map((b, i) => [b.time, i]));
@@ -298,18 +334,19 @@ class StockChart {
     this.#drawPrices(now, bars);
     this.#view.look(bars.length, () => this.#reachBack());
     this.#compare.show(now.history.symbol, this.#shown, now.timeframe);
-    this.#indicators.show(bars, bars.map((b) => b.time), this.#hidden, this.#chosen());
+    this.#indicators.show({ bars, times: bars.map((b) => b.time), from: this.#hidden, timeframe: now.timeframe, days: now.history.bars }, this.#chosen());
     this.#over.strip.fit();
-    this.#drawing = false;
-    this.#describe();
   }
+
+  /** Only what the company reported. The pointer may rest on one of its marks. */
+  #showFigures = (now: Request) => this.#undisturbed(() => this.#drawFigures(now));
 
   /** The strip under the chart, and the announcements. */
   #drawFigures({ history, figures: found, timeframe }: Request) {
     const results = this.#results?.symbol === history.symbol ? this.#results : null;
     const figures = found && { ...found, quarters: [...withAwaited(found.quarters, results?.awaited ?? null, history.bars.at(-1)?.time ?? "")] };
     const { periods, unit } = stripFigures(figures, timeframe);
-    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, figures?.currency);
+    this.#over.strip.show(history.symbol.startsWith("^") ? null : periods, [...this.#places.keys()], unit, { currency: figures?.currency, why: unit === "Quarter" && figures ? whyNone(figures) : [] });
     this.#over.earnings.show(marksOf(figures, this.#shown, timeframe, results?.expected ?? null));
   }
 
@@ -336,17 +373,12 @@ class StockChart {
     });
   }
 
-  #averages(at: number): HTMLElement[] {
-    const values = this.#series.averagesAt(at);
-    return AVERAGES[this.#now!.timeframe].flatMap(([length, color], i) => averageText(length, values[i], this.#colors[color]));
-  }
-
   /** Writes the legend for the bar at a place, or the latest. */
   #describe(at = this.#shown.length - 1) {
     // Changing a series moves the crosshair, when the bars and what is compared don't match yet.
     if (this.#drawing || this.#within) return;
     const bar = this.#shown[at];
-    this.#legend.replaceChildren(...(bar ? [...legendOf(bar, this.#shown[at - 1], this.#averages(at)), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
+    this.#legend.replaceChildren(...(bar ? [legendOf(bar, this.#shown[at - 1]), ...this.#indicators.describe(at), ...this.#compare.describe()] : []));
   }
 }
 

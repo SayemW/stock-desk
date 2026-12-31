@@ -25,7 +25,11 @@ export interface Newest {
 
 /** A few stocks fail on any day, and a few don't trade; more than this and something is wrong. */
 const MAX_FAILED = 0.005;
-const MIN_UP_TO_DATE = 0.97;
+/**
+ * On the evening itself Yahoo has no price for those that didn't trade; it fills the day in later. On 22 and 23 December 2026 that
+ * left 97.4 and 97.1% with one, and on a half day it's fewer. Where Yahoo itself is behind, it's most stocks that lack the day.
+ */
+const MIN_UP_TO_DATE = 0.94;
 const MIN_PRICED = 0.95;
 const MIN_COMPANIES = 0.7;
 const MIN_RATED = 0.5;

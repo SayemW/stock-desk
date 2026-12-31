@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Period, ShownPeriod } from "../src/shared/types.ts";
-import { columns, fitted, rowMiddles, stripOf } from "../src/web/figures-strip.ts";
+import { reported } from "../src/web/earnings-card.ts";
+import { epsTitle, FROM_LOSS } from "../src/web/eps-mark.ts";
+import { columns, fitted, rowMiddles, stripOf, whyNone } from "../src/web/figures-strip.ts";
 
 test("each period lies between the last bar of the one before and its own", () => {
   const periods = ["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map((end) => ({ end }) as Period);
@@ -49,10 +51,31 @@ test("a box has one form for all its rows, and with less room says less", () => 
   assert.equal(at(12), null);
 });
 
+test("a figure from before a receipt's split says so everywhere, its change doesn't, and with little room the word stays without the figure", () => {
+  const year = (end: string, eps: number, epsChange: number | null, beforeSplit?: string) =>
+    ({ end, announced: end, eps, epsChange, sales: 20e9, salesChange: null, margin: 10, ...(beforeSplit && { beforeSplit }) }) as Period;
+  const periods = [year("2024-12-31", 5.16, null, "2026-05-07"), year("2025-12-31", 14.02, 172, "2026-05-07"), year("2026-12-31", 2.9, null)];
+  const { boxes } = stripOf(periods, periods.map((p) => p.end), "Year"), said = (i: number) => { const { now, then, percent } = boxes[i]!.cells[0]!; return [now, then, percent]; };
+  assert.deepEqual([0, 1, 2].map(said), [["pre-split 5.16", "", ""], ["pre-split 14.02", "vs 5.16", "+172%"], ["2.90", "", ""]]);
+  const at = (i: number, room: number) => fitted(boxes[i]!.cells, room, (text) => text.length)?.rows[0];
+  assert.deepEqual([at(1, 23), at(1, 13), at(0, 22), at(0, 21), at(0, 16)], [["+172%"], ["+172%"], ["pre-split 5.16", "", ""], ["pre-split"], undefined]);
+  const title = "As filed, before the split of May 2026. No report since tells whether the shares were split too";
+  assert.deepEqual([epsTitle(periods[1]!), epsTitle(periods[2]!), epsTitle({ ...periods[1]!, epsFromLoss: true })], [title, "", `${FROM_LOSS}. ${title}`]);
+  assert.equal(epsTitle({ ...periods[1]!, epsEstimated: true }), `~ Our estimate, from the profit and the number of shares. ${title}`, "both at once");
+  assert.deepEqual(reported({ ...periods[0]!, epsEstimated: true }, periods).lines.map((l) => l.text).filter((t) => /pre-split|~/.test(t)), ["EPS pre-split ~5.16", `~ Our estimate, from the profit and the number of shares. ${title}`]);
+  assert.deepEqual(reported(periods[1]!, periods).lines.map((l) => l.text), ["Quarter ended Dec 2025", "EPS pre-split 14.02 vs 5.16", "Sales 20.0B vs 20.0B", title]);
+});
+
 test("rows never run over each other: a low strip has fewer", () => {
   for (const height of [10, 20, 30, 42, 62, 90]) {
     const middles = rowMiddles(height);
     assert.equal(middles.length, Math.min(4, Math.max(1, Math.floor(height / 14))));
     for (let i = 1; i < middles.length; i++) assert.ok(middles[i]! - middles[i - 1]! >= 14);
   }
+});
+
+test("a company without quarters says why, if it has years", () => {
+  const years = [{ end: "2025-06-30" } as Period];
+  assert.match(whyNone({ quarters: [], years })[0]!, /^SEC's data has only full years/);
+  assert.deepEqual([whyNone({ quarters: years, years }), whyNone({ quarters: [], years: [] })], [[], []]);
 });

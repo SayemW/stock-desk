@@ -8,10 +8,11 @@ export interface Collector {
   add(symbol: string, bars: Bar[]): void;
 }
 
-export async function readPrices(symbols: Iterable<string>, collectors: readonly Collector[]): Promise<void> {
+/** `aside` takes out a stock whose days can't be compared with the others': it says so, and the collectors don't get it. */
+export async function readPrices(symbols: Iterable<string>, collectors: readonly Collector[], aside?: (symbol: string, bars: Bar[]) => boolean): Promise<void> {
   const pause = giveWay();
   for (const [symbol, bars] of allBars(symbols)) {
-    for (const collector of collectors) collector.add(symbol, bars);
+    if (!aside?.(symbol, bars)) for (const collector of collectors) collector.add(symbol, bars);
     await pause();
   }
 }

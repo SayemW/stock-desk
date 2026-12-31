@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { measured } from "../src/web/measure.ts";
+import { measured } from "../src/web/measure-box.ts";
 
 const days = ["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22"].map((time, i) => ({ time, volume: (i + 1) * 1_000_000 }));
 const at = (time: string | number, price: number) => ({ time, price });
@@ -13,6 +13,12 @@ test("up: the change, the bars after the first one, the days between and the vol
 test("back and down: with a minus, and again without the bar it begins on", () => {
   assert.deepEqual(measured({ from: at("2026-12-22", 100), to: at("2026-12-21", 90) }, days),
     { rises: false, lines: ["-10.00 (-10.0%)", "-1 bar, -1 day", "Volume 3.0M"] });
+});
+
+test("over a day whose volume isn't known there is none", () => {
+  const lost = days.map((day, i) => (i === 2 ? { ...day, volume: 0, high: 2, low: 1 } : day));
+  const line = (to: string) => measured({ from: at("2026-12-17", 100), to: at(to, 101) }, lost).lines[2];
+  assert.deepEqual([line("2026-12-18"), line("2026-12-22")], ["Volume 2.0M", "Volume not known"]);
 });
 
 test("on one bar there is no volume between", () => {

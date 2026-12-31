@@ -124,12 +124,13 @@ test("a heading alone in its row holds for columns it should have covered", () =
 test("without an official figure, the right number of the fiscal quarter is enough, but it's unchecked", () => {
   const html = table("|Q4 FY26|Q4 FY25", "Non-GAAP diluted EPS|2.91|2.08"), expected = { end: "2026-06-30", official: UNKNOWN };
   assert.equal(releaseEps(html, { ...expected, number: 4 }).how, "Unchecked: Non-GAAP diluted EPS");
-  assert.match(releaseEps(html, { ...expected, number: 3 }).how, /^not sure: no date/);
+  assert.match(releaseEps(html, { ...expected, number: 3 }).how, /^not sure: no /);
 });
 
 test("a fourth quarter that was only worked out can differ from the release's", () => {
   const html = table("|2:Three Months Ended September 30,", "|2026|2025", "Diluted EPS|2.40|1.70", "Adjusted diluted EPS|4.15|3.26"), expected = { end: END, official: { now: 2.5, before: 1.72 } };
-  assert.match(releaseEps(html, expected).how, /^not sure: its official EPS/);
+  // Without a day over the columns nothing says that they are of this quarter.
+  assert.match(releaseEps(html.replace("Three Months Ended September 30,", "Third quarter"), expected).how, /^not sure: its official EPS/);
   const { adjusted, how } = releaseEps(html, { ...expected, derived: true });
   assert.deepEqual([adjusted, how], [{ now: 4.15, before: 3.26 }, "Unchecked: Adjusted diluted EPS"]);
 });
@@ -330,4 +331,69 @@ test("a table of percentage changes holds no earnings per share", () => {
   const column = table("|||Percent Change", "|Three Months Ended September 30, 2026|Three Months Ended September 30, 2025|", "Adjusted diluted EPS|$2.40|$1.80|33%");
   const read = releaseEps(column, { end: "2026-09-30", official: { now: null, before: null }, number: 3 });
   assert.deepEqual([read.adjusted, read.how.startsWith("In the text")], [{ now: 2.4, before: 1.8 }, false]);
+});
+
+test("beside columns of earnings per share, one of sums isn't read, though its row names both", () => {
+  const html = table("|4:Three Months Ended September 30,", "|2:2026|2:2025", "|EPS Impact|$ in Millions (Net of Tax)|EPS Impact|$ in Millions (Net of Tax)",
+    "Amortization|0.22|22.7|0.21|22.0", "Adjusted Diluted EPS|0.54|55.2|1.09|113.3");
+  assert.deepEqual(read(html).adjusted, { now: 0.54, before: 1.09 });
+  // Only the sums have a date over them here, so nothing is left to read.
+  const dated = table("|4:Third Quarter Ended", "(Millions)|September 30, 2026|Diluted EPS|September 30, 2025|Diluted EPS", "Adjusted net income and adjusted EPS|38.8|1.83|27.3|1.31");
+  assert.deepEqual(read(dated).adjusted, UNKNOWN);
+  // The unit of a whole table isn't such a column.
+  for (const unit of ["(in millions, except per share data)", "(in millions, per share amounts in dollars)", "(dollars in thousands, excluding per share data)"]) {
+    const html = table(`|${unit}|2:Quarter Ended`, "||Oct. 4, 2026|Sep. 28, 2025", "Diluted earnings per share, excluding special items||1.53|1.55");
+    assert.deepEqual(read(html).adjusted, { now: 1.53, before: 1.55 }, unit);
+  }
+});
+
+test("the number of shares used, and equity, aren't earnings per share", () => {
+  const { adjusted } = read(table(...QUARTER_AND_YEAR, "Adjusted earnings per share|1.75|2.04|5.38|6.65", "Diluted shares used in computing adjusted earnings per share|533.6|541.8|534.2|553.0"));
+  assert.deepEqual(adjusted, { now: 1.75, before: 2.04 });
+  assert.deepEqual(read(table(...QUARTER_AND_YEAR, "Net Income Per Common Share Adjusted Stockholders\u2019 Equity|12,211.7|12,753.3|1.0|1.0")).adjusted, UNKNOWN);
+});
+
+test("without tables, a range the company hopes for isn't what it earned", () => {
+  const text = (eps: string) => `<p>Diluted earnings per share $0.19 $1.11 $0.77 $1.30 Adjusted earnings per share ${eps} Revenue</p>`, known = { now: 0.19, before: 1.11 };
+  assert.deepEqual(read(text("$5.25 - $5.75 $4.50 - $4.85"), known).adjusted, UNKNOWN);
+  assert.deepEqual(read(text("$1.25 $1.75 $3.50 $3.85"), known).adjusted, { now: 1.25, before: 1.75 });
+});
+
+test("in a text the official row beside it tells what the adjusted one is of", () => {
+  const known = { now: 0.18, before: 0.26 }, quarter = "Diluted earnings per share $0.18 $0.26 Adjusted diluted earnings per share $0.38 $0.34";
+  const year = "Year ended Diluted earnings per share $0.67 $0.79 Adjusted diluted earnings per share $1.25 $1.07";
+  assert.deepEqual(read(`<p>${quarter} ${year} Revenue</p>`, known).adjusted, { now: 0.38, before: 0.34 });
+  assert.deepEqual(read(`<p>Diluted earnings per share $0.18 $0.26 ${year} Revenue</p>`, known).adjusted, UNKNOWN);
+  // Low and high of the outlook, with the figures of the quarter right before it.
+  assert.deepEqual(read("<p>Diluted earnings per share $0.18 $0.26 2026 Guidance Low High Core EPS $5.90 $6.20 Revenue</p>", known).adjusted, UNKNOWN);
+});
+
+test("the bracket of a loss can stand in the cell before the figure", () => {
+  const { adjusted } = read(table("|3:Three Months Ended September 30, 2026|3:Three Months Ended September 30, 2025", "Non-GAAP net loss per share - basic and diluted|($|1.07|)|($|1.11|)"));
+  assert.deepEqual(adjusted, { now: -1.07, before: -1.11 });
+});
+
+test("the figure for the calculation of adjusted net income is the official one", () => {
+  const { adjusted, official } = read(table(...QUARTER_AND_YEAR, "Net income and diluted earnings per share for Adjusted net income calculation|5.66|1.18|6.00|2.00", "Adjusted net income and adjusted earnings per share|1.78|1.46|3.10|2.90"));
+  assert.deepEqual([adjusted, official], [{ now: 1.78, before: 1.46 }, { now: 5.66, before: 1.18 }]);
+  assert.deepEqual(read(table(...QUARTER_AND_YEAR, "Net income for diluted earnings per share calculation|115.6|123.0|233.7|260.1")).official, UNKNOWN);
+});
+
+test("a figure over 20 dollars and over 20 times the official one is left open, and so is a loss without its sign", () => {
+  const one = (label: string, ...eps: string[]) => read(table(...QUARTER_AND_YEAR, "Net income (loss) per share - diluted|1.00|0.90|3.00|2.00", `${label}|${eps.join("|")}|1.00|1.00`), { now: 1, before: 0.9 });
+  assert.match(one("Adjusted net income per share", "20.50", "18.00").how, /^not sure: its adjusted figure is many times/);
+  assert.equal(one("Adjusted net income per share", "19.50", "18.00").adjusted.now, 19.5);
+  assert.equal(one("Adjusted net loss per share", "0.05", "0.07").how, "not sure: a loss without its sign");
+  // The year before shows that losses have one here.
+  assert.deepEqual(one("Adjusted net loss per share", "0.05", "(0.07)").adjusted, { now: 0.05, before: -0.07 });
+});
+
+test("in a text a row's name begins after the headings and the empty rows before it", () => {
+  const known = { now: 0.34, before: -0.15 }, of = (basis: string, ...eps: string[]) => `${basis} EPS - Fully Diluted from Net Income (Loss) ${eps.join(" ")}`;
+  const quarter = `Q2 2026 Q1 2026 Q/Q % Change Q2 2025 Y/Y % Change ${of("Reported", "$0.34 $0.48 (29.2) % $(0.15) n/a")} Restructuring 0.26 0.12 0.63 Dilutive Shares (2) — — n/a — n/a ${of("Adjusted", "$0.60 $0.60 — $0.48 25.0 %")} Storage 1.10 1.05 Service 0.70 0.66 Other 0.20 0.10`;
+  const year = `YTD 2026 YTD 2025 % Change ${of("Reported", "$0.82 $(0.10) n/a")} Restructuring 0.38 1.02 ${of("Adjusted", "$1.20 $0.92 30.4 %")}`;
+  assert.deepEqual(read(`<p>${quarter} ${year} Revenue</p>`, known).adjusted, { now: 0.6, before: 0.48 });
+  assert.deepEqual(read(`<p>Diluted earnings per share $0.34 $(0.15) ${year} Revenue</p>`, known).adjusted, UNKNOWN);
+  const items = "Reconciliation of Non-GAAP net income per share Net loss per share attributable to common shareholders, diluted $ (0.05) $ (0.21) Stock-based compensation 0.31 0.39 Acquisition-related expenses — — Non-GAAP net income per share $ 0.26 $ 0.18";
+  assert.deepEqual(read(`<p>${items} Revenue</p>`, { now: -0.05, before: -0.21 }).adjusted, { now: 0.26, before: 0.18 });
 });

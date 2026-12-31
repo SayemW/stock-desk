@@ -1,6 +1,7 @@
 /** A day, week or month of trading. `time` is YYYY-MM-DD in New York. Prices are split-adjusted. */
 export interface Bar {
   time: string;
+  /** NaN on the page while only the day's price, high, low and volume are known, as from a row of the table. */
   open: number;
   high: number;
   low: number;
@@ -8,6 +9,8 @@ export interface Bar {
   volume: number;
   /** The day was still trading when this was fetched: the close and volume are only so far. */
   partial?: boolean;
+  /** Of today's bar: the close before it as Yahoo names it today, on today's shares. The bar before may be on others. */
+  closeBefore?: number;
 }
 
 export interface Split {
@@ -50,8 +53,12 @@ export interface History {
   fetchedAt: string;
   /** Cash paid per share, on today's shares, by the day it went ex-dividend. Oldest first. */
   dividends?: { date: string; amount: number }[];
+  /** The day up to which dividends and splits are known, where the bars reach further. */
+  eventsUntil?: string;
   /** There are bars from before the first one here, to be asked for by themselves. */
   older?: true;
+  /** Yahoo gave its last days alone and lists no split for them, as it does from the night before one on: what trades before the next bell can be on other shares. */
+  wasCut?: true;
 }
 
 export interface SymbolInfo {
@@ -62,7 +69,12 @@ export interface SymbolInfo {
   receipt?: boolean;
   /** The exchange calls the listing ordinary, common or registered shares, not just "Common Stock". */
   ordinary?: boolean;
+  /** No company's shares, but a fund's, or a bank's note that follows an index. */
+  fund?: "ETF" | "ETN";
 }
+
+/** An exchange-traded fund or note. It's looked up and charted, and counts nowhere. */
+export type Etf = Pick<SymbolInfo, "symbol" | "name" | "exchange">;
 
 /** One fiscal quarter or year. A value is null where the filings don't give it. */
 export interface Period {
@@ -83,8 +95,12 @@ export interface Period {
   epsDerived: boolean;
   /** Not filed, but worked out from the profit and the share count. */
   epsEstimated?: true;
-  /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too, and the official figures. */
-  adjusted?: { before: number } & Pick<Period, "eps" | "epsChange" | "epsFromLoss" | "epsEstimated">;
+  /** There where `eps` is of one share, as filed, and the receipt for it has split since, first on this day: no report tells whether the shares were split too. */
+  beforeSplit?: string;
+  /** Not filed either, but close enough to what is to stand beside it: the filed profit over the filed average number of shares. */
+  epsWorkedOut?: true;
+  /** There where `eps` and `epsChange` are the company's adjusted ones: the year before's, adjusted too and as first given, and the official figures. */
+  adjusted?: { before: number; /** The day its release came out. */ filed: string } & Pick<Period, "eps" | "epsChange" | "epsFromLoss" | "epsEstimated" | "epsWorkedOut">;
   salesDerived: boolean;
   /** The day the results were announced (8-K item 2.02), if found. */
   announced: string | null;
@@ -105,6 +121,8 @@ export interface Financials {
   currency?: string;
   /** Why figures are missing, for the screen to show. */
   note: string | null;
+  /** They come by themselves with the first published data: this answer is only for until then. */
+  coming?: true;
 }
 export type ShownFinancials = Omit<Financials, "quarters"> & { quarters: ShownPeriod[] };
 
@@ -170,12 +188,18 @@ export interface Breadth {
   stocks: number;
 }
 
+/** When an evening's data is there, in minutes after the close: the middle one of the last evenings, null while nothing is measured. */
+export interface DataTimes { ratings: number | null; figures: number | null }
+
 export interface Market {
   /** Oldest first; empty before there are prices. */
   days: Breadth[];
   expected: number;
   /** False while the download is unfinished or some prices are missing or old. */
   complete: boolean;
+  times?: DataTimes;
+  /** The session that the company figures were brought up to date after, where it's known. */
+  figuresDay?: string;
 }
 
 /**
@@ -200,6 +224,8 @@ export interface Company {
   /** Newest last. */
   quarters: Period[];
   years: Period[];
+  /** Its stock is a receipt, and its earnings are of one share: a new split leaves them as they are until a report tells otherwise. */
+  isPerShare?: true;
   /** The latest four quarters against the same four years earlier; missing in figures stored before this was kept. */
   trailing?: { eps: Trailing | null; sales: Trailing | null };
   /** The same against five years earlier; null where the quarters don't go back that far. */
@@ -220,6 +246,14 @@ export interface Company {
 export interface ShareCount {
   from: string;
   shares: number;
+  /** The day of a reverse split after it. */
+  until?: string;
+}
+
+/** Yahoo's count of a company's shares, on today's shares, and the day it is of. */
+export interface YahooCount {
+  shares: number;
+  day: string;
 }
 
 /** Four quarters' total, and the total of the same four `years` before. */
@@ -232,6 +266,8 @@ export interface Trailing {
   years: number;
   /** There where these are adjusted earnings: the official ones. */
   official?: Trailing | null;
+  /** With `official`: the day the release of the latest of the quarters came out. */
+  filed?: string;
 }
 
 export interface AnnualFigures {

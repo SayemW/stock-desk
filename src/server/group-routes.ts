@@ -1,5 +1,5 @@
 // What the page asks about the industry groups.
-import { barsOf } from "./bulk.ts";
+import { barsOf, sureBars } from "./bulk.ts";
 import { allCompanies } from "./companies.ts";
 import { HttpError } from "./fetch.ts";
 import { groupOf, groupRows, partOf, stocksIn } from "./groups.ts";
@@ -39,9 +39,9 @@ const made = new WeakMap<readonly GroupRow[], Map<string, History>>();
 
 /**
  * A group's index as a chart shows a stock. There are only closes: the highs of stocks that
- * come at different times of the day don't add up to the group's. Volume is its stocks' shares together.
+ * come at different times of the day don't add up to the group's. Volume is its stocks' shares together, and 0 on a day on which one's isn't known.
  */
-export function groupHistory(symbol: string, index: readonly Bar[]): History {
+export function groupHistory(symbol: string, index: readonly { time: string }[]): History {
   const groups = groupRows(), group = groups.find((g) => g.symbol === symbol);
   if (!group) throw new HttpError(404, "There is no such group");
   const calendar = index.slice(-SESSIONS).map((b) => b.time), key = `${symbol} ${calendar.at(-1)}`;
@@ -53,7 +53,7 @@ export function groupHistory(symbol: string, index: readonly Bar[]): History {
 function groupBars(symbols: readonly string[], calendar: readonly string[]): Bar[] {
   const days = new Map(calendar.map((day, i) => [day, i])), volume = new Float64Array(calendar.length);
   const holdings = [...allCompanies(symbols)].flatMap((company): Holding[] => {
-    const own = onDays(barsOf(company.symbol), days), part = partOf(company.symbol);
+    const own = onDays(sureBars(barsOf(company.symbol)), days), part = partOf(company.symbol);
     if (!own) return [];
     own.volume.forEach((shares, day) => { volume[day]! += shares; });
     return [{ industry: "group", close: own.close, first: own.first, counts: part === null ? [] : countsOf(company), part: part ?? 0 }];
@@ -61,8 +61,10 @@ function groupBars(symbols: readonly string[], calendar: readonly string[]): Bar
   const { value, stocks } = groupIndexes(holdings, calendar).get("group") ?? { value: [], stocks: [] };
   const first = [...stocks].findIndex((count) => count >= FEWEST);
   if (first < 0) return [];
+  const closes = [...value].slice(first).map((x) => Math.round(START * 100 * x / value[first]!) / 100);
   return calendar.slice(first).map((time, i) => {
-    const close = Math.round(START * 100 * value[first + i]! / value[first]!) / 100;
-    return { time, open: close, high: close, low: close, close, volume: volume[first + i]! };
+    const close = closes[i]!, shares = volume[first + i]!, before = Number.isNaN(shares) ? closes[i - 1] ?? close : close;
+    // With a range, by which `hasVolume` tells that the shares of that day aren't known.
+    return { time, open: close, high: Math.max(close, before), low: Math.min(close, before), close, volume: shares || 0 };
   });
 }

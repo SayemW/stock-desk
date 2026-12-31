@@ -4,7 +4,7 @@ import sonarjs from "eslint-plugin-sonarjs";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["host/", "dist/", "data/", "node_modules/"] },
+  { ignores: ["host/", "dist/", "desktop/dist/", "data/", "node_modules/"] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {
@@ -34,7 +34,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/**/*.js", "eslint.config.js"],
+    // Electron runs what stands between app and page in a closed room, which knows no other way to import.
+    files: ["desktop/preload.cjs"],
+    rules: { "no-undef": "off", "@typescript-eslint/no-require-imports": "off" },
+  },
+  {
+    files: ["scripts/**/*.js", "packaging/*.mjs", "eslint.config.js"],
     rules: { "no-undef": "off" },
   },
 );
