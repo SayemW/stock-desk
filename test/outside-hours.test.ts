@@ -82,6 +82,24 @@ test("on the morning of a split its close can be on the old shares still, which 
   for (const [theirs, ours] of [[7.705, 7.705], [343.76, 343.9], [0.86, 0.855], [10, 10.6]] as const) assert.ok(!apart(theirs, ours), `${theirs} and ${ours}`);
 });
 
+test("before the bell of a split that nobody lists yet, the close is the one that Yahoo's own change is from", () => {
+  const now = at("2026-12-31T13:39:00Z");
+  const read = (close: number, price: number, fulldayChange?: number, chartPreviousClose?: number) => {
+    const day = says(close, "2026-12-30T21:00:00Z", price, "2026-12-31T13:38:43Z").chart.result[0]!;
+    return readOutside("A", { chart: { result: [{ ...day, meta: { ...day.meta, fulldayPrice: price, chartPreviousClose, ...(fulldayChange !== undefined && { fulldayChange }) } }] } }, now)?.close;
+  };
+  // Yahoo's of 31 December 2026: WHLR on the morning of its 1:5, OMSW of its 1:40, and RWT and JPM, whose close it has twice, some cents apart.
+  assert.equal(read(0.2723, 1.2316, -0.1299, 0.2552), 1.3615);
+  assert.equal(read(0.0389, 1.878, 0.322, 0.0331), 1.556);
+  assert.equal(read(2.31, 2.3, -0.025), 2.31);
+  assert.equal(read(308.22, 307.15, -1.11), 308.22);
+  assert.equal(read(400, 101, 1), 100, "four new shares for one");
+  assert.equal(read(0.2723, 1.2316, 0.9593), 0.2723, "one that really is at 4.5 times its close");
+  assert.equal(read(40, 10, -30), 40, "and one that lost three quarters");
+  assert.equal(read(20, 20.4, 10.4, 10), 20, "one that doubled the day before, with the change since then");
+  assert.equal(read(0.2723, 1.2316), 0.2723, "where Yahoo names no change");
+});
+
 test("asked for each minute in these hours, and once an hour when nothing trades", () => {
   const evening = at("2026-12-22T23:00:00Z"), night = at("2026-12-25T01:00:30Z");
   assert.ok(!outsideStale(evening, evening + 50_000));
