@@ -184,12 +184,15 @@ export const keptFigures = new Set<string>();
 
 /**
  * Whether a company keeps the figures it has, though what was found at SEC now has no report: it can have got a number of
- * its own as a new parent, or a list can lack something for a day. Not where the industry is another, and only while its newest quarter is recent.
+ * its own as a new parent, or a list can lack something for a day. Not where the industry is another or a split has come since, and only while
+ * its newest quarter is recent.
  */
 function staysAsItWas(symbol: string, old: Stored, state: Awaited<ReturnType<typeof filingState>>): boolean {
   // Results announced count as a report, which may be too new for the list.
   const hadReport = !!String(old?.filed ?? "").split(" ")[1];
   if (state?.latest.trim() || !hadReport || Date.now() - Number(old!.checked_at) > LISTED) return false;
+  // The figures would go back to the old shares once the look at them is a month past the split.
+  if (lacksSplit(symbol, splitsIn(String(old!.filed)) ?? [])) return false;
   const known = storedCompany(symbol);
   return !!known && (!state || state.sic === known.sic) && known.quarters.some((q) => hasFigures(q) && isRecent(q.end, Date.now(), RECENT));
 }

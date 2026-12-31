@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test, type TestContext } from "node:test";
 
 process.env.SEC_CONTACT = "nobody@example.com";
+const { download } = await import("../src/server/bulk.ts");
 const { allCompanies, downloadCompanies, keptFigures } = await import("../src/server/companies.ts");
 const { db } = await import("../src/server/db.ts");
 const { allAnnouncements } = await import("../src/server/releases.ts");
@@ -188,6 +189,15 @@ test("figures stay for a while where SEC has no report any more, if it's the sam
     assert.deepEqual([await later(days), [...keptFigures]], [there, there.length ? ["GRO"] : []], why);
     t.mock.restoreAll();
   }
+  // One that its prices know and its figures don't.
+  sec(t, before);
+  await night();
+  t.mock.restoreAll();
+  await download(["GRO"], async () => ({ symbol: "GRO", bars: [{ time: ago(1), open: 1, high: 1, low: 1, close: 1, volume: 1 }], dividends: [], splits: [{ date: ago(1), ratio: 2 }], firstTradeDate: ago(3000), fetchedAt: "" }));
+  sec(t, gone());
+  assert.deepEqual([await later(1), [...keptFigures]], [[], []], "after a split");
+  t.mock.restoreAll();
+  db.exec("DELETE FROM prices");
   const late = accounts(`${OLD}-${ago(190)}`, ago(190), [[ago(205), 11], [q4, 10]]);
   db.exec("DELETE FROM companies");
   sec(t, { [OLD]: { ...old(), tickers: ["GRO"], facts: late } });
