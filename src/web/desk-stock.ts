@@ -54,9 +54,9 @@ async function measures(night: Nightly, symbol: string): Promise<StockValues> {
 async function numbers(night: Nightly, symbol: string) {
   const [file, index] = await Promise.all([night.stock(symbol), indexBars(night, INDEX)]);
   // Only the Numbers panel asks for it, whose script this is part of.
-  const { companyNumbers } = await loadLater();
+  const { companyNumbers, withSharesDay } = await loadLater(), { company } = file;
   // Its prices and the S&P 500's end on the same day, as both are of one night.
-  return file.company && companyNumbers(file.company, historyOf(file, ""), index, file.receipt ?? false, night.day === null ? undefined : Date.parse(night.day));
+  return company && withSharesDay(companyNumbers(company, historyOf(file, ""), index, file.receipt ?? false, night.day === null ? undefined : Date.parse(night.day)), company, file.yahooCount);
 }
 
 /** Puts a question to the night, or to a past day of it. */

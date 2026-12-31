@@ -1,6 +1,6 @@
 // What is opened by a click, all in one file that the page fetches at the first one: many small files
 // would share more with the page's own script than they'd save.
-export { companyNumbers } from "../shared/company-numbers.ts";
+export { companyNumbers, withSharesDay } from "../shared/company-numbers.ts";
 export { deleteAccount, noRoomFor, signOut } from "./account-actions.ts";
 export { offerAlerts } from "./alert-offer.ts";
 export { makeStatus } from "./data-status.ts";
