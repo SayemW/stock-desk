@@ -6,6 +6,7 @@ import { collect, days, isYear, round, withDerivedQuarters, type Value } from ".
 import { ACCOUNTS, credible, currencyOf, filed, sharesSince, type CompanyFacts, type Fact } from "./facts.ts";
 import type { OwnFile } from "./filing-facts.ts";
 import { withOneFooting } from "./one-footing.ts";
+import { ownersEquity } from "./owners-equity.ts";
 import { quarterlyEps } from "./quarter-eps.ts";
 import { SALES_TAGS, salesOf } from "./sales.ts";
 import type { AnnualFigures, Financials, Period, Split, Trailing, YearlyReturn } from "../shared/types.ts";
@@ -342,15 +343,9 @@ export function trailing(quarters: readonly Period[], key: "eps" | "sales", span
   return null;
 }
 
-const ANNUAL: Record<Exclude<keyof AnnualFigures, "netIncome">, string[]> = {
+const ANNUAL: Record<Exclude<keyof AnnualFigures, "netIncome" | "equity">, string[]> = {
   grossProfit: ["us-gaap:GrossProfit", "ifrs-full:GrossProfit"],
   operatingIncome: ["us-gaap:OperatingIncomeLoss", "ifrs-full:ProfitLossFromOperatingActivities"],
-  equity: [
-    "us-gaap:StockholdersEquity",
-    "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
-    "ifrs-full:EquityAttributableToOwnersOfParent",
-    "ifrs-full:Equity",
-  ],
   operatingCashFlow: [
     "us-gaap:NetCashProvidedByUsedInOperatingActivities",
     "ifrs-full:CashFlowsFromUsedInOperatingActivities",
@@ -371,7 +366,7 @@ export function annualFigures(data: CompanyFacts, end: string | undefined): Annu
     return null;
   };
   const netIncome = ownersProfit(data, currency).years.find((v) => v.end === end)?.val ?? null;
-  return { netIncome, ...Object.fromEntries(Object.entries(ANNUAL).map(([key, tags]) => [key, find(tags)])) } as AnnualFigures;
+  return { netIncome, equity: ownersEquity(data, currency, end), ...Object.fromEntries(Object.entries(ANNUAL).map(([key, tags]) => [key, find(tags)])) } as AnnualFigures;
 }
 
 /** Profit and equity of the fiscal years ending on `ends`, for return on equity. */
