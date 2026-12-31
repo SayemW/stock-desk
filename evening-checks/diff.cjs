@@ -1,0 +1,4 @@
+const fs=require("fs"),rd=t=>JSON.parse(fs.readFileSync(`${process.env.E}/snap-${t}.json`)); const [a,b]=[rd(process.argv[2]),rd(process.argv[3])];
+let n=0,c=0,big=0,v=0,v5=0,max=0; for(const k in b.stock){const x=a.stock[k],y=b.stock[k]; if(!x||x.time!==y.time||!y.close) continue; n++; const d=Math.abs(y.close/x.close-1); if(Math.abs(y.close-x.close)>0.005)c++; if(d>0.0005)big++; max=Math.max(max,d); const w=Math.abs(y.volume/x.volume-1); if(y.volume!==x.volume)v++; if(w>0.05)v5++;}
+console.log({same_day:n,closes_moved:c,over_005pct:big,max_pct:+(max*100).toFixed(2),volumes_moved:v,over_5pct:v5});
+for(const x of [a,b]) console.log(x.tag,x.t.slice(11,19),JSON.stringify({d:x.stored.days,o:x.stored.outcome,noOpen:x.stored.noOpen,arr:x.status.arriving,compl:x.status.complete,lack:x.status.lacking,from:x.status.ratingsFrom,own:x.ratingsDay,alert:x.alertDays,g:x.groups,gl:x.groupLast,times:x.times,ev:x.evenings,fv:x.finalVolumes}));
