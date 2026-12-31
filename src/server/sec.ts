@@ -7,6 +7,8 @@ import { annualFigures, financials, hasBusiness, joinFacts, missingReports, trai
 import { classesIn } from "./class-eps.ts";
 import { factsIn, oldestRead, ownFile, type OwnFile } from "./filing-facts.ts";
 import { coverSum } from "./cover-count.ts";
+import { ceasedShell, sinceShell } from "./former-shell.ts";
+import { takesAverage, withoutCovers } from "./cover-rows.ts";
 import { ownFiles, withClassEps, withCovers, withOwnFiles, type Covers } from "./own-files.ts";
 import { onItsShares } from "./receipt-splits.ts";
 import { ALIKE, companyKey, listedKeys, namedLike, type Names } from "./sec-names.ts";
@@ -52,7 +54,7 @@ const interimsIn = ({ form, filingDate, reportDate, accessionNumber, primaryDocu
   f === "6-K" && isInlineXBRL[i] ? [{ form: f, accn: accessionNumber[i]!, end: reportDate[i] || filingDate[i]!, filed: filingDate[i]!, file: ownFile(cik, accessionNumber[i]!, primaryDocument[i]!) }] : []);
 
 const submissions = (cik: number) =>
-  cached(`submissions:7:${cik}`, 6 * HOUR, async () => {
+  cached(`submissions:8:${cik}`, 6 * HOUR, async () => {
     const all = await json<Submissions>(`https://data.sec.gov/submissions/CIK${pad(cik)}.json`);
     const { form, filingDate, reportDate, accessionNumber, items, primaryDocument, isInlineXBRL } = all.filings.recent;
     const announcements = form.flatMap((f, i) => (f === "8-K" && items[i]!.includes("2.02") ? [filingDate[i]!] : []));
@@ -68,7 +70,7 @@ const submissions = (cik: number) =>
     const { name, tickers, sic, sicDescription } = all, interims = interimsIn(all.filings.recent, cik);
     // Beyond this list only where it's too short: banks file some thousand papers a year for the notes they sell.
     const older = form.includes("6-K") && filingDate.at(-1)! > oldestRead() ? (all.filings.files ?? []).filter((f) => f.filingTo >= oldestRead() && /^CIK[\w-]+\.json$/.test(f.name)).map((f) => f.name) : [];
-    return { name, tickers, sic, industry: sicDescription, announcements: announcements.sort(), reports, interims, older, succeeded };
+    return { name, tickers, sic, industry: sicDescription, announcements: announcements.sort(), reports, interims, older, succeeded, ceased: ceasedShell(all.filings.recent) };
   });
 
 /** One figure of all companies for one quarter's end; empty where there's no such list. */
@@ -359,10 +361,10 @@ export async function companyFinancials(symbol: string, splits: Split[], factsOf
 export async function filingState(symbol: string) {
   const cik = await cikOf(symbol);
   if (cik === null) return null;
-  const { tickers, sic, industry, reports, interims, announcements } = await submissions(cik), [report] = reports, [interim] = interims;
+  const { tickers, sic, industry, reports, interims, announcements, ceased } = await submissions(cik), [report] = reports, [interim] = interims;
   if (!tickers.includes(tickerOf(symbol))) underFormer.set(symbol, cik);
-  // Both, as they can be of one day.
-  const newest = [report, interim].flatMap((r) => (r ? [r.accn] : [])).join("+");
+  // Both, as they can be of one day. Once a company is no longer a shell its shares are read anew, before it has a report of its own.
+  const newest = [report?.accn, interim?.accn ?? (ceased && ceased > (report?.filed ?? "") ? ceased : null)].filter(Boolean).join("+");
   return { cik, sic, industry, latest: `${newest} ${announcements.at(-1) ?? ""}` };
 }
 
@@ -373,9 +375,10 @@ const QUARTERS = 9, YEARS = 6;
 export async function companyRecord(symbol: string, cik: number, splits: Split[], since?: string) {
   const { facts: own, announcements, reports, interims } = await withPredecessor(cik, symbol, await fetchFacts(cik));
   const joint = await withOwnFiles(await withJointReports(own, reports, fetchFacts), [...reports, ...interims], readOwnFile);
-  const { facts: all, unread } = await withCovers(await withClassEps(joint, reports, symbol, readOwnFile), reports, coverFiles), facts = since ? withoutShares(all, since) : all;
+  const told = await withClassEps(joint, reports, symbol, readOwnFile);
+  const { facts: all, unread } = takesAverage(cik) ? { facts: withoutCovers(told), unread: false } : await withCovers(told, reports, coverFiles), facts = since ? withoutShares(all, since) : all;
   const on = await onItsShares(symbol, facts, splits), { quarters, years, currency, missing } = financials(on.facts, on.splits, announcements, reports);
-  const counts = shareCounts(facts, splits);
+  const { ceased } = await submissions(cik), counts = sinceShell(shareCounts(facts, splits), ceased);
   return {
     ...(currency && { currency }), ...(on.isPerShare && { isPerShare: on.isPerShare }),
     quarters: quarters.slice(-QUARTERS),
@@ -385,7 +388,7 @@ export async function companyRecord(symbol: string, cik: number, splits: Split[]
     annuals: yearlyReturns(facts, years.slice(-5).map((y) => y.end)),
     annual: annualFigures(facts, years.findLast((y) => y.eps !== null || y.sales !== null)?.end),
     shares: counts.at(-1)?.shares ?? null,
-    counts,
+    counts, ...(ceased && !counts.length && { ceasedShell: ceased }),
     unread, older: { quarters: quarters.slice(0, -QUARTERS), years: years.slice(0, -YEARS), missing },
   };
 }

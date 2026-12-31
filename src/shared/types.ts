@@ -238,6 +238,8 @@ export interface Company {
   shares: number | null;
   /** The counts in the last two years' reports, newest last; missing in figures stored before this was kept. */
   counts?: ShareCount[];
+  /** The day it said that it's no longer a shell, where there's no count since: one of Yahoo's from before that isn't of this company either. */
+  ceasedShell?: string;
   /** Missing until its releases have been read, and where they give no adjusted figures. */
   adjusted?: AdjustedEarnings;
 }

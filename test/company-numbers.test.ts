@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { beta, companyNumbers } from "../src/shared/company-numbers.ts";
+import { beta, companyNumbers, withSharesDay } from "../src/shared/company-numbers.ts";
 import { unsteadiness } from "../src/shared/measures.ts";
 import { growthOver } from "../src/shared/periods.ts";
 import type { Bar, Company, History } from "../src/shared/types.ts";
@@ -100,4 +100,14 @@ test("quarters that add up to 0 give no P/E and no growth, whatever the computer
   const long = Array.from({ length: 24 }, (_, i) => period(new Date(Date.UTC(2020, 12 + 3 * i, 0)).toISOString().slice(0, 10), -1, 1)).concat(quarters);
   assert.equal(long.length, 28);
   assert.equal(unsteadiness(long), null);
+});
+
+test("the number of shares says which day it's from: that of the report, or Yahoo's own where SEC has none that can be used", () => {
+  const counts = [{ from: "2026-08-03", shares: 90 }, { from: "2026-11-02", shares: 100 }], yahoo = { shares: 95, day: "2026-09-30" };
+  const day = (more: Partial<Company>, count: typeof yahoo | null = yahoo, receipt = false) =>
+    withSharesDay(companyNumbers({ ...company, ...more }, history, [], receipt, today), { counts, ...more }, count).sharesDay;
+  assert.deepEqual(day({ counts }), { day: "2026-11-02" });
+  assert.deepEqual(day({ counts, shares: 95 }), { day: "2026-09-30", isYahoo: true });
+  // Without a number, or with one that nobody gives a day for, nothing is said.
+  assert.deepEqual([day({ counts, shares: null }), day({ counts }, yahoo, true), day({ counts: [] }, null)], [undefined, undefined, undefined]);
 });
