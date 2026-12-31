@@ -97,6 +97,8 @@ body:has(#editor[open]) #table-line { display: none; }
 .zone { position: absolute; z-index: 3; right: 8px; bottom: 6px; font-size: 11px; color: var(--dim); }
 /* Prices within the day take the daily chart's place, and leave out what only goes with days. */
 #chartside:not(.within) .intraday, .within #chart, #titlebar > [hidden] { display: none; }
+/* Beside the message that there's nothing, another stock's chart would be taken for this one's. */
+#chartside.none { visibility: hidden; }
 /* Still another stock's or day's chart. Prices that come at once shouldn't make it flicker. */
 #chartside.waiting { opacity: 0.25; transition: opacity 0.1s 0.15s; }
 .past { box-shadow: inset 0 0 0 3px #b8952a; }

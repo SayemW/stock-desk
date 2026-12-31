@@ -56,6 +56,16 @@ test("the last session that is over", () => {
   assert.equal(sessionBefore("2026-01-02"), "2025-12-31");
 });
 
+test("days on the list end early too", () => {
+  for (const day of ["1997-12-26", "1999-12-31", "2003-12-26"]) {
+    assert.ok(isSession(day) && isHalfDay(day), day);
+    assert.equal(new Date(closedAt(day)).toISOString(), `${day}T18:00:00.000Z`);
+    assert.ok(isOpen(closedAt(day) - 1) && !isOpen(closedAt(day)), day);
+    assert.equal(lastClosedSession(closedAt(day)), day);
+  }
+  assert.equal(new Date(closedAt("2002-12-26")).toISOString(), "2002-12-26T21:00:00.000Z");
+});
+
 test("the moment of the close, in winter, in summer and on a half day", () => {
   const iso = (day: string) => new Date(closedAt(day)).toISOString();
   assert.deepEqual(["2026-12-22", "2026-07-01", "2026-12-24"].map(iso), ["2026-12-22T21:00:00.000Z", "2026-07-01T20:00:00.000Z", "2026-12-24T18:00:00.000Z"]);

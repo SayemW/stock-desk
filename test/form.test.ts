@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import ts from "typescript";
-import { FORM, formOf, HOME, nameOfNight } from "../src/shared/ready.ts";
+import { isDue, isEarlyDue, isFirstDue } from "../src/shared/night-due.ts";
+import { AGAIN, EARLY, FIRST, FORM, formOf, HOME, nameOfNight, NIGHT_NAME } from "../src/shared/ready.ts";
+import { roundOf } from "../src/web/files.ts";
 
 /** What each kind of file is, by the module and the name of its type. */
 const FILES = {
   "first, table, period": ["files", "ShortTable"], "index, weeks, group": ["files", "ShortBars"], reports: ["ready-past", "ListedReports"], splits: ["ready-past", "SplitsFile"],
-  market: ["ready", "MarketFile"], groups: ["industry", "Groups"], stock: ["ready", "StockFile"], known: ["ready", "KnownFile"], past: ["ready-past", "PastFile"],
+  market: ["ready", "MarketFile"], groups: ["industry", "Groups"], stock: ["ready", "StockFile"], known: ["ready", "KnownFile"], etfs: ["ready", "EtfsFile"], past: ["ready-past", "PastFile"],
 } as const;
 
 /** Every field of every file with its type, a line each. */
@@ -61,6 +63,20 @@ Past days are never made anew: a page has to read the old form of "past" as well
 });
 
 test("a night says in its name which form it has, and the first ones had the first", () => {
-  assert.equal(nameOfNight("2026-12-23", "2230"), `2026-12-23-f${FORM}-2230`);
+  assert.equal(nameOfNight("2026-12-23", new Date("2026-12-23T22:30:05.123Z")), `2026-12-23-f${FORM}-2026-12-23T223005123Z`);
   assert.deepEqual(["2026-12-23-f12-2230", `${HOME}2026-12-23-f3-2026-12-23T0100`, "2026-12-22-2230", `${HOME}2026-12-22-2026`].map(formOf), [12, 3, 1, 1]);
+});
+
+test("one session made again on two mornings at the same minute has two names, and all that reads a name can do with them", () => {
+  // As on the 25th and 26th, whose nights were both called 2026-12-24-f1-0959: a browser went on showing the first.
+  const first = nameOfNight("2026-12-24", new Date("2026-12-25T09:59:12.004Z")), second = nameOfNight("2026-12-24", new Date("2026-12-26T09:59:12.004Z"));
+  assert.notEqual(first, second);
+  const evening = Date.parse("2026-12-24T22:17:00Z"), morning = Date.parse("2026-12-26T09:17:00Z"), bell = Date.parse("2026-12-28T21:05:00Z");
+  for (const [end, round, ...due] of [["", undefined, false, false, false], [AGAIN, undefined, false, true, false], [EARLY, "early", true, true, false], [FIRST, "first", true, true, true]] as const) {
+    const name = second + end;
+    assert.match(name, NIGHT_NAME);
+    assert.deepEqual([formOf(name), formOf(HOME + name), roundOf(name)], [FORM, FORM, round], name);
+    assert.deepEqual([isDue(name, evening), isDue(name, morning), isEarlyDue(name, evening)], due, name);
+    assert.equal(isFirstDue(name, bell, "begin"), true, name);
+  }
 });

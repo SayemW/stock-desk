@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { loadEvening, loadKept, saveEvening, saveKept } from "../scripts/history-file.ts";
 import { cut } from "../scripts/history-cut.ts";
 import { BACK, backSql, eveningSql, together, type Evening, type Piece } from "../scripts/history-form.ts";
+import { daysOf, moved } from "../scripts/history-moved.ts";
 import type { RawBar, RawStock } from "../src/shared/kept.ts";
 
 const DAYS = Array.from({ length: 28 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
@@ -73,6 +74,24 @@ test("an evening that stopped halfway doesn't count, and one that isn't whole is
   assert.throws(read, /lacks 1 of 2 stocks/);
 });
 
+test("how far a day's volumes moved is told from each of its evenings to the last, without a price", () => {
+  const { db, write, pieces } = open(), last = (volume: number, more: Partial<RawBar> = {}): RawBar => ({ ...bar(DAYS[3]!, 10), volume, ...more });
+  write(evening(3, { AAA: stock(3), "BRK.B": stock(3) }));
+  write(evening(4, {}, { AAA: [last(1234)] }));
+  write(evening(4, {}, { AAA: [last(1500, { high: 11 })], "BRK.B": [last(777)] }, { made: `${DAYS[3]}T23:50` }));
+  const known = db.prepare("SELECT made, day FROM evenings ORDER BY made").all() as unknown as { made: string; day: string }[], all = [...daysOf(known, pieces(), DAYS[3]!)];
+  assert.deepEqual(all.map(({ made, bars }) => [made.slice(11), [...bars].map(([symbol, b]) => [symbol, b.volume])]), [["22:31", [["AAA", 1234]]], ["23:50", [["AAA", 1500], ["BRK.B", 777]]]]);
+  assert.deepEqual(moved(all[0]!.bars, all[1]!.bars), [
+    "1 stocks have the day, 2 in the last one, 1 in both", "Whole hundreds: 0 of 1, in the last one 1 of 1", "Volumes: 1 grew, 0 fell (0 of them by 50 shares or less), 0 are the same",
+    "By how much: 21.56% in the middle, over 21.56% for one in ten, 21.56% at most; 1 by over 1%, 1 by over 5%, 1 by over 10%, 0 by over 25%", "Other highs: 1, other lows: 0", "Other closes: 0, 0 of them by half a cent or less",
+  ]);
+  const of = (...volumes: number[]) => new Map(volumes.map((volume, i) => [`S${i}`, last(volume)]));
+  assert.match(moved(of(100, 100, 100, 100, 100, 100, 100, 100, 100, 100, -1, 0), of(100, 101, 102, 103, 104, 105, 106, 107, 90, 200, 100, 100))[3]!, /^By how much: 4\.00% in the middle, over 10\.00% for one in ten, 100\.00% at most; /);
+  // A last trade between two cents, which Yahoo rounds by the next morning, as it does the volume to whole hundreds.
+  const rounded = moved(new Map([["A", last(1240, { close: 0.8251 })], ["B", last(1240)]]), new Map([["A", last(1200, { close: 0.83 })], ["B", last(1100, { close: 10.2 })]]));
+  assert.deepEqual([rounded[2], ...rounded.slice(5)], ["Volumes: 0 grew, 2 fell (1 of them by 50 shares or less), 0 are the same", "Other closes: 2, 1 of them by half a cent or less", "By how much: 0.59% in the middle, over 2.00% for one in ten, 2.00% at most; 2 by over 0.1%, 1 by over 1%, 0 by over 5%"]);
+});
+
 test("a broken piece throws, without its text, until a later evening has replaced it", () => {
   const { db, write, read } = open(), stocks = { AAA: stock(3), "BRK.B": stock(3) };
   write(evening(3, stocks));
@@ -132,7 +151,7 @@ test("nothing is kept that isn't a price of a whole day, and no name can end a s
     evening(3, good, {}, { symbols: [] }), evening(3, good, {}, { made: "2026-12-03" }), evening(3, good, {}, { beside: { symbols: [] } }),
     evening(3, good, {}, { beside: { "a'b": 1 } }), evening(3, good, {}, { symbols: ["AAA", "BRK.B", "x');"] }),
       evening(3, { ...good, AAA: { ...stock(3), bars: [] } }), evening(3, { ...good, AAA: { ...stock(3), bars: stock(3).bars.toReversed() } }),
-    ...[{ close: 0 }, { low: 0 }, { open: 0 }, { high: 9 }, { low: 10.2 }, { volume: -1 }, { time: "2026-12-3" }].map((part) => evening(3, { ...good, AAA: { ...stock(3), bars: [{ ...bar(DAYS[0]!, 10), ...part }] } })),
+    ...[{ close: 0 }, { low: 0 }, { open: 0 }, { high: 9 }, { low: 10.2 }, { volume: -2 }, { time: "2026-12-3" }].map((part) => evening(3, { ...good, AAA: { ...stock(3), bars: [{ ...bar(DAYS[0]!, 10), ...part }] } })),
     evening(3, { AAA: stock(3) }), evening(3, good, {}, { beside: { sum: [] } }),
   ]) assert.throws(() => eveningSql(wrong, null));
   assert.doesNotThrow(() => eveningSql(evening(3, good), null));

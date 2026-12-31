@@ -2,6 +2,7 @@
 import { groupSymbol, isGroup, ofSector, stocksOfGroup, stocksOfSector, type GroupRow, type Groups, type InGroup, type Place } from "../shared/industry.ts";
 import { NAMES } from "../shared/names.ts";
 import { amount, direction, el, signed } from "./format.ts";
+import { aFund } from "./fund-word.ts";
 import { ALL_GROUPS, enc, get, getGroups } from "./kept.ts";
 import { figures, section, wideButton, type Line } from "./panel-parts.ts";
 import type { Panel } from "./panels.ts";
@@ -71,7 +72,8 @@ export const industryPanel = (doing: Doing): Panel => ({
       const show = (group: GroupRow) => root.replaceChildren(...content(group, all, { symbol, place }, doing, show));
       const found = all.groups.find((g) => g.symbol === own);
       if (found) return show(found);
-      root.replaceChildren(el("p", symbol.startsWith("^") ? "An index is in no industry group." : "No industry is known for this stock."), wideButton("All groups", () => doing.report(ALL_GROUPS)));
+      const fund = symbol.startsWith("^") ? "An index" : await aFund(symbol);
+      root.replaceChildren(el("p", fund ? `${fund} is in no industry group.` : "No industry is known for this stock."), wideButton("All groups", () => doing.report(ALL_GROUPS)));
     } catch (error) {
       root.replaceChildren(el("p", (error as Error).message));
     }

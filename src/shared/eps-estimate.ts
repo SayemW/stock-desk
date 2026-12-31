@@ -3,18 +3,16 @@
 import { daysBetween } from "./periods.ts";
 import { epsChangeFrom } from "./series.ts";
 import type { Company, Period, ShareCount, YearlyReturn } from "./types.ts";
+import { FEWEST } from "./usable-count.ts";
 
 /** How far back the estimates go, in days: nine quarters, as many as are stored. */
 const REACH = 780;
 /** Covers the latest quarter and the one before it. */
 const TWO_QUARTERS = 100;
 
-/** A smaller count is a slip, or from before a company was split off: 0 and 1 are filed too. */
-const FEWEST_SHARES = 10_000;
-
-/** The company's share counts; the latest for all days where only that is stored. */
+/** The company's share counts; the latest for all days where only that is stored. A smaller one than any listed company has is a slip, from before it was split off, or of units that aren't what trades. */
 export const countsOf = ({ counts, shares }: Pick<Company, "counts" | "shares">): readonly ShareCount[] =>
-  (counts?.length ? counts : shares ? [{ from: "", shares }] : []).filter((c) => c.shares >= FEWEST_SHARES);
+  (counts?.length ? counts : shares ? [{ from: "", shares }] : []).filter((c) => c.shares >= FEWEST);
 
 /** A profit over the share count in its period's own report, which is filed after the period ends, or the latest one. */
 function perShare(profit: number, end: string, counts: readonly ShareCount[]): number {

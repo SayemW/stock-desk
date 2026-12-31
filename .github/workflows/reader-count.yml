@@ -1,0 +1,96 @@
+name: What a changed reader finds in the releases
+# By hand only, and never on pull_request: one step is given the address that SEC asks for.
+on:
+  workflow_dispatch:
+    inputs:
+      readers:
+        description: The commits whose readers are compared with main's, each with today's main in it (full numbers, spaces between them)
+        type: string
+        required: true
+      companies:
+        description: Only these companies, each with all its releases (symbols, spaces between them); empty for all
+        type: string
+        default: ""
+      minutes:
+        description: Stop fetching after so many minutes at the latest
+        type: number
+        default: 150
+permissions:
+  contents: read
+concurrency:
+  # The daily build's own: both ask SEC, so one waits for the other.
+  group: daily-data
+  queue: max
+jobs:
+  count:
+    # Only what has been read and merged gets the address.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check that they are commits of this repository's own branches
+        run: |
+          for sha in $READERS; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && [ -n "$(git branch -r --contains "$sha")" ] || { echo "Not a commit of a branch here"; exit 1; }
+          done
+        env:
+          READERS: ${{ inputs.readers }}
+      # Only read, for the numbers of the companies and what the reader in use has: nothing is kept under this name.
+      - uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: releases-all-none
+          restore-keys: releases-all-
+          fail-on-cache-miss: true
+      - name: The companies of the last published day
+        run: mkdir day && gh release download --pattern companies.sqlite.gz --dir day && gunzip day/companies.sqlite.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # No packages are installed: the scripts use Node alone.
+      - name: Fetch the releases at SEC
+        id: fetch
+        shell: bash
+        # The log is public. The script prints counts only; should a line hold an address all the same, it is left out.
+        run: node --disable-warning=ExperimentalWarning scripts/reader-pages.ts day/companies.sqlite "$RUNNER_TEMP/pages" 2>&1 | sed -uE '/@|%40/d'
+        env:
+          DATA_DIR: ${{ github.workspace }}/data
+          MINUTES: ${{ inputs.minutes }}
+          COMPANIES: ${{ inputs.companies }}
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+      # From here on nothing is asked of anybody. A changed reader, not yet merged, sees the pages and no secret. Each
+      # runs with main's own scripts, so that only what it reads by differs.
+      - name: Read them with each reader
+        if: always() && steps.fetch.conclusion != 'skipped'
+        shell: bash
+        run: |
+          set -u
+          i=0
+          for sha in $GITHUB_SHA $READERS; do
+            git worktree add -q --detach "$RUNNER_TEMP/r$i" "$sha"
+            cp scripts/reader-pages.ts scripts/reader-count.ts "$RUNNER_TEMP/r$i/scripts/"
+            echo "$sha"
+            (cd "$RUNNER_TEMP/r$i" && DATA_DIR="$RUNNER_TEMP/d$i" node --disable-warning=ExperimentalWarning scripts/reader-count.ts "$GITHUB_WORKSPACE/day/companies.sqlite" "$RUNNER_TEMP/pages" "$GITHUB_WORKSPACE/tables/$i-${sha:0:8}" 2>&1 | sed -uE '/@|%40/d') &
+            i=$((i + 1))
+          done
+          wait
+        env:
+          READERS: ${{ inputs.readers }}
+      # Also of a fetching that didn't get to its end: the run stays red, and its log says how far it came.
+      - name: Check that the tables hold figures and nothing else
+        if: always() && steps.fetch.conclusion != 'skipped'
+        id: check
+        run: for t in tables/*/*.csv; do node scripts/releases-check.ts "$t" || exit 1; done
+      - if: always() && steps.check.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: reader-count
+          path: tables
+          if-no-files-found: error
+          retention-days: 14

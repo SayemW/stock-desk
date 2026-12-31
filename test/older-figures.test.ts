@@ -4,6 +4,7 @@ import { downloadCompanies, olderFigures, storedCompany } from "../src/server/co
 import { db } from "../src/server/db.ts";
 import { companyFinancials, companyRecord } from "../src/server/sec.ts";
 import { allFigures } from "../src/shared/older-figures.ts";
+import { signed } from "../src/web/format.ts";
 import type { Period } from "../src/shared/types.ts";
 
 const day = (time: number) => new Date(time).toISOString().slice(0, 10);
@@ -33,7 +34,7 @@ test("all quarters and years of a company come back as the page of the stock has
   const live = await companyFinancials("OLD", []);
   await downloadCompanies(["OLD"], { source: { oldSplits: async () => [], state: async () => ({ cik: 7, sic: "", industry: "", latest: "a" }), record: companyRecord }, each: 0 });
   const stored = storedCompany("OLD")!, all = allFigures(stored, olderFigures("OLD"));
-  const rounded = (p: Period) => ({ ...p, epsChange: p.epsChange?.toFixed(2), salesChange: p.salesChange?.toFixed(2), margin: p.margin?.toFixed(2) });
+  const rounded = (p: Period) => ({ ...p, epsChange: signed(p.epsChange), salesChange: signed(p.salesChange), margin: p.margin?.toFixed(1) });
   assert.deepEqual([live.quarters.length, stored.quarters.length, live.missing!.length, "older" in stored], [58, 9, 1, false]);
   assert.deepEqual({ ...all, quarters: all.quarters.map(rounded), years: all.years.map(rounded) }, { ...live, quarters: live.quarters.map(rounded), years: live.years.map(rounded) });
 });

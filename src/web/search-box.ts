@@ -5,10 +5,12 @@ import { el } from "./format.ts";
 import { enc } from "./kept.ts";
 
 export const findSymbols = (text: string) => api<SymbolInfo[]>(`search?q=${enc(text)}`);
+/** The first search of a night fetches the list of the funds: begun before there's a letter to answer. */
+const warm = () => void findSymbols("").catch(() => {});
 
 function itemOf(match: SymbolInfo, marked: boolean, choose: (match: SymbolInfo) => void) {
   const item = el("li", "", { "aria-selected": String(marked) });
-  item.append(el("b", match.symbol), match.name);
+  item.append(el("b", match.symbol), el("span", match.name), ...(match.fund ? [el("small", match.fund)] : []));
   item.onmousedown = () => choose(match);
   return item;
 }
@@ -64,7 +66,7 @@ export function makeSearchBox(input: HTMLInputElement, list: HTMLElement, pick: 
   }
 
   input.oninput = () => (latest = search());
-  input.onfocus = () => { if (input.value) latest = search(); };
+  input.onfocus = () => { if (input.value) latest = search(); else warm(); };
   input.onblur = () => {
     turn++;
     show([]);

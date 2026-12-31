@@ -1,5 +1,6 @@
 // Putting a stock's older prices before the recent ones, which come from another place and on another night.
 import type { Bar, History } from "./types.ts";
+import { wholeShares } from "./volume.ts";
 
 /** So far apart, as a part, may the two be on the same day and still be the same prices: they're rounded, and corrected now and then. */
 const CLOSE = 0.002;
@@ -7,7 +8,7 @@ const CLOSE = 0.002;
 const COMPARED = 20;
 
 const scaled = (bar: Bar, by: number): Bar => ({
-  ...bar, open: bar.open * by, high: bar.high * by, low: bar.low * by, close: bar.close * by, volume: Math.round(bar.volume / by),
+  ...bar, open: bar.open * by, high: bar.high * by, low: bar.low * by, close: bar.close * by, volume: wholeShares(bar.volume / by),
 });
 
 /** What the recent prices are to the older ones, on the days both have: 1 where they agree, and another number after a split. Null where it changes from day to day. */

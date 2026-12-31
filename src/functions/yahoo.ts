@@ -67,8 +67,8 @@ export function yahooRoutes({ byTicket }: ReturnType<typeof whoAsks>, limits: Li
   };
 
   routes.get("/history/:symbol", byTicket, async (c) =>
-    // From before 1970, so that old stocks begin at their first day.
-    chart(c, await counted(c), ["period1=-2208988800&period2=9999999999&interval=1d&events=div%7Csplit"], FRESH.history));
+    // From before 1970, so that old stocks begin at their first day; `recent` are two years, for a fund that no night has.
+    chart(c, await counted(c), [`${c.req.query("recent") ? "range=2y" : "period1=-2208988800&period2=9999999999"}&interval=1d&events=div%7Csplit`], FRESH.history));
 
   routes.get("/intraday/:symbol", byTicket, async (c) => {
     const every = EVERY.find((n) => String(n) === (c.req.query("every") ?? "5"));

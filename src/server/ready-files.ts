@@ -1,13 +1,18 @@
 // Makes the ready-made files from what is stored: at home when one is asked for, for the host all of them each night.
-import { allBars, bulkSplits, storedExtras, storedHistory } from "./bulk.ts";
-import { knownFrom } from "./alert-check.ts";
-import { announcedDays, olderFigures, storedCompany } from "./companies.ts";
+import { allBars, bulkSplits, storedExtras, storedHistory, sureBars } from "./bulk.ts";
+import { announcedDays, filedCompany, olderFigures, storedCompany } from "./companies.ts";
 import type { Ranks } from "./measures.ts";
 import { namesakes, ownersOf } from "./owners.ts";
+import { yahooCount } from "./share-counts.ts";
+import { knownFrom } from "../shared/alert-check.ts";
+import { adjustedShown } from "./shown.ts";
+import { changed } from "../shared/older-figures.ts";
+import { filedBeside, type CompanyFile } from "../shared/past-company.ts";
+import { withAdjusted } from "../shared/shown-eps.ts";
 import { daysAfter } from "../shared/periods.ts";
 import { stockFile, type KnownFile, type MarketFile, type StockFile } from "../shared/ready.ts";
 import { officialColumn, shortBars, shortTable, written, type ShortTable } from "../shared/files.ts";
-import { lossKey, officialKey, type Value } from "../shared/measure-types.ts";
+import { lossKey, officialKey, yearKey, type Value } from "../shared/measure-types.ts";
 import { MEASURES, parseKey, ruleKey } from "../shared/measures.ts";
 import { TREND_REPORTS } from "../shared/trend-reports.ts";
 import { BEFORE, otherName, values, type Stocks } from "../shared/stocks.ts";
@@ -23,12 +28,23 @@ function measuredOf(stocks: Stocks, symbols: readonly string[]): About["measured
     [row.symbol, { ...row, values: Object.fromEntries(Object.entries(row.values).map(([key, value]) => [key, written(key, value)])) }]));
 }
 
+/** A company as its stock's page shows it: by its adjusted earnings where the table and the ratings go by them, too. */
+function figuresOf(symbol: string, splits: readonly Split[]): CompanyFile {
+  const company = storedCompany(symbol, undefined, splits) ?? null, older = olderFigures(symbol, splits), adjusted = company && adjustedShown(symbol, splits);
+  if (!company) return { company, older };
+  const count = yahooCount(symbol), filed = filedBeside(filedCompany(symbol, splits)!, company);
+  return {
+    company: withAdjusted(company, adjusted), older: adjusted ? older && changed(older, (figures) => withAdjusted(figures, adjusted)) : older,
+    ...(filed && { filed }), ...(count && { yahooCount: count }),
+  };
+}
+
 /** Null for a stock that the last pass hasn't measured. */
-function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate }: Omit<History, "symbol" | "fetchedAt">, { alike, announced, ranks: { prices, grades }, measured, updated }: About): StockFile | null {
+function fileOf(info: SymbolInfo, { bars, splits, dividends, firstTradeDate, wasCut }: Omit<History, "symbol" | "fetchedAt">, { alike, announced, ranks: { prices, grades }, measured, updated }: About): StockFile | null {
   const { symbol } = info, own = measured.get(symbol);
   return own ? stockFile({
-    ...info, updated, bars, splits, dividends: dividends ?? null, firstTrade: firstTradeDate, measured: own,
-    company: storedCompany(symbol) ?? null, older: olderFigures(symbol), owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
+    ...info, updated, bars, splits, dividends: dividends ?? null, firstTrade: firstTradeDate, ...(wasCut && { wasCut }), measured: own,
+    ...figuresOf(symbol, splits), owners: ownersOf(symbol, alike.get(symbol)), announced: announced.get(symbol) ?? null,
     strengthBefore: ratedBefore(prices?.prior ?? [], symbol), unrated: grades?.unrated[symbol],
   }) : null;
 }
@@ -39,7 +55,7 @@ export function* stockFiles(all: readonly SymbolInfo[], stocks: Stocks, ranks: R
   const about = { alike: namesakes(all), announced: announcedDays(), ranks, measured: measuredOf(stocks, stocks.symbols), updated: stocks.updated };
   for (const [symbol, bars] of allBars(stocks.symbols)) {
     const own = extras.get(symbol), info = infos.get(symbol);
-    const file = info && fileOf(info, { bars, splits: bulkSplits(symbol), dividends: own?.dividends, firstTradeDate: own?.firstTradeDate ?? null }, about);
+    const file = info && fileOf(info, { bars, splits: bulkSplits(symbol), dividends: own?.dividends, firstTradeDate: own?.firstTradeDate ?? null, wasCut: own?.wasCut }, about);
     if (file) yield file;
   }
 }
@@ -47,7 +63,7 @@ export function* stockFiles(all: readonly SymbolInfo[], stocks: Stocks, ranks: R
 /** One stock's file, without going through all that is stored; null where it has none. */
 export function oneStockFile(info: SymbolInfo, stocks: Stocks, { alike, ranks }: Pick<About, "alike" | "ranks">): StockFile | null {
   const { symbol } = info, history = storedHistory(symbol);
-  return history && fileOf(info, history, { alike, ranks, announced: announcedDays(symbol), measured: measuredOf(stocks, [symbol]), updated: stocks.updated });
+  return history && fileOf(info, { ...history, bars: sureBars(history.bars) }, { alike, ranks, announced: announcedDays(symbol), measured: measuredOf(stocks, [symbol]), updated: stocks.updated });
 }
 
 /** `indexes` are whole histories; the file has the days that the stocks' files have. */
@@ -68,8 +84,8 @@ const EPS_CHANGES = ["epsChange1", "epsChange2", "epsChange3", "yearEpsChange"];
 /** The lengths that reports go by, without those a measure has of itself: that column would be there twice. */
 const LENGTHS = Object.values(TREND_REPORTS).flatMap(({ rules }) => rules.map(ruleKey)).filter((key) => otherName(key) !== parseKey(key)?.measure.id);
 
-/** Every measure, whether a change is from a loss, and those lengths. */
-const EVERY = [...new Set([...MEASURES.map((m) => m.id), ...EPS_CHANGES.map(lossKey), ...LENGTHS])];
+/** Every measure, whether a change is from a loss and a margin a year's, and those lengths. */
+const EVERY = [...new Set([...MEASURES.map((m) => m.id), ...EPS_CHANGES.map(lossKey), yearKey("netMargin"), ...LENGTHS])];
 
 /** What `Stocks.value` doesn't answer, and `fromTable` reads. */
 const BESIDE: Record<string, (stocks: Stocks, i: number) => Value> = {
@@ -98,7 +114,7 @@ const PAST_LENGTHS = ["changeOver:1:m", "changeOver:3:m", "changeOver:6:m", "vsA
 /** All that is known of a past day, in one: whoever looks at one asks for this alone. */
 export function pastFile(stocks: Stocks, reports: ListedReports, splits: SplitsFile): PastFile {
   const table = columnsOf(stocks, [...new Set([...FIRST, ...EVERY, ...PAST_LENGTHS])], true);
-  const { columns: all } = table, needed = new Set(Object.values(all).flatMap((column) => ("like" in column ? [column.like] : [])));
+  const { columns: all } = table, needed = new Set([yearKey("netMargin"), ...Object.values(all).flatMap((column) => ("like" in column ? [column.like] : []))]);
   const columns = Object.entries(all).filter(([key, column]) => needed.has(key) || !Array.isArray(column) || column.some((value) => value !== null));
   return { table: { ...table, columns: Object.fromEntries(columns) }, reports, splits };
 }

@@ -1,6 +1,6 @@
 // Brings the stored prices of the app at home up to date with few requests. What a stock lacks is read from its stored
 // days each time, so it doesn't matter where the last run stopped.
-import { barsOf, download, isNone, keptPrices, saveBars, saveFilled, SETTLED } from "./bulk.ts";
+import { barsOf, download, EARLY, isNone, keptPrices, saveBars, saveFilled, SETTLED } from "./bulk.ts";
 import { downloadCloses, knownCloses } from "./closes.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
@@ -10,7 +10,7 @@ import { forgetUntraded, noteUntraded, surelyUntraded, untradedOn } from "./untr
 import { bulk, PRICE_READING, recentHistory, updatedHistory } from "./yahoo.ts";
 import { BESIDE } from "../shared/beside.ts";
 import { closedAt, lastClosedSession, newYork, openedAt } from "../shared/calendar.ts";
-import { currentSession, keepWhole, lackOf, lastSessions, lostDays, mayHavePaid, onTurn, planOf, withShortDay, type Lack } from "../shared/catch-up.ts";
+import { currentSession, isCut, keepWhole, lackOf, lastSessions, lostDays, mayHavePaid, mendedSession, onTurn, planOf, withShortDay, type Lack } from "../shared/catch-up.ts";
 import { fromHours, withDays } from "../shared/lost-day.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { lastTrades, readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
@@ -19,52 +19,76 @@ import type { Bar, History } from "../shared/types.ts";
 type Client = (url: string) => Promise<Response>;
 
 /** The session that all stocks should reach by now. */
-export const dueSession = (now: number) => lastClosedSession(now, SETTLED);
+export const dueSession = (now: number) => lastClosedSession(now, EARLY);
 
-const settledAt = (due: string) => closedAt(due) + SETTLED * 60_000;
+/** Whether the prices of the session `due` are final. Until then what comes of it is shown and ranked, and asked for again. */
+export const isFinal = (due: string, now: number) => now >= closedAt(due) + SETTLED * 60_000;
+/** From when on a stock has to have been asked for the session `due`. */
+const askedFrom = (due: string, now: number) => closedAt(due) + (isFinal(due, now) ? SETTLED : EARLY) * 60_000;
 
 /** From when on an answer for a month has the session `due` whole, and what isn't in it isn't to be had: the opening after it. Before, Infinity. */
 const wholeSince = (due: string, now: number) => (currentSession(now) === due ? Infinity : openedAt(currentSession(now)));
 
 /** The stocks that have no price of the session `due` to come: by the time of their last trade, or as they were asked for once the source has the day whole. */
-export function withoutDay(due: string, now: number): Set<string> {
+export function withoutDay(due: string, now = Date.now()): Set<string> {
   const asked = db.prepare("SELECT symbol FROM prices WHERE outcome = 'ok' AND fetched_at >= ?").all(Math.min(wholeSince(due, now), Number.MAX_SAFE_INTEGER));
   return new Set([...untradedOn(due), ...asked.map((r) => String(r.symbol))]);
 }
 
 const LATEST: Lack = { behind: 1, gaps: [] };
 
+/** Whether a stock's last day was fetched before its prices were final, or before `from` where it's the session `due`. An older one stayed so where the app was closed after the first round. */
+const isUnsettled = (last: string, fetched: number, due: string, from: number) => from > 0 && (last === due ? fetched < from : last < due && !isFinal(last, fetched));
+
+interface Lacks {
+  found: Map<string, Lack>;
+  /** The stocks whose last day is unsettled, which counts as lacking: that day, and when they were fetched. */
+  open: Map<string, { last: string; fetched: number }>;
+  /** Those without their older days. */
+  cut: Set<string>;
+}
+
 /** What each stored stock lacks. */
-async function allLacks(due: string): Promise<Map<string, Lack>> {
-  const sessions = lastSessions(due), found = new Map<string, Lack>(), pause = giveWay();
-  for (const row of db.prepare("SELECT symbol, outcome, bars, reading, fetched_at FROM prices").iterate()) {
-    const lack = row.bars && row.reading === PRICE_READING ? lackOf(JSON.parse(String(row.bars)) as Bar[], sessions) : { behind: Infinity, gaps: [] };
-    if (lack) found.set(String(row.symbol), lack);
+async function allLacks(due: string, from = 0): Promise<Lacks> {
+  const sessions = lastSessions(due), found = new Map<string, Lack>(), open: Lacks["open"] = new Map(), cut = new Set<string>(), pause = giveWay();
+  for (const row of db.prepare("SELECT symbol, bars, reading, first_trade, fetched_at FROM prices").iterate()) {
+    const bars = row.bars && row.reading === PRICE_READING ? (JSON.parse(String(row.bars)) as Bar[]) : [], symbol = String(row.symbol);
+    const last = bars.findLast((b) => !b.partial)?.time, isOpen = !!last && isUnsettled(last, Number(row.fetched_at), due, from);
+    const lack = lackOf(isOpen ? bars.filter((b) => b.time < last) : bars, sessions);
+    if (lack) found.set(symbol, lack);
+    if (isOpen) open.set(symbol, { last, fetched: Number(row.fetched_at) });
+    if (isCut(bars, row.first_trade as string | null)) cut.add(symbol);
     await pause();
   }
-  return found;
+  return { found, open, cut };
 }
 
 /**
- * What is to be asked for. Of a stock that was asked for since the session's end that is the newest day alone, where it isn't there:
+ * What is to be asked for. Of a stock that was asked for since the session's end, or once more since its prices are final, that is the newest day alone, where it isn't there:
  * these are `again`. Earlier days that it lacks then, the source hasn't got.
+ * One without its older days is fetched whole, and at each look where that failed.
  */
-async function lacksOf(due: string, now: number): Promise<{ lacks: Map<string, Lack>; again: Set<string> }> {
-  const lacks = await allLacks(due), again = new Set<string>(), sure = surelyUntraded(due), without = wholeSince(due, now) === Infinity ? sure : withoutDay(due, now);
-  for (const row of db.prepare("SELECT symbol, outcome FROM prices WHERE outcome <> 'failed' AND fetched_at >= ?").all(settledAt(due))) {
+async function lacksOf(due: string, now: number): Promise<Pick<Lacks, "open"> & { lacks: Map<string, Lack>; again: Set<string> }> {
+  const from = askedFrom(due, now), { found: lacks, open, cut } = await allLacks(due, from), again = new Set<string>(), sure = surelyUntraded(due), without = wholeSince(due, now) === Infinity ? sure : withoutDay(due, now);
+  for (const row of db.prepare("SELECT symbol, outcome FROM prices WHERE outcome <> 'failed' AND fetched_at >= ?").all(from)) {
     const symbol = String(row.symbol);
+    cut.delete(symbol);
     if (row.outcome !== "ok" || !lacks.get(symbol)?.behind || without.has(symbol)) lacks.delete(symbol);
     else {
       lacks.set(symbol, LATEST);
       again.add(symbol);
     }
   }
-  return { lacks, again };
+  for (const symbol of cut) lacks.set(symbol, { behind: Infinity, gaps: [] });
+  return { lacks, again, open };
 }
 
 let missing: Set<string> | undefined;
 /** How many stocks' newest day is still to come; undefined before the first look. Those that didn't trade aren't among them. */
 export const lacking = () => missing?.size;
+const LOADED = db.prepare("SELECT symbol FROM prices WHERE outcome = 'ok'");
+/** Those of them that `bulkStatus` counts as loaded. One that couldn't be had isn't there anyway, and mustn't be taken off twice. */
+export const lackingLoaded = () => (missing?.size ? LOADED.all().filter((r) => missing!.has(String(r.symbol))).length : missing?.size);
 
 const awaitNone = (untraded: Iterable<string>) => { for (const symbol of untraded) missing?.delete(symbol); };
 
@@ -78,6 +102,11 @@ function stillLacking(symbols: Iterable<string>, due: string, now: number): stri
 }
 
 const NEW = db.prepare("INSERT OR IGNORE INTO fetched SELECT symbol, date(fetched_at / 1000, 'unixepoch'), date(fetched_at / 1000, 'unixepoch') FROM prices WHERE symbol = ? AND bars IS NOT NULL");
+db.exec("CREATE TABLE IF NOT EXISTS final_volumes (symbol TEXT PRIMARY KEY, day TEXT NOT NULL)");
+const FINAL = db.prepare("INSERT INTO final_volumes VALUES (?1, ?2) ON CONFLICT (symbol) DO UPDATE SET day = max(day, ?2)");
+/** A stock was asked for by itself `now`: up to the latest session that is mended by then, its volumes are the final ones. */
+export const noteFinal = (symbol: string, now: number) => FINAL.run(symbol, mendedSession(now));
+
 const FETCHED = db.prepare("INSERT INTO fetched VALUES (?1, ?2, ?3) ON CONFLICT (symbol) DO UPDATE SET whole = max(whole, ?2), events = ?3");
 
 /** The lost days that a stock's hours didn't have when they were asked for: it didn't trade then, or isn't known by the hour. */
@@ -145,6 +174,10 @@ function payersOf(due: string): Set<string> {
   return new Set(rows.flatMap((r) => (mayHavePaid(JSON.parse(String(r.dividends)) as { date: string }[], String(r.known), due) ? [String(r.symbol)] : [])));
 }
 
+const OPEN = db.prepare("UPDATE prices SET fetched_at = ? WHERE symbol = ? AND outcome = 'failed'");
+/** Where a stock couldn't be had, its days stay as they were, and an unsettled one mustn't pass for one fetched now. */
+const stillOpen = (open: Lacks["open"]) => { for (const [symbol, { fetched }] of open) OPEN.run(fetched, symbol); };
+
 /** So many of the most looked at say whether the source has a lost day again. */
 const ASKED_FIRST = 20;
 export interface Steps {
@@ -165,10 +198,10 @@ const fromYahoo = {
 };
 
 /** `download`, but where it's stopped before its end, by a refusal or without a connection, that is an error. */
-export async function downloadAll(symbols: readonly string[], fetchHistory: (symbol: string) => Promise<History>, { since, held, progress }: Pick<Steps, "held"> & { since?: number; progress?(done: number, of: number): void } = {}): Promise<void> {
+export async function downloadAll(symbols: readonly string[], fetchHistory: (symbol: string) => Promise<History>, { since, held, progress, now = Date.now() }: Pick<Steps, "held" | "now"> & { since?: number; progress?(done: number, of: number): void } = {}): Promise<void> {
   let trouble: unknown = null, inARow = 0, left = 0;
   await download([...symbols], (symbol) => fetchHistory(symbol).then(
-    (history) => { inARow = 0; return history; },
+    (history) => { inARow = 0; noteFinal(symbol, now); return history; },
     (error: unknown) => { trouble = error; inARow = isNone(error) ? 0 : inARow + 1; throw error; },
   ), { since, held, progress: (done, of) => { left = of - done; progress?.(done, of); } });
   // One stock that fails is its own matter; so many in a row, or a stop before the end, aren't.
@@ -176,14 +209,14 @@ export async function downloadAll(symbols: readonly string[], fetchHistory: (sym
 }
 
 /** Asks for each stock by itself. A day that comes with less than what is stored doesn't take its place. */
-async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, { progress, held }: Pick<Steps, "progress" | "held"> = {}) {
+export async function takeEach(symbols: readonly string[], all: ReadonlySet<string>, { whole, month, now }: Required<Pick<Steps, "whole" | "month" | "now">>, { progress, held }: Pick<Steps, "progress" | "held"> = {}) {
   await downloadAll(symbols, async (symbol) => {
     const stored = keptPrices(symbol)?.bars ?? [], isWhole = all.has(symbol), history = await (isWhole ? whole(symbol) : month(symbol)), today = newYork(now).day;
     FETCHED.run(symbol, isWhole ? today : "", today);
     const bars = keepWhole(history.bars, stored);
     if (bars.some((b) => !b.partial && b.time === dueSession(now))) missing?.delete(symbol);
     return { ...history, bars };
-  }, { since: Infinity, held, progress: (done, of) => { if (of >= MANY) progress?.("days", done, of); } });
+  }, { since: Infinity, held, now, progress: (done, of) => { if (of >= MANY) progress?.("days", done, of); } });
 }
 
 /**
@@ -219,7 +252,7 @@ export function lostAmong(sessions: readonly string[]): string[] {
 
 /** Which stocks have nothing of a day that most stocks lack, and of which days. */
 async function withoutLostDays(symbols: readonly string[], due: string): Promise<[symbol: string, missing: string[]][]> {
-  const lacks = await allLacks(due), lost = lostDays(lacks.values(), symbols.length), never = withoutHours(), found: [string, string[]][] = [], pause = giveWay();
+  const { found: lacks } = await allLacks(due), lost = lostDays(lacks.values(), symbols.length), never = withoutHours(), found: [string, string[]][] = [], pause = giveWay();
   for (const symbol of symbols) {
     const gaps = lacks.get(symbol)?.gaps.filter((day) => lost.has(day));
     if (!gaps?.length) continue;
@@ -272,32 +305,44 @@ export async function fillLost(symbols: readonly string[], { progress, now = Dat
   return filled;
 }
 
+/** What to ask for of the session `due`. `left` aren't asked for by themselves where the short form says nothing of the day. `isQuick`: right after the close, before the prices are final. */
+async function askingFor(symbols: readonly string[], due: string, now: number) {
+  const { lacks, again, open } = await lacksOf(due, now), isQuick = !isFinal(due, now), noted = untradedOn(due);
+  const known = new Set(db.prepare("SELECT symbol FROM prices").all().map((r) => String(r.symbol)));
+  for (const symbol of symbols) if (!known.has(symbol)) lacks.set(symbol, { behind: Infinity, gaps: [] });
+  const plan = planOf(symbols, lacks, currentSession(now) === due);
+  const wanted = new Set(symbols.filter((s) => lacks.get(s)?.behind && !noted.has(s) && open.get(s)?.last !== due));
+  missing = wanted;
+  // Then it's the newest day alone, and quickly: who may have paid, the turn and the lost days wait for the final prices.
+  if (isQuick) plan.waiting = [];
+  else {
+    const paying = payersOf(due);
+    plan.month.push(...plan.latest.filter((s) => paying.has(s)));
+    plan.latest = plan.latest.filter((s) => !paying.has(s));
+  }
+  return { plan, wanted, open, left: isQuick ? new Set(plan.latest) : again, isQuick, noted };
+}
+
 /**
  * Fetches what the stored prices of `symbols`, the most looked at first, lack up to the last closed session. A refusal
  * ends it with an error, and the next look goes on from what is there then. Says whether there was anything to fetch.
  */
 export async function catchUp(symbols: readonly string[], { progress, held, ready, now = Date.now(), ...given }: Steps = {}): Promise<boolean> {
-  const { client, ...single } = { ...fromYahoo, ...given }, due = dueSession(now), { lacks, again } = await lacksOf(due, now);
-  const known = new Set(db.prepare("SELECT symbol FROM prices").all().map((r) => String(r.symbol)));
-  for (const symbol of symbols) if (!known.has(symbol)) lacks.set(symbol, { behind: Infinity, gaps: [] });
-  const plan = planOf(symbols, lacks, currentSession(now) === due), paying = payersOf(due);
-  plan.month.push(...plan.latest.filter((s) => paying.has(s)));
-  plan.latest = plan.latest.filter((s) => !paying.has(s));
-  const noted = untradedOn(due);
-  missing = new Set(symbols.filter((s) => lacks.get(s)?.behind && !noted.has(s)));
+  const { client, ...single } = { ...fromYahoo, ...given }, due = dueSession(now), { plan, wanted, open, left, isQuick, noted } = await askingFor(symbols, due, now);
   const { got, others, silent } = await takeLatest(plan.latest, { due, now, client, progress });
   // One asked for before by itself gave nothing, so that isn't done again before the answer names the day.
-  const alone = new Set([...plan.month, ...plan.all, ...others, ...silent.filter((s) => !again.has(s))]), turn = onTurn(symbols.filter((s) => !alone.has(s)), wholeDays(), newYork(now).day);
-  const all = new Set([...plan.all, ...turn]), ask = (some: readonly string[]) => takeEach(some, all, { ...single, now }, { held, ...(alone.size >= MANY && { progress }) });
+  const alone = new Set([...plan.month, ...plan.all, ...others, ...silent.filter((s) => !left.has(s))]);
+  const turn = isQuick ? [] : onTurn(symbols.filter((s) => !alone.has(s)), wholeDays(), newYork(now).day);
+  const all = new Set([...plan.all, ...turn]), ask = (some: readonly string[]) => takeEach(some, all, { ...single, now }, { held, ...(alone.size >= MANY && { progress }) }).finally(() => stillOpen(open));
   // Many are days behind: their closes are there in minutes, and the days follow.
   if (alone.size >= MANY) await downloadCloses(symbols.filter((s) => alone.has(s)), { client, progress: (done, of) => progress?.("closes", done, of) });
   if (got || alone.size) ready?.();
   for (const symbol of await askFirst(plan.waiting, due, ask)) alone.add(symbol);
   console.log(`Prices up to ${due}: the latest day alone for ${got} stocks, ${alone.size} by themselves, ${turn.length} in their turn, ${plan.waiting.length} wait for a day that is lost.`);
   await ask([...symbols.filter((s) => alone.has(s)), ...turn.filter((s) => !alone.has(s))]);
-  const late = await takeMissing(new Set([...missing, ...alone, ...turn]), { now, client });
+  const late = await takeMissing(new Set([...wanted, ...alone, ...turn]), { now, client });
   // Who still has nothing of a lost day, as after a first start that was stopped before its end: also on a later day.
-  const filled = await fillLost(symbols, { progress, now, client });
+  const filled = isQuick ? 0 : await fillLost(symbols, { progress, now, client });
   const isNoted = untradedOn(due).size > noted.size;
   return !!(got || alone.size || turn.length || late || filled || isNoted);
 }

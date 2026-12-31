@@ -68,7 +68,7 @@ export const ratings = fields({
 const period = fields({
   // Empty where only the end is known.
   start: text("a day or nothing", DAY_OR_NOTHING), end: day, eps: maybe(number), sales: maybe(number), epsChange: maybe(number), salesChange: maybe(number), epsDerived: flag, salesDerived: flag, announced: maybe(day),
-}, { margin: maybe(number), common: number, epsFromLoss: yes });
+}, { margin: maybe(number), common: number, epsFromLoss: yes, epsWorkedOut: yes });
 const both = (check: Check) => fields({ eps: maybe(check), sales: maybe(check) });
 const trailing = both(fields({ end: day, now: number, then: number, years: count }));
 
@@ -82,7 +82,7 @@ const company = fields({
 
 const numbers = list(maybe(number)), olderPeriods = fields({
   end: list(day), days: numbers, announced: numbers, eps: numbers, sales: numbers, epsChange: numbers, salesChange: numbers, margin: numbers, marks: list(count),
-});
+}, { workedOut: list(count) });
 const older = fields({ quarters: olderPeriods, years: olderPeriods }, { missing: list(fields({ end: text("a day or nothing", DAY_OR_NOTHING), filed: day, form: text("a form", /^[\w/ -]{1,12}$/) })) });
 
 /** A text in a column, by what it says. */
@@ -94,8 +94,8 @@ const written = (check: Check): Check => (value, at) => {
     return [`${at} can't be read`];
   }
 };
-/** What the stored figures were read from: the reader's number, the filing's, its day and the splits known. */
-const basis = text("a mark of what was read", /^\d+ [\d-]* [\d-]* \[[\d.,:{}"a-z-]*\]( and older ones)?$/);
+/** What the stored figures were read from: the reader's number, the filing's (of a company abroad also that of its latest quarter), its day and the splits known. */
+const basis = text("a mark of what was read", /^\d+ (?:[\d-]+(?:\+[\d-]+)?)? [\d-]* \[[\d.,:{}"a-z-]*\]( and older ones)?( and older covers)?$/);
 
 /** A row of the table `companies`. */
 export const companyRow = fields({

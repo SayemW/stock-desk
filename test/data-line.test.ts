@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ONLINE } from "../src/server/ready-times.ts";
 import { asOf, cardOf, isNear, lineOf, type State } from "../src/web/data-line.ts";
 
 process.env.TZ = "America/Los_Angeles";
@@ -8,6 +9,7 @@ const at = (time: string, day = "2026-12-23") => Date.parse(`${day}T${time}:00-0
 const TUE = "2026-12-22", WED = "2026-12-23", times = { ratings: 86, figures: 93 };
 const state = (more: Partial<State> = {}): State => ({ day: TUE, newest: 0, ...more });
 const said = (now: number, more: Partial<State> = {}) => { const line = lineOf(state(more), now); return line && [line.what, line.text, line.short]; };
+const card = (now: number, more: Partial<State> = {}) => cardOf(state(more), now).map(([, text]) => text);
 
 test("live only while prices do come in", () => {
   const now = at("11:00");
@@ -56,6 +58,21 @@ test("up to date from the ratings on until the next opening, holidays included",
   for (const day of ["2026-12-25", "2026-12-27"]) assert.equal(said(at("12:00", day), { day: "2026-12-24" })![0], "fresh");
 });
 
+test("not up to date while some stocks' prices are still to come", () => {
+  const now = at("17:30"), prices = (more: Partial<State>, when = now) => cardOf(state({ day: WED, ...more }), when)[0]![1];
+  assert.deepEqual(said(now, { day: WED, lacking: 1 }), ["waiting", "Prices of 1 stock still to come", "1 stock to come"]);
+  assert.deepEqual(said(now, { day: WED, lacking: 1204 }), ["waiting", "Prices of 1,204 stocks still to come", "1,204 stocks to come"]);
+  assert.equal(prices({ lacking: 12 }), "Wed, 23 Dec, close · 12 stocks to come");
+  for (const lacking of [0, undefined]) {
+    assert.equal(said(now, { day: WED, lacking })![0], "fresh");
+    assert.equal(prices({ lacking }), "Wed, 23 Dec, close");
+  }
+  assert.equal(said(now, { day: WED, lacking: 12, companies: TUE })![1], "Company figures from 22 Dec", "the older thing comes first");
+  assert.equal(said(at("17:20"), { times, lacking: 12 })![1], "New ratings in about 10 min", "nor in the way of what the evening waits for");
+  assert.equal(prices({ day: TUE, lacking: 12 }), "Tue, 22 Dec, close");
+  assert.equal(said(at("11:00", "2026-12-24"), { day: WED, lacking: 12 })![1], "Ratings from Wed", "nor while there is trading");
+});
+
 test("a missing day is told as late, also while trading, and an older day by its date", () => {
   const now = at("11:00");
   assert.equal(said(now, { day: "2026-12-21", newest: now })![1], "Ratings from Mon, newer ones are late");
@@ -65,7 +82,6 @@ test("a missing day is told as late, also while trading, and an older day by its
 });
 
 test("the card says of each what it is from, and when the next is there", () => {
-  const card = (now: number, more: Partial<State> = {}) => cardOf(state(more), now).map(([, text]) => text);
   assert.deepEqual(card(at("11:00"), { times, newest: at("11:00") }), ["Live", "Tue, 22 Dec · next around 5:30 PM ET", "Tue, 22 Dec · next around 5:40 PM ET", "Thu, 24 Dec · closes early, 1:00 PM ET"]);
   assert.deepEqual(card(at("16:05"), { times, newest: at("15:59") }).slice(0, 2), ["Wed, 23 Dec, close", "Tue, 22 Dec · next around 5:30 PM ET"]);
   assert.deepEqual(card(at("18:00"), { times, day: WED, figuresDay: TUE }).slice(1, 3), ["Wed, 23 Dec · next Thu around 2:30 PM ET", "Tue, 22 Dec · taking longer than usual"]);
@@ -99,7 +115,16 @@ test("the words are the same wherever the reader is, and a day beside an hour is
 
 test("a newer night is asked for often only from shortly before its time, for an hour", () => {
   const near = (time: string, more: Partial<State> = {}) => isNear(state({ times, ...more }), at(time));
-  assert.deepEqual(["16:05", "17:24", "17:25", "18:29", "18:30", "11:00"].map((time) => near(time)), [false, false, true, true, false, false]);
+  assert.deepEqual(["16:05", "16:14", "16:15", "18:59", "19:00", "11:00"].map((time) => near(time)), [false, false, true, true, false, false]);
   assert.equal(near("17:30", { day: WED }), false, "it's there");
-  assert.equal(near("17:30", { times: undefined }), false);
+  assert.equal(near("17:30", { day: WED, round: "first" }), true, "the next round is still to come");
+  assert.equal(near("17:30", { times: undefined }), true, "also where no time is known");
+  assert.equal(near("20:30", { times: { ratings: 270, figures: 280 } }), true, "an evening that usually takes longer");
+  assert.deepEqual(["13:14", "13:15", "15:59", "16:00"].map((time) => isNear(state({ day: WED }), at(time, "2026-12-24"))), [false, true, true, false], "a short day");
+});
+
+test("on the website both times are those of its rounds, also on a short day", () => {
+  assert.equal(said(at("16:05"), { times: ONLINE })![1], "New ratings in about 25 min");
+  // The first round is there, and the companies' figures come with the night's last one.
+  assert.deepEqual(card(at("16:40"), { times: ONLINE, day: WED, figuresDay: TUE }).slice(1, 3), ["Wed, 23 Dec · next Thu around 1:30 PM ET", "Tue, 22 Dec · next around 7:20 PM ET"]);
 });

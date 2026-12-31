@@ -90,8 +90,14 @@ export const isGrown = ({ first }: Pick<Days, "first">, last: number) => last - 
 
 /** Its first days may have come without a trade, or on another date by the source's clock. */
 const LATE = 10;
-/** Whether days are missing from the front: the oldest one there is comes well after the first day of trading. */
-const isCut = (bars: readonly PriceBar[], begun: string | undefined) => !!begun && !!bars[0] && daysBetween(begun, bars[0].time) > LATE;
+/**
+ * Whether days are missing from the front: the oldest one there is comes well after the first day of trading. Where the
+ * source names no such day, nothing tells a new stock from an old one that has just come under a new symbol.
+ */
+function isCut(symbol: string, bars: readonly PriceBar[], { begun }: Listed): boolean {
+  const day = begun?.get(symbol);
+  return !!begun && (!day || (!!bars[0] && daysBetween(day, bars[0].time) > LATE));
+}
 
 /** Whether its rating would mislead: a halted stock's is about an old price. Others are still placed against it. */
 function isUnshown(symbol: string, { close, volume }: Days, { blankChecks, outstanding }: Listed): boolean {
@@ -111,7 +117,7 @@ export function strengthBuilder(benchmark: readonly { time: string }[], listed: 
     const own = onDays(bars, days);
     if (!own) return;
     // Without its older days it would count as unchanged over the longer periods, as a young stock does.
-    const cut = isCut(bars, listed.begun?.get(symbol)), isShort = (last: number) => cut && !isGrown(own, last);
+    const cut = isCut(symbol, bars, listed), isShort = (last: number) => cut && !isGrown(own, last);
     if (isUnshown(symbol, own, listed) || isShort(calendar.length - 1)) unshown.add(symbol);
     const company = listed.companies.has(symbol) && !listed.blankChecks.has(symbol);
     const row = (last: number, rule: Weighted): Changes => {

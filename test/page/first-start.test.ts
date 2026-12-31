@@ -38,8 +38,8 @@ after(async () => {
 
 const sign = () => page.tab.locator("#late");
 const says = (text: string) => page.tab.waitForFunction((wanted) => { const box = document.querySelector<HTMLElement>("#late")!; return box.innerText.trim().split("\n")[0] === wanted; }, text);
-/** Nothing is on its way: the line about the ratings has the place again (data-status.test.ts). */
-const rests = () => page.tab.waitForFunction(() => /^(Live|Up to date|Today|Ratings|Figures|Company|\w{3}'s)/.test(document.querySelector<HTMLElement>("#late > span")!.textContent!));
+/** Nothing is on its way: the line about the ratings has the place again, whatever it says at this hour (data-status.test.ts). */
+const rests = () => page.tab.waitForFunction(() => /^(Live|Up to date|New ratings|Taking longer|Today|Ratings|Figures|Company|\w{3}'s)/.test(document.querySelector<HTMLElement>("#late > span")!.textContent!));
 const picture = async (name: string) => { if (process.env.PICTURES) await page.tab.screenshot({ path: `${process.env.PICTURES}/${name}.png`, clip: { x: 0, y: 0, width: page.tab.viewportSize()!.width, height: 96 } }); };
 const read = () => page.tab.locator("#late-said").textContent();
 

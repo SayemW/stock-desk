@@ -1,13 +1,15 @@
 // Yahoo's count of a company's shares, for those that SEC's data gives none for. Only where one listed
 // share is one of the shares counted: a missing market value is better than one ten times too large.
-import { companyKey } from "./sec.ts";
+import { companyKey } from "./sec-names.ts";
 import { covers } from "./bulk.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { bulk, yahooName } from "./yahoo.ts";
-import { REPORT_TIME } from "../shared/as-of.ts";
 import { WORTH } from "../shared/groups.ts";
-import type { SymbolInfo } from "../shared/types.ts";
+import { countOn, USED_FOR } from "../shared/past-company.ts";
+import { inSingleShares } from "../shared/share-units.ts";
+import type { Company, Split, SymbolInfo, YahooCount } from "../shared/types.ts";
+import { sharesNow, untilSplit } from "../shared/usable-count.ts";
 
 // Without a count, `why` says what stands in its way.
 db.exec(`CREATE TABLE IF NOT EXISTS share_counts (
@@ -22,13 +24,10 @@ export interface Count {
   currency: string;
 }
 
-const DAY = 86_400_000;
 /** Each is asked for again once in so many days on which anybody looks: a twentieth a day, not all at once after a month. */
 const ROUND = 20;
 /** An answer younger than this is today's, whatever the hour of yesterday's look. */
 const TODAY = 20 * 3_600_000;
-/** An older count says nothing about the company now: a year's report and the time to file it. */
-const USED_FOR = 500 * DAY;
 /** Two classes of one company whose prices are further apart than this aren't worth the same share of it. */
 const APART = 1.25;
 
@@ -77,7 +76,7 @@ export function unequalClasses(symbols: readonly SymbolInfo[], price: (symbol: s
 function usualVolume(symbol: string): number {
   const row = db.prepare(`SELECT avg(json_extract(value, '$.volume')) AS volume FROM prices, json_each(prices.bars)
     WHERE symbol = ? AND key >= json_array_length(prices.bars) - 50
-    AND (json_extract(value, '$.volume') > 0 OR json_extract(value, '$.high') <= json_extract(value, '$.low'))`).get(symbol);
+    AND (json_extract(value, '$.volume') > 0 OR json_extract(value, '$.volume') = 0 AND json_extract(value, '$.high') <= json_extract(value, '$.low'))`).get(symbol);
   return Number(row?.volume ?? 0);
 }
 
@@ -88,21 +87,32 @@ function wrong(info: SymbolInfo, count: Count | null): string | null {
   return unlike(info, count.currency) ?? (usualVolume(info.symbol) > count.shares ? "more traded in a day" : null);
 }
 
+/** Of its last whole day. */
 function lastClose(symbol: string): number | null {
-  const row = db.prepare("SELECT json_extract(bars, '$[#-1].close') AS close FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
+  const row = db.prepare("SELECT json_extract(bars, iif(json_extract(bars, '$[#-1].partial'), '$[#-2].close', '$[#-1].close')) AS close FROM prices WHERE symbol = ? AND bars IS NOT NULL").get(symbol);
   return row?.close ? Number(row.close) : null;
 }
 
+/** The companies for which SEC's data has no count that can be used, with what Yahoo was asked. */
+function uncounted(): Map<string, { checked: number; split: boolean }> {
+  const today = new Date().toISOString().slice(0, 10), rows = db.prepare(`SELECT c.symbol, c.data, p.splits, s.checked_at AS checked, s.day
+    FROM companies c LEFT JOIN share_counts s ON s.symbol = c.symbol LEFT JOIN prices p ON p.symbol = c.symbol WHERE c.outcome != 'failed'`);
+  const found = new Map<string, { checked: number; split: boolean }>();
+  for (const r of rows.iterate()) {
+    const splits = JSON.parse(String(r.splits ?? "[]")) as Split[];
+    if (r.data && sharesNow(inSingleShares(untilSplit(JSON.parse(String(r.data)) as Company, splits)), today)) continue;
+    found.set(String(r.symbol), { checked: Number(r.checked ?? 0), split: !!r.day && splits.some((s) => s.date > String(r.day)) });
+  }
+  return found;
+}
+
 /**
- * Of the stocks that SEC was asked about and gave no count for: those never asked for here, those that split after the day of
+ * Of the stocks that SEC gives no usable count for: those never asked for here, those that split after the day of
  * their count, as it can't be used until Yahoo has a later one, and the longest unasked, in the round. With `since` all
  * without an answer from after it.
  */
 function due(symbols: readonly SymbolInfo[], since?: number): SymbolInfo[] {
-  const rows = db.prepare(`SELECT c.symbol, s.checked_at AS checked, s.day < (SELECT max(json_extract(value, '$.date')) FROM json_each(p.splits)) AS split
-    FROM companies c LEFT JOIN share_counts s ON s.symbol = c.symbol LEFT JOIN prices p ON p.symbol = c.symbol
-    WHERE c.outcome != 'failed' AND json_extract(c.data, '$.shares') IS NULL`).all();
-  const found = new Map(rows.map((r) => [String(r.symbol), { checked: Number(r.checked ?? 0), split: !!r.split }]));
+  const found = uncounted();
   const without = symbols.filter((s) => found.has(s.symbol)), checked = (s: SymbolInfo) => found.get(s.symbol)!.checked;
   if (since !== undefined) return without.filter((s) => checked(s) <= since);
   const old = without.filter((s) => checked(s) <= Date.now() - TODAY), now = old.filter((s) => !checked(s) || found.get(s.symbol)!.split);
@@ -168,22 +178,27 @@ export async function downloadShareCounts(
  * good later. A new app gets them last. Until then groups' ranks are up to 32 places off and the RS Rating a point.
  */
 export function areCounted(symbols: readonly string[]): boolean {
-  const listed = new Set(symbols), without = db.prepare(`SELECT c.symbol, s.symbol IS NOT NULL AS asked FROM companies c LEFT JOIN share_counts s ON s.symbol = c.symbol
-    WHERE c.outcome != 'failed' AND json_extract(c.data, '$.shares') IS NULL`).all().filter((r) => listed.has(String(r.symbol)));
-  return !without.length || covers(without.filter((r) => r.asked).length, without.length);
+  const listed = new Set(symbols), without = [...uncounted()].filter(([symbol]) => listed.has(symbol));
+  return !without.length || covers(without.filter(([, { checked }]) => checked).length, without.length);
 }
 
 /**
  * Yahoo's count of a stock's shares; null without one that can be used. After a split Yahoo changes
- * some counts and not others, so one from before the latest split isn't used. On a past `day` the count
- * has to have been out: its own day is the end of a quarter.
+ * some counts and not others, so one from before the latest split isn't used.
  */
-export function yahooShares(symbol: string, day?: string, now = day ? Date.parse(day) : Date.now()): number | null {
+export function yahooCount(symbol: string): YahooCount | null {
   const row = db.prepare(`SELECT c.shares, c.day, p.splits FROM share_counts c LEFT JOIN prices p ON p.symbol = c.symbol
     WHERE c.symbol = ? AND c.shares IS NOT NULL`).get(symbol);
   if (!row) return null;
-  const age = now - Date.parse(String(row.day));
-  if (age > USED_FOR || (day && age < REPORT_TIME * DAY)) return null;
-  const splits = row.splits ? (JSON.parse(String(row.splits)) as { date: string }[]) : [];
-  return splits.some((s) => s.date > String(row.day)) ? null : Number(row.shares);
+  const splits = row.splits ? (JSON.parse(String(row.splits)) as { date: string }[]) : [], day = String(row.day);
+  return splits.some((s) => s.date > day) ? null : { shares: Number(row.shares), day };
+}
+
+/** The same, if it counts on a past `day`, or now. */
+export const yahooShares = (symbol: string, day?: string, now?: number): number | null => countOn(yahooCount(symbol), day, now);
+
+/** For the log of a night: stocks of which more are traded in a usual day than there are by the count that is shown. Some are so; it changes nothing. */
+export function outnumbered(companies: Iterable<Pick<Company, "symbol" | "shares">>): string {
+  const names = Array.from(companies).filter(({ symbol, shares }) => shares && usualVolume(symbol) > shares).map((c) => c.symbol);
+  return `Stocks worth less than a usual day's trading: ${names.length}${names.length ? ` (${names.join(", ")})` : ""}`;
 }
