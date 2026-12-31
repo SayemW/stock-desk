@@ -66,7 +66,12 @@ function unitOf(texts: readonly string[]): number {
   return 1;
 }
 
-export interface Row { label: string; above: string; unit: number; cells: { amount: Amount; heading: Heading }[] }
+export interface Row { label: string; above: string; unit: number; cells: { amount: Amount; heading: Heading; /** The words over its column. */ over: string }[] }
+
+/** "Metric (per share)" in the corner is over all columns; "in thousands, except per share data" is no such word. */
+const OF_ALL = /^(?:\w+ )?\(?per (?:diluted |common )*(?:share|unit)\)?$/i;
+const wordsOver = (cell: Cell, heads: readonly Cell[][]) =>
+  heads.flatMap((row) => row.filter((c) => (c.from > 0 ? covers(c, cell) : OF_ALL.test(c.text))).map((c) => c.text)).join(" ");
 
 /** The heading over a cell, with what it lacks from beside and before the table; null for a change, or a figure of the company's own making. */
 function headingOf(cell: Cell, heads: readonly Cell[][], before: string): Heading | null {
@@ -100,7 +105,7 @@ export function rowsOf({ rows, before }: Table): Row[] {
     if (amounts.length) {
       reading = true;
       const unit = unitOf([...heads.flat().map((c) => c.text).reverse(), before.slice(-250)]);
-      return [{ label, above, unit, cells: amounts.flatMap(({ cell, amount }) => { const heading = headingOf(cell, heads, before); return heading ? [{ amount, heading }] : []; }) }];
+      return [{ label, above, unit, cells: amounts.flatMap(({ cell, amount }) => { const heading = headingOf(cell, heads, before); return heading ? [{ amount, heading, over: wordsOver(cell, heads) }] : []; }) }];
     }
     if (isOfPeriod(cells) || (!reading && cells.some((c) => c.from > 0))) {
       heads = reading ? [cells] : [...heads, cells];
