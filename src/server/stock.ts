@@ -1,5 +1,5 @@
 // What the page asks about one stock.
-import { companyNumbers } from "../shared/company-numbers.ts";
+import { companyNumbers, withSharesDay } from "../shared/company-numbers.ts";
 import { historyOn } from "../shared/as-of.ts";
 import { estimated } from "../shared/eps-estimate.ts";
 import { infoOf as fundInfo } from "../shared/funds.ts";
@@ -121,7 +121,7 @@ export async function numbers(symbol: string, day?: string) {
   const receipt = (await allSymbols()).find((s) => s.symbol === symbol)?.receipt ?? false;
   // Only beta needs the S&P 500.
   const index = await history(INDEX).then((h) => h.bars, () => []);
-  return companyNumbers(withAdjusted(company, adjustedShown(symbol, prices.splits), day), prices, index, receipt, day ? Date.parse(day) : undefined);
+  return withSharesDay(companyNumbers(withAdjusted(company, adjustedShown(symbol, prices.splits), day), prices, index, receipt, day ? Date.parse(day) : undefined), company, yahooCount(symbol));
 }
 
 export const ratedOf = (symbol: string, { prices, grades }: Ranks): Rated =>

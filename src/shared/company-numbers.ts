@@ -2,13 +2,15 @@
 import { yearlyRate } from "./formulas.ts";
 import { daysBetween, hasFigures, isRecent, onSameShares, settled } from "./periods.ts";
 import { alike, hasAdjusted, officialOnly, restsOnEstimates, yearBeforeEps } from "./shown-eps.ts";
-import type { Bar, Company, History, Period } from "./types.ts";
+import type { Bar, Company, History, Period, YahooCount } from "./types.ts";
 
 export interface CompanyNumbers {
   /** What cash from operations and debt are in, like "EUR"; absent for US dollars. */
   currency?: string;
   marketValue: number | null;
   shares: number | null;
+  /** The day the number of shares is from: when the report that says so was filed, or Yahoo's own. */
+  sharesDay?: { day: string; isYahoo?: true };
   /** The price over the last four quarters' earnings per share; null without a profit. */
   priceEarnings: number | null;
   /** The market value over the last four quarters' sales. */
@@ -186,4 +188,12 @@ export function companyNumbers(company: Company, history: History, index: readon
     beta: beta(history.bars, index),
     dividendYield: dividendYield(history, price, today),
   };
+}
+
+/** With the day that the number of shares is from: companies issue shares between two reports, and only the next one says so. */
+export function withSharesDay(numbers: CompanyNumbers, { counts }: Pick<Company, "counts">, yahoo: YahooCount | null | undefined): CompanyNumbers {
+  const { shares } = numbers, last = counts?.at(-1);
+  if (shares === null) return numbers;
+  if (last?.shares === shares) return { ...numbers, sharesDay: { day: last.from } };
+  return yahoo?.shares === shares ? { ...numbers, sharesDay: { day: yahoo.day, isYahoo: true } } : numbers;
 }
