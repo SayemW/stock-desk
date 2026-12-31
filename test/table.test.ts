@@ -2,7 +2,7 @@ import { layout, choices } from "../src/web/columns.ts";
 import { parseKey } from "../src/shared/measures.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { superseded, withQuote } from "../src/web/table.ts";
+import { superseded, withQuote } from "../src/web/table-quotes.ts";
 import { rowWindow } from "../src/web/table-window.ts";
 import { compare, percentText, type Rated } from "../src/web/table-cells.ts";
 import { tableCsv } from "../src/web/csv.ts";

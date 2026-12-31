@@ -1,11 +1,12 @@
 import { PATTERN_MEASURE } from "../shared/patterns.ts";
+import { goneLine, isGone } from "../shared/gone.ts";
 import type { Measure } from "../shared/measure-types.ts";
 import { MEASURES } from "../shared/measures.ts";
 
 export interface Layout {
   visible: string[];
   locked: string[];
-  /** Columns that are switched off now, to come back with what they show. */
+  /** Columns that are switched off now, to come back with what they show, and those that are gone until that has been said. */
   resting?: string[];
 }
 const defaults = ["symbol", "name", "combined", "strength12", "earnings", "price", "change", "volumeVsAverage", "marketValue", "description", "offHigh", "changeOver:12:m", "epsChange0", "salesChange0"];
@@ -34,11 +35,18 @@ export function layout(raw: string | null): Layout {
     const saved = JSON.parse(raw ?? "null");
     if (Array.isArray(saved?.visible) && Array.isArray(saved.locked)) {
       const all = [...new Set<string>([...saved.visible, ...(Array.isArray(saved.resting) ? saved.resting : [])])];
-      const visible = all.filter(id => ids.includes(id)), resting = all.filter(id => id === PATTERN_MEASURE && !ids.includes(id));
+      const visible = all.filter(id => ids.includes(id)), resting = all.filter(id => (id === PATTERN_MEASURE || isGone(id)) && !ids.includes(id));
       if (visible.includes("symbol")) return { visible, locked: visible.filter(id => saved.locked.includes(id)), ...(resting.length ? { resting } : {}) };
     }
   } catch { /* Fall back to the initial view. */ }
   return { visible: [...defaults], locked: ["symbol"] };
+}
+
+/** What the table goes without, in a line, and the columns once that has been said. */
+export const goneColumns = ({ resting = [] }: Layout) => goneLine(resting, "the table goes on without that column");
+export function withoutGone({ resting = [], ...view }: Layout): Layout {
+  const rest = resting.filter((id) => !isGone(id));
+  return { ...view, ...(rest.length ? { resting: rest } : {}) };
 }
 
 /** The same with one more column after those that name the stock, unless it's there already. */

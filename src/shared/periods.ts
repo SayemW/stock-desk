@@ -23,6 +23,9 @@ export const settled = (sum: number) => (Math.abs(sum) < 1e-9 ? 0 : sum);
 /** False for the empty places some filings leave. */
 export const hasFigures = (p: Period) => p.eps !== null || p.sales !== null;
 
+/** Whether two earnings per share can be compared: neither is from before a split that may be in the other. */
+export const onSameShares = (a: Pick<Period, "beforeSplit">, b: Pick<Period, "beforeSplit">) => a.beforeSplit === b.beforeSplit;
+
 /** The figures a yearly growth is worked out from. */
 export type Grown = Pick<Company, "quarters" | "years" | "trailing" | "trailing5">;
 
@@ -34,11 +37,11 @@ export type Grown = Pick<Company, "quarters" | "years" | "trailing" | "trailing5
 export function growthOver(company: Grown, key: "eps" | "sales", span: 3 | 5, today: number): number | null {
   const four = (span === 5 ? company.trailing5 : company.trailing)?.[key];
   if (four && isRecent(four.end, today, 200)) return settled(four.then) > 0 ? yearlyRate(four.then, settled(four.now), four.years) : null;
-  const years = company.years.filter((y) => y[key] !== null), last = years.at(-1);
+  const years = company.years.filter((y) => y[key] !== null), last = years.at(-1), isOnOthers = (y: Period) => key === "eps" && !onSameShares(y, last!);
   if (!last || !isRecent(last.end, today, 550)) return null;
   for (const back of span === 5 ? [5] : [3, 2]) {
-    const then = years.find((y) => Math.abs(daysBetween(y.end, last.end) - back * 365.25) <= 40)?.[key];
-    if (then != null) return then > 0 ? yearlyRate(then, last[key]!, back) : null;
+    const found = years.find((y) => Math.abs(daysBetween(y.end, last.end) - back * 365.25) <= 40), then = found?.[key];
+    if (found && then != null) return then > 0 && !isOnOthers(found) ? yearlyRate(then, last[key]!, back) : null;
   }
   return null;
 }

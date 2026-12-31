@@ -94,3 +94,14 @@ test("told to slow down, it says when it goes on", async () => {
   assert.equal(held.length, 1);
   assert.ok(held[0]! >= 50 && held[0]! < 5000);
 });
+
+test("over a weekend Friday's prices are the newest there can be", (t) => {
+  const monday = Date.parse("2026-12-21T13:00:00Z");
+  t.mock.method(Date, "now", () => monday);
+  db.exec("DELETE FROM prices");
+  const at = (time: string) => db.prepare("INSERT OR REPLACE INTO prices (symbol, outcome, bars, fetched_at) VALUES ('AAA', 'ok', '[]', ?)").run(Date.parse(time));
+  at("2026-12-18T23:00:00Z");
+  assert.equal(bulkStatus(["AAA"], false).complete, true);
+  at("2026-12-18T21:30:00Z");
+  assert.equal(bulkStatus(["AAA"], false).complete, false, "asked for before they were final");
+});

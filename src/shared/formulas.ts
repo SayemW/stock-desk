@@ -79,11 +79,10 @@ export function yearlyRate(then: number, now: number, span: number): number {
 }
 
 /**
- * Whether the earnings rating goes by a company's adjusted earnings where there are some. Off until
- * they have been read for all companies and the ratings compared: with some only, the others would lose
- * by it.
+ * Whether page and earnings rating go by a company's adjusted earnings where there are some. Only with
+ * those of all companies read: with some only, the others would lose by it.
  */
-export const ADJUSTED = false;
+export const ADJUSTED = true;
 
 /**
  * What a company's place on each figure counts: the changes from a year before of the latest three

@@ -1,6 +1,7 @@
 // Prices within the day: what the server answers, and the bars it puts together.
 import { closesAt, isSession, newYork } from "./calendar.ts";
 import { splitSince } from "./live.ts";
+import { isSplitApart } from "./outside-hours.ts";
 import type { Bar } from "./types.ts";
 
 /** Minutes in a bar. */
@@ -66,13 +67,23 @@ export function barStart(at: number, every: Every): number | null {
   return at - (at % 60) - (minutes - OPENS - (within - (within % every))) * 60;
 }
 
+/**
+ * From the bell to the first trade on a split's first day, Yahoo's closing price of the day before can be on the old shares still,
+ * behind bars that are on the new ones. The daily chart has that close.
+ */
+const isLeftOver = (entry: IntradayBar, last: IntradayBar | undefined): boolean => {
+  if (!last || !isSplitApart(entry, last.close)) return false;
+  const { day, minutes } = newYork(entry.at * 1000);
+  return minutes === closesAt(day) && dayOf(last) === day;
+};
+
 /** Bars on the grid from entries in order, several of which may fall in one: the latest is a price of just now. */
 export function onGrid(entries: readonly IntradayBar[], every: Every): IntradayBar[] {
   const bars: IntradayBar[] = [];
   for (const entry of entries) {
     const at = barStart(entry.at, every);
-    if (at === null) continue;
     const last = bars.at(-1);
+    if (at === null || isLeftOver(entry, last)) continue;
     if (last?.at !== at) {
       bars.push({ ...entry, at });
       continue;

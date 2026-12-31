@@ -13,10 +13,10 @@ interface Me { signIn: boolean; id: number | null; name: string | null; /** Whet
 /** Also on coming back to the page. Each time is one of the calls that a day has for everybody. */
 const EVERY = 5 * 60_000;
 
-/** One line in the corner. `offer` adds the button for signing in. */
-function notice(text: string, offer: boolean) {
+/** One line in the corner. `offer` adds the button for signing in, `read` comes once it's closed. */
+export function notice(text: string, offer: boolean, read?: () => void) {
   const box = $("#notice"), away = el("button", "×", { "aria-label": "Close", title: "Close" }), go = el("button", "Sign in", { class: "go" });
-  away.onclick = () => { box.hidden = true; };
+  away.onclick = () => { box.hidden = true; read?.(); };
   go.onclick = goSignIn;
   box.replaceChildren(el("span", text), ...(offer ? [go] : []), away);
   box.hidden = false;

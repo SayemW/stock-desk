@@ -1,5 +1,5 @@
 import type { Bar, Period } from "./types.ts";
-import { hasVolume } from "./volume.ts";
+import { hasVolume, NOT_KNOWN, shares } from "./volume.ts";
 
 export type Timeframe = "D" | "W" | "M";
 
@@ -29,7 +29,7 @@ export function aggregate(daily: Bar[], timeframe: Timeframe): Bar[] {
       last.low = Math.min(last.low, bar.low);
       last.close = bar.close;
       isKnown &&= hasVolume(bar);
-      last.volume = isKnown ? last.volume + bar.volume : 0;
+      last.volume = isKnown ? last.volume + bar.volume : NOT_KNOWN;
       if (bar.partial) last.partial = true;
     }
   }
@@ -49,7 +49,7 @@ export function sma(values: number[], length: number): (number | null)[] {
 /** The mean volume of so many bars up to each, over those whose volume is known; null until there are as many, or where none is. */
 export function averageVolume(bars: readonly Bar[], length: number): (number | null)[] {
   const known = sma(bars.map((b) => Number(hasVolume(b))), length);
-  return sma(bars.map((b) => b.volume), length).map((volume, i) => (known[i] ? volume! / known[i] : null));
+  return sma(bars.map((b) => shares(b.volume)), length).map((volume, i) => (known[i] ? volume! / known[i] : null));
 }
 
 /** The stock's close divided by the index's on the same day; days the index lacks are left out. */
@@ -63,6 +63,15 @@ export function relativeStrength(bars: Bar[], index: Bar[]): { time: string; val
 
 export function percentChange(now: number, before: number): number {
   return ((now - before) / Math.abs(before)) * 100;
+}
+
+/** The close that a bar's price is compared with: Yahoo's own for today, where there is one, or else that of the bar before. */
+export const closeBefore = (bar: Pick<Bar, "closeBefore">, previous: Bar | undefined): number | null => bar.closeBefore ?? previous?.close ?? null;
+
+/** A bar's change in percent, the same wherever it stands. */
+export function changeOf(bar: Bar, previous: Bar | undefined): number | null {
+  const before = closeBefore(bar, previous);
+  return before ? percentChange(bar.close, before) : null;
 }
 
 /** Earnings against those of a year before, in percent of the size of those; from nothing there is no percentage. */

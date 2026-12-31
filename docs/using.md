@@ -28,23 +28,28 @@
 ## The chart
 
 Outside regular trading hours, a second price of the same size shows the last trade after
-hours, overnight or pre-market, and its change from the regular close. The open stock's new
+hours, overnight or pre-market, and its change from the regular close. It is left out on the morning of a
+split while Yahoo gives it beside a close from before the split, and before the bell while Yahoo has only
+the last days of a stock, as it does from the night before a split on. The open stock's new
 trades come straight from Yahoo's stream to the browser. It does not change the table, screens,
 ratings or alert levels.
 
 While the market is open, the open stock follows its trades as they come from the same stream: its price and
-change, its row in the table and the last bar of the chart, a few times a second at most. The other rows in view
+change, its row in the table, the last bar of the chart and the newest value of its averages and indicators, a few times a
+second at most. The RS line and the marks follow within seconds. The other rows in view
 follow theirs about once a second, in the order they stand in. A trade far from the
 last price counts only once the next one is near it. A stock opened from the table has its row's
 price over the chart and as today's bar from the first drawing. A row has no opening price, so until the stock's
 own answer is there, that bar has no tick on its left, the line over the chart says "O —", and a candle is
-drawn as a bar.
+drawn as a bar. It's the same in the first 20 minutes of trading where the day's opening price is that of the session
+before, or outside the day's own high and low: for about 15 minutes Yahoo has yesterday's there, for all stocks of the New
+York Stock Exchange.
 
 - Daily, weekly and monthly, from the first trading day on, and 1, 5, 15, 30 and 60 minutes a bar as far
   back as the data goes: about a week, two months and, by the hour, three years.
   The chart reopens on the timeframe last used, and another stock or timeframe shows with bars as wide
   and as far from the latest one as you left them.
-  Under the volume, a box for each quarter: its GAAP EPS and sales against the same quarter a year before,
+  Under the volume, a box for each quarter: its EPS and sales against the same quarter a year before,
   with the change and the after-tax margin (fiscal years on the monthly chart).
   Compare with up to three other stocks or indexes, each scaled to meet this one at the left of
   the view.
@@ -57,7 +62,7 @@ drawn as a bar.
   with the quarter's EPS and sales. Under Indicators you can
   switch on splits, the first trading day, an index's days of heavy selling, and average volume.
 - If a company has reported but SEC data is still pending, the quarter’s box shows the announcement date and “figures to follow”.
-- Five colours of your choice, for the bars and lines. Ours can be told apart by people who don't see
+- Colours of your choice, for the bars and each line. Ours can be told apart by people who don't see
   red and green apart, which a test measures.
 - Over the chart, the company at a glance: last price and change, volume against its
   50-day average, average volume in shares and dollars, distance from the 52-week high, average daily
@@ -67,16 +72,22 @@ drawn as a bar.
   volume.
 - Layouts kept under a name, in the table's menu: chart type, indicators, timeframe, columns,
   the open side panel, and what was made smaller or put away.
-- Indicators to add over or under the prices, on every timeframe: simple and exponential averages, bands, RSI, MACD
-  and average true range, each with lengths of your choice.
+- One menu for every line on the chart, on every timeframe: the 50- and 200-day averages, and simple and exponential
+  averages, bands, RSI, MACD, average true range and average daily range to add, with about a hundred more behind the
+  search: stochastic, ADX, VWAP, on-balance volume and others. Each has its own settings, colour and thickness, and
+  strips keep the height you drag them to.
 - Seeing everything as it was on a past day of the last year: prices, RS Ratings, tables, screens
   and reports, with only the figures that were out by then.
 
 ## The company
 - Yearly and quarterly earnings per share and sales, with the change from a year before.
 - [Ratings](ratings.md) compare the stock’s price performance, earnings and business results with other companies. [Data and estimates](data.md) explains when EPS is estimated.
-- Growth over 3 years, Earnings Stability, margins, return on equity, cash flow, debt, price to
+- Growth over 3 years, margins, return on equity, cash flow, debt, price to
   earnings and to sales, beta, dividend, market value, shares.
+  The number of shares is the one on the cover of the latest quarterly or yearly report, with all classes of
+  shares added, unless the report gives them different earnings per share. Where the cover can't be used, it's
+  the average number in the report's earnings per share. One filed before a reverse split isn't used, as most
+  such companies sell new shares around it: until a newer one is there, a dash stands for it and for the market value.
 - Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
   hand, and split at $10B of market value where both sides have enough members. Where SEC's data

@@ -23,6 +23,8 @@ test("a day without a volume, put together from its hours, may stand between the
   assert.deepEqual(corrected(after, [row]), after);
   const traded = history("TST", halved.map((b) => ({ ...b, volume: 1000 })));
   assert.deepEqual(corrected(traded, [row]), traded, "a day with trades is what the jump is from");
+  const mended = history("TST", [bar("2026-03-02", 1), bar("2026-03-03", 0.1, 0), bar("2026-03-04", 0.8)]);
+  assert.deepEqual(corrected(mended, [row]), mended, "once the days with trades are right, one by its hours doesn't change them again");
 });
 
 test("a split that is listed but wasn't applied isn't listed twice", () => {

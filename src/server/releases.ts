@@ -1,10 +1,10 @@
 // The results releases a company attaches to its filings at SEC (8-K, item 2.02), and the adjusted
 // earnings per share in them. SEC's data has only the official ones. The text of a release isn't kept.
-import { askSec, companyFinancials, filingState } from "./sec.ts";
+import { askSec, companyFinancials, filingState, formerNumber } from "./sec.ts";
 import { history } from "./yahoo.ts";
 import { readTables } from "../shared/html-tables.ts";
 import { daysBetween } from "../shared/periods.ts";
-import { releaseEps, type Expected, type Pair, type ReleaseEps } from "../shared/release-eps.ts";
+import { isSentence, releaseEps, type Expected, type Pair, type ReleaseEps } from "../shared/release-eps.ts";
 import type { Period, Split } from "../shared/types.ts";
 
 export interface ReleaseRow {
@@ -24,6 +24,8 @@ export interface Filing {
   filed: string;
   /** Not filed as results, so that it may hold no release at all. */
   perhaps?: boolean;
+  /** The company that filed it, where that isn't the one asked for. */
+  cik?: number;
 }
 
 const NONE: Pair = { now: null, before: null };
@@ -66,6 +68,14 @@ export async function announcements(cik: number, now: number, reach = RECENT): P
   const all = pages.flatMap(listed).filter((f) => f.filed > from);
   const results = all.filter((f) => f.form === "8-K" && f.items.includes("2.02")).map(({ accn, filed }) => ({ accn, filed }));
   return [...results, ...perhapsResults(all, results)].sort((a, b) => b.filed.localeCompare(a.filed));
+}
+
+/** The same with those of the company whose place it took, from before that day. */
+export async function allAnnouncements(cik: number, symbol: string, now: number, reach = RECENT): Promise<Filing[]> {
+  const own = await announcements(cik, now, reach), former = await formerNumber(cik, symbol, new Date(now - reach * DAY).toISOString().slice(0, 10));
+  if (!former) return own;
+  const before = (await announcements(former.cik, now, reach)).filter((f) => f.filed < former.day).map((f) => ({ ...f, cik: former.cik }));
+  return [...own, ...before].sort((a, b) => b.filed.localeCompare(a.filed));
 }
 
 /** The end of the quarter that results announced on `filed` are of. SEC's data may not have it yet. */
@@ -122,15 +132,16 @@ function expectedOf({ quarters, years }: Known, end: string, factor: number, mon
   return { end, official: times({ now: now?.eps ?? null, before: before?.eps ?? null }, factor), derived: old || (now?.epsDerived ?? false), number: fiscalNumber(end, years) };
 }
 
-const folderOf = (cik: number, accn: string) => `https://www.sec.gov/Archives/edgar/data/${cik}/${accn.replaceAll("-", "")}`;
+const folderOf = (cik: number, { accn, cik: by = cik }: Filing) => `https://www.sec.gov/Archives/edgar/data/${by}/${accn.replaceAll("-", "")}`;
+const indexOf = (cik: number, filing: Filing) => `${folderOf(cik, filing)}/${filing.accn}-index.htm`;
 /** The more a release says, the higher. */
-const worth = (r: ReleaseEps) => (r.adjusted.now !== null ? 3 : r.how.startsWith("not sure") ? 2 : r.official.now !== null ? 1 : 0);
+const worth = (r: ReleaseEps) => (r.adjusted.now !== null ? (isSentence(r.how) ? 2.5 : 3) : r.how.startsWith("not sure") ? 2 : r.official.now !== null ? 1 : 0);
 
 /** The exhibit of a filing that says most; null if it has none. */
-async function readFiling({ cik, text }: Known, { accn }: Filing, expected: Expected): Promise<ReleaseEps | null> {
-  const folder = folderOf(cik, accn);
+async function readFiling({ cik, text }: Known, filing: Filing, expected: Expected): Promise<ReleaseEps | null> {
+  const folder = folderOf(cik, filing);
   let best: ReleaseEps | null = null;
-  for (const url of exhibits(await text(`${folder}/${accn}-index.htm`), folder).slice(0, 3)) {
+  for (const url of exhibits(await text(indexOf(cik, filing)), folder).slice(0, 3)) {
     const found = releaseEps(await text(url), expected);
     if (!best || worth(found) > worth(best)) best = found;
     if (worth(best) === 3) break;
@@ -150,7 +161,7 @@ export async function readQuarter(known: Known, end: string, filings: readonly F
     most = much;
     best = {
       symbol, quarter: found?.end ?? end, adjusted: times(found?.adjusted ?? NONE, 1 / factor), official: times(found?.official ?? NONE, 1 / factor),
-      filing: `${folderOf(cik, filing.accn)}/${filing.accn}-index.htm`, how: found?.how ?? "no exhibit with a release",
+      filing: indexOf(cik, filing), how: found?.how ?? "no exhibit with a release",
     };
     if (most === 3) break;
   }

@@ -1,3 +1,5 @@
+import { eastern } from "../shared/eastern.ts";
+
 const large = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const price = (x: number) => (Math.abs(x) >= 10_000 ? large.format(x) : x.toFixed(Math.abs(x) < 1 ? 4 : 2));
 /** The chart's axis written like every other price: with four places for a stock under a dollar. */
@@ -32,3 +34,10 @@ const days = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", 
 export const dayText = (day: string) => days.format(new Date(`${day}T00:00:00Z`));
 /** The same without the year. */
 export const shortDay = (day: string) => dayText(day).slice(0, -5);
+
+const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" });
+/** Of what the clock in New York shows, in seconds as if it were UTC, as the charts within the day have it. */
+export const minutesOf = (time: number) => Math.floor((time % 86_400) / 60);
+/** "Tue 22 Dec, 10:35 AM ET", from the same. */
+export const momentText = (time: number) =>
+  `${weekday.format(time * 1000)} ${shortDay(new Date(time * 1000).toISOString().slice(0, 10))}, ${eastern(minutesOf(time))}`;

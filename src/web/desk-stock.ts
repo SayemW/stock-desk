@@ -38,9 +38,12 @@ async function history(night: Nightly, symbol: string): Promise<History> {
   // Most charts have the S&P 500's line, so it doesn't wait for the table either.
   if (symbol === INDEX) return { ...ofIndex(symbol, await indexBars(night, symbol), (await night.file<MarketFile>("market")).updated ?? ""), older: true };
   if (isIndex(symbol)) return { ...ofIndex(symbol, await indexBars(night, symbol), (await night.table()).updated ?? ""), older: true };
-  const file = await night.stock(symbol), found = historyOf(file, file.updated ?? "");
+  const found = await night.stock(symbol).then((file) => historyOf(file, file.updated ?? ""), async (error: unknown) => (await fund(night, symbol, error)).prices);
   return hasOlder(found) ? { ...found, older: true } : found;
 }
+
+/** What there is of a fund, which no night has; the `error` again where it's none either. */
+const fund = async (night: Nightly, symbol: string, error?: unknown) => (await loadLater()).fundOf(night, symbol, error);
 
 /** Every measure of one stock, null where it has none. */
 async function measures(night: Nightly, symbol: string): Promise<StockValues> {
@@ -84,6 +87,11 @@ export function makeAbout(ask: Ask) {
         const [bars, { day }] = await Promise.all([indexBars(night, symbol), night.file<MarketFile>("market")]);
         return { symbol, name, ...indexFigures(bars, day), epsChange: null, salesChange: null };
       }),
+    /** Null where it can't be had. */
+    fundQuote: (night: Nightly, symbol: string): Promise<Quote> =>
+      fund(night, symbol).then(({ quote }) => quote(), () => null),
+    /** Of a fund, as no stock is called so. */
+    fundRow: of(async (night, symbol): Promise<Row> => (await fund(night, symbol)).row()),
     /** All of an index's prices, by the week; null for a stock, whose older prices no file has. */
     whole(symbol: string): Promise<History> | null {
       if (!isIndex(symbol)) return null;

@@ -40,7 +40,6 @@ const ALL: Measure[] = [
   number("ratings", ...named("strength6")),
   number("ratings", ...named("strength3")),
   grade("ratings", ...named("business"), whole),
-  number("ratings", ...named("steadiness")),
 
   ...quarters("earnings", "eps", "EPS"),
   flag("earnings", "epsSpeeding", "EPS growth speeding up", "EPS faster"),
@@ -89,7 +88,7 @@ const ALL: Measure[] = [
   number("price", ...named("range"), percent),
   number("price", "beta", "Beta against the S&P 500", "Beta"),
 
-  number("margins", "netMargin", "After-tax margin, last fiscal year", "Net margin", percent),
+  number("margins", "netMargin", "After-tax margin, latest quarter or else fiscal year", "Net margin", percent),
   number("margins", "operatingMargin", "Operating margin, last fiscal year", "Op margin", percent),
   number("margins", "grossMargin", "Gross margin, last fiscal year", "Gross margin", percent),
   number("margins", "returnOnEquity", "Return on equity", "ROE", percent),

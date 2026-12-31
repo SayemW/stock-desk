@@ -1,7 +1,7 @@
 import { loadLater } from "./build.ts";
 import type { ScreenEditor } from "./screens.ts";
 import { own } from "./keep.ts";
-import { key, readScreens, storedScreens, type SavedScreen } from "./stored-screens.ts";
+import { key, readScreens, restingOf, storedScreens, type SavedScreen } from "./stored-screens.ts";
 import { el } from "./format.ts";
 
 export { readScreens, type SavedScreen } from "./stored-screens.ts";
@@ -53,12 +53,12 @@ export function changeScreen(id: string, item?: SavedScreen, open = false) {
     const all = storedScreens(own.getItem(key));
     const next = all.filter(s => s.id !== (item?.id ?? id));
     if (item) {
-      const resting = all.find(s => s.id === id)?.resting;
+      const resting = restingOf(all.find(s => s.id === id), open);
       if (next.some(s => s.rules.length && s.folder === item.folder && s.name === item.name)) {
         alert("Name already used in this folder.");
         return false;
       }
-      next.push(resting ? { ...item, resting } : item);
+      next.push(resting.length ? { ...item, resting } : item);
     }
     own.setItem(key, JSON.stringify(next));
   } catch {

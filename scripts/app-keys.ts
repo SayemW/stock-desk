@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { readPrivate, sourceNow, type ReleaseSource } from "./app-release.ts";
 
@@ -26,6 +27,8 @@ function proven(stored: string): string {
 }
 
 const AT = ["--env", ENVIRONMENT, "--repo", REPOSITORY];
+/** With `~` as the person's own folder, which not every Windows shell fills in. */
+export const placeOf = (file: string) => resolve(file.replace(/^~(?=[\\/])/, homedir()));
 /** Whether it lies in a folder that git looks after, from where it could get to where all can read it. */
 function isInGit(file: string): boolean {
   for (let folder = dirname(resolve(file)); ; folder = dirname(folder)) {
@@ -63,12 +66,12 @@ export function makeKeys(file: string, { old, ask = gh, source = sourceNow() }: 
 }
 
 if (import.meta.main) {
-  const [file, old] = process.argv.slice(2);
+  const [file, old] = process.argv.slice(2).map(placeOf);
   try {
     if (!file) throw new Error("Say where the spare key goes, as: node scripts/app-keys.ts ~/spare-key.txt");
     const made = makeKeys(file, { old });
     console.log(["Both keys work. The first is at GitHub, and nobody can read it there, you neither.", "",
-      `The spare key is in this file: ${resolve(file)}`, "1. Open it and put the line in it into your password manager, as \"Stock Desk spare key\".", "2. Look whether the whole line is there.", "3. Delete the file, and empty the bin.",
+      `The spare key is in this file: ${file}`, "1. Open it and put the line in it into your password manager, as \"Stock Desk spare key\".", "2. Look whether the whole line is there.", "3. Delete the file, and empty the bin.",
       "Never send the spare to anybody, nor to an agent.", "", "The rest is public. Send it to whoever puts it into desktop/source.json:", JSON.stringify(made, null, 2)].join("\n"));
   } catch (error) {
     // The sentence alone, without the lines of code around it.

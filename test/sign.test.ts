@@ -12,7 +12,7 @@ test("each case has its words, and the time only where it's measured", () => {
   assert.equal(said({ arriving: arriving("first"), day }), "Getting prices");
   assert.equal(said({ arriving: arriving("behind", { from: "2026-12-15", minutes: 2 }), day }), "Catching up from 15 Dec, about 2 min left");
   assert.equal(said({ arriving: arriving("offline", { from: day }), day }), "Offline, prices from 22 Dec");
-  assert.match(said({ arriving: arriving("refused", { from: day, again: "2026-12-23T19:15:00Z" }), day })!, /^Prices from 22 Dec, trying again at \d+:15 [AP]M$/);
+  assert.match(said({ arriving: arriving("refused", { from: day, again: "2026-12-23T19:15:00Z" }), day })!, /^Prices from 22 Dec, trying again at 2:15 PM ET$/);
   assert.equal(said({ arriving: arriving("refused"), day: null }), "No prices yet");
 });
 

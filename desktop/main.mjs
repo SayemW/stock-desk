@@ -10,6 +10,7 @@ import { basename, join, relative, sep } from "node:path";
 import { BACK, BUSY, comesUp, INSTALLED, openNewest, READY, TRIAL } from "./launch.ts";
 import { own, source } from "./built.ts";
 import { makeLook } from "./look.ts";
+import { door, nameOf, sendReport } from "./report.ts";
 import { cameUp as hasComeUp, drop, setAside, settle } from "./set-aside.ts";
 import { takeUpdate } from "./updates.ts";
 import { chosen, highest } from "./versions.ts";
@@ -64,16 +65,18 @@ function show(port) {
       contents === window.webContents && new URL(contents.getURL()).origin === address);
   });
   window.webContents.once("did-finish-load", () => void cameUp());
-  // Only from the page itself, at the top of its own window. Whatever else is sent along is never looked at.
-  const answers = (word, answer) => ipcMain.handle(word, event => {
+  // Only from the page itself, at the top of its own window. What is sent along is looked at for a bug report alone.
+  const answers = (word, answer) => ipcMain.handle(word, (event, given) => {
     const from = event.senderFrame;
     if (event.sender !== window.webContents || !from || from !== window.webContents.mainFrame || new URL(from.url).origin !== address) throw new Error("Not for this page");
-    return answer();
+    return answer(given);
   });
   // The look may take minutes, so the page asks how far it is.
   answers("update-look", () => { void updates.look(); return updates.howFar(); });
-  answers("update-how-far", updates.howFar);
-  answers("update-restart", restart);
+  answers("update-how-far", () => updates.howFar());
+  answers("update-restart", () => restart());
+  answers("report-open", () => ({ open: door !== null, name: nameOf(process.platform, app.getVersion()) }));
+  answers("report-send", given => sendReport(door, given, net.fetch));
   window.loadURL(address + placeBefore()).catch(() => stop("Could not open the local page. Please restart Stock Desk."));
 }
 

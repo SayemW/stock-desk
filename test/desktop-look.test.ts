@@ -87,8 +87,9 @@ test("the words in the menu", () => {
   assert.equal(say({ what: "refused", next: "0.5.0" }), "Version 0.5.0 doesn't start on this computer");
 });
 
-test("the page can say three words to the app, with nothing beside them", () => {
+test("the page can say four words to the app, with nothing beside them, and hand over a bug report", () => {
   const code = readFileSync("desktop/preload.cjs", "utf8");
-  assert.deepEqual([...code.matchAll(/(\w+): \(\) => ipcRenderer\.invoke\("([\w-]+)"\)/g)].map(([, name, word]) => [name, word]), [["look", "update-look"], ["restart", "update-restart"], ["howFar", "update-how-far"]]);
-  assert.equal(code.match(/ipcRenderer/g)!.length, 4);
+  assert.deepEqual([...code.matchAll(/(\w+): \(\) => ipcRenderer\.invoke\("([\w-]+)"\)/g)].map(([, name, word]) => [name, word]), [["look", "update-look"], ["restart", "update-restart"], ["howFar", "update-how-far"], ["reports", "report-open"]]);
+  assert.match(code, /report: report => ipcRenderer\.invoke\("report-send", report\)/);
+  assert.equal(code.match(/ipcRenderer/g)!.length, 6);
 });
