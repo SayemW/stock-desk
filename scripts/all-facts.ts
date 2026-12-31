@@ -19,7 +19,7 @@ const ARCHIVE = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfact
 /** A company's file has some megabytes, a bank's some dozens. */
 const LARGEST = 1024 ** 3;
 
-/** The labels kept: all that the app reads of a company's accounts, and further ones for sales that a list could take. */
+/** The labels kept: all that the app reads of a company's accounts, and further ones for sales, the owners' equity and the number of shares that a list could take. */
 export const LABELS: Record<string, readonly string[]> = {
   "us-gaap": [
     "Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax",
@@ -37,6 +37,8 @@ export const LABELS: Record<string, readonly string[]> = {
     "IncomeLossFromContinuingOperationsPerDilutedShare",
     "WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfShareOutstandingBasicAndDiluted", "WeightedAverageNumberOfSharesOutstandingBasic",
     "StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "Assets",
+    "MinorityInterest", "PartnersCapital", "PartnersCapitalIncludingPortionAttributableToNoncontrollingInterest", "PartnersCapitalAttributableToNoncontrollingInterest",
+    "MembersEquity", "MembersEquityAttributableToNoncontrollingInterest", "CommonStockSharesOutstanding", "SharesOutstanding",
     "NetCashProvidedByUsedInOperatingActivities", "LongTermDebtNoncurrent", "LongTermDebt",
   ],
   "ifrs-full": [
@@ -44,7 +46,8 @@ export const LABELS: Record<string, readonly string[]> = {
     "ProfitLoss", "ProfitLossAttributableToOwnersOfParent", "ProfitLossAttributableToNoncontrollingInterests",
     "DilutedEarningsLossPerShare", "BasicAndDilutedEarningsLossPerShare", "BasicEarningsLossPerShare", "DilutedEarningsLossPerShareFromContinuingOperations",
     "AdjustedWeightedAverageShares", "WeightedAverageShares",
-    "GrossProfit", "ProfitLossFromOperatingActivities", "EquityAttributableToOwnersOfParent", "Equity",
+    "GrossProfit", "ProfitLossFromOperatingActivities", "EquityAttributableToOwnersOfParent", "Equity", "NoncontrollingInterests",
+    "NumberOfSharesOutstanding", "NumberOfSharesIssued",
     "CashFlowsFromUsedInOperatingActivities", "NoncurrentPortionOfNoncurrentBorrowings",
   ],
   dei: ["EntityCommonStockSharesOutstanding"],
