@@ -26,7 +26,8 @@
     "hono": "^5.0.5",
     "jose": "^6.3.1",
     "lightweight-charts": "^5.2.0",
-    "openid-client": "^6.9.1"
+    "openid-client": "^6.9.1",
+    "trading-signals": "8.4.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

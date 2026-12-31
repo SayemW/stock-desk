@@ -1,6 +1,7 @@
 // Yahoo sometimes serves old prices on the wrong share count: a split applied to part of the days,
 // twice, or not at all. This finds where, and puts the older days on today's count.
 import type { Bar, Split } from "./types.ts";
+import { wholeShares } from "./volume.ts";
 
 /** Sessions around a split's listed day within which the count may really have changed. */
 const NEAR = 3;
@@ -36,7 +37,7 @@ function jumps(bars: readonly Bar[], i: number): [number, number] {
 function rescale(bars: Bar[], i: number, factor: number): Bar[] {
   return bars.map((b, at) => at >= i ? b : {
     ...b, open: round(b.open * factor), high: round(b.high * factor), low: round(b.low * factor), close: round(b.close * factor),
-    volume: Math.round(b.volume / factor),
+    volume: wholeShares(b.volume / factor),
   });
 }
 

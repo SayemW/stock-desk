@@ -1,5 +1,6 @@
 // The price after the close, in the night and before the open. Only shown: whatever is worked out stays with regular trading.
 import { closesAt, isOpen, isSession, newYork, OPENS, sessionBefore } from "./calendar.ts";
+import { splitSince } from "./live.ts";
 import { anew, SPARK, yahooName } from "./spark.ts";
 
 export interface Outside {
@@ -38,11 +39,11 @@ const FRESH = 55_000, QUIET = 60 * 60_000;
 /** Whether a price asked for at `fetched` has to be asked for again: each minute while these hours last, and once they're over. */
 export const outsideStale = (fetched: number, now: number) => now - fetched >= (sideOf(now) || sideOf(fetched) ? FRESH : QUIET);
 
-/** What a price outside regular hours is read from: the day in hours, whose last entry has the time of the last trade. */
-export const outsideUrl = (host: string, name: string) => `${host}/chart/${encodeURIComponent(name)}?range=1d&interval=60m&includePrePost=true`;
+/** What a price outside regular hours is read from: the day by the minute, as Yahoo mostly dates a bar with its start. Of an hour's bar that is up to an hour before the trade. */
+export const outsideUrl = (host: string, name: string) => `${host}/chart/${encodeURIComponent(name)}?range=1d&interval=1m&includePrePost=true`;
 
 /** The same of up to 20 stocks at once, by Yahoo's own symbols. */
-export const outsidesUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=60m&includePrePost=true${anew(now, FRESH)}`;
+export const outsidesUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=1m&includePrePost=true${anew(now, FRESH)}`;
 
 type Day = { meta: { regularMarketPrice?: number; regularMarketTime?: number; /** The latest of all, the night's too, but without its time. */ fulldayPrice?: number }; timestamp?: number[]; indicators: { quote: { close?: (number | null)[] }[] } };
 export interface OutsideAnswer { chart: { result?: Day[] } }
@@ -56,6 +57,12 @@ export function stillOutside({ when, at }: Pick<Outside, "when" | "at">, now: nu
   if (when !== "after") { const next = dayOf(now); return next.day === dayOf(at).day && next.minutes < OPENS; }
   return of === (isSession(day) && minutes >= closesAt(day) ? day : sessionBefore(day));
 }
+
+/**
+ * Whether its close is on other shares than `close`, the page's own. On the morning of a split Yahoo has the price on the new
+ * shares already and the close beside it still on the old ones, so the change would be the split's. A few cents apart is no split.
+ */
+export const isSplitApart = (outside: Pick<Outside, "close">, close: number) => splitSince(outside.close, close) !== 1 || splitSince(close, outside.close) !== 1;
 
 /** A stock that hasn't traded in the night still has its close there, or its last price of the evening. */
 function ofNight(symbol: string, { regularMarketPrice: close, fulldayPrice: latest }: { regularMarketPrice?: number; fulldayPrice?: number }, evening: Outside | null, now: number): Outside | null {

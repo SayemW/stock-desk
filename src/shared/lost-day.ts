@@ -3,6 +3,7 @@
 import { newYork } from "./calendar.ts";
 import type { IntradayBar } from "./intraday.ts";
 import type { Bar, History } from "./types.ts";
+import { wholeShares } from "./volume.ts";
 import { dayIn, type ChartAnswer } from "./yahoo-chart.ts";
 
 /** So many days back one is put together: the hours that are asked for reach a month. */
@@ -37,7 +38,7 @@ function sharesSince(day: string, had: ReadonlyMap<string, Bar>, { bars, splits 
 }
 
 const round = (x: number) => Math.round(x * 10_000) / 10_000;
-const onShares = (b: Bar, by: number): Bar => (by === 1 ? b : { ...b, open: round(b.open / by), high: round(b.high / by), low: round(b.low / by), close: round(b.close / by), volume: Math.round(b.volume * by) });
+const onShares = (b: Bar, by: number): Bar => (by === 1 ? b : { ...b, open: round(b.open / by), high: round(b.high / by), low: round(b.low / by), close: round(b.close / by), volume: wholeShares(b.volume * by) });
 
 /**
  * Those of the lost days that were stored whole, on the shares of today: the day before each has the same close in both,

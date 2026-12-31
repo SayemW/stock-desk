@@ -8,7 +8,7 @@ import { DATA_DIR, PUBLISHED } from "./config.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";
 import { fetchFile, request } from "./published.ts";
-import { companyKey } from "./sec.ts";
+import { companyKey } from "./sec-names.ts";
 import { allSymbols } from "./symbols.ts";
 import { WORTH } from "../shared/groups.ts";
 import { OWNERS_TAG, ownersShown, type Listing, type OwnerFile, type OwnersShown, type StockOwners } from "../shared/owners.ts";

@@ -153,6 +153,8 @@ test("before signing in too, on a phone and a wide screen", async t => {
     return route.fulfill({ json: { sent: true } });
   });
   await page.open(desk.site + "sign-in.html");
+  // The button is there before its script.
+  await tab.waitForLoadState();
   await picture(page, "sign-in");
   await tab.click("#report");
   const dialog = tab.locator("#bug-dialog");

@@ -5,7 +5,7 @@ import type { StockValues, Value } from "../shared/measure-types.ts";
 import { NAMES } from "../shared/names.ts";
 import { isMarked } from "../shared/shown-eps.ts";
 import type { Financials, Period } from "../shared/types.ts";
-import { changeText, epsTitle, markOf } from "./eps-mark.ts";
+import { changeText, epsTitle, figureMark } from "./eps-mark.ts";
 import { amount, direction, el, month, signed } from "./format.ts";
 
 export function ratingsMessage(status: BulkStatus): string {
@@ -82,7 +82,7 @@ function yearCells(p: Period, unit: string): HTMLElement[] {
   const about = epsTitle(p), title: Record<string, string> = about ? { title: about } : {};
   return [
     el("td", month(p.end)),
-    el("td", p.eps === null ? "—" : markOf(p) + p.eps.toFixed(2), title),
+    el("td", p.eps === null ? "—" : figureMark(p) + p.eps.toFixed(2), title),
     el("td", changeText(p), { class: direction(p.epsChange), ...title }),
     el("td", signed(p.salesChange), { class: direction(p.salesChange), ...(sales && { title: sales }) }),
   ];

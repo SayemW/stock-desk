@@ -32,7 +32,7 @@ test("earnings and share counts are put on today's shares, and what is in dollar
   const sums = { end: "2026-09-30", now: 4, then: 2, years: 3 };
   const company = {
     symbol: "AAA", sic: "", industry: "", quarters: [period("2026-06-30", null), period("2026-09-30", 1.255)], years: [period("2025-12-31", 3)],
-    trailing: { eps: sums, sales: sums }, trailing5: { eps: null, sales: sums }, annual: {}, shares: 80, counts: [{ from: "2026-10-30", shares: 80 }],
+    trailing: { eps: sums, sales: sums }, trailing5: { eps: null, sales: sums }, annual: {}, shares: 80e4, counts: [{ from: "2026-10-30", shares: 80e4 }],
   };
   const older = shortFigures({ quarters: [period("2024-06-30", 0.5)], years: [] });
   const put = db.prepare("INSERT INTO companies (symbol, outcome, filed, data, checked_at, older) VALUES (?, 'ok', ?, ?, ?, ?)");
@@ -42,8 +42,8 @@ test("earnings and share counts are put on today's shares, and what is in dollar
   const [split, other] = [...allCompanies(["AAA", "BBB"])];
   assert.deepEqual(split!.quarters.map(({ eps, epsChange, sales }) => [eps, epsChange, sales]), [[null, 25, 1000], [0.1255, 25, 1000]]);
   assert.deepEqual([split!.years[0]!.eps, split!.trailing!.eps!.now, split!.trailing!.eps!.then, split!.trailing!.sales!.now, split!.trailing5!.eps], [0.3, 0.4, 0.2, 4, null]);
-  assert.deepEqual([split!.shares, split!.counts], [800, [{ from: "2026-10-30", shares: 800 }]]);
+  assert.deepEqual([split!.shares, split!.counts], [800e4, [{ from: "2026-10-30", shares: 800e4 }]]);
   assert.deepEqual([olderFigures("AAA")!.quarters.eps, olderFigures("BBB")!.quarters.eps], [[0.05], [0.5]]);
-  assert.deepEqual([other!.quarters[1]!.eps, other!.shares], [1.255, 80]);
-  assert.equal(storedCompany("AAA", "2026-12-01")!.shares, 800, "also on a past day, as the prices are");
+  assert.deepEqual([other!.quarters[1]!.eps, other!.shares], [1.255, 80e4]);
+  assert.equal(storedCompany("AAA", "2026-12-01")!.shares, 800e4, "also on a past day, as the prices are");
 });

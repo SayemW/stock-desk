@@ -9,6 +9,8 @@ header h1 a { display: flex; gap: 8px; align-items: center; color: inherit; text
 #search ul { position: absolute; z-index: 10; top: 100%; left: 0; width: 360px; margin: 2px 0 0; padding: 0; list-style: none; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 6px 18px #0002; }
 #search li { display: flex; gap: 8px; padding: 4px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; }
 #search li b { width: 52px; flex: none; }
+#search li span { overflow: hidden; text-overflow: ellipsis; }
+#search li small { margin-left: auto; color: var(--dim); }
 #search li[aria-selected="true"] { background: var(--pick); }
 #timeframes { display: flex; gap: 2px; }
 #timeframes > button:not([aria-pressed="true"]), #today, #more-button { border-color: transparent; background: none; }
@@ -39,7 +41,7 @@ header:has(#download:not(:empty)) #more-button::after { content: ""; position: a
 #group { height: 17px; font-size: 12px; line-height: 17px; color: var(--dim); }
 /* Without room for all, whole columns go: they wrap to a line that is out of sight. */
 #facts { flex: 0 1 auto; min-width: 0; height: 48px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 24px; font-size: 12px; line-height: 16px; }
-#facts dl { margin: 0; width: 230px; }
+#facts dl { margin: 0; width: 230px; min-height: 48px; }
 #facts dl:last-child { width: 300px; }
 #facts dl > div { display: flex; justify-content: space-between; gap: 12px; }
 #facts dt { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }

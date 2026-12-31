@@ -9,7 +9,7 @@ import type { StockValues, TableValues } from "../src/shared/measure-types.ts";
 import type { Bar, Company, Financials, History, Market, Report, Row } from "../src/shared/types.ts";
 import { makeDesk, type Scores } from "../src/web/desk.ts";
 import { Refused } from "../src/web/own.ts";
-import { NotKept } from "../src/web/past-night.ts";
+import { NotKept } from "../src/web/own.ts";
 
 const END = "2026-12-21", DAY = "2026-10-05", UPDATED = `${END}T22:30:00.000Z`;
 /** So many days in a row up to the last session, each a dollar higher. */
