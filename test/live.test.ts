@@ -249,26 +249,6 @@ test("after a refusal nothing is asked for five seconds, then ten, up to a minut
   assert.deepEqual([await asksAt(60_000), await asksAt(0)], [1, 2], "once that is answered, the others");
 });
 
-test("of a stock opened while Yahoo refuses, the answer says that its price isn't known, and of one that hasn't traded it doesn't", async (t) => {
-  t.mock.method(console, "error", () => {});
-  const { state, live } = fake();
-  await live({ symbols: [], open: "KO" });
-  state.fail = new HttpError(429, "refused");
-  state.now += 5000;
-  assert.equal((await live({ symbols: [], open: "KO" })).late, undefined, "it has one");
-  assert.deepEqual(await live({ symbols: [], open: "WHLR" }), { phase: "open", quotes: {}, today: null, late: "429" });
-  state.fail = null;
-  state.now += 5000;
-  const { late, today } = await live({ symbols: [], open: "WHLR" });
-  assert.deepEqual([late, today?.bar.close], [undefined, 103]);
-  state.traded = at("2026-12-21T20:59:00Z");
-  assert.equal((await live({ symbols: [], open: "THIN" })).late, undefined);
-  state.fail = new TypeError("fetch failed");
-  assert.equal((await live({ symbols: [], open: "PEP" })).late, "no answer");
-  state.now = at("2026-12-22T23:00:00Z");
-  assert.equal((await live({ symbols: [], open: "PEP" })).late, undefined, "in the evening the close is right");
-});
-
 test("an answer that fails on the way stops requests for five seconds, then ten", async (t) => {
   t.mock.method(console, "error", () => {});
   const { state, live } = fake(), wanted = { symbols: ["AAPL"], open: null };

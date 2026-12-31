@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { openBrowser, type Page } from "../../scripts/browser.ts";
+import { groupSymbol } from "../../src/shared/industry.ts";
 import type { LiveAnswer } from "../../src/shared/live.ts";
 import type { DataTimes } from "../../src/shared/types.ts";
 import type { RatingReport } from "../../src/shared/strength.ts";
@@ -136,6 +137,13 @@ test("the last stocks' prices make it up to date, on the open page too", async (
   await page.tab.keyboard.press("Escape");
   lacking = 0;
   await page.tab.waitForFunction(() => document.querySelector<HTMLElement>("#late")!.innerText.trim() === "Up to date", null, { timeout: 45_000 });
+});
+
+test("with a group open nothing is waited for", async () => {
+  await opens(ROWS[7][1]);
+  await says(ROWS[7][2]);
+  await page.tab.evaluate((group) => { location.hash = group; }, encodeURIComponent(groupSymbol("Computers and hardware")));
+  await says("Live · ratings from Tue");
 });
 
 test("on a past day the line stays away", async () => {
