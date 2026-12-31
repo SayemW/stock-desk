@@ -41,6 +41,7 @@ test("a report from shortly before the split can have it in already: then the sp
   const now = [year(2023, 1.03, "2026-04-29"), year(2024, 2.8, "2026-04-29"), year(2025, 2.47, "2026-04-29")], next = [year(2024, 2.8, "2027-04-29"), year(2025, 2.47, "2027-04-29"), year(2026, 3, "2027-04-29")];
   const right = [[0.914, null, ""], [1.03, 13, ""], [2.8, 172, ""], [2.47, -12, ""]];
   assert.deepEqual(shown(read(...old, ...now), [five]), right);
+  assert.deepEqual(shown(read(...old, ...now, ...now), [five]), right, "a report's own file often names a figure twice");
   assert.deepEqual(shown(read(...old, ...now, ...next), [five]), [...right, [3, 21, ""]]);
 });
 
