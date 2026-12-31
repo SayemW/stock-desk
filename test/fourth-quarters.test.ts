@@ -49,5 +49,5 @@ test("what the release of a year later says of a quarter goes before its own, un
   // VOYA: 0.25 at first, 0.94 as put right a year later.
   const eps = (workedOut: number, own: number, later: number) => withGivenQuarters([quarter("2024-12-31", workedOut, true)], [given("2025-12-31", 1, later), given("2024-12-31", own, null)])[0]!.eps;
   assert.equal(eps(0.946, 0.25, 0.94), 0.94);
-  assert.equal(eps(1.008, 1.01, 0.45), 1.01);
+  assert.equal(eps(1, 1.01, 0.45), 1.01);
 });
