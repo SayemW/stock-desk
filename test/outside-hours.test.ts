@@ -98,6 +98,9 @@ test("before the bell of a split that nobody lists yet, the close is the one tha
   assert.equal(read(40, 10, -30), 40, "and one that lost three quarters");
   assert.equal(read(20, 20.4, 10.4, 10), 20, "one that doubled the day before, with the change since then");
   assert.equal(read(0.2723, 1.2316), 0.2723, "where Yahoo names no change");
+  // In the evening the change can still be from the day before's close: here of one that rose by 150%.
+  const evening = says(10, CLOSE, 10.4, "2026-12-22T22:57:52Z").chart.result[0]!;
+  assert.equal(readOutside("A", { chart: { result: [{ ...evening, meta: { ...evening.meta, fulldayPrice: 10.4, fulldayChange: 6.4 } }] } }, at("2026-12-22T22:58:00Z"))?.close, 10);
 });
 
 test("asked for each minute in these hours, and once an hour when nothing trades", () => {

@@ -77,6 +77,7 @@ export const isSplitApart = (outside: Pick<Outside, "close">, close: number) => 
 /**
  * The last close, which the price is compared with. On the morning of a split it can be on the old shares still, with no split listed,
  * while the change beside the latest price is already from the close on the new ones: then it's that one.
+ * Not for a price of the evening before, when no split has begun.
  */
 function closeOf({ regularMarketPrice: close, fulldayPrice: latest, fulldayChange: change, chartPreviousClose: older }: Head): number | undefined {
   const named = latest && change != null ? toPlaces(latest - change) : 0, isOlder = !!older && Math.abs(named / older - 1) < 0.01;
@@ -118,11 +119,11 @@ export function isLater(next: Outside, had: Outside): boolean {
 const toPlaces = (price: number) => Math.round(price * 10_000) / 10_000;
 
 function lastTimed(symbol: string, answer: OutsideAnswer, now: number): Outside | null {
-  const result = answer.chart.result?.[0], close = result && closeOf(result.meta);
+  const result = answer.chart.result?.[0];
   const prices = result?.indicators.quote[0]?.close ?? [], last = prices.findLastIndex((x) => x != null);
-  if (!result?.timestamp || !close || last < 0) return null;
-  const seconds = result.timestamp[last]!, at = seconds * 1000, when = sideOf(at);
+  if (!result?.timestamp || last < 0) return null;
+  const seconds = result.timestamp[last]!, at = seconds * 1000, when = sideOf(at), close = when === "after" ? result.meta.regularMarketPrice : closeOf(result.meta);
   // The closing price itself can be dated some minutes after the close.
-  if (!when || seconds <= (result.meta.regularMarketTime ?? 0) || !stillOutside({ when, at }, now)) return null;
+  if (!when || !close || seconds <= (result.meta.regularMarketTime ?? 0) || !stillOutside({ when, at }, now)) return null;
   return { symbol, when, price: toPlaces(prices[last]!), close, at };
 }
