@@ -38,6 +38,8 @@ export const CORRECTIONS: readonly Correction[] = [
   { symbol: "MF", date: "2024-11-27", ratio: 1 / 16, jump: 15.51, source: "https://www.sec.gov/Archives/edgar/data/1888525/000121390024103499/ea0222556-6k_ubxtech.htm" },
   { symbol: "MI", date: "2026-05-18", ratio: 1 / 80, jump: 75.26, source: "https://www.sec.gov/Archives/edgar/data/1958713/000121390026105247/ea030024301ex99-1.htm" },
   { symbol: "MTEK", date: "2026-12-21", ratio: 1 / 15, jump: 12.91, source: "https://stockhouse.com/news/press-releases/2026/12/16/maris-tech-announces-1-for-15-reverse-split-of-ordinary-shares-and-tradable" },
+  // It was Pulmatrix.
+  { symbol: "MTXL", date: "2026-12-28", ratio: 1 / 8, jump: 7.257, source: "https://www.prnewswire.com/news-releases/pulmatrix-inc-announces-reverse-stock-split-in-connection-with-the-proposed-merger-with-eos-senolytix-302974167.html" },
   // It was Jeffs' Brands.
   { symbol: "NEXR", date: "2024-11-20", ratio: 1 / 13, jump: 11.6, source: "https://www.sec.gov/Archives/edgar/data/0001885408/000121390026038003/ea0281989-20f_nexera.htm" },
   // Ten receipts became three.
