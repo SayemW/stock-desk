@@ -88,6 +88,7 @@ York Stock Exchange.
   shares added, unless the report gives them different earnings per share. Where the cover can't be used, it's
   the average number in the report's earnings per share. One filed before a reverse split isn't used, as most
   such companies sell new shares around it: until a newer one is there, a dash stands for it and for the market value.
+  Under it stands the day the number is from. Shares that a company has issued since then come with its next report.
 - Its industry group: rank among all groups now, a week and 3 months ago, and a chart of its index.
   The groups are the app's own: themes built from SEC's industry codes, with a few stocks placed by
   hand, and split at $10B of market value where both sides have enough members. Where SEC's data
