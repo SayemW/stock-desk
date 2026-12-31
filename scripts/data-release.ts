@@ -92,8 +92,14 @@ function clearHalf(ask: Gh, paths: readonly string[]) {
   }
 }
 
-/** Whether a day was put out, also where it was taken back since: it isn't made again by itself then. */
-export const isOut = (day: string, ask: Gh): boolean => (assets(ask) ?? []).some(({ name }) => isOwnManifest(name) && name.startsWith(`manifest-${day}-`));
+/**
+ * Whether a day was put out, also where it was taken back since: it isn't made again by itself then. One that was cut off before
+ * its manifest came into use isn't out: what is in use is older than it, and after taking back it's newer.
+ */
+export function isOut(day: string, ask: Gh): boolean {
+  const now = dataNow(ask), from = now && stampOf(now).slice(now.day.length + 1);
+  return !!from && (assets(ask) ?? []).some(({ name }) => name.startsWith(`manifest-${day}-`) && isOwnManifest(name) && OWN.exec(name)![1]! <= from);
+}
 
 /** The companies of the newest day, as `companies.sqlite.gz` in `dir`. */
 export function fetchCompanies(dir: string, ask: Gh) {

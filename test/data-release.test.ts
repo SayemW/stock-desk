@@ -95,6 +95,7 @@ test("one that was cut off leaves what is in use, and goes on from there", (t) =
     state.cut = cut;
     assert.throws(() => putData(next.dir, next.manifest, ask), /cut off/);
     assert.equal(manifest().day, "2026-12-22", cut);
+    assert.ok(isOut("2026-12-22", ask) && !isOut("2026-12-23", ask), `the next start makes it: ${cut}`);
     state.cut = "";
     putData(next.dir, next.manifest, ask);
     assert.deepEqual(MANIFESTS.map((name) => manifest(name).day), ["2026-12-23", "2026-12-23"], cut);
