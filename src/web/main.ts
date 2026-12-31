@@ -1,5 +1,5 @@
 import { backToPlace } from "./place.ts";
-import { percentChange } from "../shared/series.ts";
+import { changeOf } from "../shared/series.ts";
 // Puts the page together: each part is made here and told about the others.
 import { newestAt, type LiveAnswer } from "../shared/live.ts";
 import { isGroup } from "../shared/industry.ts";
@@ -105,12 +105,15 @@ const stock = new StockView({
     live.opened();
     streamOther();
   },
-  moved: ({ symbol, bars }) => { if (!pastDay()) alerts.moved(symbol, bars); },
+  moved(history) {
+    panels.moved(history);
+    if (!pastDay()) alerts.moved(history.symbol, history.bars);
+  },
   priced({ symbol, bars, fetchedAt }) {
     lookAhead();
     if (!pastDay()) alerts.observe(symbol, bars, fetchedAt);
-    const last = bars.at(-1), previous = bars.at(-2);
-    if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: previous ? percentChange(last.close, previous.close) : null, whole: last.partial ? undefined : last });
+    const last = bars.at(-1);
+    if (last) table.chartPrice(symbol, last.time, fetchedAt, { price: last.close, change: changeOf(last, bars.at(-2)), whole: last.partial ? undefined : last });
   },
 });
 const lists = makeLists({
@@ -342,7 +345,7 @@ loadAhead(({ makeLayouts, makeLegendRoom, makeStatus, setupPrinting, showAppUpda
   showAppUpdate();
   const say = makeStatus($("#late"));
   (tellStatus = () => say(known, newest))();
-  setupPrinting({ table: () => table.whole(), chart: () => chart.picture(), hold: chart.hold });
+  setupPrinting({ table: () => table.whole(), chart: (by) => chart.picture(by), hold: chart.hold });
   streamOther = startTrades({
     open: () => (pastDay() || isGroup(stock.symbol) || stock.symbol.startsWith("^") ? "" : stock.symbol),
     rows: table.visible, live, stock, outside: stock.outside, show: (quotes) => showQuotes({ phase: "open", quotes }),

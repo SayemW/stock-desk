@@ -1,8 +1,9 @@
 import type { CompanyNumbers, EpsNumbers } from "../shared/company-numbers.ts";
 import { api } from "./api.ts";
 import { ADJ, officially } from "./eps-mark.ts";
-import { amount, el, signed } from "./format.ts";
+import { amount, dayText, el, signed } from "./format.ts";
 import { officialKey, type StockValues } from "../shared/measure-types.ts";
+import { noneOf } from "./fund-word.ts";
 import type { Panel } from "./panels.ts";
 
 const fixed = (x: number | null, digits = 1) => (x === null ? "—" : x.toFixed(digits));
@@ -29,7 +30,7 @@ export const numbersPanel: Panel = {
       if (found) show(root, found, typeof against === "number" ? against : null, typeof official === "number" ? official : null);
       else root.append(el("p", "SEC has no figures for it."));
     } catch (error) {
-      waiting.textContent = (error as Error).message;
+      waiting.textContent = await noneOf(symbol, "company figures", error);
     }
   },
 };
@@ -45,8 +46,24 @@ function marksOf({ official = {}, epsEstimated }: CompanyNumbers) {
   };
 }
 
+/** Its line stands under what the margin is of. */
+function netMargin({ netMargin: margin, isYearMargin }: CompanyNumbers): Record<"quarter" | "year", [string, string][]> {
+  const line: [string, string][] = [["Net margin", percent(margin)]];
+  return isYearMargin ? { quarter: [], year: line } : { quarter: line, year: [] };
+}
+
+const sharesText = ({ day, isYahoo }: NonNullable<CompanyNumbers["sharesDay"]>) => (isYahoo ? `Shares as of ${dayText(day)}, from Yahoo` : `Shares from the report filed ${dayText(day)}`);
+
+/** What stands under all the lists. */
+const notesOf = ({ currency, byYear }: CompanyNumbers, isEstimated: boolean) => [
+  currency && `Reports in ${currency}: no P/E or price to sales, as the price is in dollars`,
+  (byYear.eps || byYear.sales) && "† from fiscal years",
+  isEstimated && "~ from estimated earnings: profit over the share count",
+].filter((text) => !!text) as string[];
+
 function show(container: HTMLElement, numbers: CompanyNumbers, peVsMarket: number | null, officialVsMarket: number | null) {
   const list = (title: string, rows: [label: string, value: string, title?: string][]) => {
+    if (!rows.length) return;
     const dl = el("dl");
     for (const [label, value, title] of rows) dl.append(el("dt", label), el("dd", value, title ? { title } : {}));
     container.append(el("h3", title), dl);
@@ -61,21 +78,23 @@ function show(container: HTMLElement, numbers: CompanyNumbers, peVsMarket: numbe
     ["Dividend yield", percent(numbers.dividendYield)],
     ["Beta", fixed(numbers.beta, 2)],
   ]);
+  // Under this list, as the market value and price to sales go by it too.
+  if (numbers.sharesDay) container.append(el("p", sharesText(numbers.sharesDay)));
   list("Growth over 3 years", [
     ["EPS, a year", by(numbers.epsGrowth, "epsGrowth") + signed(numbers.epsGrowth) + (numbers.byYear.eps && numbers.epsGrowth !== null ? " †" : ""), title("epsGrowth")],
     ["Sales, a year", signed(numbers.salesGrowth) + (numbers.byYear.sales && numbers.salesGrowth !== null ? " †" : "")],
     ["Years EPS rose", (numbers.official?.yearsUp ? ADJ : "") + yearsText(numbers.yearsUp), title("yearsUp")],
   ]);
+  const { quarter, year } = netMargin(numbers);
+  list("Latest quarter", quarter);
   list("Last fiscal year", [
     ["Gross margin", percent(numbers.grossMargin)],
     ["Operating margin", percent(numbers.operatingMargin)],
-    ["Net margin", percent(numbers.netMargin)],
+    ...year,
     ["Return on equity", percent(numbers.returnOnEquity)],
     ["Cash from operations", money(numbers.operatingCashFlow, numbers.currency)],
     ["Long-term debt", money(numbers.longTermDebt, numbers.currency)],
     ["Debt / equity", fixed(numbers.debtToEquity, 2)],
   ]);
-  if (numbers.currency) container.append(el("p", `Reports in ${numbers.currency}: no P/E or price to sales, as the price is in dollars`));
-  if (numbers.byYear.eps || numbers.byYear.sales) container.append(el("p", "† from fiscal years"));
-  if (by(numbers.priceEarnings, "priceEarnings") === "~" || by(numbers.epsGrowth, "epsGrowth") === "~") container.append(el("p", "~ from estimated earnings: profit over the share count"));
+  container.append(...notesOf(numbers, by(numbers.priceEarnings, "priceEarnings") === "~" || by(numbers.epsGrowth, "epsGrowth") === "~").map((text) => el("p", text)));
 }

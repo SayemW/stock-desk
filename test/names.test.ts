@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { MEASURES } from "../src/shared/measures.ts";
 import { NAMES } from "../src/shared/names.ts";
-import { colourNames } from "../src/web/chart-colours.ts";
+import { titleOf } from "../src/shared/indicators.ts";
+import { plainLabel, READY } from "../src/shared/lines.ts";
 
 /** What ratings and figures used to be called, and two names that belong to someone else. */
 const OLD = [
@@ -34,10 +35,11 @@ test("a rating has one name, and the ids that saved screens and columns go by st
   }
 });
 
-test("the averages' colours are named by the lengths on the chart", () => {
-  const averages = (timeframe: Parameters<typeof colourNames>[0]) => { const { short, long } = colourNames(timeframe); return [short, long]; };
-  assert.deepEqual(averages("D"), ["50-day average", "200-day average"]);
-  assert.deepEqual(averages("W"), ["10-week average", "40-week average"]);
-  assert.deepEqual(averages("M"), [null, "10-month average"]);
-  assert.deepEqual(averages(""), ["50-bar average", null]);
+test("the two averages are called by the bars they go over in each timeframe", () => {
+  const averages = (timeframe: Parameters<typeof plainLabel>[1]) => READY.map((one) => plainLabel(one, timeframe));
+  assert.deepEqual(READY.map(titleOf), ["50-day average", "200-day average"]);
+  assert.deepEqual(averages("D"), ["50 avg", "200 avg"]);
+  assert.deepEqual(averages("W"), ["10 avg", "40 avg"]);
+  assert.equal(averages("M")[1], "10 avg");
+  assert.equal(averages("")[0], "50 avg");
 });

@@ -29,6 +29,10 @@ const fields = (must: Record<string, Check>, more: Record<string, Check> = {}): 
 const bySymbol = (check: Check): Check => (value, at) =>
   (isObject(value) ? Object.entries(value).flatMap(([symbol, v]) => (SYMBOL.test(symbol) ? check(v, `${at}.*`) : [`${at} has a key that isn't a symbol`])) : [`${at} isn't an object`]);
 
+/** The same for some places in the columns beside it, by their numbers. */
+const byPlace = (check: Check): Check => (value, at) =>
+  (isObject(value) ? Object.entries(value).flatMap(([place, v]) => (/^\d{1,3}$/.test(place) ? check(v, `${at}.*`) : [`${at} has a key that isn't a place`])) : [`${at} isn't an object`]);
+
 const DAY_OR_NOTHING = /^(\d{4}-\d\d-\d\d)?$/;
 const SYMBOL = /^[A-Z][A-Z0-9.$-]{0,14}$/;
 const symbol = text("a symbol", SYMBOL), day = text("a day", /^\d{4}-\d\d-\d\d$/), size = text("a checksum", /^[0-9a-f]{64}$/);
@@ -51,7 +55,9 @@ export const ratings = fields({
     prior: list(fields({ date: maybe(day), ranks: bySymbol(maybe(rating)) })),
   }),
   grades: fields({
-    ranks: bySymbol(fields({ earnings: maybe(rating), business: maybe(text("a letter", /^[A-E]$/)) })), counts: fields({ earnings: count, business: count }), unrated: bySymbol(name),
+    // Which parts of the first rating are from adjusted earnings: by their names in `EARNINGS_WEIGHTS`.
+    ranks: bySymbol(fields({ earnings: maybe(rating), business: maybe(text("a letter", /^[A-E]$/)) }, { adjusted: list(text("a part of the rating", /^(latest|before|earlier|years3)$/)) })),
+    counts: fields({ earnings: count, business: count }), unrated: bySymbol(name),
     strength: fields({ date: day, industry: bySymbol(rating), combined: bySymbol(maybe(rating)), count }),
   }),
   // How many times one price is another, on the few days that look like a split.
@@ -66,7 +72,7 @@ export const ratings = fields({
 const period = fields({
   // Empty where only the end is known.
   start: text("a day or nothing", DAY_OR_NOTHING), end: day, eps: maybe(number), sales: maybe(number), epsChange: maybe(number), salesChange: maybe(number), epsDerived: flag, salesDerived: flag, announced: maybe(day),
-}, { margin: maybe(number), common: number, epsFromLoss: yes });
+}, { margin: maybe(number), common: number, epsFromLoss: yes, epsWorkedOut: yes, epsGiven: yes, beforeSplit: day });
 const both = (check: Check) => fields({ eps: maybe(check), sales: maybe(check) });
 const trailing = both(fields({ end: day, now: number, then: number, years: count }));
 
@@ -75,12 +81,12 @@ const company = fields({
   annual: fields({ netIncome: maybe(number), grossProfit: maybe(number), operatingIncome: maybe(number), equity: maybe(number), operatingCashFlow: maybe(number), longTermDebt: maybe(number) }),
 }, {
   currency: text("a currency", /^[A-Z]{3}$/), trailing, trailing5: trailing, annuals: list(fields({ end: day, netIncome: maybe(number), equity: maybe(number) })),
-  counts: list(fields({ from: day, shares: number })),
+  counts: list(fields({ from: day, shares: number })), ceasedShell: day, isPerShare: yes,
 });
 
 const numbers = list(maybe(number)), olderPeriods = fields({
   end: list(day), days: numbers, announced: numbers, eps: numbers, sales: numbers, epsChange: numbers, salesChange: numbers, margin: numbers, marks: list(count),
-});
+}, { workedOut: list(count), beforeSplit: byPlace(day) });
 const older = fields({ quarters: olderPeriods, years: olderPeriods }, { missing: list(fields({ end: text("a day or nothing", DAY_OR_NOTHING), filed: day, form: text("a form", /^[\w/ -]{1,12}$/) })) });
 
 /** A text in a column, by what it says. */
@@ -92,8 +98,8 @@ const written = (check: Check): Check => (value, at) => {
     return [`${at} can't be read`];
   }
 };
-/** What the stored figures were read from: the reader's number, the filing's, its day and the splits known. */
-const basis = text("a mark of what was read", /^\d+ [\d-]* [\d-]* \[[\d.,:{}"a-z-]*\]( and older ones)?$/);
+/** What the stored figures were read from: the reader's number, the filing's (of a company abroad also that of its latest quarter), its day and the splits known. */
+const basis = text("a mark of what was read", /^\d+ (?:[\d-]+(?:\+[\d-]+)?)? [\d-]* \[[\d.,:{}"a-z-]*\]( and older ones)?( and older covers)?$/);
 
 /** A row of the table `companies`. */
 export const companyRow = fields({

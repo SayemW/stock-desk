@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeLive } from "../src/server/live.ts";
 import { patient } from "../src/server/patient.ts";
-import { isLater, outsideStale, readOutside, sideOf, stillOutside } from "../src/shared/outside-hours.ts";
+import { isLater, isSplitApart, outsideStale, readOutside, sideOf, stillOutside } from "../src/shared/outside-hours.ts";
 import { closeText, outsideText } from "../src/web/header.ts";
 
 const at = (text: string) => Date.parse(text);
@@ -74,6 +74,14 @@ test("it holds until regular trading is on again, over a night, a weekend and a 
   assert.ok(stillOutside({ when: "after", at: at("2026-12-24T19:00:00Z") }, at("2026-12-27T15:00:00Z")), "from Christmas Eve to the Sunday");
 });
 
+test("on the morning of a split its close can be on the old shares still, which a few cents apart isn't", () => {
+  const apart = (theirs: number, ours: number) => isSplitApart({ close: theirs }, ours);
+  // Yahoo's of 29 December 2026 at 14:11 UTC, with the page's own: AIDX, BOXL, DUO, FFAI, and SMX the day after its split of odd shares.
+  for (const [theirs, ours] of [[0.1107, 2.214], [0.1552, 1.8624], [0.4382, 4.382], [0.048, 3.872], [2.0616, 7.705]] as const) assert.ok(apart(theirs, ours), `${theirs} and ${ours}`);
+  assert.ok(apart(200, 50) && apart(50, 200) && apart(30, 20), "4:1 either way round, and 3:2");
+  for (const [theirs, ours] of [[7.705, 7.705], [343.76, 343.9], [0.86, 0.855], [10, 10.6]] as const) assert.ok(!apart(theirs, ours), `${theirs} and ${ours}`);
+});
+
 test("asked for each minute in these hours, and once an hour when nothing trades", () => {
   const evening = at("2026-12-22T23:00:00Z"), night = at("2026-12-25T01:00:30Z");
   assert.ok(!outsideStale(evening, evening + 50_000));
@@ -111,10 +119,12 @@ function rowsAt(start: string) {
   const client = patient(async (url) => {
     state.urls.push(url);
     const { searchParams, pathname } = new URL(url), names = searchParams.get("symbols")?.split(",");
+    // By the minute, the open stock's too: an hour's bar has the time of its start.
+    if (searchParams.has("includePrePost")) assert.equal(searchParams.get("interval"), "1m");
     if (!names) return Response.json({ chart: { result: known[pathname.split("/").at(-1)!] } });
-    return Response.json({ spark: { result: names.flatMap((symbol) => (known[symbol] && searchParams.get("interval") === "60m" ? [{ symbol, response: known[symbol] }] : [])) } });
+    return Response.json({ spark: { result: names.flatMap((symbol) => (known[symbol] && searchParams.has("includePrePost") ? [{ symbol, response: known[symbol] }] : [])) } });
   }, () => state.now);
-  return { state, live: makeLive(client, () => state.now), beyond: () => state.urls.filter((url) => url.includes("/spark?") && url.includes("interval=60m")).length };
+  return { state, live: makeLive(client, () => state.now), beyond: () => state.urls.filter((url) => url.includes("/spark?") && url.includes("includePrePost=true")).length };
 }
 
 test("the rows have theirs too, twenty in a request and once a minute at most", async () => {

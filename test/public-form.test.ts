@@ -47,7 +47,11 @@ async function wrongIn(put: Day = {}): Promise<string[]> {
 
 test("a day as the build makes it may be published, also without what's optional", async () => {
   assert.deepEqual(await wrongIn(), []);
+  const { grades } = ratings(), taken = { ...grades, ranks: { AAA: { ...grades.ranks.AAA, adjusted: ["latest", "before", "earlier", "years3"] } } };
+  assert.deepEqual(await wrongIn({ ratings: { grades: taken } }), []);
   assert.deepEqual(await wrongIn({ ratings: { groups: undefined }, company: { currency: undefined, counts: undefined }, older: { missing: undefined } }), []);
+  const beforeSplit = "2026-12-24", receipt = { isPerShare: true, quarters: [{ ...period, beforeSplit }] };
+  assert.deepEqual(await wrongIn({ company: receipt, older: { years: { ...short, beforeSplit: { 0: beforeSplit } } } }), [], "a receipt's earnings from before its split");
 });
 
 test("a price or anything else beside what is on the list isn't let through, wherever it is", async () => {
@@ -57,11 +61,15 @@ test("a price or anything else beside what is on the list isn't let through, whe
     [{ ratings: { prices: { ...prices, ratings: { AAA: { ...months, ...price } } } } }, "ratings.prices.ratings.*.close isn't on the list"],
     [{ ratings: { prices: { ...prices, ratings: { AAA: { ...months, months3: 187.23 } } } } }, "ratings.prices.ratings.*.months3 isn't a rating from 1 to 99"],
     [{ ratings: { grades: { ...grades, strength: { ...grades.strength, combined: { AAA: 18.7 } } } } }, "ratings.grades.strength.combined.* isn't a rating from 1 to 99"],
+    [{ ratings: { grades: { ...grades, ranks: { AAA: { ...grades.ranks.AAA, adjusted: [187.23] } } } } }, "ratings.grades.ranks.*.adjusted[] isn't a part of the rating"],
     [{ ratings: { groups: { ...groups, groups: [{ ...groups.groups[0], score: 0.18 }] } } }, "ratings.groups.groups[].score isn't on the list"],
     [{ ratings: { groups: { ...groups, of: { AAA: 0.5 } } } }, "ratings.groups.of.* isn't a count"],
     [{ ratings: { found: { ...found, open: [{ ...found.open[0], before: 187.23 }] } } }, "ratings.found.open[].before isn't on the list"],
     [{ company: price }, "companies.data.close isn't on the list"],
     [{ company: { quarters: [{ ...period, ...price }] } }, "companies.data.quarters[].close isn't on the list"],
+    [{ company: { quarters: [{ ...period, beforeSplit: 187.23 }] } }, "companies.data.quarters[].beforeSplit isn't a day"],
+    [{ older: { quarters: { ...short, beforeSplit: { 0: 187.23 } } } }, "companies.older.quarters.beforeSplit.* isn't a day"],
+    [{ older: { quarters: { ...short, beforeSplit: { AAA: "2026-12-24" } } } }, "companies.older.quarters.beforeSplit has a key that isn't a place"],
     [{ older: { quarters: { ...short, volume: [1] } } }, "companies.older.quarters.volume isn't on the list"],
     [{ manifest: price }, "manifest.close isn't on the list"],
   ];
@@ -73,6 +81,8 @@ test("nor are a company's own words, another table, another file or an odd text"
   const { grades } = ratings();
   assert.deepEqual(await wrongIn({ company: { industry: release } }), ["companies.data.industry isn't a short name"]);
   assert.deepEqual(await wrongIn({ ratings: { grades: { ...grades, unrated: { AAA: release } } } }), ["ratings.grades.unrated.* isn't a short name"]);
+  assert.deepEqual(await wrongIn({ filed: "10 0000000001-26-000001+0000000001-26-000002  []" }), [], "a year's report and a quarter's, from abroad");
+  for (const left of [" and older ones", " and older covers", " and older ones and older covers"]) assert.deepEqual(await wrongIn({ filed: `7 0000000001-26-000001 2026-11-05 []${left}` }), []);
   assert.deepEqual(await wrongIn({ filed: "7 0000000001-26-000001 2026-11-05 [] 187.23" }), ["companies.filed isn't a mark of what was read"]);
   assert.deepEqual(await wrongIn({ manifest: { files: [{ kind: "prices", name: "prices.sqlite.gz", size: 1, sha256: "0".repeat(64), rawSize: 1, rawSha256: "0".repeat(64) }] } }),
     ["manifest.files[].kind isn't a kind that may be published", "manifest.files[].name isn't a file's name"]);

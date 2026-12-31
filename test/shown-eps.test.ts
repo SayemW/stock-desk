@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { companyNumbers } from "../src/shared/company-numbers.ts";
-import { alike, isMarked, officialOnly, officialPeriod, withAdjusted, yearBeforeEps } from "../src/shared/shown-eps.ts";
+import { alike, besideYearBefore, isMarked, officialOnly, officialPeriod, withAdjusted, yearBeforeEps } from "../src/shared/shown-eps.ts";
 import type { AdjustedEps, AdjustedQuarter, Company, History, Period } from "../src/shared/types.ts";
 import { stripOf } from "../src/web/figures-strip.ts";
 import { readTable, shortTable } from "../src/shared/files.ts";
@@ -29,21 +29,35 @@ const RELEASES: [symbol: string, end: string, release: [number, number], change:
 test("a quarter shows what its release says, and keeps the official figures", () => {
   for (const [symbol, end, [now, before], change, [eps, epsChange]] of RELEASES) {
     const { quarters: [q] } = withAdjusted({ quarters: [period(end, eps, epsChange)], years: [] }, adjusted([said(end, now, before)]));
-    assert.deepEqual([q!.eps, rounded(q!.epsChange), q!.adjusted], [now, change, { before, eps, epsChange }], symbol);
+    assert.deepEqual([q!.eps, rounded(q!.epsChange), q!.adjusted], [now, change, { before, filed: "2026-12-01", eps, epsChange }], symbol);
     assert.ok(isMarked(q!));
   }
 });
 
-test("without a figure for the year before, both are official, and two releases aren't put together", () => {
+test("without a figure for the year before, both are official", () => {
   // Walmart's of July 2026 gave one side only.
   const walmart = { quarters: [period("2026-07-31", 0.8, -9.1)], years: [] };
   assert.deepEqual(withAdjusted(walmart, adjusted([said("2026-07-31", 0.81, null)])), walmart);
-  // AT&T gave its 2024 anew without DirecTV: 0.43 for December, and the release of 2024 has 0.54 for the one before.
+  // AT&T's release of a year before wasn't read here: the new one's 0.43 for it stands in.
   const att = { quarters: [period("2024-12-31", 0.56, 86.7), period("2025-12-31", 0.53, -5.4)], years: [] };
   const shown = withAdjusted(att, adjusted([said("2025-12-31", 0.52, 0.43)], { older: [said("2023-12-31", 0.54, 0.61)] })).quarters;
   assert.deepEqual(shown.map((q) => q.eps), [0.56, 0.52]);
   // The change is against the adjusted figure, not against the official one that the quarter itself shows.
   assert.equal(yearBeforeEps(shown[1]!, shown[0]), 0.43);
+});
+
+test("the year before is what the company first gave for it, on the page as in the rating", () => {
+  // PLTR's releases say nothing of the year before. AT&T gave its 2024 anew without DirecTV: 0.43 for December, first 0.54.
+  for (const [end, now, before, was, first, change] of [["2026-09-30", 0.44, null, "2025-09-30", 0.21, 110], ["2025-12-31", 0.52, 0.43, "2024-12-31", 0.54, -4]] as const) {
+    const eps = adjusted([said(end, now, before, "2026-11-02")], { older: [said(was, first, null, "2025-11-03")] });
+    const figures = { quarters: [period(was, 0.1, null), period(end, 0.3, 200)], years: [] };
+    const [own, q] = withAdjusted(figures, eps).quarters;
+    assert.deepEqual([q!.eps, rounded(q!.epsChange), q!.adjusted!.before, own!.eps], [now, change, first, 0.1]);
+    // A past day has the same, once the newer release was out.
+    assert.deepEqual([withAdjusted(figures, eps, "2026-11-02").quarters[1], withAdjusted(figures, eps, "2026-11-01").quarters[1]!.eps], [q, 0.3]);
+  }
+  // A 53rd week, and a quarter that isn't a year apart.
+  assert.deepEqual(besideYearBefore([said("2026-10-03", 2, 1), said("2025-09-27", 1.5, 1), said("2025-06-28", 9, 1)]).map((r) => r.before), [1.5, 1, 1]);
 });
 
 test("from a loss an adjusted change is marked as an official one is, each by its own year before", () => {

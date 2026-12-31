@@ -3,7 +3,7 @@
 import { rows, type Database, type Row, type Statement } from "./d1.ts";
 import { Refused } from "./refused.ts";
 
-export const KINDS = ["screen", "star", "alert", "note", "lines", "flag", "layout", "setting", "part", "list"] as const;
+export const KINDS = ["screen", "star", "alert", "note", "lines", "flag", "layout", "arrangement", "setting", "part", "list"] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** For one person, as the free host has 500 MB for all. */

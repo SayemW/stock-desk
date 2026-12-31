@@ -24,7 +24,10 @@ beforeEach(() => {
   night = null;
 });
 
-const partsThere = () => readdirSync("dist").filter((f) => /^part-\w+\.js$/.test(f)).length;
+const partsThere = () => readdirSync("dist").filter((f) => /^part-\w+\.js$/.test(f));
+const partsHere = () => page.tab.evaluate(() => performance.getEntriesByType("resource").flatMap((r) => /part-\w+\.js$/.exec(r.name)?.[0] ?? []));
+/** The one with the library of indicators, the only one that isn't fetched beforehand. */
+const missing = async () => { const here = await partsHere(); return partsThere().filter((part) => !here.includes(part)); };
 const symbol = STOCKS[2]!.symbol;
 async function open() {
   await page.open("about:blank");
@@ -84,9 +87,10 @@ test("where the newest night has another form and the newer build is there, the 
 test("what a click opens is fetched beforehand, so an upload can't take it away", async () => {
   await page.tab.evaluate(() => sessionStorage.clear());
   await open();
-  // All parts are there: the ones the page starts with, and those it fetched since.
-  await page.tab.waitForFunction((count) => performance.getEntriesByType("resource").filter((r) => /part-\w+\.js$/.test(r.name)).length === count, partsThere());
+  // All parts but one are there: the ones the page starts with, and those it fetched since.
+  for (const end = Date.now() + 15_000; (await missing()).length > 1 && Date.now() < end;) await page.tab.waitForTimeout(100);
   await moment();
+  assert.equal((await missing()).length, 1);
   await page.tab.route("**/part-*.js", (route) => route.fulfill({ status: 404 }));
   await page.tab.locator('#strip [data-panel="numbers"]').click();
   await page.tab.locator("#panel", { hasText: "Numbers" }).waitFor();
@@ -104,4 +108,25 @@ test("and where it's gone all the same, the page begins anew", async () => {
   await page.open("about:blank");
   await page.open(`${desk.site}#${symbol}`);
   await page.tab.waitForFunction(() => sessionStorage.getItem("begun-for")?.startsWith("fourth"));
+});
+
+test("the library of indicators is fetched for who has one of its lines, and where it's gone the page begins anew", async () => {
+  await page.tab.unrouteAll();
+  await page.tab.route("**/build.json", (route) => (build === null ? route.continue() : route.fulfill({ json: { build } })));
+  await page.tab.evaluate(() => sessionStorage.clear());
+  await open();
+  for (const end = Date.now() + 15_000; (await missing()).length > 1 && Date.now() < end;) await page.tab.waitForTimeout(100);
+  const [library] = await missing();
+  assert.ok(library);
+  build = "fifth";
+  await page.tab.route(`**/${library}`, (route) => route.fulfill({ status: 404 }));
+  await page.tab.locator("#indicators > button").first().click();
+  await page.tab.getByRole("searchbox", { name: "Search indicators" }).fill("obv");
+  await page.tab.getByRole("button", { name: /^On-balance volume/ }).click();
+  await page.tab.waitForFunction(() => sessionStorage.getItem("begun-for")?.startsWith("fifth"));
+  await begunAnew();
+  // The line was kept, and is drawn once the file is there.
+  await page.tab.unroute(`**/${library}`);
+  await page.tab.reload();
+  await page.tab.waitForFunction(() => document.querySelector("#legend")?.textContent?.includes("OBV"));
 });

@@ -44,6 +44,7 @@ test("the list of indicators is filled when it's opened, within the window, and 
   await adds.first().waitFor();
   const before = await list.locator(".row").count();
   await adds.first().click();
+  await list.getByRole("button", { name: "Done" }).click();
   await list.locator(".row").nth(before).waitFor();
   const { x, y, width, height } = (await list.boundingBox())!, { innerWidth: w, innerHeight: h } = await page.tab.evaluate(() => ({ innerWidth, innerHeight }));
   assert.ok(x >= 0 && y >= 0 && x + width <= w && y + height <= h);

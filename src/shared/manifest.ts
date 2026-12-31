@@ -38,6 +38,11 @@ export interface Manifest {
 /** Each day's release has its own tag, so that its files can't change while they're downloaded. */
 export const releaseTag = (day: string) => `data-${day}`;
 
+/** The one release that all days' files go into. Nothing in it changes but these two, which are both the newest manifest. */
+export const DATA_TAG = "data";
+/** They're exchanged one after the other, so that one of them is always there. */
+export const MANIFESTS = ["manifest.json", "manifest-spare.json"] as const;
+
 const isSize = (x: unknown) => Number.isSafeInteger(x) && (x as number) > 0;
 const isHash = (x: unknown) => typeof x === "string" && /^[0-9a-f]{64}$/.test(x);
 

@@ -23,7 +23,7 @@ test("a stock opened from a row ends on today, with the row's price, high, low a
   assert.equal(shown(today, evening), evening, "nothing heard yet");
   today.hear({ today: null, quotes: { A: quote(105) } });
   const { bars } = shown(today, evening);
-  assert.deepEqual(bars.at(-1), { time: "2026-12-22", open: NaN, high: 106, low: 99, close: 105, volume: 500, partial: true });
+  assert.deepEqual(bars.at(-1), { time: "2026-12-22", open: NaN, high: 106, low: 99, close: 105, volume: 500, partial: true, closeBefore: 100 });
   assert.equal(bars.length, 3);
   // The stock's own answer has it, and then it stays, also where the row's price is later.
   today.hear({ today: seen(TRADING + 1000), quotes: {} });
@@ -35,7 +35,7 @@ test("a stock opened from a row ends on today, with the row's price, high, low a
 test("a row's day over prices that have it already takes their opening price, and one of a later day than was seen counts", () => {
   const today = makeToday(), midday = { ...prices(bar("2026-12-21", 100), { ...bar("2026-12-22", 104), partial: true }), fetchedAt: "2026-12-22T17:00:00Z" };
   today.hear({ today: null, quotes: { A: quote(105) } });
-  assert.deepEqual(shown(today, midday).bars.at(-1), { time: "2026-12-22", open: 104, high: 106, low: 99, close: 105, volume: 500, partial: true });
+  assert.deepEqual(shown(today, midday).bars.at(-1), { time: "2026-12-22", open: 104, high: 106, low: 99, close: 105, volume: 500, partial: true, closeBefore: 100 });
   today.hear({ today: seen(TRADING), quotes: { A: quote(107, TRADING + 86_400_000) } });
   assert.deepEqual([today.of("A")!.bar.time, today.of("A")!.bar.open], ["2026-12-23", NaN]);
 });
@@ -78,7 +78,7 @@ test("a trade at a new high, and then an answer from just before it: the bar rea
   // The trade's price with the older answer's day so far, as `newestOf` hands them on.
   const now = { A: quote(108, TRADING + 60_000) }, first = makeToday(), again = makeToday();
   first.hear({ today: null, quotes: now });
-  assert.deepEqual(shown(first, evening).bars.at(-1), { time: "2026-12-22", open: NaN, high: 108, low: 99, close: 108, volume: 500, partial: true });
+  assert.deepEqual(shown(first, evening).bars.at(-1), { time: "2026-12-22", open: NaN, high: 108, low: 99, close: 108, volume: 500, partial: true, closeBefore: 100 });
   again.hear({ today: seen(TRADING), quotes: now });
   assert.deepEqual([again.of("A")!.bar.high, again.of("A")!.bar.close], [108, 108]);
   again.hear({ today: null, quotes: { A: quote(97, TRADING + 90_000) } });
@@ -98,4 +98,11 @@ test("once the day is over a row's trade of the same second doesn't change its b
   const today = makeToday(), day = seen(TRADING);
   today.hear({ today: { ...day, bar: { ...day.bar, partial: undefined } }, quotes: { A: quote(105, TRADING, { traded: true, soFar: { high: 104, low: 99, volume: 500 } }) } });
   assert.equal(today.of("A")!.bar.close, 103);
+});
+
+test("of a finished day's two volumes the larger stays, whether the night's or the stock's own bar has it", () => {
+  const night = (volume: number, more: Partial<Bar> = {}) => prices(bar("2026-12-21", 100), { ...bar("2026-12-22", 103), volume, ...more });
+  const volumeWith = (history: History, volume: number, more: Partial<Bar> = {}) => withToday(history, { previousClose: 100, bar: { ...bar("2026-12-22", 103), volume, ...more } })!.bars.at(-1)!.volume;
+  assert.deepEqual([volumeWith(night(6800), 6900), volumeWith(night(6900), 6800), volumeWith(night(-1), 6900), volumeWith(night(6900), -1)], [6900, 6900, 6900, 6900]);
+  assert.equal(volumeWith(night(6900, { partial: true }), 6800), 6800, "what was there while it traded gives way");
 });

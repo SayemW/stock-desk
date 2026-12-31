@@ -33,6 +33,12 @@ test("the history and the minutes are Yahoo's own answer, unread and without its
   assert.deepEqual(counted, ["ann BRK.B, 0 asked", "ann AAPL, 1 asked"], "counted before Yahoo is asked");
 });
 
+test("of a fund two years are enough to open it", async () => {
+  const { ask, asked } = open(() => new Response("{}"));
+  assert.equal((await ask("/history/SPY?recent=1")).headers.get("x-form"), "yahoo");
+  assert.match(asked[0]!, /\/chart\/SPY\?range=2y&interval=1d&events=div%7Csplit$/);
+});
+
 test("a young stock's hours come from the shorter range", async () => {
   const { ask, asked } = open((url) => url.includes("730d") ? refusing(422)() : new Response("{}"));
   assert.equal((await ask("/intraday/NEW?every=60")).status, 200);

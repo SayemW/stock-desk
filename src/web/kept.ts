@@ -1,6 +1,7 @@
 // Recent answers are kept, so that going back and forth between stocks is immediate.
 import { isGroup, type Groups } from "../shared/industry.ts";
 import { INDEXES } from "../shared/market.ts";
+import { withOwnOpen } from "../shared/live.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import type { Financials, History, SymbolInfo } from "../shared/types.ts";
 import { api, wholeHistory } from "./api.ts";
@@ -44,7 +45,8 @@ export function forgetValues() {
   for (const path of kept.keys()) if (path.startsWith("values/")) kept.delete(path);
 }
 
-export const getHistory = (symbol: string) => get<History>(`history/${enc(symbol)}`);
+/** A stock's prices; the opening price of a day still trading is by when they were fetched. */
+export const getHistory = (symbol: string) => get<History>(`history/${enc(symbol)}`).then((all) => ({ ...all, bars: withOwnOpen(all.bars, Date.parse(all.fetchedAt)) }));
 
 /** Asks for a stock that is likely to be opened next: its first prices and figures come from other sites, and without ready-made files the rest from the server. */
 export function expect(symbol: string) {
@@ -59,11 +61,17 @@ export const getIndex = () => getHistory("^GSPC").catch(() => null);
 export const getGroups = () => get<Groups>("groups");
 export const ALL_GROUPS = "all-groups";
 
+/** What stands where a stock's figures would, once they couldn't be had: a fund has none, else it's the error. */
+export const fundOr = (symbol: string, said?: string) => async (error: Error) => {
+  const fund = (await infoOf(symbol))?.fund;
+  return fund ? said ?? fund : error.message;
+};
+
 /** What a stock, an index or an industry group is called, and where it's traded. */
-export const infoOf = async (symbol: string) => {
+export const infoOf = async (symbol: string): Promise<Pick<SymbolInfo, "name" | "exchange" | "fund"> | undefined> => {
   if (isGroup(symbol)) return { name: (await getGroups().catch(() => null))?.groups.find((g) => g.symbol === symbol)?.name ?? "", exchange: "industry group" };
   const index = INDEXES.find((i) => i.symbol === symbol);
   if (index) return { name: index.name, exchange: "index" };
-  const found = await get<SymbolInfo[]>(`search?q=${enc(symbol)}`).catch(() => []);
+  const found = await get<SymbolInfo[]>(`search?q=${enc(symbol)}&one=1`).catch(() => []);
   return found.find((s) => s.symbol === symbol);
 };
