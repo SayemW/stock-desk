@@ -1,7 +1,7 @@
 // The app at home after days off: which prices it asks for, and what it stores.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { catchUp, fillLost, lacking, lostAmong } from "../src/server/catch-up.ts";
+import { catchUp, fillLost, lacking, lackingLoaded, lostAmong } from "../src/server/catch-up.ts";
 import { hasCloses } from "../src/server/closes.ts";
 import { barsOf, bulkStatus, saveBars, storedExtras } from "../src/server/bulk.ts";
 import { db } from "../src/server/db.ts";
@@ -126,6 +126,16 @@ test("a stock that fails by itself takes nobody with it and is asked again, and 
   seen.aloneFails = 429;
   await assert.rejects(fillLost(NAMES, { now: NOW, client }), /none/);
   assert.deepEqual(seen.asked, ["hours C6,C8", "alone C6"]);
+});
+
+test("a stock that couldn't be had is taken off once and not twice where it's counted whether nearly all are there", async () => {
+  store("2026-12-21");
+  await assert.doesNotReject(catchUp(NAMES, { ...steps, month: async (symbol) => { if (symbol === "C7") throw new Error("out"); return steps.month(symbol); } }));
+  const all = [...NAMES, ...Array.from({ length: 80 }, (_, n) => `E${n}`)], add = db.prepare("INSERT INTO prices (symbol, outcome, fetched_at) VALUES (?, 'none', ?)");
+  for (const symbol of all.slice(NAMES.length)) add.run(symbol, NOW);
+  assert.deepEqual([lacking(), lackingLoaded()], [1, 0]);
+  // 119 of 120 are more than 99 in 100, 118 aren't.
+  assert.deepEqual([lackingLoaded(), lacking()].map((n) => bulkStatus(all, false, n).complete), [true, false]);
 });
 
 test("filling in a lost day doesn't make a stock that failed count as asked for", async () => {

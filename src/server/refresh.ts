@@ -12,7 +12,7 @@ import { isFirst, isStep, likelyFirst, unsettled } from "./first-start.ts";
 import { giveWay } from "./give-way.ts";
 import { settleVolumes } from "./settle-volumes.ts";
 import { arrived, arriving, coming, stopped } from "./arriving.ts";
-import { catchUp, downloadAll, dueSession, fillLost, isFinal, lacking, lostAmong, takeMissing, withoutDay, withoutHours } from "./catch-up.ts";
+import { catchUp, downloadAll, dueSession, fillLost, isFinal, lacking, lackingLoaded, lostAmong, takeMissing, withoutDay, withoutHours } from "./catch-up.ts";
 import { readPrices, type Collector } from "./pass.ts";
 import { updateOwners } from "./owners.ts";
 import { fillFirstTrades } from "./first-trades.ts";
@@ -63,7 +63,7 @@ function dayForAll(day: string, days: ReadonlyMap<string, string>, all: number):
   return found;
 }
 
-const isComplete = (symbols: string[]) => bulkStatus(symbols, false, lackIt ?? lacking()).complete;
+const isComplete = (symbols: string[]) => bulkStatus(symbols, false, lackIt ?? lackingLoaded()).complete;
 
 /** Reads every stock's prices for it. Null while closes reach further than most stocks' days. */
 async function lookForDay(catching = false) {
@@ -382,7 +382,7 @@ function standIns(): Ranks | null {
 /** The ratings as they stand; null where there are none. The published are used whole, never mixed with ours. */
 export const ranks = (): Ranks => standIns() ?? { grades, prices: ratings };
 
-export const priceStatus = async () => bulkStatus(await stockSymbols(), downloading, lacking());
+export const priceStatus = async () => bulkStatus(await stockSymbols(), downloading, lackingLoaded());
 export const figureStatus = async () => companyStatus(await stockSymbols(), fetchingCompanies);
 
 export async function status() {

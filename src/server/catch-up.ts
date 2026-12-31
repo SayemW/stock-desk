@@ -86,6 +86,9 @@ async function lacksOf(due: string, now: number): Promise<Pick<Lacks, "open"> & 
 let missing: Set<string> | undefined;
 /** How many stocks' newest day is still to come; undefined before the first look. Those that didn't trade aren't among them. */
 export const lacking = () => missing?.size;
+const LOADED = db.prepare("SELECT symbol FROM prices WHERE outcome = 'ok'");
+/** Those of them that `bulkStatus` counts as loaded. One that couldn't be had isn't there anyway, and mustn't be taken off twice. */
+export const lackingLoaded = () => (missing?.size ? LOADED.all().filter((r) => missing!.has(String(r.symbol))).length : missing?.size);
 
 const awaitNone = (untraded: Iterable<string>) => { for (const symbol of untraded) missing?.delete(symbol); };
 
