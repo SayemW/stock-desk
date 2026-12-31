@@ -114,6 +114,9 @@ function save(symbol: string, outcome: "ok" | "none" | "failed", filed: string |
     .run(symbol, outcome, filed, data && JSON.stringify(data), Date.now(), older ? JSON.stringify(shortFigures(older)) : null);
 }
 
+/** Nothing new was found. */
+const looked = (symbol: string) => void db.prepare("UPDATE companies SET outcome = 'ok', checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
+
 /** The day of each company's latest results announcement, from what its figures were read after (`basis` below). */
 export function announcedDays(symbol?: string): Map<string, string> {
   const rows = db.prepare(`SELECT symbol, filed FROM companies WHERE filed IS NOT NULL${symbol === undefined ? "" : " AND symbol = ?"}`)
@@ -171,11 +174,40 @@ type Stored = Record<string, unknown> | undefined;
 /** A recent report was missing from SEC's data. It can turn up later, without a new filing to tell. */
 const hasGap = (symbol: string) => storedCompany(symbol)?.quarters.slice(-4).some((q) => !hasFigures(q)) ?? false;
 
+/** A stock looked at this lately has been listed all along: its symbol hasn't gone to another company meanwhile. */
+const LISTED = 7 * 24 * 3_600_000;
+/** What any rating takes for recent: a company that files nothing more loses its ratings after this many days, too. */
+const RECENT = 200;
+
+/** Stocks that had reports and for which SEC gives none now, so with the figures from before. For a build's log. */
+export const keptFigures = new Set<string>();
+
+/**
+ * Whether a company keeps the figures it has, though what was found at SEC now has no report: it can have got a number of
+ * its own as a new parent, or a list can lack something for a day. Not where the industry is another or a split has come since, and only while
+ * its newest quarter is recent.
+ */
+function staysAsItWas(symbol: string, old: Stored, state: Awaited<ReturnType<typeof filingState>>): boolean {
+  // Results announced count as a report, which may be too new for the list.
+  const hadReport = !!String(old?.filed ?? "").split(" ")[1];
+  if (state?.latest.trim() || !hadReport || Date.now() - Number(old!.checked_at) > LISTED) return false;
+  // The figures would go back to the old shares once the look at them is a month past the split.
+  if (lacksSplit(symbol, splitsIn(String(old!.filed)) ?? [])) return false;
+  const known = storedCompany(symbol);
+  return !!known && (!state || state.sic === known.sic) && known.quarters.some((q) => hasFigures(q) && isRecent(q.end, Date.now(), RECENT));
+}
+
 /** Fetches a company's figures if something was filed or split since, or some were missing. Whether it did; null once shut out. */
 async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean | null> {
   await pass.gate.wait();
   if (pass.shutOut) return null;
   const state = await pass.source.state(symbol);
+  if (staysAsItWas(symbol, old, state)) {
+    keptFigures.add(symbol);
+    looked(symbol);
+    return false;
+  }
+  keptFigures.delete(symbol);
   if (!state) {
     save(symbol, "none", null, null);
     return false;
@@ -184,7 +216,7 @@ async function update(symbol: string, old: Stored, pass: Pass): Promise<boolean 
   const { splits: found, since } = await everySplit(symbol, pass.source.oldSplits), splits = withLost(symbol, found, splitsIn(String(old?.filed)) ?? []);
   const basis = `${READING} ${state.latest} ${JSON.stringify(splits)}${since ? UNKNOWN : ""}`;
   if (old?.outcome === "ok" && old.filed === basis && !hasGap(symbol)) {
-    db.prepare("UPDATE companies SET checked_at = ? WHERE symbol = ?").run(Date.now(), symbol);
+    looked(symbol);
     return false;
   }
   // The look at what was filed may have taken long enough for another to be refused.

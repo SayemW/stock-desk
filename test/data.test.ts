@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { companyKey, namedLike } from "../src/server/sec.ts";
+import { companyKey, namedLike } from "../src/server/sec-names.ts";
 import { KNOWN_NUMBERS } from "../src/server/sec-numbers.ts";
 import { parseChart } from "../src/server/yahoo.ts";
 import { parseEtfs, parseSymbols } from "../src/server/symbols.ts";

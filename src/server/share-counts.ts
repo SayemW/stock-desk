@@ -1,6 +1,6 @@
 // Yahoo's count of a company's shares, for those that SEC's data gives none for. Only where one listed
 // share is one of the shares counted: a missing market value is better than one ten times too large.
-import { companyKey } from "./sec.ts";
+import { companyKey } from "./sec-names.ts";
 import { covers } from "./bulk.ts";
 import { db } from "./db.ts";
 import { HttpError } from "./fetch.ts";

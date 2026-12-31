@@ -11,7 +11,7 @@ import { writePublic } from "./public-files.ts";
 import { modeOf, whomToAsk } from "./sec-due.ts";
 import * as adjusted from "../src/server/adjusted.ts";
 import { download, keptPrices, storedExtras } from "../src/server/bulk.ts";
-import { downloadCompanies, FROM_SEC } from "../src/server/companies.ts";
+import { downloadCompanies, FROM_SEC, keptFigures } from "../src/server/companies.ts";
 import { db } from "../src/server/db.ts";
 import { foundOn, openOn } from "../src/server/found-splits.ts";
 import { sayOdd } from "../src/server/odd-splits.ts";
@@ -59,9 +59,10 @@ async function bringUpToDate(symbols: string[], session: string) {
   console.log(`Covers of reports read for their number of shares by class: ${ownFiles.covers}, in ${Math.round(olderCovers.spent / 60_000)} minutes of both workers; companies with some left for the next night: ${ownFiles.unread}`);
   console.log(`Share counts whose row in cover-rows.ts no longer fits the report: ${said([...unfitRows].sort())}`);
   console.log(`Without a ticker at SEC, or their new parent without earnings or sales, so with the figures of the company of that name: ${said([...underFormer.keys()].sort())}`);
+  console.log(`Had reports and SEC gives none now, so with the figures from before: ${said([...keptFigures].sort())}`);
   report();
-  // After the figures, which have just asked who filed something new.
-  await readNewReleases(symbols, { read: (symbol) => adjusted.bringUpToDate(symbol, { ...adjusted.FROM_SEC, state }) });
+  // After the figures, which have just asked who filed something new. What stays as it was does so here, too.
+  await readNewReleases(symbols.filter((s) => !keptFigures.has(s)), { read: (symbol) => adjusted.bringUpToDate(symbol, { ...adjusted.FROM_SEC, state }) });
   await downloadShareCounts(await allSymbols(), { progress: progress("Share counts") });
 }
 

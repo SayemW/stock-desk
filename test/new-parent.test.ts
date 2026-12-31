@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { beforeEach, test, type TestContext } from "node:test";
 
 process.env.SEC_CONTACT = "nobody@example.com";
-const { allCompanies, downloadCompanies } = await import("../src/server/companies.ts");
+const { download } = await import("../src/server/bulk.ts");
+const { allCompanies, downloadCompanies, keptFigures } = await import("../src/server/companies.ts");
 const { db } = await import("../src/server/db.ts");
 const { allAnnouncements } = await import("../src/server/releases.ts");
 const { underFormer } = await import("../src/server/sec.ts");
@@ -15,8 +16,9 @@ const [q0, q1, q2, q3, q4, q5] = [10, 101, 192, 283, 374, 465].map(ago) as [stri
 const CHANGED = ago(20);
 
 interface Filed { form: string; day: string; end?: string; items?: string }
-interface Company { tickers: string[]; filed: Filed[]; facts?: object }
-const asSec = ({ tickers, filed }: Company, cik: number) => ({ tickers, sic: "5140", sicDescription: "Groceries", filings: { recent: {
+interface Company { tickers: string[]; filed: Filed[]; facts?: object; sic?: string; name?: string }
+const nameOf = (cik: number) => (cik === NEW ? "GROCER HOLDINGS CORP" : "GROCER CORP");
+const asSec = ({ tickers, filed, sic = "5140", name }: Company, cik: number) => ({ name: name ?? nameOf(cik), tickers, sic, sicDescription: "Groceries", filings: { recent: {
   form: filed.map((f) => f.form), filingDate: filed.map((f) => f.day), reportDate: filed.map((f) => f.end ?? ""), items: filed.map((f) => f.items ?? ""),
   accessionNumber: filed.map((f) => `${cik}-${f.day}`), primaryDocument: filed.map(() => "x.htm"), isInlineXBRL: filed.map(() => 0),
 } } });
@@ -35,8 +37,8 @@ function sec(t: TestContext, companies: Record<number, Company>, inFrames = Obje
   named = inFrames;
   t.mock.method(globalThis, "fetch", async (url: string) => {
     const cik = Number(/CIK(\d{10})/.exec(url)?.[1]), json = (data: unknown) => new Response(JSON.stringify(data));
-    if (url.includes("company_tickers")) return json(Object.fromEntries(Object.entries(companies).flatMap(([c, { tickers }]) => tickers.map((ticker) => [c, { cik_str: Number(c), ticker }]))));
-    if (url.includes("/frames/")) return json({ data: inFrames.map((c) => ({ cik: c, entityName: c === NEW ? "GROCER HOLDINGS CORP" : "GROCER CORP", accn: "x" })) });
+    if (url.includes("company_tickers")) return json(Object.fromEntries(Object.entries(companies).flatMap(([c, { tickers }]) => tickers.map((ticker) => [`${c} ${ticker}`, { cik_str: Number(c), ticker }]))));
+    if (url.includes("/frames/")) return json({ data: inFrames.map((c) => ({ cik: c, entityName: nameOf(c), accn: "x" })) });
     if (url.includes("/submissions/") && companies[cik]) return json(asSec(companies[cik], cik));
     if (url.includes("/companyfacts/") && companies[cik]?.facts) return json(companies[cik].facts);
     return new Response("", { status: 404 });
@@ -56,7 +58,8 @@ async function night() {
 /** Another night, so many days after the last. */
 async function later(days: number) {
   db.prepare("UPDATE cache SET fetched_at = fetched_at - ? WHERE key NOT LIKE 'symbols:%'").run(days * DAY);
-  db.exec("UPDATE companies SET checked_at = 0");
+  db.prepare("UPDATE companies SET checked_at = ?").run(Date.now() - days * DAY - 1);
+  underFormer.clear();
   keep("sec:filers:3", { grocer: named });
   await downloadCompanies(["GRO"], { each: 0, pause: 0 });
   return [...allCompanies(["GRO"])].flatMap((c) => c.quarters.map((q) => q.eps));
@@ -112,15 +115,17 @@ test("the new parent is taken once it announces results, though the ticker is wi
   assert.deepEqual([await night(), [...underFormer]], [[...FIVE, 1.4], [["GRO", NEW]]]);
 });
 
-test("a company of the name isn't taken with a ticker of its own, without results of late, or beside another", async (t) => {
-  const silent = { ...old(), filed: [{ form: "10-Q", day: ago(58), end: q1 }, { ...RESULTS, day: ago(300) }] };
-  const cases: Record<number, Company>[] = [{ [OLD]: { ...old(), tickers: ["OTHER"] } }, { [OLD]: silent }, { [OLD]: old(), [NAMESAKE]: old() }];
-  for (const companies of cases) {
+test("a company of the name isn't taken with a stock of its own, without results or a report of late, or beside another", async (t) => {
+  keep("symbols:3", ["GRO", "OTHER"].map((symbol) => ({ symbol, name: symbol === "GRO" ? "Grocer Corporation" : "Other Corporation", exchange: "NYSE" })));
+  const silent = { ...old(), filed: [{ form: "10-Q", day: ago(58), end: q1 }, { ...RESULTS, day: ago(300) }] }, past = { ...old(), filed: [{ form: "10-K", day: ago(510), end: ago(560) }] };
+  // One that has reported of late will do for a new parent, but not where no company has the ticker.
+  const cases: [Record<number, Company>, number[]][] = [[{ [OLD]: { ...old(), tickers: ["OTHER"] } }, []], [{ [OLD]: silent }, FIVE], [{ [OLD]: past }, []], [{ [OLD]: old(), [NAMESAKE]: old() }, []]];
+  for (const [companies, underParent] of cases) {
     sec(t, companies);
     assert.deepEqual(await night(), []);
     t.mock.restoreAll();
     sec(t, { ...companies, [NEW]: { ...fresh(), tickers: ["GRO"] } }, Object.keys(companies).map(Number));
-    assert.deepEqual(await night(), [], "nor for a new parent without accounts");
+    assert.deepEqual(await night(), underParent, "nor for a new parent without accounts");
     t.mock.restoreAll();
   }
 });
@@ -136,9 +141,68 @@ test("a company whose ticker is gone at SEC for some days, and that nothing else
   const abroad = (tickers: string[]): Company => ({ ...old(), tickers, filed: [{ form: "10-Q", day: ago(58), end: q1 }] });
   sec(t, { [OLD]: abroad(["GRO"]) });
   assert.deepEqual(await night(), FIVE);
-  for (const [days, tickers, there] of [[1, [], FIVE], [1, [], FIVE], [6, [], []], [1, ["GRO"], FIVE]] as [number, string[], number[]][]) {
+  // After a week its number is gone as well: then only the figures stay.
+  for (const [days, tickers, kept] of [[1, [], []], [1, [], []], [6, [], ["GRO"]], [1, ["GRO"], []]] as [number, string[], string[]][]) {
     t.mock.restoreAll();
     sec(t, { [OLD]: abroad(tickers) });
-    assert.deepEqual(await later(days), there, there.length ? undefined : "after a week it's gone, as before");
+    assert.deepEqual([await later(days), [...keptFigures]], [FIVE, kept]);
   }
+});
+
+const PREFERRED = "GRO-PA";
+/** From abroad: no form that says so, and the company under it keeps its preferred shares listed. */
+const partnership = (tickers: string[]): Company => ({ ...old(), tickers, filed: [{ form: "20-F", day: ago(58), end: q1 }, { form: "6-K", day: ago(70) }] });
+
+test("a new parent from abroad has the figures of the company under it until its own first report", async (t) => {
+  sec(t, { [OLD]: partnership(["GRO", PREFERRED]) }, []);
+  assert.deepEqual([await night(), [...underFormer]], [FIVE, []]);
+  const parent = (filed: Filed[], facts?: object): Company => ({ tickers: ["GRO"], filed: [...filed, { form: "6-K", day: CHANGED }], ...(facts && { facts }) });
+  // By the number it had, though no list of names has it; and so again on the days after.
+  for (const days of [7, 1, 7]) {
+    t.mock.restoreAll();
+    sec(t, { [OLD]: partnership([PREFERRED]), [NEW]: parent([]) }, []);
+    assert.deepEqual([await later(days), [...underFormer], [...keptFigures]], [FIVE, [["GRO", OLD]], []], `after ${days} days`);
+  }
+  const report = accounts(`${NEW}-${ago(8)}`, ago(8), [[q0, 14], [q4, 10], [q1, 13]]), filed = [{ form: "20-F", day: ago(8), end: q0 }];
+  for (const [forms, there] of [[filed, [1, 1.3, 1.4]], [[...filed, { form: "8-K12B", day: CHANGED }], [...FIVE, 1.4]]] as [Filed[], number[]][]) {
+    t.mock.restoreAll();
+    sec(t, { [OLD]: partnership([PREFERRED]), [NEW]: parent(forms, report) }, [OLD]);
+    db.exec("UPDATE companies SET filed = 'before'");
+    assert.deepEqual([await later(1), [...underFormer]], [there, []], "the quarters before its own only where it says whose place it took");
+  }
+});
+
+test("the company under a new parent has to have exactly the name", async (t) => {
+  sec(t, { [OLD]: { ...partnership([PREFERRED]), name: "GROCER WEST CORP" }, [NEW]: { tickers: ["GRO"], filed: [] } }, [OLD]);
+  assert.deepEqual(await night(), []);
+});
+
+test("figures stay for a while where SEC has no report any more, if it's the same stock and industry", async (t) => {
+  const before = { [OLD]: { ...old(), tickers: ["GRO"] } }, gone = (more: Partial<Company> = {}) => ({ [OLD]: { tickers: ["GRO"], filed: [], ...more } });
+  const cases: [string, number, Partial<Company>, number[]][] = [["the next day", 1, {}, FIVE], ["looked at too long ago", 8, {}, []], ["another industry", 1, { sic: "6770" }, []]];
+  for (const [why, days, more, there] of cases) {
+    db.exec("DELETE FROM companies");
+    sec(t, before);
+    assert.deepEqual(await night(), FIVE);
+    t.mock.restoreAll();
+    sec(t, gone(more));
+    assert.deepEqual([await later(days), [...keptFigures]], [there, there.length ? ["GRO"] : []], why);
+    t.mock.restoreAll();
+  }
+  // One that its prices know and its figures don't.
+  sec(t, before);
+  await night();
+  t.mock.restoreAll();
+  await download(["GRO"], async () => ({ symbol: "GRO", bars: [{ time: ago(1), open: 1, high: 1, low: 1, close: 1, volume: 1 }], dividends: [], splits: [{ date: ago(1), ratio: 2 }], firstTradeDate: ago(3000), fetchedAt: "" }));
+  sec(t, gone());
+  assert.deepEqual([await later(1), [...keptFigures]], [[], []], "after a split");
+  t.mock.restoreAll();
+  db.exec("DELETE FROM prices");
+  const late = accounts(`${OLD}-${ago(190)}`, ago(190), [[ago(205), 11], [q4, 10]]);
+  db.exec("DELETE FROM companies");
+  sec(t, { [OLD]: { ...old(), tickers: ["GRO"], facts: late } });
+  assert.deepEqual((await night()).slice(0, 2), [1, 1.1]);
+  t.mock.restoreAll();
+  sec(t, gone());
+  assert.deepEqual(await later(1), [], "its newest quarter is too old for a rating anyway");
 });
