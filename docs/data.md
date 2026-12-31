@@ -35,8 +35,6 @@ both are the newest manifest, exchanged one after the other, so that one is alwa
 It counts as built at that moment, so copies that have the bad day take it too. The day isn't built anew unless "Daily data" is started with `force`,
 and the watch says that it's missing.
 
-Until the first version of the app is out, each day has a release of its own as well, for copies of the app that still read "Latest".
-
 The build asks SEC about every company, each evening. `SEC_LISTS` in the workflow is for asking only those that
 SEC's own lists of filings name. With `compare` everyone is still asked, and the log says which companies with
 something new the lists would have missed. With `on` the others are left alone, except for a twentieth of all,

@@ -8,8 +8,7 @@ import { join } from "node:path";
 import { archives, PAGE } from "./owner-counts.ts";
 import { uncounted } from "./owner-gate.ts";
 import { counted, missing, outdated, positionsOf } from "./owner-releases.ts";
-import type { Asset } from "./daily-releases.ts";
-import { fetchCompanies } from "./data-release.ts";
+import { fetchCompanies, type Asset } from "./data-release.ts";
 import { askSec } from "../src/server/sec.ts";
 import { isPacked, type Packed } from "../src/shared/manifest.ts";
 import { OWNERS_TAG } from "../src/shared/owners.ts";
@@ -50,8 +49,8 @@ function publish(dir: string) {
   const before = there?.some((a) => a.name === "manifest.json")
     ? readPacked(gh("release", "download", OWNERS_TAG, "--pattern", "manifest.json", "--output", "-")) : null;
   if (before?.rawSha256 === file.rawSha256) return console.log("Nothing new.");
-  // Never the latest: that's the daily data, which the app asks for by that word.
-  if (!there) gh("release", "create", OWNERS_TAG, "--latest=false", "--title", "Funds holding each stock", "--notes", "Counted from SEC's files of Form N-PORT. The app fetches it by itself.");
+  // Never the latest: that word is for what people download.
+  if (!there) gh("release", "create", OWNERS_TAG, "--prerelease", "--latest=false", "--title", "Funds holding each stock", "--notes", "Counted from SEC's files of Form N-PORT. The app fetches it by itself.");
   const names = [...readdirSync(dir).filter((n) => n.endsWith(".parquet") && !there?.some((a) => a.name === n)), file.name];
   gh("release", "upload", OWNERS_TAG, ...names.map((n) => join(dir, n)));
   const lost = missing(names, file, assets() ?? []);

@@ -5,9 +5,9 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DATA_TAG, MANIFESTS, readManifest, type Manifest } from "../src/shared/manifest.ts";
-import type { Asset } from "./daily-releases.ts";
 
 export type Gh = (...args: string[]) => string;
+export interface Asset { name: string; size: number; digest?: string | null }
 
 /** The repository's first commit: GitHub lists releases by the day of theirs, so this one stays below every version of the app. */
 const FIRST_COMMIT = "1c0c6ae191e1857b28e9308288921b501f37d90f";
