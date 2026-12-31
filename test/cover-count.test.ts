@@ -8,7 +8,7 @@ import { shareCounts, type CompanyFacts } from "../src/server/facts.ts";
 import type { Report } from "../src/server/financials.ts";
 import type { Split } from "../src/shared/types.ts";
 import { HttpError } from "../src/server/fetch.ts";
-import { byRow, COVER_ROWS, unfitRows } from "../src/server/cover-rows.ts";
+import { byRow, COVER_ROWS, takesAverage, unfitRows, withoutCovers } from "../src/server/cover-rows.ts";
 
 const REPORT = { accn: "0-26-5", form: "10-Q", filed: "2026-11-05" }, PERIOD = "2026-09-30";
 type Part = [axis: string, member: string];
@@ -142,6 +142,14 @@ test("a class that a row names isn't counted, and a row that fits the cover no m
   assert.deepEqual([...unfitRows], []);
   assert.equal(byRow(1, only, rows).size, 0, "the average until somebody has looked");
   assert.deepEqual([...unfitRows], ["VOTE"]);
+});
+
+test("where a row takes the average, the one class on the covers in SEC's data doesn't count", () => {
+  const row = { cik: 1, symbol: "MEAN", why: "", source: "" };
+  assert.deepEqual([1, 2, 3].map((cik) => takesAverage(cik, [row, { ...row, cik: 2, without: "CommonClassBMember" }])), [true, false, false]);
+  const one = [BEFORE, LAST].map(({ accn, form, end, filed }) => ({ end, val: 250, accn, form, filed }));
+  const data: CompanyFacts = { facts: { ...averages([[YEAR, 813], [SPRING, 817], [BEFORE, 818], [LAST, 824]]).facts, dei: { EntityCommonStockSharesOutstanding: { units: { shares: one } } } } };
+  assert.deepEqual([shares(data), shares(withoutCovers(data)), shares(withoutCovers(averages([[LAST, 824]])))], [[250, 250], [813, 817, 818, 824], [824]]);
 });
 
 test("each row has a company of its own, a reason and a source", () => {
