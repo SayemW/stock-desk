@@ -50,7 +50,7 @@ export const numbersPage = ({ people, week, month, days }: Numbers) => html`<!do
     <tr><th class="text">Day</th><th>New</th><th>Active</th><th>Visits</th></tr>
     ${days.map((d) => html`<tr><td class="text">${short(d.day)}</td><td>${d.made}</td><td>${d.active}</td><td>${d.visits}</td></tr>`)}
   </table>
-  <p>A visit begins with the first request after half an hour without one. Days begin at midnight UTC. Deleted accounts stay in the numbers of their days, and in none of those at the top but today's.</p>
+  <p>A visit begins with the first request after half an hour without one. Days are those of Eastern time (ET). Deleted accounts stay in the numbers of their days, and in none of those at the top but today's.</p>
 </main>
 </body>
 </html>`;

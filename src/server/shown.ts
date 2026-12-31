@@ -1,4 +1,4 @@
-// The adjusted earnings that the page shows: none until ratings and page are switched over together.
+// The adjusted earnings that the page shows: the same switch as for the ratings, so that both agree.
 import { ADJUSTED } from "../shared/formulas.ts";
 import type { AdjustedEps, Split } from "../shared/types.ts";
 import { adjustedOf, allAdjusted } from "./adjusted.ts";

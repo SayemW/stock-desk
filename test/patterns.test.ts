@@ -11,9 +11,9 @@ import { isReport, REPORTS } from "../src/shared/reports.ts";
 import type { Bar } from "../src/shared/types.ts";
 import { makeAlertStore } from "../src/web/alert-store.ts";
 import { makeBases } from "../src/web/bases.ts";
-import { choices, layout } from "../src/web/columns.ts";
+import { choices, goneColumns, layout, withoutGone } from "../src/web/columns.ts";
 import { patternPanels, patternReports } from "../src/web/patterns.ts";
-import { readScreens, storedScreens } from "../src/web/stored-screens.ts";
+import { goneFrom, readScreens, storedScreens } from "../src/web/stored-screens.ts";
 import { fakeChart } from "./fake-chart.ts";
 
 const off = { skip: PATTERNS && "the patterns are switched on" };
@@ -89,9 +89,18 @@ test("an alert at a buy point isn't shown, and is still there after saving other
   assert.deepEqual(stored("stock-desk:alerts"), [at("price", 13), at("pivot", 11)]);
 });
 
-test("a rule or column on a rating that isn't shown any more is left out, and the rest works", () => {
-  const price = { measure: "price", min: 10 }, letter = { measure: "pressure", grades: ["A"] }, group = { measure: "industryRating", min: 60 };
-  storage({ "stock-desk:screens": [{ id: "1", folder: "", name: "Both", rules: [letter, group, price] }, { id: "2", folder: "", name: "Only", rules: [group] }] });
-  assert.deepEqual(readScreens().map((s) => [s.name, s.rules]), [["Both", [price]]]);
-  assert.deepEqual(layout(JSON.stringify({ visible: ["symbol", "pressure", "industryRating", "price"], locked: ["symbol", "industryRating"] })), { visible: ["symbol", "price"], locked: ["symbol"] });
+test("a rule or column on a rating that isn't shown any more is left out, the rest works, and it says so", () => {
+  const price = { measure: "price", min: 10 }, letter = { measure: "pressure", grades: ["A"] }, steady = { measure: "steadiness", max: 30 };
+  storage({ "stock-desk:screens": [{ id: "1", folder: "", name: "Both", rules: [letter, steady, price] }, { id: "2", folder: "", name: "Only", rules: [steady] },
+    { id: "3", folder: "", name: "Whole", rules: [price] }, { id: "4", folder: "", name: "Through", rules: [{ measure: "in", of: "screen:2", is: true }] }] });
+  const all = readScreens(), said = Object.fromEntries(all.map((s) => [s.name, [s.rules.length, goneFrom(s, all)]]));
+  assert.deepEqual(said, {
+    Both: [1, "Accum/Dist and Earnings Stability are gone: found without that rule."],
+    Only: [0, "Earnings Stability is gone: this screen has no other rule. Add one, or delete it."],
+    Whole: [1, ""], Through: [1, "Earnings Stability is gone: found without that rule."],
+  });
+  const view = layout(JSON.stringify({ visible: ["symbol", "steadiness", "price"], locked: ["symbol", "steadiness"] }));
+  assert.deepEqual(view, { visible: ["symbol", "price"], locked: ["symbol"], resting: ["steadiness"] });
+  assert.equal(goneColumns(view), "Earnings Stability is gone: the table goes on without that column.");
+  assert.deepEqual(withoutGone(view), { visible: ["symbol", "price"], locked: ["symbol"] });
 });

@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { checksum, newestOf, packageOf, readTrust, trusted } from "../desktop/description.ts";
-import { makeKeys } from "../scripts/app-keys.ts";
+import { makeKeys, placeOf } from "../scripts/app-keys.ts";
 import { putBack, putOut } from "../scripts/app-publish.ts";
-import { appsOf, newsOf, readKey, seal, signedOf, signTexts, sourceNow, systems, tagOf, versionNow, writeTexts, zipOf, type ReleaseSource } from "../scripts/app-release.ts";
-import { about, checkSums, GUARDED, unread } from "../scripts/app-show.ts";
+import { appsOf, checkSums, downloads, DOWNLOADS, newsOf, readKey, seal, signedOf, signTexts, sourceNow, systems, tagOf, versionNow, writeTexts, zipOf, type ReleaseSource } from "../scripts/app-release.ts";
+import { about, GUARDED, unread } from "../scripts/app-show.ts";
 import { newestDay, surplus } from "../scripts/daily-releases.ts";
 
 const FEED = "https://updates.test/", SHA = "0123abc";
@@ -18,14 +18,17 @@ const text = (key: ReturnType<typeof pair>, half: "publicKey" | "privateKey") =>
   ? key.publicKey.export({ format: "der", type: "spki" }).toString("base64") : key.privateKey.export({ format: "der", type: "pkcs8" }).toString("base64");
 const own = pair(), spare = pair(), source: ReleaseSource = { generation: 1, first: text(own, "publicKey"), spare: text(spare, "publicKey"), feed: FEED }, APPS = appsOf(1);
 
+const sumsOf = (packages: string) => Object.fromEntries([...systems.map((system) => [system, zipOf(system)]), ...Object.entries(DOWNLOADS)]
+  .map(([name, file]) => [name, checksum(readFileSync(join(packages, file)))]));
 /** The packages of a version, described and signed as the workflow does it. */
 function made(version: string, by = own, from = source) {
   const base = mkdtempSync(join(tmpdir(), "stock-desk-release-")), [packages, signed] = ["packages", "signed"].map((name) => join(base, name));
   for (const folder of [packages, signed]) mkdirSync(folder);
   for (const system of systems) writeFileSync(join(packages, zipOf(system)), `${system} ${version}`);
+  for (const file of downloads) writeFileSync(join(packages, file), `${file} ${version}`);
   const texts = writeTexts(version, from.generation, packages, base), done = signTexts(texts, seal(texts), version, readKey(text(by, "privateKey"), from));
   done.forEach((one, i) => writeFileSync(join(signed, signedOf(systems[i])), JSON.stringify(one)));
-  return { base, packages, signed, texts, version, news: "News.", commit: SHA };
+  return { base, packages, signed, texts, version, news: "News.", commit: SHA, sums: sumsOf(packages) };
 }
 
 /** GitHub's releases, as far as `gh` is asked here; `spoil` changes what arrives. */
@@ -34,7 +37,7 @@ function github(spoil = (content: string) => content) {
   const put = (tag: string, files: string[]) => { for (const file of files) releases.get(tag)!.files.set(file.split(/[\\/]/).at(-1)!, spoil(readFileSync(file, "utf8"))); };
   const title = (rest: string[]) => (rest.includes("--title") ? rest[rest.indexOf("--title") + 1] : null);
   const ask = (...[, what, tag, ...rest]: string[]): string => {
-    const files = rest.filter((one) => /\.(zip|json)$/.test(one));
+    const files = rest.filter((one) => /\.(zip|json|dmg|exe)$/.test(one));
     if (what === "list") return JSON.stringify([...releases].map(([tagName, { isDraft, name }]) => ({ tagName, isDraft, name })));
     if (what === "view") return JSON.stringify({ assets: [...releases.get(tag)!.files].map(([name, content]) => ({ name, size: content.length, digest: `sha256:${checksum(Buffer.from(content))}` })) });
     did.push(`${what} ${tag}`);
@@ -74,7 +77,9 @@ test("one that was cut off goes on where it was, and never with other packages",
     assert.equal(did.filter((one) => one === "create app-v0.2.0").length, 1);
     assert.ok(!releases.get("app-v0.2.0")!.isDraft && releases.get(APPS)!.files.size === systems.length);
     releases.get("app-v0.2.0")!.files.set(zipOf("win32-x64"), "another");
-    assert.throws(() => putOut(first, ask, source), /another app-v0\.2\.0/);
+    assert.throws(() => putOut(first, ask, source), (error: Error) => /another app-v0\.2\.0/.test(error.message) && !/deleted/.test(error.message));
+    releases.get("app-v0.2.0")!.isDraft = true;
+    assert.throws(() => putOut(first, ask, source), /may be deleted/);
   }
 });
 
@@ -86,13 +91,17 @@ test("nothing is out that didn't arrive whole, or isn't what was signed", () => 
   writeFileSync(join(other.packages, zipOf("win32-x64")), "win32-x64 0.2.9");
   assert.throws(() => putOut(other, github().ask, source), /isn't the one described/);
   assert.throws(() => putOut(made("0.2.0"), github().ask, null), /no key/);
+  const third = made("0.2.0");
+  writeFileSync(join(third.packages, DOWNLOADS.windows), "another");
+  assert.throws(() => putOut(third, github().ask, source), /Not what was made: windows/);
 });
 
 test("a bad version is taken back with what was signed before, without a key", () => {
   const { releases, ask } = github();
   for (const version of ["0.2.0", "0.3.0"]) putOut(made(version), ask, source);
-  assert.throws(() => putBack("0.2.0", "0.3.0", ask, source), /older/);
+  assert.throws(() => putBack("0.3.0", "0.3.0", ask, source), /older/);
   assert.throws(() => putBack("0.4.0", "0.3.0", ask, source), /no app-v0\.4\.0/);
+  assert.throws(() => putBack("0.2.0", undefined, ask, source), /app-v0\.3\.0 already/, "that would take away the newer one's");
   putBack("0.3.0", "0.2.0", ask, source);
   assert.ok(releases.get("app-v0.3.0")!.isDraft);
   for (const system of systems) assert.equal(releases.get(APPS)!.files.get(signedOf(system)), releases.get("app-v0.2.0")!.files.get(signedOf(system)));
@@ -151,11 +160,11 @@ test("what signs, builds or takes a version goes out only once a second one has 
 });
 
 test("a version says what it is and brings its news", () => {
-  const { texts } = made("0.2.0"), sums = Object.fromEntries(systems.map((system) => [system, checksum(Buffer.from(`${system} 0.2.0`))]));
+  const { texts, packages, sums } = made("0.2.0");
   assert.match(about("Faster.", texts, SHA), /Faster\.[^]*Mac with Intel[^]*0123abc/);
-  checkSums(texts, sums);
-  assert.throws(() => checkSums(texts, { ...sums, "win32-x64": sums["darwin-x64"] }), /win32-x64/);
-  assert.throws(() => checkSums(texts, {}), /Not the packages/);
+  checkSums(packages, sums);
+  assert.throws(() => checkSums(packages, { ...sums, windows: sums.mac }), /windows/);
+  assert.throws(() => checkSums(packages, {}), /Not what was made/);
   assert.equal(newsOf("0.2.0", "# N\n\n## 0.2.0\n\nNew.\n\n## 0.1.0\n\nOld.\n"), "New.");
   assert.throws(() => newsOf("0.2.0", "## 0.2.0\n\n## 0.1.0\n\nOld."), /nothing/);
   assert.ok(newsOf(versionNow(), readFileSync("desktop/news.md", "utf8")), "the version of now has its news");
@@ -163,7 +172,7 @@ test("a version says what it is and brings its news", () => {
 
 /** What a workflow says that isn't known to be right: names the environments and secrets, and the workflows of others. */
 function strange(name: string, workflow: string): string[] {
-  const ours = name === "app-release.yml", lines = workflow.split(/\r\n|[\r\n\u0085\u2028\u2029]/).filter((line) => !/^\s*#/.test(line));
+  const ours = name === "app-release.yml", lines = workflow.split(/\r\n|[\r\n\u0085\u2028\u2029]/).filter((line) => !/^\s*#/.test(line) || line.includes("${{"));
   const secret = ours ? /^secrets\.APP_(KEY|SPARE) \}\}$/ : /^secrets\.(SEC_CONTACT|CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID) \}\}$/;
   return lines.filter((line) => {
     // Nor in another way of writing it: with signs in place of letters, or a name of its own for a part.
@@ -179,7 +188,7 @@ test("only one workflow gets the key, by hand and after all trials", () => {
   for (const { name, text: one } of texts) assert.deepEqual(strange(name, one), [], name);
   const around = ["    environment: app-release", "    environment: App-Release", "          K: ${{ secrets.app_key }}", "          K: ${{ secrets.APP_KEY }}", "          K: ${{ join(secrets.*, ',') }}",
     "          K: ${{ toJSON(secrets) }}", "          K: ${{ secrets['APP_KEY'] }}", "    secrets: inherit", '    environment: "app\\x2drelease"', "    \"environment\": ${{ format('{0}', 1) }}", "    environment:", "    environment: host # app-release",
-    "    uses: someone/else/.github/workflows/x.yml@main", "    uses: actions/else/.github/workflows/x.yml@v1", '    ? "environ\\', "    # a line of its own\r    environment: app-release", "          K: ${{ secrets.SEC_CONTACT || secrets.APP_KEY }}"];
+    "    uses: someone/else/.github/workflows/x.yml@main", "    uses: actions/else/.github/workflows/x.yml@v1", '    ? "environ\\', "    # a line of its own\r    environment: app-release", "          K: ${{ secrets.SEC_CONTACT || secrets.APP_KEY }}", "          # echo ${{ secrets.APP_KEY }}"];
   for (const line of around) assert.notDeepEqual(strange("other.yml", line), [], line);
   const { text: ours } = texts.find(({ name }) => name === "app-release.yml")!;
   assert.match(ours, /^on:\n {2}workflow_dispatch:\n {4}inputs:\n {6}read:[^]*?\npermissions:\n {2}contents: read\n/m);
@@ -207,6 +216,7 @@ test("two keys are made once, the first straight to GitHub and the spare into a 
   assert.throws(() => makeKeys(file, { ask: gh(["APP_KEY"]), source: null }), /already/);
   assert.throws(() => makeKeys(file, { ask: gh([]), source }), /already/);
   assert.throws(() => makeKeys("spare-key.txt", { ask: gh([]), source: null }), /outside/, "never into a public repository");
+  assert.deepEqual([placeOf("~/spare-key.txt"), placeOf("~\\spare-key.txt")].map((one) => one.startsWith(homedir())), [true, true]);
   const made = makeKeys(file, { ask: gh([]), source: null }), { args, input = "" } = asked.at(-1)!, kept = readFileSync(file, "utf8");
   assert.ok(!args.includes(input) && args.includes("app-release"), "not where other programs could read it");
   assert.ok(readKey(input, made));

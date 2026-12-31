@@ -1,0 +1,32 @@
+name: Interim reports from abroad, one look
+# By hand only, and never on pull_request: one step is given the address that SEC asks for.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  # The daily build's own: both ask SEC, so one waits for the other.
+  group: daily-data
+  queue: max
+jobs:
+  look:
+    # Only what has been read and merged gets the address.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATA_DIR: ${{ github.workspace }}/data
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No packages are installed: the script uses Node alone.
+      - name: Look at SEC
+        shell: bash
+        # The log is public. The script prints forms and days only; should a line hold an address all the same, it is left out.
+        run: node --disable-warning=ExperimentalWarning scripts/interim-look.ts 2>&1 | sed -uE '/@|%40/d'
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}

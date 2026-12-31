@@ -1,5 +1,7 @@
 // What the desktop app and its page say to each other about newer versions. The page asks with one of three words and
-// nothing beside it; what comes back is one of these cases, made by the app.
+// nothing beside it; what comes back is one of these cases, made by the app. And how it hands over a bug report.
+import type { Report } from "./report.ts";
+
 export interface AppUpdate {
   /** The one that runs. */
   version: string;
@@ -17,4 +19,8 @@ export interface AppBridge {
   look(): Promise<AppUpdate>;
   restart(): Promise<void>;
   howFar(): Promise<AppUpdate>;
+  /** Whether this package can send a bug report, and what stands in one for the app, like "Mac app 0.4.0". */
+  reports(): Promise<{ open: boolean; name: string }>;
+  /** Null once GitHub has taken it, else why not. */
+  report(report: Report): Promise<string | null>;
 }

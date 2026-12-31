@@ -99,3 +99,32 @@ test("inline list creation, double-click rename and Undo preserve a list's ID", 
   assert.equal(await renamed.getAttribute("data-entry"), id);
   assert.deepEqual(page.errors, []);
 });
+
+test("what was saved with a rating that isn't shown any more works on without it, and says so", async () => {
+  await page.tab.evaluate(() => {
+    const gone = { measure: "steadiness", max: 30 };
+    localStorage.setItem("stock-desk:screens", JSON.stringify([
+      { id: "both", name: "Both", folder: "Growth", rules: [{ measure: "price", min: 1 }, gone] },
+      { id: "only", name: "Only", folder: "Growth", rules: [gone] },
+    ]));
+    localStorage.setItem("stock-columns", JSON.stringify({ visible: ["symbol", "steadiness", "price"], locked: ["symbol"] }));
+    localStorage.setItem("tree-tab", JSON.stringify("Screens"));
+  });
+  await page.tab.reload();
+  await at('#notice:has-text("Earnings Stability is gone: the table goes on without that column.")').waitFor();
+  await at("#notice [aria-label=Close]").click();
+  await at('[data-entry="both"]').click();
+  await at('#report-title:has-text("Earnings Stability is gone: found without that rule.")').waitFor();
+  await at('[data-entry="only"]').click();
+  await at('#report-title:has-text("this screen has no other rule")').waitFor();
+  assert.equal(await at("#table tbody tr[data-symbol]").count(), 0);
+  // Saving it once that has been read ends it.
+  await at('[data-entry="both"]').click();
+  await at("#rule-summary").click();
+  await at('#rules:has-text("Earnings Stability is gone")').waitFor();
+  await at("#save-screen").click();
+  await at("#editor[open]").waitFor({ state: "detached" });
+  const kept = await page.tab.evaluate(() => [localStorage.getItem("stock-desk:screens"), localStorage.getItem("stock-columns")]);
+  assert.equal(JSON.parse(kept[0]!).find((s: { id: string }) => s.id === "both").resting, undefined);
+  assert.deepEqual(JSON.parse(kept[1]!), { visible: ["symbol", "price"], locked: ["symbol"] });
+});

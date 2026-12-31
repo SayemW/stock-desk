@@ -1,5 +1,6 @@
 // Some releases are pictures of pages with their text behind them, and no tables. A row of figures can
 // still be read from that text, if the official earnings per share in it show which figure is of when.
+import { placesUnder } from "./release-columns.ts";
 import { rowKind } from "./release-periods.ts";
 
 interface Row {
@@ -7,6 +8,8 @@ interface Row {
   values: number[];
   /** What stands before its figures. */
   before: string;
+  /** How many words of the text do. */
+  from: number;
 }
 interface Known {
   now: number | null;
@@ -54,7 +57,7 @@ function rowsOf(text: string): Row[] {
     }
     if (ended) {
       const { values, isRange } = figuresIn(figures), from = i - figures.length;
-      if (values.length && !isRange) rows.push({ label: words.slice(-WORDS).join(" ").replace(HEADING, ""), values, before: all.slice(Math.max(0, from - AHEAD), from).join(" ") });
+      if (values.length && !isRange) rows.push({ label: words.slice(-WORDS).join(" ").replace(HEADING, ""), values, before: all.slice(Math.max(0, from - AHEAD), from).join(" "), from });
       words = [];
       figures = [];
       ended = false;
@@ -73,6 +76,10 @@ const placeOf = (values: readonly number[], figure: number) => (values.filter((v
 const HOPED = /\b(?:guidance|outlook)\b|\blow high\b/gi, EARNED = /\bmonths\b|\b(?:quarters?|years?) ended\b|\bq[1-4]\b|\b[1-4]q/gi;
 const lastOf = (text: string, words: RegExp) => [...text.matchAll(words)].at(-1)?.index ?? -1;
 const isHoped = (before: string) => lastOf(before, HOPED) > lastOf(before, EARNED);
+
+/** What stands right before the figures says of which shares they are: "Adjusted diluted figures … per share: Basic". */
+const OF_BASIC = /(?<!\b(?:and|or)\s|[&/]\s?)\bbasic\W*(?:\(\d\))?$/i;
+const isOfBasic = (label: string, kind: Kind) => kind.diluted === false || OF_BASIC.test(label);
 
 type Kind = NonNullable<ReturnType<typeof rowKind>>;
 type Meant = Row & { kind: Kind; at: number };
@@ -96,12 +103,30 @@ function placesBeside(row: Meant, officials: readonly Meant[], now: number, befo
 export function pairInText(text: string, known: Known): { pair: { now: number; before: number }; label: string } | null {
   const { now, before } = known;
   if (now === null || before === null || same(now, before)) return null;
-  const rows = rowsOf(text).flatMap((row, at): Meant[] => { const kind = rowKind(row.label); return kind && kind.diluted !== false ? [{ ...row, kind, at }] : []; });
+  const rows = rowsOf(text).flatMap((row, at): Meant[] => { const kind = rowKind(row.label); return kind && !isOfBasic(row.label, kind) ? [{ ...row, kind, at }] : []; });
   const officials = rows.filter((r) => r.kind.basis === "official");
-  const found = rows.filter((r) => r.kind.basis === "adjusted" && !r.kind.narrower && !isHoped(r.before)).flatMap((row) => placesBeside(row, officials, now, before).flatMap(({ at, then }) => {
+  const found = rows.filter((r) => r.kind.basis === "adjusted" && !isHoped(r.before)).flatMap((row) => placesBeside(row, officials, now, before).flatMap(({ at, then }) => {
     const pair = { now: row.values[at]!, before: row.values[then]! };
-    return same(pair.now, now) && same(pair.before, before) ? [] : [{ pair, label: row.label }];
+    return same(pair.now, now) && same(pair.before, before) ? [] : [{ pair, label: row.label, narrower: row.kind.narrower, ofFunds: row.kind.ofFunds }];
   }));
-  const pairs = new Set(found.map(({ pair }) => `${pair.now} ${pair.before}`));
-  return pairs.size === 1 ? found[0]! : null;
+  // One that names what it leaves out, or is called comparable, counts only where there's no plain one, as in the tables.
+  const called = found.some((f) => !f.ofFunds) ? found.filter((f) => !f.ofFunds) : found, plain = called.filter((f) => !f.narrower), best = plain.length ? plain : called;
+  const pairs = new Set(best.map(({ pair }) => `${pair.now} ${pair.before}`));
+  return pairs.size === 1 ? { pair: best[0]!.pair, label: best[0]!.label } : null;
+}
+
+/** The words before a row that its headings are looked for in. */
+const OVER = 600;
+
+/** The adjusted pair by the headings over its row, where no official figure tells the places; null unless all rows that have both agree. */
+export function pairUnder(text: string, asked: Parameters<typeof placesUnder>[2]): { pair: { now: number; before: number }; label: string } | null {
+  const words = wordsIn(text);
+  const found = rowsOf(text).flatMap((row) => {
+    const kind = rowKind(row.label);
+    if (kind?.basis !== "adjusted" || isOfBasic(row.label, kind) || isHoped(row.before)) return [];
+    const places = placesUnder(words.slice(Math.max(0, row.from - OVER), row.from).join(" "), row.values.length, asked);
+    return places ? [{ pair: { now: row.values[places.at]!, before: row.values[places.then]! }, label: row.label, narrower: kind.narrower, ofFunds: kind.ofFunds }] : [];
+  });
+  const called = found.some((f) => !f.ofFunds) ? found.filter((f) => !f.ofFunds) : found, plain = called.filter((f) => !f.narrower), best = plain.length ? plain : called, pairs = new Set(best.map(({ pair }) => `${pair.now} ${pair.before}`));
+  return pairs.size === 1 ? { pair: best[0]!.pair, label: best[0]!.label } : null;
 }

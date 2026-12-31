@@ -1,11 +1,13 @@
 // Arrangements of the page kept by name in this browser, and the part of the table's menu where one is chosen.
-import { readIndicators, type Indicator } from "../shared/indicators.ts";
+import { kindOf } from "../shared/indicators.ts";
+import { keptForm, readIndicators, type Indicator } from "../shared/lines.ts";
 import { layout, type Layout as Columns } from "./columns.ts";
 import { el } from "./format.ts";
 import { own } from "./keep.ts";
 import { readParts, type Part } from "./parts.ts";
 
-const KEPT = "stock-layouts";
+/** A page from before the chart's lines were all in one list would cut a layout's short: so this is a key of its own. The old one is read until there is a new one, and only loses what is deleted here. */
+const KEPT = "chart-layouts", OLD = "stock-layouts";
 
 /** How the page is arranged, apart from what it shows. */
 export interface Arrangement {
@@ -43,7 +45,8 @@ export function readLayouts(raw: string | null): Layout[] {
 /** What choosing a layout gives: a part that there no longer is stays as it is now. */
 export function fitting(one: Arrangement, known: Known, now: Arrangement): Arrangement {
   const part = (key: keyof Known) => (known[key].includes(one[key]) ? one[key] : now[key]);
-  const { indicators, columns } = one;
+  // Kept all the same: a newer page may know them.
+  const indicators = one.indicators.filter(({ kind }) => kindOf(kind)), { columns } = one;
   const parts = Object.fromEntries(Object.entries(now.parts).map(([name, as]) => [name, one.parts[name] ?? as]));
   return { parts, panel: part("panel"), timeframe: part("timeframe"), type: part("type"), indicators, columns };
 }
@@ -52,7 +55,7 @@ export function sameArrangement(a: Arrangement, b: Arrangement): boolean {
   // Colours are given out in turn, and the order of the locks shows nowhere.
   const sizes = (parts: Record<string, Part>) => Object.keys(parts).sort().map((name) => [name, parts[name]!.size, parts[name]!.away]);
   const all = ({ parts, panel, timeframe, type, indicators, columns: { visible, locked } }: Arrangement) =>
-    JSON.stringify([sizes(parts), panel, timeframe, type, indicators.map(({ kind, values }) => [kind, values]), visible, [...locked].sort()]);
+    JSON.stringify([sizes(parts), panel, timeframe, type, indicators.map(({ kind, values, paint, width }) => [kind, values, paint, width]), visible, [...locked].sort()]);
   return all(a) === all(b);
 }
 
@@ -60,6 +63,12 @@ export function sameArrangement(a: Arrangement, b: Arrangement): boolean {
 export function withLayout(all: readonly Layout[], next: Layout): Layout[] {
   const at = all.findIndex((l) => l.name === next.name);
   return at < 0 ? [...all, next] : all.with(at, next);
+}
+
+/** A kept list without the one of that name; all else in it stays as it is. */
+export function withoutLayout(raw: string, name: string): string {
+  try { return JSON.stringify((JSON.parse(raw) as (Partial<Layout> | null)[]).filter((one) => one?.name !== name)); }
+  catch { return raw; }
 }
 
 interface Page {
@@ -70,15 +79,23 @@ interface Page {
 
 /** Returns what to call when something of the arrangement may have changed. */
 export function makeLayouts(menu: HTMLElement, page: Page) {
-  let layouts = readLayouts(own.getItem(KEPT));
+  const kept = () => readLayouts(own.getItem(KEPT) ?? own.getItem(OLD));
+  let layouts = kept();
   const box = el("div", "", { id: "layouts", role: "group", "aria-label": "Layouts" });
   menu.append(box);
 
   function keep(next: Layout[]) {
-    try { own.setItem(KEPT, JSON.stringify(next)); }
+    try { own.setItem(KEPT, JSON.stringify(next.map((one) => ({ ...one, indicators: keptForm(one.indicators) })))); }
     catch { return alert("Could not save the layout in this browser."); }
     layouts = next;
     draw();
+  }
+
+  function drop(one: Layout) {
+    keep(layouts.filter((l) => l !== one));
+    // With the last one gone, another device would read the old ones again.
+    const old = own.getItem(OLD), left = old && withoutLayout(old, one.name);
+    if (left && left !== old) own.setItem(OLD, left);
   }
 
   function save() {
@@ -95,7 +112,7 @@ export function makeLayouts(menu: HTMLElement, page: Page) {
       page.arrange(fitting(one, page.known, page.now()));
       draw();
     };
-    remove.onclick = () => { if (confirm(`Delete the layout “${one.name}”?`)) keep(layouts.filter((l) => l !== one)); };
+    remove.onclick = () => { if (confirm(`Delete the layout “${one.name}”?`)) drop(one); };
     line.append(choose, remove);
     return line;
   }
@@ -106,8 +123,8 @@ export function makeLayouts(menu: HTMLElement, page: Page) {
     box.replaceChildren(el("small", "Layouts"), ...layouts.map((l) => row(l, now)), add);
   }
 
-  own.on(KEPT, (value) => {
-    layouts = readLayouts(value);
+  for (const key of [KEPT, OLD]) own.on(key, () => {
+    layouts = kept();
     draw();
   });
   draw();

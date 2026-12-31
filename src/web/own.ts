@@ -1,17 +1,23 @@
 // The one place through which the page keeps things. Without sign-in it is the browser's storage and
 // nothing else. For someone signed in, the browser holds a copy under the person's number, so that the
 // page is there at once, and every change also goes to the server, whose copy counts.
+import { easternTime } from "../shared/eastern.ts";
 import { apart, changed, isOwn, joined, keyOf, staysHere, together, type ItemId, type Items } from "./own-items.ts";
 
 export interface ServerItem { kind: string; item: string; value: unknown; changed?: number }
 /** `unchecked` only where the server checks the alerts by itself: since when it hasn't, in ms, or null while all is well. */
 export interface Answer { now: number; whole: boolean; items: ServerItem[]; unchecked?: number | null }
 
+/** The files don't have it for a past day. One's own computer may still work it out. */
+export class NotKept extends Error {}
+
 /** An answer that isn't the one asked for, with its HTTP status. */
 export class Refused extends Error {
   status: number;
   /** There is nothing more to be had today, however often one asks. */
   forToday = false;
+  /** Neither the stocks nor the funds have this symbol, and both lists are there: it's new, or has changed. */
+  isUnlisted = false;
   constructor(status: number, message: string) {
     super(message);
     this.status = status;
@@ -22,8 +28,7 @@ export class Refused extends Error {
 export class UsedUp extends Refused {
   forToday = true;
   constructor() {
-    const from = new Date(new Date().setUTCHours(24, 0, 0, 0)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    super(429, `Today's free visits are used up for everybody. It goes on at ${from}.`);
+    super(429, `Today's free visits are used up for everybody. It goes on at ${easternTime(new Date().setUTCHours(24, 0, 0, 0))}.`);
   }
 }
 

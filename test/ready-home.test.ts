@@ -10,7 +10,7 @@ import { makeServer } from "../src/server/server.ts";
 import { lastClosedSession } from "../src/shared/calendar.ts";
 import { INDEXES } from "../src/shared/market.ts";
 import type { PastFile } from "../src/shared/ready-past.ts";
-import { historyOf, type MarketFile, type StockFile } from "../src/shared/ready.ts";
+import { historyOf, type EtfsFile, type MarketFile, type StockFile } from "../src/shared/ready.ts";
 import { readFiles } from "../src/shared/several.ts";
 import type { Bar, History } from "../src/shared/types.ts";
 
@@ -23,6 +23,7 @@ const symbols = ["AAA", "BRK.B"].map((symbol) => ({ symbol, name: symbol, exchan
 
 const keep = db.prepare("INSERT INTO cache (key, value, fetched_at) VALUES (?, ?, ?)");
 keep.run("symbols:3", JSON.stringify(symbols), Date.now());
+keep.run("etfs:1", JSON.stringify([{ symbol: "SPY", name: "SPDR S&P 500", exchange: "NYSE Arca" }]), Date.now());
 for (const symbol of [...INDEXES.map((i) => i.symbol), "AAA", "BRK.B"]) keep.run(`history:2:${symbol}`, JSON.stringify(history(symbol)), Date.now());
 
 const server = makeServer(null, "127.0.0.1");
@@ -48,8 +49,9 @@ test("there is no set before there are prices, and then one whose files are made
   assert.match((await get(`${night}/stock/AAA`)).headers.get("cache-control")!, /immutable/);
   assert.equal((await get("current")).headers.get("cache-control"), "no-store");
   assert.deepEqual(historyOf(await read<StockFile>(`${night}/stock/BRK.B`), "").bars, history("BRK.B").bars);
+  assert.deepEqual((await read<EtfsFile>(`${night}/etfs`)).symbols, ["SPY"]);
   for (const path of ["table", "groups", "reports", "splits", "period/changeOver-3m", "weeks/%5EGSPC", "index/%5EIXIC"]) assert.equal((await get(`${night}/${path}`)).status, 200, path);
-  for (const path of ["stock/NOPE", "period/changeOver-37d", "toString", "stock/", "known"]) assert.equal((await get(`${night}/${path}`)).status, 404, path);
+  for (const path of ["stock/NOPE", "period/changeOver-37d", "toString", "stock/", "stock/SPY", "known"]) assert.equal((await get(`${night}/${path}`)).status, 404, path);
 });
 
 test("several stocks come in one answer, each as it is by itself", async () => {

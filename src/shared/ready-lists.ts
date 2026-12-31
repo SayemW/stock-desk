@@ -12,7 +12,6 @@ export const READY_LISTS: readonly ReadyList[] = [
   { id: "ready:growth", name: "Strong growth", rules: [
     { measure: "epsChange0", min: 25 }, { measure: "epsChange1", min: 25 }, { measure: "epsGrowth", min: 25 },
     { measure: "salesChange0", min: 20 }, { measure: "salesGrowth", min: 15 }, { measure: "returnOnEquity", min: 17 },
-    { measure: "steadiness", max: 30 },
   ] },
   { id: "ready:trend", name: "Strong trend", rules: [
     { measure: "strength12", min: 80 }, { measure: "vsAverage", n: 50, unit: "d", min: 0 }, { measure: "vsAverage", n: 200, unit: "d", min: 0 },

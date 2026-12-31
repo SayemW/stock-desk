@@ -1,0 +1,49 @@
+name: Share counts on reports' covers, counted
+# By hand only, and never on pull_request: one step is given the address that SEC asks for.
+on:
+  workflow_dispatch:
+    inputs:
+      companies:
+        description: The companies to look at (symbols, spaces between them)
+        type: string
+        required: true
+      reports:
+        description: How many of the newest reports of each (1 to 9; 8 are two years), or 0 for which are no longer a shell
+        type: string
+        default: "1"
+permissions:
+  contents: read
+concurrency:
+  # The daily build's own: both ask SEC, so one waits for the other.
+  group: daily-data
+  queue: max
+jobs:
+  count:
+    # Only what has been read and merged gets the address.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No packages are installed: it uses Node alone.
+      - name: Read the newest reports of each
+        shell: bash
+        # The log is public. The script prints counts and symbols only; should a line hold an address all the same, it is left out.
+        run: node --disable-warning=ExperimentalWarning scripts/covers-count.ts covers.jsonl 2>&1 | sed -uE '/@|%40/d'
+        env:
+          COMPANIES: ${{ inputs.companies }}
+          REPORTS: ${{ inputs.reports }}
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+          DATA_DIR: ${{ github.workspace }}/data-get
+      # Figures that the companies filed with SEC.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: covers
+          path: covers.jsonl
+          if-no-files-found: error
+          retention-days: 14

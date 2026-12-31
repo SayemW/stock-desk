@@ -32,15 +32,17 @@ if (mac) checkMac(app);
 const exe = mac ? join(app,'Contents/MacOS',name) : join(root,name+(process.platform==='win32'?'.exe':''));
 if (process.platform==='win32') checkWindows(exe);
 writeFileSync('packaging/dist/executable.txt',resolve(exe));
+// The one for both chips only goes into the first download: later versions come as the smaller packages.
+const isUniversal = arch === 'universal';
 const zip = resolve('packaging/dist', 'Stock-Desk-'+process.platform+'-'+arch+'.zip');
 if (mac) {
   execFileSync('codesign',['--force','--deep','--sign','-',app]);
   execFileSync('codesign',['--verify','--deep','--strict',app]);
-  execFileSync('ditto',['-c','-k','--keepParent',app,zip]);
+  if (!isUniversal) execFileSync('ditto',['-c','-k','--keepParent',app,zip]);
 } else if (process.platform==='win32') {
   execFileSync('7z',['a','-tzip',zip,'.'],{cwd:root});
 }
-if (mac || process.platform==='win32') {
+if (!isUniversal && (mac || process.platform==='win32')) {
   const bytes = readFileSync(zip), sum = createHash('sha256').update(bytes).digest('hex');
   console.log(process.platform,arch,bytes.length,'bytes, SHA-256',sum);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,`${process.platform}-${arch}=${sum}\n`);

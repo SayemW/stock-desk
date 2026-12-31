@@ -18,12 +18,13 @@ files.push(...(await readdir("dist")).filter(name => isPart(name) && name.endsWi
 for (const name of files) await cp(join("dist", name), join(out, "dist", name));
 for (const file of ["icon.png", "preload.cjs"]) await cp(join("desktop", file), join(out, file));
 // Where updates come from and the keys that sign them. With null in it, it never looks for any. Others, and a version of another name, are for trials.
+const reportTo = JSON.parse(await readFile("desktop/report-to.json", "utf8"));
 const { DESKTOP_UPDATES = await readFile("desktop/source.json", "utf8"), DESKTOP_VERSION } = process.env;
 const source = JSON.parse(DESKTOP_UPDATES), about = JSON.parse(await readFile("desktop/package.json", "utf8")), version = DESKTOP_VERSION ?? about.version;
 await writeFile(join(out, "package.json"), JSON.stringify({ ...about, version }, null, 2));
 await build({
   entryPoints: ["desktop/main.mjs"], bundle: true, platform: "node", format: "esm", external: ["electron"], outfile: join(out, "main.mjs"),
-  define: { UPDATES: JSON.stringify(source), SEQUENCE: String(orderOf(version, source?.generation ?? 1)) },
+  define: { REPORT_TO: JSON.stringify(reportTo), UPDATES: JSON.stringify(source), SEQUENCE: String(orderOf(version, source?.generation ?? 1)) },
 });
 await build({
   entryPoints: ["desktop/start.mjs"], bundle: true, platform: "node", format: "esm",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readTable, shortTable } from "../src/shared/files.ts";
-import { lossKey } from "../src/shared/measure-types.ts";
+import { lossKey, yearKey } from "../src/shared/measure-types.ts";
 import { growthValues, MEASURES, meets, overPeriod, pack, parseKey, priceValues, ruleKey, unsteadiness, validRule } from "../src/shared/measures.ts";
 import { fromTable, growthIn, values } from "../src/shared/stocks.ts";
 import type { Bar, Period } from "../src/shared/types.ts";
@@ -68,6 +68,13 @@ test("quarters are counted back from the latest, and only while it is recent", (
   const v = growthValues(list, [], today);
   assert.deepEqual([v.epsChange0, v.epsChange1, v.epsSpeeding], [4, 3, true]);
   assert.equal(growthValues(list, [], today + 201 * 86_400_000).epsChange0, null);
+});
+
+test("a margin of the fiscal year is marked as such, in a table from before that was named for every company", () => {
+  const table = { asOf: "2026-12-21", updated: "", symbols: ["A", "B", "C"], names: ["Aa", "Bb", "Cc"], columns: { netMargin: [44.6, 26.8, null] } };
+  const marked = (columns: object) => values(fromTable({ ...table, columns: { ...table.columns, ...columns } }), { symbols: table.symbols, ids: ["netMargin"] }).rows.map((r) => r.values[yearKey("netMargin")]);
+  assert.deepEqual(marked({ [yearKey("netMargin")]: [true, null, null] }), [true, undefined, undefined]);
+  assert.deepEqual(marked({}), [true, true, undefined]);
 });
 
 test("a change from a loss is marked from the quarter to a row of the table, and nothing else is", () => {

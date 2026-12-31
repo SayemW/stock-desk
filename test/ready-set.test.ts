@@ -21,7 +21,7 @@ const history = (symbol: string, bars: Bar[]): History => ({ symbol, bars, split
 const symbols = ["AAA", "BRK.B"].map((symbol) => ({ symbol, name: symbol, exchange: "NYSE" }));
 /** The indexes were fetched a day later than the stocks. */
 const indexes = INDEXES.map(({ symbol }, i) => history(symbol, barsOf(1000 * (i + 1), [...DAYS, "2026-12-22"])));
-const night: Night = { symbols, ranks: { grades: null, prices: { ratings: {}, prior: [] } as never }, market: { days: [], expected: 2, complete: true }, reports: { "new-highs": ["AAA"], "volume-leaders": [] }, firstDay: DAYS[300]!, indexes };
+const night: Night = { symbols, ranks: { grades: null, prices: { ratings: {}, prior: [] } as never }, market: { days: [], expected: 2, complete: true }, reports: { "new-highs": ["AAA"], "volume-leaders": [] }, firstDay: DAYS[300]!, indexes, etfs: [{ symbol: "SPY", name: "SPDR S&P 500", exchange: "NYSE Arca" }] };
 
 test("a night's set has every kind of file, all of one day", async () => {
   await download(["AAA", "BRK.B"], async (symbol) => history(symbol, barsOf(symbol === "AAA" ? 10 : 400)));
@@ -39,7 +39,7 @@ test("a night's set has every kind of file, all of one day", async () => {
   assert.deepEqual([groups.length, group!.stocks, asOf], [1, 2, "2026-12-21"]);
   assert.ok(files.has(`group/${group!.symbol}`));
   const some = [...files.keys()].filter((path) => !path.startsWith("period/"));
-  assert.deepEqual(some.sort(), ["first", "table", "reports", "market", "groups", `group/${group!.symbol}`, "index/^IXIC", "index/^DJI", "index/^RUT", ...INDEXES.map((i) => `weeks/${i.symbol}`), "stock/AAA", "stock/BRK.B", "splits", "known"].sort());
+  assert.deepEqual(some.sort(), ["first", "table", "reports", "market", "groups", `group/${group!.symbol}`, "index/^IXIC", "index/^DJI", "index/^RUT", ...INDEXES.map((i) => `weeks/${i.symbol}`), "stock/AAA", "stock/BRK.B", "splits", "known", "etfs"].sort());
   assert.equal(files.size, some.length + LENGTH_FILES.length);
   assert.deepEqual(readTable(files.get("first") as ShortTable).symbols, ["AAA", "BRK.B"]);
   const { day, indexes: own } = files.get("market") as MarketFile, days = readBars(own["^GSPC"]!);
@@ -47,6 +47,15 @@ test("a night's set has every kind of file, all of one day", async () => {
   const weeks = readBars(files.get("weeks/^GSPC") as ShortBars);
   assert.deepEqual([weeks.length > 115, weeks.at(-1)!.close], [true, days.at(-1)!.close]);
   assert.deepEqual(Object.keys(files.get("known").stocks), ["AAA", "BRK.B"]);
+  assert.deepEqual(files.get("etfs"), { symbols: ["SPY"], names: ["SPDR S&P 500"], exchanges: ["NYSE Arca"] });
+});
+
+test("the ETFs move nothing: every other file is the same to the last byte without them", () => {
+  const bytes = (etfs: Night["etfs"]) => [...readyFiles({ ...night, etfs })].filter(({ path }) => path !== "etfs").map(({ path, body }) => [path, body.toString("base64")]);
+  const without = bytes([]);
+  assert.ok(without.length > 40);
+  assert.deepEqual(bytes(night.etfs), without);
+  assert.ok(without.every(([, body]) => !gunzipSync(Buffer.from(body!, "base64")).includes('"SPY"')));
 });
 
 test("another pass on the same day makes a group's index anew", async () => {

@@ -27,6 +27,10 @@ the stocks with the other source's ratings. Git ignores both files if they are c
 
 - [Lightweight Charts](https://github.com/tradingview/lightweight-charts) is TradingView's free chart
   library (Apache 2.0, with a credit to them).
+- The chart's further indicators: their names and settings are in `src/shared/more-kinds.ts`, what works them out is
+  behind `src/shared/more-indicators.ts`, most of it
+  [trading-signals](https://github.com/bennycode/trading-signals) (MIT), pinned to one version. Each is held against a
+  second source in `test/more-indicators.test.ts`, and so must be a new one or a new version.
 - Other open projects do parts of this and show how they solved it, such as
   [stock-screener](https://github.com/xang1234/stock-screener) and
   [relative-strength](https://github.com/skyte/relative-strength). Their licenses say what may be
