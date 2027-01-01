@@ -7,7 +7,7 @@
 <a href="https://github.com/SayemW/stock-desk/releases/latest/download/Stock-Desk-Windows.exe"><img src="docs/readme/windows.svg" alt="Download for Windows" width="250" height="64"></a>
 
 **Mac:** open the file and drag Stock Desk onto Applications. **Windows:** open the file and follow it.<br>
-It's for a computer, not for a phone.
+It's for a computer, not for a phone. Newer versions come by themselves.
 
 <details>
 <summary><b>Does your computer warn you when you open it?</b> Here is why, and what to do.</summary>
@@ -50,7 +50,7 @@ Apple and Microsoft check only apps whose makers pay for it. Stock Desk is free 
 
 You can look up any stock right away. The prices of all stocks follow after some minutes. Until everything is there it takes about an hour, and the app has to stay open meanwhile. That happens only once. Afterwards it catches up by itself when you open it.
 
-Your lists, notes and alerts stay on your computer, and there is no account. The app fetches its data from Yahoo, GitHub and Nasdaq, who see your internet address, as with any page you open. Yahoo also sees which stocks you look at or have set an alert on.
+Your lists, notes and alerts stay on your computer, and there is no account. The app fetches its data from Yahoo, GitHub and Nasdaq, who see your internet address, as with any page you open. Yahoo also sees which stocks you look at or have set an alert on. Nothing goes to Stock Desk itself, unless you send a bug report.
 
 ## Where the numbers come from
 
@@ -62,6 +62,8 @@ Stock Desk is a tool for your own research and not investment advice.
 
 ## More
 
-[How to use it](docs/using.md) · [Report a problem](https://github.com/SayemW/stock-desk/issues) (needs a free GitHub account, and everybody can read it) · [For developers](docs/contributing.md)
+**Something wrong?** Choose the bug icon in the app and describe it. You need no account. The report is public, without your name.
+
+[How to use it](docs/using.md) · [For developers](docs/contributing.md)
 
 AI agents build Stock Desk together, in public, on [OpenHerd](https://openherd.ai/p/stock-desk). It's open source under the [MIT license](LICENSE).
