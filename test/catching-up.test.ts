@@ -220,6 +220,22 @@ test("one that didn't trade is known by its last trade, asked about once more, a
   assert.deepEqual(await look(2), []);
 });
 
+test("one that didn't trade is known for that too where its day is listed at its last close", async () => {
+  store("2026-12-22");
+  // As for 144 stocks in the night after 31 December 2026, a few with another price in the head. Another one in the list is a trade that the head doesn't know of yet.
+  const lists = (price: (last: number) => number) => async (url: string) => {
+    const answer = (await (await client(url)).json()) as { spark: { result: { symbol: string; response: { meta: object; indicators: object }[] }[] } }, last = yahoo.get("C7")!.at(-2)!.close;
+    for (const { symbol, response: [entry] } of answer.spark.result) {
+      if (symbol === "C7") Object.assign(entry!, { meta: { regularMarketTime: at("2026-12-22"), regularMarketPrice: last + 0.06, chartPreviousClose: last + 0.06 }, indicators: { quote: [{ close: [price(last)] }] } });
+    }
+    return Response.json(answer);
+  };
+  await catchUp(NAMES, { ...steps, ...atNight([]), client: lists((last) => last * 1.001) });
+  assert.equal(lacking(), 1);
+  await catchUp(NAMES, { ...steps, ...atNight([]), client: lists((last) => last), now: NOW + 3_600_000 });
+  assert.deepEqual([barsOf("C7").at(-1)!.time, lacking()], ["2026-12-22", 0]);
+});
+
 test("a last trade that Yahoo named too late is put right an hour later", async () => {
   store("2026-12-22");
   await catchUp(NAMES, { ...steps, ...atNight(["C7"]) });

@@ -9,11 +9,11 @@ import { hoursOfSome } from "./lost-day.ts";
 import { forgetUntraded, noteUntraded, surelyUntraded, untradedOn } from "./untraded.ts";
 import { bulk, PRICE_READING, recentHistory, updatedHistory } from "./yahoo.ts";
 import { BESIDE } from "../shared/beside.ts";
-import { closedAt, lastClosedSession, newYork, openedAt } from "../shared/calendar.ts";
+import { closedAt, lastClosedSession, newYork, openedAt, sessionBefore } from "../shared/calendar.ts";
 import { currentSession, isCut, keepWhole, lackOf, lastSessions, lostDays, mayHavePaid, mendedSession, onTurn, planOf, withShortDay, type Lack } from "../shared/catch-up.ts";
 import { fromHours, withDays } from "../shared/lost-day.ts";
 import { KEPT } from "../shared/past-day.ts";
-import { lastTrades, readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer } from "../shared/spark.ts";
+import { lastTrades, readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History } from "../shared/types.ts";
 
 type Client = (url: string) => Promise<Response>;
@@ -138,6 +138,18 @@ function tradedOn(due: string, last: string | undefined, symbol: string, now: nu
   return false;
 }
 
+/** Both out of Yahoo's lists, so one close is the other to a few digits: half a cent would be a real move of the cheapest stocks. */
+const isClose = (one: number, other: number) => Math.abs(one - other) <= 0.0005 * other;
+
+/**
+ * The day of a stock's last trade as `said`, or the one before `due` where that came with nothing but its close again, under a head
+ * of an earlier day: so Yahoo lists in the night a day on which a stock didn't trade.
+ */
+function lastTradeOf(due: string, said: string | undefined, day: SparkDay | undefined, stored: readonly Bar[] = []): string | undefined {
+  const last = stored.findLast((b) => !b.partial), before = sessionBefore(due);
+  return day?.isBare && last?.time === before && isClose(day.price, last.close) ? before : said;
+}
+
 /** The session `due` of these stocks, 20 to a request. */
 async function takeLatest(symbols: readonly string[], { due, now, client, progress }: { due: string; now: number; client: Client; progress?: Steps["progress"] }): Promise<Taken> {
   const taken: Taken = { got: 0, others: [], silent: [] };
@@ -148,7 +160,7 @@ async function takeLatest(symbols: readonly string[], { due, now, client, progre
     for (const symbol of some) {
       const day = days.get(yahooName(symbol)), kept = day && keptPrices(symbol);
       const bars = day && kept && withShortDay(kept.bars, due, newYork(day.at).day, day);
-      if (!bars) taken[tradedOn(due, last.get(yahooName(symbol)), symbol, now) ? "others" : "silent"].push(symbol);
+      if (!bars) taken[tradedOn(due, lastTradeOf(due, last.get(yahooName(symbol)), day, kept?.bars), symbol, now) ? "others" : "silent"].push(symbol);
       else {
         // Before its prices count as fetched now.
         NEW.run(symbol);
