@@ -1,5 +1,6 @@
 // Prices as they move, for the stocks on the screen. One answer from Yahoo serves everybody who looks at the same stock.
 import { isOpen, newYork, sessionBefore } from "./calendar.ts";
+import { isRangeOff, withOwnRange } from "./day-range.ts";
 import { MOST_LIVE, phaseAt, type LiveAnswer, type LiveQuote, type Today } from "./live.ts";
 import { outsideStale, outsidesUrl, outsideUrl, readOutside, readOutsides, stillOutside, type Outside, type OutsideAnswer, type OutsidesAnswer } from "./outside-hours.ts";
 import { percentChange } from "./series.ts";
@@ -24,11 +25,11 @@ export type DayAnswer = Parameters<typeof parseChart>[1] & { chart: { result?: {
 const isIndex = (symbol: string) => symbol.startsWith("^");
 
 /**
- * What a day has beside its price, where Yahoo has all of it: a whole day's once it's over. Its volume can still be too low
+ * What a day has beside its price, where Yahoo has all of it, on the same shares: a whole day's once it's over. Its volume can still be too low
  * then, and is final by the next morning. An index's may be only a part, which shows next to the days before alone.
  */
 function rest(symbol: string, { price: close, high, low, volume }: SparkDay, over: boolean): Pick<LiveQuote, "whole" | "soFar"> {
-  if (high === null || low === null) return {};
+  if (high === null || low === null || isRangeOff(close, high, low)) return {};
   if (over) return { whole: { close, high, low, volume: isIndex(symbol) ? NOT_KNOWN : volume ?? NOT_KNOWN } };
   return volume === null ? {} : { soFar: { high, low, volume } };
 }
@@ -66,7 +67,7 @@ function readDay(symbol: string, answer: DayAnswer, isMonth: boolean, now: numbe
   const close = before?.time === sessionBefore(bar.time) ? before.close : null;
   // Of an earlier day than the bar, the head has another day's close before (`isBare` in spark.ts).
   if (newYork(regularMarketTime * 1000).day < bar.time) return null;
-  return { symbol, bar, previousClose: isMonth ? close : chartPreviousClose, at: regularMarketTime * 1000 };
+  return { symbol, bar: withOwnRange(bar), previousClose: isMonth ? close : chartPreviousClose, at: regularMarketTime * 1000 };
 }
 
 /** What was asked for, checked: the page sends this, but anything on this computer could. */
