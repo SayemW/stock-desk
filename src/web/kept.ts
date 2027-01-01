@@ -1,6 +1,7 @@
 // Recent answers are kept, so that going back and forth between stocks is immediate.
 import { isGroup, type Groups } from "../shared/industry.ts";
 import { INDEXES } from "../shared/market.ts";
+import { withOwnRange } from "../shared/day-range.ts";
 import { withOwnOpen } from "../shared/live.ts";
 import type { StockValues } from "../shared/measure-types.ts";
 import type { Financials, History, SymbolInfo } from "../shared/types.ts";
@@ -45,8 +46,8 @@ export function forgetValues() {
   for (const path of kept.keys()) if (path.startsWith("values/")) kept.delete(path);
 }
 
-/** A stock's prices; the opening price of a day still trading is by when they were fetched. */
-export const getHistory = (symbol: string) => get<History>(`history/${enc(symbol)}`).then((all) => ({ ...all, bars: withOwnOpen(all.bars, Date.parse(all.fetchedAt)) }));
+/** A stock's prices, each day with a range of its own; the opening price of a day still trading is by when they were fetched. */
+export const getHistory = (symbol: string) => get<History>(`history/${enc(symbol)}`).then((all) => ({ ...all, bars: withOwnOpen(all.bars.map(withOwnRange), Date.parse(all.fetchedAt)) }));
 
 /** Asks for a stock that is likely to be opened next: its first prices and figures come from other sites, and without ready-made files the rest from the server. */
 export function expect(symbol: string) {

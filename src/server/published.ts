@@ -21,7 +21,7 @@ import { swapTables, type Incoming } from "./swap.ts";
 import { lastClosedSession, sessionBefore } from "../shared/calendar.ts";
 import { missingDay } from "../shared/due.ts";
 import { readPublished } from "../shared/published-groups.ts";
-import { readManifest, releaseTag, type FileKind, type Manifest, type Packed } from "../shared/manifest.ts";
+import { DATA_TAG, MANIFESTS, readManifest, type FileKind, type Manifest, type Packed } from "../shared/manifest.ts";
 
 db.exec(`CREATE TABLE IF NOT EXISTS published (
   id INTEGER PRIMARY KEY CHECK (id = 1), day TEXT NOT NULL, built TEXT NOT NULL, kinds TEXT NOT NULL, ratings TEXT
@@ -131,7 +131,7 @@ async function apply(manifest: Manifest, folder: string): Promise<void> {
   const tables: Incoming[] = [];
   let ratings: string | null = null, adjusted: unknown;
   for (const file of manifest.files) {
-    const path = await fetchFile(releaseTag(manifest.day), file, join(folder, file.kind));
+    const path = await fetchFile(DATA_TAG, file, join(folder, file.kind));
     if (file.kind === "ratings") {
       ratings = await readFile(path, "utf8");
       const { adjusted: earnings, ...read } = JSON.parse(ratings) as { found?: Partial<Found>; adjusted?: unknown };
@@ -155,13 +155,27 @@ async function apply(manifest: Manifest, folder: string): Promise<void> {
 /** Between tries for the manifest: a moment offline mustn't start an hour of downloads of our own. */
 const WAITS = [10_000, 40_000];
 
-/** The newest build's manifest as it came; null while nothing has been published. */
+/** One of the two manifests, as it came; null without either. While one is exchanged the other is there. */
+async function manifestNow(): Promise<unknown> {
+  for (const name of MANIFESTS) {
+    try {
+      return await (await request(`download/${DATA_TAG}/${name}`, 30_000)).json();
+    } catch (error) {
+      if (!(error instanceof HttpError && error.status === 404)) throw error;
+    }
+  }
+  return null;
+}
+
+/** The newest build's manifest as it came; null where none can be had, which changes nothing. */
 async function newest(waits: readonly number[]): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await (await request("latest/download/manifest.json", 30_000)).json();
+      const found = await manifestNow();
+      // Without any data yet it's worth asking again before a download of our own begins.
+      if (found !== null || publishedState() || attempt >= waits.length) return found;
+      await sleep(waits[attempt]);
     } catch (error) {
-      if (error instanceof HttpError && error.status === 404) return null;
       if (attempt >= waits.length) throw error;
       await sleep(waits[attempt]);
     }

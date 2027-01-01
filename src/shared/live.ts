@@ -4,7 +4,7 @@ import { fullDayValues, type Before, type WholeDay } from "./full-day.ts";
 import { officialKey, type Value } from "./measure-types.ts";
 import type { Outside } from "./outside-hours.ts";
 import type { Bar, History } from "./types.ts";
-import { ODD } from "./volume.ts";
+import { isNearly, ODD } from "./volume.ts";
 
 export interface LiveQuote {
   price: number;
@@ -31,6 +31,8 @@ export interface LiveAnswer {
   quotes: Record<string, LiveQuote>;
   /** Today's bar so far for the stock on the chart. */
   today: Today | null;
+  /** Why it isn't known whether that stock has traded today, as Yahoo couldn't be asked: its refusal's number, "no answer" or "busy". */
+  late?: string;
   /** Its price after the close or before the open, where there is one. */
   outside?: Outside;
   /** The same of the other stocks asked for, those that have one. */
@@ -83,7 +85,7 @@ export function splitSince(stored: number, previousClose: number): number {
   const ratio = previousClose / stored;
   const size = Math.max(ratio, 1 / ratio);
   // 5:4, 4:3, 3:2 and 5:2, or a whole number of shares. Anything else is no split, but another price, unless it's well above ours.
-  const whole = [1.25, 4 / 3, 1.5, 2.5, Math.max(2, Math.round(size))].find((n) => Math.abs(size / n - 1) < 0.01);
+  const whole = [1.25, 4 / 3, 1.5, 2.5, Math.max(2, Math.round(size))].find((n) => isNearly(size, n));
   if (!whole) return ratio >= ODD ? ratio : 1;
   return ratio > 1 ? whole : 1 / whole;
 }

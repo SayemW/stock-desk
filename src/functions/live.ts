@@ -7,7 +7,7 @@ import { HTTPException } from "hono/http-exception";
 import type { Limits } from "./limits.ts";
 import type { Asking, whoAsks } from "./who.ts";
 import { askYahoo, type Ask } from "./yahoo.ts";
-import { HttpError } from "../shared/http-error.ts";
+import { HttpError, retryAfter } from "../shared/http-error.ts";
 import { liveBudget, makeLive, nothingKept, readRequest } from "../shared/live-prices.ts";
 import { patient, rested } from "../shared/patient.ts";
 
@@ -25,7 +25,7 @@ export function liveRoutes({ byTicketCounting }: Pick<ReturnType<typeof whoAsks>
     const answer = await ask(url, keptFor(url));
     if (answer.ok) return answer;
     await answer.body?.cancel();
-    throw new HttpError(answer.status, `Yahoo answered ${answer.status}`);
+    throw new HttpError(answer.status, `Yahoo answered ${answer.status}`, retryAfter(answer.headers, clock()));
   };
   const routes = new Hono<Asking>();
   routes.post("/live", byTicketCounting(async (id) => { slower = await limits.live(id); }), bodyLimit({ maxSize: 4096, onError: () => refuse(413, "Too much at once") }), async (c) => {

@@ -9,6 +9,8 @@ import { dayText, shortDay } from "./format.ts";
 export interface State extends Known {
   /** When the newest price heard traded, in ms; 0 for none. */
   newest: number;
+  /** Why the open stock's price of today can't be had just now. */
+  late?: string | undefined;
   times?: DataTimes;
   /** The day of the company figures, where it isn't that of the ratings. */
   figuresDay?: string;
@@ -79,12 +81,13 @@ const toCome = (day: string, lacking: number | undefined, now: number) => (lacki
 
 /** The line, while nothing is on its way; null while there are no ratings. */
 export function lineOf(state: State, now: number): Sign | null {
-  const { day, companies, newest, busy, lacking } = state, session = begunBy(now);
+  const { day, companies, newest, busy, lacking, late } = state, session = begunBy(now);
   if (!day) return null;
   const figures: Sign | null = companies ? { what: "ratings", text: `Company figures from ${shortDay(companies)}`, short: `Figures ${shortDay(companies)}`, title: CLICK } : null;
   if (isOpen(now)) {
     if (!busy && day < sessionBefore(session)) return waiting({ ...state, day }, session, now);
     if (figures) return figures;
+    if (late) return { what: "waiting", text: "Waiting for new prices", short: "Waiting for prices", title: CLICK };
     const text = `Ratings from ${dayName(day, session)}`;
     return isLive(newest, now) ? { what: "live", text: `Live · r${text.slice(1)}`, short: "Live", title: CLICK } : { what: "ratings", text, short: text, title: CLICK };
   }
@@ -107,13 +110,22 @@ function nextSession(now: number): string {
   return [longDay(next), isHalfDay(next) && `closes early, ${easternTime(closedAt(next))}`].filter(Boolean).join(" · ");
 }
 
-/** The lines of the card: what, and from when. */
-export function cardOf({ day, companies, newest, times, figuresDay, lacking }: State, now: number): [string, string][] {
+/** Prices, in the card. */
+function pricesOf({ day, newest, lacking, late }: State, now: number): string {
+  if (late && isOpen(now)) return `Waiting for Yahoo (${late})`;
+  if (isLive(newest, now)) return "Live";
   const traded = newest ? newYork(newest) : null, prices = traded && (!day || traded.day > day) ? traded.day : day;
+  if (!prices) return "Not there yet";
   // During the day the last trade; once it's over the close.
   const isPart = traded && isOpen(now) && traded.minutes < closesAt(traded.day);
+  return isPart ? `${longDay(traded.day)}, ${easternTime(newest)}` : `${longDay(prices)}, close${prices === day ? toCome(day, lacking, now) : ""}`;
+}
+
+/** The lines of the card: what, and from when. */
+export function cardOf(state: State, now: number): [string, string][] {
+  const { day, companies, times, figuresDay } = state;
   return [
-    ["Prices", isLive(newest, now) ? "Live" : !prices ? "Not there yet" : isPart ? `${longDay(traded.day)}, ${easternTime(newest)}` : `${longDay(prices)}, close${prices === day ? toCome(day, lacking, now) : ""}`],
+    ["Prices", pricesOf(state, now)],
     ["Ratings and screens", dated(day, times?.ratings, now)],
     ["Company figures", dated(companies ?? figuresDay ?? day, times?.figures, now)],
     ["Next trading day", nextSession(now)],

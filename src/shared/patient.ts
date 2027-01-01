@@ -5,10 +5,11 @@ import { phaseAt, settledAt } from "./live.ts";
 export const HOST = "https://query1.finance.yahoo.com/v8/finance";
 /** Just under a minute, so that a page that asks every minute gets new prices. */
 const FRESH = 55_000;
-const PAUSE = 5 * 60_000;
-const LONGEST_PAUSE = 60 * 60_000;
-/** After an answer that failed on the way, and so says nothing about asking too much: twice as long each time, up to `PAUSE`. */
-const MOMENT = 5000;
+/**
+ * After a refusal or no answer nothing is asked for so long, twice as long after each more in a row, up to the most: "truncated
+ * exponential backoff", as in Google's clients, whose most is about a minute too. Where the other server says how long, that counts.
+ */
+const REST = { first: 5000, most: 60_000, asked: 60 * 60_000 };
 
 /** Whether something kept has to be asked for again: during trading, once it's as old as `fresh`, in ms. */
 export function stale(kept: { fetched: number } | undefined, now: number, fresh = FRESH): boolean {
@@ -17,50 +18,61 @@ export function stale(kept: { fetched: number } | undefined, now: number, fresh 
   return phaseAt(now) === "after" ? kept.fetched < settledAt(now) : now - kept.fetched >= fresh;
 }
 
-const isRefusal = (error: Error) => error instanceof HttpError && error.status < 500;
 const unknown = (error: Error) => error instanceof HttpError && [400, 404, 422].includes(error.status);
 
 type Get = (url: string) => Promise<Response>;
 
-/** Until when nothing is asked, and until when for a refusal; how long that would be after the next refusal, and after the next failure on the way. */
-export interface Rest { resume: number; refused: number; pause: number; moment: number }
-export const rested = (): Rest => ({ resume: 0, refused: 0, pause: PAUSE, moment: MOMENT });
+/** Until when nothing is asked, how long that is after the next failure, and what the last one was; "" once there was an answer. */
+export interface Rest { resume: number; next: number; why: string }
+export const rested = (): Rest => ({ resume: 0, next: REST.first, why: "" });
 
-/** Shares a request already on its way, and stops asking for a while when one is refused, and for a moment when one fails. `rest` can outlive it, and be shared. */
+/**
+ * Shares a request already on its way, and stops asking for a while when one is refused or fails. After that one alone
+ * tries, and the others wait for what comes of it. `rest` can outlive this, and be shared.
+ */
 export function patient(get: Get, clock: () => number, rest = rested()) {
   const asked = new Map<string, Promise<void>>();
 
-  function failed(error: Error) {
+  function failed(error: Error, isTrial: boolean) {
     // Not Yahoo's answer: the other visitors' requests go on.
     if (error instanceof Limited) return;
     console.error("Live prices:", error instanceof HttpError ? error.message : error.name);
-    // A stock Yahoo doesn't know, or has no such days of, says nothing about the others.
-    if (unknown(error)) return;
-    // Requests that fail together count as one failure, but a refusal among them counts as such.
-    if (!isRefusal(error)) {
-      if (clock() < rest.resume) return;
-      rest.resume = clock() + rest.moment;
-      rest.moment = Math.min(rest.moment * 2, PAUSE);
-      return;
+    // A stock Yahoo doesn't know, or has no such days of, says nothing about the others, but it is an answer.
+    if (unknown(error)) return isTrial ? answered(isTrial) : undefined;
+    const now = clock(), wait = error instanceof HttpError ? Math.min(error.wait, REST.asked) : 0;
+    rest.why = error instanceof HttpError ? String(error.status) : "no answer";
+    // Requests that fail together count as one failure.
+    if (isTrial || now >= rest.resume) {
+      rest.resume = now + rest.next;
+      rest.next = Math.min(rest.next * 2, REST.most);
     }
-    if (clock() < rest.refused) return;
-    rest.resume = rest.refused = clock() + rest.pause;
-    rest.pause = Math.min(rest.pause * 2, LONGEST_PAUSE);
+    rest.resume = Math.max(rest.resume, now + wait);
+  }
+
+  function answered(isTrial: boolean) {
+    rest.next = REST.first;
+    if (!isTrial) return;
+    rest.resume = 0;
+    rest.why = "";
   }
 
   return {
     ready: () => clock() >= rest.resume,
+    /** Why nothing is asked just now; "" where that isn't so. */
+    why: () => rest.why,
     /** `none` is told where there is nothing to be had, as of a stock Yahoo doesn't know. */
     ask(url: string, take: (answer: unknown) => void, none = () => {}): Promise<void> {
       let job = asked.get(url);
       if (!job) {
+        const isTrial = !!rest.why;
+        // Not until it's answered: at the host the call that asks can end before that.
+        if (isTrial) rest.resume = Math.max(rest.resume, clock() + rest.next);
         job = get(url)
           .then(async (response) => {
             take(await response.json());
-            rest.pause = PAUSE;
-            rest.moment = MOMENT;
+            answered(isTrial);
           })
-          .catch((error: Error) => { if (unknown(error)) none(); failed(error); })
+          .catch((error: Error) => { if (unknown(error)) none(); failed(error, isTrial); })
           .finally(() => asked.delete(url));
         asked.set(url, job);
       }
