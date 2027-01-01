@@ -15,7 +15,6 @@ import { fromHours, withDays } from "../shared/lost-day.ts";
 import { KEPT } from "../shared/past-day.ts";
 import { lastTrades, readSpark, SPARK_MOST, sparkUrl, yahooName, type SparkAnswer, type SparkDay } from "../shared/spark.ts";
 import type { Bar, History } from "../shared/types.ts";
-import { isSame } from "../shared/yahoo-chart.ts";
 
 type Client = (url: string) => Promise<Response>;
 
@@ -139,13 +138,16 @@ function tradedOn(due: string, last: string | undefined, symbol: string, now: nu
   return false;
 }
 
+/** Both out of Yahoo's lists, so one close is the other to a few digits: half a cent would be a real move of the cheapest stocks. */
+const isClose = (one: number, other: number) => Math.abs(one - other) <= 0.0005 * other;
+
 /**
  * The day of a stock's last trade as `said`, or the one before `due` where that came with nothing but its close again, under a head
  * of an earlier day: so Yahoo lists in the night a day on which a stock didn't trade.
  */
 function lastTradeOf(due: string, said: string | undefined, day: SparkDay | undefined, stored: readonly Bar[] = []): string | undefined {
   const last = stored.findLast((b) => !b.partial), before = sessionBefore(due);
-  return day?.isBare && last?.time === before && isSame(day.price, last.close) ? before : said;
+  return day?.isBare && last?.time === before && isClose(day.price, last.close) ? before : said;
 }
 
 /** The session `due` of these stocks, 20 to a request. */

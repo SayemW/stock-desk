@@ -230,7 +230,7 @@ test("one that didn't trade is known for that too where its day is listed at its
     }
     return Response.json(answer);
   };
-  await catchUp(NAMES, { ...steps, ...atNight([]), client: lists((last) => last + 0.06) });
+  await catchUp(NAMES, { ...steps, ...atNight([]), client: lists((last) => last * 1.001) });
   assert.equal(lacking(), 1);
   await catchUp(NAMES, { ...steps, ...atNight([]), client: lists((last) => last), now: NOW + 3_600_000 });
   assert.deepEqual([barsOf("C7").at(-1)!.time, lacking()], ["2026-12-22", 0]);
