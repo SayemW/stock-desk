@@ -21,7 +21,7 @@ for (const [k, s] of [...kinds].sort((a, b) => b[1].length - a[1].length)) conso
 const old = [...kinds].filter(([k]) => k.startsWith("head older")), seen = new Map<string, string[]>();
 for (const [k, symbols] of old) for (const symbol of symbols) {
   const found = await bulk(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooName(symbol))}?range=1mo&interval=1d`).then(async (r) => {
-    const answer = (await r.json()) as never; const { bars } = parseChart(symbol, answer), bar = bars.findLast((b) => b.time === DAY), before = bars.findLast((b) => b.time < DAY), price = prices.get(symbol); return (price != null && before && isSame(price, before.close) ? "listed at the last close, " : "listed at another price, ") + (bar ? (bar.volume ? "volume" : "no volume") : "no such day"); }).catch(() => "error");
+    const answer = (await r.json()) as never; const { bars } = parseChart(symbol, answer), bar = bars.findLast((b) => b.time === DAY), before = bars.findLast((b) => b.time < DAY), price = prices.get(symbol); return (price != null && before && isSame(price, before.close) ? "listed at the last close, " : "listed at another price, ") + (bar ? (bar.volume ? "volume" : "no volume") : "no such day") + (price != null && before ? (Math.abs(price - before.close) <= 0.0005 * before.close ? ", within 0.05%" : ", FURTHER " + (before.close < 1 ? "below a dollar" : "from a dollar on")) : ""); }).catch(() => "error");
   const key = `${k} -> by itself: ${found}`; seen.set(key, [...(seen.get(key) ?? []), symbol]);
 }
 for (const [k, s] of seen) console.log(s.length, k, s.length > 60 ? "" : s.join(" "));
