@@ -31,6 +31,8 @@ export interface LiveAnswer {
   quotes: Record<string, LiveQuote>;
   /** Today's bar so far for the stock on the chart. */
   today: Today | null;
+  /** Why it isn't known whether that stock has traded today, as Yahoo couldn't be asked: its refusal's number, "no answer" or "busy". */
+  late?: string;
   /** Its price after the close or before the open, where there is one. */
   outside?: Outside;
   /** The same of the other stocks asked for, those that have one. */

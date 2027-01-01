@@ -145,7 +145,7 @@ function makeOutside({ ready, ask }: Patient, clock: () => number, beyond: Kept[
 /** Keeps the latest answers, and asks Yahoo only for what has gone stale. `kept` and `budget` can outlive it, and be shared. */
 export function makeLive(client: Patient, clock = Date.now, kept = nothingKept(), budget = liveBudget(clock)) {
   const { quotes, bars } = kept, outsideOf = makeOutside(client, clock, kept.beyond);
-  const { ready, ask } = client, spare = (spared = FOR_OPEN) => ready() && budget("live", spared) === 0;
+  const { ready, ask, why } = client, spare = (spared = FOR_OPEN) => ready() && budget("live", spared) === 0;
   const outsidesOf = makeOutsides(client, clock, kept.beyond, spare);
   const askQuotes = inBatches(client, clock, spare, sparkUrl, (symbols, answer, asked) => {
     // By when it was asked: an answer on its way at the minute the day ends may still miss some.
@@ -164,11 +164,14 @@ export function makeLive(client: Patient, clock = Date.now, kept = nothingKept()
     }, () => bars.set(symbol, { today: null, fetched: clock() }));
   }
 
+  /** For a stock without a price of today: whether that is so, or it only couldn't be asked. */
+  const lateOf = (open: string | null, phase: LiveAnswer["phase"], now: number): Pick<LiveAnswer, "late"> =>
+    (open && phase === "open" && stale(bars.get(open), now, FRESH.open) ? { late: why() || "busy" } : {});
+
   return async function live({ symbols, open }: ReturnType<typeof readRequest>): Promise<LiveAnswer> {
     const now = clock();
     const phase = phaseAt(now);
-    const ofOpen = outsideOf(open, now);
-    const beside = () => Promise.all([ofOpen, outsidesOf(symbols.filter((s) => s !== open), now)]).then(([one, others]) => ({ ...one, ...others }));
+    const beside = () => Promise.all([outsideOf(open, now), outsidesOf(symbols.filter((s) => s !== open), now)]).then(([one, others]) => ({ ...one, ...others }));
     if (phase === "closed") return { phase, quotes: {}, today: null, ...(await beside()) };
     // The open stock first.
     const bar = open && (stale(bars.get(open), now, FRESH.open) || now - bars.get(open)!.fetched >= AGAIN) && spare(0) ? askBar(open) : null;
@@ -185,6 +188,6 @@ export function makeLive(client: Patient, clock = Date.now, kept = nothingKept()
     const answer = Object.fromEntries(traded), quote = open ? answer[open] : undefined;
     // The bar is asked for more often: the row of the open stock shows the same price as its chart.
     if (open && quote && latest) answer[open] = withBar(quote, latest);
-    return { phase, quotes: answer, today: latest, ...(await outsides) };
+    return { phase, quotes: answer, today: latest, ...(!latest && lateOf(open, phase, now)), ...(await outsides) };
   };
 }

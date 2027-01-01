@@ -230,25 +230,23 @@ test("a stock that hasn't traded today has no live price", async () => {
   assert.deepEqual(await live({ symbols: ["THIN"], open: "THIN" }), { phase: "open", quotes: {}, today: null });
 });
 
-test("a refusal stops requests for five minutes, then ten, and keeps the last prices", async (t) => {
+test("after a refusal nothing is asked for five seconds, then ten, up to a minute, and one request alone tries", async (t) => {
   t.mock.method(console, "error", () => {});
   const { state, live } = fake();
   const wanted = { symbols: Array.from({ length: 60 }, (_, i) => `S${i}`), open: null };
   await live(wanted);
-  state.urls = [];
   state.fail = new HttpError(429, "refused");
   state.now += 60_000;
-  assert.equal((await live(wanted)).quotes.S0?.price, 105);
-  assert.equal(state.urls.length, 3);
-  state.now += 4 * 60_000;
-  await live(wanted);
-  assert.equal(state.urls.length, 3);
-  state.now += 60_000;
-  await live(wanted);
-  assert.equal(state.urls.length, 6);
-  state.now += 9 * 60_000;
-  await live(wanted);
-  assert.equal(state.urls.length, 6);
+  const asksAt = async (ms: number) => {
+    state.urls = [];
+    state.now += ms;
+    assert.equal((await live(wanted)).quotes.S0?.price, 105, "the last prices stay");
+    return state.urls.length;
+  };
+  assert.equal(await asksAt(0), 3);
+  for (const wait of [5000, 10_000, 20_000, 40_000, 60_000, 60_000]) assert.deepEqual([await asksAt(wait - 1), await asksAt(1)], [0, 1], `${wait}`);
+  state.fail = null;
+  assert.deepEqual([await asksAt(60_000), await asksAt(0)], [1, 2], "once that is answered, the others");
 });
 
 test("an answer that fails on the way stops requests for five seconds, then ten", async (t) => {
@@ -265,19 +263,6 @@ test("an answer that fails on the way stops requests for five seconds, then ten"
     assert.deepEqual([await asksAfter(60_000), await asksAfter(4900), await asksAfter(100), await asksAfter(9900)], [true, false, true, false]);
     state.fail = null;
     assert.ok(await asksAfter(100));
-  }
-});
-
-test("a refusal among failures stops requests for five minutes, whichever comes first", async (t) => {
-  t.mock.method(console, "error", () => {});
-  for (const order of [[502, 429], [429, 502]]) {
-    let now = TRADING;
-    const client = patient((status) => Promise.reject(new HttpError(Number(status), "failed")), () => now);
-    await Promise.all(order.map((status) => client.ask(String(status), () => {})));
-    now += 5 * 60_000 - 1;
-    assert.equal(client.ready(), false);
-    now += 1;
-    assert.equal(client.ready(), true);
   }
 });
 

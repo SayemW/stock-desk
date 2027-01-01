@@ -15,6 +15,8 @@ test("live only while prices do come in", () => {
   const now = at("11:00");
   assert.deepEqual(said(now, { newest: now - 60_000 }), ["live", "Live · ratings from Tue", "Live"]);
   assert.deepEqual(said(now, { newest: now - 10 * 60_000 }), ["ratings", "Ratings from Tue", "Ratings from Tue"]);
+  assert.deepEqual(said(now, { newest: now, late: "429" }), ["waiting", "Waiting for new prices", "Waiting for prices"], "the rows move, but not the open stock");
+  assert.equal(cardOf(state({ newest: now, late: "429" }), now)[0]![1], "Waiting for Yahoo (429)");
   assert.deepEqual(said(now), ["ratings", "Ratings from Tue", "Ratings from Tue"]);
   assert.equal(said(at("16:00"), { times, newest: at("16:00") - 1000 })![0], "waiting");
   assert.equal(said(at("13:01", "2026-12-24"), { times, day: WED, newest: at("13:00", "2026-12-24") })![0], "waiting", "a half day is over at one");
