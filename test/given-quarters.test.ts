@@ -76,6 +76,11 @@ async function store(symbol: string, official: [number, number], html: string) {
 const build = () => { const lines: string[] = []; putGivenQuarters((line) => lines.push(line)); return lines.join("\n"); };
 const row = (symbol: string) => JSON.stringify(db.prepare("SELECT data, older FROM companies WHERE symbol = ?").get(symbol));
 
+test("where the adjusted figure is from the text, the official one beside it is ours and not the release's", () => {
+  const tables = () => release(["$3.49", "$25.84"], ["$12.86", "$32.60"]), of = (how: string) => { const all = said(3.4868, 25.8441); all["x 3"]!.how = how; return givenBy(all, company, [], tables).length; };
+  assert.deepEqual(["In the text: adjusted EPS", "One side only: In the text: by its headings: Adjusted EPS", "Adjusted EPS", "not sure: it speaks of adjusted EPS but no row was found"].map(of), [0, 0, 2, 2]);
+});
+
 test("the build puts them into the stored figures, the older ones too, and a second evening changes nothing", async () => {
   await store("AAA", [0.98, 0.82], page(["$0.98", "$0.82"], ["$4.00", "$3.00"]));
   assert.match(build(), /: 2, 2 of them another figure than the one worked out \(AAA 2024-12-31 0\.8 > 0\.82; AAA 2025-12-31 0\.9512 > 0\.98\)/);
