@@ -6,7 +6,8 @@ import type { Row } from "./adjusted.ts";
 const YEAR = 365.25, NEAR = 11;
 
 /** Texts without tables were read worse by the first two readers: it took a running total, or didn't know a row by its name. */
-export const isFromText = ({ how }: Pick<Row, "how">) => how.includes("In the text") || how.endsWith("no row was found");
+export const isInText = ({ how }: Pick<Row, "how">) => how.includes("In the text");
+export const isFromText = (one: Pick<Row, "how">) => isInText(one) || one.how.endsWith("no row was found");
 
 export const OPPOSITE = "not sure: a year later it has the other sign", FAR = "not sure: read in a text, and far from what the release a year apart says";
 const isOpposite = (now: number, before: number) => Math.abs(now) >= 0.05 && Math.abs(now + before) < 0.0051;

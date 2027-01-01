@@ -24,7 +24,9 @@ export async function withOwnFiles(facts: CompanyFacts, reports: Report[], read:
 /** Adds the earnings per share of the class that trades as `symbol`, from the own files of reports that give them by class alone. */
 export async function withClassEps(facts: CompanyFacts, reports: Report[], symbol: string, read: Read): Promise<CompanyFacts> {
   const wanted = withoutPerShare(facts, reports), accns = new Set(wanted.map((r) => r.accn));
-  const latest = (await filesOf(wanted, read, Date.now(), ALL_QUARTERS)).map((one) => one.classes);
+  // By the newest report and not by the day it's read on, or a report would be out of reach on one day that wasn't the day before.
+  const now = Date.now(), from = Math.min(now, Math.max(...reports.map((r) => Date.parse(r.end))));
+  const latest = (await filesOf(wanted, read, now, { ...ALL_QUARTERS, from })).map((one) => one.classes);
   if (!ofSymbol(latest, symbol).length) return facts;
   ownFiles.byClass++;
   // Too old to be asked for with those: as on the day it was filed.

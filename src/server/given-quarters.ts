@@ -3,6 +3,7 @@
 import { onShares, stored, type Kept } from "./adjusted.ts";
 import { db } from "./db.ts";
 import { statementsIn } from "./release-statements.ts";
+import { isInText } from "./release-apart.ts";
 import { sinceSplit } from "./releases.ts";
 import { isWorkedOut, sumsWith, takenFrom, withTaken, type Given } from "../shared/fourth-quarters.ts";
 import type { Table } from "../shared/html-tables.ts";
@@ -20,7 +21,8 @@ const YEAR = 364.5;
  * corrected, as with filed reports, then its own. `tables` gives what is kept of a filing.
  */
 export function givenBy(said: Kept["said"], { quarters, years }: Pick<Company, "quarters" | "years">, splits: readonly Split[], tables: (filing: string) => Table[]): Given[] {
-  const releases = Object.entries(said).flatMap(([key, one]) => (key.endsWith(" 3") ? [one] : []));
+  // Where the adjusted figure is from the text, the official one beside it is the one we had, and not the release's.
+  const releases = Object.entries(said).flatMap(([key, one]) => (key.endsWith(" 3") && !isInText(one) ? [one] : []));
   const filed = (end: string, back = 0) => years.find((y) => Math.abs(daysBetween(y.end, end) - back) <= NEAR)?.eps ?? null;
   return quarters.filter(isWorkedOut).flatMap(({ end }) => ([["before", -YEAR], ["now", 0]] as const).flatMap(([side, back]): Given[] => {
     const one = releases.find((r) => r.official[side] !== null && Math.abs(daysBetween(r.end, end) - back) <= NEAR), eps = one?.official[side];
