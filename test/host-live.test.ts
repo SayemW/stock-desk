@@ -22,7 +22,7 @@ function open({ slower = 1 } = {}) {
   const app = new Hono().route("/api", liveRoutes(checks, limits, async (url, seconds) => {
     asked.push([url, seconds]);
     await hold;
-    if (state.status !== 200) return new Response("no", { status: state.status });
+    if (state.status !== 200) return new Response("no", { status: state.status, headers: state.status === 429 ? { "retry-after": "30" } : {} });
     return Response.json(url.includes("/spark?") ? { spark: { result: new URL(url).searchParams.get("symbols")!.split(",").map((s) => spark(s, state.now)) } } : chart(state.now));
   }, () => state.now));
   const ask = async (body: unknown) => app.request("/api/live", { method: "POST", body: JSON.stringify(body) });
@@ -65,13 +65,14 @@ test("a call never waits for another's request", async () => {
   assert.equal((await first).status, 200);
 });
 
-test("after a refusal by Yahoo nobody asks for five minutes, and the answer is what there is", async () => {
+test("after a refusal by Yahoo nobody asks for as long as it says, and the answer is what there is", async () => {
   const { ask, asked, state } = open();
   state.status = 429;
   assert.equal((await ask({ symbols: ["AAPL"], open: null })).status, 200);
-  await ask({ symbols: ["MSFT"], open: "MSFT" });
+  state.now += 29_000;
+  assert.equal(((await (await ask({ symbols: ["MSFT"], open: "MSFT" })).json()) as { late: string }).late, "429");
   assert.equal(asked.length, 1);
-  state.now += 5 * 60_000;
+  state.now += 1000;
   state.status = 200;
   await ask({ symbols: ["MSFT"], open: null });
   assert.equal(asked.length, 2);

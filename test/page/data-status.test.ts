@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { openBrowser, type Page } from "../../scripts/browser.ts";
+import { groupSymbol } from "../../src/shared/industry.ts";
 import type { LiveAnswer } from "../../src/shared/live.ts";
 import type { DataTimes } from "../../src/shared/types.ts";
 import type { RatingReport } from "../../src/shared/strength.ts";
@@ -11,7 +12,7 @@ let desk: Awaited<ReturnType<typeof openDesk>>, page: Page;
 const TUE = "2026-12-22", WED = "2026-12-23", FIRST = STOCKS[0]!.symbol;
 const at = (time: string, day = WED) => Date.parse(`${day}T${time}:00-05:00`);
 /** What the server knows, and the page's own clock. */
-let now = at("11:00"), day = TUE, figures: string | null = null, trades = true, times: DataTimes = { ratings: 86, figures: 93 }, lacking = 0;
+let now = at("11:00"), day = TUE, figures: string | null = null, trades = true, times: DataTimes = { ratings: 86, figures: 93 }, lacking = 0, late: string | undefined;
 
 before(async () => {
   desk = await openDesk();
@@ -25,7 +26,7 @@ before(async () => {
   await page.tab.route("**/api/market", async (route) => route.fulfill({ json: { ...await (await route.fetch()).json(), times, figuresDay: figures ?? day } }));
   await page.tab.route("**/api/live", async (route) => {
     const answer = await (await route.fetch()).json() as LiveAnswer;
-    await route.fulfill({ json: { ...answer, phase: trades ? "open" : "closed", quotes: trades ? { [FIRST]: { price: 100, change: 1, at: now - 5000 } } : {} } });
+    await route.fulfill({ json: { ...answer, late, phase: trades ? "open" : "closed", quotes: trades ? { [FIRST]: { price: 100, change: 1, at: now - 5000 } } : {} } });
   });
 });
 after(async () => {
@@ -35,11 +36,12 @@ after(async () => {
 
 const line = () => page.tab.locator("#late");
 const opened = (selector: string) => page.tab.locator(selector);
-async function opens(next: { lacking?: number; now: number; day: string; trades?: boolean; times?: DataTimes }, width = 1440) {
+async function opens(next: { lacking?: number; now: number; day: string; trades?: boolean; late?: string; times?: DataTimes }, width = 1440) {
   now = next.now;
   day = next.day;
   lacking = next.lacking ?? 0;
   trades = next.trades ?? false;
+  late = next.late;
   times = next.times ?? { ratings: 86, figures: 93 };
   await page.tab.setViewportSize({ width, height: 900 });
   await page.tab.clock.setFixedTime(now);
@@ -56,6 +58,7 @@ const ROWS = [
   ["fresh", { now: at("18:00"), day: WED }, "Up to date", "Up to date"],
   ["late", { now: at("08:00", "2026-12-24"), day: TUE }, "Ratings from Tue, Wed's are late", "Ratings from Tue"],
   ["lacking", { now: at("18:30"), day: WED, lacking: 12 }, "Prices of 12 stocks still to come", "12 stocks to come"],
+  ["refused", { now: at("11:00"), day: TUE, trades: true, late: "429" }, "Waiting for new prices", "Waiting for prices"],
 ] as const;
 
 for (const [name, state, long, short] of ROWS) {
@@ -134,6 +137,13 @@ test("the last stocks' prices make it up to date, on the open page too", async (
   await page.tab.keyboard.press("Escape");
   lacking = 0;
   await page.tab.waitForFunction(() => document.querySelector<HTMLElement>("#late")!.innerText.trim() === "Up to date", null, { timeout: 45_000 });
+});
+
+test("with a group open nothing is waited for", async () => {
+  await opens(ROWS[7][1]);
+  await says(ROWS[7][2]);
+  await page.tab.evaluate((group) => { location.hash = group; }, encodeURIComponent(groupSymbol("Computers and hardware")));
+  await says("Live · ratings from Tue");
 });
 
 test("on a past day the line stays away", async () => {

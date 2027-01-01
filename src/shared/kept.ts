@@ -1,4 +1,5 @@
 // What is kept of a stock's prices from one evening to the next (scripts/history-store.ts), without anything that we put right ourselves.
+import { OUTSIDE } from "./day-range.ts";
 import type { Bar, Split } from "./types.ts";
 import { NOT_KNOWN } from "./volume.ts";
 
@@ -17,9 +18,6 @@ export interface RawStock {
 /** Whether a stock can have had such a day. What is kept stays, so no other gets in. Prices are kept to 0.0001. */
 export const canBe = ({ open, high, low, close, volume }: RawBar): boolean =>
   [open ?? close, high, low, close, volume].every(Number.isFinite) && Math.min(open ?? close, low) >= 0.0001 && low <= close && close <= high && (volume >= 0 || volume === NOT_KNOWN);
-
-/** So far outside the day's range may a price be. Further off it isn't that day's. */
-const OUTSIDE = 0.1;
 
 /**
  * On the evening itself Yahoo gives some stocks a close or an open outside the day's range, by up to 5%, and mends it

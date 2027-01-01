@@ -6,3 +6,14 @@
  */
 const BESIDE_RANGE = 0.02;
 export const isOfRange = (price: number, high: number, low: number) => price <= high * (1 + BESIDE_RANGE) && price >= low * (1 - BESIDE_RANGE);
+
+/**
+ * So far outside the day's range may its own close or open be: on the evening itself Yahoo has some up to 5% outside, and mends it later.
+ * With a price further off the range isn't that day's, or the price isn't.
+ */
+export const OUTSIDE = 0.1;
+/** Whether the price and the range are of other shares: for hours after a split Yahoo can still have the range of the day before. */
+export const isRangeOff = (price: number, high: number, low: number) => price > high * (1 + OUTSIDE) || price < low * (1 - OUTSIDE);
+/** A day as it's shown: of one whose range is off nothing is known but its close. The night's store leaves such a day out (`canBe` in kept.ts). */
+export const withOwnRange = <T extends { open: number; high: number; low: number; close: number }>(day: T): T =>
+  (isRangeOff(day.close, day.high, day.low) ? { ...day, open: day.close, high: day.close, low: day.close } : day);
