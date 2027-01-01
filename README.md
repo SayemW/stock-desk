@@ -2,9 +2,9 @@
 
 **One screen for finding growth stocks on the US exchanges: charts, earnings, ratings, screens and lists. Free, on your own computer, without an account.**
 
-<a href="https://github.com/SayemW/stock-desk/releases/latest/download/Stock-Desk-Mac.dmg"><img src="docs/readme/mac.svg" alt="Download for Mac" width="250" height="64"></a>
+<a href="https://github.com/SayemW/stock-desk/releases/latest/download/Stock-Desk-Mac.dmg"><img src="docs/readme/mac.svg" alt="Download for Mac" width="270" height="64"></a>
 &nbsp;
-<a href="https://github.com/SayemW/stock-desk/releases/latest/download/Stock-Desk-Windows.exe"><img src="docs/readme/windows.svg" alt="Download for Windows" width="250" height="64"></a>
+<a href="https://github.com/SayemW/stock-desk/releases/latest/download/Stock-Desk-Windows.exe"><img src="docs/readme/windows.svg" alt="Download for Windows" width="270" height="64"></a>
 
 **Mac:** open the file and drag Stock Desk onto Applications. **Windows:** open the file and follow it.<br>
 It's for a computer, not for a phone. Newer versions come by themselves.
