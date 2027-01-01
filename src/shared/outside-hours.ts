@@ -45,7 +45,17 @@ export const outsideUrl = (host: string, name: string) => `${host}/chart/${encod
 /** The same of up to 20 stocks at once, by Yahoo's own symbols. */
 export const outsidesUrl = (names: readonly string[], now: number) => `${SPARK}?symbols=${names.map(encodeURIComponent).join(",")}&range=1d&interval=1m&includePrePost=true${anew(now, FRESH)}`;
 
-type Day = { meta: { regularMarketPrice?: number; regularMarketTime?: number; /** The latest of all, the night's too, but without its time. */ fulldayPrice?: number }; timestamp?: number[]; indicators: { quote: { close?: (number | null)[] }[] } };
+interface Head {
+  regularMarketPrice?: number;
+  regularMarketTime?: number;
+  /** The latest of all, the night's too, but without its time. */
+  fulldayPrice?: number;
+  /** Its change against the last close, or against `chartPreviousClose` where nothing has traded since. */
+  fulldayChange?: number;
+  /** The close of the day before the last one. */
+  chartPreviousClose?: number | null;
+}
+type Day = { meta: Head; timestamp?: number[]; indicators: { quote: { close?: (number | null)[] }[] } };
 export interface OutsideAnswer { chart: { result?: Day[] } }
 export interface OutsidesAnswer { spark: { result?: { symbol: string; response?: Day[] }[] | null } }
 
@@ -64,8 +74,19 @@ export function stillOutside({ when, at }: Pick<Outside, "when" | "at">, now: nu
  */
 export const isSplitApart = (outside: Pick<Outside, "close">, close: number) => splitSince(outside.close, close) !== 1 || splitSince(close, outside.close) !== 1;
 
+/**
+ * The last close, which the price is compared with. On the morning of a split it can be on the old shares still, with no split listed,
+ * while the change beside the latest price is already from the close on the new ones: then it's that one.
+ * Not for a price of the evening before, when no split has begun.
+ */
+function closeOf({ regularMarketPrice: close, fulldayPrice: latest, fulldayChange: change, chartPreviousClose: older }: Head): number | undefined {
+  const named = latest && change != null ? toPlaces(latest - change) : 0, isOlder = !!older && Math.abs(named / older - 1) < 0.01;
+  return close && named > 0 && !isOlder && isSplitApart({ close: named }, close) ? named : close;
+}
+
 /** A stock that hasn't traded in the night still has its close there, or its last price of the evening. */
-function ofNight(symbol: string, { regularMarketPrice: close, fulldayPrice: latest }: { regularMarketPrice?: number; fulldayPrice?: number }, evening: Outside | null, now: number): Outside | null {
+function ofNight(symbol: string, head: Head, evening: Outside | null, now: number): Outside | null {
+  const close = closeOf(head), latest = head.fulldayPrice;
   if (sideOf(now) !== "night" || !close || !latest || latest === close) return null;
   const price = toPlaces(latest);
   return price === evening?.price ? null : { symbol, when: "night", price, close, at: now, untimed: true };
@@ -98,11 +119,11 @@ export function isLater(next: Outside, had: Outside): boolean {
 const toPlaces = (price: number) => Math.round(price * 10_000) / 10_000;
 
 function lastTimed(symbol: string, answer: OutsideAnswer, now: number): Outside | null {
-  const result = answer.chart.result?.[0], close = result?.meta.regularMarketPrice;
+  const result = answer.chart.result?.[0];
   const prices = result?.indicators.quote[0]?.close ?? [], last = prices.findLastIndex((x) => x != null);
-  if (!result?.timestamp || !close || last < 0) return null;
-  const seconds = result.timestamp[last]!, at = seconds * 1000, when = sideOf(at);
+  if (!result?.timestamp || last < 0) return null;
+  const seconds = result.timestamp[last]!, at = seconds * 1000, when = sideOf(at), close = when === "after" ? result.meta.regularMarketPrice : closeOf(result.meta);
   // The closing price itself can be dated some minutes after the close.
-  if (!when || seconds <= (result.meta.regularMarketTime ?? 0) || !stillOutside({ when, at }, now)) return null;
+  if (!when || !close || seconds <= (result.meta.regularMarketTime ?? 0) || !stillOutside({ when, at }, now)) return null;
   return { symbol, when, price: toPlaces(prices[last]!), close, at };
 }
