@@ -20,10 +20,11 @@ export function first<T>(answer: () => Promise<T>): Promise<T> {
   return made;
 }
 
-/** Lets requests through, and those of `first` to their end. */
+/** Lets requests through, and those of `first` to their end, but no longer than for one: whoever steps through many stocks doesn't stop the work for good. */
 export async function letThrough(): Promise<void> {
   await breathe();
-  while (asked.size) {
+  const since = performance.now();
+  while (asked.size && performance.now() - since < HOLD) {
     await Promise.all(asked);
     // What comes next on the page is asked for once this is there.
     await breathe();

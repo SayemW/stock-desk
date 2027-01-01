@@ -47,3 +47,16 @@ test("the work stands still for three seconds at most, also where the answer wai
   assert.equal(await Promise.race([answer, sleep(8000, "never")]), "over");
   assert.ok(performance.now() - since >= 2900);
 });
+
+test("one answer after the other, without a gap, doesn't stop the work for good", async () => {
+  const { state, done } = work(), since = performance.now();
+  let isOver = false;
+  // Each is asked for before the one before it is there.
+  const stepping = (async () => { while (!isOver) { void first(() => sleep(60)); await sleep(20); } })();
+  await sleep(200);
+  const then = state.turns;
+  while (state.turns === then && performance.now() - since < 8000) await sleep(20);
+  assert.ok(state.turns > then);
+  isOver = state.stop = true;
+  await Promise.all([stepping, done]);
+});
