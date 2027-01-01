@@ -1,10 +1,10 @@
 // What Yahoo says tonight of the stocks whose last trade is older than the newest day. Counts and symbols, never a price.
-import { stockSymbols } from "../src/server/.ts";
+import { allSymbols } from "../src/server/symbols.ts";
 import { bulk } from "../src/server/yahoo.ts";
 import { newYork } from "../src/shared/calendar.ts";
 import { sparkUrl, yahooName, type SparkAnswer } from "../src/shared/spark.ts";
 import { parseChart } from "../src/shared/yahoo-chart.ts";
-const DAY = process.argv[2]!, all = await stockSymbols(), day = (s?: number) => (s ? newYork(s * 1000).day : "none");
+const DAY = process.argv[2]!, all = (await allSymbols()).map((s) => s.symbol), day = (s?: number) => (s ? newYork(s * 1000).day : "none");
 const kinds = new Map<string, string[]>(), put = (k: string, s: string) => kinds.set(k, [...(kinds.get(k) ?? []), s]);
 for (let at = 0; at < all.length; at += 20) {
   const some = all.slice(at, at + 20), { spark } = (await (await bulk(sparkUrl(some.map(yahooName), Date.now()))).json()) as SparkAnswer;
