@@ -155,8 +155,8 @@ export function makeStatus(box: HTMLButtonElement) {
   addEventListener("offline", () => setTimeout(look, MOMENT));
   setInterval(look, LOOK);
 
-  return (known: Known | undefined, newest: number) => {
-    state = known ? { ...known, newest } : null;
+  return (known: Known | undefined, newest: number, late?: string) => {
+    state = known ? { ...known, newest, late } : null;
     look();
   };
 }
