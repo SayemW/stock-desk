@@ -41,10 +41,17 @@ Apple and Microsoft check only apps whose makers pay for it. Stock Desk is free 
 - **Tells you when a price is reached,** or a moving average, while the app is open.
 - **Shows what's strong:** which industry groups lead, and which funds own a stock.
 
-| | | |
-|---|---|---|
-| ![A screen and the stocks it found](docs/readme/screen.png) | ![The industry groups by strength](docs/readme/groups.png) | ![An alert on the chart](docs/readme/alert.png) |
-| Your rules, and the stocks that meet them | The strongest industry groups | An alert, set on the chart |
+**Your rules, and the stocks that meet them**
+
+![A screen named Growth near the high, its rules, and the first of the 55 stocks it found](docs/readme/screen.png)
+
+**The strongest industry groups**
+
+![The industry groups in the order of their strength, with their change this year and over six months](docs/readme/groups.png)
+
+**An alert, set on the chart**
+
+<img src="docs/readme/alert.png" alt="NVIDIA's chart with a dashed line at 170 and the alert that waits for it" width="560">
 
 ## The first start
 
