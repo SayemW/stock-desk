@@ -1,6 +1,6 @@
 import { USER_AGENT } from "./config.ts";
 import { outgoing } from "./limits.ts";
-import { HttpError, Limited } from "../shared/http-error.ts";
+import { HttpError, Limited, retryAfter } from "../shared/http-error.ts";
 
 export { HttpError, Limited };
 
@@ -21,7 +21,7 @@ export function politeClient(gap: number, userAgent = USER_AGENT) {
     next = at + gap;
     await new Promise((r) => setTimeout(r, Math.max(0, at - Date.now())));
     const res = await fetch(url, { headers: { "user-agent": userAgent }, signal: AbortSignal.timeout(timeout) });
-    if (!res.ok) throw new HttpError(res.status, `${new URL(url).host} answered ${res.status}`);
+    if (!res.ok) throw new HttpError(res.status, `${new URL(url).host} answered ${res.status}`, retryAfter(res.headers));
     return res;
   };
 }

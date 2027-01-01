@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import { gzipSync } from "node:zlib";
-import type { FileKind, Manifest } from "../src/shared/manifest.ts";
+import { MANIFESTS, type FileKind, type Manifest } from "../src/shared/manifest.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "stock-desk-"));
 /** What the pretended GitHub answers, by path. */
@@ -71,13 +71,13 @@ function publish(day: string, contents: Partial<Record<FileKind, Buffer>>, chang
     format: 1, day, built: `${day}T22:00:00Z`, counts: { symbols: 2, prices: 1, companies: 2 }, failed: [],
     files: Object.entries(contents).map(([kind, raw]) => {
       const zipped = gzipSync(raw);
-      const name = `${kind}.gz`;
-      site.set(`/download/data-${day}/${name}`, zipped);
+      const name = `${kind}-${day}.gz`;
+      site.set(`/download/data/${name}`, zipped);
       return { kind: kind as FileKind, name, size: zipped.length, sha256: sha(zipped), rawSize: raw.length, rawSha256: sha(raw) };
     }),
   };
   change(manifest);
-  site.set("/latest/download/manifest.json", Buffer.from(JSON.stringify(manifest)));
+  for (const name of MANIFESTS) site.set(`/download/data/${name}`, Buffer.from(JSON.stringify(manifest)));
 }
 
 const industries = () => [...allCompanies(["AAA", "BBB", "CCC"])].map((c) => `${c.symbol} ${c.industry}`);
@@ -151,7 +151,7 @@ test("adjusted earnings come along into their own table, and the ratings are kep
 
 test("the same build again costs one small request", async () => {
   assert.equal(await updatePublished(), false);
-  assert.deepEqual(asked, ["/latest/download/manifest.json"]);
+  assert.deepEqual(asked, ["/download/data/manifest.json"]);
 });
 
 test("a moment of trouble is waited out, a longer one changes nothing", async () => {
@@ -162,6 +162,40 @@ test("a moment of trouble is waited out, a longer one changes nothing", async ()
   failing = 2;
   assert.equal(await updatePublished([1, 1]), true);
   assert.equal(publishedState()!.day, "2026-12-22");
+});
+
+test("while one manifest is exchanged the other one is read, and an older one there changes nothing", async () => {
+  const [first, spare] = MANIFESTS.map((name) => `/download/data/${name}`) as [string, string];
+  const old = site.get(first)!;
+  publish("2026-12-22", next());
+  site.delete(first);
+  assert.equal(await updatePublished([]), true);
+  assert.deepEqual([publishedState()!.day, asked.slice(0, 2)], ["2026-12-22", [first, spare]]);
+  site.set(first, old);
+  assert.equal(await updatePublished([]), false);
+  assert.equal(publishedState()!.day, "2026-12-22");
+});
+
+test("without either, a copy that has data keeps it, and one that never had any asks again", async () => {
+  publish("2026-12-22", next());
+  const there = new Map(site);
+  site.clear();
+  assert.equal(await updatePublished([1, 1]), false);
+  unchanged();
+  assert.equal(asked.length, 2, "asked once");
+  db.exec("DELETE FROM published");
+  const coming = updatePublished([1, 200]);
+  setTimeout(() => { for (const [path, answer] of there) site.set(path, answer); }, 50);
+  assert.equal(await coming, true);
+  assert.equal(publishedState()!.day, "2026-12-22");
+});
+
+test("a day that was taken back goes from here too: the older one counts as built later", async () => {
+  publish("2026-12-22", next());
+  await updatePublished();
+  publish("2026-12-21", { companies: companies("old"), prices: prices(10), ratings: ratings(1) }, (m) => { m.built = "2026-12-23T09:00:00Z"; });
+  assert.equal(await updatePublished(), true);
+  assert.deepEqual([publishedState()!.day, industries()], ["2026-12-21", ["AAA old", "BBB old"]]);
 });
 
 test("without published prices, our own stay", async () => {
@@ -178,7 +212,7 @@ const broken: Record<string, () => void> = {
   "a wrong checksum of the contents": () => publish("2026-12-22", next(), (m) => { file(m, "prices").rawSha256 = "a".repeat(64); }),
   "more inside than announced": () => publish("2026-12-22", next(), (m) => { file(m, "companies").rawSize = 100; }),
   "a file cut short": () => publish("2026-12-22", next(), (m) => { file(m, "companies").size += 1; }),
-  "a missing file": () => { publish("2026-12-22", next()); site.delete("/download/data-2026-12-22/prices.gz"); },
+  "a missing file": () => { publish("2026-12-22", next()); site.delete("/download/data/prices-2026-12-22.gz"); },
   "fewer companies than announced": () => publish("2026-12-22", { ...next(), companies: companies("new", ["AAA"]) }),
   "far fewer companies than here": () => publish("2026-12-22", { ...next(), companies: companies("new", ["AAA"]) }, (m) => { m.counts.companies = 1; }),
   "a table without a column we need": () => publish("2026-12-22", { ...next(), prices: sqlite("prices", "symbol TEXT, outcome TEXT", [["AAA", "ok"]]) }),

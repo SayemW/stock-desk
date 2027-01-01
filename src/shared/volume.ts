@@ -18,3 +18,10 @@ export const shares = (volume: number) => Math.max(0, volume);
  * new one: nearer to 1 it may be a spin-off on the same day, and nothing else raises the older prices.
  */
 export const ODD = 1.9;
+
+/**
+ * Yahoo cuts a split of odd shares to three digits, 1:3.737367 to 267:1000, some hours after its first day, and has all older
+ * prices by that. On that day it can also come to name another close for the day before, 21.30 for 1.05 times 20. Two ratios so
+ * near to each other are the same split, and two closes the same close: of 2,014 splits three are so near to a whole number without being it.
+ */
+export const isNearly = (one: number, other: number) => Math.abs(one / other - 1) < 0.02;

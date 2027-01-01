@@ -3,7 +3,7 @@ import { isOfRange } from "./day-range.ts";
 import { sessionBefore } from "./calendar.ts";
 import { NOT_SPLITS } from "./corrections.ts";
 import type { Bar, History, Split } from "./types.ts";
-import { ODD } from "./volume.ts";
+import { isNearly, ODD } from "./volume.ts";
 
 /** Yahoo's answer about daily prices. */
 export interface ChartAnswer {
@@ -56,12 +56,6 @@ export function oddOnes(symbol: string, { chart }: ChartAnswer): (Ratio & { date
   const [result] = chart.result ?? [];
   return result ? listedIn(result).filter(isOdd).map((s) => ({ ...s, counts: isShareSplit(symbol, s) })) : [];
 }
-
-/**
- * Yahoo cuts a split of odd shares to three digits, 1:3.737367 to 267:1000, some hours after its first day, and has all older
- * prices by that. Two ratios so near to each other are the same split, and two closes the same close.
- */
-export const isNearly = (one: number, other: number) => Math.abs(one / other - 1) < 0.02;
 
 /** Yahoo lists a split twice now and then, on two days next to each other. The later one is the day of trading. */
 export function eachOnce(splits: Split[]): Split[] {
