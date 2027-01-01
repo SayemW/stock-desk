@@ -1,62 +1,51 @@
 name: Desktop trial
-# Makes and opens the apps for a trial. Nothing is released: the packages stay with the run for five days.
+# On this branch only: a whole first start of the app as a new user has it, the README's pictures from it, and how long an
+# opened stock takes after an update. The store holds prices, so nothing but the pictures leaves the machine. No secret is used.
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  build:
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # Both Mac packages in each Mac job. The machine's own kind is made last: that one is opened and timed.
-        # Three kinds of machine, as often none of one kind is free for a quarter of an hour, and the job is then given up.
-        include:
-          - os: macos-15
-            called: mac
-            others: x64
-            own: arm64
-          - os: macos-latest
-            called: mac-second
-            others: x64
-            own: arm64
-          # Its package for Apple silicon hasn't been opened anywhere.
-          - os: macos-15-intel
-            called: mac-made-on-intel
-            others: arm64
-            own: x64
-          - os: windows-latest
-            called: windows
-            own: x64
-    runs-on: ${{ matrix.os }}
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - run: npm ci
-      - run: npm ci --prefix packaging
-      - run: node desktop/build.mjs
-      - if: matrix.others
-        run: node packaging/build.mjs ${{ matrix.others }}
-      - run: node packaging/build.mjs ${{ matrix.own }}
-      # Before the first launch, so that nothing of it can get into a package.
+      # The app takes the system's own font. This one is near to a Mac's.
+      - run: |
+          sudo apt-get install -y -q fonts-inter > /dev/null
+          mkdir -p ~/.config/fontconfig
+          echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><match target="pattern"><test name="family"><string>system-ui</string></test><edit name="family" mode="assign" binding="strong"><string>Inter</string></edit></match></fontconfig>' > ~/.config/fontconfig/fonts.conf
+          fc-cache -f; fc-match system-ui
+      - run: node scripts/build.ts
+      - run: |
+          mkdir pictures "$RUNNER_TEMP/desk"
+          DATA_DIR="$RUNNER_TEMP/desk" SEC=0 node --disable-warning=ExperimentalWarning src/server/main.ts > "$RUNNER_TEMP/server.txt" 2>&1 &
+          SERVER=$!
+          sleep 8
+          node trial/fill.mjs http://localhost:4600 100
+          node trial/take.mjs pictures http://localhost:4600
+          grep -vE '[0-9]+\.[0-9]{2}' "$RUNNER_TEMP/server.txt" | cut -c1-200 | tail -40
+          ls -l pictures; du -sh "$RUNNER_TEMP/desk"
+          kill $SERVER; sleep 3
       - uses: actions/upload-artifact@v4
         with:
-          name: Stock-Desk-${{ matrix.called }}-${{ matrix.own }}
-          path: packaging/dist/Stock-Desk-*-${{ matrix.own }}.zip
-          if-no-files-found: error
-          compression-level: 0
+          name: pictures
+          path: pictures/*.png
           retention-days: 5
-      - if: matrix.others
-        uses: actions/upload-artifact@v4
-        with:
-          name: Stock-Desk-${{ matrix.called }}-${{ matrix.others }}
-          path: packaging/dist/Stock-Desk-*-${{ matrix.others }}.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 5
-      - run: node packaging/measure.mjs --window-only
-      - run: node packaging/measure.mjs
+      - run: |
+          git worktree add -q "$RUNNER_TEMP/before" origin/main
+          ln -s "$PWD/node_modules" "$RUNNER_TEMP/before/node_modules"
+          (cd "$RUNNER_TEMP/before" && node scripts/build.ts)
+          for turn in 1 2; do
+            node --no-warnings trial/opened.mjs "$RUNNER_TEMP/before" "$RUNNER_TEMP/desk" 4601 CAT KO JPM
+            sleep 5
+            node --no-warnings trial/opened.mjs "$PWD" "$RUNNER_TEMP/desk" 4602 CAT KO JPM
+            sleep 5
+          done
