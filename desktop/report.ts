@@ -9,6 +9,14 @@ export function doorOf(to: unknown): string | null {
   const url = typeof to === "string" ? URL.parse(to) : null;
   return url?.protocol === "https:" && url.origin === to ? `${url.origin}/report` : null;
 }
+
+/** What stands in report-to.json. It says nothing of the text where that's wrong: the address isn't for a log. */
+export function readTo(text: string): string | null {
+  let to: unknown;
+  try { to = JSON.parse(text); } catch { /* As with anything else that isn't an address. */ }
+  if (to === null || doorOf(to)) return to as string | null;
+  throw new Error("desktop/report-to.json isn't null or an address like \"https://desk.example.com\", in quotes and without a slash at the end");
+}
 export const door = doorOf(typeof REPORT_TO === "undefined" ? null : REPORT_TO);
 
 const NAMES: Partial<Record<NodeJS.Platform, string>> = { darwin: "Mac", win32: "Windows" };

@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { basename, join } from "node:path";
 
 import { orderOf } from "./description.ts";
+import { readTo } from "./report.ts";
 import { BUILD, isCopied, isPart, SIGN_IN, STREAM, PUSH, STYLES } from "../scripts/page.ts";
 
 const out = "desktop/dist/app";
@@ -18,7 +19,7 @@ files.push(...(await readdir("dist")).filter(name => isPart(name) && name.endsWi
 for (const name of files) await cp(join("dist", name), join(out, "dist", name));
 for (const file of ["icon.png", "preload.cjs"]) await cp(join("desktop", file), join(out, file));
 // Where updates come from and the keys that sign them. With null in it, it never looks for any. Others, and a version of another name, are for trials.
-const reportTo = JSON.parse(await readFile("desktop/report-to.json", "utf8"));
+const reportTo = readTo(await readFile("desktop/report-to.json", "utf8"));
 const { DESKTOP_UPDATES = await readFile("desktop/source.json", "utf8"), DESKTOP_VERSION } = process.env;
 const source = JSON.parse(DESKTOP_UPDATES), about = JSON.parse(await readFile("desktop/package.json", "utf8")), version = DESKTOP_VERSION ?? about.version;
 await writeFile(join(out, "package.json"), JSON.stringify({ ...about, version }, null, 2));
