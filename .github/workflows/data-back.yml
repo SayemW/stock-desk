@@ -1,0 +1,30 @@
+name: Take a day's data back
+# By hand only, for when a published day is wrong. The apps get the one before within the hour. The website's night
+# goes back by "Put the version before back online".
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: Leave empty for the build before; or a day, like 2026-12-23, of the newest seven builds
+        type: string
+        default: ""
+permissions:
+  contents: write
+concurrency:
+  # The daily build's: nothing is taken back while a day is being put out.
+  group: daily-data
+  queue: max
+jobs:
+  back:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/data-back.ts "$DAY"
+        env:
+          DAY: ${{ inputs.day }}
+          GH_TOKEN: ${{ github.token }}
