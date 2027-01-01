@@ -4,7 +4,8 @@
 // `out` makes the release with the packages first and changes what the apps read last, so that an app never hears of a
 // package that isn't there. `back` hides BAD from the apps: it gives them the description of GOOD again, or without GOOD
 // none, which they read as "no newer one". Then it hides the packages: nobody else gets it. Who has it already keeps it until a newer version comes, as an app never goes to a lower number.
-// As long as the day's data is read from the "latest" release, no version of the app may be it.
+// The newest version is the "latest" release, so that its downloads always have the same address. Everything else is a pre-release:
+// GitHub never chooses one of those by itself, also while no version is out.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,10 +24,6 @@ const assets = (ask: Gh, tag: string) => (JSON.parse(ask("release", "view", tag,
 
 const versions = (ask: Gh) => list(ask).filter(({ tagName }) => tagName.startsWith(tagOf("")));
 const newerThan = (version: string, there: Release[]) => there.find(({ tagName, isDraft }) => !isDraft && orderOf(tagName.slice(tagOf("").length), 1) > orderOf(version, 1));
-
-/** Once the data has its own place, the newest version is the latest release, so that its downloads are found there. */
-const IS_LATEST: boolean = false;
-const SHOWN = IS_LATEST ? ["--latest"] : ["--prerelease", "--latest=false"];
 
 /** In the name of one that was taken back, so that no second try puts it out again. */
 const TAKEN_BACK = "(taken back)";
@@ -61,11 +58,11 @@ export function putOut({ packages, signed, version, news, commit, sums }: Out, a
   if (newer) throw new Error(`${newer.tagName} is newer`);
   const files = [...downloads.map((name) => join(packages, name)), ...systems.flatMap((system) => [join(packages, zipOf(system)), join(signed, signedOf(system))])];
   // One that was cut off goes on from there, as long as what's there is the very same.
-  if (!begun) ask("release", "create", tag, ...files, "--draft", ...(IS_LATEST ? [] : ["--prerelease"]), "--latest=false", "--target", commit, "--title", `Stock Desk ${version} for Mac and Windows`, "--notes", news);
+  if (!begun) ask("release", "create", tag, ...files, "--draft", "--latest=false", "--target", commit, "--title", `Stock Desk ${version} for Mac and Windows`, "--notes", news);
   const wrong = amiss(files, assets(ask, tag));
   const hint = begun?.isDraft ? ". It's a draft that nobody has seen, so it may be deleted: then run this again" : "";
   if (wrong.length) throw new Error(begun ? `There is another ${tag} already: ${wrong.join(", ")}${hint}` : `Nothing is out: ${wrong.join(", ")} didn't arrive whole`);
-  if (!begun || begun.isDraft) ask("release", "edit", tag, "--draft=false", ...SHOWN);
+  if (!begun || begun.isDraft) ask("release", "edit", tag, "--draft=false", "--latest");
   pointTo(ask, signed, appsFor(source));
 }
 
@@ -82,7 +79,7 @@ export function putBack(bad: string, good?: string, ask: Gh = gh, source = sourc
     ask("release", "download", tagOf(good), "--dir", folder, ...systems.flatMap((system) => ["--pattern", signedOf(system)]));
     checkSigned(folder, good, source);
     pointTo(ask, folder, apps);
-    if (IS_LATEST) ask("release", "edit", tagOf(good), "--latest");
+    ask("release", "edit", tagOf(good), "--latest");
   } else {
     const ours = systems.map(signedOf);
     for (const { name } of assets(ask, apps)) if (ours.includes(name)) ask("release", "delete-asset", apps, name, "--yes");

@@ -17,7 +17,7 @@ Nothing is merged that touches `.github/workflows` while a version goes out: Git
 
 Only the description, a short text with the system, generation, version, size and checksum, and only with a signature by one of two keys. It's checked before anything of it is read or downloaded, and the package after it. Whoever can only write to the releases can keep a version from the apps, but can't give them one of their own.
 
-The app never goes to a lower number. The apps' releases are pre-releases and never the "latest" one: that's the day's data, where the site and the apps read it.
+The app never goes to a lower number. The newest version is the "latest" release, so its downloads always have the same address. Every other release (`data`, `owners`, `apps-1`) is a pre-release, which GitHub never makes the latest by itself.
 
 ## The keys
 
