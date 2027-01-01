@@ -54,6 +54,17 @@ test("the newest quarters and the growth over three years are kept, and nothing 
   assert.deepEqual([...allAdjusted().keys()], ["ONE"]);
 });
 
+test("of a company without adjusted earnings the release of the year before the newest is kept too, as it alone has the oldest of three fourth quarters", async () => {
+  const plain = (last: number) => { const one = company(last), { text } = one.source; return { ...one, source: { ...one.source, text: async (url: string) => (await text(url)).replace(/<tr><td>Adjusted.*<\/tr>/, "") } }; };
+  const kept = () => Object.values((JSON.parse(String(db.prepare("SELECT data FROM adjusted WHERE symbol = 'PLAIN'").get()!.data)) as { said: Record<string, { end: string; official: Pair }> }).said).map((r) => [ends.indexOf(r.end), r.official.before]);
+  const third = plain(16), fourth = plain(17);
+  assert.equal(await bringUpToDate("PLAIN", third.source), "no adjusted EPS");
+  assert.deepEqual(kept().map(([i]) => i), [16, 15, 14, 13]);
+  await bringUpToDate("PLAIN", fourth.source);
+  assert.deepEqual(kept(), [17, 16, 15, 14, 13].map((i) => [i, Number(two(official(i - 4)))]));
+  assert.deepEqual(fourth.asked, ["filings", "17"], "it was read when it was new");
+});
+
 test("a new release is read by itself, and the others aren't again", async () => {
   await bringUpToDate("ONE", company(16).source);
   const next = company(17);

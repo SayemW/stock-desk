@@ -22,14 +22,14 @@ test("only companies without the earnings per share of a late period are looked 
 });
 
 test("of a company the newest reports are read that don't give it for the company as a whole", () => {
-  const filings = { form: ["10-Q", "8-K", "10-Q", "10-K", "10-Q", "10-Q", "10-Q"], accessionNumber: ["0-26-7", "0-26-6", "0-26-5", "0-26-4", "0-25-3", "0-25-2", "0-24-1"], reportDate: ["2026-09-30", "2026-09-30", "2026-06-30", "2025-12-31", "2025-09-30", "2025-06-30", "2024-09-30"], primaryDocument: Array<string>(7).fill("our.htm"), isInlineXBRL: Array<number>(7).fill(1) };
+  const filings = { form: ["10-Q", "8-K", "10-Q", "10-K", "10-Q", "10-Q", "10-Q"], accessionNumber: ["0-26-7", "0-26-6", "0-26-5", "0-26-4", "0-25-3", "0-25-2", "0-24-1"], reportDate: ["2026-09-30", "2026-09-30", "2026-06-30", "2025-12-31", "2025-09-30", "2025-06-30", "2024-06-30"], primaryDocument: Array<string>(7).fill("our.htm"), isInlineXBRL: Array<number>(7).fill(1) };
   const facts = { facts: { "us-gaap": { EarningsPerShareBasic: { units: { "USD/shares": [{ end: "2026-06-30", val: 1, filed: "2026-08-05", accn: "0-26-5" }] } } } } };
   assert.deepEqual(filesWanted(7, filings, facts, Date.parse("2026-10-20")).map((url) => url.split("/").slice(-2).join("/")), ["0267/our_htm.xml", "0264/our_htm.xml", "0253/our_htm.xml", "0252/our_htm.xml"]);
 });
 
-test("the yearly report of three years before the newest is read too, and none between", () => {
+test("the yearly report of three years before the newest is read too, and of those between only what nine quarters reach", () => {
   const ends = ["2026-09-30", "2025-12-31", "2024-12-31", "2023-12-31", "2022-12-31", "2021-12-31"], filings = { form: ["10-Q", ...Array<string>(5).fill("10-K")], accessionNumber: ends.map((_, i) => `0-0-${i}`), reportDate: ends, primaryDocument: ends.map(() => "our.htm"), isInlineXBRL: ends.map(() => 1) };
-  assert.deepEqual(filesWanted(7, filings, { facts: {} }, Date.parse("2026-12-29")).map((url) => url.split("/").at(-2)), ["000", "001", "004"]);
+  assert.deepEqual(filesWanted(7, filings, { facts: {} }, Date.parse("2026-12-29")).map((url) => url.split("/").at(-2)), ["000", "001", "002", "004"]);
 });
 
 test("what was answered is there again without asking, and the contact address isn't kept", async () => {

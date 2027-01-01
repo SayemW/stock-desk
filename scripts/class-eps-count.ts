@@ -18,8 +18,8 @@ import type { Company, Period, Split } from "../src/shared/types.ts";
 
 /** What a rating reads: the latest four quarters and two years. */
 const QUARTERS = 4, YEARS = 2;
-/** So many reports of a company, the newest first, and none older: as many as nine quarters need. */
-const DAY = 86_400_000, MOST = 6, REACH = 640 * DAY;
+/** So many reports of a company, the newest first, and none older than that before the newest of all: as many as nine quarters need. */
+const DAY = 86_400_000, MOST = 6, REACH = 740 * DAY;
 const THREE_YEARS = 3 * 365.25 * DAY, NEAR = 40 * DAY;
 /** The build of the evening needs SEC for itself. */
 const LONGEST = 40 * 60_000;
@@ -46,7 +46,8 @@ export function filesWanted(cik: number, { form, accessionNumber, reportDate, pr
   const gives = new Set(labels.flatMap(([, { units }]) => Object.values(units).flatMap((list) => list.map((f) => f.accn))));
   const all = form.flatMap((name, i) => (/^(?:10-[QK]|20-F|40-F)$/.test(name) && isInlineXBRL[i] && !gives.has(accessionNumber[i]!) ? [i] : [])).sort((a, b) => reportDate[b]!.localeCompare(reportDate[a]!));
   const yearly = all.filter((i) => form[i] !== "10-Q"), older = yearly.filter((i) => Math.abs(Date.parse(reportDate[yearly[0]!]!) - Date.parse(reportDate[i]!) - THREE_YEARS) <= NEAR).slice(0, 1);
-  return [...all.filter((i) => now - Date.parse(reportDate[i]!) < REACH).slice(0, MOST), ...older].map((i) => ownFile(cik, accessionNumber[i]!, primaryDocument[i]!).url);
+  const newest = Math.min(now, Math.max(...form.flatMap((name, i) => (/^(?:10-[QK]|20-F|40-F)$/.test(name) ? [Date.parse(reportDate[i]!)] : []))));
+  return [...all.filter((i) => newest - Date.parse(reportDate[i]!) < REACH).slice(0, MOST), ...older].map((i) => ownFile(cik, accessionNumber[i]!, primaryDocument[i]!).url);
 }
 
 const placeOf = (dir: string, url: string) => join(dir, `${createHash("sha256").update(url).digest("hex")}.gz`);

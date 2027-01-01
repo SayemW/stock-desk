@@ -52,8 +52,12 @@ export const oldestRead = (now = Date.now()) => new Date(now - REACH_ABROAD).toI
 const MOST = 4;
 /** From abroad also those of the quarters, which the collected data mostly lacks: five and the year's. */
 export const MOST_ABROAD = 6;
-/** Where a figure is in the reports' own files alone, all nine quarters need six: the oldest but one is a year less nine months, and those stand in the report of a year after them. */
-export const ALL_QUARTERS = { most: 6, reach: 640 * DAY };
+/**
+ * Where a figure is in the reports' own files alone, all nine quarters need six: the oldest but one is a year less nine months, and
+ * those stand in the report of a year after them. Where others give it for the company as a whole, a quarter can be in its own report
+ * alone, so the reach is that of nine quarters. It's counted from the newest report.
+ */
+export const ALL_QUARTERS = { most: 6, reach: 740 * DAY };
 /** A file can come a little after its report. */
 const LATE = 7 * DAY;
 

@@ -185,11 +185,16 @@ export async function readAdjusted(symbol: string, cik: number, before: Kept | n
   return { kept: { ...kept, said, rows, ...await further(), ...late, reach: REACH }, read: count() };
 
   async function further(): Promise<Pick<Kept, "growth" | "older" | "years"> & { rows?: Row[] }> {
-    // Without an adjusted figure in any of them there is nothing to compare with the years before.
-    if (!rows.some((r) => r.adjusted.now !== null)) return { growth: noGrowth(rows.length ? "no adjusted EPS in its latest quarters" : kept.none) };
+    if (!rows.length) return { growth: noGrowth(kept.none) };
     // The newest with a release: the latest report may have come without one.
     const newest = rows[0]!.quarter!, number = fiscalNumber(newest, years);
     const yearsBefore = (day: string, n: number) => daysAfter(day, -Math.round(n * YEAR));
+    // Without an adjusted figure in any of them there is nothing to compare with the years before. But of the three fourth quarters
+    // among nine, the oldest is only in the release of the year before the newest (given-quarters.ts).
+    if (!rows.some((r) => r.adjusted.now !== null)) {
+      if (number === 4) await ask(yearsBefore(newest, 1), 3);
+      return { growth: noGrowth("no adjusted EPS in its latest quarters") };
+    }
     const before = [...byQuarter.keys()].sort().reverse().filter((end) => daysBetween(end, rows.at(-1)!.quarter!) > NEAR);
     const every = [...rows, ...await rowsOf(symbol, ask, before.slice(0, OLDER), 3)], isMixed = isCalledAdjusted(every), none = { now: null, before: null };
     const all = isMixed ? every.map((r) => givingWay(r, { adjusted: none })) : every;
