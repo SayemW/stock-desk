@@ -2,9 +2,9 @@
 // behind the ones that are stored, once these are on the new shares.
 import { sessionBefore } from "./calendar.ts";
 import type { Bar, History, Split } from "./types.ts";
-import { wholeShares } from "./volume.ts";
+import { isNearly, wholeShares } from "./volume.ts";
 import { daysBetween } from "./periods.ts";
-import { eachOnce, isNearly, isSame } from "./yahoo-chart.ts";
+import { eachOnce, isSame } from "./yahoo-chart.ts";
 
 /** What is stored of a stock's prices. */
 export type Stored = Pick<History, "bars" | "splits" | "dividends">;
