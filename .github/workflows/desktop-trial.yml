@@ -29,7 +29,7 @@ jobs:
           DATA_DIR="$RUNNER_TEMP/desk" SEC=0 node --disable-warning=ExperimentalWarning src/server/main.ts > "$RUNNER_TEMP/server.txt" 2>&1 &
           SERVER=$!
           sleep 8
-          node trial/fill.mjs http://localhost:4600 100
+          node trial/fill.mjs http://localhost:4600 75
           node trial/take.mjs pictures http://localhost:4600
           grep -vE '[0-9]+\.[0-9]{2}' "$RUNNER_TEMP/server.txt" | cut -c1-200 | tail -40
           ls -l pictures; du -sh "$RUNNER_TEMP/desk"
@@ -39,13 +39,3 @@ jobs:
           name: pictures
           path: pictures/*.png
           retention-days: 5
-      - run: |
-          git worktree add -q "$RUNNER_TEMP/before" origin/main
-          ln -s "$PWD/node_modules" "$RUNNER_TEMP/before/node_modules"
-          (cd "$RUNNER_TEMP/before" && node scripts/build.ts)
-          for turn in 1 2; do
-            node --no-warnings trial/opened.mjs "$RUNNER_TEMP/before" "$RUNNER_TEMP/desk" 4601 CAT KO JPM
-            sleep 5
-            node --no-warnings trial/opened.mjs "$PWD" "$RUNNER_TEMP/desk" 4602 CAT KO JPM
-            sleep 5
-          done
