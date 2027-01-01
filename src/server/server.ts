@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { db } from "./db.ts";
 import { HttpError, Limited } from "./fetch.ts";
 import { homeGate, onlineGate } from "./gate.ts";
+import { first } from "./give-way.ts";
 import type { Online } from "./online.ts";
 import { hurry, pageFiles, sendJson, visitorLimits, type VisitorLimits } from "./outside.ts";
 import { currentNight, homeFile } from "./ready-home.ts";
@@ -31,12 +32,15 @@ function ready(pathname: string): Promise<unknown> {
   return homeFile(night, path.join("/"));
 }
 
+/** What the opened stock's chart and figures are made of. None of these waits for what is worked out from all stocks. */
+const OPENED = /^\/(?:api\/(?:history|row|company|financials|intraday)|n\/(?!past\/)[^/]+\/stock)\//;
+
 interface Way { person: Person | null; limits: VisitorLimits | null; job: () => Promise<unknown>; headers?: Record<string, string> }
 
 async function answer(req: IncomingMessage, res: ServerResponse, url: URL, { person, limits, job, headers }: Way) {
   try {
     // At home there's nobody to hold back.
-    const value = await (limits ? limits.run(req, person?.id ?? null, job) : job());
+    const made = () => (limits ? limits.run(req, person?.id ?? null, job) : job()), value = await (OPENED.test(url.pathname) ? first(made) : made());
     // The files of several stocks: the page keeps each by itself.
     if (value instanceof Uint8Array) return void res.writeHead(200, { "content-type": "application/octet-stream", "content-length": value.length, "cache-control": "no-store" }).end(value);
     await sendJson(req, res, value, { path: url.pathname, headers });

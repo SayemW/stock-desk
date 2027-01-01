@@ -1,7 +1,8 @@
 // Puts whole tables from downloaded SQLite files in place of the app's own, all of them or none.
 import { DatabaseSync } from "node:sqlite";
-import { setImmediate as breathe, setTimeout as sleep } from "node:timers/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import { countable, db } from "./db.ts";
+import { letThrough } from "./give-way.ts";
 
 /** The only tables ever replaced: lists and anything else of the user's stay out of reach. */
 export type SwapTable = "companies" | "prices";
@@ -55,7 +56,7 @@ async function stage({ table, path, rows }: Incoming): Promise<void> {
     if (missing.length) throw new Error(`The published ${table} have no ${missing.join(", ")}`);
     const insert = db.prepare(`INSERT INTO ${staged(table)} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`);
     const source = file.prepare(`SELECT ${columns.join(", ")} FROM ${table}`).iterate();
-    for (let more = true; more; await breathe()) {
+    for (let more = true; more; await letThrough()) {
       inTransaction(() => {
         for (let i = 0; i < BATCH && more; i++) {
           const next = source.next();
@@ -94,7 +95,7 @@ async function whenFree(work: () => void, wait = 250, tries = 480): Promise<void
 async function discard(name: string): Promise<void> {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name)) return;
   const some = db.prepare(`DELETE FROM ${name} WHERE rowid IN (SELECT rowid FROM ${name} LIMIT ${BATCH})`);
-  while (some.run().changes) await breathe();
+  while (some.run().changes) await letThrough();
   await whenFree(() => db.exec(`DROP TABLE ${name}`));
 }
 

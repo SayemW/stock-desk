@@ -1,14 +1,41 @@
 // Long work done in turns, so that requests are answered in between.
+import { setImmediate as breathe, setTimeout as sleep } from "node:timers/promises";
 
 /** How long to work before letting waiting requests through, in ms. */
 const TURN = 20;
+/** So long at most does the work stand still for one answer, in ms: Yahoo may take its time. */
+const HOLD = 3000;
+
+const asked = new Set<Promise<unknown>>();
+
+/**
+ * Makes an answer that somebody is looking at the page for, while long work stands still. Between turns alone it would take
+ * seconds: what comes from Yahoo comes in hundreds of pieces, and each would wait for a turn of its own. The answer must not
+ * be waiting for such work itself.
+ */
+export function first<T>(answer: () => Promise<T>): Promise<T> {
+  const made = answer(), done = Promise.race([made.catch(() => {}), sleep(HOLD, undefined, { ref: false })]);
+  asked.add(done);
+  void done.then(() => asked.delete(done));
+  return made;
+}
+
+/** Lets requests through, and those of `first` to their end. */
+export async function letThrough(): Promise<void> {
+  await breathe();
+  while (asked.size) {
+    await Promise.all(asked);
+    // What comes next on the page is asked for once this is there.
+    await breathe();
+  }
+}
 
 /** Call and await between small pieces of long work: lets requests through when it's time. */
 export function giveWay() {
   let since = performance.now();
   return async () => {
     if (performance.now() - since < TURN) return;
-    await new Promise((resolve) => setImmediate(resolve));
+    await letThrough();
     since = performance.now();
   };
 }
