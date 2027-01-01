@@ -58,6 +58,8 @@ export const MOST_ABROAD = 6;
  * alone, so the reach is that of nine quarters. It's counted from the newest report.
  */
 export const ALL_QUARTERS = { most: 6, reach: 740 * DAY };
+/** How many files, and how far back from which time on. */
+type Reach = typeof ALL_QUARTERS & { from?: number };
 /** A file can come a little after its report. */
 const LATE = 7 * DAY;
 
@@ -69,9 +71,9 @@ function canWait(error: unknown, report: Report, now: number): boolean {
 }
 
 /** What `read` finds in the files of those missing reports that are recent: a year's before those of a quarter from abroad, which may be many. One that can't be had is left out, unless SEC refuses to answer at all or it wouldn't be asked for again. */
-export async function filesOf<T>(missing: readonly Report[], read: (report: Report, file: OwnFile) => Promise<T>, now = Date.now(), all?: typeof ALL_QUARTERS): Promise<T[]> {
+export async function filesOf<T>(missing: readonly Report[], read: (report: Report, file: OwnFile) => Promise<T>, now = Date.now(), all?: Reach): Promise<T[]> {
   const isHome = (r: Report) => r.form.startsWith("10-"), most = all?.most ?? (missing.every(isHome) ? MOST : MOST_ABROAD);
-  const wanted = missing.filter((r) => now - Date.parse(r.end) < (all?.reach ?? (isHome(r) ? REACH : REACH_ABROAD))).sort((a, b) => Number(isInterim(a)) - Number(isInterim(b)) || b.end.localeCompare(a.end)).slice(0, most), found: T[] = [];
+  const wanted = missing.filter((r) => (all?.from ?? now) - Date.parse(r.end) < (all?.reach ?? (isHome(r) ? REACH : REACH_ABROAD))).sort((a, b) => Number(isInterim(a)) - Number(isInterim(b)) || b.end.localeCompare(a.end)).slice(0, most), found: T[] = [];
   for (const report of wanted) {
     if (!report.file) continue;
     try {

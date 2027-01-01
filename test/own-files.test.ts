@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CompanyFacts } from "../src/server/facts.ts";
+import { HttpError } from "../src/server/fetch.ts";
 import { ownFile } from "../src/server/filing-facts.ts";
 import type { Report } from "../src/server/financials.ts";
 import { withClassEps } from "../src/server/own-files.ts";
@@ -33,4 +34,15 @@ test("whether a report is in reach goes by the newest one, and not by the day it
   assert.deepEqual((await asked(t, "2027-02-20", [year, ...GDDY])).urls, ["2025-03-31", "2024-12-31", "2021-12-31"], "the year's report is the ninth then");
   assert.deepEqual((await asked(t, "2027-05-20", [quarter, year, ...GDDY])).urls, ["2025-03-31", "2021-12-31"], "a newer one moves the reach on");
   assert.deepEqual((await asked(t, "2026-12-31", [report("2062-09-30"), ...GDDY])).urls[0], "2025-03-31", "a wrong day to come doesn't");
+});
+
+test("a file that isn't there is done without some weeks after its report was filed, and until then asked for again", async (t) => {
+  const facts = { facts: { "ifrs-full": { Assets: { units: { USD: ["2026-06-30", "2026-09-30"].map(fact) } } } } } as CompanyFacts;
+  const abroad = [{ ...report("2026-09-30", "6-K"), filed: "2026-11-20" }, report("2026-06-30", "6-K")];
+  const on = (day: string) => {
+    const clock = t.mock.method(Date, "now", () => Date.parse(day));
+    return withClassEps(facts, abroad, "GDDY", ({ end }) => (end === "2026-09-30" ? Promise.reject(new HttpError(404, "")) : Promise.resolve({ facts: {}, classes: { cover: {}, facts: {} } }))).finally(() => clock.mock.restore());
+  };
+  assert.equal(await on("2026-12-31"), facts);
+  await assert.rejects(on("2026-11-24"), { status: 404 });
 });
