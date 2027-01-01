@@ -1,15 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newestDay } from "../scripts/daily-releases.ts";
 import { nextStep, trouble, unmended } from "../scripts/daily-watch.ts";
 
 const at = Date.parse;
-
-test("the newest day is of what's published, not of a draft or another release", () => {
-  const releases = [["data-2026-12-22", true], ["owners-2026-12-30", false], ["data-2026-12-18", false], ["data-2026-12-21", false]] as const;
-  assert.equal(newestDay(releases.map(([tagName, isDraft]) => ({ tagName, isDraft }))), "2026-12-21");
-  assert.equal(newestDay([]), null);
-});
 
 test("one issue is opened, changed and closed, and nothing is done where nothing has changed", () => {
   const evening = at("2026-12-22T23:30:00Z"), noon = at("2026-12-23T12:00:00Z"), run = "https://example.com/1";

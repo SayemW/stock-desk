@@ -10,6 +10,7 @@ import { hurry, pageFiles, sendJson, visitorLimits, type VisitorLimits } from ".
 import { currentNight, homeFile } from "./ready-home.ts";
 import { api } from "./routes.ts";
 import { initSessions, type Person } from "./sessions.ts";
+import { isGroup } from "../shared/industry.ts";
 
 const DIST = resolve(import.meta.dirname, "../../dist");
 const files = pageFiles(DIST);
@@ -32,15 +33,18 @@ function ready(pathname: string): Promise<unknown> {
   return homeFile(night, path.join("/"));
 }
 
-/** What the opened stock's chart and figures are made of. None of these waits for what is worked out from all stocks. */
-const OPENED = /^\/(?:api\/(?:history|row|company|financials|intraday)|n\/(?!past\/)[^/]+\/stock)\//;
+/** What the opened stock's chart and figures are made of. */
+const OF_OPENED = /^\/(?:api\/(?:history|row|company|financials|intraday)|n\/(?!past\/)[^/]+\/stock)\//;
+
+/** Whether it's such an answer. A past day's and an industry group's aren't: they may wait for what is worked out from all stocks. */
+const isOpened = ({ pathname, searchParams }: URL) => OF_OPENED.test(pathname) && !searchParams.has("day") && !isGroup(decodeURIComponent(pathname.split("/").at(-1)!));
 
 interface Way { person: Person | null; limits: VisitorLimits | null; job: () => Promise<unknown>; headers?: Record<string, string> }
 
 async function answer(req: IncomingMessage, res: ServerResponse, url: URL, { person, limits, job, headers }: Way) {
   try {
     // At home there's nobody to hold back.
-    const made = () => (limits ? limits.run(req, person?.id ?? null, job) : job()), value = await (OPENED.test(url.pathname) ? first(made) : made());
+    const made = () => (limits ? limits.run(req, person?.id ?? null, job) : job()), value = await (isOpened(url) ? first(made) : made());
     // The files of several stocks: the page keeps each by itself.
     if (value instanceof Uint8Array) return void res.writeHead(200, { "content-type": "application/octet-stream", "content-length": value.length, "cache-control": "no-store" }).end(value);
     await sendJson(req, res, value, { path: url.pathname, headers });

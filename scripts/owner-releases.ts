@@ -1,5 +1,5 @@
 // What's in the release with the funds' counts, and what of it can go. Only files of its own kinds are ever touched.
-import type { Asset } from "./daily-releases.ts";
+import type { Asset } from "./data-release.ts";
 import { QUARTERS } from "../src/shared/owners.ts";
 import type { Packed } from "../src/shared/manifest.ts";
 

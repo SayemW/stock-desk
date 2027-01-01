@@ -10,7 +10,8 @@ import { makeKeys, placeOf } from "../scripts/app-keys.ts";
 import { putBack, putOut } from "../scripts/app-publish.ts";
 import { appsOf, checkSums, downloads, DOWNLOADS, newsOf, readKey, seal, signedOf, signTexts, sourceNow, systems, tagOf, versionNow, writeTexts, zipOf, type ReleaseSource } from "../scripts/app-release.ts";
 import { about, GUARDED, unread } from "../scripts/app-show.ts";
-import { newestDay, surplus } from "../scripts/daily-releases.ts";
+import { DATA_TAG } from "../src/shared/manifest.ts";
+import { OWNERS_TAG } from "../src/shared/owners.ts";
 
 const FEED = "https://updates.test/", SHA = "0123abc";
 const pair = () => generateKeyPairSync("ed25519");
@@ -31,9 +32,9 @@ function made(version: string, by = own, from = source) {
   return { base, packages, signed, texts, version, news: "News.", commit: SHA, sums: sumsOf(packages) };
 }
 
-/** GitHub's releases, as far as `gh` is asked here; `spoil` changes what arrives. */
+/** GitHub's releases, as far as `gh` is asked here; `spoil` changes what arrives. The latest is only what was made it, and none that is hidden. */
 function github(spoil = (content: string) => content) {
-  const releases = new Map<string, { isDraft: boolean; name: string; flags: string[]; files: Map<string, string> }>(), did: string[] = [];
+  const releases = new Map<string, { isDraft: boolean; name: string; flags: string[]; files: Map<string, string> }>(), did: string[] = [], latest: string[] = [];
   const put = (tag: string, files: string[]) => { for (const file of files) releases.get(tag)!.files.set(file.split(/[\\/]/).at(-1)!, spoil(readFileSync(file, "utf8"))); };
   const title = (rest: string[]) => (rest.includes("--title") ? rest[rest.indexOf("--title") + 1] : null);
   const ask = (...[, what, tag, ...rest]: string[]): string => {
@@ -43,16 +44,17 @@ function github(spoil = (content: string) => content) {
     did.push(`${what} ${tag}`);
     if (what === "create") releases.set(tag, { isDraft: rest.includes("--draft"), name: title(rest) ?? tag, flags: rest, files: new Map() });
     if (what === "create" || what === "upload") put(tag, files);
-    if (what === "edit") Object.assign(releases.get(tag)!, { isDraft: !rest.includes("--draft=false"), name: title(rest) ?? releases.get(tag)!.name });
+    if (what === "edit") Object.assign(releases.get(tag)!, { isDraft: rest.includes("--draft") || releases.get(tag)!.isDraft && !rest.includes("--draft=false"), name: title(rest) ?? releases.get(tag)!.name });
+    if (rest.includes("--latest")) latest.push(tag);
     if (what === "delete-asset") releases.get(tag)!.files.delete(rest[0]);
     if (what === "download") for (const name of files) writeFileSync(join(rest[1], name), releases.get(tag)!.files.get(name)!);
     return "";
   };
-  return { releases, did, ask };
+  return { releases, did, ask, latest: () => latest.findLast((tag) => !releases.get(tag)!.isDraft) };
 }
 
 test("a version goes out whole, and what the apps read is changed last", () => {
-  const { releases, did, ask } = github(), first = made("0.2.0");
+  const { releases, did, ask, latest } = github(), first = made("0.2.0");
   putOut(first, ask, source);
   assert.deepEqual(did, ["create app-v0.2.0", "edit app-v0.2.0", "create apps-1", "upload apps-1"]);
   for (const system of systems) {
@@ -60,11 +62,14 @@ test("a version goes out whole, and what the apps read is changed last", () => {
     assert.ok(releases.get(folder)?.files.has(name), "where the app looks");
     assert.ok(releases.get(tag)?.files.has(zip), "and where it's sent");
   }
-  for (const { flags } of releases.values()) assert.ok(flags.includes("--latest=false") && flags.includes("--prerelease"), "never the latest: that's the day's data");
+  assert.equal(latest(), "app-v0.2.0", "its downloads are found there");
+  const isPrerelease = (tag: string) => releases.get(tag)!.flags.includes("--prerelease");
+  assert.ok(isPrerelease(APPS) && !isPrerelease("app-v0.2.0"), "what the apps read can never be the latest");
   writeFileSync(join(first.packages, zipOf("win32-x64")), "another");
   assert.throws(() => putOut(first, ask, source), /isn't the one/);
   assert.throws(() => putOut(made("0.1.9"), ask, source), /newer/);
   putOut(made("0.3.0"), ask, source);
+  assert.equal(latest(), "app-v0.3.0");
   assert.equal(did.filter((one) => one === "create apps-1").length, 1);
 });
 
@@ -97,13 +102,14 @@ test("nothing is out that didn't arrive whole, or isn't what was signed", () => 
 });
 
 test("a bad version is taken back with what was signed before, without a key", () => {
-  const { releases, ask } = github();
+  const { releases, ask, latest } = github();
   for (const version of ["0.2.0", "0.3.0"]) putOut(made(version), ask, source);
   assert.throws(() => putBack("0.3.0", "0.3.0", ask, source), /older/);
   assert.throws(() => putBack("0.4.0", "0.3.0", ask, source), /no app-v0\.4\.0/);
   assert.throws(() => putBack("0.2.0", undefined, ask, source), /app-v0\.3\.0 already/, "that would take away the newer one's");
   putBack("0.3.0", "0.2.0", ask, source);
   assert.ok(releases.get("app-v0.3.0")!.isDraft);
+  assert.equal(latest(), "app-v0.2.0");
   for (const system of systems) assert.equal(releases.get(APPS)!.files.get(signedOf(system)), releases.get("app-v0.2.0")!.files.get(signedOf(system)));
   assert.throws(() => putOut(made("0.3.0"), ask, source), /taken back/, "a second try of its run doesn't bring it back");
 });
@@ -200,9 +206,7 @@ test("only one workflow gets the key, by hand and after all trials", () => {
 });
 
 test("the data's releases and the apps' keep out of each other's way", () => {
-  const apps = [APPS, ...["0.2.0", "0.10.0"].map(tagOf)].map((tagName) => ({ tagName, isDraft: false }));
-  assert.deepEqual(surplus(apps), []);
-  assert.equal(newestDay(apps), null);
+  assert.ok(![APPS, ...["0.2.0", "0.10.0"].map(tagOf)].some((tag) => [DATA_TAG, OWNERS_TAG].includes(tag)));
   assert.ok(![...systems.map(signedOf), ...systems.map(zipOf)].includes("manifest.json"));
 });
 

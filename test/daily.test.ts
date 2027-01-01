@@ -11,7 +11,6 @@ import { problems, type DayFacts } from "../scripts/daily-check.ts";
 import { farFrom, salesKnown, splitsGone, splitsKnown } from "../scripts/daily-changes.ts";
 import { changesSince, checkDay, lastKnown, listedSince, newestFigures, withoutDay } from "../scripts/daily-facts.ts";
 import { jsonFile, tableFile, withoutPrices } from "../scripts/daily-files.ts";
-import { replaceable, surplus, unlike } from "../scripts/daily-releases.ts";
 
 const whole: DayFacts = {
   session: "2026-12-22", indexDay: "2026-12-22", symbols: 5900, prices: { ok: 5890, none: 5, failed: 5 },
@@ -129,24 +128,6 @@ test("a table goes into a file of its own, with checksums that hold", async () =
   assert.ok(!existsSync(join(dir, "prices.sqlite")));
   const ratings = await jsonFile("ratings", { day: "2026-12-22" }, dir);
   assert.equal(gunzipSync(readFileSync(join(dir, ratings.name))).toString(), '{"day":"2026-12-22"}');
-});
-
-test("a published day stays unless forced, and only old days of data are removed", () => {
-  const releases = [{ tagName: "data-2026-12-22", isDraft: false }, { tagName: "data-2026-12-21", isDraft: true }, { tagName: "v1.0", isDraft: false }];
-  assert.throws(() => replaceable(releases, "data-2026-12-22", false), /already published/);
-  assert.equal(replaceable(releases, "data-2026-12-22", true), releases[0]);
-  assert.equal(replaceable(releases, "data-2026-12-21", false), releases[1]);
-  assert.equal(replaceable(releases, "data-2026-12-23", false), undefined);
-  const days = Array.from({ length: 9 }, (_, i) => ({ tagName: `data-2026-12-0${i + 1}`, isDraft: false }));
-  assert.deepEqual(surplus([...days, ...releases.slice(2)]).map((r) => r.tagName), ["data-2026-12-02", "data-2026-12-01"]);
-});
-
-test("an upload that arrived short or changed is noticed", () => {
-  const file = { kind: "ratings", name: "ratings.json.gz", size: 5, sha256: "aa", rawSize: 9, rawSha256: "bb" } as const;
-  const manifest = { name: "manifest.json", size: 1 };
-  assert.deepEqual(unlike([file], [{ name: file.name, size: 5, digest: "sha256:aa" }, manifest]), []);
-  assert.deepEqual(unlike([file], [{ name: file.name, size: 5, digest: "sha256:ab" }, manifest]), ["ratings.json.gz"]);
-  assert.deepEqual(unlike([file], [{ name: file.name, size: 4 }]), ["ratings.json.gz", "manifest.json"]);
 });
 
 test("prices that aren't to be published leave nothing behind in the file that is kept", () => {

@@ -55,8 +55,9 @@ test("one answer after the other, without a gap, doesn't stop the work for good"
   const stepping = (async () => { while (!isOver) { void first(() => sleep(60)); await sleep(20); } })();
   await sleep(200);
   const then = state.turns;
-  while (state.turns === then && performance.now() - since < 8000) await sleep(20);
-  assert.ok(state.turns > then);
+  while (state.turns < then + 20 && performance.now() - since < 8000) await sleep(20);
   isOver = state.stop = true;
   await Promise.all([stepping, done]);
+  // More than a turn for each time it stood still, or a ranking would take half an hour.
+  assert.ok(state.turns >= then + 20, `${state.turns - then} turns`);
 });
