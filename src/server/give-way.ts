@@ -5,8 +5,12 @@ import { setImmediate as breathe, setTimeout as sleep } from "node:timers/promis
 const TURN = 20;
 /** So long at most does the work stand still for one answer, in ms: Yahoo may take its time. */
 const HOLD = 3000;
+/** And so long does it go on after that, in turns, before it stands still again, in ms. */
+const FREE = 1000;
 
 const asked = new Set<Promise<unknown>>();
+/** Until then the work doesn't stand still again. */
+let free = 0;
 
 /**
  * Makes an answer that somebody is looking at the page for, while long work stands still. Between turns alone it would take
@@ -24,10 +28,11 @@ export function first<T>(answer: () => Promise<T>): Promise<T> {
 export async function letThrough(): Promise<void> {
   await breathe();
   const since = performance.now();
-  while (asked.size && performance.now() - since < HOLD) {
+  while (asked.size && performance.now() >= free) {
     await Promise.all(asked);
     // What comes next on the page is asked for once this is there.
     await breathe();
+    if (performance.now() - since >= HOLD) free = performance.now() + FREE;
   }
 }
 
